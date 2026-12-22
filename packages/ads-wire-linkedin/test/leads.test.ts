@@ -59,6 +59,23 @@ describe('createLeadForm', () => {
     expect(act).toThrow(message);
   });
 
+  it("asks with LinkedIn's own words, and has none for the free question", () => {
+    const fields = [
+      ...INPUT.fields,
+      'phone',
+      'postal_code',
+      'city',
+    ] as CreateLeadFormInput['fields'];
+    const { content } = bodyOf({ fields });
+    const asked = content.questions.map((q: Json) => [q.name, q.predefinedField]);
+    expect(Object.fromEntries(asked)).toStrictEqual({
+      ...{ first_name: 'FIRST_NAME', last_name: 'LAST_NAME', email: 'EMAIL', message: undefined },
+      ...{ phone: 'PHONE_NUMBER', postal_code: 'ZIP_CODE', city: 'CITY' },
+    });
+    // LinkedIn requires a text for after the form.
+    expect(content.postSubmissionInfo.message.localized.en_US).toBe(labels.thankYou);
+  });
+
   it('cuts a long name before its marker', () => {
     const { name } = bodyOf({ name: `${'ä'.repeat(150)} [gh78]` });
     expect(Buffer.byteLength(name)).toBeLessThanOrEqual(200);

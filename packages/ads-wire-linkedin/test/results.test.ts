@@ -264,6 +264,9 @@ describe('an input that breaks the contract', () => {
     ['a long key', inputOf(result({ key: 'k'.repeat(101) }))],
     ['an address as rule', { ...inputOf(result()), conversionId: EMAIL }],
     ['an address as time', inputOf(result({ at: EMAIL }))],
+    ['a kind nobody knows', inputOf(result({ kind: 'maybe' as 'won' }))],
+    ['a consent nobody knows', inputOf(result({ consent: 'denied' as 'unknown' }))],
+    ['a kind of every object', inputOf(result({ kind: 'constructor' as 'won' }))],
     ['a time without its zone', inputOf(result({ at: '2026-12-20T10:00:00' }))],
     ['a value below zero', inputOf(result({ valueMinor: -1, currency: 'USD' }))],
   ])('throws for %s, and says no value', (_, input) => {

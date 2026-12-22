@@ -7,7 +7,7 @@ import { parsing, readError, unreadable } from './errors.ts';
 import { bareId } from './ids.ts';
 import { isObject, readJson } from './json.ts';
 import { objectPath } from './objects.ts';
-import { restRequest } from './request.ts';
+import { inAccount, restRequest } from './request.ts';
 import { list, value } from './restli.ts';
 import type {
   WireAnswer,
@@ -134,15 +134,16 @@ export const setEndDay: WireOperations['setEndDay'] = {
     const ids = adGroupIds.map((id) => bareId('sponsoredCampaign', id));
     return restRequest({
       method: 'POST',
-      path: ['adAccounts', value(bareId('sponsoredAccount', ctx.accountId)), 'adCampaigns'],
+      path: [...inAccount(ctx.accountId), 'adCampaigns'],
       query: [['ids', list(ids.map(value))]],
       restliMethod: 'BATCH_PARTIAL_UPDATE',
       body: { entities: Object.fromEntries(ids.map((id) => [id, { patch }])) },
     });
   },
-  parse: (ctx, input, response) =>
+  // Every status: a refusal of a batch can name ad groups that have the new end.
+  parse: parsing('any', (ctx, input, response) =>
     input.adGroupIds.length === 1
       ? updated(ctx, { id: input.campaignId }, response)
-      : // Every status: a refusal can name ad groups that have the new end.
-        parsing([response.status], readBatch)(ctx, input, response),
+      : readBatch(ctx, input, response),
+  ),
 };

@@ -64,6 +64,7 @@ describe('a value in an address', () => {
     for (const text of ['', '.', '..']) {
       expect(() => get({ path: ['adAccounts', value(text)] })).toThrow(TypeError);
     }
+    expect(() => value('')).toThrow(TypeError);
     expect(() => value('a\ud83d')).toThrow(TypeError);
     expect(() => value(5 as never)).toThrow(TypeError);
   });

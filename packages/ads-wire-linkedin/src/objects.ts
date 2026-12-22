@@ -5,10 +5,10 @@ import { oneOf } from './accounts.ts';
 import { minorExact } from './amounts.ts';
 import { dayOf } from './days.ts';
 import { parsing, unreadable } from './errors.ts';
-import { bareId, idOf, idOrUrn, type UrnKind, urn } from './ids.ts';
+import { bareId, idIn, idOf, type UrnKind, urn } from './ids.ts';
 import { elementsOf, isObject, nextPageToken, readJson } from './json.ts';
 import { hasMarker } from './names.ts';
-import { restRequest } from './request.ts';
+import { inAccount, MAX_RESPONSE, PAGE_ROWS, pageToken, restRequest } from './request.ts';
 import { fields, list, record, value, type Written } from './restli.ts';
 import type {
   Paged,
@@ -18,11 +18,11 @@ import type {
   WireObjectKind,
   WireOperations,
   WireRequest,
+  WireResponse,
   WireReview,
   WireStatus,
 } from './wire.ts';
 
-const PAGE_SIZE = '100';
 /** The first instant after the last day `dayOf` can write. */
 const END_OF_9999 = 253_402_300_800_000;
 
@@ -57,11 +57,7 @@ function known(kind: WireObjectKind): Kind {
 
 const COLLECTION = { campaign: 'adCampaignGroups', ad_group: 'adCampaigns', ad: 'creatives' };
 
-const pathTo = (ctx: WireContext, kind: Kind) => [
-  'adAccounts',
-  value(bareId('sponsoredAccount', ctx.accountId)),
-  COLLECTION[kind],
-];
+const pathTo = (ctx: WireContext, kind: Kind) => [...inAccount(ctx.accountId), COLLECTION[kind]];
 
 /** The address of one object, without a query. Only a creative is named by its URN. */
 export function objectPath(ctx: WireContext, kind: WireObjectKind, id: string) {
@@ -97,10 +93,12 @@ function listRequest(ctx: WireContext, input: ListInput, order: 'any' | 'newest'
     path: pathTo(ctx, kind),
     query: [
       ...filters(kind, input.parentId),
-      ['pageSize', value(PAGE_SIZE)],
+      ['pageSize', value(`${PAGE_ROWS}`)],
       ...(order === 'any' ? [] : [['sortOrder', value('DESCENDING')] as const]),
-      ...(input.cursor === null ? [] : [['pageToken', value(input.cursor)] as const]),
+      ...pageToken(input.cursor),
     ],
+    // A LinkedIn campaign with long targeting can take more than 10 KB, so a page over the default.
+    maxResponseBytes: MAX_RESPONSE,
     ...(kind === 'ad' ? { restliMethod: 'FINDER' as const } : {}),
   });
 }
@@ -149,7 +147,7 @@ function landingPageOf({ metadata }: Record<string, unknown>): string | null {
 
 /** One object of an answer, without its landing address; null without its id. */
 function readObject(ctx: WireContext, kind: Kind, x: Record<string, unknown>): WireObject | null {
-  const id = idOrUrn(typeof x.id === 'number' ? `${x.id}` : x.id, URN_OF[kind]);
+  const id = idIn(x.id, URN_OF[kind]);
   if (id === null) return null;
   const common = {
     kind,
@@ -184,10 +182,11 @@ function readObject(ctx: WireContext, kind: Kind, x: Record<string, unknown>): W
 /** One page, of it the objects `keep` wants. One that cannot be read makes all of it unreadable. */
 function readPage(
   ctx: WireContext,
-  kind: Kind,
-  body: Uint8Array,
+  input: ListInput,
+  { body }: WireResponse,
   keep: (object: WireObject, landingPage: string | null) => boolean,
 ): WireAnswer<Paged<WireObject>> {
+  const kind = known(input.kind);
   const json = readJson(body);
   if (!json.ok) return unreadable('The answer with the objects is not JSON');
   const items: WireObject[] = [];
@@ -196,7 +195,7 @@ function readPage(
     if (!isObject(element) || object === null) return unreadable('An object of the list has no id');
     if (keep(object, landingPageOf(element))) items.push(object);
   }
-  return { ok: true, value: { items, nextCursor: nextPageToken(json.value) } };
+  return { ok: true, value: { items, nextCursor: nextPageToken(json.value, input.cursor) } };
 }
 
 // ---------- the operations ----------
@@ -204,7 +203,7 @@ function readPage(
 export const listObjects: WireOperations['listObjects'] = {
   effect: 'read',
   build: (ctx, input) => listRequest(ctx, input, 'any'),
-  parse: parsing([200], (ctx, { kind }, { body }) => readPage(ctx, known(kind), body, () => true)),
+  parse: parsing([200], (ctx, input, response) => readPage(ctx, input, response, () => true)),
 };
 
 /** The members of a creative that are read; `metadata` comes only when it is named. */
@@ -226,6 +225,7 @@ export const getObject: WireOperations['getObject'] = {
       method: 'GET',
       path: objectPath(ctx, kind, input.id),
       query: kind === 'ad' ? [['fields', AD_FIELDS]] : [],
+      maxResponseBytes: MAX_RESPONSE,
     });
   },
   parse: parsing([200, 404], (ctx, input, { status, body }) => {
@@ -235,6 +235,7 @@ export const getObject: WireOperations['getObject'] = {
     if (!json.ok || !isObject(json.value)) return unreadable('The answer is not one JSON object');
     const object = readObject(ctx, kind, json.value);
     if (object === null) return unreadable('The object of the answer has no id');
+    if (object.id !== input.id) return unreadable('The answer is about another object');
     const finalUrl = kind === 'ad' ? landingPageOf(json.value) : null;
     return { ok: true, value: { ...object, finalUrl } };
   }),
@@ -252,12 +253,12 @@ export const findByMarker: WireOperations['findByMarker'] = {
     needed(input.marker);
     return listRequest(ctx, input, 'newest');
   },
-  parse: parsing([200], (ctx, input, { body }) => {
+  parse: parsing([200], (ctx, input, response) => {
     const marker = needed(input.marker);
     return readPage(
       ctx,
-      known(input.kind),
-      body,
+      input,
+      response,
       ({ name }, page) => hasMarker(name, marker) || (page?.includes(marker) ?? false),
     );
   }),

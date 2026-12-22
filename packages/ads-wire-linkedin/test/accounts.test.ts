@@ -18,8 +18,10 @@ function okValue<T>(parsed: WireAnswer<T>): T {
 const unknown = { ok: false, error: { class: 'unknown', code: 'unreadable', outcome: 'unknown' } };
 
 const ACCOUNT = { id: 510000001, name: 'Example', currency: 'USD', status: 'ACTIVE' };
-const one = (body: unknown) => getAccount.parse(ctx, {}, answer(body));
-const many = (body: unknown) => listAccounts.parse(ctx, { cursor: null }, answer(body));
+const one = (body: unknown, accountId = ctx.accountId) =>
+  getAccount.parse({ ...ctx, accountId }, {}, answer(body));
+const many = (body: unknown, cursor: string | null = null) =>
+  listAccounts.parse(ctx, { cursor }, answer(body));
 
 describe('an account', () => {
   it.each<[string, unknown, boolean, boolean | null]>([
@@ -48,7 +50,13 @@ describe('an account', () => {
 
   it('keeps every digit of a long id', () => {
     const text = '{"id":6755260984438374401,"name":"Example","currency":"USD","status":"ACTIVE"}';
-    expect(okValue(one(text)).accountId).toBe('6755260984438374401');
+    expect(okValue(one(text, '6755260984438374401')).accountId).toBe('6755260984438374401');
+  });
+
+  it('is unknown when it is another one than that of the context', () => {
+    for (const id of ['51000000', '5100000010', '0510000001']) {
+      expect(one(ACCOUNT, id)).toMatchObject(unknown);
+    }
   });
 
   it.each<[string, unknown]>([
@@ -73,6 +81,14 @@ describe('the pages of accounts', () => {
     expect(listAccounts.build(ctx, { cursor: null }).url).toMatch(/&pageSize=100$/);
     const { url } = listAccounts.build(ctx, { cursor: 'a&b=(c)/+' });
     expect(url).toMatch(/&pageToken=a%26b%3D%28c%29%2F%2B$/);
+    // An empty one would ask for the first page again.
+    expect(() => listAccounts.build(ctx, { cursor: '' })).toThrow(TypeError);
+  });
+
+  it('are unknown when the next one is the page that was asked for: they would never end', () => {
+    const body = { elements: [ACCOUNT], metadata: { nextPageToken: 'x' } };
+    expect(many(body, 'x')).toMatchObject(unknown);
+    expect(okValue(many(body, 'w')).nextCursor).toBe('x');
   });
 
   it.each<[unknown, string | null]>([

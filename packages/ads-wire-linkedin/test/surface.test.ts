@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as surface from '../src/index.ts';
 import { EFFECTS, EXCLUDED, MANAGER_OPERATIONS, OPERATIONS } from './operations.ts';
 
-const { wire } = surface;
+const { WIRE_NOTES, wire } = surface;
 
 const MEMBERS = [
   'platform',
@@ -60,8 +60,17 @@ describe('the public surface', () => {
     expect(wire.maxResults).toBe(300);
   });
 
-  it('holds only operations of the list, each with its effect', () => {
+  it('holds exactly the 23 and the 5 operations, each with its effect, and the hook', () => {
     expect(violations(wire)).toEqual([]);
+    expect(Object.keys(wire).sort()).toEqual([...MEMBERS].sort());
+    expect(Object.keys(wire.operations).sort()).toEqual([...OPERATIONS].sort());
+    expect(Object.keys(wire.manager ?? {}).sort()).toEqual([...MANAGER_OPERATIONS].sort());
+    expect(Object.keys(wire.leadHook ?? {}).sort()).toEqual(['read', 'verify']);
+  });
+
+  it('has 29 notes: one for each of the 28 operations, and one for the hook', () => {
+    expect(Object.keys(WIRE_NOTES)).toHaveLength(29);
+    expect(Object.keys(WIRE_NOTES).sort()).toEqual([...Object.keys(EFFECTS), 'leadHook'].sort());
   });
 
   it('would refuse an unknown name, an excluded one, a wrong effect and a new member', () => {

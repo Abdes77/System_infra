@@ -2,10 +2,10 @@
 // goes into `hash.ts` and nowhere else: not into a request, an error or an exception.
 import { decimalText } from './amounts.ts';
 import { constants } from './constants.ts';
-import { instantOf } from './days.ts';
+import { DAY_MS, instantOf } from './days.ts';
 import { clean, createdId, MAX_CODE, MAX_TEXT, parsing, readError, unreadable } from './errors.ts';
 import { emailHash, phoneHash } from './hash.ts';
-import { idOrUrn, isReference, leadUrn, urn } from './ids.ts';
+import { idIn, isReference, leadUrn, urn } from './ids.ts';
 import { elementsOf, isObject, readJson } from './json.ts';
 import { masked, withoutContactData } from './leads.ts';
 import { MAX_RESPONSE, restRequest } from './request.ts';
@@ -20,7 +20,7 @@ import type {
   WireResult,
 } from './wire.ts';
 
-const MOST_DAYS_MS = 90 * 86_400_000;
+const MOST_DAYS_MS = 90 * DAY_MS;
 
 // ---------- the conversion rules ----------
 
@@ -46,8 +46,8 @@ export const listConversions: NonNullable<WireOperations['listConversions']> = {
       if (!isObject(rule)) return unreadable('A conversion rule is no object');
       // A rule of the website tag has no method. LinkedIn refuses results for a disabled rule.
       if (rule.conversionMethod !== 'CONVERSIONS_API' || rule.enabled === false) continue;
-      const { id: number, name } = rule;
-      const id = idOrUrn(typeof number === 'number' ? `${number}` : number, 'llaPartnerConversion');
+      const { name } = rule;
+      const id = idIn(rule.id, 'llaPartnerConversion');
       if (id === null || typeof name !== 'string') {
         return unreadable('A conversion rule has no id or name');
       }
@@ -113,6 +113,13 @@ function checkOne(ctx: WireContext, now: number, conversion: string, result: Wir
     error: errorOf('invalid', code, message, field),
   });
   const at = instantOf(result.at);
+  // Any other word would be passed over, and the result sent as a conversion.
+  if (result.kind !== 'lost' && !Object.hasOwn(TYPES, result.kind)) {
+    throw new TypeError('The kind of a result is not known');
+  }
+  if (result.consent !== 'granted' && result.consent !== 'unknown') {
+    throw new TypeError('The consent of a result is not known');
+  }
   if (result.kind === 'lost') {
     return refused('not_supported', 'LinkedIn takes no lost results', 'kind');
   }

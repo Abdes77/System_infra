@@ -291,6 +291,11 @@ describe('the request of findTargets', () => {
     expect(url).toContain('&query=a%26q%3D%28b%29%2C%27%C3%BC&locale=');
   });
 
+  it('asks the gate for the largest answer: there are no pages, and no number of rows is named', () => {
+    const request = findTargets.build(ctx, { kind: 'industry', query: '', country: null });
+    expect(request.maxResponseBytes).toBe(8_388_608);
+  });
+
   it('refuses a kind that is no facet', () => {
     for (const kind of ['age', 'constructor'])
       expect(() => ask(kind as Kind, '')).toThrow(TypeError);

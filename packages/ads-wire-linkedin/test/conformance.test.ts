@@ -1,9 +1,9 @@
 // @vitest-environment node
-// Q41.1026: every fixture against `wire`, and the rules each request must keep. A fixture whose
-// operation has no code yet is held to its form and, for a request, to the rules (KAD14).
+// Q41.1026: every fixture against `wire`, and the rules each request must keep. No gap is left
+// (KAD14): the operations of `wire` are exactly the 28, each with its fixtures and its note.
 import { inspect, isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { wire } from '../src/index.ts';
+import { WIRE_NOTES, wire } from '../src/index.ts';
 import type { WireError, WireOperation, WireRequest } from '../src/wire.ts';
 import {
   answerFixture,
@@ -123,6 +123,7 @@ function formProblems(file: FixtureFile): string[] {
   need(typeof f.confirmed === 'boolean', 'confirmed: not true or false');
   need(typeof f.note === 'string' && (f.confirmed === true || f.note !== ''), 'note: missing');
   bad.push(...membersProblems('ctx', f.ctx, '', Object.keys(BASE_CONTEXT).join(' ')));
+  need(!lossy(f.input, false), 'input: a number that JSON.parse rounds');
   if (kind === 'build') {
     const more = 'body maxRequestBytes maxResponseBytes';
     bad.push(...membersProblems('request', f.request, 'method url headers secrets', more));
@@ -208,6 +209,39 @@ function coverage(files: readonly FixtureFile[], from: Wire): string {
   return [...[head, ...rows].map(line), `KAD14 ${complete} of ${NAMES.length}`].join('\n');
 }
 
+type Notes = Readonly<Record<string, unknown>>;
+
+/** One line for whatever is missing, or there and unknown: code, a fixture, or a part of a note. */
+function gaps(files: readonly FixtureFile[], from: Wire, notes: Notes): string[] {
+  const names = [
+    ...Object.keys(from.operations),
+    ...Object.keys(from.manager ?? {}).map((name) => `manager.${name}`),
+  ];
+  const noted = [...NAMES, 'leadHook'];
+  const bad = [
+    ...names.filter((name) => !NAMES.includes(name)).map((name) => `${name}: not one of the 28`),
+    ...Object.keys(notes)
+      .filter((name) => !noted.includes(name))
+      .map((name) => `${name}: a note of nothing`),
+  ];
+  for (const name of NAMES) {
+    if (!operationOf(from, name)) bad.push(`${name}: no code`);
+    const kinds = files.filter((f) => f.operation === name).map(kindOf);
+    for (const kind of KINDS) if (!kinds.includes(kind)) bad.push(`${name}: no ${kind} fixture`);
+  }
+  for (const name of noted) {
+    const note = notes[name];
+    const problems = membersProblems(name, note, 'page read confirmed note');
+    bad.push(...problems);
+    if (!isRecord(note) || problems.length > 0) continue;
+    if (typeof note.page !== 'string' || !note.page.startsWith(DOC)) bad.push(`${name}: no page`);
+    if (!isDay(note.read)) bad.push(`${name}: no day`);
+    if (typeof note.confirmed !== 'boolean') bad.push(`${name}: not said whether confirmed`);
+    if (typeof note.note !== 'string' || note.note.trim() === '') bad.push(`${name}: no note`);
+  }
+  return bad;
+}
+
 // ---------- the fixtures of the package ----------
 
 const folders = fixtureFolders();
@@ -222,10 +256,11 @@ describe('the fixtures', () => {
     expect(problemsOf(file, wire).join('\n')).toBe('');
   });
 
-  it('are counted, with the operations that have code', () => {
+  it('leave no gap: 28 operations with code, fixtures and notes, and the note of the hook', () => {
     const table = coverage(files, wire);
     console.log(`\n${table}\n`);
-    expect(table).toMatch(/^KAD14 \d+ of 28$/m);
+    expect(gaps(files, wire, WIRE_NOTES)).toEqual([]);
+    expect(table).toMatch(/^KAD14 28 of 28$/m);
   });
 });
 
@@ -331,6 +366,7 @@ describe('the harness', () => {
     ['a page of another site', vary(post, { page: 'https://example.com/' }), /^page/],
     ['a day that does not exist', vary(post, { read: '2026-02-30' }), /^read/],
     ['no note', vary(post, { confirmed: false }), /^note/],
+    ['a rounded number in the input', vary(post, { n: 2 ** 60 }, 'input'), /^input/],
     ['a rounded id', vary(answer, { response: rounded }), /bodyText/],
     ['an error that is ok', { ...answer.file, name: 'error.json' }, /error is missing/],
     ['a header in capitals', vary(answer, { headers: { 'X-Id': '1' } }, 'response'), /lower case/],
@@ -343,6 +379,52 @@ describe('the harness', () => {
       const found = problemsOf(vary(good, { [member]: undefined }), toys);
       expect(found).toContain(`fixture: member ${member} is missing`);
     }
+  });
+
+  it('finds each gap', () => {
+    const without = (holder: object, name: string) =>
+      Object.fromEntries(Object.entries(holder).filter(([key]) => key !== name));
+    const { operations, manager } = wire;
+    const all = { operations, manager };
+    const found = (change: { files?: FixtureFile[]; from?: Wire; notes?: Notes }) =>
+      gaps(change.files ?? files, change.from ?? all, change.notes ?? WIRE_NOTES);
+    expect(found({})).toEqual([]);
+
+    for (const name of NAMES) {
+      for (const kind of KINDS) {
+        const left = files.filter((f) => f.operation !== name || kindOf(f) !== kind);
+        expect(found({ files: left })).toEqual([`${name}: no ${kind} fixture`]);
+      }
+      const short = name.replace('manager.', '');
+      const from =
+        short === name
+          ? { operations: without(operations, name), manager }
+          : { operations, manager: without(manager ?? {}, short) };
+      expect(found({ from })).toEqual([`${name}: no code`]);
+    }
+    expect(found({ from: { operations, manager: null } })).toHaveLength(MANAGER_OPERATIONS.length);
+    expect(found({ from: { operations: { ...operations, getLead: toy }, manager } })).toEqual([
+      'getLead: not one of the 28',
+    ]);
+
+    for (const name of [...NAMES, 'leadHook']) {
+      expect(found({ notes: without(WIRE_NOTES, name) })).toHaveLength(1);
+      const wrong: [string, unknown][] = [
+        ['page', 'https://example.com/'],
+        ['read', '2026-02-30'],
+        ['confirmed', 'yes'],
+        ['note', ' '],
+      ];
+      for (const [member, value] of wrong) {
+        for (const x of [value, undefined]) {
+          const notes = { ...WIRE_NOTES, [name]: { ...WIRE_NOTES[name], [member]: x } };
+          expect(found({ notes }), `${name}.${member}`).toHaveLength(1);
+        }
+        const notes = { ...WIRE_NOTES, [name]: without(WIRE_NOTES[name] ?? {}, member) };
+        expect(found({ notes })).toEqual([`${name}: member ${member} is missing`]);
+      }
+    }
+    expect(found({ notes: { ...WIRE_NOTES, getLead: WIRE_NOTES.leadHook } })).toHaveLength(1);
   });
 
   const at = (url: string): [Sample, Json] => [post, { url }];

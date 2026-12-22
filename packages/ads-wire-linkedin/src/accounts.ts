@@ -1,12 +1,10 @@
 // Q41.1010: the ad accounts the signed-in person can manage, and one of them.
 import { parsing, unreadable } from './errors.ts';
-import { bareId, idOrUrn } from './ids.ts';
+import { idIn } from './ids.ts';
 import { elementsOf, isObject, nextPageToken, readJson } from './json.ts';
-import { restRequest } from './request.ts';
+import { inAccount, PAGE_ROWS, pageToken, restRequest } from './request.ts';
 import { list, record, value } from './restli.ts';
 import type { Page, Paged, WireAccount, WireAnswer, WireOperation, WireRequest } from './wire.ts';
-
-const PAGE_SIZE = '100';
 
 /** A filter of the finders `q=search`: `(values:List(a,b))`. */
 export const oneOf = (words: readonly string[]) => record([['values', list(words.map(value))]]);
@@ -23,17 +21,17 @@ export function accountsRequest({ cursor }: Page): WireRequest {
     query: [
       ['q', value('search')],
       ['search', search],
-      ['pageSize', value(PAGE_SIZE)],
-      ...(cursor === null ? [] : [['pageToken', value(cursor)] as const]),
+      ['pageSize', value(`${PAGE_ROWS}`)],
+      ...pageToken(cursor),
     ],
   });
 }
 
 /** One account of an answer; null without its id, name or currency. */
-export function readAccount(x: unknown): WireAccount | null {
+function readAccount(x: unknown): WireAccount | null {
   if (!isObject(x)) return null;
   const { name, currency } = x;
-  const accountId = idOrUrn(typeof x.id === 'number' ? `${x.id}` : x.id, 'sponsoredAccount');
+  const accountId = idIn(x.id, 'sponsoredAccount');
   if (accountId === null || typeof name !== 'string' || name === '') return null;
   if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return null;
   const serving: unknown[] = Array.isArray(x.servingStatuses) ? x.servingStatuses : [];
@@ -52,7 +50,7 @@ export function readAccount(x: unknown): WireAccount | null {
 }
 
 /** One page of accounts. An account that cannot be read makes the whole answer unreadable. */
-export function readAccounts(body: Uint8Array): WireAnswer<Paged<WireAccount>> {
+export function readAccounts({ cursor }: Page, body: Uint8Array): WireAnswer<Paged<WireAccount>> {
   const json = readJson(body);
   if (!json.ok) return unreadable('The answer with the accounts is not JSON');
   const items: WireAccount[] = [];
@@ -61,27 +59,26 @@ export function readAccounts(body: Uint8Array): WireAnswer<Paged<WireAccount>> {
     if (account === null) return unreadable('An account has no id, name or currency');
     items.push(account);
   }
-  return { ok: true, value: { items, nextCursor: nextPageToken(json.value) } };
+  return { ok: true, value: { items, nextCursor: nextPageToken(json.value, cursor) } };
 }
 
 export const listAccounts: WireOperation<Page, Paged<WireAccount>> = {
   effect: 'read',
   build: (_, input) => accountsRequest(input),
-  parse: parsing([200], (_, _input, { body }) => readAccounts(body)),
+  parse: parsing([200], (_, input, { body }) => readAccounts(input, body)),
 };
 
 export const getAccount: WireOperation<Record<string, never>, WireAccount> = {
   effect: 'read',
-  build: (ctx) =>
-    restRequest({
-      method: 'GET',
-      path: ['adAccounts', value(bareId('sponsoredAccount', ctx.accountId))],
-    }),
-  parse: parsing([200], (_, _input, { body }) => {
+  build: (ctx) => restRequest({ method: 'GET', path: inAccount(ctx.accountId) }),
+  parse: parsing([200], (ctx, _input, { body }) => {
     const json = readJson(body);
     const account = json.ok ? readAccount(json.value) : null;
-    return account === null
-      ? unreadable('The answer is not an account with id, name and currency')
-      : { ok: true, value: account };
+    if (account === null) {
+      return unreadable('The answer is not an account with id, name and currency');
+    }
+    return account.accountId === ctx.accountId
+      ? { ok: true, value: account }
+      : unreadable('The answer is about another account');
   }),
 };

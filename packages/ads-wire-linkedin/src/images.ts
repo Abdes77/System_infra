@@ -4,6 +4,7 @@
 import { parsing, unreadable } from './errors.ts';
 import { identityUrn, idOf, urn } from './ids.ts';
 import { isObject, readJson } from './json.ts';
+import { filled } from './names.ts';
 import { BEARER, MAX_ADDRESS, MAX_BODY, MAX_QUERY, restRequest } from './request.ts';
 import { value } from './restli.ts';
 import type { WireOperations } from './wire.ts';
@@ -39,11 +40,8 @@ function isUploadAddress(text: unknown): text is string {
 
 export const startImageUpload: NonNullable<WireOperations['startImageUpload']> = {
   effect: 'change',
-  build: (ctx, { name }) => {
-    if (typeof name !== 'string' || name.trim() === '') {
-      throw new TypeError('An image needs a name');
-    }
-    return restRequest({
+  build: (ctx, { name }) =>
+    restRequest({
       method: 'POST',
       path: ['images'],
       query: [['action', value('initializeUpload')]],
@@ -52,12 +50,11 @@ export const startImageUpload: NonNullable<WireOperations['startImageUpload']> =
           owner: identityUrn(ctx),
           mediaLibraryMetadata: {
             associatedAccount: urn('sponsoredAccount', ctx.accountId),
-            assetName: name,
+            assetName: filled(name, 'An image needs a name'),
           },
         },
       },
-    });
-  },
+    }),
   parse: parsing([200], (_ctx, _input, response) => {
     const json = readJson(response.body);
     const answer = json.ok && isObject(json.value) ? json.value.value : null;

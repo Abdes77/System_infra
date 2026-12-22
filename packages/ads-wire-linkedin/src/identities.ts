@@ -2,11 +2,10 @@
 import { parsing, unreadable } from './errors.ts';
 import { idOf, organizationIdOf } from './ids.ts';
 import { elementsOf, isObject, nextStart, readJson, startOf } from './json.ts';
-import { restRequest } from './request.ts';
+import { PAGE_ROWS, restRequest, rowsFrom } from './request.ts';
 import { value } from './restli.ts';
 import type { Page, Paged, WireAnswer, WireIdentity, WireOperation } from './wire.ts';
 
-const COUNT = 100;
 /** The collection of the roles members have on a page. */
 export const PAGE_ROLES = 'organizationAcls';
 /** The role that may advertise as the page and do nothing else. */
@@ -49,12 +48,7 @@ export const listIdentities: WireOperation<Page, Paged<WireIdentity>> = {
     restRequest({
       method: 'GET',
       path: [PAGE_ROLES],
-      query: [
-        ['q', value('roleAssignee')],
-        ['state', value('APPROVED')],
-        ['count', value(`${COUNT}`)],
-        ['start', value(`${startOf(cursor)}`)],
-      ],
+      query: [['q', value('roleAssignee')], ['state', value('APPROVED')], ...rowsFrom(cursor)],
     }),
   parse: parsing([200], (_, { cursor }, { body }) => {
     const read = readRoles(body, MAY_ADVERTISE);
@@ -64,7 +58,7 @@ export const listIdentities: WireOperation<Page, Paged<WireIdentity>> = {
     // Over the raw rows: the ones left out above count too.
     return {
       ok: true,
-      value: { items, nextCursor: nextStart(read.value.answer, startOf(cursor), COUNT) },
+      value: { items, nextCursor: nextStart(read.value.answer, startOf(cursor), PAGE_ROWS) },
     };
   }),
 };

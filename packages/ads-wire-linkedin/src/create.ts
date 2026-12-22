@@ -3,12 +3,11 @@
 // statement. What LinkedIn cannot do exactly as asked is a `TypeError`.
 import { moneyAboveZero } from './amounts.ts';
 import { bidFields } from './bids.ts';
-import { addDays, dayStart } from './days.ts';
+import { addDays, dayStart, instantOf } from './days.ts';
 import { createdId, parsing } from './errors.ts';
-import { bareId, urn } from './ids.ts';
+import { urn } from './ids.ts';
 import { fitName } from './names.ts';
-import { restRequest } from './request.ts';
-import { value } from './restli.ts';
+import { inAccount, restRequest } from './request.ts';
 import { localeOf, targetingCriteria } from './targeting.ts';
 import type {
   CreateAdGroupInput,
@@ -24,12 +23,7 @@ export function runSchedule(
   ctx: WireContext,
   { startDay, endDay }: { startDay: string; endDay: string },
 ): { start: number; end: number } {
-  const now = Date.parse(ctx.now);
-  // Without the Z the instant would depend on the zone of the server.
-  if (Number.isNaN(now) || !ctx.now.endsWith('Z')) {
-    throw new TypeError('The instant of the context is not ISO text in UTC');
-  }
-  const start = Math.max(dayStart(startDay), now);
+  const start = Math.max(dayStart(startDay), instantOf(ctx.now));
   // LinkedIn's end is exclusive, so the last day runs in full.
   const end = dayStart(addDays(endDay, 1));
   if (end <= start) throw new TypeError('The last day is over before the start');
@@ -43,7 +37,7 @@ export function onlyFeed(kind: WireCampaignKind): void {
 function createRequest(ctx: WireContext, collection: string, fields: object): WireRequest {
   return restRequest({
     method: 'POST',
-    path: ['adAccounts', value(bareId('sponsoredAccount', ctx.accountId)), collection],
+    path: [...inAccount(ctx.accountId), collection],
     body: { account: urn('sponsoredAccount', ctx.accountId), ...fields },
   });
 }

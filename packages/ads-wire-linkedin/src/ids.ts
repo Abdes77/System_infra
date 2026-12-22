@@ -60,7 +60,8 @@ export function identityUrn(ctx: WireContext): string {
   return urn('organization', ctx.identityId);
 }
 
-function decoded(text: unknown): string | null {
+/** The text without its percent-encoding; null for what is no text or has a broken code. */
+export function decoded(text: unknown): string | null {
   if (typeof text !== 'string') return null;
   try {
     return decodeURIComponent(text);
@@ -81,6 +82,11 @@ export function idOf(text: unknown, kind: UrnKind): string | null {
 export function idOrUrn(text: unknown, kind: UrnKind): string | null {
   const plain = decoded(text);
   return plain !== null && FORMS[kind].test(plain) ? plain : idOf(text, kind);
+}
+
+/** The id in the member of an answer: a number as `readJson` gives it, a text or a URN. */
+export function idIn(member: unknown, kind: UrnKind): string | null {
+  return idOrUrn(typeof member === 'number' ? `${member}` : member, kind);
 }
 
 /** The bare id of the form in `urn:li:versionedLeadGenForm:(urn:li:leadGenForm:<id>,<version>)`. */

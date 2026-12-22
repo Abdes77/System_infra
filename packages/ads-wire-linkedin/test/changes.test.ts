@@ -294,6 +294,13 @@ describe('the answer to a batch', () => {
     expect(several(responseOf(400, '{"status":400,"mess'))).toMatchObject(UNKNOWN);
   });
 
+  it('is an error, not an exception, also when there is none', () => {
+    for (const none of [null, undefined, {}]) {
+      const answer = setEndDay.parse(BASE_CONTEXT, TWO, none as never);
+      expect(answer).toMatchObject(UNKNOWN);
+    }
+  });
+
   it('without an ad group in the input is never ok', () => {
     const answer = setEndDay.parse(BASE_CONTEXT, { ...ONE, adGroupIds: [] }, responseOf(200, DONE));
     expect(answer).toMatchObject(UNKNOWN);

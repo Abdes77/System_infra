@@ -2,7 +2,10 @@
 // (Q41.1022).
 import type { WireContext } from './wire.ts';
 
-const goodDigits = (digits: number) => Number.isInteger(digits) && digits >= 0 && digits <= 10;
+/** As many places as a currency can have. */
+export const MOST_DIGITS = 10;
+const goodDigits = (digits: number) =>
+  Number.isInteger(digits) && digits >= 0 && digits <= MOST_DIGITS;
 
 /** `(1250, 2)` is `12.50`, `(5, 3)` is `0.005`, `(1250, 0)` is `1250`. */
 export function decimalText(minor: number, digits: number): string {

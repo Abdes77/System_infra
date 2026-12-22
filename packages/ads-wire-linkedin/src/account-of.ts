@@ -1,18 +1,17 @@
 // The account a finished request acts on, read back from the request alone (Q41.1009). The server
 // compares it with the account it meant, as its last check before money moves. So whatever names an
 // account here and cannot be read is an exception, never "no account".
+import { decoded } from './ids.ts';
 import { isObject } from './json.ts';
 import type { WireRequest } from './wire.ts';
 
 const IN_QUERY = new Set(['accounts', 'account', 'owner']);
 const IN_BODY = new Set(['account', 'owner', 'dscAdAccount', 'associatedAccount']);
 
-function decoded(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    throw new TypeError('The request names an account that cannot be read');
-  }
+function plain(text: string): string {
+  const read = decoded(text);
+  if (read === null) throw new TypeError('The request names an account that cannot be read');
+  return read;
 }
 
 /**
@@ -53,7 +52,7 @@ function idsInBody(body: string | Uint8Array | undefined): string[] {
       if (typeof x === 'number' && !Number.isSafeInteger(x)) {
         throw new TypeError('The request names an account that cannot be read');
       }
-      ids.push(...idsIn(decoded(String(x))));
+      ids.push(...idsIn(plain(String(x))));
     }
   }
   return ids;
@@ -61,13 +60,18 @@ function idsInBody(body: string | Uint8Array | undefined): string[] {
 
 /** The bare id; null when the request names no account. Two different ids are a `TypeError`. */
 export function accountOf(request: WireRequest): string | null {
-  // `URL` resolves dots in the path as the network does.
+  // `URL` resolves dots in the path as the network does. A dot after the host, or another case of the
+  // path, names the same place.
   const url = new URL(request.url);
-  if (url.hostname !== 'api.linkedin.com') return null;
-  const [root, collection, id = ''] = url.pathname.split('/').filter(Boolean).map(decoded);
-  const inPath = root === 'rest' && collection === 'adAccounts' ? id : '';
+  if (url.hostname.replace(/\.$/, '') !== 'api.linkedin.com') return null;
+  const [root, collection, id = ''] = url.pathname.split('/').filter(Boolean).map(plain);
+  const place = `${root}/${collection}`.toLowerCase() === 'rest/adaccounts' ? id : '';
+  const inPath = idsIn(place);
+  if (place !== '' && inPath.length === 0) {
+    throw new TypeError('The path names something else where the account belongs');
+  }
   const found = new Set([
-    ...idsIn(inPath),
+    ...inPath,
     ...[...url.searchParams].flatMap(([key, v]) => (IN_QUERY.has(key) ? idsIn(v) : [])),
     ...idsInBody(request.body),
   ]);

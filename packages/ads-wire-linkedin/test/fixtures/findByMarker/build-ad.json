@@ -19,6 +19,7 @@
       "X-Restli-Protocol-Version": "2.0.0",
       "X-RestLi-Method": "FINDER"
     },
-    "secrets": ["oauthAccessToken"]
+    "secrets": ["oauthAccessToken"],
+    "maxResponseBytes": 8388608
   }
 }

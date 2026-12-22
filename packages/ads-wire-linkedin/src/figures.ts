@@ -1,7 +1,7 @@
 // Q41.1015: what each account, campaign, ad group and ad cost and brought, day by day in UTC. The
 // spending guard counts with these figures: an answer that may be short or cannot be read in full
 // is an error, never a smaller number.
-import { minorDown, minorUp } from './amounts.ts';
+import { MOST_DIGITS, minorDown, minorUp } from './amounts.ts';
 import { addDays, dayStart } from './days.ts';
 import { parsing, unreadable } from './errors.ts';
 import { idOf, type UrnKind, urn } from './ids.ts';
@@ -69,9 +69,6 @@ function singleDay(range: unknown): string | null {
   return `${year?.padStart(4, '0')}-${month?.padStart(2, '0')}-${day?.padStart(2, '0')}`;
 }
 
-/** As many places as a currency can have (`amounts.ts`). */
-const MOST_PLACES = 10;
-
 /**
  * An amount in plain digits. A decimal with many places can come with an exponent (`0E-10`, `1.5E+3`),
  * as JSON writes numbers too; the digits are moved, never calculated. `amounts.ts` takes 30 digits: a
@@ -85,7 +82,7 @@ function plain(amount: unknown): unknown {
   const point = whole.length + Number(exponent);
   const digits = `${'0'.repeat(Math.max(0, 1 - point))}${whole}${fraction}`;
   const at = Math.max(1, point);
-  const cut = at + MOST_PLACES;
+  const cut = at + MOST_DIGITS;
   const rest = `${digits.slice(at, cut)}${/[1-9]/.test(digits.slice(cut)) ? '1' : ''}`;
   return `${digits.slice(0, at).padEnd(at, '0')}${rest === '' ? '' : `.${rest}`}`;
 }

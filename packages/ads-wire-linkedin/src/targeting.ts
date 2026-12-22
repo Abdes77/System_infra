@@ -2,7 +2,7 @@
 // LinkedIn's targeting, or `targetingCriteria` throws: nothing of them is dropped or guessed.
 import { parsing, unreadable } from './errors.ts';
 import { elementsOf, isObject, readJson } from './json.ts';
-import { restRequest } from './request.ts';
+import { MAX_RESPONSE, restRequest } from './request.ts';
 import { record, value } from './restli.ts';
 import locales from './vendor/locales.json' with { type: 'json' };
 import type { WireCategory, WireOperation, WirePlace, WireTarget, WireTargeting } from './wire.ts';
@@ -114,12 +114,13 @@ function genders(gender: WireTargeting['gender']): string[] {
 
 /** Advertising for these may not choose people by age or gender. */
 const PROTECTED: readonly WireCategory[] = ['housing', 'employment', 'credit'];
+const CATEGORIES: readonly WireCategory[] = [...PROTECTED, 'political'];
 
 // ---------- the targeting ----------
 
 /** The values by the URN of their facet; any one of them is enough. */
 type AnyOf = { or: Record<string, string[]> };
-export interface TargetingCriteria {
+interface TargetingCriteria {
   include: { and: AnyOf[] };
   exclude?: AnyOf;
 }
@@ -135,6 +136,9 @@ export function targetingCriteria(
 ): TargetingCriteria {
   const { places, excludedPlaces, languages, ageMin, ageMax, gender, targets } = targeting;
   if (places.length === 0) throw new TypeError('The targeting has no place');
+  // A word nobody knows could be one that protects people, or a political one.
+  if (!categories.every((c) => CATEGORIES.includes(c)))
+    throw new TypeError('A category is not known');
   const ages = ageRanges(ageMin, ageMax);
   const people = genders(gender);
   if (ages.length + people.length > 0 && categories.some((c) => PROTECTED.includes(c))) {
@@ -194,6 +198,8 @@ export const findTargets: WireOperation<
           ]),
         ],
       ],
+      // LinkedIn has no pages here and names no greatest number of rows.
+      maxResponseBytes: MAX_RESPONSE,
     });
   },
   parse: parsing([200], (_, input, { body }) => {

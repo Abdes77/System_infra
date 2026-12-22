@@ -214,6 +214,8 @@ describe('createAdGroup', () => {
     ['the status removed', [{}, { status: 'removed' }]],
     ['a goal nobody knows', [{}, { goal: 'awareness' }]],
     ['no place', [{}, { targeting: { ...AD_GROUP.targeting, places: [] } }]],
+    ['a category nobody knows', [{}, { categories: ['Housing'] }]],
+    ['a category nobody knows beside a right one', [{}, { categories: ['political', 'x'] }]],
     [
       'an age limit for housing',
       [{}, { categories: ['housing'], targeting: { ...AD_GROUP.targeting, ageMin: 25 } }],

@@ -1,5 +1,6 @@
 // LinkedIn's error answers as the contract's classes (Q41.1008), and the frame of every `parse`:
 // nothing throws, and nothing of an unreadable answer is quoted.
+import { DAY_MS } from './days.ts';
 import { idOrUrn, type UrnKind } from './ids.ts';
 import { isObject, readJson } from './json.ts';
 import type {
@@ -11,7 +12,6 @@ import type {
   WireResponse,
 } from './wire.ts';
 
-const DAY_MS = 86_400_000;
 const HOLD = 'BILLING_HOLD';
 /** Where LinkedIn's own texts are cut: the code, and the message or the path of a field. */
 export const MAX_CODE = 100;
@@ -40,7 +40,9 @@ function untilMidnight(ctx: WireContext): number | null {
 
 /** A 4xx or 5xx. */
 function classOf(status: number, code: string, message: string): WireErrorClass {
-  if (status >= 500) return 'transient';
+  // After a timeout the change may have happened (question 22 of the research document), whatever
+  // the text says.
+  if (status >= 500 || status === 408) return 'transient';
   if (code.includes(HOLD) || message.includes(HOLD)) return 'billing';
   switch (status) {
     case 401:
@@ -51,9 +53,6 @@ function classOf(status: number, code: string, message: string): WireErrorClass 
       return 'permission';
     case 404:
       return 'notFound';
-    case 408:
-      // After a timeout the change may have happened (question 22 of the research document).
-      return 'transient';
     case 409:
       return 'conflict';
     case 429:
@@ -95,15 +94,16 @@ export function readError(ctx: WireContext, response: WireResponse): WireError {
     return { ...unreadable('The body of the error answer is not JSON').error, retryAfterMs };
   }
   const body = isObject(json.value) ? json.value : {};
-  // The words are looked for in the whole text, before it is cut.
-  const said = clean(body.message, Number.POSITIVE_INFINITY);
   const word = clean(body.code, Number.POSITIVE_INFINITY);
-  const kind = classOf(status, word, said);
+  // The words are looked for in the whole text, before it is cut; a line break parts two words.
+  const said = typeof body.message === 'string' ? body.message : '';
+  const kind = classOf(status, word, said.replace(/[\p{Cc}\s]+/gu, ' '));
   const code = word || clean(body.serviceErrorCode, MAX_CODE) || `${status}`;
   return {
     class: kind,
     code: kind === 'billing' ? HOLD : status === 426 ? '426' : clean(code, MAX_CODE),
-    message: clean(said, MAX_TEXT) || `LinkedIn answered with status ${status} and no message`,
+    message:
+      clean(body.message, MAX_TEXT) || `LinkedIn answered with status ${status} and no message`,
     retryAfterMs: kind === 'quota' ? untilMidnight(ctx) : retryAfterMs,
     field: fieldOf(body.errorDetails),
     outcome: kind === 'transient' ? 'unknown' : 'not_applied',
@@ -111,16 +111,19 @@ export function readError(ctx: WireContext, response: WireResponse): WireError {
 }
 
 /**
- * The `parse` of an operation: `read` for the statuses the vendor names as success, `readError` for
- * 4xx and 5xx, `unreadable` for every other status and for any exception.
+ * The `parse` of an operation: `read` for the statuses the vendor names as success (`any`: `read`
+ * looks at the status itself), `readError` for 4xx and 5xx, `unreadable` for every other status and
+ * for any exception.
  */
 export function parsing<I, O>(
-  success: readonly number[],
+  success: readonly number[] | 'any',
   read: (ctx: WireContext, input: I, response: WireResponse) => WireAnswer<O>,
 ): WireOperation<I, O>['parse'] {
   return (ctx, input, response) => {
     try {
-      if (success.includes(response.status)) return read(ctx, input, response);
+      if (success === 'any' || success.includes(response.status)) {
+        return read(ctx, input, response);
+      }
       return { ok: false, error: readError(ctx, response) };
     } catch {
       // The exception may quote the body, so it is not read.

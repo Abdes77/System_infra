@@ -14,13 +14,16 @@ import { parseAst } from 'vitest/node';
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const FORBIDDEN: Record<string, RegExp> = {
-  'fetch(': /\bfetch\s*(\?\.\s*)?\(/,
+  fetch: /\bfetch\b/,
   XMLHttpRequest: /\bXMLHttpRequest\b/,
   WebSocket: /\bWebSocket\b/,
   'Date.now': /\bDate\s*\??\.\s*now\b/,
-  'Date without an argument': /\bDate\s*\(\s*\)|\bnew\s+Date\b(?!\s*\()/,
-  'performance.now': /\bperformance\s*\??\.\s*now\b/,
+  'new Date without an argument': /\bnew\s+Date\b(?!\s*\(\s*[^\s)])/,
+  // Called without `new` it is the time now, whatever its argument; by another name nobody sees `now`.
+  'Date in another way': /(?<!\bnew\s+)\bDate\b(?!\s*\??\.\s*(?:now|parse|UTC)\b)/,
+  performance: /\bperformance\b/,
   'Math.random': /\bMath\s*\??\.\s*random\b/,
+  'Math in another way': /\bMath\b(?!\s*\??\.\s*[a-z])/,
   crypto: /\bcrypto\b/,
   randomBytes: /\brandomBytes\b/,
   process: /\bprocess\b/,
@@ -137,6 +140,7 @@ describe('imports of packages/ads-wire-linkedin/src', () => {
         'src/b.ts': "import { sha256 } from '@noble/hashes/sha2.js';",
         'src/sub/d.ts': "import w from '../vendor/w.json' with { type: 'json' };",
         'src/e.ts': 'export const at = (ms: number) => new Date(ms).toISOString();',
+        'src/g.ts': 'const at = Date.parse(text), day = Date.UTC(2026, 1), a = Math.max(at, day);',
         'src/f.ts':
           "// fetch(x), process and Math.random()\n/* crypto, new Date() */\nimport './b.ts';",
         'src/vendor/w.json': '{ "process": "crypto" }',
@@ -172,13 +176,23 @@ describe('imports of packages/ads-wire-linkedin/src', () => {
   });
 
   const broken: Record<string, string[]> = {
-    'fetch(': ["fetch('https://x');", 'fetch (url);'],
+    fetch: ["fetch('https://x');", 'fetch (url);', 'const f = fetch;', 'send({ fetch });'],
     XMLHttpRequest: ['new XMLHttpRequest();'],
     WebSocket: ["new WebSocket('wss://x');"],
     'Date.now': ['const t = Date.now();', 'const now = Date?.now;'],
-    'Date without an argument': ['new Date();', 'new Date;', 'Date();', 'new Date(/* none */);'],
-    'performance.now': ['performance.now();'],
+    'new Date without an argument': ['new Date();', 'new Date;', 'new Date(/* none */);'],
+    'Date in another way': [
+      'Date();',
+      'Date(5);',
+      'const { now } = Date;',
+      "Date['now']();",
+      '(Date).now();',
+      'Date!.now();',
+      'const D = Date;',
+    ],
+    performance: ['performance.now();', "performance['now']();", 'const { now } = performance;'],
     'Math.random': ['Math.random();'],
+    'Math in another way': ["Math['random']();", 'const { random } = Math;', 'Math!.random();'],
     crypto: ['crypto.randomUUID();'],
     randomBytes: ["import { randomBytes } from '@noble/hashes/utils.js';"],
     process: ['process.exit(1);'],

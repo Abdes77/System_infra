@@ -8,6 +8,12 @@ export function hasMarker(name: string, marker: string): boolean {
   return marker !== '' && name.endsWith(ending(marker));
 }
 
+/** A text with more in it than white space. `problem` is the text of the exception. */
+export function filled(text: unknown, problem: string): string {
+  if (typeof text !== 'string' || text.trim() === '') throw new TypeError(problem);
+  return text;
+}
+
 /** The name, cut before ` [<marker>]` when it is too long, never inside a character as a reader sees it. */
 export function fitName(name: string, marker: string): string {
   if (!hasMarker(name, marker)) throw new TypeError('The name does not end with its marker');

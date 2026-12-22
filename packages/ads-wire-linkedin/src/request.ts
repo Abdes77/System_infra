@@ -1,7 +1,9 @@
 // Every request to `api.linkedin.com` (Q41.1007): the address, the headers, the credential by its
 // name in one header, and LinkedIn's and the gate's limits.
 import { constants } from './constants.ts';
-import { literal, type Written } from './restli.ts';
+import { bareId } from './ids.ts';
+import { startOf } from './json.ts';
+import { literal, value, type Written } from './restli.ts';
 import type { WireRequest } from './wire.ts';
 
 const ROOT = 'https://api.linkedin.com/rest/';
@@ -25,6 +27,22 @@ export interface RestRequest {
   body?: unknown;
   maxResponseBytes?: number;
 }
+
+/** The path of an ad account; what stands in it follows. */
+export const inAccount = (accountId: string) =>
+  ['adAccounts', value(bareId('sponsoredAccount', accountId))] as const;
+
+/** The rows asked for in one page of a list. */
+export const PAGE_ROWS = 100;
+/** The old paging, by `count` and `start`. */
+export const rowsFrom = (cursor: string | null) =>
+  [
+    ['count', value(`${PAGE_ROWS}`)],
+    ['start', value(`${startOf(cursor)}`)],
+  ] as const;
+/** The new paging: the token of the page, but for the first. */
+export const pageToken = (cursor: string | null) =>
+  cursor === null ? [] : [['pageToken', value(cursor)] as const];
 
 function segment(part: string | Written): string {
   const written = typeof part === 'string' ? literal(part) : part.written;

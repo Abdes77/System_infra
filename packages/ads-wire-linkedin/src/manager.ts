@@ -7,7 +7,7 @@ import { bareId, urn } from './ids.ts';
 import { nextStart } from './json.ts';
 import { fitName, hasMarker } from './names.ts';
 import { needed } from './objects.ts';
-import { restRequest } from './request.ts';
+import { inAccount, restRequest } from './request.ts';
 import { record, value } from './restli.ts';
 import type { WireManager } from './wire.ts';
 
@@ -43,8 +43,9 @@ export const findAccounts: WireManager['findAccounts'] = {
     if (input.marker !== null) needed(input.marker);
     return accountsRequest(input);
   },
-  parse: parsing([200], (_ctx, { marker }, { body }) => {
-    const page = readAccounts(body);
+  parse: parsing([200], (_ctx, input, { body }) => {
+    const { marker } = input;
+    const page = readAccounts(input, body);
     if (!page.ok || marker === null) return page;
     const items = page.value.items.filter(({ name }) => hasMarker(name, needed(marker)));
     return { ok: true, value: { ...page.value, items } };
@@ -115,7 +116,7 @@ export const closeAccount: NonNullable<WireManager['closeAccount']> = {
   build: (_, { accountId }) =>
     restRequest({
       method: 'POST',
-      path: ['adAccounts', value(bareId('sponsoredAccount', accountId))],
+      path: inAccount(accountId),
       restliMethod: 'PARTIAL_UPDATE',
       body: { patch: { $set: { status: 'PENDING_DELETION' } } },
     }),

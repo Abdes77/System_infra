@@ -32,13 +32,15 @@ const SAMPLES: Record<Kind, Json> = {
     intendedStatus: 'ACTIVE',
   },
 };
+/** The bare ids of the samples: `getObject` takes no other object for the one it asked for. */
+const IDS: Record<Kind, string> = { campaign: '61', ad_group: '14', ad: '12' };
 const FOUND = { id: '1', parentId: null };
 const FIRST = { parentId: null, cursor: null };
 
 const listed = (kind: Kind, body: unknown, at = ctx) =>
   listObjects.parse(at, { kind, ...FIRST }, answer(body));
-const got = (kind: Kind, body: unknown, at = ctx) =>
-  getObject.parse(at, { kind, ...FOUND }, answer(body));
+const got = (kind: Kind, body: unknown, at = ctx, id = IDS[kind]) =>
+  getObject.parse(at, { kind, id, parentId: null }, answer(body));
 
 /** The object as `getObject` reads it; a list must read it alike. */
 function read(kind: Kind, change: Json, at = ctx): WireObject {
@@ -181,7 +183,15 @@ describe('the rest of an object', () => {
 
   it('keeps every digit of a long id', () => {
     const text = '{"id":6755260984438374401,"status":"ACTIVE"}';
-    expect(okValue(got('campaign', text))?.id).toBe('6755260984438374401');
+    expect(okValue(got('campaign', text, ctx, '6755260984438374401'))?.id).toBe(
+      '6755260984438374401',
+    );
+  });
+
+  it.each(KINDS)('is unknown when it is another one than was asked for, %s', (kind) => {
+    for (const id of ['1', `${IDS[kind]}0`, `0${IDS[kind]}`]) {
+      expect(got(kind, SAMPLES[kind], ctx, id)).toMatchObject(unknown);
+    }
   });
 
   it('has the landing address only from the read of one ad', () => {
@@ -251,6 +261,23 @@ describe('the requests', () => {
       expect(finding.url).toContain('&pageSize=100&sortOrder=DESCENDING');
       expect(finding.url).not.toContain('ab12');
       expect(listing.url.endsWith('&pageToken=a%26b%3D%28c%29%2F%2B')).toBe(cursor !== null);
+    }
+  });
+
+  it('refuse an empty cursor, which would ask for the first page again', () => {
+    const input = { kind: 'ad' as const, parentId: null, cursor: '' };
+    expect(() => listObjects.build(ctx, input)).toThrow(TypeError);
+    expect(() => findByMarker.build(ctx, { ...input, marker: 'ab12' })).toThrow(TypeError);
+  });
+
+  it.each(KINDS)('ask the gate for the largest answer it takes: %s', (kind) => {
+    const list = { kind, ...FIRST };
+    for (const request of [
+      listObjects.build(ctx, list),
+      findByMarker.build(ctx, { ...list, marker: 'ab12' }),
+      getObject.build(ctx, { kind, id: '1', parentId: null }),
+    ]) {
+      expect(request.maxResponseBytes).toBe(8_388_608);
     }
   });
 
@@ -331,6 +358,14 @@ describe('a search by marker', () => {
     expect(all.items.map((item) => item.id)).toEqual(['3', '2', '1']);
     expect(all.nextCursor).toBe('x');
     expect(okValue(find(ids, 'zz99', next))).toEqual({ items: [], nextCursor: 'x' });
+  });
+
+  it('is unknown when the next page is the page that was asked for: it would never end', () => {
+    const body = answer({ elements: [], metadata: { nextPageToken: 'x' } });
+    const page = { kind: 'ad' as const, parentId: null, cursor: 'x' };
+    expect(listObjects.parse(ctx, page, body)).toMatchObject(unknown);
+    expect(findByMarker.parse(ctx, { ...page, marker: 'ab12' }, body)).toMatchObject(unknown);
+    expect(okValue(listObjects.parse(ctx, { ...page, cursor: 'w' }, body)).nextCursor).toBe('x');
   });
 
   it('refuses an empty marker, which every landing address holds', () => {

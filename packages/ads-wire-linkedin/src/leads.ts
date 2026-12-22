@@ -3,10 +3,10 @@
 import { webAddress } from './ads.ts';
 import { dayOf, instantOf } from './days.ts';
 import { createdId, MAX_CODE, MAX_TEXT, parsing, unreadable } from './errors.ts';
-import { bareId, idOf, idOrUrn, urn, versionedFormIdOf } from './ids.ts';
+import { bareId, idIn, idOf, idOrUrn, urn, versionedFormIdOf } from './ids.ts';
 import { elementsOf, isObject, nextStart, readJson, startOf } from './json.ts';
-import { fitName } from './names.ts';
-import { MAX_RESPONSE, restRequest } from './request.ts';
+import { filled, fitName } from './names.ts';
+import { MAX_RESPONSE, PAGE_ROWS, restRequest, rowsFrom } from './request.ts';
 import { record, value, type Written } from './restli.ts';
 import labels from './vendor/form-labels.json' with { type: 'json' };
 import type {
@@ -18,7 +18,6 @@ import type {
   WireOperations,
 } from './wire.ts';
 
-const COUNT = 100;
 const MAX_MESSAGE = 300;
 
 /** The names of our questions, by which a lead is read back, and LinkedIn's word for each. */
@@ -45,13 +44,6 @@ const QUESTIONS: Readonly<Record<CreateLeadFormInput['fields'][number], readonly
 const ownerOf = (ctx: WireContext): Written =>
   record([['sponsoredAccount', value(urn('sponsoredAccount', ctx.accountId))]]);
 
-/** The page of a list; both lists have the old paging. */
-const pageOf = (cursor: string | null) =>
-  [
-    ['count', value(`${COUNT}`)],
-    ['start', value(`${startOf(cursor)}`)],
-  ] as const;
-
 // ---------- the forms ----------
 
 export const listLeadForms: NonNullable<WireOperations['listLeadForms']> = {
@@ -60,7 +52,7 @@ export const listLeadForms: NonNullable<WireOperations['listLeadForms']> = {
     restRequest({
       method: 'GET',
       path: ['leadForms'],
-      query: [['q', value('owner')], ['owner', ownerOf(ctx)], ...pageOf(cursor)],
+      query: [['q', value('owner')], ['owner', ownerOf(ctx)], ...rowsFrom(cursor)],
       maxResponseBytes: MAX_RESPONSE,
     }),
   parse: parsing([200], (_ctx, { cursor }, { body }) => {
@@ -68,27 +60,19 @@ export const listLeadForms: NonNullable<WireOperations['listLeadForms']> = {
     if (!json.ok) return unreadable('The answer with the lead forms is not JSON');
     const items: WireLeadForm[] = [];
     for (const form of elementsOf(json.value)) {
-      const { id: number, name, state } = isObject(form) ? form : {};
-      // `readJson` gives a number over the safe range as its text.
-      const id = idOrUrn(typeof number === 'number' ? `${number}` : number, 'leadGenForm');
+      const { id: member, name, state } = isObject(form) ? form : {};
+      const id = idIn(member, 'leadGenForm');
       if (id === null || typeof name !== 'string') {
         return unreadable('A lead form has no id or name');
       }
       items.push({ id, name, active: state === 'PUBLISHED' });
     }
-    const nextCursor = nextStart(json.value, startOf(cursor), COUNT);
+    const nextCursor = nextStart(json.value, startOf(cursor), PAGE_ROWS);
     return { ok: true, value: { items, nextCursor } };
   }),
 };
 
 const english = (text: string) => ({ localized: { en_US: text } });
-
-function shown(text: string, what: string) {
-  if (typeof text !== 'string' || text.trim() === '') {
-    throw new TypeError(`A lead form needs ${what}`);
-  }
-  return english(text);
-}
 
 function questionsOf(fields: CreateLeadFormInput['fields']): object[] {
   if (fields.length === 0) throw new TypeError('A lead form needs a field');
@@ -127,8 +111,8 @@ export const createLeadForm: NonNullable<WireOperations['createLeadForm']> = {
         creationLocale: { country: 'US', language: 'en' },
         hiddenFields: [],
         content: {
-          headline: shown(input.headline, 'a headline'),
-          description: shown(input.description, 'a description'),
+          headline: english(filled(input.headline, 'A lead form needs a headline')),
+          description: english(filled(input.description, 'A lead form needs a description')),
           questions: questionsOf(input.fields),
           legalInfo: { privacyPolicyUrl: webAddress(input.privacyUrl, 'The privacy policy') },
           postSubmissionInfo: {
@@ -187,7 +171,7 @@ function fieldsOf(answers: unknown): WireLead['fields'] | null {
     name === 'first_name' || name === 'last_name' ? whole : { name, value: text },
   );
   // One entry for the two names, where the first of them stood.
-  return fields.filter((field, i) => fields.indexOf(field) === i);
+  return [...new Set(fields)];
 }
 
 function readLead(ctx: WireContext, lead: Record<string, unknown>, formId: string) {
@@ -229,7 +213,7 @@ const readLeads: NonNullable<WireOperations['listLeads']>['parse'] = parsing(
       items.push(lead);
     }
     // Over the raw rows: the leads of other forms count too.
-    const nextCursor = nextStart(json.value, startOf(cursor), COUNT);
+    const nextCursor = nextStart(json.value, startOf(cursor), PAGE_ROWS);
     return { ok: true, value: { items, nextCursor } };
   },
 );
@@ -272,7 +256,7 @@ export const listLeads: NonNullable<WireOperations['listLeads']> = {
             ['end', value(`${end}`)],
           ]),
         ],
-        ...pageOf(cursor),
+        ...rowsFrom(cursor),
       ],
       maxResponseBytes: MAX_RESPONSE,
     });

@@ -2,19 +2,13 @@
 // post is never shown as a post of the page. What LinkedIn cannot do as asked is a `TypeError`.
 import { onlyFeed } from './create.ts';
 import { createdId, parsing } from './errors.ts';
-import { bareId, identityUrn, urn } from './ids.ts';
-import { fitName } from './names.ts';
-import { restRequest } from './request.ts';
+import { identityUrn, urn } from './ids.ts';
+import { filled, fitName } from './names.ts';
+import { inAccount, restRequest } from './request.ts';
 import { value } from './restli.ts';
 import type { CreateAdInput, WireOperations } from './wire.ts';
 
 const MAX_LANDING_PAGE = 500;
-
-function first(texts: readonly string[], what: string): string {
-  const text = texts[0];
-  if (typeof text !== 'string' || text.trim() === '') throw new TypeError(`An ad needs ${what}`);
-  return text;
-}
 
 /** LinkedIn reads these signs as mentions, hashtags and templates; after a backslash they are text. */
 const escaped = (text: string) => text.replace(/[\\|{}@[\]()<>#*_~]/g, '\\$&');
@@ -80,7 +74,7 @@ export const createAd: WireOperations['createAd'] = {
     const post = {
       adContext: { dscAdAccount: urn('sponsoredAccount', ctx.accountId), dscStatus: 'ACTIVE' },
       author: identityUrn(ctx),
-      commentary: escaped(first(input.primaryTexts, 'a primary text')),
+      commentary: escaped(filled(input.primaryTexts[0], 'An ad needs a primary text')),
       visibility: 'PUBLIC',
       // Any other word would show the ad as a post on the customer's page.
       distribution: { feedDistribution: 'NONE', thirdPartyDistributionChannels: [] },
@@ -88,12 +82,14 @@ export const createAd: WireOperations['createAd'] = {
       isReshareDisabledByAuthor: false,
       contentCallToActionLabel: label,
       contentLandingPage: landingPage(input.finalUrl),
-      content: { media: { title: first(input.headlines, 'a headline'), id: theImage(input) } },
+      content: {
+        media: { title: filled(input.headlines[0], 'An ad needs a headline'), id: theImage(input) },
+      },
     };
     const form = input.leadFormId;
     return restRequest({
       method: 'POST',
-      path: ['adAccounts', value(bareId('sponsoredAccount', ctx.accountId)), 'creatives'],
+      path: [...inAccount(ctx.accountId), 'creatives'],
       query: [['action', value('createInline')]],
       body: {
         creative: {

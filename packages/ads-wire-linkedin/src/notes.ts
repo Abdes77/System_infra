@@ -41,19 +41,19 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     page: PAGE_ROLES,
     read: '2026-12-22',
     confirmed: true,
-    note: 'LinkedIn names no greatest count, so 100 rows a page are asked for and not promised, and an organization can come again on a later page. The answer has no names (name is the id), and brand pages (urn:li:organizationBrand) are left out, because we send urn:li:organization only. An older form of the organization URN is read too, although no page shows it for page roles.',
+    note: 'LinkedIn names no greatest count, so 100 rows a page are asked for and not promised, and an organization can come again on a later page. The answer has no names (name is the id), and brand pages (urn:li:organizationBrand) are left out, because we send urn:li:organization only. An older form of the organization URN is read too, although no page shows it for page roles. This page answers 401 "Malformed requests" for wrong fields too: it stays class auth, so it need not mean that the token is bad.',
   },
   listObjects: {
     page: CAMPAIGNS,
     read: '2026-12-22',
     confirmed: true,
-    note: 'A campaign is a campaign group, an ad group a LinkedIn campaign, an ad a creative; 100 a page, every status but REMOVED. An unknown status is active, a budget in another currency or with too many decimals null. The landing address of an ad is not in a list.',
+    note: 'A campaign is a campaign group, an ad group a LinkedIn campaign, an ad a creative; 100 a page, every status but REMOVED. An unknown status is active, a budget in another currency or with too many decimals null. The landing address of an ad is not in a list. An answer may have 8,388,608 bytes, because LinkedIn campaigns with long targeting can fill more than 1,048,576 with one page.',
   },
   getObject: {
     page: CREATIVES,
     read: '2026-12-22',
     confirmed: true,
-    note: 'Not found is null. LinkedIn says that some restricted interfaces of its ads answer 404 too. The landing address comes only here, for an ad.',
+    note: 'Not found is null. LinkedIn says that some restricted interfaces of its ads answer 404 too. An answer about another object than the one asked for is class unknown. The landing address comes only here, for an ad.',
   },
   findByMarker: {
     page: CAMPAIGNS,
@@ -83,7 +83,7 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     page: CAMPAIGNS,
     read: '2026-12-22',
     confirmed: false,
-    note: 'Not confirmed: CAP_COST_AND_MAXIMIZE_LEADS (target_cost with the goal leads) for the objective LEAD_GENERATION; one page lists it, two leave it out. A refusal is a 400 that creates nothing. paused is sent as DRAFT, which cannot spend and is read back as paused: a draft campaign takes only drafts, so active works only once the campaign itself is active. To start: setStatus active for the campaign, then for its ad groups, then for the ads. The end is 00:00 UTC of the day after endDay. LinkedIn may charge up to 150 % of the daily budget on one day. That the whole run costs not more than its days times the budget is promised only under lifetime pacing (pacingStrategy LIFETIME), which is not sent: do not count on it. Ages are widened to the ranges LinkedIn has. A start of today can be refused as DATE_TOO_EARLY, as for createCampaign.',
+    note: 'Not confirmed: CAP_COST_AND_MAXIMIZE_LEADS (target_cost with the goal leads) for the objective LEAD_GENERATION; one page lists it, two leave it out. A refusal is a 400 that creates nothing. paused is sent as DRAFT, which cannot spend and is read back as paused: a draft campaign takes only drafts, so active works only once the campaign itself is active. To start: setStatus active for the campaign, then for its ad groups, then for the ads. The end is 00:00 UTC of the day after endDay. LinkedIn may charge up to 150 % of the daily budget on one day. That the whole run costs not more than its days times the budget is promised only under lifetime pacing (pacingStrategy LIFETIME), which is not sent: do not count on it. Ages are widened to the ranges LinkedIn has. Languages are those LinkedIn has: send the language alone (en), because another region of it (en-GB) throws. A start of today can be refused as DATE_TOO_EARLY, as for createCampaign.',
   },
   createAd: {
     page: CREATIVES,
@@ -143,7 +143,7 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     page: LEADS,
     read: '2026-12-22',
     confirmed: false,
-    note: 'Not confirmed: start and count, which the page does not list as parameters, and the form of submittedAtTimeRange, which it shows only for another endpoint. Nor does it name the order of the leads or say whether the end of the range counts: read again from a little before the last time, and know a lead by its id and its time together, because LinkedIn uses the id again when the same person sends the same form again. formId is filtered here, so a page may be empty and still have a nextCursor. A question of a form made elsewhere comes as question_<id>, and a choice as the ids of its options. When one lead cannot be read, or belongs to another account, the whole answer is class unknown and none is given. In an error whatever looks like an e-mail address or a phone number is masked. Needs the permission r_marketing_leadgen_automation, and a role of the member on the page too.',
+    note: 'Not confirmed: start and count, which the page does not list as parameters, and the form of submittedAtTimeRange, which it shows only for another endpoint. Nor does it name the order of the leads or say whether the end of the range counts: read again from a little before the last time, and know a lead by its id and its time together, because LinkedIn uses the id again when the same person sends the same form again. formId is filtered here, so a page may be empty and still have a nextCursor. A question of a form made elsewhere comes as question_<id>, and a choice as the ids of its options. No page shows how a question comes back that was left empty: an answer without its text cannot be read. When one lead cannot be read, or belongs to another account, the whole answer is class unknown and none is given. In an error whatever looks like an e-mail address or a phone number is masked. Needs the permission r_marketing_leadgen_automation, and a role of the member on the page too.',
   },
   listConversions: {
     page: CONVERSIONS,

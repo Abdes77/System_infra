@@ -90,6 +90,12 @@ describe('a request', () => {
     ['one id twice', request(`adAccounts/${OTHER}?accounts=List(${URN},${CODED})`), OTHER],
     ['a URN in the path', request(`adAccounts/${CODED}/creatives`), OTHER],
     ['an encoded path', request(`ad%41ccounts//${OTHER}`), OTHER],
+    ['a path in another case', request(`AdAccounts/${OTHER}`), OTHER],
+    [
+      'a host with a dot at its end',
+      { ...request(''), url: `https://api.linkedin.com./rest/adAccounts/${OTHER}` },
+      OTHER,
+    ],
     ['a new form', request('leadForms', `{"owner":{"sponsoredAccount":"${URN}"}}`), OTHER],
     [
       'an image',
@@ -134,6 +140,8 @@ describe('a request', () => {
     ['a URN encoded twice', request(`x?account=${encodeURIComponent(CODED)}`)],
     ['a broken code', request('x', '{"account":"%zz"}')],
     ['a rounded number', request('x', '{"account":9007199254740993}')],
+    ['another URN in the path', request(`adAccounts/${encodeURIComponent(page)}?account=1`)],
+    ['only signs in the path', request('adAccounts/()')],
     ['a word', request(`adAccounts/${OTHER}`, '{"account":"mine"}')],
   ])('is refused with %s', (_, given) => {
     expect(() => accountOf(given)).toThrow(TypeError);

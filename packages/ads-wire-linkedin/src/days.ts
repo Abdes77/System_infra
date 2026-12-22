@@ -1,6 +1,6 @@
 // Days as 'YYYY-MM-DD' and instants as ISO text, both in UTC. The clock is never read.
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 /** The day an instant (epoch milliseconds) falls on. */
 export function dayOf(ms: number): string {

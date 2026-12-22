@@ -36,12 +36,14 @@ export function elementsOf(answer: unknown): unknown[] {
 
 /**
  * New paging (`pageSize`, `pageToken`): `metadata.nextPageToken`; absent, null or empty is null.
- * Anything else that is no text throws, so a list never ends early in silence.
+ * Anything else that is no text throws, so a list never ends early in silence, and so does the token
+ * of the page that was `asked` for: such a list would never end.
  */
-export function nextPageToken(answer: unknown): string | null {
+export function nextPageToken(answer: unknown, asked: string | null): string | null {
   const metadata = (isObject(answer) ? answer.metadata : null) ?? {};
   const token = isObject(metadata) ? (metadata.nextPageToken ?? '') : metadata;
   if (typeof token !== 'string') throw new TypeError('The token of the next page is no text');
+  if (token === asked) throw new TypeError('The next page is the same page');
   return token === '' ? null : token;
 }
 

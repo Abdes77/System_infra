@@ -16,9 +16,14 @@ export function literal(name: string): string {
   return name;
 }
 
-/** `encodeURIComponent` leaves `! ' ( ) *` plain, and Rest.li reads three of them as its own signs. */
+/**
+ * `encodeURIComponent` leaves `! ' ( ) *` plain, and Rest.li reads three of them as its own signs.
+ * Nothing is no value: `List(,a)` or `pageToken=` would ask for something else.
+ */
 export function value(text: string): Written {
-  if (typeof text !== 'string') throw new TypeError('A value of an address is a text');
+  if (typeof text !== 'string' || text === '') {
+    throw new TypeError('A value of an address is a text that is not empty');
+  }
   let encoded: string;
   try {
     encoded = encodeURIComponent(text);
