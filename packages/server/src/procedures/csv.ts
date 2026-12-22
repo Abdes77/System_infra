@@ -275,7 +275,8 @@ export const csvProcedures = {
       }
 
       const keyOf = fieldKeys(type);
-      const dry = input.dryRun ? { rule, locked: lockedFields(rule) } : undefined;
+      const compute = { schema: ctx.schema, now: () => new Date(), actor: ctx.actor };
+      const dry = input.dryRun ? { rule, locked: lockedFields(rule), compute } : undefined;
       let created = 0;
       let updated = 0;
       for (const [index, cells] of body.entries()) {

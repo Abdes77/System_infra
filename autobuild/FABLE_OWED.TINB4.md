@@ -8,3 +8,4 @@ the same lines go into the trunk's `autobuild/FABLE_OWED.md`.
 | Step | What Fable was to do | Commits |
 | --- | --- | --- |
 | plan review | completeness and architecture critic of the plan (run on Opus at high) | `PLAN_REVIEW.md` |
+| TINB4S01 | independent review of tenant 3630, 3631 and the lead fields (tenant isolation) done on Opus at high; Fable second look owed. The Opus reviewer read the builder's report before forming its own findings, so do not count that review as blind | git log --oneline --grep '^TINB4S01' |

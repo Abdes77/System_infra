@@ -79,6 +79,8 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
 
 ## Interfaces
 
+**From the review of TINB4S01:** a lead that existed before the upgrade has an empty `status` (a default is given only on create). Read empty as `new`: the filter that leaves out merged leads keeps it, and it can be merged. One test case for each.
+
 - Provides `startMerge`, `mergeLeads`, `registerLeadJobs`, the job names, to TINB4S07a, S07b, S08.
 
 ## Reuse and port (builder rules 14 and 15)

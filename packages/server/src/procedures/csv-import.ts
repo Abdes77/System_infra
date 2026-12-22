@@ -8,6 +8,8 @@
 // holds and every row has its audit entry. The file format is the one of `csv.ts`.
 import { ForbiddenError, ValidationError } from '@erp/db';
 import {
+  applyDefaults,
+  type ComputeContext,
   ConflictError,
   dropNumbered,
   type FieldDef,
@@ -307,6 +309,8 @@ export function rowErrors(error: unknown, keyOf: ReadonlyMap<string, string>): C
 export interface DryRow {
   rule: TypePolicy | undefined;
   locked: ReadonlySet<string>;
+  /** What the store evaluates the defaults of a new record with: its schema, clock and actor. */
+  compute: ComputeContext;
 }
 
 /**
@@ -327,7 +331,8 @@ export async function writeRow(
   const command = options.commandId !== undefined ? { commandId: options.commandId } : {};
   const existing = mode === 'upsert' && id !== undefined ? await store.get(type.id, id) : null;
   if (options.dry) {
-    dryCheck(type, options.dry.rule, options.dry.locked, existing !== null, id, values);
+    const { rule, locked, compute } = options.dry;
+    dryCheck(type, rule, locked, existing !== null, id, values, compute);
   } else if (existing) {
     await store.update(type.id, existing.id, {
       expectedVersion: existing.version,
@@ -407,8 +412,9 @@ export async function rowsToCreate(
 /**
  * What a dry run can tell without writing: the permissions that do not depend on a record, and
  * the validation of the values exactly as the store applies it (locked fields dropped first, and
- * the value of a field with `autoNumber`, which the store gives and never requires of the caller:
- * records.md §6.8). Conditions on a record (own records only) are judged by the store on the real
+ * the value of a field with `autoNumber`, which the store gives and never requires of the caller;
+ * then, with `compute`, the defaults of a new record's fields that were not sent: records.md
+ * §6.8). Conditions on a record (own records only) are judged by the store on the real
  * run.
  */
 export function dryCheck(
@@ -418,6 +424,7 @@ export function dryCheck(
   exists: boolean,
   id: string | undefined,
   values: Values,
+  compute?: ComputeContext,
 ): void {
   const action = exists ? 'update' : 'create';
   if (rule?.[action].allow !== true) throw new ForbiddenError();
@@ -425,7 +432,15 @@ export function dryCheck(
     type,
     Object.fromEntries(Object.entries(values).filter(([f]) => !locked.has(f))),
   );
-  const { issues } = validateValues(exists ? type : withoutNumberedRequired(type), open, action);
+  const { issues } = exists
+    ? validateValues(type, open, action)
+    : validateValues(
+        withoutNumberedRequired(type),
+        compute === undefined
+          ? open
+          : applyDefaults(compute, type, open, id === undefined ? {} : { id }),
+        action,
+      );
   if (issues.length > 0) throw new ValidationError(issues);
   if (!exists && id !== undefined && !UUID.test(id)) {
     throw new ValidationError([{ path: 'id', code: 'invalid_id' }]);
