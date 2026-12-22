@@ -344,3 +344,18 @@ code).
 | TADL | TADLS09 | second look at `setStatus`, `setBudget`, `setBid` and `setEndDay` (money: a change that is lost or misread) (review done on Opus at high) | `git log --oneline --grep '^TADLS09'`: 8d87485e5, db188d53d |
 | TADL | TADLS11 | second look at the signature check of `leadHook` and the reading of leads (secrets, personal data) (review done on Opus at high) | `git log --oneline --grep '^TADLS11'`: cd5f75754, 246eae389 |
 | TADL | TADLS12 | second look at hashing and the proof that no plain personal data leaves (review done on Opus at high) | `git log --oneline --grep '^TADLS12'`: 9a713b765, 63e2e19aa |
+
+
+## Track TADF: wire package for Meta
+
+Run on Opus at high by an agent that did not see the work; the track's plan names no Fable at all.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TADF | TADFS04a (review) | independent review of requests and errors: credentials in a request, `accountOf` | 62fe14e1e, 17659bd26 |
+| TADF | TADFS04b (review) | independent review of money and time | f7ade1d03, 6156676de |
+| TADF | TADFS08 (review) | independent review of changes of money: units, rounding, and the 0 of the account cap | d6f5747c2, 9d8e6392a |
+| TADF | TADFS10 (review) | independent review of lead forms, leads and the signature check of the lead notification | 3aa4410a7, 09d792146 |
+| TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
+| TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
+| TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |

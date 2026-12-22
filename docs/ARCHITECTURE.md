@@ -28,6 +28,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
+| `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -47,6 +48,7 @@ country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
 ads-wire-linkedin -> (none)
+ads-wire-meta -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -7647,3 +7649,145 @@ Fixtures (a build, an answer and an error per operation, each naming page and da
 - **TADL2 adds `src/group-budget.ts` beside `wire`** for the total budget of a campaign group (design section
   11), which the shared contract has no operation for; `test/surface.test.ts` holds the public surface and
   changes with that export.
+
+## Wire: Meta (track TADF)
+
+`packages/ads-wire-meta` (`@erp/ads-wire-meta`) writes each request to Meta's Marketing API (`v27.0`,
+host `graph.facebook.com`, no end day named) and reads the answer. It opens no connection, reads no clock
+(`ctx.now` is handed in) and holds no credential: a request names `oauthAccessToken` and `appSecretProof`
+as placeholders and the server's gate fills them in. Its one dependency is `@noble/hashes`. Nothing imports
+it yet; TADF2 (the server's binding), TADH and TADS will. Meta itself was never called: see
+`docs/BUILD_REPORT.md`, "Final build, track TADF", and `WIRE_NOTES`.
+
+**Entry** (`src/index.ts`): `wire` (an `AdsWire`: 27 `operations`, 4 `manager` operations, `leadHook`,
+`accountOf`), the contract's types, `PAGE_TOKEN_OPERATIONS`, `OPEN_QUESTION_LABEL` and `WIRE_NOTES` (one note
+per operation: page, day read, `confirmed`, and what Meta leaves open). `mediaBy` is `bytes`. An operation Meta
+does not have is absent (reports by job, keywords, search terms, money moved between accounts). For the four `manager`
+operations `ctx.accountId` is the id of our own business, not of an ad account.
+
+**Files** of `src`:
+
+- `wire.ts` the frozen contract; `constants.ts` version, host, `maxResults`, `PAGE_TOKEN_OPERATIONS`;
+  `registry.ts` the `wire` object; `index.ts` the entry.
+- Shared: `request.ts` (URL, headers, ids, body limits), `errors.ts` (reading an answer), `answers.ts` (lists,
+  ids, text), `json.ts` (long ids keep every digit), `account-of.ts`, `money.ts`, `time.ts` (days in the
+  account's zone), `tables.ts` with `vendor/{currencies,locales,timezones}.json`, `hash.ts`, `create.ts`, `bid.ts`.
+- Operations: `accounts.ts` (accounts, Pages), `objects.ts` (lists, one object, `findByMarker`), `figures.ts`,
+  `targeting.ts` (places, interests, categories), `campaign.ts`, `ad-group.ts`, `ad.ts`, `media.ts`,
+  `change.ts` (status, budget, end day, bid, cap), `leads.ts`, `lead-hook.ts`, `results.ts`, `manager.ts`.
+- `notes.ts` `WIRE_NOTES`.
+
+**What `build` accepts.** It throws `TypeError` for what Meta cannot express, among others: a campaign kind
+other than `feed`; negative keywords; `localServices`; a name that does not end with ` [<marker>]` (campaign,
+ad set, ad, lead form, account); a `createCampaign` without a daily budget, or an ad set with one (the budget
+stands on the campaign); an ad set for leads or calls, every ad and the lead forms without `ctx.identityId` (the
+Page); an ad without exactly one headline, primary text and picture (a video needs its still), with more than one
+description or video, with anything in `longHeadlines`, `paths`, `logos` or `productIds`, with `call_now` but neither
+phone nor form, with a phone and a form, or with a phone and a video; an ad set without a place, a target other than
+`interest`, an age outside 18 to 65, a radius outside 1 to 80 km; with a special category any age, gender or
+excluded place, a city, a zip or a radius under 25 km (`political` always throws); `maxClickMinor` for a goal other
+than `sales` and `visits` (`setBid` cannot see the goal, so there the caller checks it); a lead form with `notify`;
+`listLeads` without a `formId`; a `requestId` that is not 1 to 128 of `A-Z a-z 0-9 _ -`; an end
+day that is empty, impossible, before the start or past; an id that is not 1 to 20 digits without a leading zero;
+`ctx.currencyDigits` that are not the currency's (budgets, bids, cap, figures); a body over 262,144 bytes (an
+image: 6,291,456). `sales` runs as traffic, as `visits` does. `removed` archives, it never deletes. For leads and
+calls the campaign objective is `OUTCOME_LEADS`. `createCampaign` always sends `PAUSED`. `setBudget` takes only a
+campaign; `setBid` gives an ad set a new amount or takes a campaign's cap away, nothing else.
+
+**Money.** Ours is minor units with `ctx.currencyDigits`. Budgets and bids go out in Meta's smallest unit
+(hundredths, or whole for currencies Meta keeps without decimals), rounded down; an amount that would become 0
+throws. The account's cap goes out as decimal text in whole units (`"23.50"`): `spentMinor + moreMinor`, never
+0, which would mean no cap. `daily_budget`, `lifetime_budget`, `spend_cap` and `amount_spent` are read as Meta's
+smallest unit (a page says so of `spend_cap` only; for the others it is taken to be the same); spending is rounded up, the cap and
+`value` down (a budget we cannot hold exactly reads as `null`). Figures (`spend`, `action_values`) are decimal text in whole units. The value of a result is
+decimal text in whole units of the result's own currency. CLP, COP, CRC, HUF, IDR, ISK, JPY, KRW, PYG, TWD and
+VND have no decimals at Meta: where ours has them (CRC, TWD), the amount is read back lower than asked. So it is for
+BHD and JOD, which have three decimals with us and two at Meta. A currency Meta does not list throws when written.
+
+**Errors** (`parse` never throws). Only numbers decide, never message text. The first that fits wins:
+`auth`; `quota` (3979, whose code reads `account_limit`, and 17/1885172); `rate`; `permission`; `policy`;
+`billing`; `notFound` (803, 100/33); `conflict`; the named request faults 1/99, 2/1504041, 2/1504042 as
+`invalid`; then `is_transient`, 1, 2, 3902, 6001 and numbers below 0 as `transient`; then the codes kept as
+`unknown`; then the listed `invalid` codes; then: with no readable code, `transient` from status 500 and else
+`unknown`; with a code Meta's table does not have, `invalid` at 4xx and else `unknown`. `outcome` is
+`not_applied` only with a 4xx status, a readable code and a class other than `transient` and `unknown`; all else
+is `unknown`: the change may have been made. `code` is `<code>/<subcode>`,
+`<code>` when there is no subcode, and `http_<status>` without a code.
+`retryAfterMs` comes from Meta's usage header or a wait Meta names for the code, one day at most. Messages are
+stripped of anything that looks like a credential. An answer that cannot be read is class `unknown` with code
+`unreadable`; other codes of our own are `count_mismatch` and `list_truncated`.
+
+**What proves a change.** A 200 alone proves nothing. The new `id` (campaign, ad set, ad, lead form, dataset),
+`id` or else `video_id` (video), `account_id` (account), the image's `hash`; `success` `true` or `"true"`
+(status, budget, end day, bid, cap, lead subscription); `access_status` `PENDING` or `CONFIRMED`
+(`requestIdentity`); `events_received` equal to the number sent (`sendResults`).
+
+**Absent.** `getObject` and `getLead` give `null` only for code 803 with a status from 200 to 499. 100/33 can
+also be a missing right, so it stays an error: TADS keeps what it knew, TADF2 checks the rights with
+`getAccount` and reports the account, TADI tries the lead again and reads its form with `listLeads`.
+
+**`accountOf(request)`** reads the account from the finished request alone: a path segment `act_<digits>`; our
+business id in front of `adaccount`, `owned_ad_accounts`, `client_pages`, or alone when `fields` asks for
+`client_pages` or `pending_client_pages`; whole values of `account_id`, `act`, `ad_account_id` in query or JSON
+body. Never free text. `null` when the request names only another object (a status change by id); it throws on
+two different ids or an unreadable request.
+
+**The Page's token.** `PAGE_TOKEN_OPERATIONS` (`listLeadForms`, `createLeadForm`, `subscribeLeads`) need the
+Page's own token and the proof made from it. The contract has no secret name for it, so the caller puts both
+under `oauthAccessToken` and `appSecretProof`.
+
+**Results and leads.** `maxResults` is 250 (the longest entry has 1,038 bytes, 252 fit 262,144). More throw.
+A result is refused alone, with its own error and left out of the request, for: an unknown kind (`bad_kind`), a
+consent other than `granted` or `unknown` (`no_consent`), an unreadable time, older than 7 days minus 1 hour or
+in the future, a `lost` without lead id, a lead id that is not 15 to 17 digits or holds the phone number, a bad
+value or currency, nothing to match by, or a result that cannot be read (`bad_result`). A key that is not 1 to
+100 of `A-Z a-z 0-9 _ : . -`, or that holds the result's own phone number, throws. E-mail and phone leave only as
+SHA-256 hashes. A lead form's open question has the constant label `Message` (`OPEN_QUESTION_LABEL`); `test` of a
+lead is always `false` and `clickId` `null`. `leadHook.verify` checks `x-hub-signature-256` over the raw bytes
+with the app secret and comes before `read`, which answers Pages (`routeKind: 'page'`) and lead ids.
+
+**End days.** `setEndDay` changes one ad set: `adGroupIds` holds exactly one id, else it throws. A campaign has
+no end of its own at Meta; `endDay` of a campaign object is Meta's read-only `stop_time` and no proof that every
+ad set ends.
+
+**The binding (TADF2, TADH) must:**
+
+- hand `uploadImage` the bytes (about 4.7 MB of image at most); Meta fetches a video from a public link, which stays
+  open until `videoState` says `ready`, and only then make the ad;
+- loop: read every page until `nextCursor` is `null` (a page can be empty and still have a next one), and call
+  `setEndDay` once per ad set, counting the campaign as changed only when every one succeeded;
+- read the account with `getAccount` before `setAccountCap` and back after **every** change; if `spentMinor`
+  fell, set the cap again with the new one; a cap works after about 15 minutes, so wait that long for it (at most
+  10 cap changes a day);
+- for the **first** cap get `spentMinor` elsewhere: an account without a cap reads as `cap: null`, which does not say
+  what was spent (nor that nothing was). A new account of ours has spent 0; for any other the figures at level `account`
+  are the only source here, and they are estimates. Never take `null` for 0. Then compare the `spentMinor` read back
+  with the one handed over. `cap` is `null` too in a currency Meta does not list;
+- not repeat a budget, bid or cap change because a currency with fewer decimals at Meta reads back lower; the same object
+  can be changed once in 30 seconds;
+- set both European defaults of an account before its first ad set shown in the European Union
+  (`default_dsa_beneficiary` the customer, `default_dsa_payor` us in managed accounts); no operation does it, and
+  without them Meta refuses the ad set;
+- hand the campaign's categories to `createAdGroup`, which cannot see them;
+- give each campaign, ad set and ad its own `requestId` (the key counts in the whole account for 7 days); after
+  an unknown outcome of a create look for the marker first: `findByMarker`, `listLeadForms` (forms),
+  `findAccounts` over every page (accounts), `listConversions` (datasets);
+- hand `parse` of `sendResults` the same input and `ctx.now` as `build`; do not send the request when every
+  result was refused; after an error of the request each sent result is `unknown`, and sending it again with the
+  same key within 48 hours counts once;
+- hand over click ids ready as `fb.1.<milliseconds>.<fbclid>`, with the time first seen (a bare one gets the
+  time of the result); make result keys from ids or hashes only;
+- with more than 100 client Pages `identityState` can answer `list_truncated`: look in `listIdentities` over
+  every page (found there it is ours to use, not found proves nothing);
+- remember each `requestIdentity` and never repeat it on `none` alone (a waiting request may not show, and many
+  requests lock the business);
+- after `createAccount`, and once `identityState` says `granted`, settle by hand or with the admin system user
+  whether the user of our token still needs a task at the account or Page (`POST /act_<id>/assigned_users`,
+  `POST /<page>/assigned_users`: no wire operation does it); go on with a new account only when `getAccount`
+  answers and says usable.
+
+**Tests** (`pnpm test packages/ads-wire-meta`): per operation fixtures in `test/fixtures/<operation>/` (`build`,
+`answer`, `error`; each names Meta's page, the day read and `confirmed`), run by `test/conformance.test.ts`, which
+also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
+input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
+`docs/research/advertising-wire-meta.md`.

@@ -1587,3 +1587,27 @@ which its calls answer 426. Move some weeks before. Nothing here calls LinkedIn'
    line to `docs/DECISIONS.md`.
 7. The live check, with the owner's test account: `node tools/ads/live-linkedin.mjs` (TADL2 builds it;
    `docs/HUMAN_TODO.md`, line 41-TADL-1).
+
+## Move the Meta wire to a new API version
+
+The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "Wire: Meta"). It is on
+`v27.0`. `src/wire.ts` does not change.
+
+1. **Changelog.** Read Meta's changelog for every version from ours to the new one
+   (`https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version<n>.0`)
+   and note what touches one of the 31 operations, the lead notification or a table. Update
+   `docs/research/advertising-wire-meta.md`.
+2. **Constant.** `API_VERSION` in `src/constants.ts`, and `API_VERSION_SUNSET` when Meta names an end day.
+3. **Tables.** `src/vendor/{currencies,locales,timezones}.json` (each names its page and day), the switches for
+   Meta's own changes in `src/ad.ts` (a new one that is missing can change what people see; a removed one can
+   make every ad fail), and the error codes in `src/errors.ts`.
+4. **Fixtures.** Change the version in the URL of the `build` fixtures, and for every shape that changed write the
+   fixture from the new page first, with the new `page`, `read` day and `confirmed`; see it fail, then change the
+   code. No fixture is deleted. Tests that name `v27.0` themselves change with it.
+5. **Conformance run.**
+   `pnpm exec vitest run packages/ads-wire-meta/test/conformance.test.ts --reporter=default` must print
+   `KAD14 meta: 31 of 31 operations complete (100 %)`; then `pnpm test packages/ads-wire-meta` and `pnpm verify`.
+6. **Notes.** `src/notes.ts`: page, day, `confirmed` and the text of each operation that changed. Add a line to
+   `docs/DECISIONS.md`.
+7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
+   serves customers; see `docs/HUMAN_TODO.md`, TADF-1.

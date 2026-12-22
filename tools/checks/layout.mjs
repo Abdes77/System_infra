@@ -42,6 +42,7 @@ const expected = {
     'knowledge',
     'ledger',
     'ads-wire-linkedin',
+    'ads-wire-meta',
   ],
 };
 
