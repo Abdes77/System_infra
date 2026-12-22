@@ -539,11 +539,18 @@ describe('keepBytes held around its write while the file goes on', () => {
 
   it.each([
     ["another person's", `status = 'scanning', uploaded_by = '${newId()}'`],
+    ["another person's, still uploading", `uploaded_by = '${newId()}'`],
     ['of another kind', `status = 'clean', kind = 'logo'`],
+    ['of another kind, still uploading', `kind = 'logo'`],
   ])('after write, meanwhile %s: taken, the bytes stay', async (_name, columns) => {
     const id = newId();
-    at('after write', () => set(id, columns));
+    let before: Row | undefined;
+    at('after write', async () => {
+      await set(id, columns);
+      before = await rowOf(id);
+    });
     expect(await keep(id)).toEqual(taken);
+    expect(await rowOf(id)).toEqual(before);
     expect(await has(id)).toBe(true);
   });
 });
@@ -598,6 +605,30 @@ describe('two calls of keepBytes with one id and different bytes', () => {
     await expectOnly(id, TEXT);
     expect(await rowOf(id)).toMatchObject({ status: 'clean', deleted: false });
   });
+
+  it.each(['before file.keep.start', 'before write'] as const)(
+    'one call whose buffer the caller fills with other bytes "%s", the file clean and claimed by then: its own bytes are written',
+    async (point) => {
+      const id = newId();
+      // A Buffer over shared memory, as a reader that reuses it for its next file hands one over.
+      const reused = Buffer.from(TEXT);
+      at(point, async () => {
+        expect(await keep(id)).toEqual(ok);
+        expect(await scan(id)).toBe('clean');
+        await release(id);
+        await claim(id);
+        reused.set(OTHER);
+      });
+      // Before the insert the id is one of a claimed file by then; before the write it is ours.
+      expect(await keep(id, reused)).toEqual(point === 'before write' ? ok : taken);
+      expect(Buffer.from(OTHER).equals(reused), 'the buffer was reused').toBe(true);
+      expect(await rowOf(id)).toMatchObject({ kind: 'attachment', status: 'clean' });
+      expect(seam.writes.map((w) => sha256Hex(w.bytes))).toEqual(
+        seam.writes.map(() => sha256Hex(TEXT)),
+      );
+      expect(await stored(id)).toEqual(TEXT);
+    },
+  );
 
   it('no update in src/kept-files sets size or sha256, and none deletes a row', () => {
     const folder = new URL('../../src/kept-files/', import.meta.url);
@@ -723,6 +754,24 @@ describe('scanKept', () => {
     },
   );
 
+  // The person and the kind stand in the update itself, not only in the read before the scanner.
+  it.each([
+    ["another person's", `uploaded_by = '${newId()}'`],
+    ['of another kind', `kind = 'logo'`],
+  ])('%s by the time of the verdict: failed, row and bytes as they are', async (_name, columns) => {
+    for (const bytes of [TEXT, EICAR]) {
+      const id = await file('scanning', bytes);
+      let before: Row | undefined;
+      at('before file.keep.scan', async () => {
+        await set(id, columns);
+        before = await rowOf(id);
+      });
+      expect(await scan(id)).toBe('failed');
+      expect(await rowOf(id)).toEqual(before);
+      expect(await has(id)).toBe(true);
+    }
+  });
+
   it.each([
     ['pending', async () => ({ verdict: 'pending' as const, detail: 'ACCESS_DENIED' })],
     [
@@ -826,6 +875,18 @@ describe('dropKept', () => {
     expect(await has(id)).toBe(true);
     await drop(id);
     expect(await has(id)).toBe(false);
+  });
+
+  it.each([
+    ["another person's", `uploaded_by = '${newId()}'`],
+    ['an attachment', `kind = 'attachment'`],
+  ])('a deleted file that is %s keeps the bytes that are left', async (_name, columns) => {
+    const id = await file();
+    await set(id, `deleted_at = now(), ${columns}`);
+    const before = await rowOf(id);
+    await drop(id);
+    expect(await rowOf(id)).toEqual(before);
+    expect(await has(id)).toBe(true);
   });
 
   it('a file released before the marking statement keeps its bytes', async () => {

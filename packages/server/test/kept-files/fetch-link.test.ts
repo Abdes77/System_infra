@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import { EgressError, type EgressErrorCode, type EgressPolicy, normalizeHost } from '@erp/egress';
 import {
   createTestEgress,
@@ -218,6 +219,14 @@ describe('fetchLink: the one call of the gate', () => {
     expect(site.requests.at(-1)?.url).toBe(path);
   });
 
+  it('a parameter or dots that are part of a name are ok', async () => {
+    for (const path of ['/allowed/a;v=1', '/allowed/a..;b', '/allowed/...;/a', '/allowed/a.;']) {
+      const { answer } = await call({ url: `https://${HOST}${path}` });
+      expect(answer, path).toEqual(file);
+      expect(site.requests.at(-1)?.url).toBe(path);
+    }
+  });
+
   it('without a pathPrefix every path of the host is allowed, encoded ones too', async () => {
     for (const path of ['/', '/a%2Fb', '/a//b', '/a%5cb']) {
       const { answer } = await call({ url: `https://${HOST}${path}`, hosts: [{ host: HOST }] });
@@ -277,6 +286,9 @@ describe('fetchLink: an address refused from its text', () => {
     ['an encoded slash in the path', `https://${HOST}/allowed/a%2Fb`],
     ['two slashes in the path', `https://${HOST}/allowed//a`],
     ['a path that goes up', `https://${HOST}/allowed/../a`],
+    ['a path that goes up with a parameter', `https://${HOST}/allowed/..;/a`],
+    ['a path that goes up with a parameter further in', `https://${HOST}/allowed/b/..;x=1/a`],
+    ['a path that stays with a parameter', `https://${HOST}/allowed/.;/a`],
   ])('%s: not_allowed, nothing asked', async (_name, url) => {
     const { answer, seen } = await call({ url });
     expect(answer).toEqual(refusedWith('not_allowed'));
@@ -375,6 +387,17 @@ describe('fetchLink: the limits', () => {
     const { answer, seen } = await call();
     expect(answer).toEqual(refusedWith('too_large'));
     expect(seen).toEqual(ASKED);
+  });
+
+  it('a compressed body is what was sent, never unpacked: maxBytes holds for the bytes returned', async () => {
+    const packed = new Uint8Array(gzipSync(new Uint8Array(1_000_000), { level: 9 }));
+    expect(packed.byteLength).toBeLessThan(2000);
+    reply = () => ({ status: 200, headers: { 'content-encoding': 'gzip' }, body: packed });
+    const whole = await call({ maxBytes: packed.byteLength });
+    expect(whole.answer).toEqual({ ok: true, bytes: packed });
+    expect(site.requests.at(-1)?.headers).not.toHaveProperty('accept-encoding');
+    const over = await call({ maxBytes: packed.byteLength - 1 });
+    expect(over.answer).toEqual(refusedWith('too_large'));
   });
 
   it('an endless fast body: too_large', async () => {

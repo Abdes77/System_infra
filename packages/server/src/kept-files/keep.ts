@@ -5,8 +5,8 @@
 // The place of the bytes follows from the file id, so these rules keep bytes nobody scanned from
 // standing under a file that is `clean`:
 // - Size and hash of a row are written by its insert and by no update, and a row is never deleted.
-//   Whoever writes to the store has compared them with his own bytes, so every write of one id,
-//   late or repeated, puts the same bytes there.
+//   Whoever writes to the store has compared them with his own bytes, a copy the caller cannot
+//   change, so every write of one id, late or repeated, puts the same bytes there.
 // - `scanKept` compares the stored bytes with the row before it asks the scanner.
 // - A status only moves on (`uploading`, `scanning`, a verdict), and `deleted_at` is never taken
 //   back. Every update names the status it leaves; one that finds no row writes nothing, and its
@@ -156,12 +156,15 @@ export async function keepBytes(
   actor: Actor,
   f: { fileId: string; name: string; bytes: Uint8Array },
 ): Promise<KeepResult> {
-  const { fileId, bytes } = f;
+  const { fileId } = f;
   const userId = personOf(actor);
   if (!UUID.test(fileId)) throw new TypeError('kept-files: the file id must be a lower-case UUID');
-  const size = bytes.byteLength;
+  const size = f.bytes.byteLength;
   if (size === 0) return { ok: false, reason: 'empty' };
   if (size > MAX_ATTACHMENT_BYTES) return { ok: false, reason: 'file_size' };
+  // A copy, before anything is awaited: a caller that reuses its buffer meanwhile would have other
+  // bytes written than those judged and hashed here, under a file that may be `clean` by then.
+  const bytes = new Uint8Array(f.bytes);
   const name = cleanFileName(f.name);
   const detected = await typeOf(name, bytes);
   if (!detected) return { ok: false, reason: 'file_type' };

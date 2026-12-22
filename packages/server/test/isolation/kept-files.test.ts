@@ -399,7 +399,7 @@ describe('case 60: releaseForAttach', () => {
     const theirs = await now(w.b, file);
     const before = await fingerprint(w.b);
     for (const userId of [w.a.ids.ownerId, w.b.ids.ownerId]) {
-      expect(await release(w.a, [file], userId)).toBe(0);
+      expect(await release(w.a, [file, w.b.ids.keptFileId], userId)).toBe(0);
     }
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
     await expectSame(w.b, file, theirs);
@@ -569,6 +569,8 @@ describe('case 77: takeBack and dropKept with files that are not theirs', () => 
 
   it.each<[string, Place]>([
     ['a file a record holds', { ...RELEASED, record: 'held' }],
+    ['a file whose record let go of it', { ...RELEASED, record: 'detached' }],
+    ['a released file the sweep deleted', { ...RELEASED, deleted: true }],
     ['a hand upload, created when it was scanned', { ...RELEASED, created: '5 minutes' }],
     ['a hand upload, created before it was scanned', { ...RELEASED, created: '6 minutes' }],
   ])('case 77a: takeBack of %s: resolves, the row unchanged', async (_name, spec) => {
@@ -643,10 +645,14 @@ describe('case 77: takeBack and dropKept with files that are not theirs', () => 
     const theirs = await now(w.b, file);
     const before = await fingerprint(w.b);
     for (const actor of [owner(w.a), owner(w.b)]) {
-      expect(await dropKept(w.a.db, actor, [file])).toBeUndefined();
+      expect(await dropKept(w.a.db, actor, [file, w.b.ids.keptFileId])).toBeUndefined();
     }
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
     await expectSame(w.b, file, theirs);
+    const { bytes } = await now(w.b, w.b.ids.keptFileId);
+    expect(bytes, "the bytes of the world's kept file of B").toBe(
+      hex(bytesOf(`${w.b.sentinel} kept`)),
+    );
     await expectDropped(w.b, file, w.b.ids.ownerId);
   });
 });

@@ -21,8 +21,11 @@ export type LinkRefusal = 'not_allowed' | 'refused' | 'too_large' | 'timeout' | 
 const MAX_ADDRESS_LENGTH = 4096;
 /** Braces could name a secret of the gate; the rest the URL parser rewrites or drops. */
 const NOT_IN_AN_ADDRESS = /[{}\\\s\p{Cc}]/u;
-/** Under a `pathPrefix`: what a server could read as another path than the one compared. */
-const TWO_WAY_PATH = /%2f|%5c|%2e|\/\//i;
+/**
+ * Under a `pathPrefix`: what a server could read as another path than the one compared. `..;` is a
+ * name to the URL parser and "one up" to a server that cuts path parameters off (`;x=1`) first.
+ */
+const TWO_WAY_PATH = /%2f|%5c|%2e|\/\/|\/\.{1,2};/i;
 
 /** Every code of the gate has its word here: a new code fails the type check. */
 const REFUSALS: Record<EgressErrorCode, LinkRefusal> = {
