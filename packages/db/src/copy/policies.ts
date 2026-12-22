@@ -47,7 +47,11 @@ export type AppendPolicy = PolicyOptions & { policy: 'append' } & (
          * `timestamptz` every writer sets. Empty only where no column says so; `open` is then set.
          */
         since: readonly string[];
-        /** An SQL condition on the table's own columns for the rows that still change. */
+        /**
+         * An SQL condition on the table's own columns for the rows that still change. A round takes
+         * the rows it holds for on either side: the change that closes a row may set no time, and
+         * then only the target's older copy still matches.
+         */
         open?: string;
         parent?: undefined;
       }
@@ -120,7 +124,7 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.outbox_v2': { policy: 'append', since: ['id'], open: 'processed_at is null' },
   // Never updated.
   'tenant.config_versions': { policy: 'append', since: ['created_at'] },
-  // One row per object a version changed, written with that version and never updated.
+  // Written with their version, never updated; only online step 0400 adds rows of older versions.
   'tenant.config_object_revs': {
     policy: 'append',
     parent: { table: 'tenant.config_versions', column: 'from_version' },
@@ -136,11 +140,11 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     open: "push_state = 'queued'",
   },
   'tenant.comments': { policy: 'append', since: ['id', 'edited_at', 'deleted_at'] },
-  // A made file's id is older than its row; the end of an upload or a failed one sets no time.
+  // A made file's id is older than its row; an upload's end and an undone attach set no time.
   'tenant.file_objects': {
     policy: 'append',
     since: ['created_at', 'scanned_at', 'attached_at', 'detached_at', 'deleted_at'],
-    open: "status in ('uploading', 'scanning')",
+    open: "status in ('uploading', 'scanning') or (kind = 'attachment' and attached_at is null and deleted_at is null)",
   },
   // One row per pair and day a member types; every write sets it.
   'tenant.exchange_rates': { policy: 'append', since: ['updated_at'] },
@@ -186,11 +190,11 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.workflow_hook_receipts': { policy: 'append', since: ['received_at'] },
   // Written at the start and the end of a run (no writer yet; migration 1910).
   'tenant.script_invocations': { policy: 'append', since: ['id'], open: 'finished_at is null' },
-  // A done output is attached or expires later, and expiry sets no time.
+  // Later a done output is attached or expires and a failed one loses its file, without a time.
   'tenant.print_outputs': {
     policy: 'append',
     since: ['id'],
-    open: "finished_at is null or (state = 'done' and attached_at is null)",
+    open: "finished_at is null or (state = 'done' and attached_at is null) or (state = 'failed' and file_id is not null)",
   },
   'tenant.portal_users': { policy: 'append', since: ['id', 'updated_at'] },
   // A wrong try counts without a time; a used code never changes again.

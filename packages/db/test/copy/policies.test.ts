@@ -66,6 +66,30 @@ describe('MOVE_POLICIES matches the catalog', () => {
 });
 
 describe('the entries', () => {
+  // Changes that set no time of the row (`since` misses them): the row as it was before is `open`.
+  it.each([
+    ['a failed output loses its file', 'tenant.print_outputs', { state: 'failed' }, true],
+    ['a done output expires', 'tenant.print_outputs', { state: 'done' }, true],
+    ['an expired output stays', 'tenant.print_outputs', { state: 'expired' }, false],
+    ['the attach of a made file is undone', 'tenant.file_objects', { kind: 'attachment' }, true],
+    ['an upload expires', 'tenant.file_objects', { status: 'uploading' }, true],
+    ['a made file stays', 'tenant.file_objects', { kind: 'print_output' }, false],
+  ] as const)('%s: open as it should be', async (_, name, change, open) => {
+    const policy = MOVE_POLICIES[name];
+    const [db] = tenantDatabases();
+    if (!db || policy?.policy !== 'append' || !policy.open) throw new Error(`${name}: no open`);
+    const at = '2026-01-01T00:00:00Z';
+    const id = '018f0000-0000-7000-8000-000000000001';
+    const row = { status: 'clean', finished_at: at, file_id: id, ...change };
+    const found = await withConn('migrator', db.target, (c) =>
+      c.query(
+        `select (${policy.open}) as open from jsonb_populate_record(null::${name}, $1::text::jsonb)`,
+        [JSON.stringify(row)],
+      ),
+    );
+    expect(found).toEqual([{ open }]);
+  });
+
   it('every whole table says what keeps it small', () => {
     const wholes = entries.filter(([, p]) => p.policy === 'whole');
     expect(wholes.length).toBeGreaterThan(0);
