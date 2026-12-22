@@ -102,6 +102,24 @@ export function withoutDbUrls(base = process.env) {
   );
 }
 
+/** The standby and hosting settings of a real deployment, which the rehearsal never inherits. */
+const DEPLOYMENT_PREFIXES = ['STANDBY_', 'SWITCH_', 'VERCEL_'];
+
+/**
+ * The environment every command of the run starts from: `base` without any database URL
+ * (`withoutDbUrls`) and without the shell's STANDBY_*, SWITCH_* and VERCEL_* settings, so a shell
+ * that holds a deployment's standby configuration neither reaches its databases nor calls its
+ * uptime heartbeat (STANDBY_HEARTBEAT_URL) from the watcher, and no limit of the shell
+ * (STANDBY_LAG_LIMIT_SECONDS, STANDBY_SEQUENCE_MARGIN) changes what the rehearsal measures.
+ */
+export function rehearsalBase(base = process.env) {
+  return Object.fromEntries(
+    Object.entries(withoutDbUrls(base)).filter(
+      ([name]) => !DEPLOYMENT_PREFIXES.some((prefix) => name.startsWith(prefix)),
+    ),
+  );
+}
+
 /** The URLs the API and the seed use on `cluster`: those of `envOf` and erp_dispatch's. */
 export function apiEnvOf(cluster) {
   return { ...envOf(cluster), DISPATCH_TENANT_DATABASE_URL: cluster.url('erp', 'dispatch') };
@@ -230,7 +248,21 @@ export function splitLost(acked, present, dataUpTo) {
   return { older, newer };
 }
 
-/** KSB2 of a disaster switch. */
+/**
+ * How many of the acknowledged creations (`{ id, at }`) were answered before `from` and how many at
+ * or after `to` (ISO times, `to` default `from`). A time that cannot be read counts none: a reading
+ * that needs writes on that side is then a miss, never a pass over nothing.
+ */
+export function ackedAround(acked, from, to = from) {
+  const start = typeof from === 'string' ? Date.parse(from) : Number.NaN;
+  const end = typeof to === 'string' ? Date.parse(to) : Number.NaN;
+  return {
+    before: acked.filter((a) => a.at < start).length,
+    after: acked.filter((a) => a.at >= end).length,
+  };
+}
+
+/** KSB2 of a disaster switch; `ackedOlder`: the acknowledged writes older than `dataUpTo`. */
 export function ksb2Verdict(r, limits = LIMITS) {
   const reasons = [];
   if (r.switchCode !== 0) reasons.push(`the disaster switch exited with ${r.switchCode}`);
@@ -241,7 +273,7 @@ export function ksb2Verdict(r, limits = LIMITS) {
   }
   if (!r.signedIn) reasons.push('the sign-in on the standby failed');
   if (!r.knownRecord) reasons.push('the known record was not read back on the standby');
-  if (!(r.acked > 0)) reasons.push('no acknowledged write to check');
+  if (!(r.ackedOlder > 0)) reasons.push('no acknowledged write older than dataUpTo to check');
   if (r.lostOlder !== 0) {
     reasons.push(`${r.lostOlder} acknowledged write(s) older than dataUpTo lost`);
   }
@@ -251,19 +283,19 @@ export function ksb2Verdict(r, limits = LIMITS) {
     reasons,
     text:
       `disaster switch: scripted stages ${r.stagesSeconds ?? 'unknown'} s; sign-in ${r.signedIn ? 'ok' : 'failed'}; ` +
-      `known record ${r.knownRecord ? 'ok' : 'failed'}; ${r.lostOlder} of ${r.acked} acknowledged writes older than dataUpTo lost ` +
+      `known record ${r.knownRecord ? 'ok' : 'failed'}; ${r.lostOlder} of ${r.ackedOlder} acknowledged writes older than dataUpTo lost ` +
       `(${r.lostNewer} newer lost; data up to ${r.dataUpTo ?? 'unknown'})`,
   };
 }
 
-/** KSB3 of a planned switch back. */
+/** KSB3 of a planned switch back; `ackedBefore`: the writes acknowledged before the pause, on B. */
 export function ksb3Verdict(r, limits = LIMITS) {
   const reasons = [];
   if (r.switchCode !== 0) reasons.push(`the planned switch exited with ${r.switchCode}`);
   if (!(typeof r.pauseSeconds === 'number' && r.pauseSeconds <= limits.pauseSeconds)) {
     reasons.push(`pause ${r.pauseSeconds ?? 'unknown'} s, over ${limits.pauseSeconds} s`);
   }
-  if (!(r.acked > 0)) reasons.push('no acknowledged write to check');
+  if (!(r.ackedBefore > 0)) reasons.push('no write acknowledged before the pause to check');
   if (r.lost !== 0) reasons.push(`${r.lost} acknowledged write(s) lost`);
   return {
     value: r.pauseSeconds ?? null,
@@ -400,7 +432,7 @@ async function run(ctx) {
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(WORK, { recursive: true });
   const inbox = join(WORK, 'inbox');
-  const base = withoutDbUrls(process.env);
+  const base = rehearsalBase(process.env);
 
   // 1. Two clusters, migrated, seeded, B the standby of A.
   let t = Date.now();
@@ -566,7 +598,7 @@ async function run(ctx) {
     stagesSeconds: report1?.totalSeconds ?? null,
     signedIn,
     knownRecord,
-    acked: acked1.length,
+    ackedOlder: ackedAround(acked1, dataUpTo).before,
     lostOlder: lost1.older.length,
     lostNewer: lost1.newer.length,
     dataUpTo,
@@ -635,10 +667,17 @@ async function run(ctx) {
   await new Promise((done) => setTimeout(done, TAIL_MS));
   const stats2 = await load2.stop();
   const watched2 = await watch2.stop();
+  const stageOf = (id) => planned.state?.stages.find((s) => s.id === id);
+  const around = ackedAround(
+    acked2,
+    stageOf('fence')?.startedAt ?? null,
+    stageOf('hosting')?.finishedAt ?? null,
+  );
+  // After a switch that stopped half-way the reading KSB3 and the check below it name the cause.
   check(
     'the write load on B ran through the switch back',
-    acked2.length > 0,
-    `${stats2.total} requests, ${stats2.failed} failed (the pause), ${acked2.length} records created and acknowledged`,
+    planned.code !== 0 || (around.before > 0 && around.after > 0),
+    `${stats2.total} requests, ${stats2.failed} failed (the pause), ${acked2.length} records created and acknowledged, ${around.before} before the pause and ${around.after} after it`,
   );
   check('the watcher ran during the switch back', watched2 === 0, `${watch2.lines.length} line(s)`);
   const onA2 = await presentIds(
@@ -650,6 +689,7 @@ async function run(ctx) {
     switchCode: planned.code,
     pauseSeconds: pauseOf(planned.state),
     acked: acked2.length,
+    ackedBefore: around.before,
     lost: lost2,
   });
   check(

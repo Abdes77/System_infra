@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T04:39:54Z",
   "runner": "016VpDmm795ZB1KZbFQSyBGr",
   "lean": true,
-  "current": {
-    "id": "TS7AS10",
-    "phase": "review",
-    "attempt": 2,
-    "base": "96a13c4634dba87a7701ded4ffcee312247f90dd",
-    "issued": false,
-    "issued_at": "2026-12-18T18:33:43Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS7AS01": {
       "status": "done",
@@ -88,8 +79,12 @@
       "review": "applied"
     },
     "TS7AS10": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T16:37:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS7AS11": {
       "status": "todo",
@@ -120,13 +115,5 @@
     "TS7AS13"
   ],
   "watchdog": "trig_01Q2jrqxDaiCnYGoHEqMeK5n",
-  "runner_started_at": "2026-12-18T04:39:58Z",
-  "last_failure": {
-    "id": "TS7AS10",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"bash -c 'grep -q \"Plan changes needed:\" autobuild/reports/TS7AS10.md || { echo \"the report lacks Plan changes needed:\"; exit 1; }'\" exited with code 1 (twice in a row). Last output:\nthe report lacks Plan changes needed:",
-    "log": "autobuild/logs/TS7AS10.build.1.log",
-    "at": "2026-12-18T18:33:43Z"
-  }
+  "runner_started_at": "2026-12-18T04:39:58Z"
 }

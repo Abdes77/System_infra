@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { prepareHosting, readTargets } from '../../standby/hosting.mjs';
 import {
+  ackedAround,
   exitCodeOf,
   KSB_IDS,
   KSB_TARGETS,
@@ -17,6 +18,7 @@ import {
   notMeasured,
   parseRehearseArgs,
   pauseOf,
+  rehearsalBase,
   repointer,
   splitLost,
   standbyVarsOf,
@@ -134,13 +136,28 @@ describe('the acknowledged writes', () => {
   });
 });
 
+describe('the writes a reading rests on', () => {
+  const acked = [9, 10, 11, 12].map((s) => ({ id: `r${s}`, at: Date.UTC(2026, 11, 18, 10, 0, s) }));
+  const at = (s: number) => new Date(Date.UTC(2026, 11, 18, 10, 0, s)).toISOString();
+
+  it('counts the ones answered before a time, and at or after it or a second one', () => {
+    expect(ackedAround(acked, at(10))).toEqual({ before: 1, after: 3 });
+    expect(ackedAround(acked, at(10), at(12))).toEqual({ before: 1, after: 1 });
+  });
+
+  it('counts none for a time that is missing, so a stale or absent dataUpTo is a miss', () => {
+    expect(ackedAround(acked, null)).toEqual({ before: 0, after: 0 });
+    expect(ackedAround(acked, at(1)).before).toBe(0);
+  });
+});
+
 describe('KSB2: the disaster switch', () => {
   const good = {
     switchCode: 0,
     stagesSeconds: 12.5,
     signedIn: true,
     knownRecord: true,
-    acked: 120,
+    ackedOlder: 120,
     lostOlder: 0,
     lostNewer: 3,
     dataUpTo: '2026-12-18T10:00:00.000Z',
@@ -160,7 +177,7 @@ describe('KSB2: the disaster switch', () => {
         stagesSeconds: 301,
         signedIn: false,
         knownRecord: false,
-        acked: 0,
+        ackedOlder: 0,
         lostOlder: 2,
       }).reasons,
     ).toEqual([
@@ -168,7 +185,7 @@ describe('KSB2: the disaster switch', () => {
       'scripted stages 301 s, over 300 s',
       'the sign-in on the standby failed',
       'the known record was not read back on the standby',
-      'no acknowledged write to check',
+      'no acknowledged write older than dataUpTo to check',
       '2 acknowledged write(s) older than dataUpTo lost',
     ]);
     expect(ksb2Verdict({ ...good, stagesSeconds: null }).pass).toBe(false);
@@ -177,20 +194,24 @@ describe('KSB2: the disaster switch', () => {
 
 describe('KSB3: the planned switch back', () => {
   it('passes with no acknowledged write lost and a pause of at most 120 s', () => {
-    expect(ksb3Verdict({ switchCode: 0, pauseSeconds: 120, acked: 60, lost: 0 })).toMatchObject({
+    expect(
+      ksb3Verdict({ switchCode: 0, pauseSeconds: 120, acked: 60, ackedBefore: 40, lost: 0 }),
+    ).toMatchObject({
       pass: true,
       value: 120,
     });
-    expect(ksb3Verdict({ switchCode: 1, pauseSeconds: 120.1, acked: 60, lost: 1 }).reasons).toEqual(
-      [
-        'the planned switch exited with 1',
-        'pause 120.1 s, over 120 s',
-        '1 acknowledged write(s) lost',
-      ],
-    );
-    expect(ksb3Verdict({ switchCode: 0, pauseSeconds: 1, acked: 0, lost: 0 }).reasons).toEqual([
-      'no acknowledged write to check',
+    expect(
+      ksb3Verdict({ switchCode: 1, pauseSeconds: 120.1, acked: 60, ackedBefore: 40, lost: 1 })
+        .reasons,
+    ).toEqual([
+      'the planned switch exited with 1',
+      'pause 120.1 s, over 120 s',
+      '1 acknowledged write(s) lost',
     ]);
+    // Writes acknowledged only after the switch, by A itself, prove nothing about B's.
+    expect(
+      ksb3Verdict({ switchCode: 0, pauseSeconds: 1, acked: 20, ackedBefore: 0, lost: 0 }).reasons,
+    ).toEqual(['no write acknowledged before the pause to check']);
   });
 
   it('measures the pause from the start of fence to the end of hosting', () => {
@@ -217,7 +238,13 @@ describe('KSB3: the planned switch back', () => {
 
 describe('the rows, the readings and the exit code', () => {
   it('writes one row per reading with its step tag and verdict', () => {
-    const met = ksb3Verdict({ switchCode: 0, pauseSeconds: 2.5, acked: 63, lost: 0 });
+    const met = ksb3Verdict({
+      switchCode: 0,
+      pauseSeconds: 2.5,
+      acked: 63,
+      ackedBefore: 40,
+      lost: 0,
+    });
     expect(kpiRow('KSB3', '2026-12-18', 'TS7AS10', met)).toBe(
       '| 2026-12-18 | TS7AS10 | KSB3 | planned switch back: pause 2.5 s (fence to hosting); 0 of 63 acknowledged writes lost | target met; pnpm rehearse:standby on two private clusters |',
     );
@@ -251,6 +278,22 @@ describe('the environments of the run', () => {
         DISPATCH_TENANT_DATABASE_URL: 'z',
       }),
     ).toEqual({ PATH: '/bin' });
+  });
+
+  it("drops the shell's standby, switch and Vercel settings too (no heartbeat call, no hosted target)", () => {
+    expect(
+      rehearsalBase({
+        PATH: '/bin',
+        APP_ENV: 'development',
+        CLIENT_PLATFORM_DATABASE_URL: 'x',
+        STANDBY_URLS: 'main=postgres://hosted',
+        STANDBY_HEARTBEAT_URL: 'https://uptime.example/beat',
+        STANDBY_LAG_LIMIT_SECONDS: '600',
+        SWITCH_CLIENT_TENANT_DATABASE_URL_EU: 'postgres://hosted',
+        SWITCH_ADMIN_PLATFORM_DATABASE_URL: 'postgres://hosted',
+        VERCEL_TOKEN: 'token',
+      }),
+    ).toEqual({ PATH: '/bin', APP_ENV: 'development' });
   });
 
   it('gives the targets client and admin every value prepareHosting needs for the driver local', () => {
