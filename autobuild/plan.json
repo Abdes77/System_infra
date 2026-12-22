@@ -1546,6 +1546,10 @@
           "cmd": "pnpm test apps/client/test packages/runtime/test/device packages/runtime/test/offline-app --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 900
         },
+        {
+          "cmd": "node autobuild/steps/T21CS09e.check.mjs f48c0c625 10",
+          "timeout_s": 600
+        },
         "grep -qE \"export (async )?function startOfflineApp\" apps/client/src/offline.ts && grep -q \"/api/health\" apps/client/src/offline.ts && grep -q \"policy\" apps/client/src/offline.ts && grep -q \"recheckAll\" apps/client/src/offline.ts && grep -q \"wrapDeviceKey\" apps/client/src/offline.ts && grep -rq \"noteSeen\" apps/client/src/offline.ts packages/runtime/src/offline-app/runtime.ts && grep -q \"bootOffline\" apps/client/src/device.ts && grep -q \"ensureQueryData\" apps/client/src/router.tsx && grep -rqE \"import\\(['\\\"]\\./binding\" packages/runtime/src/offline-app && ! grep -rqE \"import\\(['\\\"]@erp/runtime\" apps/client/src",
         "! grep -rn \"enrollDevice\" apps/client/src || { echo \"enrollDevice has a caller in the app: no enrolment until the offline notice exists (permissions 5.5)\"; exit 1; }",
         "node -e 'const r=require(\"./.tmp/verify/vitest.json\");const want=JSON.parse(process.argv[1]);const bad=[];for(const [f,ms] of Object.entries(want)){const t=(r.testResults||[]).find(x=>String(x.name).endsWith(f));if(!t){bad.push(f+\": not in the gate verify report\");continue}const d=Math.round(t.endTime-t.startTime);console.log(f+\": \"+d+\" ms (budget \"+ms+\" ms)\");if(d>ms)bad.push(f+\" took \"+d+\" ms, over its \"+ms+\" ms\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}' '{\"apps/client/test/offline-start.test.ts\": 20000}'",
@@ -1671,8 +1675,7 @@
         "packages/runtime/test/data/write-first.test.tsx",
         "packages/runtime/test/offline-app/binding.test.ts",
         "packages/runtime/test/offline-app/workset.test.ts",
-        "packages/runtime/test/offline-app/workset-fresh.test.ts",
-        "packages/runtime/test/device/boot-offline.test.tsx"
+        "packages/runtime/test/offline-app/workset-fresh.test.ts"
       ],
       "skip_verify": true
     },
