@@ -344,7 +344,8 @@ interface Judged {
 /**
  * Asks a record store created as the member under `given` about every action. `provenBy` holds
  * the answers of the roles alone, for all of them together: a role that allows an action on the
- * record by what the asker sees proves it for the total, whatever the other roles read.
+ * record by what the asker sees proves it for the total, whatever the other roles read, as long as
+ * its rules still hold beside the other roles' (`provenIn`).
  */
 async function judge(
   q: Question,
@@ -392,6 +393,25 @@ async function judge(
     return storeOf({ ...policy, types }).allows(type.id, 'branch', recordId);
   };
 
+  /**
+   * Whether what a role alone allows by what the asker sees holds in this policy too: that role's
+   * `read` and action rule, with the linked types read as this policy reads them. Another role may
+   * break the read rule of a linked type (the store refuses the union as a whole), and then only
+   * something the asker does not see could still allow the action, so nothing is proven.
+   */
+  const provenIn = async (action: string, recordId: string): Promise<boolean> => {
+    const entry = policy.types[type.id];
+    if (entry === undefined) return false;
+    for (const role of provenBy) {
+      const verdict = verdictOf(role, action);
+      if (verdict.holds !== true) continue;
+      const alone = { read: verdictOf(role, 'read').rule, actions: { proof: verdict.rule } };
+      const types = { ...policy.types, [type.id]: { ...entry, ...alone } };
+      if (await storeOf({ ...policy, types }).allows(type.id, 'proof', recordId)) return true;
+    }
+    return false;
+  };
+
   const readSeen = row !== undefined && (await ruleSeen(policyRule(policy, type.id, 'read')));
   const readHolds = row !== undefined && readSeen && (await store.allows(type.id, 'read', row.id));
   const verdicts = new Map<string, Verdict>();
@@ -404,7 +424,7 @@ async function judge(
       if (!allow || (readSeen && !readHolds)) holds = false;
       else if (readSeen && (await ruleSeen(rule))) {
         holds = await store.allows(type.id, action, row.id);
-      } else if (provenBy.some((p) => p.verdicts.get(action)?.holds === true)) holds = true;
+      } else if (await provenIn(action, row.id)) holds = true;
     }
     const branches: BranchExplain[] = [];
     for (const branch of rule.via ?? []) {

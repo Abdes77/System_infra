@@ -38,6 +38,7 @@ const PARENT = newId();
 const CLIENT = newId();
 const CLIENT_NAME = newId();
 const RATING = newId();
+const CLIENT_NOTE = newId();
 /** A field no type has: a condition over it does not compile. */
 const DROPPED = newId();
 
@@ -65,6 +66,7 @@ const GROUPS = newId();
 const SECRETIVE = newId();
 const RATED = newId();
 const BROKEN = newId();
+const BROKEN_CLIENTS = newId();
 const PARENTS = newId();
 const yes = { allow: true };
 
@@ -75,6 +77,7 @@ const objects = [
   type(CLIENT, 'x_client', CLIENT_NAME),
   field(CLIENT_NAME, CLIENT, 'x_cname', { type: 'text' }),
   field(RATING, CLIENT, 'x_rating', { type: 'number' }),
+  field(CLIENT_NOTE, CLIENT, 'x_cnote', { type: 'text' }),
   type(JOB, 'x_job', JOB_NAME),
   field(JOB_NAME, JOB, 'x_name', { type: 'text' }),
   field(STATE, JOB, 'x_state', { type: 'text' }),
@@ -174,6 +177,9 @@ const objects = [
   role(BROKEN, 'x_broken', {
     rules: { [JOB]: { read: { allow: true, when: expr(eq(NOTE, 'broken below')) } } },
   }),
+  role(BROKEN_CLIENTS, 'x_broken_clients', {
+    rules: { [CLIENT]: { read: { allow: true, when: expr(eq(CLIENT_NOTE, 'broken below')) } } },
+  }),
 ];
 
 let ws: Workspace;
@@ -191,7 +197,7 @@ const grouped = () => ws.members.limited;
 /** Open jobs beside a broken condition. */
 const unlucky = () => ws.mover;
 
-const jobs = { open: '', linked: '', none: '', sealed: '', nobody: '', child: '' };
+const jobs = { open: '', linked: '', none: '', sealed: '', nobody: '', child: '', secret: '' };
 
 interface Failure {
   code: string;
@@ -245,14 +251,15 @@ beforeAll(async () => {
   resetLoaderCaches();
   ws = await crmWorkspace('standard', objects);
   // What the publish check never lets through, but an older stored version may hold: the
-  // condition of the role `x_broken` names a field no type has any more.
+  // conditions of the roles `x_broken` and `x_broken_clients` name a field no type has any more.
   await inTenant(
     `update tenant.config_versions
-     set doc = replace(doc::text, $1, $2)::jsonb where tenant_id = $3::uuid`,
+     set doc = replace(replace(doc::text, $1, $2), $4, $2)::jsonb where tenant_id = $3::uuid`,
     [
       JSON.stringify({ field: NOTE }).replace(':', ': '),
       JSON.stringify({ field: DROPPED }).replace(':', ': '),
       ws.tenantId,
+      JSON.stringify({ field: CLIENT_NOTE }).replace(':', ': '),
     ],
   );
   const give = (m: Member, ids: string[]) => setUserRoles(ws.db, actor, m.userId, ids);
@@ -296,6 +303,7 @@ beforeAll(async () => {
     ).id;
   jobs.open = await job('open', gone, 42.5);
   jobs.linked = await job('waiting', VISIBLE_CLIENT, 1);
+  jobs.secret = await job('waiting', VISIBLE_CLIENT, 42.5);
   jobs.none = await job('waiting', gone, 1);
   jobs.nobody = await job('waiting', HIDDEN_CLIENT, 1);
   jobs.child = await job('waiting', gone, 1, jobs.open);
@@ -585,6 +593,26 @@ describe('access.explain', () => {
     expect(none.roles).toEqual([]);
     expect(none.total.actions.every((a) => !a.allow && a.holds === false)).toBe(true);
     expect(none.record).toEqual({ visible: false, fields: [] });
+  });
+
+  it('takes no role as proof when another breaks the read rule of the linked type', async () => {
+    // Alone the link allows the job. Together the broken condition takes the clients away.
+    await hold(unlucky(), [LINKED, BROKEN_CLIENTS]);
+    const e = await explain(unlucky(), { recordId: jobs.linked });
+    expect(actionOf(roleOf(e, LINKED), 'read').holds).toBe(true);
+    expect([actionOf(e.total, 'read').holds, e.record?.visible]).toEqual([null, null]);
+    expect(await reads(unlucky(), jobs.linked)).toBe(false);
+
+    // What is left to decide is the secret, which the admin cannot see: the two jobs differ for
+    // the member, and the two answers do not.
+    await hold(unlucky(), [LINKED, BROKEN_CLIENTS, SECRETIVE]);
+    expect([await reads(unlucky(), jobs.secret), await reads(unlucky(), jobs.linked)]).toEqual([
+      true,
+      false,
+    ]);
+    const secret = await explain(unlucky(), { recordId: jobs.secret });
+    expect([actionOf(secret.total, 'read').holds, secret.record?.visible]).toEqual([null, null]);
+    expect(secret).toEqual(await explain(unlucky(), { recordId: jobs.linked }));
   });
 
   it('names a role variable of too many ids', async () => {
