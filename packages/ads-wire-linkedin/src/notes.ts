@@ -16,6 +16,7 @@ const CAMPAIGNS = `${DOC}integrations/ads/account-structure/create-and-manage-ca
 const CAMPAIGN_GROUPS = `${DOC}integrations/ads/account-structure/create-and-manage-campaign-groups${VIEW}`;
 const CREATIVES = `${DOC}integrations/ads/account-structure/create-and-manage-creatives${VIEW}`;
 const TARGETING = `${DOC}integrations/ads/advertising-targeting/ads-targeting${VIEW}`;
+const REPORTING = `${DOC}integrations/ads-reporting/ads-reporting${VIEW}`;
 const IMAGES = `${DOC}community-management/shares/images-api${VIEW}`;
 const UPLOADS = `${DOC}community-management/shares/vector-asset-api${VIEW}`;
 const PAGE_ROLES = `${DOC}community-management/organizations/organization-access-control-by-role${VIEW}`;
@@ -62,6 +63,12 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     read: '2026-12-22',
     confirmed: false,
     note: 'At most 100 rows, with English names. country is not sent and does not filter: LinkedIn has no parameter for it. Job functions, seniorities and firm sizes have no search at LinkedIn, so the whole facet is asked for and the names are filtered here. No finder is documented for audiences (audienceMatchingSegments), nor for places without a query: the request is sent all the same, and a refusal by LinkedIn is an error.',
+  },
+  readFigures: {
+    page: REPORTING,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'An empty answer is not a cost of 0: it can also mean that the member may not read the account, and days without activity may have no row. LinkedIn keeps daily figures for 6 months; an older day can be a 400 DATE_TOO_EARLY. Days are UTC and both ends count; the day of today is not finished. One request covers 31 days of the account, 7 of campaigns and ad groups, 1 of ads. LinkedIn has no pages and gives at most 15,000 rows, so an answer with as many is class unknown, code truncated. A cost is rounded up to a minor unit for each row, so the sum of the ads can be above the cost of the account; the value of conversions is rounded down. There are no figures of keywords.',
   },
   createCampaign: {
     page: CAMPAIGN_GROUPS,

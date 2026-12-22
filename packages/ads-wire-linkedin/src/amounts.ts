@@ -26,25 +26,33 @@ export function moneyAboveZero(ctx: WireContext, minor: number | null): ReturnTy
   return money(ctx, minor);
 }
 
-/** Takes the source text of an amount, or a safe integer as `readJson` gives it. */
-function readMinor(text: unknown, digits: number, up: boolean): number | null {
+/**
+ * Takes the source text of an amount, or a safe integer as `readJson` gives it. `part`: what becomes
+ * of a part of a minor unit.
+ */
+function readMinor(text: unknown, digits: number, part: 'refuse' | 'up' | 'down'): number | null {
   const source = Number.isSafeInteger(text) ? String(text) : text;
   if (typeof source !== 'string' || source.length > 31 || !goodDigits(digits)) return null;
   const [, whole, fraction = ''] = /^([0-9]+)(?:\.([0-9]+))?$/.exec(source) ?? [];
   if (whole === undefined || whole.length + fraction.length > 30) return null;
   const kept = BigInt(whole + fraction.slice(0, digits).padEnd(digits, '0'));
   const more = /[1-9]/.test(fraction.slice(digits));
-  if (more && !up) return null;
-  const minor = more ? kept + 1n : kept;
+  if (more && part === 'refuse') return null;
+  const minor = more && part === 'up' ? kept + 1n : kept;
   return minor > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(minor);
 }
 
 /** The amount in minor units; null when it does not fit them exactly or is no plain amount. */
 export function minorExact(text: unknown, digits: number): number | null {
-  return readMinor(text, digits, false);
+  return readMinor(text, digits, 'refuse');
 }
 
 /** The amount in minor units, a part of one rounded up; null when it is no plain amount. */
 export function minorUp(text: unknown, digits: number): number | null {
-  return readMinor(text, digits, true);
+  return readMinor(text, digits, 'up');
+}
+
+/** The amount in minor units, a part of one left out; null when it is no plain amount. */
+export function minorDown(text: unknown, digits: number): number | null {
+  return readMinor(text, digits, 'down');
 }

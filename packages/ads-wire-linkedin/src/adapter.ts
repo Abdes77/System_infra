@@ -6,6 +6,7 @@ import { createAd } from './ads.ts';
 import { setBid, setBudget, setEndDay, setStatus } from './changes.ts';
 import { constants } from './constants.ts';
 import { createAdGroup, createCampaign } from './create.ts';
+import { readFigures } from './figures.ts';
 import { listIdentities } from './identities.ts';
 import { startImageUpload, uploadImage } from './images.ts';
 import { findByMarker, getObject, listObjects } from './objects.ts';
@@ -22,6 +23,7 @@ export const wire: AdsWire = {
     getObject,
     findByMarker,
     findTargets,
+    readFigures,
     createCampaign,
     createAdGroup,
     createAd,
