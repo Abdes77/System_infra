@@ -6,7 +6,8 @@
 // 1. §6.1, as before: the tenant of the request's hostname (a server call without a request gives
 //    its own) and the normalised host.
 // 2. The methods: from the route that creates the session (`methodsOfRoute`), never from input; a
-//    server call gives them (a support session: `{support}`).
+//    server call gives them (a support session: `{support}`). `sso` comes from such a call only
+//    (`createSsoSession`): never without a tenant and host, never through a hand-off (§6.8).
 // 3. Rule R-A: a person with an authenticator and no second factor in `methods` is refused.
 // 4. The host's policy (`policyOf`) must accept the first factor (else `method_not_allowed`).
 // 5. Rule R-B (design 2.10): on a host whose policy requires a second factor, a session without
@@ -51,6 +52,7 @@ import { ORPCError } from '@orpc/server';
 import { APIError } from 'better-auth/api';
 import { scrubError } from '../adapters/scrub.ts';
 import { resolveWorkspace } from '../domain.ts';
+import { SSO_METHOD } from '../sso/connections.ts';
 import { limitsFor, policyOf, survivesMethodCut } from './signin-policy.ts';
 import {
   assertFreshSignIn,
@@ -141,7 +143,7 @@ const acceptsFirst = (policy: { methods: readonly string[] }, method: string): b
 const refuse = (code: string, message: string): APIError =>
   new APIError('FORBIDDEN', { code, message });
 
-/** The values a server call gives (`createHandoffSession`, `createSupportSession`). */
+/** The values a server call gives (`createHandoffSession`, `createSupportSession`, `createSsoSession`). */
 interface Given extends SessionRowLike {
   userId: string;
   tenantId?: string | null;
@@ -268,6 +270,13 @@ export function sessionCreateHooks(
     }
     // The null rules (design 3.1): a server call without methods counts as an emailed code.
     const effective = methods ?? [...NULL_METHODS];
+    // §6.8: a single sign-on is for one tenant's host, never the platform address nor a hand-off.
+    if (
+      effective.includes(SSO_METHOD) &&
+      (tenantId === null || host === null || given.handoffId != null)
+    ) {
+      throw refuse('method_not_allowed', 'single sign-on is for the address of its workspace only');
+    }
 
     // 3. Rule R-A. On the routes the two-factor challenge follows, the library creates the
     // first factor's row and the challenge deletes it in the same request (library fact L4): it
@@ -808,6 +817,9 @@ export async function hasAuthenticator(
  *
  * - a support session is refused (403 `support_not_allowed`): staff acting as the person never
  *   add, remove or confirm the person's authenticator;
+ * - a session made through single sign-on is refused (403 `sso_not_allowed`): it proves the person to
+ *   one tenant, and the authenticator is asked for at every tenant (design part 12, 2.17 rule 5: single
+ *   sign-on never changes the person's credentials);
  * - a session issued for another address is refused (401), as an invitation is: the replaced
  *   session would otherwise be bound to this host's tenant. On the workspace's instance
  *   (`aliasHost`, design part 19, 2.36) a session not issued on the workspace host is refused too,
@@ -829,6 +841,9 @@ export async function guardSecondFactor(
   if (!session) return;
   if (session.supportStaffId) {
     throw refuse('support_not_allowed', 'a support session cannot change the authenticator');
+  }
+  if (readSessionSignin(session).methods.includes(SSO_METHOD)) {
+    throw refuse('sso_not_allowed', 'a single sign-on session cannot change the authenticator');
   }
   const host = hostOf(ctx);
   if (

@@ -175,14 +175,15 @@ export function survivesMethodCut(
 
 /**
  * Whether a session with these `methods` meets `policy`: one of its first factors is accepted
- * and, when a second factor is required, it holds `passkey`, `totp` or `backup-code`. A passkey
- * counts as both factors (user verification is required, design 2.11).
+ * and, when a second factor is required, it holds `passkey`, `sso`, `totp` or `backup-code`. A passkey
+ * counts as both factors (user verification is required, design 2.11); so does a single sign-on (the
+ * identity provider owns that step, design part 12, 2.20).
  */
 export function satisfies(policy: SigninPolicy, methods: readonly string[]): boolean {
   const first = methods.some((m) => FIRST_FACTORS.includes(m) && policy.methods.includes(m));
   if (!first) return false;
   if (policy.secondFactor !== 'required') return true;
-  return methods.some((m) => m === 'passkey' || SECOND_FACTORS.includes(m));
+  return methods.some((m) => m === 'passkey' || m === SSO_METHOD || SECOND_FACTORS.includes(m));
 }
 
 export interface SessionLimits {

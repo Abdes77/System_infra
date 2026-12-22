@@ -35,6 +35,7 @@ export {
   addressVerified,
   carriedSignin,
   createHandoffSession,
+  createSsoSession,
   createSupportSession,
   founderProof,
   HANDOFF_SECONDS,

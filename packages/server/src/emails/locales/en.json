@@ -114,6 +114,14 @@
     "effect": "Until the domain is verified again, company sign-on and directory sync do not accept addresses of {{domain}}.",
     "action": "Put the DNS record back, then open the sign-on settings and check the domain."
   },
+  "ssoLinkCode": {
+    "subject": "Your code to link single sign-on: {{code}}",
+    "preview": "Your code to link single sign-on is {{code}}",
+    "heading": "Link single sign-on to your account",
+    "intro": "Someone is signing in to {{tenant}} through single sign-on with your email address, which already has an account. If this is you, enter this code to link the two. It is valid for {{minutes}} minutes.",
+    "effect": "Once linked, the single sign-on of {{tenant}} signs you in to {{tenant}} without a code.",
+    "ignore": "If this was not you, ignore this email and give the code to nobody: nothing changes."
+  },
   "staffAccess": {
     "subject": "{{staff}} from support signed in as {{user}}",
     "preview": "{{staff}} signed in as {{user}}",

@@ -60,6 +60,11 @@ import {
   ssoDomainUnverifiedSubject,
 } from './sso-domain-unverified.tsx';
 import {
+  SsoLinkCodeEmail,
+  type SsoLinkCodeEmailProps,
+  ssoLinkCodeSubject,
+} from './sso-link-code.tsx';
+import {
   StaffAccessEmail,
   type StaffAccessEmailProps,
   staffAccessSubject,
@@ -89,6 +94,7 @@ export type {
   SendingPausedEmailProps,
   SignInCodeEmailProps,
   SsoDomainUnverifiedEmailProps,
+  SsoLinkCodeEmailProps,
   StaffAccessEmailProps,
   TestEmailProps,
 };
@@ -182,6 +188,18 @@ export function ssoDomainUnverifiedMessage(
     to,
     ssoDomainUnverifiedSubject(props.domain, props.lang),
     createElement(SsoDomainUnverifiedEmail, props),
+  );
+}
+
+/** The email with the code that links single sign-on to a known person, ready for `sendEmail`. */
+export function ssoLinkCodeMessage(
+  to: string,
+  props: SsoLinkCodeEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    ssoLinkCodeSubject(props.code, props.lang),
+    createElement(SsoLinkCodeEmail, props),
   );
 }
 

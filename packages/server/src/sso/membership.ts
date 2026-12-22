@@ -1,0 +1,105 @@
+// Whether a person who came in through single sign-on belongs to the tenant (docs/design/part-12.md
+// 2.19, step T12ES07a). A member goes on. Anyone else is added on their first sign-on (`jit`) while a
+// seat is free, with the connection's default roles; not while the tenant's directory feed is on: the
+// directory then decides who is a member.
+import { effectiveConfig, rolesOf } from '@erp/config';
+import { loadConfigInput } from '@erp/config/server';
+import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { rolesPerUserLimit } from '@erp/permissions';
+import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import { APIError } from 'better-auth/api';
+import { addOrganizationMember, type ClientAuth, countSeats, isMember } from '../auth/index.ts';
+import { runtimeReader } from '../middleware/tenant-state.ts';
+import { openConnection, type SsoConnection } from './connections.ts';
+import { FEATURE_SCIM } from './features.ts';
+import { SsoRefused } from './refusal.ts';
+
+/**
+ * Whether the tenant's directory feed (SCIM) decides its members: it holds `signin.scim` and has a
+ * token that is not revoked. Tokens of a tenant without the key count for nothing.
+ */
+export async function scimTokensActive(
+  db: TenantDb,
+  features: readonly string[],
+): Promise<boolean> {
+  if (!features.includes(FEATURE_SCIM)) return false;
+  return db.read(async (tx) => {
+    const rows = await tx.query(
+      `select 1 from tenant.scim_tokens
+        where tenant_id = $1::uuid and revoked_at is null limit 1`,
+      [tx.tenantId],
+    );
+    return rows.length > 0;
+  });
+}
+
+/** The connection's default roles that the tenant still defines, at most what one person may hold. */
+async function defaultRoles(
+  tenantId: string,
+  roleIds: readonly string[],
+  max: number,
+): Promise<string[]> {
+  if (roleIds.length === 0) return [];
+  const { layers, doc } = await loadConfigInput(tenantId);
+  return rolesOf(effectiveConfig({ layers, doc }), roleIds)
+    .map((r) => r.id)
+    .slice(0, max);
+}
+
+/** The code of the library's refusal, or of the database's (`23505`, a member row that exists). */
+const codeOf = (error: unknown): unknown =>
+  error instanceof APIError
+    ? (error.body as { code?: unknown } | undefined)?.code
+    : (error as { code?: unknown } | null)?.code;
+
+/**
+ * Makes sure `userId` is a member of the tenant; `added` says whether this call made them one. The
+ * limits and features are read now, not from the request path's cache. Throws `SsoRefused`:
+ * `sso_not_member` (the directory feed is on, or the connection adds nobody), `seat_limit` (no free
+ * seat, or a workspace whose payment stage takes no new member), `sso_connection_changed`.
+ */
+export async function ensureMembership(
+  tenantId: string,
+  userId: string,
+  connection: Pick<SsoConnection, 'id' | 'version' | 'jit' | 'defaultRoleIds'>,
+  auth?: ClientAuth,
+): Promise<{ added: boolean }> {
+  if (await isMember(tenantId, userId, auth)) return { added: false };
+  const db = getTenantDb(tenantId);
+  const state = await runtimeReader().get(tenantId);
+  if (!state || !connection.jit || (await scimTokensActive(db, state.features))) {
+    throw new SsoRefused('sso_not_member');
+  }
+  if (!(await db.read((tx) => openConnection(tx, connection)))) {
+    throw new SsoRefused('sso_connection_changed');
+  }
+  // As an invitation: a new member changes the bill, so a read-only or shut workspace takes none.
+  const { stage } = state.billing;
+  if (stage === 'restricted' || stage === 'shut') throw new SsoRefused('seat_limit');
+  const limit = state.limits.seats;
+  if (limit !== undefined && (await countSeats(tenantId, auth)) + 1 > limit) {
+    throw new SsoRefused('seat_limit');
+  }
+  const roleIds = await defaultRoles(
+    tenantId,
+    connection.defaultRoleIds,
+    rolesPerUserLimit(state.limits),
+  );
+  try {
+    await addOrganizationMember(tenantId, userId, auth);
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === 'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED') throw new SsoRefused('seat_limit');
+    // Added by a sign-on beside this one, which also gives the roles.
+    const raced = code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION' || code === '23505';
+    if (raced && (await isMember(tenantId, userId, auth))) return { added: false };
+    throw error;
+  }
+  // Exactly the default roles: roles an unfinished removal left behind are not given back.
+  if (roleIds.length > 0 || (await getUserRoleIds(db, userId)).length > 0) {
+    const actor: Actor = { userId, staffId: null, requestId: newId() };
+    await setUserRoles(db, actor, userId, roleIds);
+  }
+  return { added: true };
+}

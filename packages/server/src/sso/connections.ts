@@ -143,11 +143,11 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 async function readOne(
   tx: TenantReadTx | TenantWriteTx,
   id: string,
-  lock = false,
+  lock: '' | 'for update' | 'for share' = '',
 ): Promise<SsoConnection | null> {
   const [row] = await tx.query<Row>(
     `select ${COLUMNS} from tenant.sso_connections
-      where tenant_id = $1::uuid and id = $2::uuid${lock ? ' for update' : ''}`,
+      where tenant_id = $1::uuid and id = $2::uuid ${lock}`,
     [tx.tenantId, id],
   );
   return row ? fromRow(row) : null;
@@ -157,6 +157,29 @@ async function readOne(
 export async function getConnection(db: TenantDb, id: string): Promise<SsoConnection | null> {
   if (!UUID.test(id)) return null;
   return db.read((tx) => readOne(tx, id));
+}
+
+/** The connection a sign-in began with: its id, and its version then (left out: any version). */
+export interface SignInConnection {
+  id: string;
+  version?: number | undefined;
+}
+
+/**
+ * The connection while a sign-in that began with it may go on: it is active and still at that
+ * version; else null. In a write transaction the row is locked (shared, so sign-ins do not wait for
+ * each other): a save or a removal of the connection, which takes the row for itself first and then
+ * deletes the identities and link codes, comes wholly before what the caller writes (then this
+ * answers null) or wholly after it (then it deletes what the caller wrote).
+ */
+export async function openConnection(
+  tx: TenantReadTx | TenantWriteTx,
+  began: SignInConnection,
+  lock: '' | 'for share' = '',
+): Promise<SsoConnection | null> {
+  const now = await readOne(tx, began.id, lock);
+  if (now?.status !== 'active') return null;
+  return began.version === undefined || now.version === began.version ? now : null;
 }
 
 const listWhere = (db: TenantDb, where: string): Promise<SsoConnection[]> =>
@@ -442,7 +465,7 @@ export async function saveSsoConnection(
     validate: async () => {},
     apply: async (tx) => {
       // The row under the lock: at the caller's version it is the one the rules were checked on.
-      const before = stored ? await readOne(tx, id, true) : null;
+      const before = stored ? await readOne(tx, id, 'for update') : null;
       if (stored && !before) throw new SsoConnectionNotFound();
       if (before && before.version !== input.version) throw new SsoConnectionStale();
       const values = [
@@ -525,7 +548,7 @@ export async function removeSsoConnection(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      const before = await readOne(tx, id, true);
+      const before = await readOne(tx, id, 'for update');
       if (!before) throw new SsoConnectionNotFound();
       await tx.query(
         'delete from tenant.sso_connections where tenant_id = $1::uuid and id = $2::uuid',
