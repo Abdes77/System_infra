@@ -4,9 +4,9 @@ STATUS: DONE
 
 One medium and one low fault were found in `packages/server/src/kept-files` and repaired; six guards that no test held now have one. My findings were written down before I read any report of TIMPFBS01 to S06.
 
-Verify: exit 0 in 1662 s
+Verify: exit 0 in 1436 s
 
-`.tmp/verify-TIMPFBS07.log` starts with `start 1797935422` and ends in `exit 0`: 1439 test files passed, 26 skipped; 52338 tests passed, 48 skipped. None of the skipped ones is in this track's six test files (`cases green` and `tests` refuse a skipped one). It was the first and only full run. Nothing under `packages/` changed after it began.
+`.tmp/verify-TIMPFBS07.log` is the reviewer's run, after the reviewer changed `fetch-link.ts` and its test: it starts with `start 1797940987` and ends in `exit 0`; 1439 test files passed, 26 skipped; 52340 tests passed, 48 skipped. None of the skipped ones is in this track's six test files (`cases green` and `tests` refuse a skipped one). The reviewer's run before it ended in `exit 1` with one failure outside this track; see `autobuild/reports/TIMPFBS07.review.md`. The builder's own run (1662 s) had passed at the first try. Nothing under `packages/` changed after the last run began.
 
 Verdict: approve
 
@@ -45,7 +45,7 @@ Paths without a folder are in `packages/server/src/kept-files/`. "Undone" means 
 - `Reviewed:`, `Findings:` and `Verdict:` are above, and so is the `FABLE_OWED:` line.
 - Every finding of medium severity or more (one) is repaired; its test failed on the old source.
 - `node autobuild/steps/timpfb-checks.mjs cases green all`: `cases green all (199 tests): ok`, exit 0.
-- `node autobuild/steps/timpfb-checks.mjs tests` on the five files: `tests (249 tests of 5 files): ok`, exit 0.
+- `node autobuild/steps/timpfb-checks.mjs tests` on the five files: `tests (251 tests of 5 files): ok` (249 before the review), exit 0.
 - `pnpm kpi:k1 --gate`: exit 0, `K1: 0 leaks (2703 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 224 of 224; tenant jobs covered 49 of 49)`.
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: `verify: ok`, exit 0 each. `node autobuild/steps/timpfb-checks.mjs scope`: `scope: ok`, exit 0.
 
@@ -60,6 +60,6 @@ Rule 14: no search and no copied file; the repairs are two small changes in plat
 Deviations:
 - The design's list for a `pathPrefix` does not name `..;`; adding it is one line in `docs/DECISIONS.md`, together with the copy in `keepBytes`.
 - `packages/server/test/isolation/kept-files.test.ts` changed (stricter only, labels as they are), so `timpfb-checks.mjs frozen`, which compares it with TIMPFBS02, should no longer pass. It is not a check of this step and was not run.
-- The full verify took 1662 s, above the 1150 to 1370 s the brief expects.
+- The builder's full verify took 1662 s and the reviewer's 1436 s, above the 1150 to 1370 s the brief expects.
 
 Skipped: none.

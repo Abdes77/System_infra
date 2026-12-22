@@ -23,9 +23,10 @@ const MAX_ADDRESS_LENGTH = 4096;
 const NOT_IN_AN_ADDRESS = /[{}\\\s\p{Cc}]/u;
 /**
  * Under a `pathPrefix`: what a server could read as another path than the one compared. `..;` is a
- * name to the URL parser and "one up" to a server that cuts path parameters off (`;x=1`) first.
+ * name to the URL parser and "one up" to a server that cuts path parameters off (`;x=1`) first;
+ * `%3b` is that `;` once a proxy in front of it has decoded the path.
  */
-const TWO_WAY_PATH = /%2f|%5c|%2e|\/\/|\/\.{1,2};/i;
+const TWO_WAY_PATH = /%2f|%5c|%2e|\/\/|\/\.{1,2}(?:;|%3b)/i;
 
 /** Every code of the gate has its word here: a new code fails the type check. */
 const REFUSALS: Record<EgressErrorCode, LinkRefusal> = {

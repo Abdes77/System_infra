@@ -220,7 +220,8 @@ describe('fetchLink: the one call of the gate', () => {
   });
 
   it('a parameter or dots that are part of a name are ok', async () => {
-    for (const path of ['/allowed/a;v=1', '/allowed/a..;b', '/allowed/...;/a', '/allowed/a.;']) {
+    const names = ['a;v=1', 'a..;b', '...;/a', 'a.;', 'a%3Bv=1', 'a..%3bb'];
+    for (const path of names.map((name) => `/allowed/${name}`)) {
       const { answer } = await call({ url: `https://${HOST}${path}` });
       expect(answer, path).toEqual(file);
       expect(site.requests.at(-1)?.url).toBe(path);
@@ -289,6 +290,8 @@ describe('fetchLink: an address refused from its text', () => {
     ['a path that goes up with a parameter', `https://${HOST}/allowed/..;/a`],
     ['a path that goes up with a parameter further in', `https://${HOST}/allowed/b/..;x=1/a`],
     ['a path that stays with a parameter', `https://${HOST}/allowed/.;/a`],
+    ['a path that goes up with an encoded parameter', `https://${HOST}/allowed/..%3b/a`],
+    ['the same in capitals, further in', `https://${HOST}/allowed/b/..%3Bx=1/a`],
   ])('%s: not_allowed, nothing asked', async (_name, url) => {
     const { answer, seen } = await call({ url });
     expect(answer).toEqual(refusedWith('not_allowed'));
