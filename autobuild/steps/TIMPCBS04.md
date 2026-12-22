@@ -12,6 +12,8 @@ customer's workspace, so an update must never drop what another one wrote.
 - autobuild/SPEC.md: Q40.509, Q40.512 to Q40.515, "Corrections of the review", "Settled by the plan review"
 - docs/design/part-40-settings.md: P4, P10, P24; `setupOps` in 4.2; 5.1 steps 4 and 5
 - packages/server/src/intake-setup/ (all files), packages/server/test/intake-setup/support.ts
+- autobuild/reports/TIMPCBS02b.review.md and TIMPCBS03.review.md: "Left as it is"; what they leave to TIMPCBS04 is part of this step,
+  with a test (among it: an options item whose `mapTo` is not its `objectId` is refused as `not_fitting`)
 - packages/builder/src/schema-editor/model.ts: `addTypeOps`, `addFieldOps`, `updateFieldOps`, `typesOf`;
   packages/builder/src/theme-editor/model.ts: `themeKey`, `themeOps`; packages/builder/test/schema-editor/model.test.ts
 - packages/config/src/ops.ts from `applyOps` on; packages/server/src/procedures/builder.ts: `grantOfKind`, `THEME_FEATURE`
