@@ -3,13 +3,13 @@
 Reading a spreadsheet or an address book kept at Google, for companies whose system is a sheet.
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
-`TIMPVGS01` to `TIMPVGS06`. No migration, no online step. Branch
+`TIMPVGS01` to `TIMPVGS11`. No migration, no online step. Branch
 `claude/final-build-timpvg`. **Needs in `main`:** TIMPV1. The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
 ## Where the track starts
 
-- `packages/server/src/intake/sources/` holds the interface, the runner and the exemplar `pipedrive.ts`; `packages/server/test/intake/sources/` holds the kit. Read them first: this track adds a vendor the same way and changes none of them.
+- `packages/server/src/intake/sources/` holds the interface and the runner; `packages/server/test/intake/sources/` holds the kit. The patterns are its made-up source `fakes/sample.ts` and the connector `packages/server/src/connectors/types/pipedrive.ts` (the Pipedrive source itself comes later, from TIMPV1). Read them first: this track adds a vendor the same way and changes none of them.
 - Connectors: `docs/HOWTO.md`, "Add a connector" and "Add a connector with OAuth". Labels are in the client's catalog, not in the file point 4 names (design section 2).
 - Shared files get added lines only: `connectors/types/index.ts`, `intake/sources/index.ts`, `packages/config/src/features.ts`, the two catalogs, the list in `packages/server/test/connectors/registry.test.ts`. Other vendor tracks run at the same time; a merge keeps both sides.
 - The vendor's npm client may be read for the shape of answers, never used for a call (part 40, M13; builder rule 14). No n8n, no Nango. A copied type file gets its `THIRD_PARTY.md` row.
@@ -64,17 +64,6 @@ The field for links to sheets, with help for sharing; both platforms in the pick
 
 ## Step outline
 
-Tier and effort are suggestions. "Independent" means an agent that did not see the work; where the
-house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates follow
-`autobuild/CHAIN_D.md`.
-
-| Step | Title | Kind | Produces | Build | Review | Covers |
-| --- | --- | --- | --- | --- | --- | --- |
-| TIMPVGS01 | What exists; the vendor facts; the fakes | test | Q40.245 in the report; both fakes with their fixtures | opus, high | opus, high | Q40.245, Q40.251 |
-| TIMPVGS02 | The connectors | build | The connector file with both entries, features, labels, shared lines; a case per operation | opus, high | opus, high | Q40.246, Q40.250 |
-| TIMPVGS03 | Google Sheets | build | The source, KIMP20 to KIMP22 pass for it | opus, high | opus, high | Q40.247 to Q40.250 |
-| TIMPVGS04 | Google Contacts | build | The source, KIMP20 to KIMP22 pass for it | opus, high | opus, high | Q40.247 to Q40.250 |
-| TIMPVGS05 | Harden | harden | The review reads both as an attacker with a vendor account and with chosen links and names; repairs with a test each | opus, high | opus, high, independent | Q40.245 to Q40.251 |
-| TIMPVGS06 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; Q40.252 | sonnet, medium | sonnet, medium | all |
+The steps, with model, effort and gate, are in `autobuild/plan.json`; each has its brief in `autobuild/steps/`.
 
 Order: as numbered.

@@ -1,0 +1,65 @@
+# TIMPVGS11 · Documents
+
+## Gate note
+
+Only documents change, so no full `pnpm verify`; `node tools/verify.mjs --only check` must pass. Sections are added at the end of a file (or
+after the last line of the list named); no line of another track is changed or removed: the gate compares with the last commit of TIMPVGS10, so a sentence
+written in this step may still be corrected. This step may add lines to `autobuild/UI_DEFERRED.md`; that is the one exception to rule 11 of autobuild/RULES.md.
+**Reviewer.** Read each sentence against the code and correct it. Rerun only the check, and only if you changed something.
+
+## Outcome
+
+Someone who did not build this can run it, switch it on, and knows what was never tried against Google.
+
+## Needs of TIMPV1
+
+Nothing. If TIMPV1S10 has written "Reading from a connected platform" in docs/ARCHITECTURE.md, point to it and do not repeat it.
+
+## Read
+
+- autobuild/SPEC.md; autobuild/reports/TIMPVGS01.md to TIMPVGS10.md; docs/DECISIONS.md section "Final build, track TIMPVG"
+- packages/server/src/connectors/types/google.ts, packages/server/src/intake/sources/google-sheets-cells.ts, google_sheets.ts and
+  google_contacts.ts: the code wins over a report
+- docs/HUMAN_TODO.md section "Part 40: switching in (imports)"; the last sections of docs/ARCHITECTURE.md and docs/BUILD_REPORT.md
+- autobuild/UI_DEFERRED.md, the table under "Screens deferred until the owner's mockups"
+
+## Owns
+
+docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md, autobuild/UI_DEFERRED.md (added lines), `- TIMPVGS11:` lines in docs/DECISIONS.md
+
+## Do not change
+
+Everything else.
+
+## Interfaces
+
+- **ARCHITECTURE** `## Reading from Google (track TIMPVG)`: the two connectors and sources, one Google app with one scope per connection, how a sheet is
+  read (one call for cells and formats, header and last-row hash, never past the grid), how contacts are read (page token, mark and its version, 7
+  days), what a cell looks like, what is left out, what each code means to a person, the known limits
+  (a sheet that changes by itself, a row too large alone, links and chips behind a text, a size lowered in the middle of a read of contacts, one revoke for
+  several connections).
+- **HUMAN_TODO**, in the part 40 section, ids `12.TIMPVG-1` and up, in its form with a `Confirm:` line each:
+  1. (owner) one Google Cloud project with the Sheets and People APIs on, one web client with the redirect address of `.env.example`, both scopes, the review for
+     sensitive scopes, and published: while it is in testing a sign-in ends after 7 days; `OAUTH_GOOGLE_CLIENT_ID` and `_SECRET` set. No restricted scope in the same project.
+     The calendar track TSCH2 is to use the same project and the same two variables, not a second pair (Q40.246).
+  2. (owner) nobody has read Google's terms for these APIs (our notes name no clause against it): have them read before a customer connects
+  3. a test sheet and a test address book, then `pnpm test:live intake-google` with its two variables; what it must settle is the list "Not confirmed"
+  4. with a test account connect Google Sheets and Google Contacts, remove one, and see whether the other still reads: Google may end the person's whole grant,
+     which would sign out every connection of that person with our app, the calendar too
+  5. a sheet with hyperlinks or person chips: only the shown text is read, not the address behind it; look whether a customer needs it
+  6. grant `connectors.core`, `connectors.oauth`, `intake.google_sheets`, `intake.google_contacts` to one test workspace, and only after 1 to 4 to customers
+- **UI_DEFERRED**, rows `| TIMPVG | TIMPVGS11 | ... | ... |`: the field for 1 to 20 links to sheets, with help for sharing a sheet and for an Excel file in Drive; both
+  platforms in the picker; the words for `cursor_expired` ("the sheet was changed while it was read") and for each notice code
+- **BUILD_REPORT** `## Final build, track TIMPVG`: the steps TIMPVGS01 to TIMPVGS11 with their results, KIMP20, KIMP21, KIMP22 and K6 with their readings, the commands that
+  prove it, `Not verified` (nothing was checked against Google; the open facts), `Deploy: nothing to migrate, two optional variables`,
+  `Frozen clauses changed: none`
+
+## Done when
+
+- the four documents have their sections; every sentence agrees with the code; no fact is given as checked against Google
+- no line of another track is removed; no file outside this track's and TIMPV1's differs from main
+- `node tools/verify.mjs --only check` exits 0
+
+## Out of scope
+
+Code, tests, THREAT_MODEL and HOWTO (TIMPV1S10 writes the general parts).

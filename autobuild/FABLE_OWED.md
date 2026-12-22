@@ -361,3 +361,9 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TIMPV1 | TIMPV1S04 (review) | independent review of the runner `packages/server/src/intake/sources/run.ts` and the word `import` in `ConnectorCallSource`: which connection, tenant and operation a source can reach, the V lines of the design review (runs on Opus at high) | to fill in |
 | TIMPV1 | TIMPV1S05 (review) | review of the Pipedrive connector: a token with write rights, only GET, only the fixed host (runs on Opus at high) | to fill in |
 | TIMPV1 | TIMPV1S08 (review) | independent review of the hardening of the runner, the kit and Pipedrive, by an agent that saw neither the build nor the step (runs on Opus at high) | to fill in |
+
+## Track TIMPVG: Google Sheets and Google Contacts
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TIMPVG | TIMPVGS09 (review) | independent review of the hardening of both Google sources, by an agent that saw neither the build nor the step (runs on Opus at high) | to fill in |
