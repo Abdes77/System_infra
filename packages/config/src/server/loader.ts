@@ -347,6 +347,29 @@ function heldRolesOf(loaded: ConfigStack, roleIds: readonly string[]): readonly 
   return roles;
 }
 
+/** The schema views `requestSchemaOf` keeps, by stack object. */
+let taggedSchemas = new WeakMap<ConfigStack, SchemaView>();
+
+/**
+ * The schema a request's store works with. A view with tags and computed fields is a new object
+ * with the tag unions (`withComputedTags`), and `plansOf` finds that union and the store's plans
+ * by hashing the whole schema once per object: a copy of such a view is kept per stack object,
+ * frozen, so this is not repeated per request (K3). Keyed as `stackRoles` above, and the same for
+ * every role of the stack. Any other view is made anew, as before.
+ */
+function requestSchemaOf(loaded: ConfigStack, effective: EffectiveConfig): SchemaView {
+  const kept = taggedSchemas.get(loaded);
+  if (kept) return kept;
+  const view = toSchemaView(effective);
+  const fields = view.types.flatMap((type) => type.fields);
+  if (!fields.some((f) => f.computed !== undefined) || !fields.some((f) => f.tags !== undefined)) {
+    return view;
+  }
+  const copy = deepFreeze(structuredClone(view));
+  taggedSchemas.set(loaded, copy);
+  return copy;
+}
+
 /**
  * How often `loadAccess` expanded the tag rules of a role set and how often the per-stack cache
  * answered, since the last reset (T12DS11 measures K3 with it).
@@ -388,7 +411,7 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const effective = effectiveOf(live);
   // Their tag rules are expanded with the published schema.
   const held = user.id === null ? [] : heldRolesOf(live, roleIds);
-  const schema = toSchemaView(effective);
+  const schema = requestSchemaOf(live, effective);
   const policy = buildAccessPolicy(held, member);
   if (preview === undefined) {
     return { config: resolvedFor(input, live, held, user), schema, policy, attributes };
@@ -512,6 +535,7 @@ export function resetLoaderCaches(): void {
   resolvedRuns = 0;
   resolvedHits = 0;
   stackRoles = new WeakMap();
+  taggedSchemas = new WeakMap();
   expansionRuns = 0;
   expansionHits = 0;
   sharedRoles.clear();

@@ -1666,3 +1666,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S066 | K5 | signup 6.36 s; provisioning 1.35 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 78.6 ms; shell 318.65 kB gzip | target met; visited p95 78.6 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | manual | K3 | list p95 34.1 ms; total 495.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T12DS11 | KS2 | split of 2000000 records in 4.2 min; longest lock 13 ms | target met; 1001 tenants moved |
+| 2026-12-22 | T12DS11 | K3 | list p95 65.3 ms; total 812.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T12DS11 | K3 vs base | branch median total 758.2 ms, base 806.7 ms (ratio 0.94); list p95 median 68 ms | not worse than ce9e5f39; 3 rounds each; absolute 1000 ms met |

@@ -2,7 +2,8 @@
 // roles once per loaded stack and role set (`roleExpansionStats`), so nothing slows down per
 // request. Two calls for the same tenant, version and roles compute once; another role set, a new
 // version or another tenant computes again, and never gets another's roles; a preview is its own
-// stack and never reads a published entry. Each tenant is made once. T12DS11 measures K3 with it.
+// stack and never reads a published entry. The schema view with computed tags is kept per stack
+// too. Each tenant is made once. T12DS11 measures K3 with it.
 import type { RoleCache } from '@erp/permissions/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ConfigDoc } from '../src/index.ts';
@@ -136,6 +137,39 @@ describe('the expansion of tag rules in loadAccess', () => {
     expect(roleExpansionStats()).toEqual({ expanded: 2, hits: 3 });
     expect(await hiddenOf(a, U1)).toEqual([NOTE]);
     expect(roleExpansionStats()).toEqual({ expanded: 2, hits: 4 });
+  });
+
+  it('keeps one schema view per stack with tags and computed fields, so no request hashes it again', async () => {
+    const summed = (salaryTag: string): ConfigDoc => {
+      const doc = docWith(salaryTag, 'keep');
+      const total = field(id(14), 'x_total', 4) as unknown as { body: object };
+      total.body = { ...total.body, computed: { formula: 'x_salary' } };
+      return { ...doc, objects: [...doc.objects, total] } as unknown as ConfigDoc;
+    };
+    const c = await tenantWith(summed('hide'), [], 2);
+    const d = await tenantWith(summed('other'), [], 2);
+    const first = (await ask(c, U1)).schema;
+    const totalTags = (schema: typeof first) =>
+      schema.types[0]?.fields.find((f) => f.id === id(14))?.tags;
+    expect(totalTags(first)).toEqual(['hide']);
+    // The same object for every request and role set of the stack, and nobody can change it.
+    expect((await ask(c, U2)).schema).toBe(first);
+    expect((await ask(c, U3)).schema).toBe(first);
+    expect(Object.isFrozen(first.types[0]?.fields[0])).toBe(true);
+    // Another tenant has its own.
+    expect(totalTags((await ask(d, U1)).schema)).toEqual(['other']);
+    // A new version has its own.
+    const draft = await getDraft(c.db);
+    if (!draft) throw new Error('not provisioned');
+    const moved = summed('moved').objects.find((o) => o.id === SALARY) as { body: unknown };
+    const ops = [{ op: 'update', id: SALARY, body: moved.body }] as DraftOp[];
+    const after = await applyDraftOps(c.db, userActor, { expectedRev: draft.rev, ops });
+    await publish(c.db, userActor, { baseVersion: after.baseVersion, expectedRev: after.rev });
+    const next = (await ask(c, U1)).schema;
+    expect(next).not.toBe(first);
+    expect(totalTags(next)).toEqual(['moved']);
+    // A stack without computed fields is as before: a view per request.
+    expect((await ask(a, U1)).schema).not.toBe((await ask(a, U1)).schema);
   });
 
   it('keeps at most 500 role sets per stack, the least recently used going first', async () => {
