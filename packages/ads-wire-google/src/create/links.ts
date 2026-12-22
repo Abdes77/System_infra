@@ -93,7 +93,8 @@ export function isLinkThere(error: WireError): boolean {
  * answer. It is false when anything else was wrong, or the status leaves open what happened.
  */
 export function isOnlyLinkThere(error: WireError, json: JsonObject | null): boolean {
-  if (error.outcome !== 'not_applied') return false;
+  // It is one of the errors read below, so when it is another one they need not be read.
+  if (error.outcome !== 'not_applied' || !isLinkThere(error)) return false;
   const failures = failuresOf(member(json, 'error'));
   return failures.length > 0 && failures.every((failure) => isLinkThere(failure.error));
 }
@@ -129,19 +130,22 @@ export function failureOf(operations: readonly JsonObject[], json: JsonObject): 
     };
   });
   // An error that names no operation of ours may be about any of them, so it is never passed over.
-  const unplaced = failures
-    .filter(({ index }) => index === null || index >= operations.length)
-    .map(({ error }) => error);
+  const isUnplaced = ({ index }: (typeof failures)[number]): boolean =>
+    index === null || index >= operations.length;
+  // As `decidingOf`, without a second list: there can be hundreds of thousands of them.
+  const unplaced =
+    failures.find((failure) => isUnplaced(failure) && failure.error.class !== 'invalid') ??
+    failures.find(isUnplaced);
 
   const first = parts.find(
     ({ isMade, errors, faults }) => faults.length > 0 || (errors.length === 0 && !isMade),
   );
   // Something named beyond what was sent: then no place in the list can be trusted.
   const hasMore = !responses.slice(operations.length).every(isNothing);
-  if (first === undefined && unplaced.length === 0 && !hasMore) return null;
+  if (first === undefined && unplaced === undefined && !hasMore) return null;
   const error =
     decidingOf(first?.faults ?? []) ??
-    decidingOf(unplaced) ??
+    unplaced?.error ??
     unknownError(
       hasMore
         ? 'The answer of Google names more than was sent.'

@@ -235,6 +235,55 @@ describe('field violations of Data Manager', () => {
   });
 });
 
+describe('entries that say nothing', () => {
+  const about = { message: 'Wrong.' };
+  const nothing = [{}, { other: 1 }, { message: null, errorCode: null, field: null }];
+  const answer = (type: string, list: unknown[]) =>
+    response(400, {
+      error: {
+        message: 'All.',
+        details: [
+          { '@type': type, ...{ [type === FAILURE ? 'errors' : 'fieldViolations']: list } },
+        ],
+      },
+    });
+
+  it('stand once among the violations, where the first of them is', () => {
+    const wrong = { reason: 'WRONG', field: 'events[0]' };
+    const got = violationsOf(answer(BAD_REQUEST, [wrong, ...nothing, wrong, ...nothing]));
+    expect(got.map(({ code, field }) => [code, field])).toEqual([
+      ['WRONG', 'events[0]'],
+      ['http_400', null],
+      ['WRONG', 'events[0]'],
+    ]);
+  });
+
+  it('each stand for themselves in a partial failure', () => {
+    const errors = [...nothing, about, ...nothing];
+    const got = failuresOf({ code: 3, message: 'All.', details: [{ '@type': FAILURE, errors }] });
+    expect(got.map(({ index, error }) => [index, error.code, error.message])).toEqual([
+      ...nothing.map(() => [null, 'grpc_3', 'All.']),
+      [null, 'grpc_3', 'Wrong.'],
+      ...nothing.map(() => [null, 'grpc_3', 'All.']),
+    ]);
+  });
+
+  it('do not hide an error behind them, in one list or in several', () => {
+    const last = { errorCode: { internalError: 'INTERNAL_ERROR' } };
+    const wanted = { code: 'internalError.INTERNAL_ERROR', class: 'transient', outcome: 'unknown' };
+    expect(errorOf(answer(FAILURE, [...nothing, 'x', last]))).toMatchObject(wanted);
+    const details = [[{}], [], 7, [last]].map((errors) => ({ '@type': FAILURE, errors }));
+    expect(errorOf(response(400, { error: { details } }))).toMatchObject(wanted);
+    expect(failuresOf({ code: 3, details })).toHaveLength(2);
+  });
+
+  it('are found in any number of lists', () => {
+    // More than a call takes arguments.
+    const details = Array(300_000).fill({ '@type': FAILURE, errors: [{}] });
+    expect(failuresOf({ code: 3, details })).toHaveLength(300_000);
+  });
+});
+
 describe('failuresOf', () => {
   const partial = (errors: unknown, code: unknown = 3) => ({
     code,

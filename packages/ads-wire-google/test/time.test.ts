@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { checkDay, dayEnd, dayStart, daysBetween, localText, utcOf } from '../src/time.ts';
+import {
+  checkDay,
+  dayEnd,
+  dayStart,
+  daysBetween,
+  localText,
+  utcOf,
+  utcReader,
+} from '../src/time.ts';
 
 const NEW_YORK = 'America/New_York';
 const STOCKHOLM = 'Europe/Stockholm';
@@ -159,6 +167,28 @@ describe('utcOf', () => {
         expect(localText(utcOf(text, zone), zone)).toBe(text);
       }
     }
+  });
+
+  it('reads many times with one reader, also when a change falls inside an hour of UTC', () => {
+    // Lord Howe Island changes at 15:30 and 15:00 UTC, by half an hour; New York left its own sun
+    // time at 17:00 UTC, by 3 minutes and 58 seconds.
+    for (const [zone, day] of [
+      ['Australia/Lord_Howe', '2026-10-03'],
+      ['Australia/Lord_Howe', '2026-04-04'],
+      [NEW_YORK, '1883-11-18'],
+      [NEW_YORK, '2026-11-01'],
+    ] as const) {
+      const read = utcReader(zone);
+      const start = Date.parse(`${day}T12:00:00Z`);
+      for (let step = 0; step < 480; step += 1) {
+        const text = localText(new Date(start + step * 61_000).toISOString(), zone);
+        expect(localText(read(text), zone)).toBe(text);
+      }
+    }
+    const read = utcReader('Australia/Lord_Howe');
+    expect(read('2026-10-04 01:59:59')).toBe('2026-10-03T15:29:59.000Z');
+    expect(read('2026-10-04 02:10:00')).toBe('2026-10-03T15:30:00.000Z');
+    expect(read('2026-10-04 02:30:00')).toBe('2026-10-03T15:30:00.000Z');
   });
 
   it.each([

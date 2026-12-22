@@ -148,15 +148,36 @@ const text = (o: unknown, key: string): string => {
 
 const objects = (o: unknown, key: string): JsonObject[] => {
   const value = member(o, key);
-  return Array.isArray(value) ? value.filter(isObject) : [];
+  if (!Array.isArray(value)) return [];
+  // Nearly always it holds nothing else, and a huge list is not copied then.
+  return value.every(isObject) ? value : value.filter(isObject);
 };
+
+/** The lists under `key` of all these, one after another. A single one is not copied. */
+function joined(owners: readonly JsonObject[], key: string): JsonObject[] {
+  const lists = owners.map((owner) => objects(owner, key));
+  return lists.length === 1 ? (lists[0] as JsonObject[]) : lists.flat();
+}
+
+/**
+ * Whether none of the members that are read is there. All such entries of an answer say the same,
+ * so one error is made for them: an answer can hold hundreds of thousands.
+ */
+function saysNothing(entry: JsonObject, read: readonly string[]): boolean {
+  // An empty one has no first member, and most of a huge answer are empty ones.
+  for (const _ in entry) return !read.some((key) => member(entry, key) !== undefined);
+  return true;
+}
+/** What `adsError` and `failuresOf` read of an error, and `plainError` of a violation. */
+const ERROR_MEMBERS = ['errorCode', 'message', 'location', 'details'];
+const VIOLATION_MEMBERS = ['reason', 'description', 'field'];
 
 /** The entries of `error.details` of one type, whatever the version in its name. */
 const detailsOf = (envelope: unknown, type: string): JsonObject[] =>
   objects(envelope, 'details').filter((detail) => text(detail, '@type').endsWith(`.${type}`));
 
 const adsErrorsOf = (envelope: unknown): JsonObject[] =>
-  detailsOf(envelope, 'GoogleAdsFailure').flatMap((failure) => objects(failure, 'errors'));
+  joined(detailsOf(envelope, 'GoogleAdsFailure'), 'errors');
 
 /** `errorCode` has one member: its name is the group, its value the code. */
 function codeOf(error: JsonObject): readonly [string, string] | null {
@@ -174,8 +195,8 @@ function indexOf(element: JsonObject | undefined): number | null {
 }
 
 /** `mutate_operations[0].campaign_operation.create.name`, as Data Manager writes a path. */
-function fieldOf(error: JsonObject): string {
-  return pathOf(error)
+function fieldOf(path: readonly JsonObject[]): string {
+  return path
     .map((element) => {
       const index = indexOf(element);
       return `${text(element, 'fieldName')}${index === null ? '' : `[${index}]`}`;
@@ -219,9 +240,7 @@ function classOfStatus(status: number): WireErrorClass {
 }
 
 /** A status that leaves open what happened wins over the code; else the code over the status. */
-function classOf(error: JsonObject, status: number): WireErrorClass {
-  const byStatus = classOfStatus(status);
-  const code = codeOf(error);
+function classOf(code: ReturnType<typeof codeOf>, byStatus: WireErrorClass): WireErrorClass {
   if (byStatus === 'transient' || byStatus === 'unknown' || code === null) return byStatus;
   const row = ERROR_CLASSES.find(
     ([group, name]) => (group === '*' || group === code[0]) && (name === '*' || name === code[1]),
@@ -266,18 +285,19 @@ function frameOf(
   };
 }
 
-function adsError(error: JsonObject, frame: Frame): WireError {
+function adsError(error: JsonObject, frame: Frame, path = pathOf(error)): WireError {
+  const code = codeOf(error);
   const message = text(error, 'message');
   const topics = topicsOf(error);
   return wireError({
-    class: classOf(error, frame.status),
-    code: cleanCode(codeOf(error)?.join('.') ?? '') || frame.code,
+    class: classOf(code, classOfStatus(frame.status)),
+    code: cleanCode(code?.join('.') ?? '') || frame.code,
     message:
       message === '' && topics === ''
         ? frame.message
         : cleanMessage(`${message || frame.message}${topics}`),
     retryAfterMs: delayOf(error) ?? frame.retryAfterMs,
-    field: cleanMessage(fieldOf(error)) || null,
+    field: cleanMessage(fieldOf(path)) || null,
   });
 }
 
@@ -304,13 +324,19 @@ function plainError(frame: Frame, violation?: JsonObject): WireError {
   });
 }
 
-/** An error for each field violation of Data Manager, in Google's order. */
+/**
+ * An error for each field violation of Data Manager, in Google's order. Those that say nothing are
+ * all alike and name no event, so only the first of them is there.
+ */
 function violationsIn(frame: Frame): WireError[] {
-  // One error stands for all that say nothing: an answer can hold hundreds of thousands of them.
-  const empty = plainError(frame);
-  return detailsOf(frame.envelope, 'BadRequest')
-    .flatMap((detail) => objects(detail, 'fieldViolations'))
-    .map((one) => (Object.keys(one).length === 0 ? empty : plainError(frame, one)));
+  const errors: WireError[] = [];
+  let hasEmpty = false;
+  for (const one of joined(detailsOf(frame.envelope, 'BadRequest'), 'fieldViolations')) {
+    const isEmpty = saysNothing(one, VIOLATION_MEMBERS);
+    if (!(isEmpty && hasEmpty)) errors.push(plainError(frame, one));
+    hasEmpty ||= isEmpty;
+  }
+  return errors;
 }
 
 /**
@@ -329,23 +355,30 @@ export function decidingViolation(violations: readonly WireError[]): WireError |
 const dataError = (frame: Frame): WireError =>
   decidingViolation(violationsIn(frame)) ?? plainError(frame);
 
-function frameOfResponse({ status, headers, body }: WireResponse): Frame {
-  const envelope = member(parseJson(body), 'error');
+function frameOfResponse(
+  { status, headers }: Omit<WireResponse, 'body'>,
+  json: JsonObject | null,
+): Frame {
+  const envelope = member(json, 'error');
   return frameOf(envelope, status, `http_${status}`, headerDelay(headers));
 }
 
-/** An error for each field violation in an answer of Data Manager whose status is not 2xx. */
+/** The errors of `violationsIn` for an answer of Data Manager whose status is not 2xx. */
 export function violationsOf(response: WireResponse): WireError[] {
-  return violationsIn(frameOfResponse(response));
+  return violationsIn(frameOfResponse(response, parseJson(response.body)));
 }
 
-/** The error of an answer whose status is not 2xx. */
-export function errorOf(response: WireResponse): WireError {
-  const { status } = response;
-  const frame = frameOfResponse(response);
+/**
+ * The error of an answer whose status is not 2xx. `json` is what `parseJson` gives for its body:
+ * who has it already passes it on, because a huge body takes long to parse.
+ */
+export function errorOf(response: WireResponse, json = parseJson(response.body)): WireError {
+  const frame = frameOfResponse(response, json);
+  const byStatus = classOfStatus(response.status);
   const errors = adsErrorsOf(frame.envelope);
   // One error decides all members together: the first that is not only our wrong input.
-  const deciding = errors.find((error) => classOf(error, status) !== 'invalid') ?? errors[0];
+  const deciding =
+    errors.find((error) => classOf(codeOf(error), byStatus) !== 'invalid') ?? errors[0];
   return deciding === undefined ? dataError(frame) : adsError(deciding, frame);
 }
 
@@ -368,13 +401,12 @@ export function failuresOf(
   );
   const errors = adsErrorsOf(partialFailureError);
   if (errors.length === 0) return [{ index: null, error: dataError(frame) }];
-  // As in `violationsIn`.
   const empty = { index: null, error: adsError({}, frame) };
-  return errors.map((error) =>
-    Object.keys(error).length === 0
-      ? empty
-      : { index: indexOf(pathOf(error)[0]), error: adsError(error, frame) },
-  );
+  return errors.map((error) => {
+    if (saysNothing(error, ERROR_MEMBERS)) return empty;
+    const path = pathOf(error);
+    return { index: indexOf(path[0]), error: adsError(error, frame, path) };
+  });
 }
 
 /** The errors that name an operation, by its place: read once, not once for each operation. */

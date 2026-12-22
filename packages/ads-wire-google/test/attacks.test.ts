@@ -1014,6 +1014,112 @@ describe('attacks: answers', () => {
       expect(ms, `${name}, ${body.slice(0, 80)}`).toBeLessThan(LONGEST_MS);
     }
   });
+
+  it('in a huge answer the last error counts as much as the first', () => {
+    const MANY = 100_000;
+    const failure = (one: unknown, last: unknown) => ({
+      code: 3,
+      details: [{ '@type': 'x.GoogleAdsFailure', errors: [...Array(MANY).fill(one), last] }],
+    });
+    const at = (index: number, group: string, code: string) => ({
+      errorCode: { [group]: code },
+      location: { fieldPathElements: [{ fieldName: 'operations', index }] },
+    });
+    const certain = { class: 'policy', outcome: 'not_applied' };
+    const last = at(99, 'policyFindingError', 'POLICY_FINDING');
+    const none = { ignored: 1 };
+
+    // Each text keeps its own error, and what names no text is held against those without a result.
+    const texts = Array.from({ length: 100 }, (_, i) => `word ${i}`);
+    const wrong = at(0, 'criterionError', 'KEYWORD_HAS_INVALID_CHARS');
+    for (const [name, input, collection, parent] of [
+      [
+        'createKeywords',
+        {
+          campaignId: '111~777~S',
+          adGroupId: '222',
+          keywords: texts.map((text) => ({ text, match: 'exact' })),
+        },
+        'adGroupCriteria',
+        '222',
+      ],
+      ['addNegativeKeywords', { campaignId: '111~777~S', texts }, 'campaignCriteria', '111'],
+    ] as const) {
+      const results = texts.map((_, i) =>
+        i === 0 || i === 99
+          ? {}
+          : { resourceName: `customers/${CONTEXT.accountId}/${collection}/${parent}~${i + 1}` },
+      );
+      const got = parsed(name, input, { results, partialFailureError: failure(wrong, last) });
+      const entries = (got as { value: { error: WireError | null }[] }).value;
+      expect(entries, name).toHaveLength(100);
+      expect(entries[0]?.error, name).toMatchObject({ class: 'invalid', outcome: 'not_applied' });
+      expect(entries[99]?.error, name).toMatchObject(certain);
+      expect(entries.slice(1, 99).every(({ error }) => error === null)).toBe(true);
+      // One more that names no text, behind all others, while every text has a result or an error.
+      const partialFailureError = failure(wrong, last);
+      partialFailureError.details[0]?.errors.push(none);
+      expect(parsed(name, input, { results, partialFailureError }), name).toMatchObject({
+        error: { class: 'unknown', outcome: 'unknown' },
+      });
+    }
+
+    // "The link is there already" is success only when it is all that the answer says.
+    const LINK = 'googleAds.linkCampaignAssets';
+    const alone = { campaignId: '112~778~P', leadFormId: '666', phone: null };
+    const there = at(0, 'mutateError', 'RESOURCE_ALREADY_EXISTS');
+    expect(parsed(LINK, alone, { error: failure(there, there) }, 400)).toMatchObject({ ok: true });
+    for (const other of [last, wrong, none]) {
+      expect(parsed(LINK, alone, { error: failure(there, other) }, 400)).toMatchObject({
+        ok: false,
+        error: { class: 'conflict', outcome: 'not_applied' },
+      });
+    }
+    expect(parsed(LINK, alone, { error: failure(none, last) }, 400)).toMatchObject({
+      ok: false,
+      error: certain,
+    });
+    const both = { ...alone, phone: '+12025550123' };
+    const name = `customers/${CONTEXT.accountId}/campaignAssets/112~666~LEAD_FORM`;
+    const mutateOperationResponses = [
+      { campaignAssetResult: { resourceName: name } },
+      { assetResult: { resourceName: `customers/${CONTEXT.accountId}/assets/7` } },
+      { campaignAssetResult: { resourceName: name } },
+    ];
+    expect(
+      parsed(LINK, both, { mutateOperationResponses, partialFailureError: failure(none, last) }),
+    ).toMatchObject({ ok: false, error: { class: 'policy', outcome: 'unknown' } });
+
+    // The last violation is the one that names a second event, no event, or the conversion.
+    const [result] = inputOf<SendResultsInput>('sendResults').results as [WireResult];
+    const results = ['first', 'second', 'third'].map((key) => ({ ...result, key }));
+    const refused = (one: unknown, end: unknown) =>
+      parsed(
+        'sendResults',
+        { conversionId: '888', results },
+        {
+          error: {
+            details: [
+              { '@type': 'x.BadRequest', fieldViolations: [...Array(MANY).fill(one), end] },
+            ],
+          },
+        },
+        400,
+      );
+    const event = (i: number) => ({ field: `events[${i}].currency`, reason: 'WRONG' });
+    expect(refused(event(0), event(2))).toMatchObject({
+      ok: true,
+      value: [
+        { key: 'first', error: { code: 'WRONG', outcome: 'not_applied' } },
+        { key: 'second', error: { code: 'not_processed', outcome: 'not_applied' } },
+        { key: 'third', error: { code: 'WRONG', outcome: 'not_applied' } },
+      ],
+    });
+    expect(refused(event(0), none)).toMatchObject({ ok: false, error: { code: 'http_400' } });
+    expect(refused(none, event(0))).toMatchObject({ ok: false, error: { code: 'http_400' } });
+    const tooNew = { reason: 'CONVERSION_ACTION_TOO_RECENTLY_CREATED' };
+    expect(refused(none, tooNew)).toMatchObject({ ok: false, error: { class: 'rate' } });
+  });
 });
 
 // ---------- 5. personal data and secrets ----------

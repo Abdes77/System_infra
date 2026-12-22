@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:16:21Z",
   "runner": "01LiNex2pyKuECfmqtrWKvp9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADGS15c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7a6764142953ade8479bc4e4ebcb2259080d859e",
+    "issued": false,
+    "issued_at": "2026-12-22T18:59:16Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADGS01a": {
       "status": "done",
@@ -185,6 +194,10 @@
     "TADGS16b": {
       "status": "todo",
       "attempts": 0
+    },
+    "TADGS15c": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -214,6 +227,5 @@
     "TADGS16b"
   ],
   "watchdog": "trig_015x9AHkPNc2cKdQ4qLAbTwZ",
-  "runner_started_at": "2026-12-22T00:16:24Z",
-  "reason": "owner pause of 22 December 2026, relayed by chain B"
+  "runner_started_at": "2026-12-22T00:16:24Z"
 }

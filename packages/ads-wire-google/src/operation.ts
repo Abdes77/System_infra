@@ -50,7 +50,7 @@ export function operation<I, O>(parts: OperationParts<I, O>): WireOperation<I, O
           if (member(json, 'error') !== undefined) throw new Unreadable('it holds an error');
           return parts.read(ctx, input, json);
         }
-        const error = errorOf(response);
+        const error = errorOf(response, json);
         return parts.onError?.(ctx, input, error, json) ?? { ok: false, error };
       } catch (thrown) {
         // Only our own text is given on: another error could quote a value.
