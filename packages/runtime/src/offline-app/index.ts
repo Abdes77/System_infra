@@ -18,3 +18,4 @@ export {
   wrapDeviceKey,
 } from './grant.ts';
 export { idbQueueStorage, QUEUE_READERS } from './idb-queue.ts';
+export type { OfflineReadSource, OfflineRuntime } from './runtime.ts';

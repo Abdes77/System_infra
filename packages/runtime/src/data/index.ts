@@ -4,11 +4,12 @@ export {
   FEED_ME_POLL_MS,
   FRESH_MS,
   feedPolling,
+  followConnection,
   POLL_MS,
   type RuntimeQueryClientOptions,
   setFeedPolling,
 } from './cache.ts';
-export { RuntimeDataError, toDataError } from './errors.ts';
+export { OFFLINE_CODE, OfflineError, RuntimeDataError, toDataError } from './errors.ts';
 export {
   dependentsFromTypes,
   type FeedAnswer,

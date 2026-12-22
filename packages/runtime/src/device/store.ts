@@ -74,6 +74,8 @@ export interface DeviceStore {
   setBranding(branding: Branding | null): Promise<void>;
   /** Unseals the entries (all, the last screen's, or the others); one that does not open is deleted. */
   load(part?: 'lastScreen' | 'rest'): Promise<LoadedEntry[]>;
+  /** Unseals the entry stored under `queryKey`, or null; its versions are the caller's to check. */
+  read(queryKey: readonly unknown[]): Promise<LoadedEntry | null>;
   /** Stores `value` under `queryKey`; false (and the older entry removed) when it is too large. */
   put(
     queryKey: readonly unknown[],
@@ -568,6 +570,12 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
       return byUseNewestFirst(await openRows(rows));
     },
 
+    async read(queryKey) {
+      await learnAll();
+      const [entry] = await openRows(await getRows(handlesOf([queryKey])));
+      return entry ?? null;
+    },
+
     async put(queryKey, kind, typeId, value, versions) {
       const sealWith = needKey();
       const items = cleanItems(versions.items);
@@ -799,6 +807,7 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
     setProfile: inTurn(ops.setProfile),
     setBranding: inTurn(ops.setBranding),
     load: inTurn(ops.load),
+    read: inTurn(ops.read),
     put: inTurn(ops.put),
     drop: inTurn(ops.drop),
     dropType: inTurn(ops.dropType),

@@ -4,7 +4,16 @@
   "started_at": "2026-12-19T03:15:44Z",
   "runner": "01LiNewyuCzDBDFi6j49XRs8",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T21CS04a",
+    "phase": "review",
+    "attempt": 2,
+    "base": "ec32f74eb7069bbdee9f8e25a5e92d6aa4bbb52f",
+    "issued": false,
+    "issued_at": "2026-12-22T01:55:13Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T21CS01": {
       "status": "done",
@@ -131,7 +140,7 @@
     },
     "T21CS04a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T21CS05a": {
       "status": "todo",
@@ -209,12 +218,12 @@
   "watchdog": "trig_016ibyDz9d2Gatvig7gAyqk1",
   "runner_started_at": "2026-12-19T03:15:48Z",
   "last_failure": {
-    "id": "T21CS02a",
+    "id": "T21CS04a",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"pnpm verify\" timed out after 1000s. Last output:\n…ecords.commands.sweep > deletes A's commands older than 14 days and nothing of B; a second run changes nothing\nschedules.run {\"databaseId\":\"main\",\"schedules\":[\"records.commands.sweep\"],\"claimed\":1,\"sent\":1,\"waiting\":0}\n\nstderr | apps/client/test/search-links.test.tsx > opens a search result in the app on a plain click and leaves a ctrl-click to the browser\nThe tag <search> is unrecognized in this browser. If you meant to render a React component, start its name with an uppercase letter.\n\n ✓ |node-isolated| packages/server/test/record-jobs/commands-sweep.test.ts (2 tests) 595ms\nstderr | apps/client/test/search-links.test.tsx > opens a search result in the app on a plain click and leaves a ctrl-click to the browser\nAn update to SearchBox inside a test was not wrapped in act(...).\n\nWhen testing, code that causes React state updates should be wrapped into act(...):\n\nact(() => {\n  /* fire events that update state */\n});\n/* assert on the output */\n\nThis ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act\n\n ✓ |browser| apps/client/test/search-links.test.tsx (1 test) 422ms\n   ✓ opens a search result in the app on a plain click and leaves a ctrl-click to the browser 421ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/billing-stage/unclassified.test.ts (2 tests) 410ms\n ✓ |browser| packages/formula/test/parse.test.ts (32 tests) 408ms",
-    "log": "autobuild/logs/T21CS02a.build.4.log",
-    "at": "2026-12-19T08:30:40Z"
+    "attempt": 1,
+    "summary": "\"test -f packages/runtime/src/offline-app/runtime.ts && grep -q \"OfflineReadSource\" packages/runtime/src/offline-app/runtime.ts && grep -rqF \"'OFFLINE'\" packages/runtime/src/data packages/runtime/src/offline-app && grep -q \"offline\" packages/runtime/src/data/queries.ts && grep -q \"followConnection\" packages/runtime/src/data/cache.ts && grep -q \"networkMode\" packages/runtime/src/data/cache.ts packages/runtime/src/data/queries.ts packages/runtime/src/data/RuntimeDataProvider.tsx && grep -q \"overlayList\" packages/runtime/src/data/RuntimeDataProvider.tsx\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T21CS04a.build.1.log",
+    "at": "2026-12-22T01:55:13Z"
   },
   "taken_over_at": "2026-12-21T23:40:51Z"
 }
