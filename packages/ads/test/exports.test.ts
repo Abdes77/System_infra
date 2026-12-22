@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as index from '../src/index.ts';
 
-const VALUES: string[] = [];
+const VALUES: string[] = ['CAPABILITIES'];
 
 const TYPES: string[] = [
   'AccountOrigin',
