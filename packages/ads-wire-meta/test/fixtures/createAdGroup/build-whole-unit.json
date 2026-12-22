@@ -1,0 +1,72 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "CRC has two digits with us and none at Meta (offset 1 on the page of currencies). The page counts a bid of such a currency in whole units: 30000 is 300.00 colones for one click and goes out as 300, not 30000. Costa Rica has no summer time. Not confirmed: what bid_amount counts (see build-bid-cap), and WEBSITE with LINK_CLICKS under OUTCOME_TRAFFIC.",
+  "ctx": {
+    "currency": "CRC",
+    "timeZone": "America/Costa_Rica"
+  },
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring visits [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "visits",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 30000
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:CR",
+          "label": "Costa Rica"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "a0000000000000000000000000000012"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adsets?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "a0000000000000000000000000000012"
+    },
+    "body": {
+      "name": "Spring visits [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "ACTIVE",
+      "billing_event": "IMPRESSIONS",
+      "destination_type": "WEBSITE",
+      "optimization_goal": "LINK_CLICKS",
+      "start_time": "2027-01-04T00:00:00-0600",
+      "end_time": "2027-01-31T23:59:59-0600",
+      "bid_amount": 300,
+      "targeting": {
+        "geo_locations": {
+          "countries": ["CR"]
+        },
+        "targeting_automation": {
+          "advantage_audience": 0
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}
