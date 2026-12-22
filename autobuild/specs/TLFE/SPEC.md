@@ -33,7 +33,7 @@ Rules quoted from other documents, so that you need not open them:
 
 ## Requirements
 
-**Q39.801 The channel.** `registerFinderChannel({ channel: 'email', … })`. `ready` (design 4.5, what lasts): `finder.email` on, at least one country approved for e-mail (`approvedCountries`; the guard asks again for each letter), a mailbox chosen, active, not paused, SPF and DMARC present, mode not `suggest`, sender's name and postal address
+**Q39.801 The channel.** `registerFinderChannel({ channel: 'email', … })`. `ready` (design 4.5, what lasts): `finder.email` on, terms accepted that name lead finding (`termsAccepted` of the money port; else the need `terms`), at least one country approved for e-mail (`approvedCountries`; the guard asks again for each letter), a mailbox chosen, active, not paused, SPF and DMARC present, mode not `suggest`, sender's name and postal address
 present. `blockedNow`: not **read well within the last hour**, the name server does not answer. It stops the day and the claim and leaves the share alone; a failed look-up keeps the last good result for 7 days; the reasons go to `not_ready` per channel. `capacity`: `mailboxAllowance(sending_days)` less what left or stands ready today; letters are written at most two working days ahead.
 
 **Q39.802 The mailbox.** `finder.mailbox.choose { channelId, sender }` (tenant admin): an active e-mail channel of this tenant, whose address is on a domain of the tenant: that of its website, one verified in `platform.email_domains`, or one staff confirmed

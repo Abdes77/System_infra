@@ -32,7 +32,8 @@ Rules quoted from other documents, so that you need not open them:
 **Q39.1202 From order to customer.** One test through all parts with the stand-ins: a budget is set and paid; share granted; advertising takes the rest on the simulated platform; plan; 200 prospects; letters at an invented mail server; answers, returns, stops, a won sale;
 month end with a raise of the share (with TADP the watchdog pauses nothing); stop; refund. At the end every euro is in one place: advertising, lead finding, refund or fee.
 
-**Q39.1203 Two ways to pay**: the same with only connected advertising accounts, and with none at all (share 100 %).
+**Q39.1203 Tenants without prepaid money**: with only connected advertising accounts, and with none at all: share 0 with `not_prepaid`, nothing is found, read or written, and the tenant is asked for nothing. The same with one managed and one connected account; and when a tenant connects an account of its own while lead finding runs, the share is lowered to what is used, within a day (the daily `finder.share`). (Paying for lead finding without
+managed advertising alone is a later part.)
 
 **Q39.1204 Scale.** KLF9 and KLF10, with the seconds that TLFW and TLFE measured for the AI; AI calls a second are a reading of their own, beside the provider's limit. If other tenants' jobs wait longer than the target of `kpi:jobs`, an own queue is added.
 
@@ -83,7 +84,7 @@ database, on concurrency, or after one failure. Reviews: Opus high. No Fable ste
 | --- | --- | --- | --- | --- | --- | --- |
 | TLFZS01 | Overview: totals, procedures | build | migration 3955, two procedures | Sonnet medium | Opus high | Q39.1201 |
 | TLFZS02 | From order to customer | test | `tools/accept/finder/*` and its entry `finder` in `tools/accept/suites.json` | Opus high | Opus high | Q39.1202 |
-| TLFZS03 | Other ways to pay | test | two more runs | Opus high | Opus high | Q39.1203 |
+| TLFZS03 | Tenants without prepaid money, and with some | test | three more runs | Opus high | Opus high | Q39.1203 |
 | TLFZS04 | Repair the seams | integrate | what the two steps before found | Opus high | Opus high | all |
 | TLFZS05 | Scale | test | `tools/kpi/finder-scale.mjs` | Opus high | Opus high | Q39.1204 |
 | TLFZS06 | Largest loss, twice | optimize | readings before and after in `docs/KPI_LOG.md` | Opus high | Opus high | Q39.1204 |

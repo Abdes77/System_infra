@@ -210,22 +210,26 @@ defaults, first match wins:
 | 3 | The tenant sells to households only | 0 |
 | 4 | None of the plan's countries is open for the channel (section 6) | 0 |
 | 5 | Fewer than 200 matching places | 0 |
-| 6 | No advertising platform can be used for this tenant, and staff confirmed whom it sells to | all of it |
-| 7 | It sells to businesses, and staff confirmed that | 40 % |
-| 8 | It sells to both, and staff confirmed that | 20 % |
-| 9 | The same, but only the AI says so | at most 10 %, also instead of rule 6 |
+| 6 | It sells to businesses, and staff confirmed that | 40 % |
+| 7 | It sells to both, and staff confirmed that | 20 % |
+| 8 | The same, but only the AI says so | at most 10 % |
 
-A percentage is taken of **the money collected for that month**, not of the budget: an order that starts on the 20th has paid only the
-rest of the month. Then: never more than what the mailbox can send in the month times the price; and if what is left pays for
+"All of it" exists only as a share that staff set. No rule gives it by itself: "no platform can be used" is itself decided with the budget less the share, so such a rule
+would keep itself true and take the whole budget.
+
+The percentage is of part 41's **budget in force** (with the ceiling), times the part of the month that is paid (`paidDays`): an order that starts on the 20th has paid only the
+rest of the month. **A tenant without prepaid money has no share** in this version (`paidDays` 0): who only connects accounts of its own pays
+us nothing in advance (C19). Neither has one with an open connected account beside managed ones: part 41 collects the budget less the limits of the connected accounts, so a share would lower those limits and raise what is collected, and would keep free money that the managed accounts need. Nobody is asked for more because of lead finding. Then: never more than what the mailbox can send in the month times the price; and if what is left pays for
 fewer than 40 approaches, 0, because so few say nothing.
 
 **Whom a tenant sells to moves money, so the AI alone does not decide it** (section 16). Its answer counts only when no computed fact
 speaks against it: the trade on part 41's list of trades that serve firms, or customers in the tenant's CRM that are mostly organisations. A fact
-against it means households. With or without such a fact, the share stays at rule 9 until staff confirm (task `confirm_sells_to`); the figure
+against it means households. With or without such a fact, the share stays at rule 8 until staff confirm (task `confirm_sells_to`); the figure
 is theirs (`ai_share_bp`). A channel counts only when it is ready: before a lawyer's approval, with a paused mailbox, or in mode `suggest`, the share is 0,
 so that no money is held back from advertising for letters that cannot go. "Ready" is about lasting things: a mailbox that cannot be read for an hour, or a name
 server that does not answer, stops the letters of that hour and not the share; a channel that lost its look-up or was paused by the brake counts as not ready only after 7 days in a row.
-What a person did (an approval withdrawn, mode `suggest`, a key off, the mailbox taken away) counts at once.
+An approval that a release has voided, because a text changed, stops every letter at once and counts for
+the share in the same way, after 7 days: a corrected comma must not cost the tenants of a country their month. What a person did (an approval withdrawn, mode `suggest`, a key off, the mailbox taken away) counts at once.
 
 After 28 days, once a month, results move the share (they then stand in place of the 40 and 20 %): `splitBudget` over two items, `advertising` and
 `finder`, fed as part 41's rule A21 demands for a split between platforms: only what we allotted and the
@@ -261,15 +265,15 @@ percentage of the whole budget, so also of the share. An approach that comes bac
   the tenant's accounts can touch**: the guard compares one total with both months of every account in its own zone. A month without a row counts with the newest
   `wanted` there is, never with a `planned`; a closed month counts 0. The guard's monthly total and the account limits may reach `min(budget in force, ceiling) − claimed`.
 - `open` = over every month not closed: the largest of `planned`, `wanted` and `granted`, less `booked`; **for a month whose money is not there**
-  (`paidThrough`) only what is held or charged and not booked. When that money comes, on whatever day, `planned` and `wanted` are made anew for the days that are left, and granted. The guard's money received becomes `received − open`. So an unpaid renewal takes nothing
+  (`paidDays` 0) only what is held or charged and not booked. When that money comes, on whatever day, `planned` and `wanted` are made anew for the days that are left, and granted. The guard's money received becomes `received − open`. So an unpaid renewal takes nothing
   from the advertising that is still paid for, and nothing is granted for such a month.
 - A booking is a ledger row of the new kind `shared`. It lowers `received` and `open` by the same amount in one
   transaction. So what the guard sees does not move, and nothing is counted twice or not at all.
 
 **The turn of the month.** The money for the next month comes about five days early, and part 41 moves the campaigns' end days with
-whatever is free. So the next month's share is kept free from the moment its money is there: `view` asks part 41 `paidThrough(tx)`, and a paid
+whatever is free. So the next month's share is kept free from the moment its money is there: `view` asks part 41 `paidDays(tx, month)`, and a paid
 month without a row counts with the last share. The row itself is written at once, `planned` with the new share, `wanted` with the smaller of old and
-new. At 12:00 UTC on the first, when no account is in the old month any more, one transaction closes the old row and makes sure of the new one, with `wanted`
+new. At 12:00 UTC on the first, when no account is in the old month any more, `planned` is decided anew (a budget raised with the renewal is in force only now), and one transaction closes the old row and makes sure of the new one, with `wanted`
 at least the share in force, up to `planned`. Between 00:00 and 12:00 UTC approaches are already charged to the new row, which was granted with the kept money; both
 rows count. If no row was written (no renewal came), the closing writes it. A hold that is still open keeps the old
 row at `charged + reserved`; it closes with its last hold.
@@ -277,18 +281,22 @@ row at `charged + reserved`; it closes with its last hold.
 **A lowering and a stop** set `planned`, `wanted` and `granted` of every open row, the next month's too, to the new amount, never under what is held or
 charged. After a stop the row stays open until its month ends, so that a new start in the same month finds it.
 
-**Granting.** A higher `wanted` first makes room: part 41 splits its account limits again. Then, under the locks of
-part 41 (order: `ads_settings`, `ads_months`, `ads_funding`, then `finder_shares`), the row gets the smallest of `wanted` and
+**Granting.** A higher `wanted` first makes room: it is written, and in a transaction of its own part 41 splits its account limits again (`budgetShareChanged`). While `granted` is below `wanted`, the daily run splits again before it grants, so that a crash between the three is repaired. Then, in a third one, under the locks of
+part 41 (order: `ads_settings`, `ads_months`, `ads_funding`, then `finder_shares`), `granted` becomes the largest amount that is not above `wanted` and keeps both bounds:
 
-1. `min(budget, ceiling)` less, for each advertising account, the larger of its limit and what it has spent and can still
-   spend this month; and
-2. `received` less what the managed accounts have spent and can still spend up to their end days, less what the
-   **other** rows keep open and what this row has granted and not booked yet. No managed account: 0. Not known: nothing is granted.
+1. `granted ≤ min(budget, ceiling) − Σ over the advertising accounts of max(its limit, what it has spent and can still spend this month)`;
+2. `granted ≤ booked + received − what the managed accounts have spent and can still spend up to their end days − what the other rows keep open`.
 
-The same sum is made when the budget, the ceiling or the money falls; then `granted` falls too, never under `charged + reserved`.
+No managed account: that sum is 0. Not known: nothing is granted. The bounds speak of the whole amount, not of an addition: a share that is granted in full stays so the next day. Example: received 1,000, advertising needs 500, no other row, nothing booked, wanted 400,
+granted 300: the second bound is 500, so 400 are granted.
+
+The same bounds are asked when the budget, the ceiling or the money falls; then `granted` falls too, never under `charged + reserved`.
 What is not free now is tried again each day. Running advertisements get smaller through part 41's rules (TADP, once a day after
 the figures); without them only the watchdog holds the limit, by pausing. For an order that starts both, the share is granted before
 any advertising account gets a limit.
+
+**What is left at the turn.** With an account west of UTC, what lead finding charges between 00:00 and, at UTC−10, 10:00 UTC on the first falls into that account's old month, whose share may be used up already. At the pace of this design that is a few approaches; the
+reviewer's simulation with eight an hour showed up to 18.6 % of a month. Part 41 alone has the same overlap between accounts in different zones. In the UTC month of the invoice the budget is never passed. KLF1 records the figure.
 
 **One approach.** Hold the price (`reserved + price ≤ granted − charged`, in the row lock) → act → `charged`
 when the mail server took the letter or the call entry stands in the CRM → or release. A letter whose fate is
@@ -360,8 +368,8 @@ never says "good lead", and never chooses.
 
 **A site that says no.** If a page says that advertising is not wanted, in any of the languages we work
 in, the prospect is `refused` with `said_no`. A list of phrases finds the usual ones and the AI is asked for
-others; either is enough, and here the AI needs no quote. Only a phrase of the list also stops the business for every tenant:
-a stop for ever does not rest on what a model said.
+others; either is enough, and here the AI needs no quote. A phrase of the list also stops the business for every tenant. When only the AI saw it and its quote stands on the page, the business is quiet for all
+for 12 months; a stop for ever does not rest on what a model said.
 
 ### 4.5 Writing
 
@@ -369,7 +377,7 @@ a stop for ever does not rest on what a model said.
 a domain of the tenant: that of its website, one it verified for sending, or one that staff confirmed. Free-mail addresses are refused: Gmail's rules for private accounts
 forbid unsolicited commercial mail altogether. We advise a mailbox on a second domain, so that complaints cannot hurt the company's daily mail.
 
-**Ready** means: a lawyer approved at least one country for the channel; the mailbox is chosen, active and not paused; the
+**Ready** means: the tenant accepted terms that name lead finding (one that advertises already under older terms accepts the new ones with `advertising.start`); a lawyer approved at least one country for the channel; the mailbox is chosen, active and not paused; the
 domain has SPF and DMARC, and DKIM under one of the usual names or confirmed by staff (its name cannot be looked up); sender's name and postal address are
 there; the mode is not `suggest`. **In its way today**: the mailbox was not read within the last hour, the name server does not answer, the brake below has just stopped it.
 
@@ -435,12 +443,15 @@ company can lose its mailbox. The tenant is told this in the terms, it is why th
 `finder.link` finds the prospect of an answer and reads the stored text itself. It runs with the inbox's feature key, not with
 `finder.core`, and goes on from a stored place, so that nothing is missed while lead finding was off.
 
-- **A stop or a refusal** ("ta bort oss", "nej tack", "please remove us"): a stop for all tenants. Two readers look at the text above the quoted letter: lists of phrases in the
+- **A stop or a refusal** ("ta bort oss", "nej tack", "please remove us"): a stop for all tenants. Two readers look at the new text of the answer, without the quoted lines, wherever it stands: above, below or between them: lists of phrases in the
   five languages, and the AI (task `finder.answer`), whose "yes" counts when its quote stands in the text. Either is enough. While they work, or when the AI is not there, the
   business is quiet for everybody. The inbox's own stop words are not enough: they count only when they are the whole message of at most 60 characters.
-- **The tenant can say it too**: `finder.answers.stop` on a lead that came this way, for a "no" on the telephone or one that both readers missed.
+- **The tenant can say it too**: `finder.answers.stop` on a lead that came this way, and `finder.stops.add` with an address, a domain or a number, for a business that said it on the telephone and never wrote. That one is compared only with
+  what this tenant itself approached (found: all keys of that approach are stopped) and always answers the same, so that nobody learns anything from it or stops strangers. Who pressed is kept as an HMAC, and staff are told when one tenant stops unusually many: a stop also keeps other
+  tenants away.
 - **Anything else**: this tenant writes no more, and no other tenant approaches the business for 12 months. We cannot be sure that
   a text we do not understand is not a "no".
+- **Limits of the AI reader**: at most 4,000 characters and three judgements for a prospect and day. Above that the business is quiet and the tenant's admins are asked to read.
 - An answer that is neither stop nor refusal counts as a **lead**; the others only as answers. Else a sharper letter that
   annoys more people would look like the better one.
 
@@ -476,7 +487,7 @@ Asked in this order; the first no is the answer, and it is written to the journa
 - **Two countries.** When address and telephone point to different countries, both must allow it.
 - **The approval** is a row per country and channel (`finder_approvals`): when, by whom, which document of the lawyer, and a hash of the law row and, in the country's languages, of the fixed part of the letter,
   the stop page and the text a caller reads. All three texts stand in `@erp/finder`, so that a change of any of them changes the hash. A staff procedure sets it, with an audit row; there is no default and no exception for a test system. A changed rule or text no longer
-  matches the hash, and the country is closed until it is approved again.
+  matches the hash, and the country is closed until it is approved again. The hashes in use stand in a file, and a check fails when one changes and the file does not, so no release does it unnoticed.
 - **Staff can only tighten** what the table says: close a country, a channel, a trade. Opening one needs a release with the source
   that was read. A setting that opened Germany by a slip would be a breach of law on the same day.
 
@@ -589,7 +600,7 @@ everywhere and not repeated. All tables are new: no online step.
 | 3901 | TLFC | `platform.finder_changes` | `(id)` | `kind text`, `subject text`, `before jsonb`, `after jsonb`, `reason text`, `by uuid`, `undo_of uuid`; insert only | no tenant |
 | 3905 | TLFG | `platform.finder_approvals` | `(country, channel)` | `rule_hash text`, `document text`, `approved_at`, `approved_by uuid`, `withdrawn_at` | no tenant |
 | 3905 | TLFG | `platform.finder_secret` | `(id)`, one row | `probe bytea`: the HMAC of a fixed word | no tenant |
-| 3905 | TLFG | `platform.finder_known` | `(key_hash bytea)` | `last_at timestamptz`, `last_holder bytea`, `quiet_until`, `dead_at` (an address that does not exist), `stopped_at timestamptz`, `stop_how text` | no tenant id inside |
+| 3905 | TLFG | `platform.finder_known` | `(key_hash bytea)` | `last_at timestamptz`, `last_holder bytea`, `quiet_until`, `dead_at` (an address that does not exist), `stopped_at timestamptz`, `stop_how text`, `stop_by bytea` (HMAC of who pressed) | no tenant id inside |
 | 3905 | TLFG | `platform.finder_stop_links` | `(token_hash bytea)` | `tenant_id`, `prospect_id` (both emptied when the tenant is deleted: the link must still stop), `key_hashes bytea[]`, `used_at` | `RESTORE_OUTSIDE`, not restored |
 | 3905 | TLFG | `platform.finder_switches` | `(key)` | `key` is `all`, `channel:<c>`, `country:<cc>`, `trade:<category>`; `off_at`, `reason`, `set_by uuid` | no tenant |
 | 3906 | TLFG | `tenant.finder_approaches`, `tenant.finder_approach_keys` | `(tenant_id, id)`; `(tenant_id, key_hash, approach_id)` | `prospect_id`, `channel`, `state text` (`planned`, `taken`, `ended`), `taken_at`; `at` | keep |
@@ -624,7 +635,7 @@ restore on purpose, for the same reason.
 
 Functions in `platform_api`: `finder_catalogue_active()`, `finder_catalogue_put`, `_activate`;
 `finder_ask(key_hashes, holder, days)` and `finder_claim(…)` → `ok`, `recent`, `stopped`, `dead` (only the address key is asked for that): the claim makes missing rows in key order,
-locks all, reads, decides, and writes all or none; `finder_stop(key_hashes, how)`; `finder_quiet(key_hashes, until)`; `finder_dead(key_hash)`;
+locks all, reads, decides, and writes all or none; `finder_stop(key_hashes, how, by)`; `finder_quiet(key_hashes, until)`; `finder_dead(key_hash)`;
 `finder_approved(country, channel, rule_hash)`; `finder_probe(probe)`; `finder_link_put`; `finder_link_stop(token_hash)` (stop and mark in one transaction); `finder_off(keys)`;
 `finder_host_slot(host_hash, gap_ms)` → wait in ms; `finder_price_of(plan_key, currency)`; `finder_default(key)`; for the jobs of a tenant `finder_due_put(tenant_id, next_at)`, `finder_due_drop`, `finder_task_put`, `finder_task_end`, `finder_totals_put`.
 They answer a word, never who else asked.
@@ -724,9 +735,9 @@ export interface ShareFacts {
   staffBp: number | null; /** From results (TLFN); null: the table. */ measuredBp: number | null; running: boolean;
   sellsTo: 'businesses' | 'both' | 'households'; confirmedByStaff: boolean;
   /** Only channels whose adapter is ready. */
-  channels: FinderChannel[]; openCountries: number; matching: number; adPlatforms: number;
-  /** The budget for the days this month's money covers; in a first month, or one paid late, less than the budget. */
-  monthMediaMinor: number; priceMinor: number; monthCapacity: number;
+  channels: FinderChannel[]; openCountries: number; matching: number;
+  /** min(budget in force, ceiling) × paid days ÷ days of the month; 0 without prepaid money. */
+  monthBudgetMinor: number; priceMinor: number; monthCapacity: number;
 }
 /** rule is the number in the table of 4.2, or 'too_small', 'capacity'. */
 export function shareOf(facts: ShareFacts, rule: ShareRule): { shareBp: number; minor: number; rule: number | string };
@@ -775,7 +786,7 @@ export function takeApproach(tx: TenantWriteTx, ask: ApproachAsk): Promise<{ ok:
 export function stopLink(tx: TenantWriteTx, ask: { prospectId: string; keys: string[] }): Promise<string>;
 /** What a lawyer approves: the law row, and in the country's languages the fixed part, the stop page and the caller's text. */
 export function ruleHash(country: string, channel: FinderChannel): string;   // @erp/finder
-export function recordStop(keys: string[], how: 'link' | 'answer' | 'caller' | 'staff' | 'site'): Promise<void>;
+export function recordStop(keys: string[], how: 'link' | 'answer' | 'tenant' | 'caller' | 'staff' | 'site', by: string | null): Promise<void>;
 /** What the stop page shows. TLFS gives it. */
 export function registerStopFacts(read: (db: TenantDb, prospectId: string) => Promise<StopFacts | null>): void;
 ```
@@ -804,8 +815,10 @@ export interface FinderMoneyPort {
   hold(tx: TenantWriteTx, approachId: string, kind: 'letter' | 'call'): Promise<{ ok: true } | { ok: false; because: string }>;
   charge(tx: TenantWriteTx, approachId: string): Promise<void>;
   release(tx: TenantWriteTx, approachId: string, lost: boolean): Promise<void>;
-  /** The order runs and nothing of part 41 stopped it; else the reason. Asked in every claim. */
+  /** Null only when lead finding is not off (`isOff`: state, key) and nothing of part 41 stopped it; else the reason. Asked in every claim and hold. */
   running(tx: TenantWriteTx): Promise<string | null>;
+  /** The tenant accepted terms that name lead finding (TADS). */
+  termsAccepted(db: TenantDb): Promise<boolean>;
   /** AI cost in millionths of a US dollar; null: the month's brake holds. 'plan' and 'suggest' have small allowances of their own; 'answer' is never refused. */
   mayCost(db: TenantDb, purpose: 'plan' | 'work' | 'suggest' | 'answer', micros: number): Promise<{ id: string } | null>;
   /** Once per id; again changes nothing. */
@@ -834,12 +847,12 @@ export interface FinderReader { read(db: TenantDb, prospectIds: string[], purpos
 export function registerFinderMoney(p: FinderMoneyPort): void;
 export function registerFinderChannel(a: FinderChannelAdapter): void;
 export function registerFinderReader(r: FinderReader): void;
-/** TLFM gives, TADS and TADY take (section 11). */
+/** TLFM gives, TADS and TADY take (section 11, and word for word with its rules in HANDOVER.md). */
 export interface BudgetSharePort {
-  /** After the locks on ads_settings, ads_months, ads_funding. */
-  /** months: every UTC month that this or the next month of an account of the tenant can touch, 'YYYY-MM'. */
+  /** Reads only. The caller holds the row lock on ads_funding; TADS's callers took ads_settings and ads_months before it. */
+  /** months: what TADS's `shareMonths` returns; they decide claimedMinor alone. */
   view(tx: TenantWriteTx, months: string[]): Promise<{ claimedMinor: number; openMinor: number }>;
-  /** Books what is charged and closes what can be closed. 'open': a hold is still under way. */
+  /** Books and closes; the caller holds ads_funding for update; can be repeated. 'open': a hold is still under way. */
   settle(tx: TenantWriteTx): Promise<'settled' | 'open'>;
 }
 ```
@@ -858,10 +871,11 @@ Prospect states: `found`, `reading`, `read`, `fit`, `unfit`, `unreadable`, `chos
 | `finder.mailbox.choose` | change, tenant admin | `{ channelId \| null, sender: { legalName, postalAddress } }` → `{ ok }` |
 | `finder.letters.list` | read, tenant admin | `{ cursor }` → `{ letters: { id, business, city, sentAt, subject, text, answered }[], next }`: letters sent in its name |
 | `finder.answers.stop` | change | `{ recordId }`, a lead that came from lead finding → `{ ok }`: this business said stop |
+| `finder.stops.add` | change | `{ value }`, an address, a domain or a number → always `{ ok: true }`; works only for a business this tenant approached |
 | `finder.calls.outcome` | change, the caller or an admin | `{ recordId, outcome: 'reached' \| 'no_answer' \| 'meeting' \| 'not_interested' \| 'stop' }` → `{ ok }` |
 
 No tenant procedure shows plans, letters waiting, prospects that were not written to, or the reason why a business was
-left out. Each needs its row for the assistant (`defineRules`, part 46): `mailbox.choose`, `answers.stop` and `calls.outcome` are
+left out. Each needs its row for the assistant (`defineRules`, part 46): `mailbox.choose`, `answers.stop`, `stops.add` and `calls.outcome` are
 `always` (a "stop" entered there cannot be taken back), the reads are `read`.
 
 **Open pages** (no sign-in, in `OPEN_ROUTE_LIMITS`): `GET /api/finder/stop/:token` shows who wrote, which data we
@@ -993,19 +1007,16 @@ Money and answers are worked off under other keys (4.3, 4.7).
 Written out for the running sessions in `autobuild/specs/part-39/HANDOVER.md`. If a track is past the step when it
 reads this, TLFM or TLFN makes the change itself.
 
-| Track | Ask | Steps, not built yet on 22 December |
-| --- | --- | --- |
-| TADY | Ledger kind `shared` (never above 0); the port's `view` built like `ledgerView`; `paidThrough(tx)`, `monthMedia(tx, month)`; every refund and the deletion call `settle(tx)` first; `need` at the renewal knows what lead finding may still use | TADYS09b, S10, S11, S13a, S13b; the check in 4105 is not merged |
-| TADS | `BudgetSharePort` in the guard's input and in the split of account limits, never below 0; the collected part includes the share also when no managed account exists; a share change splits again | TADSS12, TADSS13 |
-| TADS | The lock order gets `finder_shares` after `ads_funding` | TADSS15 |
-| TADS | `advertisingStopped(tx)`; `adsNeeds(tx)`; `registerNeeds` takes a need without a platform | TADSS13, TADSS19, TADSS25 |
-| TADS | The terms text names lead finding: we write to businesses in the tenant's name, from its mailbox | TADSS19 |
-| TADA | Its split and choice of platforms use the budget less `claimed` (Q41.1409, Q41.1410), else its first run is refused `over_budget`; a share change is a cause `budget` (Q41.1424); `gatherBrief`, `readBusiness` and the number of usable platforms are exported | not started |
-| TADP | `split_accounts` divides the budget less `claimed` (Q41.1320) | not started |
-| TADI | Nothing: `recordOrigin` with a source of ours is what its spec already offers | not started |
-| TADC, TADV | Nothing. TADC sends only origins that hold a click id; the public report of TADV stays advertising only | |
-| TADX | Its step 7 (`recordOutcome` for part 39) falls away | no spec seen |
-| TADO | Its overview shows a tenant's share | no spec seen |
+| Track | Ask |
+| --- | --- |
+| TADY | Ledger kind `shared` with migration 4107; the port's `view` from `ledgerView`; the reader `paidDays`; `need` at the renewal; `settle` before every refund and deletion; an unpaid renewal made anew after staff put money in |
+| TADS | The share in the guard's input and in the split, never below 0; `shareMonths`; `budgetShareChanged`; `adsNeeds`; the lock order; `advertisingStopped`, and its stop before the funds port's; days booked with 0; the terms text; a need without a platform. What is collected in advance does not change |
+| TADA | Its split and choice of platforms use the budget less `claimed` (Q41.1409, Q41.1410), else its first run is refused `over_budget`; a share change is a cause `budget` (Q41.1424); `gatherBrief`, `readBusiness` exported |
+| TADP | `split_accounts` divides the budget less `claimed` (Q41.1320) |
+| TADI | Nothing: `recordOrigin` with a source of ours is what its spec already offers |
+| TADC, TADV | Nothing. TADC sends only origins that hold a click id; the public report of TADV stays advertising only |
+| TADX | Its step 7 (`recordOutcome` for part 39) falls away |
+| TADO | Its overview shows a tenant's share |
 
 Of the inbox (TINB, TINB2) TLFE changes three places, after TINB2 is in `main`: an optional header list in
 `inbox/email/mime/build.ts` and its message type, an exported way to send one letter through a channel, and a hook
@@ -1033,8 +1044,8 @@ and TLFZ. The smallest useful whole is TLFE with a staff-written plan and TLFM. 
 (`automations-registered`) asks every file that calls the model to be registered or excused: TLFW, TLFP and TLFE then
 add an exception that names TLFV, and TLFV removes it.
 
-**Fable** (COORDINATION section 13) is asked for nine times: this design (point 4); isolation, sign-in and permissions (point 1): TLFC's shared reading of the file store, which so far knows
-only tenants' files, TLFG, TLFS, and TLFL's rule who may enter an outcome; money (point 2): the share arithmetic of TLFK, and TLFM; both points: TLFE, whose transaction charges and which sends through a
+**Fable** (COORDINATION section 13) is asked for eleven times: this design (point 4); isolation, sign-in and permissions (point 1): TLFC's shared reading of the file store, which so far knows
+only tenants' files, TLFG, TLFS, and TLFL's rule who may enter an outcome; TLFN's stop by a tenant, which holds for all (point 1); money (point 2): the share arithmetic of TLFK, TLFM, and TLFN's share by results; both points: TLFE, whose transaction charges and which sends through a
 tenant's sealed mailbox; the guards (point 3): TLFV. All other reviews are Opus at high effort.
 
 **Shared files**, one line or entry each: `tools/checks/layout.mjs`, `.dependency-cruiser.cjs`, `pnpm-workspace.yaml`,

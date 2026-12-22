@@ -58,24 +58,27 @@ language, exact match) and the registered domain equals the site's. Everything e
 not `official` fails the tests.** No row: closed. `ruleHash(country, channel)`: over the row and, in the country's languages, the fixed part of the letter, the stop page and (for `call`) the
 text a caller reads; that is what a lawyer approves. All these texts are written here (step 13), TLFG and TLFL only show them.
 
+**Q39.113 The hashes are pinned.** `src/data/rule-hashes.json` holds `ruleHash` of every open row. A test fails when a row or text changes and the file does not; its message says what follows: the country is closed until a lawyer has approved the new text. The change of the file gets a line in
+`docs/DECISIONS.md`.
+
 **Q39.107 The approach guard.** `mayApproach` answers in the order of design section 5 for what it can know (`said_no`, `country_unknown`,
 `country_closed`, `legal_form`, `address_kind`, `no_evidence`). More than one country: every one must allow, and the duties add up.
 Evidence is needed for every e-mail, at most 30 days old. Duties: always `who`, `where_found`, `stop_link`, `postal_address`; US also
 `is_advertising`.
 
 **Q39.108 The share.** `shareOf` is the table of design 4.2 with `ShareRule` as data (defaults: 4,000 and 2,000 basis points, 1,000 while only the AI says whom the tenant sells to, 200 places, 40 approaches). The
-percentage is of `monthMediaMinor`, the money collected for that month. Not running, or no ready channel: 0, before everything else, also before a share set by staff. `measuredBp`, when there is one, stands in place of the 4,000 and
+percentage is of `monthBudgetMinor` (budget in force × paid days ÷ days of the month). There is no rule that gives the whole budget; only staff can set that. Not running, or no ready channel: 0, before everything else, also before a share set by staff. `measuredBp`, when there is one, stands in place of the 4,000 and
 2,000. Rounded down. Capacity and `too_small` are applied last.
 
 **Q39.109 The money model** (design 4.3). `shareStep(state, event)` with events `paid`, `plan`, `want`, `grant`, `hold`, `charge`, `release`, `lose`, `book`, `close`, `stop`, `funds_fell`,
-`budget_fell`, `ceiling_fell`, `month_turned`. Invariants after each event: `0 ≤ booked ≤ charged`; `charged + reserved ≤ granted`; a refused event changes nothing; a paid month never has less kept
-open than its share. `guardView(states, months, paidThrough, isOn)` = `claimed` (the highest over all given months; a month without a row counts with the newest `wanted`, a closed one with 0) and `open` (a month whose money is not there: only what is held or charged and not booked; when lead finding is off: only what is held
+`budget_fell`, `ceiling_fell`, `month_turned`. `grant` sets the largest amount that keeps the two bounds of design 4.3 (whole amounts, not additions): granting twice in a row changes nothing. Invariants after each event: `0 ≤ booked ≤ charged`; `charged + reserved ≤ granted`; a refused event changes nothing; a paid month never has less kept
+open than its share. `guardView(states, months, paidDays, isOn)` = `claimed` (the highest over all given months; a month without a row counts with the newest `wanted`, a closed one with 0) and `open` (a month whose money is not there: only what is held or charged and not booked; when lead finding is off: only what is held
 or charged and not booked). This model is what TLFM's database code is compared with.
 
 **Q39.110 Score and order.** `scoreOf` as design 9.3; `orderOf(planId, key)` is a stable hash for equal scores (FNV-1a over UTF-8, 53 bits).
 
 **Q39.111 Days and mailbox.** `mailboxAllowance(sendingDays)`: days on which letters really left; 5 for 0 to 4, plus 5 for each five more, at most 30. `brakeOf({ letters, returned, stopped })`: from 100
-letters, 8 of the last 100 returned or 10 of the last 200 stopped; before that, 3 of the first 40 returned. `answerMeans(text, language)`: `stop`, `refusal` or `other`, by lists in five languages over the new text of an answer, without the quoted letter; longest
+letters, 8 of the last 100 returned or 10 of the last 200 stopped; before that, 3 of the first 40 returned. `answerMeans(text, language)`: `stop`, `refusal` or `other`, by lists in five languages over the new text of an answer, without the quoted lines wherever they stand (`newTextOf(message)`: quoted lines, the line that introduces them, forwarded blocks); longest
 match, whole words, 100 examples each. `sendAt(country, longitude, after, seed)`:
 Monday to Friday, 08:00 to 17:00 there, 3 to 12 minutes after the one before; zones per country, for US and CA by longitude; a short list
 of public holidays per country and year, for three years.
@@ -126,7 +129,7 @@ database, on concurrency, or after one failure. Reviews: Opus high. Fable: S09 o
 | Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TLFKS01 | Package, types, the lists of shared files | build | package with surface and import tests | Sonnet medium | Opus high | Q39.101 |
-| TLFKS02 | Expected cases of the guard and the money, by hand, before the code | test | `test/law.cases.ts` (at least 120), `test/money.cases.ts` (at least 60) | Opus high | Opus high | Q39.106, Q39.107, Q39.109 |
+| TLFKS02 | Expected cases of the guard and the money, by hand, before the code | test | `test/law.cases.ts` (at least 120), `test/money.cases.ts` (at least 60; among them received 1,000, advertising needs 500, wanted 400, granted 300: 400 on the first day and on every day after) | Opus high | Opus high | Q39.106, Q39.107, Q39.109 |
 | TLFKS03 | Plan and its check | build | `src/plan.ts`; a case per problem code | Sonnet medium | Opus high | Q39.102 |
 | TLFKS04 | Same business | build | `src/same.ts`; 200 pairs | Opus high | Opus high | Q39.103 |
 | TLFKS05 | Legal form and address kind | build | `src/form.ts`, `src/address.ts`; lists per country and language | Opus high | Opus high | Q39.104, Q39.105 |
@@ -137,5 +140,5 @@ database, on concurrency, or after one failure. Reviews: Opus high. Fable: S09 o
 | TLFKS10 | Score and order | build | `src/score.ts` | Sonnet medium | Opus high | Q39.110 |
 | TLFKS11 | Days, hours, mailbox | build | `src/days.ts`; daylight saving, holidays, longitudes | Sonnet medium | Opus high | Q39.111 |
 | TLFKS12 | Letter checker | build | `src/letter.ts`; 150 good and bad letters in five languages | Opus high | Opus high | Q39.112 |
-| TLFKS13 | Fixed part of the letter, stop page, caller's text; the hash | build | `src/fixed.ts`, catalog texts; each duty in each language; one changed letter changes the hash | Sonnet medium | Opus high | Q39.106, Q39.112 |
+| TLFKS13 | Fixed part of the letter, stop page, caller's text; the hash | build | `src/fixed.ts`, catalog texts; each duty in each language; one changed letter changes the hash, and the pinned file fails | Sonnet medium | Opus high | Q39.106, Q39.112, Q39.113 |
 | TLFKS14 | Measures and acceptance | accept | KLF1 and KLF2 halves; `docs/ARCHITECTURE.md`; full verify | Opus high | Opus high | all |

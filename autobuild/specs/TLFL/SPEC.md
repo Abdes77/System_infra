@@ -26,7 +26,7 @@ Rules quoted from other documents, so that you need not open them:
 
 ## Requirements
 
-**Q39.901 The channel.** `channel: 'call'`. `ready`: `finder.calls` on, staff named callers (`tenant.setCallers`, members of the tenant), at least one country approved for calls (`approvedCountries('call')`), mode not `suggest`. `capacity`: 10 a caller and working day (staff
+**Q39.901 The channel.** `channel: 'call'`. `ready`: `finder.calls` on, staff named callers (`tenant.setCallers`, members of the tenant), terms accepted that name lead finding (`termsAccepted`), at least one country approved for calls (`approvedCountries('call')`), mode not `suggest`. `capacity`: 10 a caller and working day (staff
 setting `calls_per_day`, at most 40), less what has no outcome yet: nobody gets a pile.
 
 **Q39.902 Giving.** One transaction claims (`checkApproach`, hold, `takeApproach` last); then the record, as the role `run_role_id`, with `commandId` = approach id: name, telephone number, website, why it fits (quotes), the
@@ -40,7 +40,7 @@ caller in turn; then `charge` and the event `finder.approached`. A crash between
 stored whatever the check says. Stopped, closed or switched off meanwhile: the fixed text becomes "do not call", the entry is closed with its reason and leaves
 the caller's list. An entry without an outcome after 14 days is closed the same way.
 
-**Q39.904 Outcome.** `finder.calls.outcome`: `stop` calls `recordStop(keys, 'caller')`; `not_interested` ends it; `meeting` and `reached` count as answers. Only the caller or an admin; only records this channel made.
+**Q39.904 Outcome.** `finder.calls.outcome`: `stop` calls `recordStop(keys, 'caller', user)`; `not_interested` ends it; `meeting` and `reached` count as answers. Only the caller or an admin; only records this channel made.
 
 **Q39.905 What the caller reads.** The fixed text of `@erp/finder` in the record (it is part of what the lawyer approves): who you call for, where the number is from, that a "no" is entered as `stop`. No automatic dialling: the number is text.
 

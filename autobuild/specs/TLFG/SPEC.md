@@ -36,7 +36,7 @@ Rules quoted from other documents, so that you need not open them:
 
 **Q39.312 A lawyer's approval comes first.** `finder_approvals`, one row per country and channel. `finder_approved(country, channel, rule_hash)` is the first question of `checkApproach` (`not_approved`) and is asked in the claim. No row, a withdrawn one or
 another hash: closed, **in every environment**; there is no variable and no test mode that opens it (tests write a row). `admin.finder.approvals.set { country, channel, document }` stores the present `ruleHash`, person and time; `.withdraw`; both
-with `advertising.manage`, staff audit and `finder_changes`. The list shows which approvals a release has voided, and a voided one raises a staff alarm. `approvedCountries(channel)` for `ready()`.
+with `advertising.manage`, staff audit and `finder_changes`. The list shows which approvals a release has voided, and a voided one raises a staff alarm; the guard closes at once, the share follows after 7 days (`approval_voided` in `not_ready`). `approvedCountries(channel)` for `ready()`.
 
 **Q39.302 Keys.** `keyHashes(keys)` is an HMAC with `FINDER_KNOWN_SECRET`, a variable of its own that is never changed: a stop holds for ever, and a rotated key
 would forget it. Missing or shorter than 32 bytes: the module is `not_available`, never another key in its place. It goes into `.env.example`. At the first use the HMAC of a fixed word
@@ -59,7 +59,7 @@ general text and the stop works.
 **Q39.306 The page** (design 6.3): who wrote (the tenant's name and address), which data we have, from where and when, why we may, the rights, how to
 complain, the button. The texts are those of `@erp/finder`. The facts come through `registerStopFacts` (TLFS gives them; a stand-in here). Plain HTML from the server in the recipient's language, no script, `noindex`, no third party.
 
-**Q39.307 Stops from elsewhere.** `recordStop(keys, how)` with `how` in `link`, `answer`, `caller`, `staff`, `site` (only for a phrase of the list, never for what a model said). `quietBusiness(keys, until)` after any answer.
+**Q39.307 Stops from elsewhere.** `recordStop(keys, how, by)` with `how` in `link`, `answer`, `tenant`, `caller`, `staff`, `site`; `by` is stored as an HMAC (`stop_by`). `site` is only for a phrase of the list, never for what a model said. `quietBusiness(keys, until)` after any answer.
 `deadAddress(key)` after a permanent return. `admin.finder.stops.add` takes an address, a domain or a number and stops every key it gives.
 
 **Q39.308 A stop is for ever and for all.** No procedure removes one. A stop also ends waiting letters of all tenants: the send claim asks `finder_known` again.

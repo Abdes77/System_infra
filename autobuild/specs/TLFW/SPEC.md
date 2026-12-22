@@ -50,8 +50,8 @@ number, legal ending, languages. A named address is not kept, not even in the pa
 the business do in ten words, what legal form does it name. Answer: `yes`, `no` or `unknown`, each with a quote. Code keeps an answer only when `quoteIsOnPage` finds the quote; no quote: `unknown`. **A quote shows that the words stand
 there, not that the answer follows from them**, so nothing that opens a door rests on an answer: the legal form read by the AI can only become stricter (`sole_trader`, `unknown`). Output with a person's name is cut to nothing.
 
-**Q39.607 "No advertising".** A phrase of the list (five languages): `siteSaysNo`, state `refused`, and `recordStop(keys, 'site')`. A "yes" of the AI, **with or without a quote**: `siteSaysNo` and `refused` for this
-tenant, no stop for others.
+**Q39.607 "No advertising".** A phrase of the list (five languages): `siteSaysNo`, state `refused`, and `recordStop(keys, 'site', null)`. A "yes" of the AI, **with or without a quote**: `siteSaysNo` and `refused` for this
+tenant, no stop for others; when its quote is on the page, also `quietBusiness(keys, 12 months)` for all.
 
 **Q39.608 Result.** `finder_prospects`: `email`, `phone`, `legal_form`, `evidence`, `answers`. Norway: `registerFormOf` when still unknown. Page text is
 emptied in the same transaction.

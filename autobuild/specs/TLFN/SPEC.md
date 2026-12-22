@@ -33,13 +33,14 @@ Rules quoted from other documents, so that you need not open them:
 **Q39.1001 Linking.** `finder.link` on `inbox.message.stored` (inbound), **under the feature key `inbox.core`**, and daily from a stored place (`finder_link_place`), so that nothing is missed while `finder.core` was off: finds the letter by thread key or header ids, **only of the same mailbox and
 tenant**. Found: prospect `answered`, the lead's id after the record store let the role read it. An answer from another address of the same business links too.
 
-**Q39.1002 What it means** (design 4.7). An answer ends our letters, whatever it says. **First** `quietBusiness`, in the transaction that links, so that nobody writes while it is judged. Then two readers of the text above the quoted
-letter: `answerMeans` (phrases, five languages), and the AI task `finder.answer` (one question: does the writer not want to be written to? with a quote; no tool; the text as data), whose yes counts when `quoteIsOnPage` finds the quote. **Either one** → `recordStop(keys, 'answer')`, result `refused`. The task is counted
-as `answer` and never held back. An answer not judged yet is a row in `finder_answers` (`waiting`), so a second message with a "no" is judged too. When the AI is not there it is tried for three days; then the tenant's admins are asked to read it and press `finder.answers.stop` if it
+**Q39.1002 What it means** (design 4.7). An answer ends our letters, whatever it says. **First** `quietBusiness`, in the transaction that links, so that nobody writes while it is judged. Then two readers of the new text without the quoted lines, wherever it stands
+(`newTextOf`): `answerMeans` (phrases, five languages), and the AI task `finder.answer` (one question: does the writer not want to be written to? with a quote; no tool; the text as data), whose yes counts when `quoteIsOnPage` finds the quote. **Either one** → `recordStop(keys, 'answer', null)`, result `refused`. The task is counted
+as `answer` and never held back by money; it reads at most 4,000 characters and judges at most three messages of a prospect a day. Above that the business stays quiet and the admins are asked to read. An answer not judged yet is a row in `finder_answers` (`waiting`), so a second message with a "no" is judged too. When the AI is not there it is tried for three days; then the tenant's admins are asked to read it and press `finder.answers.stop` if it
 is a "no" (staff do not see answers). Anything else → `quietBusiness(keys, 12 months)`, result `lead`. It does not
 wait for `inbox.identity.opted_out`: that knows only English words that are the whole message, and may come before the linking. If the event comes, it adds a stop.
 
-**Q39.1009 The tenant says it.** `finder.answers.stop { recordId }`: for a lead whose origin is `lead_finding`, readable by the caller: `recordStop(keys, 'answer')`. A test for a lead of another origin and of another tenant.
+**Q39.1009 The tenant says it.** `finder.answers.stop { recordId }`: for a lead whose origin is `lead_finding`, readable by the caller: `recordStop(keys, 'tenant', user)`. Each is a line in the tenant's `finder_journal`; more than 20 presses in 7 days raise a staff task (counted there: `finder_known` names no tenant). A test for a lead of another origin and of another tenant. `finder.stops.add { value }`, for a business that said it by telephone: the value's keys are compared **only with this tenant's `finder_approach_keys`**; found: **all keys of that approach** are stopped, not only the value typed in, and the
+reminder is cancelled; not found: nothing; the answer is `{ ok: true }` both times and takes the same time.
 
 **Q39.1003 Origin.** An entry `lead_finding` in `origins/sources.json`. `recordOrigin` with `sourceKey` = prospect id, `at` = when the answer came (for a call: when it was reached), `landedAt`, `landingUrl` and `referrer` null, `country` of the prospect, `consent: 'unknown'`. A lead the inbox made needs only this call; a lead of the call list
 is made first with its `commandId`. A lead that had an
@@ -62,7 +63,7 @@ on the currency). `leads` and `customers`: for `finder` from `finder_results` (n
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KLF15 | 0 of 500 stored stop answers missed (100 in each of five languages, with signature and quoted letter, polite, angry, short, long); of 500 others, the share wrongly taken as a stop is recorded | `node tools/kpi/finder-results.mjs --only KLF15` |
+| KLF15 | 0 of 500 stored stop answers missed (100 in each of five languages, with signature and quoted letter, polite, angry, short, long, written above, below and between the quoted lines); of 500 others, the share wrongly taken as a stop is recorded | `node tools/kpi/finder-results.mjs --only KLF15` |
 | KLF8 | p95 ≤ 5 min from arrival to lead with origin | `node tools/kpi/finder-results.mjs --only KLF8` |
 | Answers linked to the wrong prospect, tenant or mailbox, with forged headers | 0 of 10,000 | `… --only link` |
 | Results counted twice or lost, killed and repeated | 0 of 10,000 | `… --only counts` |
@@ -93,18 +94,18 @@ Tenant: "found for you" with the figures, beside advertising.
 ## Step outline
 
 "Sonnet medium" for a step that follows this spec inside one package with its tests named; "Opus high" across packages, on the
-database, on concurrency, or after one failure. Reviews: Opus high. No Fable step: a share by results passes through TLFM's granting, which was reviewed.
+database, on concurrency, or after one failure. Reviews: Opus high. Fable twice: S04, because a tenant's stop holds for all tenants (COORDINATION section 13, point 1), and S08, because it moves the split of money (point 2).
 
 | Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TLFNS01 | Cases: answers of all kinds, forged ones, other address, other mailbox | test | `test/finder/results/answers.cases.ts` | Opus high | Opus high | Q39.1001 |
 | TLFNS02 | Migration 3945; origin | build | table; `results/origin.ts` | Opus high | Opus high | Q39.1003 |
 | TLFNS03 | Linking | build | `results/link.ts`, daily search | Opus high | Opus high | Q39.1001 |
-| TLFNS04 | An answer ends our letters; phrases; the tenant says stop | build | `results/end.ts`, `finder.answers.stop`; at the same second as a second letter | Opus high | Opus high | Q39.1002, Q39.1009 |
+| TLFNS04 | An answer ends our letters; phrases; the tenant says stop | build | `results/end.ts`, `finder.answers.stop`, `finder.stops.add`; at the same second as a second letter | Opus high | **Fable high** | Q39.1002, Q39.1009 |
 | TLFNS05 | The task `finder.answer`, and 1,000 stored answers | design | prompt, cases (injection, canary, quality) | Opus high | Opus high | Q39.1002 |
 | TLFNS06 | Qualified and won | build | `results/won.ts` | Opus high | Opus high | Q39.1004 |
 | TLFNS07 | `finder.results`, summary | build | procedure, text | Sonnet medium | Opus high | Q39.1005, Q39.1007 |
-| TLFNS08 | The share by results | build | `results/share.ts`; a test that no platform figure can come in | Opus high | Opus high | Q39.1006 |
+| TLFNS08 | The share by results | build | `results/share.ts`; a test that no platform figure can come in | Opus high | **Fable high** | Q39.1006 |
 | TLFNS09 | Retention, erasure | build | `results/purge.ts` | Sonnet medium | Opus high | Q39.1008 |
 | TLFNS10 | Measures | test | `tools/kpi/finder-results.mjs` | Opus high | Opus high | KPIs |
 | TLFNS11 | Acceptance and documents | accept | full verify | Opus high | Opus high | all |
