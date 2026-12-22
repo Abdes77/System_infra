@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-22T23:48:04Z",
+  "runner": "016VpDmmBeCBQD5TaSc61Yuo",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TS7BS01",
+    "TS7BS02",
+    "TS7BS03",
+    "TS7BS03b",
+    "TS7BS04",
+    "TS7BS05",
+    "TS7BS06",
+    "TS7BS07",
+    "TS7BS08",
+    "TS7BS09",
+    "TS7BS10",
+    "TS7BS11",
+    "TS7BS12",
+    "TS7BS13",
+    "TS7BS14",
+    "TS7BS15",
+    "TS7BS16",
+    "TS7BS17",
+    "TS7BS18",
+    "TS7BS19"
+  ],
+  "watchdog": null
+}
