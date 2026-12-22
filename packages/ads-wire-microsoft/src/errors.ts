@@ -348,10 +348,13 @@ const partialError: EntryError = (entry, response) => {
   return wireError(reading.class ?? 'invalid', code, message, field, response);
 };
 
+/** Does an entry that holds others say something itself? A `Code` of `null` or 0 alone does not. */
+export const hasOwnCode = (entry: Row): boolean =>
+  (wholeNumber(entry.Code) ?? 0) > 0 || clean(entry.ErrorCode) !== '';
+
 /** The entry's own code or name is the error, else the first of its `BatchErrors`. */
 const nestedError: EntryError = (entry, response) => {
-  const own = (wholeNumber(entry.Code) ?? 0) > 0 || clean(entry.ErrorCode) !== '';
-  if (own) return partialError(entry, response);
+  if (hasOwnCode(entry)) return partialError(entry, response);
   const inner = Array.isArray(entry.BatchErrors) ? entry.BatchErrors.find((e) => e !== null) : null;
   return isObject(inner) ? partialError(inner, response) : null;
 };

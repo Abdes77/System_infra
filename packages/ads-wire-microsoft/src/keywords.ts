@@ -1,0 +1,190 @@
+// Keywords of an ad group and negative words of a campaign. Microsoft answers for each item by
+// itself, so each has its own entry: an id or "done" only where Microsoft said so.
+import { changeResult, faultOf, hasOwnCode, partialErrors, unreadable } from './errors.ts';
+import type { WireNote } from './note.ts';
+import { campaignRequest, idFrom, idText, isObject, readJson, refuse } from './request.ts';
+import type { WireError, WireKeyword, WireOperations, WireResponse } from './wire.ts';
+
+/** The contract's limit; Microsoft takes more. */
+const MOST = 100;
+
+const MATCH_TYPES = new Map<WireKeyword['match'], string>([
+  ['exact', 'Exact'],
+  ['phrase', 'Phrase'],
+  ['broad', 'Broad'],
+]);
+
+function checkCount(list: readonly unknown[], field: string): void {
+  if (list.length === 0) refuse('missing_field', field, 'There is nothing to add.');
+  if (list.length > MOST) refuse('too_many', field, `At most ${MOST} are added in one request.`);
+}
+
+/** An unknown match is refused: a guess could be the broad one, which costs the most. */
+const matchType = (match: WireKeyword['match']): string =>
+  MATCH_TYPES.get(match) ?? refuse('not_supported', 'keywords', 'This match type is not known.');
+
+/**
+ * One item: an id only where there is one and no error. An error beside an id leaves the outcome
+ * open, and so does an item with neither.
+ */
+function itemResult(
+  raw: unknown,
+  error: WireError | null,
+  member: string,
+): { id: string | null; error: WireError | null } {
+  if (error !== null) {
+    return { id: null, error: raw === null ? error : { ...error, outcome: 'unknown' } };
+  }
+  const id = idFrom(raw);
+  return id === null ? { id: null, error: unreadable(member) } : { id, error: null };
+}
+
+/** The members of a 2xx answer, or the error of the whole request. */
+function answerBody(
+  response: WireResponse,
+): { body: Record<string, unknown> } | { error: WireError } {
+  const fault = faultOf(response);
+  if (fault !== null) return { error: fault };
+  const body = readJson(response);
+  return isObject(body) ? { body } : { error: unreadable(null) };
+}
+
+/** A list of ids has one place for each item that was sent; any other length says nothing. */
+const idList = (value: unknown, count: number): unknown[] | null =>
+  Array.isArray(value) && value.length === count ? value : null;
+
+/**
+ * The error of each negative word. Each entry of `NestedPartialErrors` stands for our one campaign:
+ * its own code holds for every word without an error of its own, and `BatchErrors` names words by
+ * `Index`. null: a list of words that cannot be read.
+ */
+function wordErrors(
+  entries: readonly unknown[],
+  count: number,
+  response: WireResponse,
+): (WireError | null)[] | null {
+  const own: (WireError | null)[] = Array.from({ length: count }, () => null);
+  let campaign: WireError | null = null;
+  for (const entry of entries) {
+    if (!isObject(entry)) continue;
+    const inner = entry.BatchErrors ?? [];
+    if (!Array.isArray(inner) || !inner.every((e) => e === null || isObject(e))) return null;
+    if (hasOwnCode(entry)) {
+      campaign ??= partialErrors([{ ...entry, Index: null }], 1, response)[0] ?? null;
+    } else if (inner.every((e) => e === null)) {
+      // An entry that names neither the campaign nor a word cannot be read.
+      campaign ??= unreadable('NestedPartialErrors');
+    }
+    partialErrors(inner, count, response).forEach((error, i) => {
+      own[i] ??= error;
+    });
+  }
+  return own.map((error) => error ?? campaign);
+}
+
+export const createKeywords: NonNullable<WireOperations['createKeywords']> = {
+  effect: 'change',
+  build(ctx, input) {
+    checkCount(input.keywords, 'keywords');
+    return campaignRequest(ctx, 'POST', 'Keywords', {
+      AdGroupId: idText(input.adGroupId, 'adGroupId'),
+      Keywords: input.keywords.map(({ text, match }) => ({
+        Text: text,
+        MatchType: matchType(match),
+        Status: 'Active',
+      })),
+    });
+  },
+  parse(_ctx, input, response) {
+    const answer = answerBody(response);
+    if ('error' in answer) return { ok: false, error: answer.error };
+    const count = input.keywords.length;
+    const ids = idList(answer.body.KeywordIds, count);
+    if (ids === null) return { ok: false, error: unreadable('KeywordIds') };
+    const result = changeResult(response, 'PartialErrors', count);
+    if (!result.ok) return result;
+    return {
+      ok: true,
+      value: input.keywords.map(({ text }, i) => ({
+        text,
+        ...itemResult(ids[i], result.errors[i] ?? null, 'KeywordIds'),
+      })),
+    };
+  },
+};
+
+export const addNegativeKeywords: NonNullable<WireOperations['addNegativeKeywords']> = {
+  effect: 'change',
+  build(ctx, input) {
+    checkCount(input.texts, 'texts');
+    return campaignRequest(ctx, 'POST', 'EntityNegativeKeywords', {
+      EntityNegativeKeywords: [
+        {
+          EntityId: idText(input.campaignId, 'campaignId'),
+          EntityType: 'Campaign',
+          NegativeKeywords: input.texts.map((text) => ({
+            Type: 'NegativeKeyword',
+            Text: text,
+            MatchType: 'Phrase',
+          })),
+        },
+      ],
+    });
+  },
+  parse(_ctx, input, response) {
+    const answer = answerBody(response);
+    if ('error' in answer) return { ok: false, error: answer.error };
+    const count = input.texts.length;
+    const collections = answer.body.NegativeKeywordIds;
+    const first = Array.isArray(collections) ? collections[0] : null;
+    const ids = idList(isObject(first) ? first.Ids : null, count);
+    if (ids === null) return { ok: false, error: unreadable('NegativeKeywordIds') };
+    // Refuses a list that is missing or cannot be read; the words are read from it below.
+    const result = changeResult(response, 'NestedPartialErrors', 1);
+    if (!result.ok) return result;
+    const entries = (answer.body.NestedPartialErrors ?? []) as unknown[];
+    const errors = wordErrors(entries, count, response);
+    if (errors === null) return { ok: false, error: unreadable('NestedPartialErrors') };
+    return {
+      ok: true,
+      value: input.texts.map((text, i) => ({
+        text,
+        error: itemResult(ids[i], errors[i] ?? null, 'NegativeKeywordIds').error,
+      })),
+    };
+  },
+};
+
+// ---------- notes ----------
+
+const PAGES = 'https://learn.microsoft.com/en-us/advertising/campaign-management-service';
+const PER_ITEM =
+  'One entry per input, in order. An error of class unknown or with the outcome unknown leaves open ' +
+  'whether it was made: ';
+const LENGTH =
+  'The length of a text is not checked (Microsoft takes 100 characters and refuses the item). ';
+
+export const KEYWORD_NOTES: Record<string, WireNote> = {
+  createKeywords: {
+    page: `${PAGES}/addkeywords?view=bingads-13`,
+    read: '2026-12-22',
+    confirmed: true,
+    note:
+      'Adds keywords to one ad group, each active. Not sent here: campaignId (the ad group decides, ' +
+      'and nobody checks that it belongs to this campaign). No bid is sent: the bid of the ad group ' +
+      `holds. Refused: no keyword or more than 100, a match type that is not known. ${LENGTH}` +
+      `An id stands only beside no error. ${PER_ITEM}read the keywords of the ad group before it is ` +
+      'added again. A keyword that is there already is conflict (1517, 1542).',
+  },
+  addNegativeKeywords: {
+    page: `${PAGES}/addnegativekeywordstoentities?view=bingads-13`,
+    read: '2026-12-22',
+    confirmed: true,
+    note:
+      'Excludes words for the whole campaign, always as phrase match, added to those that are there. ' +
+      `Refused: no word or more than 100. ${LENGTH}` +
+      'An error of the campaign is the error of every word that has none of its own. A word that is ' +
+      'excluded already is reported as conflict (4335): it is then excluded, and the caller may take ' +
+      `it as done. ${PER_ITEM}adding it again does no harm.`,
+  },
+};

@@ -28,7 +28,7 @@ const CAMPAIGN_NAME_LENGTH = 128;
 const AD_GROUP_NAME_LENGTH = 256;
 const ADDRESS_LENGTH = 2048;
 /** From this day on Microsoft reads "no end". */
-const NO_END = '2050-01-02';
+export const NO_END = '2050-01-02';
 
 // ---------- what is refused ----------
 
@@ -59,7 +59,7 @@ function checkBraces(texts: readonly string[], field: string): void {
 }
 
 /** An amount above 0. */
-function amount(ctx: WireContext, minor: number | null, field: string): number {
+export function amount(ctx: WireContext, minor: number | null, field: string): number {
   if (minor === null) return refuse('missing_field', field, 'The amount is missing.');
   const value = toVendor(minor, ctx.currencyDigits, field);
   return value > 0 ? value : refuse('bad_amount', field, 'The amount must be above 0.');
