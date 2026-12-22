@@ -60,6 +60,17 @@ describe('claims', () => {
     ['en', 'Get rich from home', 'money_claim'],
     ['es', 'Gana dinero desde casa', 'money_claim'],
     ['es', 'Libertad financiera', 'money_claim'],
+    ['en', 'No.1 in town', 'superlative_unproven'],
+    ['es', 'Nº1 en pan', 'superlative_unproven'],
+    ['en', 'The widest choice of bread', 'superlative_unproven'],
+    ['en', 'Money–back offer', 'guarantee'],
+    ['es', 'Resultados prometidos', 'guarantee'],
+    ['en', 'Promo code inside', 'price_unproven'],
+    ['es', 'Muebles baratos', 'price_unproven'],
+    ['en', 'Turn a hobby into a fortune', 'money_claim'],
+    ['en', 'Live off your online store', 'money_claim'],
+    ['es', 'Vive sin trabajar', 'money_claim'],
+    ['es', 'Hazte rico en semanas', 'money_claim'],
   ])('%s: "%s" is %s', (language, line, code) => {
     expect(codes(line, language)).toEqual([code]);
   });
@@ -74,6 +85,19 @@ describe('claims', () => {
     ['es', 'Aseguramos tu coche y tu casa'],
     ['es', 'Pan rico y café caliente'],
     ['es', 'Declaramos tus ingresos'],
+    // No proven claim lifts these two codes, so ordinary words of a trade must not be among them.
+    ['en', 'When your lights stop working, call us'],
+    ['en', 'A cold night without working heat'],
+    ['en', 'Rooms to live off campus'],
+    ['en', 'Shelves that make extra room'],
+    ['en', 'Repairs that do not cost a fortune'],
+    ['en', 'A sofa that will double as a bed'],
+    ['es', 'Pan rico en fibra'],
+    ['es', 'Cuando tu nevera deja de trabajar, llama'],
+    ['es', 'Viste bien sin gastar una fortuna'],
+    ['es', 'Pasarás un buen rato'],
+    ['es', 'Un anillo para tu prometida'],
+    ['es', 'Ven a vernos sin falta'],
   ])('%s: "%s" is none', (language, line) => {
     expect(codes(line, language)).toEqual([]);
   });

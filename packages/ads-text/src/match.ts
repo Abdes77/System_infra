@@ -26,7 +26,8 @@ export interface FoldedLine {
 /** A character with its marks. 30 marks are more than any language writes, and keep NFKC quick. */
 const PART = /\s+|\P{M}\p{M}{0,30}|\p{M}{1,30}/gu;
 const APOSTROPHE = /[‘’‛ʼʹ′´`＇]/gu;
-const HYPHEN = /[\u2010\u2011]/gu;
+/** Also the dashes some writers put in a word: "risk–free". */
+const HYPHEN = /[\u2010-\u2013]/gu;
 const WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u;
 
 /** Apostrophes come first: NFKC makes a space and a mark of "´". */

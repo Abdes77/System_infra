@@ -146,6 +146,11 @@ describe('capitals', () => {
     expect(found('ACMECO roofs', 'google', { otherBrands: ['ACMECO'] })).toHaveLength(1);
   });
 
+  it('accepts the initials of own brands as they are written', () => {
+    expect(found('Y.M.C.A. pool')).toEqual(['capitals Y.M.C.A']);
+    expect(found('Y.M.C.A. pool', 'google', { brands: ['Y.M.C.A. of Reno'] })).toEqual([]);
+  });
+
   it('has a short list of plain words that would be refused without it', () => {
     expect(Object.keys(acronyms)).toEqual(['words']);
     expect(acronyms.words.length).toBeLessThan(100);
@@ -197,6 +202,9 @@ describe('symbols', () => {
     ['a currency sign for a letter', '$ave now', ['$']],
     ['an exclamation mark for a letter', 'sh!t', ['!']],
     ['a word pulled apart', 'f.r.e.e', ['f.r.e.e']],
+    ['a word pulled apart by spaces', 'f r e e', ['f r e e']],
+    ['a digit for a capital', 'B3ST', ['3']],
+    ['a digit before the end of a word', 'f1st', ['1']],
     ['superscript letters', 'ᵇᵉˢᵗ', ['ᵇ', 'ᵉ', 'ˢ', 'ᵗ']],
     ['mathematical letters', '\u{1d41b}e', ['\u{1d41b}']],
     ['full width letters', 'Ａ day', ['Ａ']],
@@ -216,6 +224,7 @@ describe('symbols', () => {
     '#1, C#, #bread',
     'MP3, 4x4, H2O, 3x10ft, 24h, 401k, 1st',
     'A 5* hotel',
+    'Just4Kids and Kids1st',
     'Evening moves*. *Conditions apply.',
     '«Bread» “cakes” ‘tea’',
     'Crème brûlée, jalapen\u0303o, Phở, 1.º',
@@ -297,14 +306,22 @@ describe('businessName', () => {
     expect(foundInName('Bread \u{1f600}', platform)).toEqual(['emoji \u{1f600}']);
     expect(foundInName('Bread!!', platform)).toEqual(['repeated_punctuation !!']);
     expect(foundInName('Bread®', platform)).toEqual(['symbols ®']);
+    expect(foundInName('f.r.e.e Bread', platform)).toEqual(['symbols f.r.e.e']);
+    expect(foundInName('f1owers', platform)).toEqual(['symbols 1']);
   });
 
-  it.each(["Joe's A&B Co.", 'Smith-Jones + Sons', 'O’Neil', '1st Street Plumbing', 'Studio 54'])(
-    'accepts the signs of the name %s',
-    (name) => {
-      for (const platform of PLATFORMS) expect(foundInName(name, platform)).toEqual([]);
-    },
-  );
+  it.each([
+    "Joe's A&B Co.",
+    'Smith-Jones + Sons',
+    'O’Neil',
+    '1st Street Plumbing',
+    'Studio 54',
+    'Kids1st Dental',
+    'Just4Kids',
+    'Y.M.C.A. of Reno',
+  ])('accepts the signs of the name %s', (name) => {
+    for (const platform of PLATFORMS) expect(foundInName(name, platform)).toEqual([]);
+  });
 
   it('may be in capitals', () => {
     expect(foundInName('ACMECO ROOFING')).toEqual([]);

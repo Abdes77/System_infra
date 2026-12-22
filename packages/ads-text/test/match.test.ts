@@ -89,11 +89,10 @@ describe('what counts as the same', () => {
     },
   );
 
-  it('knows one hyphen, also the one that does not break a line', () => {
-    expect(find('risk\u2011free, risk\u2010free', ['risk-free'])).toEqual([
-      'risk\u2011free',
-      'risk\u2010free',
-    ]);
+  it('knows one hyphen, also the one that does not break a line, and the short dashes', () => {
+    const forms = ['risk\u2011free', 'risk\u2010free', 'risk\u2012free', 'risk\u2013free'];
+    expect(find(forms.join(', '), ['risk-free'])).toEqual(forms);
+    expect(find('risk \u2013 free', ['risk-free'])).toEqual([]);
   });
 
   it('takes a run of white space as one space', () => {

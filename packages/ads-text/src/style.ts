@@ -55,7 +55,10 @@ const PLURAL = /['’]?s$/u;
 
 /** The words of own brands and proven claims that may be in capitals because they are written so. */
 export function capitalWordsOf({ brands, proven }: TextFacts): Set<string> {
-  const own = [...brands, ...proven].flatMap((fact) => fact.match(WORD) ?? []);
+  const own = [...brands, ...proven].flatMap((fact) => [
+    ...(fact.match(WORD) ?? []),
+    ...(fact.match(SPELLED) ?? []),
+  ]);
   return new Set([...acronyms.words, ...own]);
 }
 
@@ -77,7 +80,7 @@ function capitals({ text, capitalWords }: StyleInput, max: number): Excess[] {
     ...words,
     ...placesOf(text, SPELLED)
       .map(excess)
-      .filter(({ count }) => count > max),
+      .filter(({ from, to, count }) => count > max && !isKnown(text.slice(from, to))),
   ];
 }
 
@@ -149,18 +152,21 @@ const SYMBOLS = new RegExp(
     '[«»‹›]{2,}',
     // A sign or a digit in the place of a letter: "sh!t", "f1owers", "b3st", "0ffer".
     '(?<=\\p{L})[!¡](?=\\p{L})',
-    '(?<=\\p{L})(?<!\\d[xX])(?:[013457]{1,2}(?=\\p{L}{2})|0(?=\\p{L}))',
+    // "Just4Kids" and "Kids1st" are right.
+    '(?<=\\p{L})(?<!\\d[xX])(?!(?<=\\p{Ll})\\d{1,2}\\p{Lu}|(?<=\\p{L}{3})(?:1st|3rd|[457]th)(?![\\p{L}\\p{N}]))(?:[013457]{1,2}(?=\\p{L}{2})|0(?=\\p{L}))',
     '(?<![\\p{L}\\p{N}])0(?=\\p{L}{3})',
     // Look-alikes of another alphabet inside a word.
     '(?<=\\p{Script=Latin})[\\p{Script=Cyrillic}\\p{Script=Greek}]',
     '[\\p{Script=Cyrillic}\\p{Script=Greek}](?=\\p{Script=Latin})',
     // Phonetic letters, used as small capitals, and signs around a number: "❶".
     '[\\u0250-\\u02AF\\u1D00-\\u1D2B]',
-    // A word pulled apart: "f.r.e.e".
-    '(?<![\\p{L}\\p{N}\\p{M}])\\p{L}([.\\-‐‑_])\\p{L}(?:\\1\\p{L}){2,}(?![\\p{L}\\p{N}\\p{M}])',
+    // A word pulled apart: "f.r.e.e", "f r e e".
+    '(?<![\\p{L}\\p{N}\\p{M}])\\p{L}([ .\\-‐‑_])\\p{L}(?:\\1\\p{L}){2,}(?![\\p{L}\\p{N}\\p{M}])',
   ].join('|'),
   'gu',
 );
+/** "Y.M.C.A": initials are for `capitals` to judge, and right in a name. */
+const INITIALS = /^\p{Lu}(?:[ .]\p{Lu})+$/u;
 /** A pair of asterisks for a note is right too: "Evening moves*. *Conditions apply". */
 const NOTE = /^[^*]*[\p{L}\p{N}]\*[^*]*[.!?]\s\*\p{L}[^*]*$/u;
 /** Letters and numbers beyond ASCII, with their marks. */
@@ -184,7 +190,10 @@ function symbols({ signs, isName }: StyleInput): Place[] {
   const rest = NOTE.test(signs) ? signs.replace(/\*/gu, ' ') : signs;
   const dressed = placesOf(rest, LETTER_OR_NUMBER).filter((place) => isDressed(rest, place));
   const marks = isName ? placesOf(rest, /[©®™]/gu) : [];
-  return [...placesOf(rest, SYMBOLS), ...dressed, ...marks].sort((a, b) => a.from - b.from);
+  const signsOf = placesOf(rest, SYMBOLS).filter(
+    ({ from, to }) => !INITIALS.test(rest.slice(from, to)),
+  );
+  return [...signsOf, ...dressed, ...marks].sort((a, b) => a.from - b.from);
 }
 
 // All of them

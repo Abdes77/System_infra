@@ -5322,3 +5322,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADWS05: English claim words are also looked for in Spanish texts and the other way round ("Free estimates para tu casa"), except the number words, which differ ("once", "ten").
 - TADWS05: `guarantee` and `money_claim` are never lifted by a proven claim (`unlessProven: false`), except lasting warranties ("lifetime warranty"), which are facts of a product. Superlatives, "free" and number words are `unlessProven: true`.
 - TADWS05: "free", "best", "top" and "leading" are listed as bare words, so "gluten-free", "feel free" and "top floor" are refused as well: doubt is an error. A proven claim ("gluten-free") lifts them from TADWS07 on.
+- TADWS05 (review): the matcher also takes the dashes U+2012 and U+2013 as "-" ("risk–free", "money–back").
+- TADWS05 (review): initials with full stops ("Y.M.C.A.") are no symbols: right in a `businessName`, and in the other lines judged by `capitals`, which lets those of an own brand pass. "Just4Kids" and "Kids1st" are right; "f1owers" and "b3st" stay refused.
+- TADWS05 (review): `guarantee` and `money_claim` cannot be lifted, so words with an ordinary meaning in a trade ("stop working", "a fortune", "will double", "rico en", "deja de trabajar", "prometida") stand there only in the longer phrases that make the claim.
