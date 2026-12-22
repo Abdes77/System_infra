@@ -3,7 +3,7 @@
 import { bidOf, checkBid } from './create/bid.ts';
 import { dailyMicros } from './create/campaign.ts';
 import { accepted } from './create/criteria.ts';
-import { failureOf } from './create/links.ts';
+import { failureIn } from './create/links.ts';
 import { readAdId, readCampaignId, readGroupId, readKeywordId, resource } from './ids.ts';
 import { operation } from './operation.ts';
 import { type JsonObject, listAt, member, Unreadable } from './read.ts';
@@ -81,7 +81,7 @@ function changing<I>(parts: ChangeParts<I>): WireOperation<I, { id: string }> {
     ...(refuse === undefined ? {} : { refuse }),
     build: (ctx, input) => mutate(ctx, operationsOf(ctx, input)),
     read(ctx, input, json) {
-      const error = failureOf(operationsOf(ctx, input), json);
+      const error = failureIn(ctx, operationsOf(ctx, input), json);
       if (error !== null) return { ok: false, error };
       const responses = listAt(json, 'mutateOperationResponses');
       changes(ctx, input).forEach(({ object }, i) => {

@@ -5,7 +5,7 @@ import { lastIdOf, risen, writeCursor } from './cursor.ts';
 import { quoted, select } from './gaql.ts';
 import { digits } from './ids.ts';
 import { operation } from './operation.ts';
-import { digitsAt, type JsonObject, listAt, objectAt, textAt } from './read.ts';
+import { digitsAt, type JsonObject, listAt, objectAt, onlyAt, textAt } from './read.ts';
 import { mutate, search } from './request.ts';
 import type { WireOperations } from './wire.ts';
 
@@ -69,8 +69,7 @@ export const createConversion: NonNullable<WireOperations['createConversion']> =
     return mutate(ctx, [{ conversionActionOperation: { create } }]);
   },
   read(ctx, _input, json) {
-    const [first] = listAt(json, 'mutateOperationResponses');
-    const made = objectAt(first as JsonObject, 'conversionActionResult');
+    const made = objectAt(onlyAt(json, 'mutateOperationResponses'), 'conversionActionResult');
     return { ok: true, value: { id: digits(madeIn(ctx, made, 'conversionActions'), 'id') } };
   },
 });

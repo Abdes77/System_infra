@@ -3,7 +3,7 @@
 import { madeIn } from './create/links.ts';
 import { digits } from './ids.ts';
 import { operation } from './operation.ts';
-import { type JsonObject, listAt } from './read.ts';
+import { onlyAt } from './read.ts';
 import { refusal } from './refuse.ts';
 import { adsPost, IMAGE_BODY_BYTES } from './request.ts';
 import type { WireOperations } from './wire.ts';
@@ -48,7 +48,7 @@ export const uploadImage: WireOperations['uploadImage'] = operation({
     );
   },
   read(ctx, _input, json) {
-    const [first] = listAt(json, 'results');
-    return { ok: true, value: { id: digits(madeIn(ctx, first as JsonObject, 'assets'), 'asset') } };
+    const made = onlyAt(json, 'results');
+    return { ok: true, value: { id: digits(madeIn(ctx, made, 'assets'), 'asset') } };
   },
 });

@@ -37,7 +37,7 @@ const KINDS: readonly string[] = ['qualified', 'won', 'lost'];
 /** Google's click ids; the first that is there is used. */
 const CLICK_IDS = ['gclid', 'gbraid', 'wbraid'] as const;
 /** What no click id looks like: an e-mail address, or nothing but a phone number. */
-const PERSONAL = /@|%40|^(?:%2B|%20|[\s\d+().-]){7,}$/i;
+const PERSONAL = /@|^(?:tel:)?[\s\d+()./\p{Pd}]{7,}$/iu;
 /** Google names an event by its number among those sent (OP13). */
 const EVENT = /^(?:events\.)?events\[(\d+)\]/;
 
@@ -72,11 +72,26 @@ function instantOf(value: string, what: string): number {
 const jsonBytes = (text: string): number =>
   new TextEncoder().encode(JSON.stringify(text)).length - 2;
 
+/**
+ * Whether a click id is personal data. It is looked at without its percent signs, also when they were
+ * encoded again (`%2540`), and with wide letters as plain ones. What is sent stays as it was.
+ */
+function isPersonal(id: string): boolean {
+  const text = id
+    .replace(/%(?:25)+/g, '%')
+    .replace(/(?:%[\da-f]{2})+/gi, (run) =>
+      new TextDecoder().decode(
+        Uint8Array.from(run.slice(1).split('%'), (hex) => Number.parseInt(hex, 16)),
+      ),
+    );
+  return PERSONAL.test(text.normalize('NFKC'));
+}
+
 function clickIdOf(clickIds: WireResult['clickIds']): { name: string; id: string } | null {
   for (const name of CLICK_IDS) {
     const id = clickIds[name];
     // It comes from the address a visitor opened, so anything can stand in it.
-    if (id !== undefined && id !== null && id.trim() !== '' && !PERSONAL.test(id)) {
+    if (id !== undefined && id !== null && id.trim() !== '' && !isPersonal(id)) {
       return { name, id };
     }
   }

@@ -136,13 +136,19 @@ export function failureOf(operations: readonly JsonObject[], json: JsonObject): 
   const first = parts.find(
     ({ isMade, errors, faults }) => faults.length > 0 || (errors.length === 0 && !isMade),
   );
-  if (first === undefined && unplaced.length === 0) return null;
+  // Something named beyond what was sent: then no place in the list can be trusted.
+  const hasMore = !responses.slice(operations.length).every(isNothing);
+  if (first === undefined && unplaced.length === 0 && !hasMore) return null;
   const error =
     decidingOf(first?.faults ?? []) ??
     decidingOf(unplaced) ??
-    unknownError('The answer of Google has neither a result nor an error for an operation.');
+    unknownError(
+      hasMore
+        ? 'The answer of Google names more than was sent.'
+        : 'The answer of Google has neither a result nor an error for an operation.',
+    );
   const nothingMade =
-    responses.slice(operations.length).every(isNothing) &&
+    !hasMore &&
     parts.every(
       ({ isEmpty, errors }) =>
         isEmpty && errors.length > 0 && errors.every(({ outcome }) => outcome === 'not_applied'),

@@ -13,6 +13,7 @@ import {
   type JsonObject,
   listAt,
   objectAt,
+  onlyAt,
   optObject,
   optText,
   textAt,
@@ -157,18 +158,23 @@ const creating: NonNullable<WireOperations['createLeadForm']> = operation({
     return adsPost(ctx, '/assets:mutate', { operations: [{ create }] });
   },
   read(ctx, _input, json) {
-    const [first] = listAt(json, 'results');
-    return { ok: true, value: { id: digits(madeIn(ctx, first as JsonObject, 'assets'), 'asset') } };
+    const made = onlyAt(json, 'results');
+    return { ok: true, value: { id: digits(madeIn(ctx, made, 'assets'), 'asset') } };
   },
 });
 
 export const createLeadForm: NonNullable<WireOperations['createLeadForm']> = {
   ...creating,
   parse(ctx, input, response) {
-    const key = input?.notify?.key;
-    const isRefused = response?.status < 200 || response?.status >= 300;
-    const isKey = typeof key === 'string' && key !== '';
-    return creating.parse(ctx, input, isRefused && isKey ? withoutKey(response, key) : response);
+    let clean = response;
+    try {
+      const key = input.notify?.key;
+      const isRefused = response.status < 200 || response.status >= 300;
+      if (isRefused && typeof key === 'string' && key !== '') clean = withoutKey(response, key);
+    } catch {
+      // An input or answer that breaks the contract: below it becomes an error, never a throw.
+    }
+    return creating.parse(ctx, input, clean);
   },
 };
 

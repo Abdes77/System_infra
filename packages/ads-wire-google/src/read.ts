@@ -56,6 +56,13 @@ export function listAt(o: JsonObject, key: string): unknown[] {
   return value;
 }
 
+/** The entry of the answer to a single operation. With a second one nobody knows which is ours. */
+export function onlyAt(o: JsonObject, key: string): JsonObject {
+  const [only, ...more] = listAt(o, key);
+  if (more.length > 0) throw new Unreadable(`${key} has more than one entry`);
+  return only as JsonObject;
+}
+
 export function optText(o: JsonObject, key: string): string | null {
   const value = member(o, key);
   if (value === undefined) return null;

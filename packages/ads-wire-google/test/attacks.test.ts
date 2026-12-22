@@ -238,6 +238,11 @@ describe('attacks: another account', () => {
       `customers/\u200b${OTHER}/campaigns/1`,
       `customers%2F%2F${OTHER}`,
       `customers/+${OTHER}`,
+      'customers/555-555-5555/campaigns/1',
+      'customers/555\u2011555\u20115555',
+      'customers/555\u200b5555555/campaigns/1',
+      `\u2060customers/${OTHER}/campaigns/1`,
+      `cust\u00adomers/${OTHER}/campaigns/1`,
     ]) {
       const body = JSON.stringify({ ...jsonBody(request), more: [{ name }] });
       expect(() => wire.accountOf({ ...request, body }), JSON.stringify(name)).toThrow(TypeError);
@@ -846,6 +851,52 @@ describe('attacks: answers', () => {
         const cut = { [list]: results.slice(0, length) };
         expect(parsed(name, input, cut), `${name} ${length}`).toMatchObject(UNKNOWN);
       }
+      // An empty result more names nothing; one that names something may stand anywhere in the list.
+      expect(parsed(name, input, { [list]: [...results, {}] })).toEqual(answer);
+      const more = { [list]: [...results, results.at(-1)] };
+      expect(parsed(name, input, more), `${name} more`).toMatchObject(UNKNOWN);
+    }
+    for (const [name, list] of [
+      ['uploadImage', 'results'],
+      ['createLeadForm', 'results'],
+      ['createConversion', 'mutateOperationResponses'],
+    ] as const) {
+      const { input, body, answer } = structuredClone(fixture(name, 'answer.json'));
+      const [only] = (body as Record<string, unknown[]>)[list] as unknown[];
+      expect(parsed(name, input, { [list]: [only] })).toEqual(answer);
+      expect(parsed(name, input, { [list]: [only, only] }), name).toMatchObject(UNKNOWN);
+      expect(parsed(name, input, { [list]: [] }), name).toMatchObject(UNKNOWN);
+    }
+  });
+
+  it('attack: a second object of another account beside the changed budget', () => {
+    const { input, body } = structuredClone(fixture('setBudget', 'answer.json'));
+    const [first, second] = (body as Record<string, Json[]>).mutateOperationResponses as [
+      Json,
+      Json,
+    ];
+    const foreign = { resourceName: `customers/${OTHER}/campaigns/1` };
+    const mutateOperationResponses = [{ ...first, campaignResult: foreign }, second];
+    expect(parsed('setBudget', input, { mutateOperationResponses })).toMatchObject(UNKNOWN);
+  });
+
+  it('attack: `parse` of a lead form throws when input or answer cannot be read', () => {
+    const input = inputOf<Json>('createLeadForm');
+    const no = (): never => {
+      throw new Error(FORM_KEY);
+    };
+    const { parse } = operationOf('createLeadForm');
+    const refused = answered({}, 400);
+    for (const [given, response] of [
+      [Object.defineProperty({ ...input }, 'notify', { get: no }), refused],
+      [null, refused],
+      [input, null],
+      [input, { ...refused, status: Symbol('400') }],
+      [input, Object.defineProperty({ ...refused }, 'status', { get: no })],
+    ] as [unknown, WireResponse][]) {
+      const got = parse(CONTEXT, given, response);
+      expect(got).toMatchObject(UNKNOWN);
+      expect(JSON.stringify(got)).not.toContain(FORM_KEY.slice(0, 6));
     }
   });
 
@@ -1044,7 +1095,14 @@ describe('attacks: personal data and secrets', () => {
   });
 
   it('attack: an e-mail address or a phone number in the address of a visitor, as a click id', () => {
-    for (const id of [EMAIL, encodeURIComponent(EMAIL), PHONE, '%2B12025550123', '202-555-0123']) {
+    for (const id of [
+      ...[EMAIL, encodeURIComponent(EMAIL), PHONE, '%2B12025550123', '202-555-0123'],
+      // Encoded again on its way through another page, and in other signs for the same.
+      ...[encodeURIComponent(encodeURIComponent(EMAIL)), '%25252B12025550123', `mailto:${EMAIL}`],
+      ...['jane.private\uff20example.com', 'jane.private%EF%BC%A0example.com'],
+      ...['\uff11\uff12\uff10\uff12\uff15\uff15\uff15\uff10\uff11\uff12\uff13', `tel:${PHONE}`],
+      ...['%28202%29%205550123', '202\u2011555\u20110123', '202/555/0123'],
+    ]) {
       const body = String(built('sendResults', sent({ clickIds: { gclid: id } })).body);
       expect(body).not.toContain(id);
       // It is no click id, so the next one counts, or the hashes do.
@@ -1055,6 +1113,11 @@ describe('attacks: personal data and secrets', () => {
       const answer = parsed('sendResults', alone, {});
       expect(errorsIn(answer)).toMatchObject([{ code: 'no_match_key' }]);
       expect(JSON.stringify(answer)).not.toContain(id);
+    }
+    // A real one goes out as it came, also with a long number or a percent sign in it.
+    for (const id of ['CjwKCAjw-1234567890_abc', 'EAIaIQ%3D%3D', 'x%', '%zz%4']) {
+      const { body } = built('sendResults', sent({ clickIds: { gclid: id } }));
+      expect(body).toContain(`"adIdentifiers":{"gclid":"${id}"}`);
     }
   });
 
