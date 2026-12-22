@@ -35,6 +35,14 @@ complete plan. What may leave for the provider is what the administrator set, ne
 
 ## Interfaces
 
+- **From the chain session, 22 December 2026.** `proposePlan` of `@erp/intake` gets an optional input `types?:
+  Readonly<Record<string, string>>` (table name to `typeKey` of a target; step TIMPKS09E, read it in the package): a table named there is not ranked,
+  the rest is proposed as if the rules had found that type; an unknown `typeKey` gives no object and an `open` entry
+  `{ kind: 'type_unknown', table, given }`. When a person corrects the type of a table, the fields are proposed again through
+  it, never by code of our own.
+- The rules alone leave about half of the columns open and one table in three without a type on tables nobody had seen
+  (measured by TIMPK). Open columns and tables without a type are the ordinary case: the answers say clearly what is
+  open, and the tests use such tables, not only clean ones.
 **`intake.plan.propose`** `{ projectId, expectedVersion, useAi, goOn? }` → as `plan.get` plus `source: 'profile' | 'rules' |
 'rules+ai'` and `stillToAsk`. Preview refused, `ownProject`, `run_active`, `version`, `nothing_staged` (no `ready` object).
 

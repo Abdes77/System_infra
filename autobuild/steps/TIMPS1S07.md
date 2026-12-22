@@ -35,6 +35,14 @@ column goes where. A plan with an error is refused whole, with every error named
 
 ## Interfaces
 
+- **From the chain session, 22 December 2026.** `proposePlan` of `@erp/intake` gets an optional input `types?:
+  Readonly<Record<string, string>>` (table name to `typeKey` of a target; step TIMPKS09E, read it in the package): a table named there is not ranked,
+  the rest is proposed as if the rules had found that type; an unknown `typeKey` gives no object and an `open` entry
+  `{ kind: 'type_unknown', table, given }`. When a person corrects the type of a table, the fields are proposed again through
+  it, never by code of our own.
+- The rules alone leave about half of the columns open and one table in three without a type on tables nobody had seen
+  (measured by TIMPK). Open columns and tables without a type are the ordinary case: the answers say clearly what is
+  open, and the tests use such tables, not only clean ones.
 **First case 3**, in `intake-cases/plan.ts`: for a role with a hidden field and a read-only one, a plan naming the hidden field
 gets the very body that a made-up key in its place gets (the key aside); a read-only one is `field_not_writable`; neither the
 hidden field nor a type the role may neither create nor update shows in `targets`, in `issues` or in `needs`.

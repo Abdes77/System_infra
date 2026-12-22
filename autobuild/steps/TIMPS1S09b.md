@@ -32,6 +32,14 @@ package.)
 
 ## Interfaces
 
+- **From the review of TIMPS1S09a** (read note 2 of `autobuild/reports/TIMPS1S09a.review.md`): a cancelled import may still write. The
+  cancel sets `cancelled` at once, while `records.import` looks at the status only at the start of a slice and at its closing
+  commit. A settle in between would take rows for `refused` that are written a moment later. So "neither `queued` nor
+  `running`" is not proof enough for a cancelled import: settle its rows only when no slice of it can still be writing (longer
+  than a slice's time limit since the import's last change), or let a later call correct a `refused` row that `writtenBy`
+  finds written. Choose what is simplest and right, write the choice as `- TIMPS1S09b:`, and test exactly this race.
+  `jobs/records-import.ts` and `procedures/csv.ts` stay as they are.
+
 **`writtenBy(db, typeId, writes: { recordId: string; commandId: string }[]): Promise<Map<string, { version: number;
 action: 'create' | 'update' }>>`** in `@erp/records`: from `tenant.record_versions` by the key (type, record), so by index,
 in both record layouts and log layouts as `commandIdOf` reads; at most 1,000 writes a call. A command id found on
