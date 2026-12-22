@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Q41.1002, over every file in `src`. Allowed imports: a relative path that stays in `src`, a
-// `.json` file under `src/vendor/` with `with { type: 'json' }`, and `@noble/hashes/<file>.js`.
+// `.json` file under `src/vendor/` with `with { type: 'json' }`, and `@noble/hashes/<file>.js` but
+// for its two doors to randomness and the runtime's crypto (`randomBytes`, `webcrypto.js`).
 // Refused: everything else, and in the code without its comments the network, the clock,
 // randomness and the runtime's globals. The files are read with the parser that vitest brings,
 // so a comment sign inside a string or a regular expression hides nothing.
@@ -21,6 +22,7 @@ const FORBIDDEN: Record<string, RegExp> = {
   'performance.now': /\bperformance\s*\??\.\s*now\b/,
   'Math.random': /\bMath\s*\??\.\s*random\b/,
   crypto: /\bcrypto\b/,
+  randomBytes: /\brandomBytes\b/,
   process: /\bprocess\b/,
   globalThis: /\bglobalThis\b/,
 };
@@ -67,6 +69,7 @@ const isJsonAttribute = (a: Node) =>
 
 /** Why the module `spec` may not be imported by `file`, or null. */
 function refusal(file: string, spec: string, json: boolean): string | null {
+  if (spec === '@noble/hashes/webcrypto.js') return "is the runtime's crypto";
   if (/^@noble\/hashes\/[\w-]+\.js$/.test(spec)) return null;
   if (!spec.startsWith('./') && !spec.startsWith('../')) return 'is not an allowed package';
   const joined = posix.normalize(posix.join(posix.dirname(file), spec));
@@ -151,6 +154,7 @@ describe('imports of packages/ads-wire-linkedin/src', () => {
     ['the root of @noble/hashes', "import { x } from '@noble/hashes';"],
     ['a file of @noble/hashes without .js', "import { x } from '@noble/hashes/sha2';"],
     ['a path through @noble/hashes', "import x from '@noble/hashes/../zod/index.js';"],
+    ['the crypto of the runtime', "import { sha256 } from '@noble/hashes/webcrypto.js';"],
     ['a path leaving src', "import x from '../test/operations.ts';"],
     ['an absolute path', "import x from '/etc/x.ts';"],
     ['json outside src/vendor', "import d from './d.json' with { type: 'json' };"],
@@ -176,6 +180,7 @@ describe('imports of packages/ads-wire-linkedin/src', () => {
     'performance.now': ['performance.now();'],
     'Math.random': ['Math.random();'],
     crypto: ['crypto.randomUUID();'],
+    randomBytes: ["import { randomBytes } from '@noble/hashes/utils.js';"],
     process: ['process.exit(1);'],
     globalThis: ['globalThis.x = 1;'],
   };
