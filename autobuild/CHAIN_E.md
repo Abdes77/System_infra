@@ -126,7 +126,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
 | TADT | Wire: TikTok | merged only | running since 21 December 2026, `session_01LiNex2W1Jh3JbmuBrW9tF6`, branch `claude/final-build-tadt` |
 | TADL | Wire: LinkedIn | merged only | running since 21 December 2026, `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
-| TADS | Server core | TADK, TADH | designed |
+| TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
 | TADM, TADP, TADA, TADI, TADV | design section 5 | TADS and more | designed |
 | TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
 | TADC, TADX | design section 5 | TADI and more | designed |

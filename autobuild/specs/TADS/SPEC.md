@@ -240,7 +240,10 @@ binding a platform's changes wait and its account cannot be connected (`not_avai
 **Q41.1104 Steps of a change.** (design 11 points 16, 17, 19) `core/steps.ts`, pure: `defaultStep`.
 Rules, each a test:
 1. The input of a step may use answers of earlier steps. The same `done` gives the same next step.
-2. A request that can add spending is **the last step** of its change, and there is at most one.
+2. A request that can add spending (`setStatus` active, `setBudget`, `setEndDay`) is **the last
+   step** of its change; only `setEndDay` may repeat, once per ad group. `applyChange` enforces this
+   for a binding's own `nextStep` too: such a step in a change of another kind, or a further step
+   after it, throws before anything is sent.
 3. `create_campaign`: find what is missing of places and targets (reads), then `createCampaign`,
    always `paused`. `create_ad_group`: the same for its input. `create_ad`: upload missing pictures
    and videos (`mediaBy` `bytes`, `url`, or `uploadUrl` with `startImageUpload` first), wait for
@@ -650,10 +653,10 @@ read is queued. Before a campaign's first start `checksBeforeStart` runs (Q41.11
 no campaign goes active before `readTargets` shows the plan's places and `PeopleIn`.
 
 **Q41.1159 Modes and approvals.** (design A9) `automatic` (default), `approve`, `suggest`, per
-tenant, overridden per account; only staff set them. A verdict `needs_approval` or `suggested` makes the row
-`proposed`. `decideChanges(db, actor, ids, 'approve' | 'reject')`, staff only: approving sets
-`approved_by` and `ready`; the guard still decides at the claim. In mode `suggest` approving is
-refused (`suggest_only`). A proposal older than 14 days is cancelled.
+tenant, overridden per account; only staff set them. A verdict `needs_approval` or `suggested`
+makes the row `proposed`. `decideChanges(db, actor, ids, 'approve' | 'reject')`, staff only:
+approving sets `approved_by` and `ready`; the guard still decides at the claim. In mode `suggest`
+approving is refused (`suggest_only`). A proposal older than 14 days is cancelled.
 `proposeChanges(db, actor, changes)` is the one way for TADP, TADA, TADX and staff to hand changes
 in: at most 200 at once, each key recomputed with `changeKey` and compared, each account and object
 checked to be this tenant's.
