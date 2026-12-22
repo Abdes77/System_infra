@@ -12,13 +12,14 @@
 // (nor does `leads-resolve.ts` put the two on one lead). Two proven channels of one person see each
 // other.
 //
+// A removed channel takes nobody out of a scope: its identities keep its kind (`channel_kind`), so
+// a hold or a message there still counts (review repair F-4).
+//
 // Read in the caller's tenant only: every statement names `tx.tenantId`.
 import type { TenantDb } from '@erp/db';
 import { GET_MANY_IDS_MAX } from '@erp/records';
 import { CHANNEL_KINDS, type ChannelKind } from './channels/contract.ts';
-import { type LeadKey, provenIdentitySql, UNPROVEN_KEY_CHANNELS } from './leads-resolve.ts';
-
-const UNPROVEN = `(${UNPROVEN_KEY_CHANNELS.map((kind) => `'${kind}'`).join(', ')})`;
+import { type LeadKey, provenIdentitySql } from './leads-resolve.ts';
 
 /**
  * The identity ids of the scope of a conversation, as a query. Parameters: `$1` the tenant id, `$2`
@@ -31,11 +32,9 @@ export const SCOPE_IDENTITIES_SQL = `with recursive scope(id) as (
     select other.id
       from scope s
       join tenant.inbox_identities i on i.tenant_id = $1::uuid and i.id = s.id
-      join tenant.inbox_channels c on c.tenant_id = $1::uuid and c.id = i.channel_id
-       and c.kind not in ${UNPROVEN}
+       and ${provenIdentitySql('i')}
       join tenant.inbox_identities other on other.tenant_id = $1::uuid and other.lead_id = i.lead_id
-      join tenant.inbox_channels oc on oc.tenant_id = $1::uuid and oc.id = other.channel_id
-       and oc.kind not in ${UNPROVEN}
+       and ${provenIdentitySql('other')}
      where exists (
        select 1 from tenant.inbox_identity_keys mine
          join tenant.inbox_identity_keys theirs
@@ -93,11 +92,11 @@ export async function leadScope(
       id: string;
       lead_id: string | null;
       display_name: string | null;
-      kind: ChannelKind;
+      kind: ChannelKind | null;
     }>(
-      `select i.id, i.lead_id, i.display_name, c.kind
+      `select i.id, i.lead_id, i.display_name, coalesce(i.channel_kind, c.kind) as kind
          from tenant.inbox_identities i
-         join tenant.inbox_channels c on c.tenant_id = i.tenant_id and c.id = i.channel_id
+         left join tenant.inbox_channels c on c.tenant_id = i.tenant_id and c.id = i.channel_id
         where i.tenant_id = $1::uuid and i.id in (${SCOPE_IDENTITIES_SQL})
         order by i.last_seen_at desc, i.id`,
       [tx.tenantId, conversationId],

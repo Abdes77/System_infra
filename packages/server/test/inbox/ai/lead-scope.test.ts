@@ -14,7 +14,7 @@ import { modelHooks } from '../../../src/adapters/model.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
 import { readContext } from '../../../src/inbox/ai/reply/generate.ts';
-import { INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
+import { handOver, INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
 import type { NormalizedInbound } from '../../../src/inbox/channels/contract.ts';
 import { leadPaused, pauseLead } from '../../../src/inbox/handoff/locks.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../../src/inbox/ingest.ts';
@@ -384,6 +384,48 @@ describe('a key a visitor typed decides nothing of a proven person (review repai
     );
     const unread = await listLeads(t.db, store, bindings, { filter: { unreadOnly: true } });
     expect(unread.items.find((i) => i.row.id === leadId)?.unreadCount).toBe(2);
+  });
+});
+
+describe('a removed channel takes nobody out of the scope (review repair F-4)', () => {
+  it("V's hand-over on a mailbox removed since holds V on the other one, which still knows what V wrote there; a removed website chat stays apart", async () => {
+    const email = `${unique('two')}@example.test`;
+    const write = async (channel: StageChannel, message: NormalizedInbound) => {
+      const { messageId } = await stageInbound(t.db, channel, message);
+      await ingestStaged(jobContext(t, messageId));
+      return (await messageRow(t, messageId))?.conversation_id as string;
+    };
+    const mail = (text: string) => emailMessage({ from: email, thread: null, text });
+    const second = await addChannel(t, 'email');
+    const gone = await addChannel(t, 'widget');
+    const one = await byEmail(email, 'Vic', 'MAIN-BOX hello');
+    const two = await write(second, mail('SECOND-BOX the gate code is 4417.'));
+    const typed = { ...testMessage({ email, text: 'INTRUDER' }), channel: 'widget' as const };
+    const visitor = await write(gone, typed);
+    await expectOneLead(one, two, visitor);
+    /** The AI hands the conversation over, as its turn does. */
+    const hold = (conversationId: string) =>
+      inChange(t.db, (tx) => handOver(tx, { conversationId, outcome: 'handoff', codes: [] }));
+    const paused = () => t.db.read((tx) => leadPaused(tx, one));
+    // Rows of before migration 3616 have no kind of their own: nothing was typed then.
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_identities set channel_kind = null
+          where tenant_id = $1::uuid and channel_id = $2::uuid`,
+        [tx.tenantId, second.id],
+      ),
+    );
+    await removeChannelRow(second.id);
+    await removeChannelRow(gone.id);
+
+    await hold(visitor);
+    expect(await paused()).toBe(false);
+    const text = await told(one);
+    expect(text).toContain('SECOND-BOX');
+    expect(text).not.toContain('INTRUDER');
+
+    await hold(two);
+    expect(await paused()).toBe(true);
   });
 });
 
