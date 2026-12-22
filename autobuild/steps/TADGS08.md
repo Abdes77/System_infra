@@ -107,6 +107,10 @@ The landing address keeps its tracking parameters apart, so that the marker find
   `TADG-F<n>`, file, test, how many runs, that it passes alone) and to the report, change neither the test nor a limit, and run again. If the third run
   also fails that way, stop: report `STATUS: BLOCKED` with the tests' names and results. `Verify: exit 0` is written only after a run that ended so.
 
+## From earlier reviews
+
+- `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
+
 ## Done when
 
 - The three folders of fixtures pass; each limit has a case just inside and just outside

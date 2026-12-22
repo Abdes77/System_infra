@@ -103,6 +103,7 @@ interests. They prove the frame of TADGS04b, and the next steps copy their form.
 
 ## From earlier reviews
 
+- `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 - `findTargets` for `interest` follows correction C6 of section 6 of `docs/research/advertising-wire-google.md` (it wins over this brief): it asks for 100, keeps those usable on Demand Gen and gives at most 25. The fixtures are written so.
 - Left to your unit tests by TADGS03b (see "Choices the code must follow" in `autobuild/reports/TADGS03b.md`): more than 25 interests, several clients of one manager, answers the wire cannot read.
 - `contains('')` is `'%%'` and finds everything: `findTargets` with an empty or blank search text answers an empty list through the harmless read, never a query for all.

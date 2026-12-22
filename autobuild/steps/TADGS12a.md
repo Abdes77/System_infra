@@ -93,6 +93,7 @@ that is missing, dropped or rounded the wrong way is money nobody sees.
 
 ## From earlier reviews
 
+- `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 - `toMinor` and `unitsToMinor` throw on negative, too large or broken amounts, but `parse` must never throw: such a value in Google's answer becomes a `WireError` of class `unknown`.
 
 ## Done when

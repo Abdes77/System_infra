@@ -111,6 +111,10 @@ Rule 14 of the builders: use `@noble/hashes` and `libphonenumber-js`; write no o
   `TADG-F<n>`, file, test, how many runs, that it passes alone) and to the report, change neither the test nor a limit, and run again. If the third run
   also fails that way, stop: report `STATUS: BLOCKED` with the tests' names and results. `Verify: exit 0` is written only after a run that ended so.
 
+## From earlier reviews
+
+- `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
+
 ## Done when
 
 - The three folders of fixtures pass; `john.smith@EXAMPLE.COM` begins `8e621e3d0368`, `+18005550199` begins `78724165620b`

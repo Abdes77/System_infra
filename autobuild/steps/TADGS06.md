@@ -107,6 +107,7 @@ a lost answer the server finds its own object again by the marker.
 
 ## From earlier reviews
 
+- `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 - Read the choices listed in `autobuild/reports/TADGS03b.md` (asset groups, ads without a name) and test yourself what it leaves to unit tests: a full page of 500 rows with its last id as next cursor, and answers the wire cannot read.
 
 ## Done when
