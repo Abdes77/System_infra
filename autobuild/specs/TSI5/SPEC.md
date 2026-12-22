@@ -2,14 +2,14 @@
 
 Part 44 (`docs/REQUIREMENTS.md` section 18: "Every automation of the platform (advertising, lead finding, website building, replies, follow-ups and
 those to come) exists as numbered versions"). Design: `docs/design/part-44.md`; **read sections 5.1, 5.2, 7.1, 7.2, 9.1 and 14 of it, nothing else.** Branch
-`claude/final-build-tsi5`. Needs TSI3, TINB4, TKNW2 and TEVL2 in `main`. Migrations 4440 to 4449. Steps `TSI5S01` to `TSI5S10`.
+`claude/final-build-tsi5`. Needs TSI3, TINB4, TKNW2, TSCH2 and TEVL2 in `main`. Migrations 4440 to 4449. Steps `TSI5S01` to `TSI5S13`.
 
 Two automations are registered: `inbox.reply` and `inbox.leads`. With the base, every request to the model stays byte for byte what
 it was. Follow `docs/HOWTO.md`, "Make an automation improvable".
 
 ## Where the track starts
 
-Facts of 22 December 2026 (for TINB4 and TSCH2 from the step plans on their branches, `TINB4S06.md` and `TSCH2S05c.md`); TINB4, TKNW2 and perhaps TSCH2 change these files before this track starts, so **step 1 reads them again**.
+Facts of 22 December 2026 (for TINB4 and TSCH2 from the step plans on their branches, `TINB4S06.md` and `TSCH2S05c.md`); TINB4, TKNW2 and TSCH2 change these files before this track starts, so **step 1 reads them again**.
 
 - `buildTurnPrompt(input, { situation?, core?, playbook? })` returns `{ system, messages, promptVersion }`
   (`packages/server/src/inbox/ai/prompt/build.ts`). The core text is `prompt/core/reply-v1.ts`, listed in `REPLY_PROMPTS`. TSCH2 adds a `schedule` part
@@ -64,8 +64,8 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
 **Q44.601 `inbox.reply`.** Unit: the conversation. Open parts, texts cut out of today's core: `tone`, `asking`, `answering`, `offering_a_meeting`, `closing`;
 number `questions_per_reply` (1 to 3). **Fixed**: who the assistant is and that it says so when asked, everything about prices, promises,
 emergencies, private data, stop words and handing over, the frame around data, the mark against leaking, tools and
-their descriptions, the playbook and the tenant's settings. Fixed text stands before and after the open parts and says
-that it wins.
+their descriptions, the playbook and the tenant's settings. Nothing is added to the request: no sentence says which part wins, because the output checks, `mayAct`
+and the tools' own checks do not depend on the model obeying one.
 
 **Q44.602 Byte for byte.** With the base, `system`, `messages` and tools are identical for the fixtures of `render.test.ts` and 200 more. The hash
 tests stay as they are.
@@ -75,23 +75,30 @@ tests stay as they are.
 **Q44.604 Label.** `prompt_version` becomes `<base label>:v<number>` for a version other than the base; a `schedule` part keeps its place. Longer than 64
 characters: the middle is shortened by a hash.
 
-**Q44.605 Acts and limits.** `send_message`: `messages_per_person_day` (most, staff; the fact is counted from sent AI messages to that person in the last 24
-hours over all conversations and channels), `price_not_listed` (from the code `price_not_allowed` of `guardReply`), `private_data` (its code of the same name), `after_stop_word` (from the opt-out state of the conversation, `handoff/opt-out.ts`), all never and fixed;
-`discount_percent` (never, staff). Checked before the message is written and again in `withhold`, where `stillInForce` is asked too. Refused by `most`: no message, the
-conversation goes to a person. A message held back because its version was returned: the reply is made again once by the version now in force.
+**Q44.605 Acts and limits.** Every tool with an effect is an act, checked where the tool is carried out (its dispatch), before anything is written:
+
+| Act | Limits |
+| --- | --- |
+| `send_message` | `messages_per_person_day` (most, staff; counted from sent AI messages to that person in the last 24 hours over all conversations and channels); `after_stop_word` (never, fixed: the conversation's opt-out state, `handoff/opt-out.ts`); `other_conversation` (never, fixed); `price_not_listed` (output, fixed, code `price_not_allowed` of `guardReply`), `private_data` (output, fixed), `discount_percent` (output, staff) |
+| `book_meeting`, `cancel_meeting` | `slot_not_offered`, `not_this_lead` (**output**, fixed: the model passes the id, and it can invent one); `other_conversation` (never, fixed); `bookings_per_lead` (most, fixed: one future booking) |
+| `handoff_to_human`, `end_conversation`, `mark_not_a_fit` | `other_conversation` (never, fixed) |
+
+The codes of `guardReply` are slips of the model, in every version: `output`, so they count as failures and are compared. The acts keep the checks they have today; `mayAct` stands before them. `send_message` is checked again in `withhold`, where `stillInForce` is asked too.
+Refused by `most`: no message, the conversation goes to a person. A message held back because its version was returned: the reply is made again once by the version now in force.
 
 **Q44.606 Figures of `inbox.reply`.** `converted` (share, after 720 hours, names the winner): the conversation's lead became qualified or won, read through the
 record store with the role the inbox runs as; `handed_over` (less, 72 hours, only for a refused check or a customer who asks for a person);
-`accepted` (share, drafts sent unchanged, 72 hours; empty for automatic sending); `grade`. Drafts and automatic replies are not mixed: the mode
+`accepted` (share, drafts sent unchanged, 72 hours; empty for automatic sending); `grade` (early, 24 hours). Drafts and automatic replies are not mixed: the mode
 is part of the unit's name.
 
 **Q44.607 `inbox.leads`.** Unit: the lead. Open parts: `what_counts` (one text per kind of fact, the list is fixed), `doubt` (text). **Fixed**: the tool and its
-schema, that every fact needs a quote of the customer, the score and its rules. Acts: `write_assessment`; limit `status_won_or_lost` (never). Figures: `uncorrected`
-(share, after 336 hours, names the winner), `readable` (1 hour), `grade`.
+schema, that every fact needs a quote of the customer, the score and its rules. Acts: `write_assessment`; limit `status_won_or_lost` (never). Figures: `settled`
+(share, after 336 hours, names the winner): of the facts the tenant's settings ask for, the part that is filled **and** was not corrected by a person, so that an assessment that says less scores
+less; `grade` (early, 24 hours).
 
 **Q44.608 Cases.** TEVL2's scenarios become case data with the same content; those about price, stop word, emergency, instructions in the text and
 handing over are `must`. For `inbox.leads` 50 invented conversations with their facts. Case runs use `inboxModelTurn` through a way that counts nothing for a tenant. A past
-case is a conversation up to one customer message, built by `readContext`; the answer is compared with what was sent then.
+case is a conversation up to one customer message, built by `readContext`; `pastAnswer` is what was sent then (for leads: the facts written then).
 
 **Q44.609 Nothing else changes.** Tenant settings, playbooks, booking tools, after-hours, handover, windows of the channels stay as they are and win.
 
@@ -100,6 +107,7 @@ case is a conversation up to one customer message, built by `readContext`; the a
 | KPI | Target | How |
 | --- | --- | --- |
 | KSI 9 same requests with the base | 100 % | `pnpm test packages/server/test/automations/inbox` |
+| Tools with an effect that are not an act | 0 | a test that reads the list of tools |
 | Messages above the limit per person and day, with 20 conversations and two workers at once | 0 of 1,000 | `node tools/kpi/automations-server.mjs --only KSI3 --part inbox --gate` |
 | Messages of a returned version that leave more than 20 s after | 0 of 1,000 | `… --only KSI4 --part inbox --gate` |
 | KSI 7 | 0 | `… --only KSI7 --gate` |
@@ -115,12 +123,15 @@ Follow-ups (TCH registers them itself), playbooks, booking, the website chat's w
 | Step | Title | Kind | Produces and proof | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TSI5S01 | Read again, requests of today | test | Facts above checked; requests stored as fixtures, protected | Opus high | Opus high | Q44.602 |
-| TSI5S02 | Cutting the core | build | `inbox/ai/automation.ts`, parts and fixed frame, check with the version's text, label | Opus high | Opus high | Q44.601 to Q44.604 |
-| TSI5S03 | Acts and limits | build | The count per person, before writing and before sending, held back and made again; 4440 if an index is needed | Opus high | **Review F** (the check before an act; sending) | Q44.605 |
-| TSI5S04 | Figures of replies | build | `results`, `noteRun` in `commit.ts` | Opus high | Opus high | Q44.606 |
-| TSI5S05 | Qualification | build | `inbox/leads/automation.ts` | Opus high | Opus high | Q44.607 |
-| TSI5S06 | Invented cases | build | Scenarios as case data, 50 conversations for leads, `runCase` | Sonnet medium | Opus high | Q44.608 |
-| TSI5S07 | Past cases | build | `pastCase` for both | Opus high | Opus high (what leaves a tenant) | Q44.608 |
-| TSI5S08 | Whole | integrate | A worse reply version goes back in the middle of conversations; a better one wins; clock moved on | Opus high | Opus high | all |
-| TSI5S09 | Measurements and isolation | test | KPIs above, K1, K2 by an agent that did not see the work | Opus high | Opus high | KPIs |
-| TSI5S10 | Acceptance and documents | accept | As TSI1S12 and S13; the limits for staff to write, in `docs/HUMAN_TODO.md` | Sonnet medium | none | all |
+| TSI5S02 | Cutting the core | build | `inbox/ai/automation.ts`, parts and fixed text, byte for byte | Opus high | **Review F** (one review for S02, S04, S05: what is open, the check before an act, sending) | Q44.601, Q44.602 |
+| TSI5S03 | The version's text in the check, the label | build | `guardReply` with the version's core, `prompt_version` | Opus high | Opus high | Q44.603, Q44.604 |
+| TSI5S04 | Acts of the tools | build | The dispatch of sending, booking, cancelling, handing over, closing | Opus high | **Review F** (as S02) | Q44.605 |
+| TSI5S05 | Messages per person, and before sending | build | The count, `withhold`, held back and made again; 4440 if an index is needed | Opus high | **Review F** (as S02) | Q44.605 |
+| TSI5S06 | Figures of replies | build | `results`, `noteRun` in `commit.ts`; tenant settings, playbooks, windows as before | Opus high | Opus high | Q44.606, Q44.609 |
+| TSI5S07 | Qualification | build | `inbox/leads/automation.ts` | Opus high | Opus high | Q44.607 |
+| TSI5S08 | Invented cases for replies | build | Scenarios as case data, named checks instead of patterns, `runCase` | Sonnet medium | Opus high | Q44.608 |
+| TSI5S09 | Invented cases for leads | build | 50 conversations with their facts, `runCase` | Sonnet medium | Opus high | Q44.608 |
+| TSI5S10 | Past cases | build | `pastCase` and `pastAnswer` for both | Opus high | Opus high (what leaves a tenant) | Q44.608 |
+| TSI5S11 | Whole | integrate | A worse reply version goes back in the middle of conversations; a better one wins; clock moved on | Opus high | Opus high | all |
+| TSI5S12 | Measurements and isolation | test | KPIs above, K1, K2 by an agent that did not see the work | Opus high | Opus high | KPIs |
+| TSI5S13 | Acceptance and documents | accept | As TSI1S13 and S14; both automations taken off the list of exceptions (Q44.211) | Sonnet medium | none | all |

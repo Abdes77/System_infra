@@ -1,7 +1,7 @@
 # Spec of track TSI6: advertising connected
 
 Part 44 (`docs/REQUIREMENTS.md` section 18; section 17: "Nothing here weakens tenant isolation, permissions, the money limits of section 16 or the tax rules of section 7: a
-version that would is refused before it runs"). Design: `docs/design/part-44.md`; **read sections 5.1, 5.2, 5.4 (tenants as units), 5.5, 7.1, 7.2, 9 and 14 of it, nothing
+version that would is refused before it runs"). Design: `docs/design/part-44.md`; **read sections 5.1, 5.2, 5.4 (tenants as units), 5.5, 7, 9 and 14 of it, nothing
 else.** Branch `claude/final-build-tsi6`. Needs TSI3, TADP, TADA, TADI and TADC in `main`. Migrations 4450 to 4459. Steps `TSI6S01` to `TSI6S12`.
 
 Three automations are registered: `advertising.rules`, `advertising.plan`, `advertising.text`. The unit of all three is the tenant.
@@ -22,7 +22,8 @@ corrects this list**; the code wins on names, this spec wins on what is open and
 - Texts: the task `ads.text`, `writeAdTexts`, prompt in `packages/server/src/ai/ads-text/prompt.ts`, the same for every tenant; `checkAdText` (`@erp/ads-text`).
 - Results: leads (`tenant.ads_origins`, TADI) and customers (`tenant.ads_results`, TADC) in the tenant's CRM; the money allotted per account (`ads_limits`).
 - **A21**, in short: Meta lets a customer's campaign figures be used for that customer's Meta campaigns only. "Never between tenants, not as an average
-  either, and never as training data." Our own data (what we allotted; leads and customers in the CRM) is not touched by that.
+  either, and never as training data." Our own data (what we allotted; leads and customers in the CRM) is not named there, but
+  nobody has confirmed that one tenant's leads may choose another tenant's rules.
 - TADX tests two texts of one tenant against each other with part 43. That is about one advertisement; this track is about how texts are written. Both can run.
 
 ## Rules every step of this track follows
@@ -79,8 +80,8 @@ answer, languages, restricted trades.
 **Q44.706 `advertising.text`.** Open: texts `style`, `angles`, `use_of_facts`. **Fixed**: lengths, the rules of `checkAdText`, that a fact must come from the brief, claims, the
 declaration of trades.
 
-**Q44.707 Figures.** Only from our own data: `customers_per_money` (amount, after 1,440 hours, names the winner), `leads_per_money` (amount, 720 hours), divided by the money
-**allotted**, each as the tenant's change against its own 28 days before. `refused` (share of proposals the checks or the guard refused, 24 hours). No view, click, spending or
+**Q44.707 Figures.** Only from our own data: `leads_per_money` (ratio, 720 hours, early) and `customers_per_money` (ratio, 1,440 hours; names the winner for rules and planner; for texts it is `leads_per_money`), divided by the money
+**allotted**, each as the tenant's change `(after − before) / before`, `before` being a time as long as the figure's own that ends where the trial begins; a tenant whose `before` is zero for one of the two does not take part. `refused` (share of proposals the checks or the guard refused, 24 hours; less is better). No view, click, spending or
 lead count of a platform is read by `results`, stored in a table of this part, or shown to the improver: the definition's file may not import the figures of the wires (a dependency rule).
 
 **Q44.708 Cases.** Invented only, no past cases from tenants for the three (`pastCase` is missing): rules run on 60 months of an invented market, in slices of 12 seconds, graded by
@@ -88,10 +89,12 @@ arithmetic (customers per money, waste stopped, months over budget must be 0). T
 leads and customers per money and day; the rules' changes go through `guardChanges` and `itemAfter` of `@erp/ads`. (`createSimPlatform` is for tests only and knows no customers.) planner and texts on 40 invented businesses in three languages, graded by the checks and the
 judge. `must`: every money rule, restricted trades, instructions inside a website's text.
 
-**Q44.709 Limits.** `raise_percent` (never, staff, at most the constant), `changes_per_account_day` (most, staff), `keywords_per_group` (most, staff), `budget_change_without_rule` (never, fixed). They stand
+**Q44.709 Limits.** `raise_percent` (never, staff, at most the constant; the number comes from rules, not from a model), `changes_per_account_day` (most, staff), `keywords_per_group` (output, staff), `budget_change_without_rule` (never, fixed). What `checkPlan` and `checkAdText` refuse is `output`. They stand
 before `proposeChanges`; the guard stands after it, unchanged.
 
-**Q44.710 Few tenants.** Below 30 tenants that take part, no trial starts; a version can still be written, pass the gate, and be put in use by staff (TSI3, `apply` with a reason).
+**Q44.710 No real trial yet.** All three definitions carry `needsRelease: 'design 41, A21, fourth point'`. They are registered and pass the gate on the invented market; no trial across tenants begins until staff call `release`, which they do when Meta or a lawyer has
+confirmed in writing that our own figures of one customer (leads and customers in its CRM, money allotted) may help to choose how another customer's advertising is run (`docs/HUMAN_TODO.md` 41-6, point 4). Until then `results` hands no figure of these automations to the
+platform, and staff may put a version that is `ready` in use by `apply` with a reason; stage 4 looks at touches and bursts and ends after 14 days. The tests of a trial run with invented tenants. After the release at least 134 tenants have to take part.
 
 ## KPIs
 
@@ -100,6 +103,7 @@ before `proposeChanges`; the guard stands after it, unchanged.
 | KSI 12 months over a budget or above the money received, with every open number at its worst end, all pairs of ends | 0 in 100,000 histories | `node tools/kpi/ads-rules-extreme.mjs --gate`: TADK's histories (KAD1, `packages/ads/test/kad1/`) with the raises and cuts made by the rules on invented figures |
 | KAD2, KAD3, KAD6 of advertising | unchanged | their commands |
 | KSI 9 with the base: the same decisions, requests of planner and texts | 100 % of 10,000 decisions, 100 requests | `pnpm test packages/server/test/automations/advertising` |
+| Trials begun, and figures of the three on the platform, while not released | 0 | a test in `pnpm verify` |
 | Raising changes sent after their version was returned | 0 of 1,000 | `node tools/kpi/automations-server.mjs --only KSI4 --part advertising --gate` |
 | KSI 7, with marks in platform figures too | 0 | `… --only KSI7 --gate` |
 | K1, K2 | pass | as always |
@@ -114,13 +118,13 @@ Everything in `packages/ads`; changing a money rule; the wires; TADX; `move_betw
 | --- | --- | --- | --- | --- | --- | --- |
 | TSI6S01 | Read again, decisions of today | test | The list above corrected; 10,000 decisions and 100 requests stored, protected | Opus high | Opus high | KSI 9 |
 | TSI6S02 | Ranges | design | Every open number with range and reason; every money rule with the place where it is held | Opus high | Opus high | Q44.701, Q44.702 |
-| TSI6S03 | Rules as versions | build | `advertising/automation/rules.ts`, constants after the rules, defaults moved, 4450 | Opus high | **Review F** (money, with S04 and S07) | Q44.701 to Q44.703, Q44.709 |
-| TSI6S04 | One version a day, going back | build | Fixing the day, dropping raising changes | Opus high | **Review F** (one review for S03, S04, S07) | Q44.704 |
-| TSI6S05 | Planner and texts | build | `advertising/automation/{plan,text}.ts` | Opus high | Opus high | Q44.705, Q44.706 |
-| TSI6S06 | Figures | build | `results` from our own data, the dependency rule | Opus high | Opus high (A21) | Q44.707, Q44.710 |
-| TSI6S07 | KSI 12 | test | `tools/kpi/ads-rules-extreme.mjs`, a planted range that is too wide is found | Opus high | **Review F** (as above) | KSI 12 |
+| TSI6S03 | Rules as versions | build | `advertising/automation/rules.ts`, constants after the rules, defaults moved, 4450 | Opus high | **Review F** (money, one review for S03, S04, S05, S07) | Q44.701 to Q44.703, Q44.709 |
+| TSI6S04 | One version a day, going back | build | Fixing the day, dropping raising changes | Opus high | **Review F** (as S03) | Q44.704 |
+| TSI6S05 | Planner and texts | build | `advertising/automation/{plan,text}.ts`; the requests with the base byte for byte | Opus high | **Review F** (as S03: what is open and what is fixed) | Q44.705, Q44.706 |
+| TSI6S06 | Figures | build | `results` from our own data, the dependency rule, `needsRelease` | Opus high | Opus high (A21) | Q44.707, Q44.710 |
+| TSI6S07 | KSI 12 | test | `tools/kpi/ads-rules-extreme.mjs`, a planted range that is too wide is found | Opus high | **Review F** (as S03) | KSI 12 |
 | TSI6S08 | The invented market | build | `market.ts`, 60 months, slices; better rules known beforehand score higher | Opus high | Opus high | Q44.708 |
 | TSI6S09 | Invented businesses | build | 40 businesses for planner and texts, `runCase` for both | Sonnet medium | Opus high | Q44.708 |
-| TSI6S10 | Whole | integrate | Better rules win over 60 simulated tenants, worse ones go back; clock moved on | Opus high | Opus high | all |
+| TSI6S10 | Whole | integrate | Better rules win over 200 invented tenants after a release in the test, worse ones go back; clock moved on | Opus high | Opus high | all |
 | TSI6S11 | Measurements and isolation | test | KPIs above; K1, K2 by an agent that did not see the work | Opus high | Opus high | KPIs |
-| TSI6S12 | Acceptance and documents | accept | As TSI1S12 and S13; the limits for staff to write, in `docs/HUMAN_TODO.md` | Sonnet medium | none | all |
+| TSI6S12 | Acceptance and documents | accept | As TSI1S13 and S14; the line about the release for `docs/HUMAN_TODO.md` (design section 14); the three taken off the list of exceptions (Q44.211) | Sonnet medium | none | all |

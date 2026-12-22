@@ -2,7 +2,7 @@
 
 Part 44 (`docs/REQUIREMENTS.md` section 18). The owner: "our own automation that will be designed to upgrade existing automations will try to create a
 better version or a fork and try it and when it beats the version that is used it will replace it". Design:
-`docs/design/part-44.md`; **read sections 3, 5.1, 5.3, 6, 7.1 and 7.3 of it, nothing else.** Branch `claude/final-build-tsi4`. Needs TSI2 in `main`
+`docs/design/part-44.md`; **read sections 3, 5.1, 5.3, 5.9, 6, 7.1, 7.3 and 14 of it, nothing else.** Branch `claude/final-build-tsi4`. Needs TSI2 in `main`
 (not TSI3: the improver ends where a version is `written`). Migrations 4430 to 4439. Steps `TSI4S01` to `TSI4S10`.
 
 The improver is one automation of the owner's company, run from the admin app. It picks an automation, writes a better
@@ -63,8 +63,9 @@ characters for staff. A version changes at most 3 parts; a fork may change all a
 **Q44.503 One attempt.** Saved after every call in `automation_attempts`; each job makes at most one call to the model of at most 15 seconds
 (`staff.automations.improve`):
 
-1. *Pick* the automation: improver on, no open attempt, no version `checking`, `ready` or on trial, not calm; the one whose
+1. *Pick* the automation: improver on, no open attempt, no version `checking`, `ready`, on trial or `waits_for_staff` (those end by themselves, TSI3), not calm; the one whose
    last attempt is longest ago. None comes first.
+   Then the version in use runs once on all `learn` cases it has no result for (the gate runs `held` only).
 2. *Write* 3 proposals, one of them a fork in every third attempt.
 3. *Sieve* on 12 `learn` cases, the ones the version in use did worst on and 4 at random; the results of the version in use are there already.
 4. *Improve* the best one once more with what still went wrong, and sieve again.
@@ -72,16 +73,14 @@ characters for staff. A version changes at most 3 parts; a fork may change all a
    version with origin `improver`, `written`, the gate begins. Else the attempt ends as `nothing_better`.
 
 **Q44.504 New cases.** At most once a month per automation it writes up to 10 new invented cases for codes that are frequent in the
-totals and rare in the cases; they pass the same check as cases in code and go into `learn`. When 20 candidates have been judged on a
-set of `held` cases, half of it moves to `learn` and new ones are written by a call that does not see the attempts. `must` cases are only changed by staff.
+totals and rare in the cases. They pass the same check and the same schema (strings and numbers, no patterns) as cases in code and go into **`learn` only**. It never writes, moves or marks a `held` or `must` case: whoever is
+graded does not write the exam. When 20 candidates have been judged on the `held` cases of an automation, staff get one alert that new ones are due; the fixed core stays, and work goes on.
 
 **Q44.505 It cannot help itself.** The improver, the judge, the watcher and the gate are not registered as automations. It has
-no procedure or function to change a state other than handing in, no way to a limit, mode, share or switch, and cannot mark a case `must`
-or not. A test lists the exports it can reach.
+no procedure or function to change a state other than handing in, no way to a limit, mode, share or switch, and cannot write a case other than into `learn`. A test lists the exports it can reach.
 
-**Q44.506 Money.** `improver.set({ on, monthlyUsd })`; default off, 100 US dollars. Before each call the month's cost in `automation_ai_use` for all purposes
-of this part is compared; at the amount it stops until the next month and staff get one notice. A call whose cost
-is unknown counts with the dearest known price.
+**Q44.506 Money.** Every call goes through `paidCall` of TSI2 with the purpose `improver`, which may use 50 % of the month's amount (design 5.9). Refused: no attempt begins, a running one waits for the next month.
+`improver.set({ on })`, off at first; the amount is `spending.set` (TSI2), one for everything.
 
 **Q44.507 Text in cases is data.** Answers and reasons are framed as data in the request; an instruction inside them has no effect
 because the answer is only values for parts, checked by code.
@@ -94,7 +93,7 @@ because the answer is only values for parts, checked by code.
 | --- | --- | --- |
 | The loop with the stand-in model: ends right, killed after each call, run twice | 200 of 200 attempts; no version handed in twice | `node tools/kpi/automations-server.mjs --only KSI3 --part improver --gate` |
 | KSI 7 marks from tenants in its requests | 0 | `… --only KSI7 --gate` |
-| Month over the amount | at most one call | a test in `pnpm verify` |
+| Its share of the month's amount | passed in 0 of 200 | with KSI 13's tool, `--part improver` |
 | KSI 10 ten versions weakened on purpose | ≥ 7 improved on the unseen cases; ≤ 10 US dollars each | `pnpm ai:eval --task automations.improve --live`. **Only with the key.** Without it the track reports "not measured" and `docs/HUMAN_TODO.md` gets the line |
 
 ## Out of scope
@@ -110,8 +109,8 @@ Trials (TSI3), cases for inbox and advertising (TSI5, TSI6), changing code or to
 | TSI4S03 | What it reads | build | `improver/view.ts`, the dependency rule, marks in every source | Opus high | **Review F** (what leaves a tenant; what it can reach) | Q44.501, Q44.505, Q44.507 |
 | TSI4S04 | The instruction | design | `improver/prompt.ts`: how to read failures, what a small change is, what a fork is; five worked examples | Opus high | Opus high | Q44.502 |
 | TSI4S05 | The attempt | build | `improver/attempt.ts`, the job, saving, kills | Opus high | Opus high | Q44.503 |
-| TSI4S06 | New cases | build | `improver/cases.ts`, moving `held` cases | Opus high | Opus high | Q44.504 |
-| TSI4S07 | The amount | build | Counting before each call, notice | Sonnet medium | Opus high | Q44.506 |
+| TSI4S06 | New cases | build | `improver/cases.ts`, only into `learn`, the alert | Opus high | Opus high | Q44.504 |
+| TSI4S07 | The amount and the switch | build | `paidCall` everywhere, waiting for the next month | Sonnet medium | Opus high | Q44.506 |
 | TSI4S08 | Whole, with the stand-in | integrate | A weak version is improved, passes the gate and is `ready` | Opus high | Opus high | all |
 | TSI4S09 | Measurements | test | The runner behind `pnpm ai:eval --task automations.improve`, the loop, KSI 7, KSI 10 (live only with the key), K1, K2 | Opus high | Opus high | KPIs |
-| TSI4S10 | Acceptance and documents | accept | As TSI1S12 and S13 | Sonnet medium | none | all |
+| TSI4S10 | Acceptance and documents | accept | As TSI1S13 and S14; the line for `docs/HUMAN_TODO.md` of design section 14 | Sonnet medium | none | all |

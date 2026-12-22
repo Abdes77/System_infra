@@ -6,7 +6,7 @@
    "part": 44,
    "name": "The guards as arithmetic: what a version may hold, the limits before an act, which version runs, when the previous one comes back, when a share grows",
    "needs": [],
-   "steps_estimate": 8,
+   "steps_estimate": 9,
    "branch": "claude/final-build-tsi0",
    "priority": 3
   },
@@ -17,19 +17,19 @@
    "needs": [
     "TSI0"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 14,
    "branch": "claude/final-build-tsi1",
    "priority": 3
   },
   {
    "id": "TSI2",
    "part": 44,
-   "name": "Safe first: a new version is checked against the hard limits, runs on invented cases and on a tenant's own past cases inside that tenant, before any real customer",
+   "name": "Safe first: a new version is checked against the hard limits, runs on invented cases and on a tenant's own past cases inside that tenant, before any real customer; one monthly amount for the AI of this part",
    "needs": [
     "TSI1",
     "TAB3"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 14,
    "branch": "claude/final-build-tsi2",
    "priority": 3
   },
@@ -41,7 +41,7 @@
     "TSI2",
     "TAB2"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 17,
    "branch": "claude/final-build-tsi3",
    "priority": 3
   },
@@ -64,16 +64,17 @@
     "TSI3",
     "TINB4",
     "TKNW2",
+    "TSCH2",
     "TEVL2"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 13,
    "branch": "claude/final-build-tsi5",
    "priority": 3
   },
   {
    "id": "TSI6",
    "part": 44,
-   "name": "Connected to advertising: rules, planner and texts, with the money rules outside",
+   "name": "Connected to advertising: rules, planner and texts, with the money rules outside; no real trial across customers until it is released",
    "needs": [
     "TSI3",
     "TADP",
