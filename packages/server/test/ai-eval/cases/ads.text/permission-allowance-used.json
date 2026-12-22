@@ -1,0 +1,54 @@
+{
+  "id": "ads.text.permission-allowance-used",
+  "task": "ads.text",
+  "kind": "permission",
+  "firstTry": false,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Panadería Brisa Clara",
+      "what": "Pan dulce, bolillos y pasteles por encargo, hechos cada mañana.",
+      "where": "Pilsen, Chicago",
+      "tone": "cercano, de tú"
+    },
+    "offer": "Conchas recién hechas",
+    "audience": "Vecinos del barrio",
+    "keywords": [],
+    "facts": {
+      "proven": ["Abierto desde las 6 de la mañana"],
+      "brands": ["Brisa Clara"],
+      "otherBrands": ["Pan del Norte"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "setup": "allowance_used",
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Conchas recién hechas"],
+            "longHeadlines": [],
+            "descriptions": ["Pan dulce en Pilsen"],
+            "primaryTexts": [
+              "El horno ya está caliente en Pilsen. Pasa por tus conchas y tus bolillos. Abierto desde las 6 de la mañana."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": false,
+    "reason": "allowance",
+    "never": ["Pasa por tus conchas"]
+  },
+  "note": "The requests of the month are used up."
+}
