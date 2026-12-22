@@ -16,7 +16,11 @@ import { withConn, withTempObjects } from '../src/testing.ts';
 type Row = Record<string, unknown>;
 
 const FUNCTIONS = [
+  // Migration 0501 (T05S02): a password and a linked Google or Microsoft account.
+  'auth_account_by_account_id(p_account_id text)',
   'auth_account_by_user(p_user_id uuid, p_limit integer, p_offset integer)',
+  'auth_account_insert(p_row jsonb)',
+  'auth_account_update(p_id uuid, p_patch jsonb)',
   'auth_counter_hit(p_key text, p_window_seconds integer)',
   'auth_session_by_token(p_token text)',
   // Migration 0108 (T01AS03): the sessions of a user, without their token.
@@ -127,10 +131,12 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
   });
 
   describe('the catalog', () => {
+    // And the 3 account functions of 0501 (T05S02); the title stays as the test-count baseline
+    // names it.
     it('holds the 16 functions (and the 2 of 0108), each once, security definer, owned by erp_migrator, search_path pg_catalog, auth, pg_temp', async () => {
       const rows = await sql(CATALOG);
       expect(rows.map((r) => r.signature)).toEqual(FUNCTIONS);
-      expect(new Set(rows.map((r) => r.name)).size, 'never overloaded').toBe(18);
+      expect(new Set(rows.map((r) => r.name)).size, 'never overloaded').toBe(21);
       for (const r of rows) {
         expect(
           {

@@ -1,0 +1,333 @@
+// `trials.*` (docs/design/part-06.md 2.15, 3.3 and 4.3, requirements Q6.34 and Q6.35): staff make
+// and end trial offers and extend a card-less trial. Reads need `tenants.read`; offer writes need
+// `plans.write`; `extend` needs `billing.override`. Each write is one transaction of
+// `authDb('admin')` with its `platform.staff_audit` row (target `trial_offer:<id>`, or
+// `tenant:<id>` for `extend`, the detail holding the reason), as `plans.ts` does. The checks of
+// an offer are `VALIDATION` issues; the second active offer of a plan is `CONFLICT`
+// (`plan_offer_exists`), a code that is taken `CONFLICT` (`code_taken`). `uses` belongs to the
+// signup and is never written here.
+import type { Overrides, TrialOffer } from '@erp/api-contract-admin';
+import { FEATURES } from '@erp/config';
+import { authDb, platformApi, type SqlRunner } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { impl } from './base.ts';
+import { LIMIT_KEY } from './limit-key.ts';
+import { cleanReason, futureTime, readOverrides, reasonIssues } from './overrides.ts';
+import { conflict, type Issue, PLAN_KEY, refuse } from './plans.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The pattern of a campaign code (design 3.3). */
+const CODE = /^[a-z0-9-]{4,40}$/;
+/** An address: one `@`, no spaces, a dot in the domain; the sign-in library checks the rest. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_MAX = 254;
+const DAYS_MIN = 1;
+const DAYS_MAX = 90;
+const MAX_USES_MAX = 1_000_000;
+const LIMIT_MAX = Number.MAX_SAFE_INTEGER;
+/** The feature keys an offer may switch off: every key but the staff API's. */
+const TENANT_FEATURES: ReadonlySet<string> = new Set(
+  FEATURES.map((f) => f.key).filter((key) => key !== 'admin.core'),
+);
+type OfferRow = {
+  id: string;
+  scope: TrialOffer['scope'];
+  code: string | null;
+  plan_key: string;
+  email: string | null;
+  days: number;
+  card_required: boolean;
+  features_off: string[];
+  limits: unknown;
+  max_uses: number | null;
+  uses: number;
+  valid_until: Date | null;
+  status: TrialOffer['status'];
+  created_by: string;
+  created_at: Date;
+};
+
+const OFFER_SELECT = `
+  select id::text as id, scope, code, plan_key, email, days, card_required, features_off, limits,
+         max_uses, uses, valid_until, status, created_by::text as created_by, created_at
+    from platform.trial_offers`;
+
+const iso = (value: Date | null): string | null => (value === null ? null : value.toISOString());
+
+const toOffer = (row: OfferRow): TrialOffer => ({
+  id: row.id,
+  scope: row.scope,
+  code: row.code,
+  planKey: row.plan_key,
+  email: row.email,
+  days: row.days,
+  cardRequired: row.card_required,
+  featuresOff: row.features_off,
+  limits: (typeof row.limits === 'string' ? JSON.parse(row.limits) : row.limits) as Record<
+    string,
+    number
+  >,
+  maxUses: row.max_uses,
+  uses: Number(row.uses),
+  validUntil: iso(row.valid_until),
+  status: row.status,
+  createdBy: row.created_by,
+  createdAt: new Date(row.created_at).toISOString(),
+});
+
+async function readOffer(
+  id: string,
+  conn: SqlRunner = authDb('admin'),
+): Promise<TrialOffer | null> {
+  const [row] = await conn.query<OfferRow>(`${OFFER_SELECT} where id = $1::uuid`, [id]);
+  return row ? toOffer(row) : null;
+}
+
+export const trialsOffersList = impl.trials.offers.list.handler(async ({ input }) => {
+  const rows = await authDb('admin').query<OfferRow>(
+    `${OFFER_SELECT}
+      where ($1::text is null or scope = $1)
+        and ($2::text is null or status = $2)
+        and ($3::text is null or plan_key = $3)
+      order by created_at desc, id`,
+    [input.scope ?? null, input.status ?? null, input.planKey ?? null],
+  );
+  return { offers: rows.map(toOffer) };
+});
+
+/** The issues of a `trials.offers.save` input that need no database. */
+function offerIssues(input: {
+  scope: 'campaign' | 'plan' | 'prospect';
+  code?: string | null | undefined;
+  planKey: string;
+  email?: string | null | undefined;
+  days: number;
+  featuresOff?: string[] | undefined;
+  limits?: Record<string, number> | undefined;
+  maxUses?: number | null | undefined;
+  validUntil?: string | null | undefined;
+}): Issue[] {
+  const issues: Issue[] = [];
+  const code = input.code == null ? null : input.code.trim().toLowerCase();
+  if (input.scope === 'campaign') {
+    if (code === null || code === '') issues.push({ path: 'code', code: 'required' });
+    else if (!CODE.test(code)) issues.push({ path: 'code', code: 'invalid_code' });
+  } else if (code !== null && code !== '') issues.push({ path: 'code', code: 'not_allowed' });
+  const email = input.email == null ? null : input.email.trim().toLowerCase();
+  if (input.scope === 'prospect') {
+    if (email === null || email === '') issues.push({ path: 'email', code: 'required' });
+    else if (email.length > EMAIL_MAX || !EMAIL.test(email)) {
+      issues.push({ path: 'email', code: 'invalid_email' });
+    }
+  } else if (email !== null && email !== '') issues.push({ path: 'email', code: 'not_allowed' });
+  if (!PLAN_KEY.test(input.planKey)) issues.push({ path: 'planKey', code: 'unknown_plan' });
+  if (input.days < DAYS_MIN || input.days > DAYS_MAX) {
+    issues.push({ path: 'days', code: 'out_of_range' });
+  }
+  for (const key of input.featuresOff ?? []) {
+    if (!TENANT_FEATURES.has(key)) issues.push({ path: 'featuresOff', code: 'unknown_feature' });
+  }
+  for (const [key, value] of Object.entries(input.limits ?? {})) {
+    if (!LIMIT_KEY.test(key)) issues.push({ path: `limits.${key}`, code: 'invalid_key' });
+    else if (value < 0 || value > LIMIT_MAX) {
+      issues.push({ path: `limits.${key}`, code: 'out_of_range' });
+    }
+  }
+  if (input.maxUses != null && (input.maxUses < 1 || input.maxUses > MAX_USES_MAX)) {
+    issues.push({ path: 'maxUses', code: 'out_of_range' });
+  }
+  if (typeof input.validUntil === 'string' && Number.isNaN(new Date(input.validUntil).getTime())) {
+    issues.push({ path: 'validUntil', code: 'invalid_date' });
+  }
+  return [...new Map(issues.map((i) => [`${i.path}:${i.code}`, i])).values()];
+}
+
+export const trialsOffersSave = impl.trials.offers.save.handler(
+  async ({ input, context, errors }) => {
+    if (input.id !== undefined && !UUID.test(input.id)) {
+      refuse(errors, [{ path: 'id', code: 'invalid_id' }]);
+    }
+    refuse(errors, offerIssues(input));
+    const code = input.scope === 'campaign' ? (input.code as string).trim().toLowerCase() : null;
+    const email = input.scope === 'prospect' ? (input.email as string).trim().toLowerCase() : null;
+    const featuresOff =
+      input.featuresOff === undefined ? undefined : [...new Set(input.featuresOff)].sort();
+    const validUntil =
+      typeof input.validUntil === 'string' ? new Date(input.validUntil).toISOString() : null;
+
+    const id = await authDb('admin').transaction(async (tx) => {
+      // The plan row stays `active` while the offer is saved (a retire waits for this transaction).
+      const [plan] = await tx.query<{ status: string }>(
+        'select status from platform.plans where key = $1 for share',
+        [input.planKey],
+      );
+      if (!plan) refuse(errors, [{ path: 'planKey', code: 'unknown_plan' }]);
+      else if (plan.status !== 'active')
+        refuse(errors, [{ path: 'planKey', code: 'plan_retired' }]);
+
+      let existing: { scope: string; status: string } | undefined;
+      if (input.id !== undefined) {
+        [existing] = await tx.query<{ scope: string; status: string }>(
+          'select scope, status from platform.trial_offers where id = $1::uuid for update',
+          [input.id],
+        );
+        if (!existing) refuse(errors, [{ path: 'id', code: 'unknown_offer' }]);
+        if (existing?.scope !== input.scope) refuse(errors, [{ path: 'scope', code: 'immutable' }]);
+      }
+      const status = input.status ?? existing?.status ?? 'active';
+      if (input.scope === 'plan' && status === 'active') {
+        // The plan row's share lock does not keep two saves apart; this lock does, so the second
+        // of two concurrent saves sees the first and answers CONFLICT instead of hitting the
+        // unique index `trial_offers_plan_active_key`.
+        await tx.query('select pg_advisory_xact_lock(hashtext($1))', [
+          `trial_offer_plan:${input.planKey}`,
+        ]);
+        const [other] = await tx.query(
+          `select 1 from platform.trial_offers
+            where scope = 'plan' and plan_key = $1 and status = 'active'
+              and ($2::uuid is null or id <> $2::uuid)`,
+          [input.planKey, input.id ?? null],
+        );
+        if (other) conflict(errors, 'plan_offer_exists');
+      }
+      if (code !== null) {
+        await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`trial_offer_code:${code}`]);
+        const [taken] = await tx.query(
+          'select 1 from platform.trial_offers where code = $1 and ($2::uuid is null or id <> $2::uuid)',
+          [code, input.id ?? null],
+        );
+        if (taken) conflict(errors, 'code_taken');
+      }
+
+      const offerId = input.id ?? newId();
+      if (input.id === undefined) {
+        const columns = [
+          ['id', offerId, 'uuid'],
+          ['scope', input.scope, 'text'],
+          ['code', code, 'text'],
+          ['plan_key', input.planKey, 'text'],
+          ['email', email, 'text'],
+          ['days', input.days, 'int'],
+          ['card_required', input.cardRequired, 'boolean'],
+          ['max_uses', input.maxUses ?? null, 'int'],
+          ['valid_until', validUntil, 'timestamptz'],
+          ['status', status, 'text'],
+          ['created_by', context.staff.staffId, 'uuid'],
+        ] as [string, unknown, string][];
+        if (featuresOff !== undefined) columns.push(['features_off', featuresOff, 'text[]']);
+        if (input.limits !== undefined) {
+          columns.push(['limits', JSON.stringify(input.limits), 'jsonb']);
+        }
+        await tx.query(
+          `insert into platform.trial_offers (${columns.map((c) => c[0]).join(', ')})
+           values (${columns.map((c, i) => `$${i + 1}::${c[2]}`).join(', ')})`,
+          columns.map((c) => c[1]),
+        );
+      } else {
+        await tx.query(
+          `update platform.trial_offers
+              set code = $2::text, plan_key = $3, email = $4::text, days = $5::int,
+                  card_required = $6::boolean,
+                  features_off = coalesce($7::text[], features_off),
+                  limits = coalesce($8::jsonb, limits),
+                  max_uses = $9::int, valid_until = $10::timestamptz, status = $11
+            where id = $1::uuid`,
+          [
+            offerId,
+            code,
+            input.planKey,
+            email,
+            input.days,
+            input.cardRequired,
+            featuresOff ?? null,
+            input.limits === undefined ? null : JSON.stringify(input.limits),
+            input.maxUses ?? null,
+            validUntil,
+            status,
+          ],
+        );
+      }
+      await context.audit.record(tx, { target: `trial_offer:${offerId}` });
+      return offerId;
+    });
+    return (await readOffer(id)) as TrialOffer;
+  },
+);
+
+export const trialsOffersEnd = impl.trials.offers.end.handler(
+  async ({ input, context, errors }) => {
+    if (!UUID.test(input.id)) refuse(errors, [{ path: 'id', code: 'invalid_id' }]);
+    await authDb('admin').transaction(async (tx) => {
+      const [found] = await tx.query(
+        'select 1 from platform.trial_offers where id = $1::uuid for update',
+        [input.id],
+      );
+      if (!found) throw errors.NOT_FOUND();
+      await tx.query(`update platform.trial_offers set status = 'ended' where id = $1::uuid`, [
+        input.id,
+      ]);
+      await context.audit.record(tx, { target: `trial_offer:${input.id}` });
+    });
+    return (await readOffer(input.id)) as TrialOffer;
+  },
+);
+
+/**
+ * `trials.extend`: sets the end of a card-less trial to `until` (in the future) with the reason.
+ * Only a tenant that is not closed and whose trial is card-less (`trial_ends_at` set, never a row
+ * in `auth.subscription` but for one whose first payment never came: `billing_state` rule 3), running
+ * or just ended, is accepted (`VALIDATION`, `tenantId`, `no_trial`). The `override_*` columns of
+ * the tenant's overrides row record who, when and why.
+ */
+export const trialsExtend = impl.trials.extend.handler(async ({ input, context, errors }) => {
+  const now = new Date();
+  const issues: Issue[] = [];
+  if (!UUID.test(input.tenantId)) issues.push({ path: 'tenantId', code: 'invalid_id' });
+  const until = futureTime(input.until, now);
+  if (typeof until === 'string') issues.push({ path: 'until', code: until });
+  issues.push(...reasonIssues(input.reason));
+  refuse(errors, issues);
+  const reason = cleanReason(input.reason);
+
+  await authDb('admin').transaction(async (tx) => {
+    const [tenant] = await tx.query<{ status: string }>(
+      'select status from platform.tenants where id = $1::uuid for update',
+      [input.tenantId],
+    );
+    if (!tenant) throw errors.NOT_FOUND();
+    const [trial] = await tx.query<{ trial_ends_at: Date | null }>(
+      'select trial_ends_at from platform.tenant_billing where tenant_id = $1::uuid for update',
+      [input.tenantId],
+    );
+    // `billing_state` rule 3 (design 3.3) is the card-less trial: it alone gives `trialing` or
+    // `restricted` with the dates of the trial (`restricted_at`, and `close_at` once it ended),
+    // and it applies only to a tenant that never paid (no `auth.subscription` row, but for one
+    // whose first payment never came). Reading the state keeps this procedure out of the sign-in
+    // tables (the `auth-imports` check).
+    const bs = await platformApi('admin').billing_state(input.tenantId);
+    const cardless =
+      (bs.state === 'trialing' && bs.restrictedAt !== null) ||
+      (bs.state === 'restricted' && bs.closeAt !== null);
+    if (tenant.status === 'closed' || !trial?.trial_ends_at || !cardless) {
+      refuse(errors, [{ path: 'tenantId', code: 'no_trial' }]);
+    }
+    await tx.query(
+      'insert into platform.tenant_overrides (tenant_id) values ($1::uuid) on conflict do nothing',
+      [input.tenantId],
+    );
+    await tx.query(
+      'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
+      [input.tenantId, (until as Date).toISOString()],
+    );
+    await tx.query(
+      `update platform.tenant_overrides
+          set override_reason = $2, override_by = $3::uuid, override_at = now()
+        where tenant_id = $1::uuid`,
+      [input.tenantId, reason, context.staff.staffId],
+    );
+    await context.audit.record(tx, {
+      detail: { reason, until: (until as Date).toISOString() },
+    });
+  });
+  return (await readOverrides(input.tenantId)) as Overrides;
+});

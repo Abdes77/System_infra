@@ -1,0 +1,111 @@
+// pnpm db:logs status [--tenant <uuid>] [--target dev|test|split|e2e|perf]
+// pnpm db:logs switch [--target dev|test|split|e2e|perf]
+// Where the tenant databases stand in the switch of the audit log to the dated tables
+// (docs/design/part-11.md 2.3, 2.4 and 3.1; track T11A), and the switch itself on demand. `status`
+// reads only: per tenant database its flag `logs`, then per tenant the switch wrote for, or with
+// rows still in the old table, the rows the switch copied and deleted, those whose twin differs
+// (`mismatched`) and those left. `switch` runs the engine of the online step `1150_logs_switch`
+// (packages/db/src/logs-switch.ts) on every active tenant, as the migrator; it keeps no state, so
+// a stopped run is simply started again. Every statement lives in that file; this one names no
+// table of the log. Exits 0 on success, 1 with the reason on a bad command line or any error.
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { commandEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import {
+  commandLogsSwitchOptions,
+  listLogsTenants,
+  logsSwitchStatus,
+  switchLogs,
+} from '../../packages/db/src/logs-switch.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const USAGE =
+  'usage: pnpm db:logs status [--tenant <uuid>] [--target <t>] | pnpm db:logs switch [--target <t>]';
+
+/**
+ * Reads the command line: `{ command, tenantId, target }`. Throws with the reason on an unknown
+ * command or option, or a malformed tenant id.
+ */
+export function parseLogsArgs(argv) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: { target: { type: 'string' }, tenant: { type: 'string' } },
+    allowPositionals: true,
+    strict: true,
+  });
+  const target = targetFromArgs(argv);
+  const [command, ...rest] = positionals;
+  if (command !== 'status' && command !== 'switch') {
+    throw new Error(command ? `unknown command "${command}"; ${USAGE}` : USAGE);
+  }
+  if (rest.length > 0) throw new Error(`unexpected argument "${rest[0]}"; ${USAGE}`);
+  if (command === 'switch') {
+    if (values.tenant !== undefined) throw new Error('switch takes no --tenant');
+    return { command, tenantId: undefined, target };
+  }
+  if (values.tenant === undefined) return { command, tenantId: undefined, target };
+  if (!UUID.test(values.tenant)) throw new Error(`"${values.tenant}" is not a tenant id`);
+  return { command, tenantId: values.tenant.toLowerCase(), target };
+}
+
+/** The lines of `status`: per database its flag, its tenants with something to show, a summary. */
+export function formatLogsStatus(databases) {
+  const lines = [];
+  for (const d of databases) {
+    if (!d.reached) {
+      lines.push(
+        `database ${d.databaseId}: not reached by this target, ${d.quiet} tenant(s) not read`,
+      );
+      continue;
+    }
+    const since = d.since ? ` since ${new Date(d.since).toISOString()}` : '';
+    lines.push(`database ${d.databaseId}: logs ${d.flag ?? 'not set (legacy)'}${since}`);
+    for (const t of d.tenants) {
+      lines.push(
+        `tenant ${t.tenantId} (${t.status}): copied ${t.copied}, deleted ${t.deleted}, mismatched ${t.mismatched}, old rows ${t.old}`,
+      );
+    }
+    lines.push(
+      `database ${d.databaseId}: ${d.tenants.length} tenant(s) shown, ${d.quiet} with nothing to switch`,
+    );
+  }
+  return lines;
+}
+
+/** The last line of `switch`. */
+export function formatSwitch(r) {
+  const flipped =
+    r.flipped.length > 0 ? `flag set to v2 on ${r.flipped.join(', ')}` : 'no flag changed';
+  return [
+    `logs switch: ${flipped}; waited ${Math.round(r.waitedMs / 1000)} s; ${r.tenants.length} tenant(s): copied ${r.copied}, deleted ${r.deleted}, mismatched ${r.mismatched}`,
+  ];
+}
+
+/** Runs the command; resolves to its exit code. `io` takes the lines; `env` the process env. */
+export async function main(argv, io = {}, env = process.env) {
+  const out = io.out ?? ((line) => console.log(line));
+  const err = io.err ?? ((line) => console.error(line));
+  try {
+    const args = parseLogsArgs(argv);
+    const vars = commandEnv(args.target, env);
+    let lines;
+    if (args.command === 'status') {
+      const tenants = await listLogsTenants(vars, args.tenantId);
+      if (args.tenantId !== undefined && tenants.length === 0) {
+        throw new Error(`tenant ${args.tenantId} does not exist`);
+      }
+      lines = formatLogsStatus(await logsSwitchStatus(tenants, vars));
+    } else {
+      lines = formatSwitch(await switchLogs(commandLogsSwitchOptions(vars, out)));
+    }
+    for (const line of lines) out(line);
+    return 0;
+  } catch (e) {
+    err(`db:logs: ${e instanceof Error ? e.message : String(e)}`);
+    return 1;
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exit(await main(process.argv.slice(2)));
+}

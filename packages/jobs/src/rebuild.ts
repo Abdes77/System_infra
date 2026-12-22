@@ -3,11 +3,13 @@
 // has not failed for good (`attempts < 10`). A pointer written twice is harmless: the queue's
 // exclusive key and `tenant.jobs_done` decide. The client role points only at rows it may point
 // at (never `job.staff.*`: the database refuses those pointers for `erp_client`); the admin role
-// points only at the staff rows.
+// points only at the staff rows. The pending rows are those of both outbox tables
+// (`OUTBOX_SOURCE`, part 11 2.3): an event written before the switch of the flag is pointed at too.
 import {
   type Change,
   commitChange,
   getTenantDb,
+  OUTBOX_SOURCE,
   platformApi,
   type TenantReadTx,
   type TenantWriteTx,
@@ -46,7 +48,7 @@ function topicFilter(role: 'client' | 'admin'): string {
 }
 
 function pending(role: 'client' | 'admin'): string {
-  return `from tenant.outbox
+  return `from ${OUTBOX_SOURCE} o
            where tenant_id = $1::uuid and processed_at is null and attempts < ${MAX_ATTEMPTS}
              and ${topicFilter(role)}`;
 }

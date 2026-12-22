@@ -18,9 +18,11 @@
     "design": {
       "packs": {
         "default": "Standard",
-        "compact-dark-topbar": "Compact dark, top bar"
+        "compact-dark-topbar": "Compact dark, top bar",
+        "vanyre": "Vanyre"
       }
-    }
+    },
+    "brand": "Vanyre"
   },
   "auth": {
     "signIn": "Sign in",
@@ -35,6 +37,40 @@
     "useAnotherEmail": "Use another email"
   },
   "shell": {
+    "navigation": {
+      "label": "Navigation",
+      "menu": "Navigation",
+      "title": "Navigation",
+      "intro": "Choose how people move around the workspace. The desktop and the phone are set apart.",
+      "desktop": "Desktop",
+      "desktopHelp": "Windows as wide as a tablet or wider.",
+      "mobile": "Phone",
+      "mobileHelp": "Narrow windows, such as a phone.",
+      "sideMenu": "Side menu",
+      "sideMenuHelp": "The menu at the side. On a phone it opens from the menu button.",
+      "bottomBar": "Bottom bar",
+      "bottomBarHelp": "Up to five pages at the bottom of the window. The others are under More.",
+      "oneNeeded": "One of the two is always on.",
+      "modes": {
+        "side": "Side menu",
+        "bottom": "Bottom bar",
+        "both": "Side menu and bottom bar"
+      },
+      "workspaceDefault": "Workspace default",
+      "members": "Members with their own choice",
+      "membersHelp": "A member listed here sees this choice instead of the workspace's.",
+      "member": "Member",
+      "addMember": "Add a member",
+      "chooseMember": "Choose a member",
+      "remove": "Remove",
+      "noMembers": "Every member sees the workspace's choice.",
+      "tooMany": "No more members can have a choice of their own.",
+      "loading": "Loading the navigation settings…",
+      "loadFailed": "The navigation settings could not be loaded.",
+      "saved": "Navigation saved.",
+      "saveFailed": "The change could not be saved. Try again.",
+      "conflict": "Someone else changed this setting. The page shows the newest values."
+    },
     "search": "Search",
     "refreshRequired": "A new version is available. Refresh to continue.",
     "refresh": "Refresh",
@@ -281,6 +317,33 @@
     },
     "email": {
       "menu": "Email"
+    },
+    "design": {
+      "menu": "Design",
+      "title": "Design",
+      "intro": "Choose how this workspace looks, for every member.",
+      "packsTitle": "Design",
+      "platform": "Platform default",
+      "platformHelp": "Follows what {{brand}} sets for every workspace: currently {{pack}}.",
+      "mode": {
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "layout": {
+        "sidebar": "Side menu",
+        "topbar": "Top bar"
+      },
+      "modeTitle": "Mode",
+      "modeHelp": "Each design opens light or dark by itself; you can fix one.",
+      "modeChoice": {
+        "own": "The design's own",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "loading": "Loading the design…",
+      "loadFailed": "The design settings could not be loaded.",
+      "saved": "Saved. Every member sees the change at their next page load or within a few minutes.",
+      "saveFailed": "The change was not saved. Try again."
     }
   },
   "records": {
@@ -526,7 +589,9 @@
         "stepLimit": "The question needed too many steps. Ask something narrower.",
         "forbidden": "You may not ask questions here.",
         "locked": "This workspace is locked.",
-        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now."
+        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
+        "declined": "The assistant declined to answer this.",
+        "unavailable": "The assistant is not available right now."
       },
       "settings": {
         "title": "Title",
@@ -1457,7 +1522,7 @@
       }
     },
     "shell": {
-      "brand": "Admin",
+      "brand": "Staff",
       "signOut": "Sign out",
       "toggleSidebar": "Toggle sidebar"
     },
@@ -2175,6 +2240,48 @@
       "fromBaseUrl": "From the base URL",
       "empty": "No connector types are registered.",
       "failed": "The connector types could not be loaded. Try again."
+    },
+    "plans": "Plans",
+    "plansPage": {
+      "title": "Plans",
+      "intro": "Every workspace gets the features of its plan. Give a feature to a plan and the workspaces on it, new ones included, get the module within a minute.",
+      "failed": "The plans could not be loaded.",
+      "empty": "No plans yet.",
+      "name": "Name",
+      "key": "Key",
+      "status": "Status",
+      "features": "Features",
+      "tenants": "Workspaces",
+      "statusValue": {
+        "active": "Active",
+        "retired": "Retired"
+      },
+      "notFound": "This plan does not exist.",
+      "back": "All plans",
+      "planIntro_one": "{{count}} workspace is on this plan. A workspace's own override of a feature wins over the plan.",
+      "planIntro_other": "{{count}} workspaces are on this plan. A workspace's own override of a feature wins over the plan.",
+      "saveFailed": "The change was not saved. Try again.",
+      "readOnly": "You can read the plans; changing them needs the permission to write plans.",
+      "feature": "Feature",
+      "onPlan": "On the plan"
+    },
+    "design": "Design",
+    "designPage": {
+      "title": "Design",
+      "intro": "The platform default is what every workspace shows unless it chooses its own. A change applies at once, without a reload.",
+      "failed": "The designs could not be loaded.",
+      "saveFailed": "The platform default was not changed. Try again.",
+      "default": "Platform default",
+      "makeDefault": "Set as platform default",
+      "mode": {
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "layout": {
+        "sidebar": "Side menu",
+        "topbar": "Top bar"
+      },
+      "readOnly": "Changing the platform default needs the permission to manage the design."
     }
   },
   "emails": {
@@ -2729,13 +2836,18 @@
       "invalid_formula": "A formula of this step could not be worked out.",
       "invalid_value": "The record refused a value this step worked out, such as an empty required field or an unknown option.",
       "step_unknown": "This kind of step cannot run yet.",
-      "too_large": "The step produced more data than a run may keep.",
+      "too_large": "The step had more data than a run allows: its output, or the text it would send to the AI.",
       "too_many_recipients": "The step names more people or addresses than it may reach at once.",
       "invalid_address": "An address this step would email is not a valid email address.",
       "limit_emails": "The workspace sent as many workflow emails today as its plan allows.",
       "no_approvers": "None of the people this approval step asks is a member of the workspace.",
       "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
-      "connector_refused": "The connection or the outside system refused the call this step made."
+      "connector_refused": "The connection or the outside system refused the call this step made.",
+      "ai_declined": "The AI declined to answer this step's instruction.",
+      "ai_invalid_output": "The AI's answer did not fit what this step allows, so no later step used it.",
+      "ai_unavailable_route": "No AI model is available to the workspace for this step.",
+      "ai_daily_limit": "The workspace used all the AI requests its plan allows today.",
+      "ai_request_refused": "The AI provider refused the request this step made."
     },
     "callErrors": {
       "generic": "The request could not be completed. Try again.",
@@ -2934,6 +3046,35 @@
       "too_many_redirects": "The page sends the reader on too many times.",
       "credentials_in_url": "An address with a user name or password cannot be read.",
       "too_long": "The address is too long (300 characters at most)."
+    }
+  },
+  "limits": {
+    "rate": {
+      "write": "Too many requests: try again in a few seconds."
+    },
+    "quota": {
+      "records": {
+        "count": "This workspace has reached its record limit."
+      },
+      "storage": {
+        "bytes": "This workspace has reached its storage limit."
+      },
+      "ai": {
+        "tokens_month": "This workspace has used its AI allowance for this month."
+      },
+      "other": "This workspace has reached a usage limit."
+    }
+  },
+  "offlineQueue": {
+    "errors": {
+      "full_one": "{{count}} change is waiting to be sent and there is no room for more. Connect to send it first.",
+      "full_other": "{{count}} changes are waiting to be sent and there is no room for more. Connect to send them first.",
+      "recordGone": "This record was removed on this device. The removal has not been sent yet."
+    },
+    "reasons": {
+      "old": "Too old to send safely. Send it again or discard it.",
+      "dependsOnRefused": "Depends on a change that was not sent.",
+      "idTaken": "A record with this id already exists, so this new record was not saved."
     }
   }
 }

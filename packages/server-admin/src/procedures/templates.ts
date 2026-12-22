@@ -4,7 +4,7 @@
 // `templates.read`, writes `templates.write`; publishing a version changes no tenant (§9.2).
 import { ConfigConflictError, ConfigFormatError, type DraftOp } from '@erp/config';
 import { getPublished } from '@erp/config/server';
-import { type Actor, authDb, getTenantDb, type SqlRunner, ValidationError } from '@erp/db';
+import { type Actor, authDb, getTenantDb, ValidationError } from '@erp/db';
 import { staffNames } from '../auth/names.ts';
 import {
   createTemplate,
@@ -13,6 +13,7 @@ import {
   publishTemplateVersion,
   saveTemplateDraft,
 } from '../config/index.ts';
+import { inStore } from '../config/store-conn.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const actorOf = (context: AdminContext): Actor => ({
@@ -30,25 +31,8 @@ type Summary = {
   draftOpen: boolean;
 };
 
-/**
- * One connection for the store: the statements of an open transaction of `authDb`. The store's
- * own `begin`, `commit` and `rollback` are left to that transaction (a throw rolls it back), so
- * the audit row of the request can be written in it too. The store sends JSON as text for
- * `$n::jsonb`; the shared pool would encode a text again, so the cast goes through `text`.
- */
-const storeConn = (tx: SqlRunner): SqlRunner => ({
-  async query(text, params) {
-    if (/^\s*(begin|commit|rollback)\s*$/i.test(text)) return [];
-    return tx.query(text.replace(/(\$\d+)::jsonb/g, '$1::text::jsonb'), params);
-  },
-});
-
-/** Runs `run` in one transaction on the admin role's platform connection. */
-const inStore = <T>(run: (conn: SqlRunner, tx: SqlRunner) => Promise<T>): Promise<T> =>
-  authDb('admin').transaction((tx) => run(storeConn(tx), tx));
-
 /** Runs a store call and raises the contract error for what the store refused. */
-async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
+export async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
   try {
     return await run();
@@ -68,7 +52,7 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** An id that is none is refused as `VALIDATION`; only a well-formed id can be `NOT_FOUND`. */
-function checkId(errors: unknown, templateId: string): void {
+export function checkId(errors: unknown, templateId: string): void {
   if (UUID.test(templateId)) return;
   throw (errors as Raise).VALIDATION?.({
     data: { issues: [{ path: 'templateId', code: 'invalid_id' }] },

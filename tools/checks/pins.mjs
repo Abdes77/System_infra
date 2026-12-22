@@ -23,6 +23,9 @@ const allowedMajor = {
   '@orpc/server': '1',
   '@orpc/contract': '1',
   '@orpc/client': '1',
+  // The OpenAPI generator and its Zod 4 converter of pnpm api:openapi (T09DS02, design part 9 2.3; MIT).
+  '@orpc/openapi': '1',
+  '@orpc/zod': '1',
   zod: '4',
   'drizzle-orm': '0.45',
   'drizzle-kit': '0.31',
@@ -48,6 +51,8 @@ const allowedMajor = {
   ai: '7',
   // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).
   '@ai-sdk/anthropic': '4',
+  // The Bedrock provider of `ai` 7 for the EU route of askModel (T13C, T13CS08; Apache-2.0).
+  '@ai-sdk/amazon-bedrock': '5',
   // The PostgreSQL driver of packages/db (Unlicense; S007, docs/DECISIONS.md).
   postgres: '4',
   // The job queue inside PostgreSQL (decision 016, T02AS01; MIT, needs Node 22.12).
@@ -104,6 +109,8 @@ const allowedMajor = {
   'file-type': '22',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
+  // JSON Schema validator of the country-pack schema test (T14CS04; MIT, development only).
+  ajv: '8',
   // IMAP and SMTP clients of packages/server/src/adapters/mail-socket.ts only (TINBS04, design
   // part 36 D6; MIT and MIT-0).
   imapflow: '2',
@@ -120,9 +127,21 @@ const allowedMajor = {
   'robots-parser': '3',
   // Normalizes a phone number to E.164 for lead resolution (TINBS07, design part 36 13 L2; MIT).
   'libphonenumber-js': '1',
+  // Passkeys of the client and staff sign-in, the Better Auth plugin (T05S01, design part 5 2.1; MIT).
+  '@better-auth/passkey': '1',
+  // The browser side of passkeys, for the deferred sign-in screens (T05S01; MIT).
+  '@simplewebauthn/browser': '13',
+  // CBOR and COSE helpers of the software authenticator in the server tests (T05S01; MIT, development only).
+  '@simplewebauthn/server': '13',
+  // TOTP codes of the authenticator stand-in in the server tests (T05S01; MIT, development only).
+  '@better-auth/utils': '0.5',
+  // Signs the identity tokens of the Google and Microsoft stand-ins in the server tests (T05S01; MIT, development only).
+  jose: '6',
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
 };
 
 const errors = [];

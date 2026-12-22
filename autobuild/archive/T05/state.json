@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T11:13:18Z",
+  "runner": "01LiNex3uxz24tnDYcJnwiMn",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T05S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T14:44:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:55:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S03a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T19:06:39Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:51:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:24:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S04i": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-18T00:25:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:59:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-18T03:47:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S07": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T05S08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T06:36:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T07:53:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T09:01:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T10:45:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T12:46:15Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T05S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T13:17:20Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T05S13": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live signin-google",
+          "missing": [
+            "GOOGLE_CLIENT_ID",
+            "GOOGLE_CLIENT_SECRET"
+          ]
+        },
+        {
+          "cmd": "pnpm test:live signin-microsoft",
+          "missing": [
+            "MICROSOFT_CLIENT_ID",
+            "MICROSOFT_CLIENT_SECRET"
+          ]
+        }
+      ],
+      "done_at": "2026-12-18T14:47:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S14a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T14:59:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T05S14b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T16:32:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S15": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,signin:takeover,signin:routes,signin:existing-sessions,signin:library-facts --strict",
+        "pnpm kpi:k3 && base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T05\" | head -1) && node tools/kpi/k3-compare.mjs --base \"${base:-HEAD}~1\" --rounds 3"
+      ],
+      "done_at": "2026-12-18T20:58:14Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T05S16": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-18T21:05:54Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T05S07a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T05:32:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T05S01",
+    "T05S02",
+    "T05S03a",
+    "T05S03b",
+    "T05S04",
+    "T05S04i",
+    "T05S05",
+    "T05S06",
+    "T05S07a",
+    "T05S08a",
+    "T05S08b",
+    "T05S09",
+    "T05S10",
+    "T05S11",
+    "T05S12",
+    "T05S13",
+    "T05S14a",
+    "T05S14b",
+    "T05S15",
+    "T05S16"
+  ],
+  "watchdog": "trig_01HJx9PbJohgnTt42Pr7Xq2t",
+  "runner_started_at": "2026-12-17T13:33:08Z",
+  "finished_at": "2026-12-18T21:06:00Z"
+}

@@ -5,7 +5,9 @@
 // not on the page, an invented `$1`, an empty title and a 600-character quote are dropped; a
 // person's fact wins; edited and archived website facts are untouched; a second extraction
 // updates in place; the daily allowance and the billing stage are checked before the call; the
-// usage is written; a slow model call ends within the run's limit and leaves the page marked.
+// usage is written; a slow model call ends within the run's limit and leaves the page marked;
+// each job asks on its own tenant's route (eu with `ai.route_eu`), and an eu page without the eu
+// route's settings is refused for the queue, never sent to the default route.
 // The pages and answers are adapted from packages/knowledge/src/crawl/crawl.db.test.ts of the
 // owner's repository (THIRD_PARTY.md).
 import { createHash } from 'node:crypto';
@@ -14,7 +16,8 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { extractPage, moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
-import { afterEach, describe, expect, it } from 'vitest';
+import { generateText } from 'ai';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import {
   type ChangedPage,
@@ -25,6 +28,7 @@ import {
 } from '../../src/knowledge/extract.ts';
 import { archiveItem, createItem, updateItem } from '../../src/knowledge/items.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
+import { grantFeatures } from '../inbox/support.ts';
 import {
   asMigrator,
   eventsOf,
@@ -33,6 +37,12 @@ import {
   knowledgeTenant,
   rows,
 } from './support.ts';
+
+// `generateText` is a spy (no network): a turn that reached a provider would show here.
+vi.mock('ai', async (importOriginal) => {
+  const real = await importOriginal<typeof import('ai')>();
+  return { ...real, generateText: vi.fn() };
+});
 
 const SITE = 'https://summitroofing.example.com';
 const filler =
@@ -180,8 +190,15 @@ function scripted(answers: Record<string, Proposed[]>, tokens = 120) {
   return { ask, asked };
 }
 
-/** The tenant's state as the shared reader has it, with a stage or a daily allowance of a test. */
-function runtimeWith(change: { stage?: 'restricted' | 'shut'; aiRequests?: number }) {
+/**
+ * The tenant's state as the shared reader has it, with a stage, a daily allowance or extra
+ * feature keys of a test.
+ */
+function runtimeWith(change: {
+  stage?: 'restricted' | 'shut';
+  aiRequests?: number;
+  features?: readonly string[];
+}) {
   const real = runtimeReader();
   return {
     async get(tenantId: string) {
@@ -189,6 +206,7 @@ function runtimeWith(change: { stage?: 'restricted' | 'shut'; aiRequests?: numbe
       if (state === null) return null;
       return {
         ...state,
+        features: change.features ? [...state.features, ...change.features] : state.features,
         billing: change.stage ? { ...state.billing, stage: change.stage } : state.billing,
         limits:
           change.aiRequests === undefined
@@ -202,6 +220,8 @@ function runtimeWith(change: { stage?: 'restricted' | 'shut'; aiRequests?: numbe
 const usage: UsageItem[][] = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.mocked(generateText).mockReset();
   extractHooks.runtime = null;
   extractHooks.ask = null;
   extractHooks.usage = null;
@@ -560,6 +580,101 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
       [site.sourceId],
     );
     expect(source?.last_error_code).toBeNull();
+  });
+
+  it("reads a tenant's pages on its own route: eu with ai.route_eu, never the default one", async () => {
+    const eu = await knowledgeTenant('kx');
+    const euSite = await seedSite(eu);
+    extractHooks.runtime = runtimeWith({ features: ['ai.route_eu'] });
+    const euModel = scripted(ANSWERS);
+    useModel(euModel);
+    await extractAll(eu, euSite);
+    expect(euModel.asked).toHaveLength(euSite.pages.size);
+    for (const input of euModel.asked) expect(input.route).toBe('eu');
+
+    const plain = await knowledgeTenant('kx');
+    const plainSite = await seedSite(plain);
+    extractHooks.runtime = null;
+    const plainModel = scripted(ANSWERS);
+    useModel(plainModel);
+    await extractAll(plain, plainSite);
+    expect(plainModel.asked).toHaveLength(plainSite.pages.size);
+    for (const input of plainModel.asked) expect(input.route).toBe('default');
+  });
+
+  it("takes the route from each job's own tenant: a granted eu tenant and a plain one, interleaved on one cached reader", async () => {
+    const eu = await knowledgeTenant('kx');
+    const plain = await knowledgeTenant('kx');
+    // The real grant on the platform, read through `tenant_runtime`, for the eu tenant only.
+    await grantFeatures(eu.tenantId, ['ai.route_eu']);
+    const euSite = await seedSite(eu);
+    const plainSite = await seedSite(plain);
+    // One reader for both tenants, as the worker has it: its 30 s cache holds both states.
+    extractHooks.runtime = runtimeReader();
+    const asked: { tenant: string; route: string | undefined }[] = [];
+    const euPages = [...euSite.pages.values()];
+    const plainPages = [...plainSite.pages.values()];
+    for (const [at, euPage] of euPages.entries()) {
+      for (const [t, page] of [
+        [eu, euPage],
+        [plain, plainPages[at]],
+        [eu, euPage],
+      ] as const) {
+        const model = scripted(ANSWERS);
+        useModel(model);
+        await extract(t, page as ChangedPage);
+        for (const input of model.asked) asked.push({ tenant: t.tenantId, route: input.route });
+      }
+    }
+    expect(asked.filter((a) => a.tenant === eu.tenantId).length).toBeGreaterThan(0);
+    expect(asked.filter((a) => a.tenant === plain.tenantId).length).toBeGreaterThan(0);
+    for (const a of asked) expect(a.route).toBe(a.tenant === eu.tenantId ? 'eu' : 'default');
+  });
+
+  it("refuses an eu tenant's page when the eu route is not configured: rethrown for the queue, never on the default route", async () => {
+    const t = await knowledgeTenant('kx');
+    await grantFeatures(t.tenantId, ['ai.route_eu']);
+    const site = await seedSite(t);
+    extractHooks.runtime = runtimeReader();
+    // The real adapter, live (a default-route key is set) and without any eu setting.
+    extractHooks.ask = null;
+    extractHooks.usage = async (batch) => {
+      usage.push(batch);
+    };
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    for (const name of [
+      'AI_BEDROCK_REGION',
+      'AI_BEDROCK_MODEL',
+      'AI_BEDROCK_FALLBACK_MODEL',
+      'AI_BEDROCK_ACCESS_KEY_ID',
+      'AI_BEDROCK_SECRET_ACCESS_KEY',
+    ]) {
+      vi.stubEnv(name, '');
+    }
+    const page = pageOf(site, '/services');
+    const first = await extract(t, page).catch((error: unknown) => error);
+    expect(first).toMatchObject({ name: 'ModelUnavailableError', reason: 'route' });
+    // The error names the missing setting, never the page.
+    expect(String((first as Error).message)).toContain('eu route is not configured');
+    expect(String((first as Error).message)).not.toContain('warranty');
+    expect(await pageRow(t, page)).toEqual({ content_hash: page.contentHash, error_code: null });
+
+    // The queue's last attempt: refused again, the page marked failed, nothing stored.
+    await expect(extract(t, page, { lastAttempt: true })).rejects.toMatchObject({
+      name: 'ModelUnavailableError',
+      reason: 'route',
+    });
+    expect(await pageRow(t, page)).toEqual({
+      content_hash: null,
+      error_code: 'knowledge_extract_failed',
+    });
+    expect(generateText).not.toHaveBeenCalled();
+    expect(await factsOf(t)).toEqual([]);
+    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([
+      ['ai_requests', 1],
+      ['ai_requests', 1],
+    ]);
   });
 
   it('makes no call for a restricted tenant', async () => {

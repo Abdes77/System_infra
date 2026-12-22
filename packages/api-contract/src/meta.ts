@@ -4,6 +4,7 @@ import type { FeatureKey } from '@erp/config';
 import type { GrantKey } from '@erp/permissions';
 import { oc } from '@orpc/contract';
 import { ERRORS } from './errors.ts';
+import type { QuotaKey } from './quota.ts';
 
 /**
  * What a procedure does (docs/design/part-01.md 2.5): `read` only reads, `change` changes data of
@@ -38,6 +39,27 @@ export interface ProcedureMeta {
    * means "any of them"; an empty list refuses everyone.
    */
   grant?: GrantKey | readonly GrantKey[];
+  /**
+   * The quota the procedure grows (`QUOTA_SITES` of `quota.ts`, design part 6, 2.12). After the
+   * feature check and the grant, a call is refused with `402 QUOTA_EXCEEDED` while the tenant's
+   * measured amount is at or above its limit (in `enforce` mode; `observe` only counts it).
+   */
+  quota?: QuotaKey;
+  /**
+   * `lazy`: the handler builds the member's access itself, only when it needs it (configuration,
+   * policy and record store are not loaded before it runs; the session, the tenant's state, its
+   * stage and the feature are checked as for any procedure). Only `changes.since` sets it
+   * (docs/design/part-06.md 2.3): the request path refuses at startup a lazy procedure with a
+   * `grant` (the grant check reads the access), outside scope `tenant`, or of any other path.
+   */
+  access?: 'lazy';
+  /**
+   * Callable with an API key under `/api/v1` (T09A). The rule, enforced by the check `public-api`:
+   * a public procedure fails when `scope !== 'tenant'`, when `grant !== undefined` (an empty list
+   * too), or when `lockExempt === true`. Once exported, a public procedure is kept for 365 days
+   * (`pnpm check:contract`).
+   */
+  publicApi?: true;
 }
 
 /** The start of every procedure: its meta and the error codes of `errors.ts`. */

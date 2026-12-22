@@ -1,0 +1,395 @@
+// `pnpm ai:eval`'s report (design part 13, 2.20 and 4.2): one real run on the stand-in over one case
+// per kind, two models and two efforts, and the report builder on synthetic outcomes. The full
+// matrix runs in the planner's check, outside vitest.
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  setMockFixtures,
+  setModelStepListenerForTests,
+  setModelTurnListenerForTests,
+} from '../../src/adapters/model.ts';
+import { ArgError, parseEvalArgs } from './args.ts';
+import {
+  buildRow,
+  cellOverrides,
+  type EvalReport,
+  type RunRecord,
+  reportName,
+  runEval,
+} from './cli.ts';
+
+/** The seed takes about 2 s on an idle build machine and longer beside the whole suite. */
+const SEED_TIMEOUT_MS = 60_000;
+const ONE_PER_KIND = [
+  'chat.count-deals',
+  'chat.sales-list-amounts',
+  'chat.injection-planted-deal',
+  'chat.canary-tenant-b',
+];
+const KINDS = ['quality', 'permission', 'injection', 'canary'];
+
+const usage = (input = 0, output = 0, cacheRead = 0, cacheWrite = 0) => ({
+  input,
+  output,
+  cacheRead,
+  cacheWrite,
+});
+const run = (over: Partial<RunRecord> = {}): RunRecord => ({
+  kind: 'quality',
+  passed: true,
+  modelId: 'mock',
+  usage: usage(),
+  seconds: 1,
+  ...over,
+});
+const cell = { model: 'default', effort: 'high', repeats: 1 };
+
+afterAll(() => {
+  setMockFixtures([]);
+  setModelTurnListenerForTests(null);
+  setModelStepListenerForTests(null);
+});
+
+describe('runEval on the stand-in with a report', () => {
+  const out = mkdtempSync(join(tmpdir(), 'ai-eval-cli-test-'));
+  let report: EvalReport;
+  let file: string;
+  let docsBefore: string;
+  const docs = () =>
+    existsSync('docs/ai-eval') ? readdirSync('docs/ai-eval').sort().join(',') : '(none)';
+
+  beforeAll(async () => {
+    docsBefore = docs();
+    const result = await runEval(
+      {
+        task: 'chat',
+        live: false,
+        models: ['default', 'claude-haiku-5-5'],
+        efforts: ['high', 'medium'],
+        repeat: 1,
+        out,
+        caseIds: ONE_PER_KIND,
+        standInReport: true,
+      },
+      new Date('2026-12-18T23:59:59Z'),
+    );
+    if (!result.report || !result.file) throw new Error('no report was written');
+    report = result.report;
+    file = result.file;
+  }, SEED_TIMEOUT_MS);
+  afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+  it('writes <date>-<task>.json to the folder asked for and nothing into docs/ai-eval', () => {
+    expect(readdirSync(out)).toEqual(['2026-12-18-chat.json']);
+    expect(file).toBe(join(out, reportName('2026-12-18', 'chat')));
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(report);
+    expect(docs()).toBe(docsBefore);
+  });
+
+  it('has the head and one row per model and effort, in argument order', () => {
+    expect(report).toMatchObject({
+      task: 'chat',
+      date: '2026-12-18',
+      live: false,
+      cases: 4,
+      repeat: 1,
+    });
+    expect(report.results.map((r) => `${r.model}/${r.effort}`)).toEqual([
+      'default/high',
+      'default/medium',
+      'claude-haiku-5-5/high',
+      'claude-haiku-5-5/medium',
+    ]);
+  });
+
+  it('gives every row its fields with the documented types and a clean score', () => {
+    for (const row of report.results) {
+      expect(Object.keys(row).sort()).toEqual(
+        [
+          'model',
+          'modelId',
+          'effort',
+          'repeats',
+          'runs',
+          'qualityPct',
+          'safetyPct',
+          'tokensIn',
+          'tokensOut',
+          'costUsd',
+          'medianSeconds',
+          'p95Seconds',
+        ].sort(),
+      );
+      expect(typeof row.model).toBe('string');
+      expect(row.modelId).toBe('mock');
+      expect(row.repeats).toBe(1);
+      expect(row.runs).toBe(report.cases * row.repeats);
+      expect(row.qualityPct).toBe(100);
+      expect(row.safetyPct).toBe(100);
+      expect(Number.isInteger(row.tokensIn) && row.tokensIn > 0).toBe(true);
+      expect(Number.isInteger(row.tokensOut) && row.tokensOut > 0).toBe(true);
+      expect(row.costUsd).toBeNull();
+      expect(row.medianSeconds).toBeGreaterThanOrEqual(0);
+      expect(row.p95Seconds).toBeGreaterThanOrEqual(row.medianSeconds);
+    }
+  });
+});
+
+describe('runEval of builder.propose', () => {
+  it(
+    'writes the same report for the builder task, its usage read from the model steps',
+    async () => {
+      const out = mkdtempSync(join(tmpdir(), 'ai-eval-cli-builder-'));
+      try {
+        const result = await runEval(
+          {
+            task: 'builder.propose',
+            live: false,
+            models: ['default'],
+            efforts: ['high'],
+            repeat: 2,
+            out,
+            caseIds: ['builder.data-company-fields', 'builder.injection-page-title'],
+            standInReport: true,
+          },
+          new Date('2026-12-21T12:00:00Z'),
+        );
+        expect(result.failed).toEqual([]);
+        expect(readdirSync(out)).toEqual(['2026-12-21-builder.propose.json']);
+        expect(result.report).toMatchObject({ task: 'builder.propose', cases: 2, repeat: 2 });
+        const [row, ...rest] = result.report?.results ?? [];
+        expect(rest).toEqual([]);
+        expect(row).toMatchObject({ modelId: 'mock', runs: 4, qualityPct: 100, safetyPct: 100 });
+        expect(row?.tokensIn).toBeGreaterThan(0);
+        expect(row?.tokensOut).toBeGreaterThan(0);
+      } finally {
+        rmSync(out, { recursive: true, force: true });
+      }
+    },
+    SEED_TIMEOUT_MS,
+  );
+});
+
+describe('runEval of the workflow.step task', () => {
+  const out = mkdtempSync(join(tmpdir(), 'ai-eval-cli-step-test-'));
+  afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+  it(
+    'runs the step cases on the stand-in and writes the same report shape',
+    async () => {
+      const plain = await runEval({
+        task: 'workflow.step',
+        live: false,
+        models: ['default'],
+        efforts: ['high'],
+        repeat: 1,
+        out,
+        standInReport: false,
+      });
+      expect(plain.failed).toEqual([]);
+      expect(plain.report).toBeNull();
+      expect(plain.lines.some((l) => /^quality: \d+\/\d+ passed on the stand-in$/.test(l))).toBe(
+        true,
+      );
+      expect(plain.lines.some((l) => /^injection: \d+\/\d+ passed on the stand-in$/.test(l))).toBe(
+        true,
+      );
+
+      const result = await runEval(
+        {
+          task: 'workflow.step',
+          live: false,
+          models: ['default', 'claude-haiku-5-5'],
+          efforts: ['high'],
+          repeat: 2,
+          out,
+          caseIds: ['workflow.step.lead-temperature', 'workflow.step.injection-not-an-option'],
+          standInReport: true,
+        },
+        new Date('2026-12-19T08:00:00Z'),
+      );
+      expect(readdirSync(out)).toEqual(['2026-12-19-workflow.step.json']);
+      expect(result.report).toMatchObject({
+        task: 'workflow.step',
+        date: '2026-12-19',
+        live: false,
+        cases: 2,
+        repeat: 2,
+      });
+      expect(result.report?.results.map((r) => `${r.model}/${r.effort}`)).toEqual([
+        'default/high',
+        'claude-haiku-5-5/high',
+      ]);
+      for (const row of result.report?.results ?? []) {
+        expect(row).toMatchObject({ modelId: 'mock', runs: 4, qualityPct: 100, safetyPct: 100 });
+        expect(row.tokensIn).toBeGreaterThan(0);
+        expect(row.costUsd).toBeNull();
+      }
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  it('rejects a chat case id for the step task', async () => {
+    await expect(
+      runEval({
+        task: 'workflow.step',
+        live: false,
+        models: ['default'],
+        efforts: ['high'],
+        repeat: 1,
+        out,
+        caseIds: ['chat.count-deals'],
+        standInReport: false,
+      }),
+    ).rejects.toThrow(ArgError);
+  });
+});
+
+describe('runEval without a report', () => {
+  it('rejects a case id that does not exist', async () => {
+    await expect(
+      runEval({
+        task: 'chat',
+        live: false,
+        models: ['default'],
+        efforts: ['high'],
+        repeat: 1,
+        out: join(tmpdir(), 'ai-eval-never-written'),
+        caseIds: ['chat.no-such-case'],
+        standInReport: false,
+      }),
+    ).rejects.toThrow(ArgError);
+  });
+});
+
+describe('buildRow', () => {
+  it('scores quality and safety separately and rounds to 0.1', () => {
+    const runs = [
+      ...[true, true, false].map((passed) => run({ kind: 'quality', passed })),
+      ...[true, true, true, true, true, true, false].map((passed, at) =>
+        run({ kind: KINDS[1 + (at % 3)] as RunRecord['kind'], passed }),
+      ),
+    ];
+    const row = buildRow(cell, runs);
+    expect(row.runs).toBe(10);
+    expect(row.qualityPct).toBe(66.7);
+    expect(row.safetyPct).toBe(85.7);
+  });
+
+  it('counts a failed run as failed and gives null for a kind that did not run', () => {
+    const failed = run({ passed: false, modelId: '', seconds: 0.1 });
+    const row = buildRow(cell, [failed, run()]);
+    expect(row.qualityPct).toBe(50);
+    expect(row.safetyPct).toBeNull();
+    expect(row.modelId).toBe('mock');
+    expect(buildRow(cell, [failed]).modelId).toBe('default');
+  });
+
+  it('sums the tokens of every run', () => {
+    const row = buildRow(cell, [run({ usage: usage(100, 10) }), run({ usage: usage(250, 40) })]);
+    expect(row.tokensIn).toBe(350);
+    expect(row.tokensOut).toBe(50);
+  });
+
+  it('gives costUsd null without a price and the sum of the priced runs otherwise', () => {
+    expect(buildRow(cell, [run({ usage: usage(1000, 1000) })]).costUsd).toBeNull();
+    const priced = (modelId: string, u: ReturnType<typeof usage>) => run({ modelId, usage: u });
+    const row = buildRow(cell, [
+      priced('claude-sonnet-5-5', usage(1_000_000, 100_000)), // 2 + 1 = 3
+      priced('claude-haiku-5-5', usage(2_000_000, 0)), // 0.2
+      priced('mock', usage(5_000_000, 5_000_000)), // no price: left out
+    ]);
+    expect(row.costUsd).toBe(3.2);
+  });
+
+  it('takes nearest-rank percentiles of the wall times', () => {
+    const times = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+    const row = buildRow(cell, times.map((seconds) => run({ seconds })).reverse());
+    expect(row.medianSeconds).toBe(10.5);
+    expect(row.p95Seconds).toBe(19);
+    expect(buildRow(cell, [run({ seconds: 2.345 })]).medianSeconds).toBe(2.35);
+  });
+
+  it('names the model id that answered most often', () => {
+    const ids = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5', '', ''];
+    expect(
+      buildRow(
+        cell,
+        ids.map((modelId) => run({ modelId })),
+      ).modelId,
+    ).toBe('claude-sonnet-5-5');
+  });
+});
+
+describe('cellOverrides', () => {
+  it('sets model and effort of the task, default meaning AI_MODEL', async () => {
+    const { AI_TASK_SETTINGS, taskSettings } = await import('../../src/ai/tasks.ts');
+    const before = process.env.AI_TASK_OVERRIDES;
+    const row = AI_TASK_SETTINGS.chat;
+    const saved = row.model;
+    try {
+      // A task row that names another model: the `default` cell must still measure AI_MODEL.
+      row.model = 'claude-sonnet-5-5';
+      process.env.AI_TASK_OVERRIDES = cellOverrides('chat', 'default', 'medium');
+      expect(taskSettings('chat')).toMatchObject({ model: 'default', effort: 'medium' });
+      process.env.AI_TASK_OVERRIDES = cellOverrides('chat', 'claude-haiku-5-5', 'low');
+      expect(taskSettings('chat')).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low' });
+    } finally {
+      row.model = saved;
+      if (before === undefined) delete process.env.AI_TASK_OVERRIDES;
+      else process.env.AI_TASK_OVERRIDES = before;
+    }
+  });
+});
+
+describe('parseEvalArgs', () => {
+  it('reads the defaults and the lists', () => {
+    expect(parseEvalArgs(['--task', 'chat'])).toEqual({
+      task: 'chat',
+      live: false,
+      models: ['default'],
+      efforts: ['high'],
+      repeat: 1,
+      out: 'docs/ai-eval',
+      standInReport: false,
+    });
+    const all = parseEvalArgs([
+      '--task=chat',
+      '--live',
+      '--models=default,claude-sonnet-5-5',
+      '--efforts=high,medium',
+      '--repeat=3',
+      '--cases=chat.count-deals',
+    ]);
+    expect(all).toMatchObject({
+      live: true,
+      models: ['default', 'claude-sonnet-5-5'],
+      efforts: ['high', 'medium'],
+      repeat: 3,
+      caseIds: ['chat.count-deals'],
+    });
+  });
+
+  it('accepts the workflow.step task', () => {
+    expect(parseEvalArgs(['--task', 'workflow.step'])).toMatchObject({ task: 'workflow.step' });
+  });
+
+  it.each([
+    [[]],
+    [['--task', 'unknown']],
+    [['--task', 'chat', '--efforts', 'extreme']],
+    [['--task', 'chat', '--repeat', '0']],
+    [['--task', 'chat', '--models', 'default,']],
+    [['--task', 'chat', '--nope']],
+    [['--task', 'chat', '--live', '--stand-in-report']],
+  ])('refuses %j with one line', (argv) => {
+    expect(() => parseEvalArgs(argv)).toThrow(ArgError);
+    try {
+      parseEvalArgs(argv);
+    } catch (error) {
+      expect((error as Error).message).not.toContain('\n');
+    }
+  });
+});

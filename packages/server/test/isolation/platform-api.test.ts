@@ -5,16 +5,21 @@
 // a function without an entry fails. A swapped call answers nothing of B, or refuses, unless the
 // contract has the function trust that id (tenancy.md §3); nothing of B changes either way.
 // A function erp_client may not execute has no entry; `branding_set` (F-02) has its own case.
+// A function that takes no id and answers data of no tenant (`ACROSS_TENANTS`) has an entry that
+// swaps nothing and its own case below.
 // A function that takes no argument (`design_default`) can be given no id of B: its entry is
 // `args: []`, and its case calls it as erp_client, which must succeed (so the function really
 // takes no argument), answer nothing of B and change nothing of B.
 import './faults.ts';
+import type { SqlRunner } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
+import { ACROSS_TENANTS } from '../isolation-inputs/platform-api.ts';
 import type { PlatformArg } from '../isolation-inputs/types.ts';
 import { platformInputs } from './registry.ts';
-import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
+import { changed, createWorld, fingerprint, leaksOf, PLAN, type World } from './world.ts';
 
 const signatures = await withConn('migrator', 'platform', (c) =>
   c.query<{ name: string; nargs: number }>(
@@ -56,13 +61,98 @@ async function callAsClient(name: string, args: PlatformArg[], values: unknown[]
   );
 }
 
+/**
+ * Runs `fn` on one connection of `role` in a transaction that is always rolled back: the functions
+ * that act on every tenant (`billing_advance`, `billing_notices_claim`) leave the shared test
+ * database as it was for the files that run beside this one.
+ */
+async function rolledBack<T>(
+  role: 'client' | 'migrator',
+  fn: (c: SqlRunner) => Promise<T>,
+): Promise<T> {
+  return withConn(role, 'platform', async (c) => {
+    await c.query('begin');
+    try {
+      await c.query(`set local lock_timeout = '10s'`);
+      return await fn(c);
+    } finally {
+      await c.query('rollback');
+    }
+  });
+}
+
+/** Rows this transaction inserted, updated and deleted so far, per table (any role may read it). */
+async function writesOf(c: SqlRunner): Promise<Record<string, number[]>> {
+  const rows = await c.query(
+    `select schemaname::text || '.' || relname::text as t,
+            n_tup_ins::int as i, n_tup_upd::int as u, n_tup_del::int as d
+       from pg_stat_xact_user_tables`,
+  );
+  return Object.fromEntries(
+    rows.map((r) => [String(r.t), [Number(r.i), Number(r.u), Number(r.d)]]),
+  );
+}
+
+/** `<table> insert|update|delete` for each count that grew between the two readings. */
+function written(before: Record<string, number[]>, after: Record<string, number[]>): string[] {
+  const verbs = ['insert', 'update', 'delete'];
+  const out: string[] = [];
+  for (const [table, counts] of Object.entries(after)) {
+    counts.forEach((n, i) => {
+      if (n > (before[table]?.[i] ?? 0)) out.push(`${table} ${verbs[i]}`);
+    });
+  }
+  return out.sort();
+}
+
+type Snapshot = Record<string, { row: Record<string, unknown>; mine: boolean }>;
+
+/** Every row of a platform table by its key, and whether this transaction wrote it. */
+async function rowsOf(c: SqlRunner, table: string, key: string): Promise<Snapshot> {
+  const rows = await c.query(
+    `select x.${key}::text as id, to_jsonb(x) as row,
+            (x.xmin::text)::int8 = txid_current() % 4294967296 as mine
+       from platform.${table} x`,
+  );
+  return Object.fromEntries(
+    rows.map((r) => [
+      String(r.id),
+      { row: r.row as Record<string, unknown>, mine: r.mine === true },
+    ]),
+  );
+}
+
+/** The columns that differ from `before` in each row this transaction wrote. */
+function columnsWritten(before: Snapshot, after: Snapshot): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [id, now] of Object.entries(after)) {
+    if (!now.mine) continue;
+    const old = before[id]?.row ?? {};
+    const cols = Object.keys(now.row).filter(
+      (k) => JSON.stringify(now.row[k]) !== JSON.stringify(old[k]),
+    );
+    if (cols.length > 0) out[id] = cols.sort();
+  }
+  return out;
+}
+
+const BIG = 1_000_000;
+const daysAgo = (n: number): string => new Date(Date.now() - n * 86_400_000).toISOString();
+
 describe('the platform functions, as erp_client', () => {
   it('reads the functions from the catalog, and the registry names no other', () => {
     expect(catalog.length).toBeGreaterThan(10);
     expect(Object.keys(platformInputs).filter((n) => !catalog.includes(n))).toEqual([]);
     // An entry that swaps no id would make no case: the function would be covered in name only.
-    // An entry without arguments has its own case below.
+    // The functions that take no id at all are pinned by name and each has its own case below;
+    // an entry without arguments has its own case below too.
+    expect(Object.keys(ACROSS_TENANTS)).toEqual([
+      'plans_public',
+      'billing_advance',
+      'billing_notices_claim',
+    ]);
     const swapless = Object.entries(platformInputs)
+      .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
       .filter(([, e]) => e.args.length > 0 && !e.args.some((a) => (a.swap ?? []).length > 0))
       .map(([n]) => n);
     expect(swapless, 'functions whose entry swaps no id of B').toEqual([]);
@@ -111,6 +201,413 @@ describe('the platform functions, as erp_client', () => {
       }
     });
   }
+
+  // ACROSS_TENANTS: `plans_public` (migration 0641) takes no id. As erp_client it answers the
+  // active public plans, each row exactly the plan columns, and no id of A or B; nothing of B
+  // changes.
+  it('platform function plans_public: answers plan data only, no id of either tenant', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('plans_public');
+    expect(platformInputs.plans_public?.args).toEqual([]);
+    const answer = await callAsClient('plans_public', [], []);
+    expect(answer.code).toBeNull();
+    const columns = 'description features key limits name seat_max seat_min sort';
+    for (const row of answer.rows) expect(Object.keys(row).sort().join(' ')).toBe(columns);
+    // Every plan it answers is active and public; the world's own plan is neither.
+    const keys = answer.rows.map((r) => String(r.key));
+    const hidden = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select key from platform.plans
+          where key = any($1::text[]) and not (status = 'active' and public)`,
+        [keys],
+      ),
+    );
+    expect(hidden).toEqual([]);
+    expect(keys).not.toContain('isolation');
+    expect(leaksOf(answer.rows, w.b, [])).toEqual([]);
+    expect(leaksOf(answer.rows, w.a, [])).toEqual([]);
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `billing_advance` (migration 0644) takes no id and acts on every tenant, so
+  // every call runs in a transaction that is rolled back. As erp_client: with A overdue for 60
+  // days (`billing_set_past_due`, in the same transaction) it stores A as `shut` and writes
+  // nothing but `tenant_billing` rows and, for an ended card-less trial of the shared database,
+  // `tenants` rows; A stays active (a failed payment never closes a tenant). Its rows are exactly
+  // tenant id and two state names, none of B (B's state is in line). As the migrator, with three
+  // planted tenants: every row the call wrote differs from before only in
+  // `tenant_billing.state`/`state_since` or `tenants.status`/`closed_at`, and only a tenant whose
+  // card-less trial ended is closed. Nothing of B changes.
+  it('platform function billing_advance: in a rolled-back transaction, changes only the stored state and closes only an ended card-less trial', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('billing_advance');
+    expect(platformInputs.billing_advance?.args.some((a) => a.swap?.length)).toBe(false);
+    await rolledBack('client', async (c) => {
+      await c.query('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [
+        w.a.ids.tenantId,
+        daysAgo(60),
+      ]);
+      const was = await writesOf(c);
+      const rows = await c.query('select * from platform_api.billing_advance($1::int)', [BIG]);
+      const what = written(was, await writesOf(c));
+      expect(what.filter((t) => t !== 'platform.tenants update')).toEqual([
+        'platform.tenant_billing update',
+      ]);
+      for (const row of rows) {
+        expect(Object.keys(row).sort().join(' ')).toBe('from_state tenant_id to_state');
+      }
+      expect(rows).toContainEqual({
+        tenant_id: w.a.ids.tenantId,
+        from_state: 'active',
+        to_state: 'shut',
+      });
+      const [runtime] = await c.query('select status from platform_api.tenant_runtime($1::uuid)', [
+        w.a.ids.tenantId,
+      ]);
+      expect(runtime?.status).toBe('active');
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      // Again in the same transaction: nothing more to change for A.
+      const again = await c.query('select * from platform_api.billing_advance($1::int)', [BIG]);
+      expect(again.map((r) => r.tenant_id)).not.toContain(w.a.ids.tenantId);
+    });
+
+    await rolledBack('migrator', async (c) => {
+      const plant = async (pastDue: string | null, trialEnds: string | null) => {
+        const id = newId();
+        await c.query(
+          `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+           values ($1::uuid, 'K1 billing', $2, 'active', 'eu', 'main', $3)`,
+          [id, `k1b${id.replaceAll('-', '').slice(-14)}`, PLAN],
+        );
+        await c.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since, trial_ends_at)
+           values ($1::uuid, $2::timestamptz, $3::timestamptz)`,
+          [id, pastDue, trialEnds],
+        );
+        return id;
+      };
+      const ended = await plant(null, daysAgo(40));
+      const unpaid = await plant(daysAgo(60), null);
+      const readOnly = await plant(null, daysAgo(5));
+      const billing = await rowsOf(c, 'tenant_billing', 'tenant_id');
+      const tenants = await rowsOf(c, 'tenants', 'id');
+      const was = await writesOf(c);
+      const rows = await c.query('select * from platform_api.billing_advance($1::int)', [BIG]);
+      const what = written(was, await writesOf(c));
+      expect(what).toEqual(['platform.tenant_billing update', 'platform.tenants update']);
+      const to = Object.fromEntries(rows.map((r) => [String(r.tenant_id), r.to_state]));
+      expect([to[ended], to[unpaid], to[readOnly]]).toEqual(['closed', 'shut', 'restricted']);
+      const billingCols = columnsWritten(billing, await rowsOf(c, 'tenant_billing', 'tenant_id'));
+      expect(Object.keys(billingCols).sort()).toEqual(rows.map((r) => String(r.tenant_id)).sort());
+      for (const cols of Object.values(billingCols)) {
+        expect(cols.filter((k) => k !== 'state' && k !== 'state_since')).toEqual([]);
+      }
+      const tenantCols = columnsWritten(tenants, await rowsOf(c, 'tenants', 'id'));
+      expect(Object.keys(tenantCols)).toContain(ended);
+      expect(Object.keys(tenantCols)).not.toContain(unpaid);
+      expect(Object.keys(tenantCols)).not.toContain(readOnly);
+      for (const [id, cols] of Object.entries(tenantCols)) {
+        expect(cols).toEqual(['closed_at', 'status']);
+        // Only an active tenant whose card-less trial ended, never one with an overdue payment.
+        const b = billing[id]?.row ?? {};
+        expect([tenants[id]?.row.status, b.past_due_since, b.trial_ends_at !== null]).toEqual([
+          'active',
+          null,
+          true,
+        ]);
+        expect(to[id]).toBe('closed');
+      }
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `billing_notices_claim` (migration 0644) takes no id and acts on every
+  // tenant: as erp_client, in a transaction that is rolled back, with A overdue for 8 days it
+  // claims A's newest reminder (`past_due:<date>:d7`, kind `payment_failed`) once, writes nothing
+  // but `billing_notices`, and answers exactly tenant id, key and kind, nothing of B (B has
+  // nothing due). `billing_notice_sent` then writes only that notice's row. Nothing of B changes.
+  it('platform function billing_notices_claim: in a rolled-back transaction, writes only billing_notices and answers only tenant id, key and kind', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('billing_notices_claim');
+    expect(platformInputs.billing_notices_claim?.args.some((a) => a.swap?.length)).toBe(false);
+    await rolledBack('client', async (c) => {
+      const since = daysAgo(8);
+      await c.query('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [
+        w.a.ids.tenantId,
+        since,
+      ]);
+      const was = await writesOf(c);
+      const claim = 'select * from platform_api.billing_notices_claim($1::int)';
+      const rows = await c.query(claim, [BIG]);
+      const what = written(was, await writesOf(c));
+      expect(what.filter((t) => t !== 'platform.billing_notices update')).toEqual([
+        'platform.billing_notices insert',
+      ]);
+      for (const row of rows) expect(Object.keys(row).sort().join(' ')).toBe('key kind tenant_id');
+      const key = `past_due:${since.slice(0, 10)}:d7`;
+      const ofA = rows.filter((r) => r.tenant_id === w.a.ids.tenantId);
+      expect(ofA).toEqual([{ tenant_id: w.a.ids.tenantId, key, kind: 'payment_failed' }]);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      const again = await c.query(claim, [BIG]);
+      expect(again.filter((r) => r.tenant_id === w.a.ids.tenantId)).toEqual([]);
+      const mid = await writesOf(c);
+      await c.query('select platform_api.billing_notice_sent($1::uuid, $2::text)', [
+        w.a.ids.tenantId,
+        key,
+      ]);
+      expect(written(mid, await writesOf(c))).toEqual(['platform.billing_notices update']);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // The functions of track T06B (migrations 0641 to 0645) called as erp_client with tenant B's
+  // own ids, each in a transaction that is rolled back: what the client role learns from each and
+  // what it writes, written down and asserted (docs/design/part-06.md 5.3, K1). `plans_public`,
+  // `billing_advance` and `billing_notices_claim` take no id and have their cases above.
+  describe("what erp_client learns from the T06B functions with tenant B's own ids", () => {
+    const callIn = async (c: SqlRunner, text: string, params: unknown[]) =>
+      c.query(text, params).then(
+        (rows) => ({ rows, code: null as string | null }),
+        (e: { code?: string; message?: string }) => ({
+          rows: [] as Record<string, unknown>[],
+          code: String(e.message ?? e.code),
+        }),
+      );
+    /** Runs the call in a savepoint, so a raised error leaves the transaction usable. */
+    const tryCall = async (c: SqlRunner, text: string, params: unknown[]) => {
+      await c.query('savepoint learn');
+      const out = await callIn(c, text, params);
+      await c.query(out.code ? 'rollback to savepoint learn' : 'release savepoint learn');
+      return out;
+    };
+    const bUnchanged = async () =>
+      expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+
+    it("platform function billing_state: with B's tenantId learns B's billing state, stage, dates, policy key, reminder days, read-only features and trial rules, and writes nothing", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        const rows = await c.query('select * from platform_api.billing_state($1::uuid)', [
+          w.b.ids.tenantId,
+        ]);
+        expect(written(was, await writesOf(c))).toEqual([]);
+        expect(rows).toHaveLength(1);
+        expect(Object.keys(rows[0] ?? {}).sort()).toEqual([
+          'close_at',
+          'policy_key',
+          'readonly_features',
+          'reminder_days',
+          'restricted_at',
+          'shut_at',
+          'stage',
+          'state',
+          'trial_ends_at',
+          'trial_features_off',
+          'trial_limits',
+        ]);
+        // B pays (the world's active subscription): nothing but its own rules, no id of B.
+        expect(rows[0]).toMatchObject({ state: 'active', stage: 'ok', trial_ends_at: null });
+        expect(leaksOf(rows, w.b, [])).toEqual([]);
+      });
+      await bUnchanged();
+    });
+
+    it("platform function billing_stage: with B's tenantId learns B's stage and its two dates only, and writes nothing", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        const rows = await c.query('select * from platform_api.billing_stage($1::uuid)', [
+          w.b.ids.tenantId,
+        ]);
+        expect(written(was, await writesOf(c))).toEqual([]);
+        expect(rows).toEqual([{ stage: 'ok', restricted_at: null, shut_at: null }]);
+      });
+      await bUnchanged();
+    });
+
+    it("platform function tenant_set_plan: with B's tenantId learns nothing and writes only B's plan key (the server's trusted call)", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        const rows = await c.query(
+          'select platform_api.tenant_set_plan($1::uuid, $2::text)::text as r',
+          [w.b.ids.tenantId, PLAN],
+        );
+        expect(rows).toEqual([{ r: '' }]);
+        expect(written(was, await writesOf(c))).toEqual(['platform.tenants update']);
+        const unknown = await tryCall(
+          c,
+          'select platform_api.tenant_set_plan($1::uuid, $2::text)',
+          [w.b.ids.tenantId, `k1-none-${newId()}`],
+        );
+        expect(unknown.code).toBe('UNKNOWN_PLAN');
+      });
+      await bUnchanged();
+    });
+
+    it("platform function trial_offer_resolve: with B's owner's address learns at most an offer's id, days and card rule, and writes nothing", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        const rows = await c.query(
+          'select * from platform_api.trial_offer_resolve($1::text, $2::text, $3::text)',
+          [PLAN, null, w.b.ids.ownerEmail],
+        );
+        expect(written(was, await writesOf(c))).toEqual([]);
+        for (const row of rows)
+          expect(Object.keys(row).sort()).toEqual(['card_required', 'days', 'id']);
+        expect(leaksOf(rows, w.b, [])).toEqual([]);
+      });
+      await bUnchanged();
+    });
+
+    it("platform function signup_set_offer: with B's started signup and an offer of its plan learns B's signup row (as signup_get does) and writes only that signup's offer", async () => {
+      const offerId = newId();
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
+           values ($1::uuid, 'campaign', $2, $3, 14, false, $4::uuid)`,
+          [offerId, `k1offer-${offerId.slice(-12)}`, PLAN, newId()],
+        ),
+      );
+      try {
+        await rolledBack('client', async (c) => {
+          const was = await writesOf(c);
+          const rows = await c.query(
+            'select * from platform_api.signup_set_offer($1::uuid, $2::uuid)',
+            [w.b.ids.signupId, offerId],
+          );
+          expect(written(was, await writesOf(c))).toEqual(['platform.signups update']);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]).toMatchObject({
+            id: w.b.ids.signupId,
+            email: w.b.ids.ownerEmail,
+            user_id: w.b.ids.ownerId,
+            status: 'started',
+            trial_offer_id: offerId,
+          });
+          const [signup] = await c.query('select * from platform_api.signup_get($1::uuid)', [
+            w.b.ids.signupId,
+          ]);
+          expect(signup, 'signup_get reveals the same signup').toBeDefined();
+        });
+      } finally {
+        await withConn('migrator', 'platform', (c) =>
+          c.query('delete from platform.trial_offers where id = $1::uuid', [offerId]),
+        );
+      }
+      await bUnchanged();
+    });
+
+    it("platform function signup_mark_trial: with B's started signup (no offer) learns false and writes nothing", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        const rows = await c.query(
+          'select platform_api.signup_mark_trial($1::uuid, $2::text) as r',
+          [w.b.ids.signupId, `k1ip${newId()}`],
+        );
+        expect(rows).toEqual([{ r: false }]);
+        expect(written(was, await writesOf(c))).toEqual([]);
+      });
+      await bUnchanged();
+    });
+
+    it("platform function provision_tenant: with B's started signup learns SIGNUP_NOT_PAID and writes nothing", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        const out = await tryCall(
+          c,
+          'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text)',
+          [w.b.ids.signupId, newId(), w.b.ids.ownerId, `${w.b.sentinel}s.erp.test`],
+        );
+        expect(out).toEqual({ rows: [], code: 'SIGNUP_NOT_PAID' });
+        expect(written(was, await writesOf(c))).toEqual([]);
+      });
+      await bUnchanged();
+    });
+
+    it("platform function funnel_track: with B's signup learns whether the event was new, with B's tenantId alone that B has no signup; writes only funnel_events", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        const track = 'select platform_api.funnel_track($1::uuid, $2::uuid, $3::text) as r';
+        const first = await c.query(track, [w.b.ids.signupId, null, 'trial_refused']);
+        const again = await c.query(track, [w.b.ids.signupId, null, 'trial_refused']);
+        expect([first, again]).toEqual([[{ r: true }], [{ r: false }]]);
+        // The world's tenants were seeded, not signed up: no signup names B's tenant.
+        expect(await c.query(track, [null, w.b.ids.tenantId, 'trial_refused'])).toEqual([
+          { r: false },
+        ]);
+        expect(written(was, await writesOf(c))).toEqual(['platform.funnel_events insert']);
+      });
+      await bUnchanged();
+    });
+
+    const subscriptionRow = () => ({
+      id: newId(),
+      plan: PLAN,
+      reference_id: w.b.ids.tenantId,
+      stripe_subscription_id: `k1-sub-${newId()}`,
+      status: 'active',
+      seats: 1,
+    });
+
+    it("platform function auth_subscription_save: with B's tenantId learns only the row it was given back and writes only that subscription row", async () => {
+      await rolledBack('client', async (c) => {
+        const row = subscriptionRow();
+        const was = await writesOf(c);
+        const rows = await c.query(
+          'select r from platform_api.auth_subscription_save($1::jsonb) r',
+          [JSON.stringify(row)],
+        );
+        expect(written(was, await writesOf(c))).toEqual(['auth.subscription insert']);
+        expect(rows).toHaveLength(1);
+        const saved = rows[0]?.r as Record<string, unknown>;
+        expect(saved).toMatchObject(row);
+        expect(leaksOf(rows, w.b, [row.id, w.b.ids.tenantId])).toEqual([]);
+      });
+      await bUnchanged();
+    });
+
+    it("platform function billing_subscription_attach: with B's tenantId learns only whether B has a current subscription (it has: nothing answered, nothing written)", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        const rows = await c.query(
+          'select r from platform_api.billing_subscription_attach($1::jsonb) r',
+          [JSON.stringify(subscriptionRow())],
+        );
+        expect(rows).toEqual([]);
+        expect(written(was, await writesOf(c))).toEqual([]);
+      });
+      await bUnchanged();
+    });
+
+    it("platform function billing_notice_sent: with B's tenantId and a key B does not hold learns nothing and writes nothing", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        const rows = await c.query(
+          'select platform_api.billing_notice_sent($1::uuid, $2::text)::text as r',
+          [w.b.ids.tenantId, `k1:${newId()}`],
+        );
+        // A `language sql` function returning void answers null.
+        expect(rows).toEqual([{ r: null }]);
+        expect(written(was, await writesOf(c))).toEqual([]);
+      });
+      await bUnchanged();
+    });
+
+    it('names every function of migrations 0641 to 0645 that erp_client may execute', () => {
+      const track = [
+        'billing_advance',
+        'billing_notice_sent',
+        'billing_notices_claim',
+        'billing_stage',
+        'billing_state',
+        'billing_subscription_attach',
+        'auth_subscription_save',
+        'funnel_track',
+        'plans_public',
+        'provision_tenant',
+        'signup_mark_trial',
+        'signup_set_offer',
+        'tenant_set_plan',
+        'trial_offer_resolve',
+      ];
+      for (const name of track) expect(catalog, name).toContain(name);
+    });
+  });
 
   // F-02 (tenancy.md §1.4, migration 0102): `branding_set` is granted to erp_admin only, so the
   // catalog above does not list it and the registry has no entry. The refusal is pinned here.

@@ -4,7 +4,9 @@
 //  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded).
 //  2. pg_dump, run as the local superuser (under forced row-level security any other role would
 //     dump no tenant rows or fail), writes a dump; pg_restore, also as the superuser, restores it
-//     into `erp_rehearsal_copy`; the row count of every table in every schema must match.
+//     into `erp_rehearsal_copy`; the row count of every table in every schema must match. Then
+//     `pnpm feed:reset -- --all` (tools/db/feed-reset.mjs) runs against the copy, and every
+//     tenant's feed epoch there must be above the source's.
 //  3. Tenant `acme` is exported with `exportTenant`; the manifest must match the live counts and
 //     the lines of each file of the archive. It is closed and deleted with `deleteTenant`; its
 //     rows must be gone and `globex` must be unchanged.
@@ -14,6 +16,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
+import { TRANSIENT_TABLES } from '../../packages/db/src/tenant-tables.ts';
 import { psql, superuser } from '../db/lib.mjs';
 import { root } from '../dev/lib.mjs';
 
@@ -41,6 +44,14 @@ const env = {
   APP_ENV: 'development',
   APP_DOMAIN: 'localhost:3000',
 };
+// The restored copy has no target of its own (env.ts knows `rehearsal` only): the same role URLs
+// with the copy's database, for tools/db/feed-reset.mjs run without `--target`.
+const copyEnv = { ...env };
+for (const [role, password] of Object.entries(PASSWORDS)) {
+  const url = `postgres://erp_${role}:${password}@localhost:5432/${COPY}`;
+  copyEnv[`${role.toUpperCase()}_PLATFORM_DATABASE_URL`] = url;
+  copyEnv[`${role.toUpperCase()}_TENANT_DATABASE_URL`] = url;
+}
 
 let failed = false;
 function check(name, ok, detail = '') {
@@ -54,8 +65,12 @@ function finishOnFailure() {
   }
 }
 
-function run(command, args) {
-  const r = spawnSync(command, args, { cwd: root, env, stdio: 'inherit' });
+function run(command, args, runEnv = env) {
+  const r = spawnSync(command, args, {
+    cwd: root,
+    env: runEnv,
+    stdio: 'inherit',
+  });
   if (r.status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed (${r.status})`);
 }
 
@@ -127,7 +142,9 @@ function liveCounts(tenantId, { all = false } = {}) {
     .split('\n')
     .filter(Boolean);
   for (const t of tables) {
-    if (!all && DERIVED.includes(t)) continue;
+    // The export leaves out the derived tables and the transient ones (a restore run's own
+    // working rows, `tenant.restore_stage`); `all` counts them too.
+    if (!all && (DERIVED.includes(t) || TRANSIENT_TABLES.includes(t))) continue;
     out[`tenant.${t}`] = Number(
       psql(`select count(*) from tenant."${t}" where tenant_id = '${tenantId}'`, { db: SOURCE }),
     );
@@ -141,6 +158,35 @@ function liveCounts(tenantId, { all = false } = {}) {
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The tables whose manifest count differs from the live one, for the detail of a failed check. */
+function manifestDiff(listed, live) {
+  const keys = [...new Set([...Object.keys(listed), ...Object.keys(live)])].sort();
+  const off = keys
+    .filter((k) => listed[k] !== live[k])
+    .map((k) => `${k} ${listed[k]} against ${live[k]}`);
+  return off.length > 0 ? `; differ: ${off.join(', ')}` : '';
+}
+
+/**
+ * The feed's epoch of every active tenant of a database (no row means 1), read as the superuser
+ * in two statements: the tenants from the platform schema, the epochs from the tenant schema.
+ */
+function epochs(db) {
+  const rows = (sql) =>
+    psql(sql, { db })
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.split('|'));
+  const stored = new Map(
+    rows('select tenant_id, epoch from tenant.change_feed_epoch').map(([id, n]) => [id, Number(n)]),
+  );
+  const out = new Map();
+  for (const [id] of rows(`select id from platform.tenants where status = 'active' order by id`)) {
+    out.set(id, stored.get(id) ?? 1);
+  }
+  return out;
+}
 
 async function main() {
   rmSync(WORK, { recursive: true, force: true });
@@ -160,7 +206,7 @@ async function main() {
   run('pg_dump', ['--format=custom', '--file', DUMP, SUPERUSER_URL(SOURCE)]);
   check('dump written', true, DUMP.slice(root.length + 1));
   psql(`create database ${COPY} owner erp_migrator`);
-  run('pg_restore', ['--exit-on-error', '--no-owner', '--dbname', SUPERUSER_URL(COPY), DUMP]);
+  run('pg_restore', ['--exit-on-error', '--dbname', SUPERUSER_URL(COPY), DUMP]);
   check('dump restored', true, COPY);
   const copy = tableCounts(COPY);
   const names = [...new Set([...source.keys(), ...copy.keys()])].sort();
@@ -174,11 +220,30 @@ async function main() {
   );
   finishOnFailure();
 
+  // 2b. The feed's epoch after the restore (docs/design/part-06.md 2.2): transaction numbers can
+  // repeat on a restored database, so `pnpm feed:reset -- --all` (tools/db/feed-reset.mjs, run
+  // here with the copy's environment and no `--target`) raises every active tenant's epoch on the
+  // copy, and each must then be above the source's.
+  const sourceEpochs = epochs(SOURCE);
+  run('pnpm', ['exec', 'tsx', 'tools/db/feed-reset.mjs', '--all'], copyEnv);
+  const copyEpochs = epochs(COPY);
+  const notRaised = [...copyEpochs.keys()].filter(
+    (id) => !(copyEpochs.get(id) > (sourceEpochs.get(id) ?? 1)),
+  );
+  check(
+    'feed epoch of every tenant of the copy above the source',
+    copyEpochs.size > 0 && notRaised.length === 0,
+    notRaised.length > 0 ? notRaised.join(', ') : `${copyEpochs.size} tenants`,
+  );
+  finishOnFailure();
+
   // 3. Export, close, delete one tenant.
   Object.assign(process.env, rehearsalEnv);
   const { exportTenant, deleteTenant } = await import('../../packages/server-admin/src/index.ts');
   const idOf = (sub) =>
-    psql(`select id from platform.tenants where subdomain = '${sub}'`, { db: SOURCE });
+    psql(`select id from platform.tenants where subdomain = '${sub}'`, {
+      db: SOURCE,
+    });
   const acme = idOf('acme');
   const globex = idOf('globex');
   check('tenants found', Boolean(acme) && Boolean(globex), 'acme and globex');
@@ -194,6 +259,8 @@ async function main() {
     { db: SOURCE },
   );
   delete beforeAcme[layout === 'split' ? 'tenant.records' : 'tenant.records_v2'];
+  // Nor does it hold the stage of a tenant restore (part 38): the export leaves it out too.
+  delete beforeAcme['tenant.restore_stage'];
   // Globex is compared on every table, the index tables included: deleting acme touches none.
   const beforeGlobex = liveCounts(globex, { all: true });
   const chunks = [];
@@ -221,7 +288,7 @@ async function main() {
   check(
     'manifest matches the live counts',
     same(listed, live) && same(Object.keys(listed).sort(), Object.keys(beforeAcme).sort()),
-    `${Object.keys(listed).length} tables`,
+    `${Object.keys(listed).length} tables${manifestDiff(listed, beforeAcme)}`,
   );
   const lineCounts = Object.entries(manifest.counts ?? {}).filter(([key]) => {
     const [schema, table] = key.split('.');

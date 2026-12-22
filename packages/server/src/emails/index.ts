@@ -2,6 +2,12 @@
 import { createElement, type ReactElement } from 'react';
 import { render, toPlainText } from 'react-email';
 import type { EmailContent } from '../adapters/email.ts';
+import {
+  BillingNoticeEmail,
+  type BillingNoticeEmailProps,
+  type BillingNoticeMailKind,
+  billingNoticeSubject,
+} from './billing-notice.tsx';
 import { DigestEmail, type DigestEmailProps, digestSubject } from './digest.tsx';
 import {
   DomainFailedEmail,
@@ -12,6 +18,7 @@ import {
   DomainNoticeEmail,
   type DomainNoticeEmailProps,
   type DomainNoticeKind,
+  type DomainNoticeScope,
   domainNoticeSubject,
 } from './domain-notice.tsx';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
@@ -21,10 +28,27 @@ import {
   notificationSubject,
 } from './notification.tsx';
 import {
+  PasswordCodeEmail,
+  type PasswordCodeEmailProps,
+  passwordCodeSubject,
+} from './password-code.tsx';
+import {
   PlatformNoticeEmail,
   type PlatformNoticeEmailProps,
   platformNoticeSubject,
 } from './platform-notice.tsx';
+import { PortalCodeEmail, type PortalCodeEmailProps, portalCodeSubject } from './portal-code.tsx';
+import {
+  PortalInvitationEmail,
+  type PortalInvitationEmailProps,
+  portalInvitationSubject,
+} from './portal-invitation.tsx';
+import {
+  SecurityNoticeEmail,
+  type SecurityNoticeEmailProps,
+  type SecurityNoticeKind,
+  securityNoticeSubject,
+} from './security-notice.tsx';
 import {
   SendingPausedEmail,
   type SendingPausedEmailProps,
@@ -40,16 +64,25 @@ import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx'
 
 /** The address check of the sending code (tenant mail, workflow emails), for other senders. */
 export { plausibleAddress } from '../email/sender.ts';
+export { SECURITY_NOTICE_KINDS } from './security-notice.tsx';
 export { serviceCreditText } from './service-credit.tsx';
 export { catalogText, emailText, type TextCatalog } from './text.ts';
 export type {
+  BillingNoticeEmailProps,
+  BillingNoticeMailKind,
   DigestEmailProps,
   DomainFailedEmailProps,
   DomainNoticeEmailProps,
   DomainNoticeKind,
+  DomainNoticeScope,
   InvitationEmailProps,
   NotificationEmailProps,
+  PasswordCodeEmailProps,
   PlatformNoticeEmailProps,
+  PortalCodeEmailProps,
+  PortalInvitationEmailProps,
+  SecurityNoticeEmailProps,
+  SecurityNoticeKind,
   SendingPausedEmailProps,
   SignInCodeEmailProps,
   StaffAccessEmailProps,
@@ -68,6 +101,26 @@ export function signInCodeMessage(to: string, props: SignInCodeEmailProps): Prom
     signInCodeSubject(props.code, props.lang),
     createElement(SignInCodeEmail, props),
   );
+}
+
+/** The email with the code that sets a password (design 2.12), ready for `sendEmail`. */
+export function passwordCodeMessage(
+  to: string,
+  props: PasswordCodeEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    passwordCodeSubject(props.code, props.lang),
+    createElement(PasswordCodeEmail, props),
+  );
+}
+
+/** A security notice about the person's own sign-in (design 4.3), ready for `sendEmail`. */
+export function securityNoticeMessage(
+  to: string,
+  props: SecurityNoticeEmailProps,
+): Promise<EmailContent> {
+  return message(to, securityNoticeSubject(props), createElement(SecurityNoticeEmail, props));
 }
 
 /** The invitation email, ready for `sendEmail`. */
@@ -129,12 +182,23 @@ export function staffAccessMessage(
   return message(to, staffAccessSubject(props), createElement(StaffAccessEmail, props));
 }
 
-/** The email about a custom domain (expired, failing, disconnected), ready for `sendEmail`. */
+/**
+ * The email about a custom domain of the workspace or a portal address (expired, failing,
+ * disconnected), ready for `sendEmail`.
+ */
 export function domainNoticeMessage(
   to: string,
   props: DomainNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, domainNoticeSubject(props), createElement(DomainNoticeEmail, props));
+}
+
+/** The platform's billing reminder of one kind (docs/design/part-06.md 4.3), ready for `sendEmail`. */
+export function billingNoticeMessage(
+  to: string,
+  props: BillingNoticeEmailProps,
+): Promise<EmailContent> {
+  return message(to, billingNoticeSubject(props), createElement(BillingNoticeEmail, props));
 }
 
 /**
@@ -146,4 +210,25 @@ export function platformNoticeMessage(
   props: PlatformNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, platformNoticeSubject(props.title), createElement(PlatformNoticeEmail, props));
+}
+
+/** The sign-in code email of a portal, ready for `sendEmail`. */
+export function portalCodeMessage(to: string, props: PortalCodeEmailProps): Promise<EmailContent> {
+  return message(
+    to,
+    portalCodeSubject(props.code, props.portalName, props.lang),
+    createElement(PortalCodeEmail, props),
+  );
+}
+
+/** The invitation to a portal, ready for `sendEmail`. */
+export function portalInvitationMessage(
+  to: string,
+  props: PortalInvitationEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    portalInvitationSubject(props.inviter, props.portalName, props.lang),
+    createElement(PortalInvitationEmail, props),
+  );
 }

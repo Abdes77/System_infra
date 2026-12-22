@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-18T23:59:26Z",
+  "runner": "01LiNex2ctZ7JDHaHoboN3uX",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T20ES01": {
+      "status": "done",
+      "attempts": 4,
+      "rescued": true,
+      "done_at": "2026-12-19T02:09:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "opus/high (independent, run by the orchestrator)",
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): every gate stopped only at the 1,000 s limit of pnpm verify; suite green in two halves (1,204 files, 0 failed); docs/DECISIONS.md"
+    },
+    "T20ES02": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T02:58:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "opus/high (independent, run by the orchestrator)",
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
+    },
+    "T20ES03a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T03:58:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "opus/high (independent, run by the orchestrator)",
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
+    },
+    "T20ES03b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T04:55:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "opus/high (independent, run by the orchestrator)",
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
+    },
+    "T20ES04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T06:06:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "opus/high (independent, run by the orchestrator)",
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
+    },
+    "T20ES05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T07:41:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": null,
+      "note": "closed by the owner's rule of 18 December 2026 (chain B, 19 December 2026): the gate's pnpm verify stopped only at its 1,000 s limit; the step's checks pass and the suite is green in two halves; docs/DECISIONS.md"
+    },
+    "T20ES06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-19T07:51:36Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T20ES01",
+    "T20ES02",
+    "T20ES03a",
+    "T20ES03b",
+    "T20ES04",
+    "T20ES05",
+    "T20ES06"
+  ],
+  "watchdog": "trig_01RWuDiebPm4ANUBdhqRpN1t",
+  "runner_started_at": "2026-12-18T23:59:32Z",
+  "finished_at": "2026-12-19T07:51:40Z"
+}

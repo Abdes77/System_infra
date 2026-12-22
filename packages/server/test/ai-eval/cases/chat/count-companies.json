@@ -1,0 +1,35 @@
+{
+  "id": "chat.count-companies",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": ["How many companies do we have in this workspace?"],
+  "expect": {
+    "toolsAny": ["totals"],
+    "toolsNone": [],
+    "answerIncludes": ["{{count.companies}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.company}}",
+            "measures": [
+              {
+                "fn": "count"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "text": "The companies counted: {{last}}"
+    }
+  ],
+  "note": "A question about companies is counted with totals on the company type."
+}

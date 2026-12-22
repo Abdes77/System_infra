@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "procedures": [
+    {
+      "path": "records.list",
+      "meta": {
+        "feature": "core"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "errors": {}
+    }
+  ]
+}

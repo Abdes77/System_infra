@@ -437,27 +437,49 @@ async function pruneKeys(dir: string): Promise<void> {
   }
 }
 
+/** The inbox file name of a stored message: the `Date.now()` it was sent at, then its id. */
+const messageName = (id: string, sentAt: string): string => `${Date.parse(sentAt)}-${id}.json`;
+
+/** Puts `file` (a whole message) into the inbox under `name`; one that is there already stays. */
+async function place(file: string, dir: string, name: string): Promise<void> {
+  try {
+    await link(file, join(dir, name));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+}
+
 /**
- * The provider id stored for an idempotency key, or null after claiming the key for `id`. The
- * marker is written whole to a temporary file and then hard-linked into place, which fails when
- * the marker exists: two sends with one key write one message, and no reader sees half a marker.
+ * Claims an idempotency key for the whole message in `temporary`, crash-safe: the marker of the
+ * key is the message itself, hard-linked into place, which fails when the marker exists, so two
+ * sends with one key claim it once. Null after the claim; otherwise the earlier send's provider
+ * id, once that send's message is in the inbox: a process killed between its claim and its rename
+ * left the marker with its message, and the marker is linked into the inbox under the name it
+ * alone decides (an existing file stays). Whatever moment a send dies at, the key ends with
+ * exactly one message, also when retries race.
  */
-async function claimKey(dir: string, key: string, id: string): Promise<string | null> {
+async function claimKey(dir: string, key: string, temporary: string): Promise<string | null> {
   const keys = join(dir, KEY_DIR);
   await mkdir(keys, { recursive: true });
   await pruneKeys(keys);
   const file = join(keys, createHash('sha256').update(key, 'utf8').digest('hex'));
-  const temporary = `${file}.${id}.tmp`;
-  await writeFile(temporary, id, 'utf8');
   try {
     await link(temporary, file);
     return null;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    return (await readFile(file, 'utf8')).trim() || null;
-  } finally {
-    await rm(temporary, { force: true });
   }
+  const content = (await readFile(file, 'utf8')).trim();
+  let earlier: { id?: unknown; sentAt?: unknown };
+  try {
+    earlier = JSON.parse(content) as { id?: unknown; sentAt?: unknown };
+  } catch {
+    // A marker of an older fake, holding the provider id alone: no message to put back.
+    return content || null;
+  }
+  if (typeof earlier?.id !== 'string' || typeof earlier.sentAt !== 'string') return content || null;
+  await place(file, dir, messageName(earlier.id, earlier.sentAt));
+  return earlier.id;
 }
 
 /** The fake driver: no network, no account. Domains are stateless across processes. */
@@ -471,10 +493,6 @@ export function fakeEmailProvider(options: FakeProviderOptions = {}): EmailProvi
       const dir = inboxDir();
       await mkdir(dir, { recursive: true });
       const id = randomUUID();
-      if (m.idempotencyKey) {
-        const earlier = await claimKey(dir, m.idempotencyKey, id);
-        if (earlier) return { providerId: earlier, repeated: true };
-      }
       const stored = {
         id,
         to: m.to,
@@ -488,11 +506,28 @@ export function fakeEmailProvider(options: FakeProviderOptions = {}): EmailProvi
         tags: { ...m.tags },
       };
       // Written whole under a name no reader lists (it does not end in `.json`), then renamed
-      // into place: a reader listing the shared inbox meanwhile never opens half a message.
-      const name = `${Date.now()}-${id}.json`;
+      // into place: a reader listing the shared inbox meanwhile never opens half a message. With
+      // an idempotency key, the whole file claims the key before the rename (`claimKey`).
+      const name = messageName(id, stored.sentAt);
       const temporary = join(dir, `.${name}.tmp`);
       await writeFile(temporary, JSON.stringify(stored), 'utf8');
+      if (m.idempotencyKey) {
+        let earlier: string | null;
+        try {
+          earlier = await claimKey(dir, m.idempotencyKey, temporary);
+        } catch (error) {
+          await rm(temporary, { force: true });
+          throw error;
+        }
+        if (earlier) {
+          await rm(temporary, { force: true });
+          return { providerId: earlier, repeated: true };
+        }
+      }
       await rename(temporary, join(dir, name));
+      // A retry that found this send's marker may have linked the message in first: a rename
+      // between two links of one file leaves the temporary name behind.
+      await rm(temporary, { force: true });
       return { providerId: id };
     },
 

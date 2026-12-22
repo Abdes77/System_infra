@@ -139,6 +139,8 @@ const STEP_INPUT = {
   title: { en: 'Please check {record}' },
   subject: { en: 'Hello' },
   body: { en: 'Hello {{ title }}' },
+  instruction: { en: 'Summarise {{ title }}' },
+  saveAs: 'summary',
 };
 
 const recordTrigger: Trigger = { kind: 'record', typeId: TYPE, on: ['created'] };
@@ -194,11 +196,43 @@ describe('workflowStarterStep', () => {
       operation: 'send_message',
       input: {},
     });
+    expect(s('ai')).toEqual({
+      ...base,
+      type: 'ai',
+      instruction: { en: 'Summarise {{ title }}' },
+      output: { kind: 'text' },
+      saveAs: 'summary',
+    });
+  });
+
+  it('gives an ai step its own copy of the instruction, and null without instruction or saveAs', () => {
+    const made = workflowStarterStep('ai', STEP_INPUT, recordTrigger) as Extract<
+      Step,
+      { type: 'ai' }
+    >;
+    expect(made.instruction).toEqual(STEP_INPUT.instruction);
+    expect(made.instruction).not.toBe(STEP_INPUT.instruction);
+    const only = { id: id(10) };
+    expect(workflowStarterStep('ai', only, recordTrigger)).toBeNull();
+    expect(
+      workflowStarterStep('ai', { ...only, instruction: STEP_INPUT.instruction }, recordTrigger),
+    ).toBeNull();
+    expect(workflowStarterStep('ai', { ...only, saveAs: 'summary' }, recordTrigger)).toBeNull();
+    expect(
+      workflowStarterStep('ai', { ...STEP_INPUT, saveAs: 'Bad Name' }, recordTrigger),
+    ).toBeNull();
   });
 
   it('gives null for a missing required input or a step that fails its schema', () => {
     const only = { id: id(10) };
-    for (const type of ['createRecord', 'email', 'notify', 'approval', 'callConnector'] as const) {
+    for (const type of [
+      'createRecord',
+      'email',
+      'notify',
+      'approval',
+      'callConnector',
+      'ai',
+    ] as const) {
       expect(workflowStarterStep(type, only, recordTrigger)).toBeNull();
     }
     expect(workflowStarterStep('updateRecord', only, scheduleTrigger)).toBeNull();

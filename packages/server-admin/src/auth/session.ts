@@ -6,11 +6,29 @@ import type { StaffSession } from '../gate.ts';
 import { STAFF_SESSION_SECONDS, secondFactorKey, staffInstanceOf } from './instance.ts';
 import type { StaffAuth } from './types.ts';
 
+/** A staff session the admin API accepts, with the time it was signed in. */
+export interface MarkedStaffSession {
+  staff: StaffSession;
+  /** When the session was created: its sign-in (staff sessions are never extended or moved). */
+  signedInAt: Date;
+}
+
 /** The staff session of a request's cookie, or null; `auth` is the instance to ask. */
 export async function readStaffSession(
   request: Request,
   auth: StaffAuth,
 ): Promise<StaffSession | null> {
+  return (await readMarkedStaffSession(request, auth))?.staff ?? null;
+}
+
+/**
+ * The staff session of a request's cookie with its sign-in time, or null: the same checks as
+ * `readStaffSession` (the passkey routes of ./router.ts also need the time).
+ */
+export async function readMarkedStaffSession(
+  request: Request,
+  auth: StaffAuth,
+): Promise<MarkedStaffSession | null> {
   if (!request.headers.get('cookie')) return null;
   const instance = staffInstanceOf(auth);
   const headers = new Headers(request.headers);
@@ -29,5 +47,8 @@ export async function readStaffSession(
   const context = await instance.$context;
   const mark = await context.internalAdapter.findVerificationValue(secondFactorKey(session.id));
   if (!mark || mark.value !== user.id || new Date(mark.expiresAt).getTime() <= now) return null;
-  return { staffId: user.id, roleKey, secondFactor: true };
+  return {
+    staff: { staffId: user.id, roleKey, secondFactor: true },
+    signedInAt: new Date(session.createdAt),
+  };
 }
