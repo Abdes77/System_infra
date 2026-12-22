@@ -1,4 +1,4 @@
-// Google's errors as `WireError` (Q41.607, with C9, C15 and C16 of
+// Google's errors as `WireError` (Q41.607, with C9, C15, C16 and C17 of
 // docs/research/advertising-wire-google.md). Nothing here throws: what cannot be read gives the
 // class of its HTTP status.
 import { isObject, type JsonObject, member, parseJson } from './read.ts';
@@ -21,6 +21,7 @@ export const ERROR_CLASSES: readonly (readonly [string, string, WireErrorClass])
   ['quotaError', 'RESOURCE_EXHAUSTED', 'quota'],
   ['quotaError', 'EXCESSIVE_LONG_TERM_QUERY_RESOURCE_CONSUMPTION', 'quota'],
   ['*', 'TOO_MANY_ACCOUNTS', 'quota'],
+  ['*', 'TOO_MANY_ACCOUNTS_AT_MANAGER', 'quota'],
   ['*', 'ACCOUNT_LIMIT', 'quota'],
   ['policyFindingError', '*', 'policy'],
   ['policyViolationError', '*', 'policy'],

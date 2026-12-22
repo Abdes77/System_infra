@@ -40,6 +40,16 @@ describe('errorOf', () => {
     expect({ ok: false, error: errorOf(responseOf(f)) }).toEqual(f.answer);
   });
 
+  it('has a class for each code of a full manager account (C17)', () => {
+    for (const code of ['TOO_MANY_ACCOUNTS', 'TOO_MANY_ACCOUNTS_AT_MANAGER']) {
+      expect(errorOf(failed(400, `managerLinkError.${code}`))).toMatchObject({
+        class: 'quota',
+        code: `managerLinkError.${code}`,
+        outcome: 'not_applied',
+      });
+    }
+  });
+
   it('gives each row of the table its class', () => {
     for (const [group, code, wanted] of ERROR_CLASSES) {
       const name = `${group === '*' ? 'someError' : group}.${code === '*' ? 'SOME_CODE' : code}`;
