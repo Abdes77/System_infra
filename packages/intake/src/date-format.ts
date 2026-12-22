@@ -15,9 +15,10 @@ const LONGEST: ReadonlyMap<string, number> = new Map(
 );
 
 // 2 January: day and month differ, so a swap shows, and written as `12` without a sign between
-// them they read as December, so `yyyyMd` is refused.
+// them they read as December, so `yyyyMd` is refused. One minute and one second past one: `Hmm`
+// writes `101`, which reads as 10:01, so a time without its signs is refused as well.
 const FIXED = { year: 2023, month: 0, day: 2 };
-const FIXED_INSTANT = new Date(Date.UTC(FIXED.year, FIXED.month, FIXED.day, 14, 5, 9));
+const FIXED_INSTANT = new Date(Date.UTC(FIXED.year, FIXED.month, FIXED.day, 1, 1, 1));
 /** `yy` is read as the year of this century. */
 const REFERENCE = new Date(Date.UTC(2000, 0, 1));
 
@@ -52,7 +53,9 @@ export function isDateFormat(pattern: string): boolean {
       isValid(read) &&
       read.getUTCFullYear() === FIXED.year &&
       read.getUTCMonth() === FIXED.month &&
-      read.getUTCDate() === FIXED.day
+      read.getUTCDate() === FIXED.day &&
+      // The time, as far as the pattern has one.
+      format(read, pattern, { in: utc }) === written
     );
   } catch {
     // `date-fns` throws for tokens that exclude each other, such as `HH` with `a`.

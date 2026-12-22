@@ -75,6 +75,11 @@ const BAD = [
   'yyyy-MM-dd\tHH:mm',
   'yyyy-MM-dd\nHH:mm',
   'yyyyMd',
+  // Without a sign after it a number of one letter takes the next one's digit: 02:03 as 20:03.
+  'yyyy-MM-dd Hmm',
+  'yyyy-MM-dd hmm a',
+  'yyyy-MM-dd HH:mss',
+  'yyyy-MM Hdd',
   `${LONGEST} `,
   "yyyy-MM-dd'T",
   "yyyy-MM-dd'",
@@ -100,6 +105,9 @@ describe('isDateFormat', () => {
 
   it.each([
     'yyyyMMdd',
+    'yyyyMMddHHmmss',
+    'yyyy-MM-dd hhmm a',
+    'd/M/yyyy H:m:s',
     'd/M/yyyy',
     'd MMMM yyyy',
     "dd/MM/yyyy 'kl.' HH:mm",
