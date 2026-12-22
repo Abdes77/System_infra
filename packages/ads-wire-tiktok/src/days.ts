@@ -16,6 +16,18 @@ export function dayInZone(utcText: unknown, timeZone: string): string | null {
   return localText(at.getTime(), timeZone)?.slice(0, 10) ?? null;
 }
 
+const INSTANT = /^(\d{4}-\d\d-\d\d)T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/;
+
+/** An ISO instant with its zone, in milliseconds; null for any other text or a day there is not. */
+export function readInstant(text: string): number | null {
+  const day = INSTANT.exec(text)?.[1];
+  const start = new Date(`${day}T00:00:00Z`);
+  // A day past the end of its month either has no time or rolls into the next month.
+  if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== day) return null;
+  const at = Date.parse(text);
+  return Number.isNaN(at) ? null : at;
+}
+
 /** What a clock in `timeZone` shows, as `YYYY-MM-DDTHH:MM:SS`, or null for an unknown zone. */
 function localText(at: number, timeZone: string): string | null {
   // Without a zone `Intl` would take the zone of the machine.

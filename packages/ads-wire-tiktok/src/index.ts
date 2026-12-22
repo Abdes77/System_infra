@@ -3,6 +3,7 @@
 import { accountOf } from './account-of.ts';
 import { getAccount, listAccounts } from './accounts.ts';
 import { setBid, setBudget, setEndDay, setStatus } from './change.ts';
+import { createConversion, listConversions } from './conversions.ts';
 import { createAd } from './create-ad.ts';
 import { createAdGroup } from './create-ad-group.ts';
 import { createCampaign } from './create-campaign.ts';
@@ -16,6 +17,7 @@ import { listLeads } from './leads.ts';
 import { uploadImage, uploadVideo, videoState } from './media.ts';
 import { notBuilt } from './not-built.ts';
 import { getObject, listObjects } from './objects.ts';
+import { MAX_RESULTS, sendResults } from './results.ts';
 import type { AdsWire } from './wire.ts';
 
 export { WIRE_NOTES } from './notes.ts';
@@ -28,8 +30,7 @@ export const wire: AdsWire = {
   apiVersionSunset: null,
   hosts: ['business-api.tiktok.com'],
   mediaBy: 'url',
-  // Provisional: the step that builds `sendResults` measures how many full entries fit a body.
-  maxResults: 1000,
+  maxResults: MAX_RESULTS,
   operations: {
     listAccounts,
     getAccount,
@@ -51,9 +52,9 @@ export const wire: AdsWire = {
     videoState,
     listLeadForms,
     listLeads,
-    listConversions: notBuilt('listConversions'),
-    createConversion: notBuilt('createConversion'),
-    sendResults: notBuilt('sendResults'),
+    listConversions,
+    createConversion,
+    sendResults,
   },
   manager: {
     createAccount: notBuilt('manager.createAccount'),

@@ -1115,6 +1115,9 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, listLeads: whether a quote in an answer is doubled in the file, as CSV asks. Send a test lead whose last answer begins with a quote, then two more leads: if the quote is left as it is, the rows after it could become part of that answer without an error.
 - TADT-5, leadHook: which signature header TikTok sends with a lead notification (`X-Open-Signature`, the one that is read, or `Tiktok-Signature`), the exact form of its value, and whether the body arrives already with escaped unicode. A test lead with a letter such as ä in an answer (`/page/lead/mock/create/`, doc 1739047132614722) settles it; until then a wrong reading refuses notifications, and polling (`listLeads`) brings every lead.
 - TADT-5, leadHook: whether the entry of a lead that lies in a form library has an `advertiser_id` of 0 or none (both are read as a lead of the form).
+- TADT-5, listConversions: what `/crm/list/` and `/offline/get/` answer for an account without event sets (an empty list and `null` are read as none; an answer without the list is an error).
+- TADT-5, createConversion: which code TikTok answers for a name that exists already.
+- TADT-5, sendResults: how old an event may be (no page names an age; results over 28 days old are not sent), whether 20001 (partially successful) ever comes and whether it then names the events, and whether an event named `won` in a CRM event set can be chosen for optimisation (its pages disagree on standard events there).
 
 ## Part 40: switching in (imports)
 

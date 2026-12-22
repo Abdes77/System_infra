@@ -5513,6 +5513,12 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS11b: `leadHook.read` gives one entry per route (kind and id), with the lead ids in the order they came, repeats kept. Why: the caller then asks once per account or form, and dropping repeats is TADI's.
 - TADTS11b: an entry of `lead_source` `DIRECT_MESSAGE` is left out before anything else of it is checked; every other source, or none, is read as an Instant Form. Why: direct messages are out of scope, so a gap in one must not lose the other leads of the same call.
 - TADTS11b: an `id`, `advertiser_id` or `page_id` that is not digits, or only zeros, counts as none. Why: TikTok writes 0 where there is none, and such a text names nothing.
+- TADTS12: `wire.maxResults` is 650, not the 1,000 of Q41.918. Why: the gate's body holds 262,144 bytes; 650 results with every field filled are 260,721 bytes, 700 do not fit. Measured by `packages/ads-wire-tiktok/test/max-results.test.ts` (CHAIN_E difference 11).
+- TADTS12: a result with an `at` that is no instant (`day_invalid`) or an amount that is negative or fractional (`amount_invalid`) also gets its own error, like the four reasons the brief names. Why: refusing the whole request would hold back the good results. A missing `key`, an unreadable `now` or `conversionId` still refuses the request.
+- TADTS12: a lead id that is not digits, or only zeros, counts as none (`no_match_key`), and a text that is no e-mail address or no valid international number gives no hash. Why: an address in the wrong field must not leave, and a hash of something else matches nobody. `00` before the country code counts as `+`, as in the inbox.
+- TADTS12: `consent` counts only when it is exactly `granted`. Why: a new or misspelt value must not send a hash.
+- TADTS12: the digits of a result's currency are those the platform stores amounts with (`packages/money/src/currencies.ts`: HUF, IDR, COP and PKR have none), kept beside TikTok's 62 currencies in `src/vendor/words.json`; for the account's own currency `ctx.currencyDigits`. Why: with the two digits of ISO 4217 such a value would be told a hundred times too small. An amount a JSON number cannot hold exactly goes without `value` and `currency`.
+- TADTS12: `null` in place of the list of event sets is read as none, an answer without the list is an error. Why: an account with offline sets only must still see them; no page shows the empty case.
 
 ## Chain C test repairs 3 (22 December 2026)
 

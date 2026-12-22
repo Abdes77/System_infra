@@ -3,9 +3,6 @@
  * `members.test.ts` compares this list with the object.
  */
 export const OPEN: string[] = [
-  'listConversions',
-  'createConversion',
-  'sendResults',
   'manager.createAccount',
   'manager.findAccounts',
   'manager.readBalance',

@@ -6,10 +6,11 @@ import { Inflate, unzipSync } from 'fflate';
 import { idAt, readAnswer, textAt } from './answer.ts';
 import { readCsv } from './csv.ts';
 import { cursorOf, readCursor } from './cursor.ts';
+import { readInstant } from './days.ts';
 import { missing, unreadable } from './errors.ts';
 import { LEAD_REGIONS, type LeadRegion, likelyRegion, regionHeaders } from './lead-region.ts';
 import { operation } from './operation.ts';
-import { checkDay, checkId, refuse } from './refuse.ts';
+import { checkId, refuse } from './refuse.ts';
 import { get, post } from './request.ts';
 import type {
   Page,
@@ -226,10 +227,7 @@ function checkForm({ formId }: Input): string {
 
 /** `from` in milliseconds, without its part of a second: the file tells no times that fine. */
 function sinceOf({ from }: Input): number {
-  const form = /^(\d{4}-\d\d-\d\d)T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/;
-  checkDay(form.exec(from)?.[1] ?? '', 'from');
-  const at = Date.parse(from);
-  if (Number.isNaN(at)) refuse('day_invalid', 'from');
+  const at = readInstant(from) ?? refuse('day_invalid', 'from');
   return Math.floor(at / 1_000) * 1_000;
 }
 
