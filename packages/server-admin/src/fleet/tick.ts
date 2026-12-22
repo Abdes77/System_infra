@@ -15,7 +15,8 @@ import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
-import { rulesPart } from './alert-rules.ts';
+import { LIFECYCLE_RULES } from '../lifecycle/alert-rules.ts';
+import { FLEET_RULES, rulesPart } from './alert-rules.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
 import { healthPart } from './health.ts';
 import { isolationPart } from './isolation.ts';
@@ -232,7 +233,13 @@ export function sweepPart(deps: CursorDbOption = {}): FleetPart {
 
 /** The parts of a product tick, in their order. */
 export function defaultFleetParts(): FleetPart[] {
-  return [isolationPart(), rulesPart(), creditsPart(), healthPart(), sweepPart()];
+  return [
+    isolationPart(),
+    rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES]),
+    creditsPart(),
+    healthPart(),
+    sweepPart(),
+  ];
 }
 
 const reportFleetError = (error: unknown, info: { requestId: string }) =>
