@@ -1,7 +1,7 @@
 // The registry: the two built-in connectors, what defineConnector refuses at load, hostOf,
 // policyFor (port 443 only), settingIssues, and the package export for server-admin.
 import { readFileSync } from 'node:fs';
-import { FEATURE_KEYS } from '@erp/config';
+import { FEATURE_KEYS, type JsonObject } from '@erp/config';
 import { describe, expect, it } from 'vitest';
 import {
   type ConnectorDef,
@@ -17,6 +17,24 @@ import {
   slack,
 } from '../../src/connectors/index.ts';
 import * as published from '../../src/connectors/types/index.ts';
+
+/** The built-in connectors, in registration order. */
+const KEYS = [
+  // one key per line: a track adds its own
+  'http',
+  'slack',
+  'calendly',
+  'pipedrive',
+];
+/** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
+const KEYS_WITH_OAUTH: readonly string[] = [
+  // one key per line: a track adds its own
+];
+/** Settings a connector needs before it has a host; `{}` for a connector not named here. */
+const SAMPLE_SETTINGS: Readonly<Record<string, JsonObject>> = {
+  // one key per line: a track adds its own
+  http: { baseUrl: 'https://a.example.com', auth: 'none' },
+};
 
 const op = {
   key: 'go',
@@ -39,7 +57,7 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 
 describe('registry', () => {
   it('holds http and slack, each with a known feature key, and the three connector keys exist', () => {
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
+    expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
     expect(getConnector('nope')).toBeUndefined();
@@ -59,17 +77,40 @@ describe('registry', () => {
     expect(() =>
       defineConnector(def({ key: 'probe3', test: { operation: 'missing', input: {} } })),
     ).toThrow(/tests a missing operation/);
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
+    expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
   });
 
   it('the built-in connectors have no oauth and keep clear of the platform OAuth secret names', () => {
     for (const c of connectorTypes()) {
+      for (const s of c.secrets) expect(OAUTH_SECRET_NAMES).not.toContain(s.name);
+      if (KEYS_WITH_OAUTH.includes(c.key)) continue;
       expect(c.oauth).toBeUndefined();
       expect(oauthUsable(c, [c.feature])).toBe(true);
       expect(oauthUsable(c, ['connectors.oauth'])).toBe(false);
-      for (const s of c.secrets) expect(OAUTH_SECRET_NAMES).not.toContain(s.name);
     }
     expect(FEATURE_KEYS).toContain('connectors.oauth');
+  });
+
+  it('a connector with oauth is usable only with connectors.oauth and its own feature', () => {
+    // Not registered, so the list of built-in connectors stays as it is.
+    const sample = def({
+      key: 'probe_oauth',
+      oauth: {
+        flow: 'client_credentials',
+        tokenUrl: 'https://x.example.com/token',
+        scopes: [],
+        clientIdEnv: 'OAUTH_PROBE_ID',
+        clientSecretEnv: 'OAUTH_PROBE_SECRET',
+      },
+    });
+    const listed = connectorTypes().filter((c) => KEYS_WITH_OAUTH.includes(c.key));
+    expect(listed.map((c) => c.key).sort()).toEqual([...KEYS_WITH_OAUTH].sort());
+    for (const c of [sample, ...listed]) {
+      expect(c.oauth, c.key).toBeDefined();
+      expect(oauthUsable(c, [c.feature])).toBe(false);
+      expect(oauthUsable(c, ['connectors.oauth'])).toBe(false);
+      expect(oauthUsable(c, [c.feature, 'connectors.oauth'])).toBe(true);
+    }
   });
 
   it('refuses a platform OAuth secret name and an oauth member on a host from a setting', () => {
@@ -94,7 +135,7 @@ describe('registry', () => {
         }),
       ),
     ).toThrow(/oauth needs fixed hosts/);
-    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
+    expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
   });
 
   it('labels are catalog keys of the connectors namespace present in the client catalog', () => {
@@ -132,8 +173,7 @@ describe('registry', () => {
       ports: [443],
     });
     for (const c of connectorTypes()) {
-      const settings = c.key === 'http' ? { baseUrl: 'https://a.example.com', auth: 'none' } : {};
-      expect(policyFor(c, settings).ports).toEqual([443]);
+      expect(policyFor(c, SAMPLE_SETTINGS[c.key] ?? {}).ports).toEqual([443]);
     }
     expect(() => hostOf(http, { baseUrl: 'not a url' })).toThrow();
   });
@@ -176,7 +216,7 @@ describe('registry', () => {
   });
 
   it('the package export registers both connectors and holds no secret, call, store or adapter code', () => {
-    expect(published.connectorTypes().map((c) => c.key)).toEqual(['http', 'slack', 'calendly']);
+    expect(published.connectorTypes().map((c) => c.key)).toEqual(KEYS);
     expect(published.getConnector('slack')).toBe(slack);
     const pkg = JSON.parse(readFileSync('packages/server/package.json', 'utf8')) as {
       exports: Record<string, string>;
