@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-18T04:39:54Z",
   "runner": "016VpDmm795ZB1KZbFQSyBGr",
   "lean": true,
@@ -115,5 +115,6 @@
     "TS7AS13"
   ],
   "watchdog": "trig_01Q2jrqxDaiCnYGoHEqMeK5n",
-  "runner_started_at": "2026-12-18T04:39:58Z"
+  "runner_started_at": "2026-12-18T04:39:58Z",
+  "reason": "the owner asked"
 }
