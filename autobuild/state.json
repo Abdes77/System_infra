@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:27:14Z",
   "runner": "01LiNex2W1Jh3JbmuBrW9tF6",
   "lean": true,
-  "current": {
-    "id": "TADTS03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3830d7406a8319613957d84a27436b5ba50b71e8",
-    "issued": false,
-    "issued_at": "2026-12-22T01:26:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADTS01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TADTS03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:02:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADTS03b": {
       "status": "todo",
@@ -112,5 +107,6 @@
     "TADTS15"
   ],
   "watchdog": "trig_01BKaczFLvAohoVJtqaN3hqo",
-  "runner_started_at": "2026-12-22T00:27:17Z"
+  "runner_started_at": "2026-12-22T00:27:17Z",
+  "reason": "installing corrected briefs after TADTS03"
 }
