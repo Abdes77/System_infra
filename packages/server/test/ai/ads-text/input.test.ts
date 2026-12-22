@@ -162,12 +162,23 @@ describe('businessNameOf', () => {
   });
 
   it.each([
-    ['Quillmar Plumbing and Heating of Mesa', 'Quillmar Plumbing and'],
+    ['Quillmar Plumbing Pipes of Mesa', 'Quillmar Plumbing Pipes'],
     // A word that ends exactly at the limit stays.
     ['Quillmar Plumbing Service of Mesa', 'Quillmar Plumbing Service'],
     ['Quillmar Plumbing Services of Mesa', 'Quillmar Plumbing'],
     ['Quillmar Plumbing Sinks & Heating', 'Quillmar Plumbing Sinks'],
     ['Quillmar Plumbing Drains, Heating', 'Quillmar Plumbing Drains'],
+    // Nothing is left hanging: a joining word, or a bracket or quotation that the cut leaves open.
+    ['Quillmar Plumbing and Heating of Mesa', 'Quillmar Plumbing'],
+    ['Quillmar Drains, and the Heating', 'Quillmar Drains'],
+    ['Plomería Quillmar de la Ciudad', 'Plomería Quillmar'],
+    ['Quillmar Plumbing (Mesa Arizona)', 'Quillmar Plumbing'],
+    ['Quillmar and (Mesa Plumbing) Heating', 'Quillmar'],
+    ['Quillmar "Drain Service" Plumbing', 'Quillmar "Drain Service"'],
+    ['Quillmar "Fast Drain Service" Mesa', 'Quillmar'],
+    // A word that only begins or ends like a joining one stays.
+    ['Quillmar Android Repairs of Mesa', 'Quillmar Android Repairs'],
+    ['Quillmar Sand Plumbing Services', 'Quillmar Sand Plumbing'],
   ])('cuts "%s", only too long and with no clean brand, at a word', (name, expected) => {
     expect(businessNameOf(named(name))).toEqual({ ok: true, name: expected });
     expect(businessNameOf(named(name, ['Quill 🔧']))).toEqual({ ok: true, name: expected });

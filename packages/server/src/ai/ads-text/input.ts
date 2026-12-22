@@ -95,11 +95,17 @@ function nameErrors(name: string, input: AdsTextInput): TextIssue[] {
   );
 }
 
-/** The whole words before `end`, without the signs that joined them to the next one. */
+/** "Quillmar (Plumbing and" and `Quillmar "Plumbing`: a bracket or quotation left open by the cut. */
+const LEFT_OPEN = /[(“«][^)”»]*$|(?<!\S)"[^"]*$/u;
+/** At the end of a cut name: signs and small words that joined it to the next word. */
+const JOINING =
+  /(?:[\s,;:&+/|‐‑‒–—-]|(?<=\s)(?:and|or|of|the|for|in|at|by|y|o|de|del|la|el|los|las|en|para)(?!\S))+$/u;
+
+/** The whole words before `end`, without what only made sense with the words after it. */
 function wordsBefore(name: string, end: number): string {
   // One character more, to see whether a word ends at `end`.
   const whole = /^.*\S(?=\s)/su.exec(name.slice(0, end + 1))?.[0] ?? '';
-  return whole.trimStart().replace(/[\s,;:&+/|‐‑‒–—-]+$/u, '');
+  return whole.trimStart().replace(LEFT_OPEN, '').replace(JOINING, '');
 }
 
 /**
