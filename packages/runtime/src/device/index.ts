@@ -12,7 +12,9 @@ export {
   type DeviceOpenAnswer,
   keepsProfile,
   LAST_SCREEN_SETTLE_MS,
+  type OfflineBoot,
 } from './boot.ts';
+export { bootOffline } from './boot-offline.ts';
 export { DEVICE_ENTRY_AAD, importDeviceKey, seal, unseal } from './crypto.ts';
 export * from './format.ts';
 export {
