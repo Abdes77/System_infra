@@ -1479,5 +1479,59 @@
       "inFlight": []
     },
     "expected": { "acc": { "minor": 29000, "nextMinor": 36000, "untilEndMinor": 32750 } }
+  },
+  {
+    "name": "Meta: a cut in flight, state A costs more",
+    "why": "With an end day, 10 February. The rows 1,100 and 1,000 of one week without a `since`: no cap in state A (Q41.111, 4b): the 17th 1,925 + 18 to 23 6 x 1,750 = 12,425. State B has the cap 1,750 + 7,250 = 9,000 from today, with the 17th 10,925 (Q41.113). The higher counts. Then 7,250 + 1,750. February 4 x 7,250 + 1,750. End: 12,425 + 2 x 7,250 + 4 x 1,750.",
+    "tags": ["flight-budget-week", "two-budgets-no-since"],
+    "input": {
+      "now": "2027-01-18T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-18T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-17", "maxMinor": 1100 },
+                { "day": "2027-01-18", "maxMinor": 1000 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "f551f7e644e324454200cf391dedc37193a68c830293c4fe187c01f0ca81a96b",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 900 },
+          "basis": { "kind": "runner", "day": "2027-01-13" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 21425, "nextMinor": 30750, "untilEndMinor": 33925 } }
   }
 ]

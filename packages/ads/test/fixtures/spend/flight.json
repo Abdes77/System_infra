@@ -764,5 +764,56 @@
       ]
     },
     "expected": { "acc": { "minor": 0, "nextMinor": 0, "untilEndMinor": 0 } }
+  },
+  {
+    "name": "Google: a higher budget earlier today, a raise in flight",
+    "why": "With an end day, 10 February. Today the budget was 3,000, then cut to 1,000; a raise to 1,500 is in flight. State B counts the highest budget of today, not `b*` (Q41.113): from today min(6,000 + 18 x 3,000, 2 x 3,000 + 31 x 1,500) = 52,500. State A: 6,000 + 19 x 1,000 = 25,000 (Q41.111, 5c). February 30.4 x 1,500. End: 52,500 + 10 x 3,000.",
+    "tags": ["flight-budget-month"],
+    "input": {
+      "now": "2027-01-13T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-13T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [{ "day": "2027-01-13", "maxMinor": 3000 }],
+              "since": { "day": "2027-01-13", "previousMaxMinor": 3000 },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "a2e1e9d572675d81e15c48e95e6a4f57197a881d4511915dbde2f06fd4c48f69",
+          "accountId": "acc",
+          "platform": "google",
+          "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+          "basis": { "kind": "runner", "day": "2027-01-13" },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 52500, "nextMinor": 45600, "untilEndMinor": 82500 } }
   }
 ]

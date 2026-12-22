@@ -253,9 +253,10 @@ function costOf(range: Range, state: State, context: Context): Parts {
 
   // Q41.111, 6
   if (item.lifetimeLeftMinor !== null && openDays.length > 0) {
-    const left = range === 'next' && ended ? 0n : big(item.lifetimeLeftMinor);
-    const lifetime = 1000n * (readOn(openDays) + left);
-    open = item.dailyMinor === null ? lifetime : least(open, lifetime);
+    const lifetime = 1000n * (readOn(openDays) + big(item.lifetimeLeftMinor));
+    if (item.dailyMinor !== null) open = least(open, lifetime);
+    // Once the end day is past nothing of it is left for the next month (Q41.111, 2).
+    else open = range === 'next' && ended ? 1000n * readOn(openDays) : lifetime;
   }
   return { settled: readOn(days.filter(settled)), open };
 }
