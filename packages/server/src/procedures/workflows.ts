@@ -517,7 +517,7 @@ async function startableButton(t: TenantContext, workflowId: string): Promise<Wo
 
 /**
  * The clicker's record store in the **published** configuration: the request's own unless the
- * request is a preview, whose store is the draft's within their live roles (T08ES15, T12DS06a). The roles are read now, as the
+ * request is a preview, whose store a draft may widen (T08ES15). The roles are read now, as the
  * trigger's role check reads them.
  */
 async function publishedStore(t: TenantContext) {
@@ -746,7 +746,7 @@ export const workflows = {
     }
     if (input.recordId !== undefined) {
       // The clicker must read the record (also for a run as a service role), of the trigger's
-      // type, with their published rights (a `live` preview's draft may change the request's).
+      // type, with their published rights (a `live` preview's draft may widen the request's).
       if (trigger.typeId === undefined) throw raise.FORBIDDEN?.();
       let readable = false;
       try {

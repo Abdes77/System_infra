@@ -814,9 +814,9 @@ describe('T08CS09: every path to a published version meets the checks', () => {
     expect(applied.status, JSON.stringify(applied.data)).toBe(200);
     const view = applied.data as View;
     try {
-      // Controls: the draft's wider role opens no company, with the header or without (T12DS06a),
-      // and the preview as roles narrows the request's policy (as a role that reads no deal, the
-      // deals are not listed), so the equal refusals below prove something.
+      // Controls: the draft preview widens the request's policy (companies are listed with the
+      // header, not without), and the preview as roles narrows it (as a role that reads no deal,
+      // the deals are not listed), so the equal refusals below prove something.
       const companies = { typeId: COMPANY };
       const deals = { typeId: DEAL };
       expect((await g.call(g.ws.mover, 'records.list', companies)).status).not.toBe(200);
@@ -824,7 +824,7 @@ describe('T08CS09: every path to a published version meets the checks', () => {
         const list = await g.call(g.ws.mover, 'records.list', companies, {
           [PREVIEW_HEADER]: value,
         });
-        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(403);
+        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(200);
       }
       const asRoles = { [PREVIEW_HEADER]: '1', [PREVIEW_ROLES_HEADER]: SVC.company };
       expect((await g.call(g.ws.mover, 'records.list', deals)).status).toBe(200);
@@ -1708,9 +1708,9 @@ describe('T08ES15: case 6 under a preview header', () => {
       return res.status === 200 && res.data !== null;
     };
     try {
-      // Neither the published rights nor the live preview of the wider draft read the company.
+      // Controls: the live preview reads the company; the published rights do not.
       expect(await readsCompany({})).toBe(false);
-      expect(await readsCompany({ [PREVIEW_HEADER]: 'live' })).toBe(false);
+      expect(await readsCompany({ [PREVIEW_HEADER]: 'live' })).toBe(true);
       for (const value of ['1', 'live']) {
         const res = await start(onCompany, { [PREVIEW_HEADER]: value }, company);
         expect(res.status, `${value} ${JSON.stringify(res.data)}`).toBe(403);

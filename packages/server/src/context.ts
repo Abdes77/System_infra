@@ -29,7 +29,6 @@ import {
   createTotalsMemory,
   type RecordStore,
   type TotalsMemory,
-  typesWrittenByOthers,
 } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { feedHeads } from './feed/heads.ts';
@@ -52,8 +51,7 @@ const ROLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * header, the tenant's features and the user's grants in the **published** configuration.
  * Null (the header ignored, no error) unless the header is `1` or `live`, the tenant has the
  * feature `builder` and the user holds one of the five `config.*` grants. A holder of
- * `config.publish` previews the whole draft (never with more rights than their published roles
- * give, §8.4: `loadAccess` sees to it), anyone else the published configuration with the
+ * `config.publish` previews the whole draft, anyone else the published configuration with the
  * draft's pages, navigation items and theme; every preview is read-only unless the header is
  * `live` and the user holds `config.publish`.
  */
@@ -242,11 +240,7 @@ export async function accessFor(
     isPreview = preview !== null;
     const asRoles = previewRoles(input.previewRolesHeader ?? null, preview, features);
     if (preview)
-      access = await loadAccess({
-        ...base,
-        preview: asRoles ? { ...preview, asRoles } : preview,
-        typesWrittenByOthers,
-      });
+      access = await loadAccess({ ...base, preview: asRoles ? { ...preview, asRoles } : preview });
     configVersion = (await loadConfigInput(tenantId, preview ? { preview } : {})).version;
   } catch (error) {
     if (!isNotProvisioned(error)) throw error;

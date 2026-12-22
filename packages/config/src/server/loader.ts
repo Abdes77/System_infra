@@ -6,7 +6,6 @@
 import { getTenantDb, type TenantDb } from '@erp/db';
 import {
   buildAccessPolicy,
-  grantsOf,
   intersectPolicies,
   type PolicyUser,
   type RoleDef,
@@ -23,7 +22,6 @@ import {
 } from '@erp/permissions/server';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
 import {
-  addedTypeIds,
   ConfigConflictError,
   type ConfigConflictReason,
   type ConfigInput,
@@ -31,8 +29,6 @@ import {
   type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
-  heldRolesWithNewTypes,
-  limitedPolicy,
   type Pin,
   parseConfigDoc,
   previewDoc,
@@ -43,7 +39,7 @@ import {
   toSchemaView,
 } from '../index.ts';
 import { getDraft, getPublished } from './store.ts';
-import { layersOf, newRecordTypesOf, type TypesWrittenByOthers } from './tenant-store.ts';
+import { layersOf } from './tenant-store.ts';
 
 export { rolesOf, toSchemaView };
 
@@ -207,11 +203,6 @@ export interface LoadAccessInput {
    * shared by the process (30 s, 10,000 entries). Read only when `roleVarsUsed` of the stack.
    */
   attributes?: AttributeCache;
-  /**
-   * Read for a `full` preview whose draft adds record types (§8.4). Absent: no such type counts as
-   * new, so the preview may not use it.
-   */
-  typesWrittenByOthers?: TypesWrittenByOthers | undefined;
 }
 export interface Access {
   /** What this user sees (§5). */
@@ -358,17 +349,13 @@ export function loaderStats(): { resolved: number; hits: number } {
 }
 
 /**
- * The configuration, the schema and the access policy of one user of one tenant. The user's
- * policy on the whole draft (a `full` preview of an open draft) is the one of `withinLiveRoles`:
- * never more than their published roles allow. With a read-only preview the policy is
- * `readOnlyPolicy` of the user's policy on the preview stack.
+ * The configuration, the schema and the access policy of one user of one tenant. With a
+ * read-only preview the policy is `readOnlyPolicy` of the user's policy on the preview stack.
  * With a preview as roles (`preview.asRoles`, at least one of them a live role of the preview
  * stack) the configuration is resolved as those roles and the policy is `readOnlyPolicy` of the
  * intersection of the user's own policy and the policy of those roles, both on the preview
  * stack, whatever `readOnly` says: it never allows more than the user's own policy, and nothing
- * is written. The user keeps their own id, so "own records" are the user's. The configuration of a
- * `full` preview names the record types, fields and actions of that policy (before it is made
- * read-only), so nothing in it offers what the store then refuses to this user.
+ * is written. The user keeps their own id, so "own records" are the user's.
  */
 export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const { tenantId, features } = input;
@@ -378,105 +365,35 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const db = getTenantDb(tenantId);
   const loaded = await loadConfigInput(tenantId, { preview: input.preview });
   const roleIds = user.id === null ? [] : await (input.roles ?? sharedRoles).get(db, user.id);
-  // The published stack beside an open draft previewed whole: the live roles bound the policy.
-  const live = input.preview?.stack === 'full' && loaded.draft ? await loadPublished(db) : null;
   const attributes =
-    user.id === null
-      ? null
-      : ((await holderAttributes(loaded, db, user.id, input.attributes)) ??
-        (live ? await holderAttributes(live, db, user.id, input.attributes) : null));
+    user.id === null ? null : await holderAttributes(loaded, db, user.id, input.attributes);
   // The user the policies are built for; `resolveConfig` gets `user`, never the attributes.
   const member: PolicyUser = attributes === null ? user : { ...attributes, id: user.id };
   const configInput: ConfigInput = { layers: loaded.layers, doc: loaded.doc, features };
   const effective = effectiveOf(loaded);
   const held = user.id === null ? [] : heldRolesOf(loaded, roleIds);
-  const schema = toSchemaView(effective);
-  const own = buildAccessPolicy(held, member);
-  const liveHeld = live && user.id !== null ? heldRolesOf(live, roleIds) : [];
-  const policy =
-    live === null
-      ? own
-      : await withinLiveRoles(
-          { policy: own, schema },
-          effective,
-          live,
-          liveHeld,
-          member,
-          db,
-          input,
-        );
+  const policy = buildAccessPolicy(held, member);
   const viewed =
     input.preview?.asRoles && user.id !== null ? heldRolesOf(loaded, input.preview.asRoles) : [];
   if (viewed.length > 0) {
     resolvedRuns += 1;
-    const both = intersectPolicies(policy, buildAccessPolicy(viewed, member));
-    const viewedIds = viewed.map((r) => r.id);
     return {
-      // A `pages` preview has the published roles, and its configuration is theirs as it is.
-      config:
-        input.preview?.stack === 'full'
-          ? resolveConfig(configInput, viewedIds, user, {
-              policy: both,
-              roles: [...viewed, ...held, ...liveHeld],
-            })
-          : resolveConfig(configInput, viewedIds, user),
-      schema,
-      policy: readOnlyPolicy(both),
+      config: resolveConfig(
+        configInput,
+        viewed.map((r) => r.id),
+        user,
+      ),
+      schema: toSchemaView(effective),
+      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(viewed, member))),
       attributes,
     };
   }
-  if (live !== null) resolvedRuns += 1;
   return {
-    config:
-      live === null
-        ? resolvedFor(input, loaded, configInput, roleIds, held, user)
-        : resolveConfig(configInput, roleIds, user, { policy, roles: [...held, ...liveHeld] }),
-    schema,
+    config: resolvedFor(input, loaded, configInput, roleIds, held, user),
+    schema: toSchemaView(effective),
     policy: input.preview?.readOnly === true ? readOnlyPolicy(policy) : policy,
     attributes,
   };
-}
-
-/**
- * configuration.md §8.4: the user's policy on the whole draft within what their published roles
- * allow (`limitedPolicy`). On a record type only the draft has, the published roles count as the
- * publish check counts them (§7.14): one that grants `config.edit.data` allows the four actions
- * when no version ever held the type and nobody else ever wrote a record of it. That is read from
- * the database only when the draft adds such a type and the user could use it.
- */
-async function withinLiveRoles(
-  draft: { policy: AccessPolicy; schema: SchemaView },
-  draftConfig: EffectiveConfig,
-  live: LoadedConfig,
-  liveHeld: readonly RoleDef[],
-  member: PolicyUser,
-  db: TenantDb,
-  { typesWrittenByOthers }: Pick<LoadAccessInput, 'typesWrittenByOthers'>,
-): Promise<AccessPolicy> {
-  const liveConfig = effectiveOf(live);
-  const liveSchema = toSchemaView(liveConfig);
-  const added = addedTypeIds(liveConfig, draftConfig).filter((id) =>
-    Object.hasOwn(draft.policy.types, id),
-  );
-  const created =
-    added.length > 0 &&
-    member.id !== null &&
-    typesWrittenByOthers !== undefined &&
-    grantsOf(liveHeld)['config.edit.data']
-      ? await newRecordTypesOf(db, added, member.id, typesWrittenByOthers)
-      : [];
-  if (created.length === 0) {
-    const policy = buildAccessPolicy(liveHeld, member);
-    return limitedPolicy(draft, { policy, schema: liveSchema });
-  }
-  // Without their `rules`: what a new type checks on a save is the draft's, never a live rule.
-  const newTypes = draft.schema.types
-    .filter((t) => created.includes(t.id))
-    .map(({ rules: _rules, ...type }) => type);
-  const schema: SchemaView = { ...liveSchema, types: [...liveSchema.types, ...newTypes] };
-  const heldIds = liveHeld.map((r) => r.id);
-  const roles = heldRolesWithNewTypes(liveConfig, heldIds, created, () => schema);
-  return limitedPolicy(draft, { policy: buildAccessPolicy(roles, member), schema });
 }
 
 /** Whether a stack has a live role with a role variable, computed once per stack object. */

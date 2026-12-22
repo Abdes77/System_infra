@@ -306,31 +306,18 @@ describe('workflows.check: the answer', () => {
       {
         op: 'update',
         id: LIMITED_ROLE,
-        body: {
-          name: { en: 'Limited in the draft' },
-          grants: {},
-          rules: { [DEAL]: rule, [COMPANY]: rule },
-        },
+        body: { name: { en: 'Limited' }, grants: {}, rules: { [DEAL]: rule, [COMPANY]: rule } },
       },
     ]);
     try {
-      // The control: the preview really is in effect (the draft's name of the role is resolved
-      // with the header, not without), so the equal answers below prove something; the wider role
-      // opens no company to it (T12DS06a).
-      const nameOfRole = async (headers: Record<string, string>) => {
-        const res = await g.call(g.ws.mover, 'config.resolved', undefined, headers);
-        const { roles } = (res.data as { config: { roles: { id: string; name: unknown }[] } })
-          .config;
-        return roles.find((r) => r.id === LIMITED_ROLE)?.name;
-      };
-      expect(await nameOfRole({})).toEqual({ en: 'Limited' });
+      // The control: the preview really is in effect and widens the request's policy (companies
+      // can be read with the header, not without), so the equal answers below prove something.
       const companies = { typeId: COMPANY };
       expect((await g.call(g.ws.mover, 'records.list', companies)).status).not.toBe(200);
       for (const value of ['1', 'live']) {
         const headers = { [PREVIEW_HEADER]: value };
-        expect(await nameOfRole(headers), value).toEqual({ en: 'Limited in the draft' });
         const list = await g.call(g.ws.mover, 'records.list', companies, headers);
-        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(403);
+        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(200);
       }
       for (const value of ['1', 'live']) {
         const previewed = await answered(body, { headers: { [PREVIEW_HEADER]: value } });

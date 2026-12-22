@@ -2,7 +2,7 @@
 // (docs/contracts/configuration.md). Pure and safe for the browser. The formats, layers and rules
 // (S029) are in `./format`; the draft operations and the rebase (S031) are in `./ops`; the change
 // list of a template upgrade (S033) is in `./diff`; the document of a non-publisher's preview
-// (T04S03) is in `./preview`, the policy of a publisher's (T12DS06a) in `./preview-limit`; what of a body needs `builder.role_apps` (T04S10) is in `./role-apps`;
+// (T04S03) is in `./preview`; what of a body needs `builder.role_apps` (T04S10) is in `./role-apps`;
 // the patches of overrides and their merge (T04S14) are in `./merge`. The kind `workflow` (part 8,
 // T08CS01) is checked by `workflowObjectBodySchema`, the body schema of `@erp/workflow`; its formulas
 // and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser. What of a
@@ -14,7 +14,6 @@ export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
 export {
   addedTypeIds,
-  heldRolesWithNewTypes,
   type RoleDelegationInput,
   type RoleDelegationIssue,
   roleDelegationIssues,
@@ -52,8 +51,7 @@ export {
 } from './merge.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
-export { limitedPolicy, type PolicyOnSchema } from './preview-limit.ts';
-export { type ResolveAccess, resolveConfig } from './resolve.ts';
+export { resolveConfig } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
 export {
   expandedRoleDef,

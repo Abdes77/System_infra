@@ -125,20 +125,18 @@ describe('the expansion of tag rules in loadAccess', () => {
     const ops = moved.map((o) => ({ op: 'update', id: o.id, body: o.body })) as DraftOp[];
     const after = await applyDraftOps(a.db, userActor, { expectedRev: draft.rev, ops });
     const preview: PreviewOptions = { stack: 'full', readOnly: true };
-    // The note by the draft's tags; the salary by the published ones, whose role set (kept) bounds
-    // the preview (configuration.md §8.3).
-    expect(await hiddenOf(a, U1, preview)).toEqual([SALARY, NOTE]);
-    expect(roleExpansionStats()).toEqual({ expanded: 2, hits: 1 });
+    expect(await hiddenOf(a, U1, preview)).toEqual([NOTE]);
+    expect(roleExpansionStats()).toEqual({ expanded: 2, hits: 0 });
     // Each preview is a stack of its own; the published entry stays as it was.
-    expect(await hiddenOf(a, U1, preview)).toEqual([SALARY, NOTE]);
+    expect(await hiddenOf(a, U1, preview)).toEqual([NOTE]);
     expect(await hiddenOf(a, U1)).toEqual([SALARY]);
-    expect(roleExpansionStats()).toEqual({ expanded: 3, hits: 3 });
+    expect(roleExpansionStats()).toEqual({ expanded: 3, hits: 1 });
 
     await publish(a.db, userActor, { baseVersion: after.baseVersion, expectedRev: after.rev });
     expect(await hiddenOf(a, U1)).toEqual([NOTE]);
-    expect(roleExpansionStats()).toEqual({ expanded: 4, hits: 3 });
+    expect(roleExpansionStats()).toEqual({ expanded: 4, hits: 1 });
     expect(await hiddenOf(a, U1)).toEqual([NOTE]);
-    expect(roleExpansionStats()).toEqual({ expanded: 4, hits: 4 });
+    expect(roleExpansionStats()).toEqual({ expanded: 4, hits: 2 });
   });
 
   it('keeps at most 500 role sets per stack, the least recently used going first', async () => {
