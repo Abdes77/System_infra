@@ -12,7 +12,8 @@
 //
 // `signin.scimTokens`, `signin.scimTokenCreate` and `signin.scimTokenRevoke` (2.21, 4.3; step
 // T12ES11) have the feature `signin.scim` in their meta; the two writes need the same fresh
-// sign-in. The rules and the store are `../scim/tokens.ts`.
+// sign-in, and a support session makes no token (`FORBIDDEN`). The rules and the store are
+// `../scim/tokens.ts`.
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
@@ -179,6 +180,8 @@ export const signinCompany = {
 
   scimTokenCreate: impl.signin.scimTokenCreate.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
+      // A support session ends after an hour; the token its staff member would see does not.
+      if (tenantContext(context).actor.staffId) throw errors.FORBIDDEN();
       const t = freshContext(context);
       return createScimToken(t.db, t.actor, input.name);
     }),

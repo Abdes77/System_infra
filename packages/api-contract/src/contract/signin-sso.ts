@@ -184,7 +184,7 @@ export const signinCompany = {
    * Makes a token for the directory and returns it, this once: only its hash is stored.
    * `VALIDATION` (path `name`) with the issue codes `name` (1 to 100 characters) and
    * `too_many_tokens` (two are not revoked); `SIGNIN_REQUIRED` (`reason: 'fresh'`) for a sign-in
-   * older than 15 minutes.
+   * older than 15 minutes; `FORBIDDEN` for a support session.
    */
   scimTokenCreate: procedure({ ...scim, effect: 'change' })
     .input(z.object({ name: z.string() }))

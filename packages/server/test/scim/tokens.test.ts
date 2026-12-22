@@ -325,4 +325,31 @@ describe('who may use the procedures', () => {
     }
     expect(await rowsOf(a)).toEqual(before);
   });
+
+  it('a support session makes no token, and may list and revoke', async () => {
+    const made = await created();
+    const staffId = newId();
+    const support = await signInAs(a.members.admin.email, a.host);
+    const token = decodeURIComponent(/session_token=([^;]+)/.exec(support.cookie)?.[1] ?? '');
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update auth.session set support_staff_id = $2::uuid, methods = '{support}'
+          where token = $1`,
+        [token.split('.')[0], staffId],
+      ),
+    );
+    const refused = await call<ErrorBody>(a, 'signin.scimTokenCreate', { name: 'x' }, support);
+    expect(refused.status).toBe(403);
+    expect(refused.data).toMatchObject({ code: 'FORBIDDEN' });
+    expect(await rowsOf(a)).toHaveLength(1);
+    expect((await call(a, 'signin.scimTokens', undefined, support)).status).toBe(200);
+    expect((await call(a, 'signin.scimTokenRevoke', { id: made.id }, support)).status).toBe(200);
+    const [audit] = await sql(
+      a,
+      `select actor_staff_id::text as staff from tenant.audit_log
+        where tenant_id = $1::uuid and object_id = $2 and action = 'scim.token.revoke'`,
+      [made.id],
+    );
+    expect(audit).toEqual({ staff: staffId });
+  });
 });
