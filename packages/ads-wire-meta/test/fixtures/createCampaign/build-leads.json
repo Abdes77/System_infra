@@ -1,0 +1,60 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/campaigns",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows a budget on the campaign together with is_adset_budget_sharing_enabled 0: each stands in an example of its own, and only the switch turned on is refused (4834002). The days are not sent: a campaign has no field for them. Without a bid strategy Meta would take the one with a cap, so it is always sent.",
+  "input": {
+    "name": "Spring leads [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "kind": "feed",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 2500,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:US",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "c0000000000000000000000000000001"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/campaigns?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "c0000000000000000000000000000001"
+    },
+    "body": {
+      "name": "Spring leads [k3x9m2p7q4wd]",
+      "status": "PAUSED",
+      "buying_type": "AUCTION",
+      "is_adset_budget_sharing_enabled": 0,
+      "objective": "OUTCOME_LEADS",
+      "daily_budget": 2500,
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+      "special_ad_categories": ["NONE"]
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

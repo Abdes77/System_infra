@@ -5477,3 +5477,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS03b: `findAccounts` does not send `search_query`: the page does not say what it looks in, and an account it hid would be made a second time.
 - TADFS03b: several values of one lead field are joined with a comma and a space: the contract has one text per field.
 - TADFS03b: `limit` is 25 for `findTargets` (Meta's 8 is too few for a choice list) and 100 for accounts, Pages and datasets, which Q41.707 does not name one by one.
+- TADFS03c: no special category is sent as `special_ad_categories` `["NONE"]`, not as an empty list: Meta's page allows both, and the word shows that the question was answered.
+- TADFS03c: a start or end is written like `2027-01-31T23:59:59-0500`, the form of Meta's own requests for creating an ad set; the form with a space and a colon stands only in the list of fields.
+- TADFS03c: several interests of one ad set go into one group of `flexible_spec` (either is enough): each further group would narrow the audience, which nobody asked for.
+- TADFS03c: an image name without an ending gets `.jpg` or `.png` by its kind: Meta's page wants an ending, and the input does not promise one.
+- TADFS03c: every `build` of createCampaign and createAd is `confirmed` false: a campaign budget beside `is_adset_budget_sharing_enabled` 0, `destination_spec` inside `POST /ads` and all 44 names as `OPT_OUT` stand on no page as one request; the live check decides.

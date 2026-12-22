@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/advideos",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page has id in its list of members and shows no example. Whether the video can be used is told by videoState.",
+  "input": {
+    "name": "Spring",
+    "url": "https://example.com/media/spring.mp4?key=a%2Bb&v=1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "id": "8001"
+    }
+  },
+  "value": {
+    "id": "8001"
+  }
+}

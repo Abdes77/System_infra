@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/advideos",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 6001 with this text is in the page's list; it asks to try again, so it counts as passing and the outcome is open. No page names the HTTP status.",
+  "input": {
+    "name": "Spring",
+    "url": "https://example.com/media/spring.mp4?key=a%2Bb&v=1"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "There was a problem uploading your video. Please try again.",
+        "type": "OAuthException",
+        "code": 6001,
+        "fbtrace_id": "Aexample24"
+      }
+    }
+  },
+  "error": {
+    "class": "transient",
+    "code": "6001",
+    "message": "There was a problem uploading your video. Please try again.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

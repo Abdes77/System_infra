@@ -1,0 +1,60 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/campaigns",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows a budget on the campaign together with is_adset_budget_sharing_enabled 0: each stands in an example of its own, and only the switch turned on is refused (4834002). Meta's own objective for sales needs a dataset and an event, which the input does not have, so sales run as traffic.",
+  "input": {
+    "name": "Spring sales [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "kind": "feed",
+    "goal": "sales",
+    "status": "paused",
+    "dailyMinor": 10000,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:US",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "c0000000000000000000000000000003"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/campaigns?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "c0000000000000000000000000000003"
+    },
+    "body": {
+      "name": "Spring sales [k3x9m2p7q4wd]",
+      "status": "PAUSED",
+      "buying_type": "AUCTION",
+      "is_adset_budget_sharing_enabled": 0,
+      "objective": "OUTCOME_TRAFFIC",
+      "daily_budget": 10000,
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+      "special_ad_categories": ["NONE"]
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

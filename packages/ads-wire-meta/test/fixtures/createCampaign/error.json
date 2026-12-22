@@ -1,0 +1,65 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/idempotent-requests",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The same key with other contents: code 100, subcode 1349016 and both texts stand on the page, and that nothing was made. No page names the HTTP status.",
+  "input": {
+    "name": "Spring leads [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "kind": "feed",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 2500,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:US",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "c0000000000000000000000000000001"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Invalid parameter",
+        "type": "OAuthException",
+        "code": 100,
+        "error_subcode": 1349016,
+        "is_transient": false,
+        "error_user_msg": "The x-client-idempotent-key provided was already used with a different request body. Reuse a key only when retrying the same request.",
+        "fbtrace_id": "Aexample17"
+      }
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "100/1349016",
+    "message": "Invalid parameter",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

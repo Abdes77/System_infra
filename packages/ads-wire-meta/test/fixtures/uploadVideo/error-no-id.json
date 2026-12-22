@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/advideos",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Made up to test us: neither id nor video_id. A success alone names no video, and one may exist, so the outcome is open. Code and text are ours.",
+  "input": {
+    "name": "Spring",
+    "url": "https://example.com/media/spring.mp4?key=a%2Bb&v=1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: id is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

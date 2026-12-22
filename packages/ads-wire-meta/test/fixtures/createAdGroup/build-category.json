@@ -1,0 +1,78 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The category stands on the campaign; the ad set has no field for it. With it a radius must be 25 km or more, and no age, gender or excluded place may be set.",
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring leads [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "radius",
+          "latitude": 40.7128,
+          "longitude": -74.006,
+          "km": 40
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": ["housing"],
+    "requestId": "a0000000000000000000000000000009"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adsets?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "a0000000000000000000000000000009"
+    },
+    "body": {
+      "name": "Spring leads [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "ACTIVE",
+      "billing_event": "IMPRESSIONS",
+      "destination_type": "ON_AD",
+      "optimization_goal": "LEAD_GENERATION",
+      "promoted_object": {
+        "page_id": "3001"
+      },
+      "start_time": "2027-01-04T00:00:00-0500",
+      "end_time": "2027-01-31T23:59:59-0500",
+      "targeting": {
+        "geo_locations": {
+          "custom_locations": [
+            {
+              "latitude": 40.7128,
+              "longitude": -74.006,
+              "radius": 40,
+              "distance_unit": "kilometer"
+            }
+          ]
+        },
+        "targeting_automation": {
+          "advantage_audience": 0
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

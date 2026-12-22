@@ -1,0 +1,39 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adimages",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Made up to test us: the page has hash in every image. Without it the picture cannot be used in an ad. Code and text are ours.",
+  "input": {
+    "name": "spring.jpg",
+    "mime": "image/jpeg",
+    "bytes": {
+      "$bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD+w=="
+    },
+    "url": null,
+    "uploadUrl": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "images": {
+        "spring.jpg": {
+          "url": "https://example.com/i",
+          "name": "spring.jpg",
+          "width": 1200,
+          "height": 628
+        }
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: hash is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

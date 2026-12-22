@@ -1,15 +1,10 @@
 {
   "fixtures": [
-    "createCampaign",
-    "createAdGroup",
-    "createAd",
     "setStatus",
     "setBudget",
     "setEndDay",
     "setBid",
     "setAccountCap",
-    "uploadImage",
-    "uploadVideo",
     "createLeadForm",
     "subscribeLeads",
     "createConversion",

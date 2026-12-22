@@ -1,0 +1,209 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/call-ads",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: that Meta takes destination_spec inside this request (the change log names only the request for a creative) and each of the 44 names as OPT_OUT. The page shows a web address in link and tel: in the button, though the reference wants the two to be the same. The number must be of the country the ad is shown in.",
+  "input": {
+    "campaignId": "4001",
+    "adGroupId": "5001",
+    "name": "Spring ad [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "finalUrl": "https://example.com/l/k3x9m2p7q4wd",
+    "businessName": "Example Café",
+    "headlines": ["Fresh coffee & cake"],
+    "longHeadlines": [],
+    "descriptions": ["Open every day"],
+    "primaryTexts": ["Our \"Café\" is open again.\nCome in: 20 % off in January."],
+    "paths": [],
+    "callToAction": "call_now",
+    "images": [
+      {
+        "platformId": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+        "ratio": "1.91:1"
+      }
+    ],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": "+12125550123",
+    "productIds": [],
+    "requestId": "d0000000000000000000000000000007"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/ads?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "d0000000000000000000000000000007"
+    },
+    "body": {
+      "name": "Spring ad [k3x9m2p7q4wd]",
+      "adset_id": "5001",
+      "status": "ACTIVE",
+      "creative": {
+        "object_story_spec": {
+          "page_id": "3001",
+          "link_data": {
+            "link": "https://example.com/l/k3x9m2p7q4wd",
+            "message": "Our \"Café\" is open again.\nCome in: 20 % off in January.",
+            "name": "Fresh coffee & cake",
+            "description": "Open every day",
+            "image_hash": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+            "call_to_action": {
+              "type": "CALL_NOW",
+              "value": {
+                "link": "tel:+12125550123"
+              }
+            }
+          }
+        },
+        "destination_spec": {
+          "destination_type": "WEBSITE_AND_SHOP_OPT_OUT"
+        },
+        "contextual_multi_ads": {
+          "enroll_status": "OPT_OUT"
+        },
+        "degrees_of_freedom_spec": {
+          "creative_features_spec": {
+            "adapt_to_placement": {
+              "enroll_status": "OPT_OUT"
+            },
+            "add_text_overlay": {
+              "enroll_status": "OPT_OUT"
+            },
+            "creative_stickers": {
+              "enroll_status": "OPT_OUT"
+            },
+            "description_automation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "enhance_cta": {
+              "enroll_status": "OPT_OUT"
+            },
+            "image_animation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "image_background_gen": {
+              "enroll_status": "OPT_OUT"
+            },
+            "image_brightness_and_contrast": {
+              "enroll_status": "OPT_OUT"
+            },
+            "image_templates": {
+              "enroll_status": "OPT_OUT"
+            },
+            "image_text_translation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "image_touchups": {
+              "enroll_status": "OPT_OUT"
+            },
+            "image_uncrop": {
+              "enroll_status": "OPT_OUT"
+            },
+            "inline_comment": {
+              "enroll_status": "OPT_OUT"
+            },
+            "media_type_automation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "pac_relaxation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "product_extensions": {
+              "enroll_status": "OPT_OUT"
+            },
+            "reveal_details_over_time": {
+              "enroll_status": "OPT_OUT"
+            },
+            "site_extensions": {
+              "enroll_status": "OPT_OUT"
+            },
+            "text_generation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "text_optimizations": {
+              "enroll_status": "OPT_OUT"
+            },
+            "text_translation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "translate_voiceover": {
+              "enroll_status": "OPT_OUT"
+            },
+            "video_auto_crop": {
+              "enroll_status": "OPT_OUT"
+            },
+            "video_filtering": {
+              "enroll_status": "OPT_OUT"
+            },
+            "video_uncrop": {
+              "enroll_status": "OPT_OUT"
+            },
+            "ads_with_benefits": {
+              "enroll_status": "OPT_OUT"
+            },
+            "biz_ai": {
+              "enroll_status": "OPT_OUT"
+            },
+            "customize_product_recommendation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "generate_cta": {
+              "enroll_status": "OPT_OUT"
+            },
+            "hide_price": {
+              "enroll_status": "OPT_OUT"
+            },
+            "local_store_extension": {
+              "enroll_status": "OPT_OUT"
+            },
+            "media_order": {
+              "enroll_status": "OPT_OUT"
+            },
+            "multi_photo_to_video": {
+              "enroll_status": "OPT_OUT"
+            },
+            "music_generation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "profile_card": {
+              "enroll_status": "OPT_OUT"
+            },
+            "profile_extension": {
+              "enroll_status": "OPT_OUT"
+            },
+            "replace_media_text": {
+              "enroll_status": "OPT_OUT"
+            },
+            "show_destination_blurbs": {
+              "enroll_status": "OPT_OUT"
+            },
+            "show_summary": {
+              "enroll_status": "OPT_OUT"
+            },
+            "text_extraction_for_headline": {
+              "enroll_status": "OPT_OUT"
+            },
+            "text_extraction_for_tap_target": {
+              "enroll_status": "OPT_OUT"
+            },
+            "text_overlay_translation": {
+              "enroll_status": "OPT_OUT"
+            },
+            "video_highlights": {
+              "enroll_status": "OPT_OUT"
+            },
+            "video_to_image": {
+              "enroll_status": "OPT_OUT"
+            }
+          }
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

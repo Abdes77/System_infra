@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/advideos",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The fields file_url and name are in the page's list; an example with file_url stands on no page. The host is graph.facebook.com: Meta's video pages call graph-video.facebook.com deprecated.",
+  "input": {
+    "name": "Spring",
+    "url": "https://example.com/media/spring.mp4?key=a%2Bb&v=1"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/advideos?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "file_url": "https://example.com/media/spring.mp4?key=a%2Bb&v=1",
+      "name": "Spring"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Meta contradicts itself about bid_amount. The reference says in one field: the most for a result by the optimization_goal, and with IMPRESSIONS as billing event \"per 1,000 occurrences\". The guide on optimized cost per mille, with the same IMPRESSIONS and LINK_CLICKS, calls it the value of the goal itself, in cents. We follow the guide: 300 is 3 USD for one click, never times 1,000; the live check decides. Not confirmed: WEBSITE with LINK_CLICKS under OUTCOME_TRAFFIC. The table of goals on the campaign's page leaves the destination of that pair empty; the ad set's page only lists \"Website\" for traffic.",
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring visits [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "visits",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 300
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:US",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "a0000000000000000000000000000005"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adsets?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "a0000000000000000000000000000005"
+    },
+    "body": {
+      "name": "Spring visits [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "ACTIVE",
+      "billing_event": "IMPRESSIONS",
+      "destination_type": "WEBSITE",
+      "optimization_goal": "LINK_CLICKS",
+      "start_time": "2027-01-04T00:00:00-0500",
+      "end_time": "2027-01-31T23:59:59-0500",
+      "bid_amount": 300,
+      "targeting": {
+        "geo_locations": {
+          "countries": ["US"]
+        },
+        "targeting_automation": {
+          "advantage_audience": 0
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

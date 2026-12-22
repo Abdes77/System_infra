@@ -1,0 +1,107 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/basic-targeting",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: a city by its key alone; the page asks for a radius with it and shows no example without. Regions, zips and excluded places stand on the page.",
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring leads [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "region:US:3847",
+          "label": "California, United States"
+        },
+        {
+          "kind": "platform",
+          "id": "city:US:2430536",
+          "label": "Orlando, Florida, United States"
+        },
+        {
+          "kind": "platform",
+          "id": "zip:US:00501",
+          "label": "00501, New York, United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "zip:US:94304",
+          "label": "94304, California, United States"
+        }
+      ],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "a0000000000000000000000000000008"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adsets?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "a0000000000000000000000000000008"
+    },
+    "body": {
+      "name": "Spring leads [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "ACTIVE",
+      "billing_event": "IMPRESSIONS",
+      "destination_type": "ON_AD",
+      "optimization_goal": "LEAD_GENERATION",
+      "promoted_object": {
+        "page_id": "3001"
+      },
+      "start_time": "2027-01-04T00:00:00-0500",
+      "end_time": "2027-01-31T23:59:59-0500",
+      "targeting": {
+        "geo_locations": {
+          "regions": [
+            {
+              "key": "3847"
+            }
+          ],
+          "cities": [
+            {
+              "key": "2430536"
+            }
+          ],
+          "zips": [
+            {
+              "key": "US:00501"
+            }
+          ]
+        },
+        "excluded_geo_locations": {
+          "zips": [
+            {
+              "key": "US:94304"
+            }
+          ]
+        },
+        "targeting_automation": {
+          "advantage_audience": 0
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}
