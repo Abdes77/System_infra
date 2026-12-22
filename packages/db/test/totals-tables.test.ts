@@ -285,6 +285,8 @@ describe('totals_sum', () => {
         ['parallel_setup_cost', '0'],
         ['parallel_tuple_cost', '0'],
         ['min_parallel_table_scan_size', '0'],
+        // With many rows of others in the table the planner takes the index instead.
+        ['min_parallel_index_scan_size', '0'],
       ]) {
         await c.query('select set_config($1, $2, true)', [name, setting]);
       }
@@ -332,7 +334,9 @@ describe('the functions', () => {
         });
         // PostgreSQL notes no dependency for a body kept as text, so every name in it is looked
         // up as the function would (only pg_catalog is on its path): none is a relation.
-        expect(r.language).toBe(r.name === FUNCTIONS[3] ? 'internal' : 'sql');
+        expect(r.language).toBe(
+          { 2: 'plpgsql', 3: 'internal' }[FUNCTIONS.indexOf(String(r.name))] ?? 'sql',
+        );
         const names = String(r.src).match(/[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?/gi) ?? [];
         expect(names.length).toBeGreaterThan(0);
         await c.query('set local search_path = pg_catalog');

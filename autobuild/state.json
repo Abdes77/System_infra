@@ -4,23 +4,18 @@
   "started_at": "2026-12-22T19:18:19Z",
   "runner": "016VpDmm2L7CGB1ipcnLqRiv",
   "lean": true,
-  "current": {
-    "id": "TS9BS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4a9c14526e77780361f84388192ef9a88551da63",
-    "issued": false,
-    "issued_at": "2026-12-22T19:18:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS9BS01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm test packages/db/test packages/api-contract/test packages/config/test packages/server/test/isolation/tables.test.ts packages/server-admin/test/restore packages/server-admin/test/export-delete"
-      ]
+      ],
+      "done_at": "2026-12-22T20:38:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS9BS02": {
       "status": "todo",

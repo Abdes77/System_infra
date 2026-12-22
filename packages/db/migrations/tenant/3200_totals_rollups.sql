@@ -67,15 +67,19 @@ as $fn$
   select coalesce(pg_catalog.jsonb_object_agg(field, cs), '{}'::pg_catalog.jsonb) from h
 $fn$;
 
+-- The step of the aggregate below. In PL/pgSQL because it runs once per row: PL/pgSQL keeps the plan
+-- of `totals_add` for the whole statement, a function in SQL would plan it anew for every row.
 create function tenant.totals_add_1(a pg_catalog.jsonb, b pg_catalog.jsonb)
 returns pg_catalog.jsonb
-language sql
+language plpgsql
 immutable
 strict
 parallel safe
 set search_path = pg_catalog, pg_temp
 as $fn$
-  select tenant.totals_add(a, b, 1)
+begin
+  return tenant.totals_add(a, b, 1);
+end
 $fn$;
 
 -- The sum of many values of the column `v`; `{}` for none.
