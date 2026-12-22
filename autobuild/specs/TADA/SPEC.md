@@ -110,10 +110,10 @@ Paths without a folder are below `packages/server/src/advertising/planner/`. Tim
 
 **Q41.1401 `tenant/4140_ads_briefs.sql`.**
 - `tenant.ads_briefs` (`tenant_id, id`), one row per run: `brief jsonb`, `status text` (`open`,
-  `needs`, `done`, `failed`, `dropped`), `plan_id`, `error text`; and `cause text` (`start`,
-  `account`, `budget`, `monthly`, `refresh`, `staff`), `stage text`, `work jsonb` (what the stages
-  gave, ≤ 256 KiB), `brief_hash`, `instruction_hash`, `asks int` (AI requests), `lease_until`,
-  `attempt smallint`. Unique `(tenant_id)` where `status = 'open'`: one run at a time.
+  `needs`, `done`, `failed`, `dropped`), `plan_id`, `error text`; and `cause text` (those of
+  Q41.1424), `stage text`, `work jsonb` (what the stages gave, ≤ 256 KiB), `brief_hash`,
+  `instruction_hash`, `asks int` (AI requests), `lease_until`, `attempt smallint`. Unique
+  `(tenant_id)` where `status = 'open'`: one run at a time.
 - `tenant.ads_planner_state` (`tenant_id`), what outlives a run: `values jsonb` (parts of
   `AdBrief` staff set, ≤ 32 KiB), `media jsonb` (Q41.1422), `version int`, `set_by uuid` (for
   these two); `pending jsonb` (causes that wait: `{ cause, key, at }`, at most 50, equal ones
@@ -127,7 +127,8 @@ boolean` (true), `platform_order jsonb`, `version int`, `set_by uuid`; definer f
 `platform_api.ads_planner_settings()` → `on`, `platform_order`. It takes no tenant.
 
 **Q41.1403 `platform/4142_ads_planner_lists.sql`.** Two closed lists of TADS and TADH grow:
-`platform.ads_due.kind` by `decide` and `plan`; the alarm codes by `rule_note`, `rule_last_ad`,
+`platform.ads_due.kind` by `decide` and `plan`, beside `accounts` and `deposits` (TADM) and
+`leads` (TADI), which this file must not drop; the alarm codes by `rule_note`, `rule_last_ad`,
 `brief_incomplete`, `plan_invalid`, `plan_waiting`. TADP's `4132` writes the same two full lists,
 so the order of the two merges does not matter. The step takes the list as it is in `main` and
 adds these; when all are there already, the file is left out.
@@ -254,26 +255,46 @@ need a lead form (`checkPlan` refuses the plan otherwise, `lead_form_unknown`): 
 | `shop`, `other` | meta, google, microsoft, tiktok, linkedin |
 
 Amazon is never chosen. Staff change the lists with `platforms.setOrder` (Q41.1427). `wanted` says
-which platforms would be used if they had an account; TADM may read it to decide what to open
-first.
+which platforms would be used if they had an account.
+
+**With TADM** (its spec, Q41.1215, Q41.1217, Q41.1222; built beside this track). Whichever of TADM
+and TADA is merged second connects the three, with one test through both; TADAS01 looks whether
+`advertising/managed/` is in `main`, and TADAS06 writes them or a line for TADM in
+`docs/DECISIONS.md`:
+- `registerWantedPlatforms((db) => Promise<readonly AdsPlatform[] | null>)` gets `use` and
+  `wanted` together, in our order: `choosePlatforms` with the inputs of the tenant's last run
+  (kept in `last`) and today's states; null before the first run. Without it Meta, TikTok and
+  LinkedIn accounts are opened only when staff ask.
+- `accounts` of managed platforms come from `accountStates(db)`; its empty `id` means no account
+  yet.
+- `advertiserDetails(db)` gives website, country and address when the tenant already told TADM;
+  they come after what staff set and before the sources of Q41.1405, so nobody is asked twice.
 
 **Q41.1410 The split.** `limits.ts`. Shares: one platform 100; two 60 and 40; three 50, 30 and 20,
 in the order chosen; every other account of the tenant 0. `splitLimits` of `pace.ts` gets **all**
-open accounts: limits staff set stay; each other one gets never less than its present worst case
-of this month (`worstCase(...).minor`), so that a lower share never puts it over its limit. Then
+open accounts: limits staff set stay; each other one gets never less than its floor, so that a
+lower share never puts it over its limit at once. In the `monthly` run, on the 2nd to 6th, the
+floor is what it has spent this month plus two days of what it can still spend at its present
+budgets (`dayPerMille`); TADP cuts it the next day. In any other run it is its present worst case
+of this month (`worstCase(...).minor`): a share taken away in mid-month would starve it. Then
 `setAccountLimits(tx, …)` with `set_by` `planner`, which refuses more than the budget whoever
 calls it. When it is done:
 - In mode `automatic`, before the guard is asked (stage `limits`), because a new account has the
   limit 0 until then. In `approve` and `suggest` nothing is set; the amounts are stored in the run
-  as a proposal and set by `planner.launch` (Q41.1427).
+  as a proposal; in `approve` `planner.launch` sets them (Q41.1427).
 - When the budget, the accounts or the number of platforms changed; and in each monthly run while
   `split_open` is true. A floor above a share leaves the split unfinished (`split_open`): an
-  account that ran alone keeps most of the money this month and gives it up in the next. Once the
-  shares are reached the planner leaves the split alone, so that it does not undo TADP's
-  `split_accounts`.
+  account that ran alone keeps most of the money this month and gives it up with the next
+  `monthly` run. Once the shares are reached the planner leaves the split alone, so that it does
+  not undo TADP's `split_accounts`.
 - `splitLimits` answers `null` (the budget was lowered in the middle of a month): the limits stay
   as TADS scaled them, `split_open`, the run goes on without new campaigns in accounts whose limit
   does not carry one. The guard, TADP's cuts and the watchdog hold the budget.
+- **The budget must be in force** (TADS: the tenant's row in `ads_limits`). In state `starting`,
+  before the payment, there is none: the run waits at the stage `limits` for the cause `budget`,
+  without using an attempt or its 48 hours.
+- A run that ends `failed` after this stage splits once more over the accounts that run, so that
+  no money lies in an account without a campaign.
 
 **Q41.1411 Pace, one text with TADP.** `../pace.ts`, pure, imports only `@erp/ads`. The same text
 stands in TADP's spec (Q41.1302), with the rules of each function in its Q41.1303:
@@ -288,7 +309,7 @@ export const PACE = Object.freeze({
 });
 export interface PaceItem {
   id: string;
-  /** Active at the platform, or a start or a pause of it is in flight. */
+  /** Counts as running (Q41.1306). */
   active: boolean;
   dailyMinor: number;
   /** When a raise of this campaign was last sent; null: not in the last 48 hours. */
@@ -302,10 +323,16 @@ export interface PaceInput {
   firstActiveAt: string | null;
   /** Every campaign of ours in the account; what is in flight counts at the higher amount. */
   items: readonly PaceItem[];
+  /** The sum of the daily budgets that ran in this account 48 hours ago (Q41.1306). */
+  sumAgoMinor: number;
+  /** Nothing of ours ran 48 hours ago (Q41.1306). */
+  idle: boolean;
 }
 export function fullDaily(input: { platform: AdsPlatform; limitMinor: number; today: string }): number;
 /** The instant the slow start ends; null when it is over. Never active: 7 days after `now`. */
 export function slowStartUntil(input: PaceInput): string | null;
+/** The highest sum of the daily budgets of all our campaigns the account may reach now. */
+export function mostAccount(input: PaceInput): number;
 /** The highest daily budget this campaign may get now; never below what it has. */
 export function mostDaily(input: PaceInput, id: string): number;
 /** May this campaign be active now with this budget? */
@@ -320,12 +347,13 @@ export function splitLimits(input: {
 `fullDaily`: the smallest answer of `largestMovableDaily({ platform, limitMinor,
 spentThisMonthMinor: 0, startDay, moveBy: 3 })` for the 1st of each of the next 12 months: below
 `largestDaily`, because the monthly move of Google's end day is refused otherwise, and never more
-than a long month carries. Slow start: all active campaigns of ours together at most
-`floor(fullDaily × 500 / 1000)`, for 7 × 24 hours. `mostDaily`: no raise in the 48 hours after
-one, else at most `floor(present × 1200 / 1000)`. `splitLimits`: locked stay, others by share and
-never below their floor, whole units by largest remainder, never above the total, `null` when it
-cannot be. The caller converts floors to the budget's currency rounded up, and results back
-rounded down.
+than a long month carries. `mostAccount`: for the sum of all our running campaigns, the half
+`floor(fullDaily × 500 / 1000)` in the slow start (7 × 24 hours from the first start), else
+`floor(sumAgo × 1200 / 1000)`, and the smaller of the two when nothing ran for 48 hours.
+`mostDaily`: no raise in the 48 hours after one, else at most `floor(present × 1200 / 1000)` and
+what the others leave of `mostAccount`. `splitLimits`: locked stay, others by share and never
+below their floor, whole units by largest remainder, never above the total, `null` when it cannot
+be. The caller converts floors to the budget's currency rounded up, and results back rounded down.
 
 **Q41.1412 Budgets in a plan.** `budgets.ts`, pure. **The planner changes no budget of a running
 campaign, neither up nor down**: one place does, TADP (`keep_course` follows a raised or lowered
@@ -337,15 +365,28 @@ limit; a refused cut is repaired by the runner only for basis `policy` and `runn
    raise.
 2. What is free for new campaigns in an account: the smallest of `fullDaily`, its half while the
    account is young, and `largestDaily` with what the account really spent this month; less the
-   budgets of the running campaigns that stay. Young: no row of `tenant.ads_budget_days` above 0
-   for a campaign of ours in that account older than 8 days (one day more than TADP counts, the
-   safe side).
+   budgets of the running campaigns that stay. **A new campaign is no way round the pace:** in an
+   account that is not young the sum after the version is at most `floor(1.2 × the sum running
+   now)`, and nothing is added while a raise or a start in that account is less than 48 hours old
+   (`tenant.ads_changes`). A campaign made **in place of** one that is left out (Q41.1425) is
+   always planned, with at most the budget of the old one. Nothing running: the half; when that is
+   more than 1.2 times what ran before a gap, point 5 corrects it.
 3. New campaigns share it equally, rounded down. None gets less than the platform's smallest
    budget (`minDailyUsdCents`, converted, rounded up): then there are fewer campaigns, the first
    ideas first. Not even one fits in an account with nothing running: `too_small`, and
    `choosePlatforms` runs again without that platform. With something running: no new campaign.
+4. Ideas that do not fit now are kept in `last` and tried again after 48 hours without the AI
+   (cause `retry`), at most 3 times; then alarm `plan_waiting`, and nothing more until something
+   new happens. An account at its full daily has no room: staff decide.
+5. When `launchPlan` answers `pace_too_large`, nothing was written. The planner takes the largest
+   budgets it names, at least the platform's smallest, builds the version once more without the AI
+   and launches again, once. Refused again: a version without the new campaigns, which only pauses
+   what no longer says the truth, is launched when another campaign stays; when none stays in the
+   whole plan, `endPlan` pauses them, alarm `plan_waiting`, and the next run makes a new plan. So
+   a campaign with a wrong place never runs on.
 
-After the slow start TADP raises, at most 20 % in 48 hours.
+After the slow start TADP raises, at most 20 % in 48 hours. Its claim and the launch have the last
+word on the pace.
 
 **Q41.1413 No way round the guard.** Every path by which this track can change what is spent:
 
@@ -496,9 +537,9 @@ facts, source: 'ai' })`; then, only when the mode of the tenant and of each acco
 `automatic`, the tenant's state is `starting` or `on`, and the version has no error: `launchPlan`
 with `keepBudgets`. In `approve` and `suggest` the version is saved, nothing else is changed, and
 staff get the alarm `plan_waiting`; `planner.launch` sets the proposed limits, checks again and
-launches. One plan per tenant; later runs save new versions of it. A plan staff saved last
-(`source` `staff`) is never replaced by the planner: the run ends `done`, `staff_plan`; staff hand
-it back with `planner.run { takeOver: true }`.
+launches (`approve` only). One plan per tenant; later runs save new versions of it. A plan staff
+saved last (`source` `staff`) is never replaced by the planner: the run ends `done`, `staff_plan`;
+staff hand it back with `planner.run { takeOver: true }`.
 
 **Q41.1422 Photos, logos and videos.** `media.ts`. Only files staff named: `media: { fileId:
 string; use: 'photo' | 'logo' | 'video' | 'cover'; ratio: PlanMedia['ratio'] | null }[]` in
@@ -528,12 +569,13 @@ the tenant stops advertising.
 | Cause | When |
 | --- | --- |
 | `start` | event `advertising.started` |
-| `account` | an account of the tenant becomes `active` or is closed (one line in TADS) |
+| `account` | an account of the tenant becomes `active` or is closed (one line in TADS); TADM's event `advertising.account.changed` (`open`, `refused`, `left`) |
 | `budget` | the budget in force changes (one line in TADS) |
 | `monthly` | set by each finished run: a day from the 2nd to the 6th of the next month and an hour, both from a hash of the tenant's id, so that 5,000 tenants spread over 5 days |
 | `needs` | 24 hours after a run that ended `needs` |
 | `staff` | `planner.run` |
 | `refresh`, `swap` | Q41.1426 |
+| `retry` | 48 hours after ideas did not fit (Q41.1412, 4) |
 
 `addCause(tx, cause)` is the only way: it writes the cause into `pending` and makes `plan` due
 now, in the caller's transaction. A run takes the first of `pending` and removes it when it ends;
@@ -543,7 +585,8 @@ for each cause.
 
 **Q41.1425 Planning again changes little.** (design A10) A later run compares with `last`: the
 brief's hash, the accounts, the budget, the running plan.
-- Nothing differs: no AI request, no version, `done`.
+- Nothing differs and the cause is not `retry`, `refresh`, `swap` or `staff`: no AI request, no
+  version, `done`.
 - A new account: ideas for that account only. A service that is new in the knowledge base: at most
   one new campaign per account and run, if the budget has room. A service that is gone (its facts
   archived; `last` holds which facts a campaign came from): that campaign is left out of the
@@ -585,7 +628,7 @@ queue a job; none waits for the AI.
 | --- | --- | --- |
 | `planner.run` | `advertising.manage` | `{ tenantId, takeOver? }` → `{ runId }`; an open run is returned, not doubled |
 | `planner.get` | `advertising.read` | `{ tenantId, runId? }` → status, stage, cause, brief with the source of each value, platforms chosen and skipped with why, problems, AI requests, plan and version |
-| `planner.launch` | manage | `{ tenantId, runId }` → `{ planId, version }`: for modes `approve` and `suggest`; sets the proposed limits and launches; only the last run, else `CONFLICT` |
+| `planner.launch` | manage | `{ tenantId, runId }` → `{ planId, version }`: for mode `approve`; sets the proposed limits and launches; only the last run, else `CONFLICT`. In `suggest`: `CONFLICT` `suggest_only`, nothing is set; staff change the mode first |
 | `planner.switch` | manage | `{ on }`: all tenants |
 | `brief.save` | manage | `{ tenantId, values, media, expectedVersion }` → `{ version }`; strict shape, each file checked to be the tenant's; `CONFLICT` `stale_version`; a null value gives the member back to the rules |
 | `platforms.setOrder` | manage | `{ order, expectedVersion }` → `{ version }`; each list holds each platform but Amazon once |
@@ -636,7 +679,7 @@ tenants with the same trade planned at once: no word of one in the request of th
 | --- | --- | --- |
 | KAD7 businesses with a complete valid plan and no person | ≥ 19 of 20 | `node tools/kpi/ads-planner.mjs --only KAD7 --gate` |
 | KAD8 bad plans that reach the simulated platform (200 fed in) | 0; each planted fault found (`skip_text_check`, `skip_domain`, `budget_from_ai`, `place_from_ai`) | `… --only KAD8 --gate`; `… --only KAD8 --plant all --gate` |
-| KAD8a money: 2,000 generated runs (budgets from 100 to 10,000 dollars, currencies, young and old accounts, a budget doubled and halved on each day of a month, staff limits, a rule that cuts between save and launch). Counted: limits together above the budget; a limit below what its account can still cost; new campaigns above what Q41.1412 leaves; any `set_budget` of the planner; a run that ends without a plan though one platform fits | 0 | `… --only KAD8a --gate` |
+| KAD8a money: 2,000 generated runs (budgets from 100 to 10,000 dollars, currencies, young and old accounts, a budget doubled and halved on each day of a month, staff limits, a rule that cuts between save and launch). Counted: limits together above the budget; a limit below the floor of Q41.1410; new campaigns above what Q41.1412 leaves; in an account that is not young a start after which the running sum is more than 1.2 times that of 48 hours before, also with a campaign left out and made anew in each run; a campaign with a wrong place that still runs a day after its correction; any `set_budget` of the planner; a run that ends without a plan though one platform fits | 0 | `… --only KAD8a --gate` |
 | KAD7a killed half-way or run twice | in 300 killed runs: 0 second plans, versions or campaigns; at most 1 counted request more per kill | `… --only KAD7a --gate` |
 | KAD7b 5,000 tenants planned in one month, stand-in answering after 5 s | all within the 5 days with one worker process; at most 25 counted requests for a first plan and 0 for a month without news; p95 of our own work per slice ≤ 1 s | `… --only KAD7b --gate` |
 | KAD7c normal pages while plans are made, against none | p95 of `records.list` and the home page at most 1.05 × | `… --only KAD7c --gate` |

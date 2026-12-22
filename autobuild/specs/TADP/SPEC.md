@@ -67,7 +67,7 @@ merged second takes the file from `main`, deletes its own copy and runs its own 
 | `.dependency-cruiser.cjs`, `packages/server/package.json`, `pnpm-lock.yaml` | `T('ads-signals')` for `packages/server` | TADA: none |
 | `advertising/changes/claim.ts` | one call of `paceVerdict` after the guard (Q41.1304) | nobody |
 | `advertising/changes/journal.ts` | the waiting reason `pace` | nobody |
-| `advertising/changes/record.ts` | sets `first_active_at` (Q41.1306) | nobody |
+| `advertising/changes/record.ts`, `advertising/sync/structure.ts` | `first_active_at`, one call of `noteSum` each (Q41.1306) | nobody |
 | `advertising/sync/figures.ts` | one line: `decide` is due after a complete daily read | nobody |
 | `advertising/plans/` (preview, launch) | the answer also lists what pace holds back or refuses | TADA: `keepBudgets` in the launch; merge by hand |
 | `packages/server/test/advertising/` (histories of KAD2, the test of Q41.1198) | Q41.1304 | nobody |
@@ -127,7 +127,7 @@ export const PACE = Object.freeze({
 });
 export interface PaceItem {
   id: string;
-  /** Active at the platform, or a start or a pause of it is in flight. */
+  /** Counts as running (Q41.1306). */
   active: boolean;
   dailyMinor: number;
   /** When a raise of this campaign was last sent; null: not in the last 48 hours. */
@@ -141,10 +141,16 @@ export interface PaceInput {
   firstActiveAt: string | null;
   /** Every campaign of ours in the account; what is in flight counts at the higher amount. */
   items: readonly PaceItem[];
+  /** The sum of the daily budgets that ran in this account 48 hours ago (Q41.1306). */
+  sumAgoMinor: number;
+  /** Nothing of ours ran 48 hours ago (Q41.1306). */
+  idle: boolean;
 }
 export function fullDaily(input: { platform: AdsPlatform; limitMinor: number; today: string }): number;
 /** The instant the slow start ends; null when it is over. Never active: 7 days after `now`. */
 export function slowStartUntil(input: PaceInput): string | null;
+/** The highest sum of the daily budgets of all our campaigns the account may reach now. */
+export function mostAccount(input: PaceInput): number;
 /** The highest daily budget this campaign may get now; never below what it has. */
 export function mostDaily(input: PaceInput, id: string): number;
 /** May this campaign be active now with this budget? */
@@ -162,13 +168,16 @@ export function splitLimits(input: {
    smallest, because Meta and Microsoft allow more in a short month than the guard lets pass in a
    long one; `moveBy: 3`, because Google starts the month's allowance anew when an end day is
    moved and TADS moves it on the first days of a month.
-2. Slow start: the sum of the daily budgets of all active campaigns of ours in the account is at
-   most `floor(fullDaily × 500 / 1000)`. It ends exactly 7 × 24 hours after `firstActiveAt`.
-3. `mostDaily`: a raise sent less than 48 hours ago: the present budget. Else `floor(present ×
-   1200 / 1000)`, and in the slow start not more than what the others leave of the half. At 47 h
-   59 min 59 s no, at 48 h yes. A present budget of 0: 0.
-4. `mayRun`: outside the slow start always true. In it: the sum of the other active ones and this
-   one is at most the half.
+2. `mostAccount`, for the **sum** of all active campaigns of ours in the account. In the slow
+   start: `floor(fullDaily × 500 / 1000)`. Else `floor(sumAgo × 1200 / 1000)`, and when `idle` the
+   smaller of the two, or the half when no sum is known. The slow start ends exactly 7 × 24 hours
+   after `firstActiveAt`.
+3. `mostDaily`: a raise sent less than 48 hours ago: the present budget. Else the smaller of
+   `floor(present × 1200 / 1000)` and what the other active ones leave of `mostAccount`; never
+   below the present budget. At 47 h 59 min 59 s no, at 48 h yes. A present budget of 0: 0.
+4. `mayRun`: the sum of the other active ones and this one is at most `mostAccount`. A campaign
+   that already counts as running (paused by `safety`) may always run again with the budget it
+   has.
 5. `splitLimits`: locked amounts stay; every other account gets its part of the rest by `share`,
    but never less than `floorMinor`; whole units by largest remainder, ties by `id`; the sum is
    never above `totalMinor`. Locked and floors together above the total: `null`, and the caller
@@ -176,6 +185,11 @@ export function splitLimits(input: {
    up and the results back rounded down (rates of `ads_months`).
 6. Two campaigns of 850 with a half of 857: with the start, or the pause, of the first in flight,
    the second may not run.
+7. The swap: 1,000 ran 48 hours ago; it is paused and a new campaign of 1,714 wants to start: no;
+   of 1,200: yes; two days later one of 1,440: yes, of 1,441: no. Ten campaigns of 200 beside a
+   running 1,000: only one. 1,000 paused at 0 h, 1,200 started at 47 h 59 min: 1,440 not at 48 h 1
+   s, only 48 hours after the 1,200. All paused for 48 hours or 60 days: no more than 1,200 and no
+   more than the half.
 
 **Q41.1304 Enforced in the claim, for everybody.** `changes/claim.ts` of TADS calls
 `paceVerdict(tx, change)` (`policies/pace-check.ts`) in the claim's transaction, under its locks,
@@ -186,26 +200,38 @@ rows of that transaction; the present budget is the mirror's, not the change's `
 
 | Change | Judged | Not allowed → |
 | --- | --- | --- |
-| Basis `safety`; anything that lowers, pauses, creates or ends | no | |
-| Basis `undo` (staff only) | slow start; not gap and step: it puts back an amount the campaign had | as below |
-| `set_budget` up, basis `policy`, `plan`, `test`, `staff`, `runner` | gap, step, slow start | gap: `waiting`, reason `pace`, `next_at` = the instant it ends. Step above 20 %: `refused`, `guard.pace = 'raise_too_large'`. Slow start: next line |
-| `set_status active` of a campaign, any basis but `safety` | slow start | this campaign alone above the half: `refused`, `guard.pace = 'slow_start_too_large'`, the half in the figures: waiting would never end, because the 7 days begin with the first start. Only together with others above it: `waiting`, `pace`, `next_at` = the end of the slow start |
-| `set_end_day`, `set_bid` | no | |
+| Basis `safety`; anything that lowers, pauses, creates or ends, but for the line on `set_end_day` | no | |
+| Basis `undo` (staff only) | `mostAccount`; not gap and step: it puts back an amount the campaign had | as below |
+| `set_budget` up, basis `policy`, `plan`, `test`, `staff`, `runner` | gap, step, `mostAccount` | gap: `waiting`, reason `pace`, `next_at` = the instant it ends. Step above 20 %: `refused`, `guard.pace = 'raise_too_large'`. `mostAccount`: `waiting`, never `refused`: `next_at` as in the next line |
+| `set_status active` of a campaign, any basis but `safety` | `mostAccount` | what blocks is a change in flight: `waiting`, `pace`, judged again after 1 minute. Else, the sum after the start would fit 48 hours after the last entry of `pace_sums`, or at the end of the slow start: `waiting` until then. Else `refused`, `guard.pace = 'start_too_large'`, the largest budget that fits in the figures: waiting would never end, because a sum that does not run does not grow |
+| `set_end_day` after which a campaign counts as running again (its end day was past) | as a start, any basis but `safety` | as a start |
+| Any other `set_end_day`, `set_bid` | no | |
 | A raise or a start with basis `policy` | also: the rules are on for the tenant and for all; the number of its rule set **and** the version of the tenant's rule (both in `reason.figures`) are the ones in force; its account day is at most 2 days old, also when staff approve it later | `cancelled`, `rules_off`, `rules_changed`, `stale_decision` |
 | A raise that waited for pace, whose campaign was cut or paused by a change made after it | overtaken | `cancelled`, `overtaken` |
 
-So also a plan version, by the AI or by staff, cannot pass the pace with a running campaign. The
-rule is per campaign, as the design has it: a **new** campaign in an account older than 7 days is
-judged by the guard alone (decision 13). A lowering change of a rule set no longer in use stays
-valid.
+**The 20 % and the 48 hours hold twice: for each campaign, and for the sum of the account.** The
+design says "per item". Measured on the item alone, a plan could pause a campaign of 1,000 and
+start a new one of 1,714 in the same minute, and again and again under new names; the tenant's
+monthly limit would then be the only brake. So whatever starts or raises, by whatever basis, new
+or old, after each start or raise of ours outside the slow start the sum of the daily budgets of
+the account's running campaigns is at most 1.2 times what it was 48 hours before (decision 13). A
+swap of equal size, a cut on one campaign for a raise on another, and the return after a safety
+pause pass. A lowering change of a rule set no longer in use stays valid.
+
+**A launch passes the pace whole or is not begun.** Otherwise the old campaign would be paused and
+the new one never start. When the difference starts or raises anything, `launchPlan` asks the pace
+for the whole of it first, as if its pauses were done; a launch that only pauses, lowers or swaps
+a text is not asked. When a raise, or the sum of all that will run, does not fit now, it writes
+nothing and answers `pace_too_large` with the campaigns, the largest budgets that pass now, and
+when more will pass. The claim still judges each change.
 
 When half of the full daily is below the platform's smallest budget, no campaign can start there:
 the budget is too small for that platform (design A15). TADA skips it; staff see the figures.
 
 **What this changes in TADS's proofs.** The histories of KAD2 and the test of Q41.1198 start
 campaigns near `largestDaily` and raise by more than 20 %. TADPS05 changes the histories' budgets
-and gives half of them an account with a `first_active_at` 8 days back. It never changes a gate or
-an invariant; when a gate cannot be met so, the step stops and reports.
+and gives half of them an account with a `first_active_at` 8 days back and a recorded sum. It
+never changes a gate or an invariant; when a gate cannot be met so, the step stops and reports.
 
 **Q41.1305 Two raises at once.** `lastRaiseAt` counts raises in the states `sending`, `unknown`
 and `applied` by `sent_at`. The claim holds the tenant's `ads_settings` row, so of 20 workers with
@@ -217,11 +243,31 @@ changed. An account that already ran for its owner starts slowly too: the automa
 `4130` fills it for accounts that ran before this track from the first applied start in
 `tenant.ads_changes`.
 
+**What counts as running:** a campaign of ours that is active, or has a start or a pause in
+flight, or is paused by `safety` and named by the current plan version; and in each case has an
+end day that is not past. So a stop and the return after it are no raise, and a campaign nobody
+will start again does not count for ever.
+
+**What ran 48 hours ago** is kept in `tenant.ads_accounts.pace_sums`: `[{ at, minor }]`, the sum
+over what counts as running. `noteSum(tx, accountId, at)` writes it whenever it changes: in the
+record of a **confirmed** change (a start or a raise at its `sent_at`, a lowering at its
+confirmation, never before the last entry) and where the structure read accepts somebody else's
+change or sees an end day pass. `sumAgoMinor` is **the last entry above 0 at or before `now` less
+48 hours**; none so old: the lowest entry above 0. No entry above 0 at all: `mostAccount` is the
+half. `idle` is true when the entry in force at `now` less 48 hours is 0, or there is none so old:
+it stays true for 48 hours after the first start that follows a gap, so that a small start does
+not open the old level. So no gap, short or long, forgets where the account stood. Entries older
+than that one are dropped; above 200, of two neighbours the higher is dropped, the safe side. An
+account connected anew: the claim takes both values from the last closed row of the same
+`external_id` of the tenant. `ads_budget_days` cannot serve: it holds the highest budget of each
+campaign per day, so a day with a swap would count both.
+
 ### Tables
 
 **Q41.1307 `tenant/4130_ads_policies.sql`.**
-- `tenant.ads_accounts`: new column `first_active_at timestamptz` null, filled as in Q41.1306. The
-  check of `tenant.ads_reads.kind` also allows `terms`.
+- `tenant.ads_accounts`: new column `first_active_at timestamptz` null, filled as in Q41.1306, and
+  `pace_sums jsonb` (default `[]`, ≤ 16 KiB), filled with one entry at that same instant holding
+  the sum of what runs now. The check of `tenant.ads_reads.kind` also allows `terms`.
 - `tenant.ads_policies` (`tenant_id, key`): `rule jsonb` null, `enabled boolean`, `version int`,
   `set_by uuid`; `rule` null means "the default's rule, only switched on or off". At most 8 KiB.
 - `tenant.ads_decisions` (`tenant_id, id`), unique `(tenant_id, account_id, day, policy_key,
@@ -244,7 +290,8 @@ changed. An account that already ran for its owner starts slowly too: the automa
   no tenant. Staff write the tables directly, as the setting presets do.
 
 **Q41.1309 `platform/4132_ads_rules_lists.sql`.** Two closed lists of TADS and TADH grow:
-`platform.ads_due.kind` by `decide` and `plan`; the alarm codes by `rule_note`, `rule_last_ad`,
+`platform.ads_due.kind` by `decide` and `plan`, beside `accounts` and `deposits` (TADM) and
+`leads` (TADI), which this file must not drop; the alarm codes by `rule_note`, `rule_last_ad`,
 `brief_incomplete`, `plan_invalid`, `plan_waiting`. TADA's `4142` writes the same two full lists,
 so the order of the two merges does not matter. The step takes the list as it is in `main` and
 adds these; when all are there already, the file is left out. A fresh database runs the files by
@@ -384,7 +431,13 @@ job.
 `set_budget` per campaign and day.
 1. `T`, the day's total for all active campaigns: the present sum when the state is `on_course` or
    `keep_course` is off. `under`: the higher of the present sum and `dailyToFinishMinor`; `over`:
-   the lower of the two. Never above `fullDaily`, in the slow start never above its half.
+   the lower of the two. Never above `fullDaily`, on every account day, also without a finding of
+   `keep_course`: a lower limit is followed the next day. Our campaigns' part of it is never above
+   the higher of `mostAccount` and what they have now: the pace holds raises back and cuts
+   nothing. A start that waits for `pace`, or of a campaign this step paused, takes its room
+   before any raise **only when it fits now or will fit 48 hours after the last entry**; else the
+   raises go first, and the start follows once the sum has grown enough. So an account never
+   stands still for a start that cannot come.
 2. Budgets of a person's campaigns, of campaigns younger than `minAgeDays` and of those with an
    open change are locked. Their sum is taken off `T` **before** any call, because `splitBudget`
    throws when locked items alone pass the total. Nothing left: all of ours go to the platform's
@@ -451,11 +504,13 @@ our own data** (A21): what we allotted to each account in the last 28 days, and 
 customers of the CRM by recorded origin, from `registerOutcomeFigures` of TADS. `splitBudget` gets
 `spendMinor` = the allotted money and `clicks` = the same in whole units of the currency. No
 provider, or fewer than 10 leads together: outcome `too_little_data`. The result becomes shares
-for `splitLimits` with `floorMinor` = the account's present worst case of this month
-(`worstCase(...).minor`), so that a lower limit never puts an account over it at once; limits set
-by staff are locked. Then `setAccountLimits(tx, …)` with `set_by` `planner`, which refuses more
-than the budget whoever calls it. In the modes `approve` and `suggest` nothing is set: outcome
-`proposed_limits` with the numbers, alarm `rule_note`.
+for `splitLimits` with `floorMinor` = what the account has spent this month plus two days of what
+it can still spend at its present budgets (`dayPerMille`), so that a lower limit does not put it
+over at once and the bound `fullDaily` of Q41.1316 cuts it the next account day (a floor at the
+full worst case would leave almost nothing to move); limits set by staff are locked. Then
+`setAccountLimits(tx, …)` with `set_by` `planner`, which refuses more than the budget whoever
+calls it. In the modes `approve` and `suggest` nothing is set: outcome `proposed_limits` with the
+numbers, alarm `rule_note`.
 
 **Q41.1321 Telling staff.** `notify_staff`: the decision row with the figures, and
 `adsAlarm('rule_note', …)`; TADM's task list and TADO read the alarms. At most one alarm per
@@ -546,7 +601,7 @@ taken that a page takes.
 | KPI | Target | How it is measured |
 | --- | --- | --- |
 | KAD6 same figures and rules, different decisions | 0 of 10,000 generated account days, each decided 3 times with its rows in another order, and 200 of them through the database | `node tools/kpi/ads-policies.mjs --only KAD6 --gate` |
-| KAD6a rules against the money: 10,000 generated histories of 60 days with random and hostile legal rule sets, plans of staff that raise by any amount, undos, the kernel's guard and the simulated platform. Counted: a raise above 20 %; two raises in 48 hours; more than half in the first 7 days; a campaign without its last ad; an object that is not ours or younger than 7 days; more than 20 changes a day; a month above the account limit, the budget or the funds | 0; raises allowed in at least 50 % and held back by pace in the claim in at least 30 % of the histories; each planted fault found (`skip_pace`, `start_in_flight_forgotten`, `gap_by_day`, `step_from_change`, `half_of_plan`, `last_ad_once`) | `… --only KAD6a --gate`; `… --only KAD6a --plant all --gate` |
+| KAD6a rules against the money: 10,000 generated histories of 60 days with random and hostile legal rule sets, plans of staff that raise by any amount and swap campaigns for new keys again and again, let end days pass and move them later, undos, the kernel's guard and the simulated platform. Counted: a raise above 20 %; two raises of a campaign in 48 hours; a start or raise of ours after which the account's running sum is more than 1.2 times `sumAgoMinor`, or in the slow start more than the half; a start or raise that waits longer than 9 days; more than half in the first 7 days; a campaign without its last ad; an object that is not ours or younger than 7 days; more than 20 changes a day; a month above the account limit, the budget or the funds | 0; raises allowed in at least 50 % and held back by pace, in the claim or the launch, in at least 30 % of the histories; each planted fault found (`skip_pace`, `start_in_flight_forgotten`, `swap_not_counted`, `end_day_not_judged`, `gap_by_day`, `step_from_change`, `half_of_plan`, `last_ad_once`) | `… --only KAD6a --gate`; `… --only KAD6a --plant all --gate` |
 | KAD6b killed half-way or run twice | 0 decisions or changes doubled, lost or different in 500 killed runs | `… --only KAD6b --gate` |
 | KAD6c 5,000 tenants with 3 accounts of 3 campaigns; 500 of them also with 30 keywords, one account with 40 campaigns and 2,000 keywords | all decided within 60 minutes of being due with one worker process; p95 per account day ≤ 1.5 s, the large account ≤ 4 s; the largest number of tenants the cron drain alone decides in a day is recorded | `… --only KAD6c --gate` |
 | KAD6d normal pages while they are decided, against none | p95 of `records.list` and the home page at most 1.05 × | `… --only KAD6d --gate` |
@@ -608,8 +663,10 @@ reason go to `docs/DECISIONS.md` and the change is reviewed independently.
    refuse.
 2. **"Half of the plan's budgets" is half of what the account's limit allows for a full month.** A
    plan could name any number; the limit cannot be talked up.
-3. **`undo` is free of the gap and the step, not of the slow start.** Without that a cut of 30 %
-   could not be undone (design Q41.12).
+3. **`undo` is free of the gap and the step, not of the account's sum.** Within 48 hours the undo
+   of a cut or a pause fits, because the old sum is what counts, unless something else was raised
+   in its place meanwhile. Later a large one can wait or be refused, with the largest budget that
+   fits; it is a raise like any other by then.
 4. **A staff raise is not free of it.** The design knows no exception.
 5. **An eighth rule, `stop_wasteful_keywords`.** One rule has one level; ad groups and keywords
    both waste money.
@@ -624,9 +681,12 @@ reason go to `docs/DECISIONS.md` and the change is reviewed independently.
 11. **`ads_policies.key` has no platform.** The design's table has none; `rulesFor` takes the
     platform so that part 44 can give another answer per platform later.
 12. **No `_day` row for missing figures**, so that a late read still gets its decision.
-13. **A new campaign in an account older than 7 days is no raise.** The design's rule is "per
-    item". A plan that drops one campaign and adds a larger one is judged by the guard alone,
-    inside the limit.
+13. **The 20 % in 48 hours also holds for the account's sum**, the stricter reading of "per item".
+    Without it only the guard and the monthly limit would stop a plan that swaps campaigns. The
+    price: a larger campaign that replaces a small one is reached in steps of two days, and a late
+    undo can be refused. The bound is per account: a tenant that opens a second platform starts
+    there at half, as the design wants; that happens once per account, also for accounts it
+    connects itself; the budget holds them together.
 14. **16 steps instead of 11.** The design has no step for checking what was merged, cases before
     code, the pace in the claim, the size at 5,000 tenants and the review of the whole.
 
