@@ -558,13 +558,19 @@
       "id": "portal:signin",
       "command": "pnpm test packages/server/test/portal/signin.test.ts",
       "step": "T20AS09",
-      "timeout": 60
+      "timeout": 40
     },
     {
       "id": "portal:containment",
       "command": "pnpm test packages/server/test/portal/containment.test.ts",
       "step": "T20AS10",
-      "timeout": 60
+      "timeout": 40
+    },
+    {
+      "id": "portal:domains",
+      "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
+      "step": "T20ES03b",
+      "timeout": 40
     },
     {
       "id": "kpi:ai",

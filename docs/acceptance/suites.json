@@ -707,18 +707,18 @@
     "command": "pnpm test packages/server/test/portal/signin.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 12.1,
-    "at": "2026-12-18T23:38:23.701Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/signin.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 3.0 s (closed 46, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  34 passed (34)\n   Start at  23:38:12\n   Duration  11.22s (tests 67%, import 20%, transform 13%)"
+    "seconds": 13.4,
+    "at": "2026-12-22T00:58:48.011Z",
+    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/signin.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.8 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  34 passed (34)\n   Start at  00:58:35\n   Duration  12.47s (tests 62%, import 23%, transform 15%)"
   },
   {
     "id": "portal:containment",
     "command": "pnpm test packages/server/test/portal/containment.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 7.2,
-    "at": "2026-12-18T23:38:30.912Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/containment.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 17, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  23:38:24\n   Duration  6.33s (tests 41%, import 36%, transform 23%)"
+    "seconds": 9.4,
+    "at": "2026-12-22T00:58:57.667Z",
+    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/containment.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.6 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  00:58:49\n   Duration  8.40s (tests 39%, import 37%, transform 24%)"
   },
   {
     "id": "kpi:billing",
@@ -737,5 +737,14 @@
     "seconds": 13,
     "at": "2026-12-22T01:04:25.002Z",
     "tail": "\n> erp@ kpi:ai /home/user/System_infra\n> node tools/kpi/ai.mjs --gate\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/ai-eval/eval.test.ts --reporter=json --outputFile=/tmp/kpi-suite-eiyqlP/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.5 s (closed 20, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-eiyqlP/report.json\nKX1: 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required); target met\nKX2: 100 % (19 of 19 quality cases pass; at least 10 required); target met"
+  },
+  {
+    "id": "portal:domains",
+    "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 9.9,
+    "at": "2026-12-22T00:59:07.820Z",
+    "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
   }
 ]
