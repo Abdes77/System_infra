@@ -74,7 +74,7 @@ updated, by column grants; events are insert only. `tenant.automation_units` is 
 **Q44.202 Registering.** `registerAutomation(def, server)` at import time of the automation's module. The tick part
 `automations` compares each definition's base with the stored versions: new content becomes a version with origin
 `code`. When the version in use came from code, the new one is put in use and the old one is `previous` (each process runs its own base at once, Q44.203); otherwise it is
-`ready`. **A base that is stored already** (a deployment rolled back) and is not in `returnedBases`: when the version in use came from code, that stored version is put in use again. Both only after every tick of 5 minutes saw the same base (`base_seen`,
+`ready`. **A base that is stored already** (a deployment rolled back) and is not in `returnedBases`: when the version in use came from code, that stored version is put in use again. When the pointer moves and `burst_put_in_use` named the version it leaves, it names the new one from then on. Both only after every tick of 5 minutes saw the same base (`base_seen`,
 `base_seen_since`), because during a deployment two builds are alive; event `code_moved`. `format` higher than stored: `upgrade` for the version in use and the previous one, as new
 versions; not possible: the base is in use. Two processes at once: one version is written (unique hash). The admin app must
 know the definitions: they are exported by `@erp/server` as data, without the code that runs them.
@@ -87,7 +87,7 @@ or a tenant app deployed first runs the text it was built with; unless that base
 total is written**; limits are still checked.
 
 **Q44.204 The record.** `noteRun(tx, outcome)` inserts or updates the unit's row (outside a trial: the zero id as `trial_id`, `arm` null) in the automation's own
-transaction. In a row with an arm it adds runs, failures, touches and mosts only when `Choice.counted`: what the other version did is not written there. A failed run writes the row in a transaction of its own. The unit is the automation's text, at most 120
+transaction. In a row with an arm it adds runs, failures, touches and mosts only when `Choice.counted`: what the other version did is not written there. A failed run writes the row in a transaction of its own. `{ quiet: true }` counts the run and nothing else. `noteQuiet(tx, key, unit, reason)` adds the reason once to the unit's `quiet`; the automation calls it where the stop or the take-over is stored, because after one often no run follows. Units whose early figure is finished take no more. The unit is the automation's text, at most 120
 characters, with no personal data (an id). The label `<key>@<number>` goes into the automation's own run record where it has one.
 
 **Q44.205 Totals.** After the transaction `withVersion` computes the tenant's totals of the unit's day from
@@ -103,7 +103,7 @@ thing when refused.
 
 **Q44.207 Staff.** Router `automations` of design 7.3, rows of TSI1. `write` checks with `checkContent` and stores a version `written`; it
 does not put it in use. `putBack` takes a version that was in use before (state `kept` or `returned`), the expected `rev` and
-a reason of 3 to 500 characters; a code version that is replaced this way gets `set_aside` and so stands in `returnedBases` (with those `returned` or `refused`; the mark is cleared when that version comes into use again), or every process would go on with its own base. `switch` takes scope all, automation or tenant. All changes are
+a reason of 3 to 500 characters; a code version that is replaced this way gets `set_aside` and so stands in `returnedBases` (with those `returned` or `refused`; the mark is cleared when that version comes into use again), or every process would go on with its own base. `switch` takes scope all, automation or tenant. `auto_base_for` and `auto_base_until` in the same row belong to the tick of TSI3 and never touch the staff's `freeze` and `base`; they hold until that time and only while that version is in use. All changes are
 compare-and-set on `rev`, an event, and a staff audit row. A `returned` version is put back only with `confirm: true`.
 
 **Q44.208 The first automation.** `knowledge.extract`, unit: the page. Parts: `look_for` (text), `wording` (text),
