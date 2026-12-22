@@ -358,7 +358,7 @@ describe('report.table print', () => {
     );
     expect(doc.children.at(-1)).toEqual({
       kind: 'text',
-      text: 'As of Mar 5, 2026, 10:30 AM',
+      text: 'Figures as of Mar 5, 2026, 10:30 AM',
       style: 'muted',
     });
   });
@@ -624,5 +624,49 @@ describe('tableNeeds', () => {
     expect(needs?.groups.report).toBe(true);
     expect(needs?.foot?.report).toBe(true);
     expect(tableNeeds(parse(), SCOPE, env)?.foot).toBeNull();
+  });
+});
+
+describe('report.table: the time of a stored figure', () => {
+  const settings = () => parse({ totalRow: true });
+  const answer =
+    (groupsAt?: string, footAt?: string) =>
+    (need: PrintTotalsNeed): PrintTotalsResult => {
+      const at = need.groupBy ? groupsAt : footAt;
+      return {
+        groups: [{ key: need.groupBy ? OPEN : null, values: [1] }],
+        truncated: false,
+        ...(at === undefined ? {} : { computedAt: at }),
+      };
+    };
+  const sheet = (c: ReturnType<typeof ctx>, s = settings()) => {
+    const result = reportTable.sheet?.(s, c);
+    if (result?.kind !== 'sheet') throw new Error('no sheet');
+    return result.sheet;
+  };
+  const line = (time: string) => ({ kind: 'text', text: `Figures as of ${time}`, style: 'muted' });
+  const row = (time: string) => [`Figures as of ${time}`, null];
+
+  it('as-of-oldest: shows the time of the foot when it is older than the groups', () => {
+    // As text the foot's time sorts after the groups'; as an instant it is an hour earlier.
+    const c = ctx(answer('2026-03-05T09:00:00.000Z', '2026-03-05T10:00:00+02:00'));
+    expect(printed(settings(), c).doc.children.at(-1)).toEqual(line('Mar 5, 2026, 9:00 AM'));
+    expect(sheet(c).rows.at(-1)).toEqual(row('Mar 5, 2026, 9:00 AM'));
+  });
+
+  it('as-of-sheet: ends the sheet with the time, below the total row, with one and two results', () => {
+    const two = sheet(ctx(answer('2026-03-05T09:30:00.000Z', '2026-03-05T09:45:00.000Z')));
+    expect(two.rows).toEqual([['Open', 1], ['Total', 1], row('Mar 5, 2026, 10:30 AM')]);
+    const one = sheet(ctx(answer('2026-03-05T09:30:00.000Z')), parse());
+    expect(one.rows).toEqual([['Open', 1], row('Mar 5, 2026, 10:30 AM')]);
+  });
+
+  it('as-of-none: without computedAt the document and the sheet have no line and no row', () => {
+    const c = ctx(answer());
+    expect(printed(settings(), c).doc.children.map((n) => n.kind)).toEqual(['table']);
+    expect(sheet(c).rows).toEqual([
+      ['Open', 1],
+      ['Total', 1],
+    ]);
   });
 });

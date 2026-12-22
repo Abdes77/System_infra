@@ -301,3 +301,43 @@ describe('report.compare sheet', () => {
     ).toEqual([['Sum of ', null, null, null, null]]);
   });
 });
+
+describe('report.compare: the time of a stored figure', () => {
+  /** The current range is made at `now`, the earlier one at `before`. */
+  const timed = (now?: string, before?: string, values: [unknown, unknown] = [150, 100]) =>
+    ctxOf((need) => {
+      const at = JSON.stringify(need.filter).includes('2026-04-01') ? now : before;
+      return { ...byRange(...values)(need), ...(at === undefined ? {} : { computedAt: at }) };
+    });
+  const row = (time: string) => [`Figures as of ${time}`, null, null, null, null];
+
+  it('as-of-oldest: shows the time of the earlier range when it is older', () => {
+    const c = timed('2026-03-05T09:30:00.000Z', '2026-03-05T08:15:00.000Z');
+    expect(printed(parse(), c).doc.children.at(-1)).toEqual({
+      kind: 'text',
+      text: 'Figures as of Mar 5, 2026, 9:15 AM',
+      style: 'muted',
+    });
+    expect(figures(parse(), c).at(-1)).toEqual(row('Mar 5, 2026, 9:15 AM'));
+  });
+
+  it('as-of-sheet: follows the rows of the block, with one and with two results', () => {
+    const at = '2026-03-05T09:30:00.000Z';
+    for (const c of [timed(at), timed(undefined, at), timed(at, at)]) {
+      expect(figures(parse(), c)).toEqual([
+        ['Count', 150, 100, 50, 50],
+        row('Mar 5, 2026, 10:30 AM'),
+      ]);
+    }
+    const money = parse({ measure: { fn: 'sum', field: D.amount } });
+    const usd = { currency: 'USD', amount: 500 };
+    const rows = figures(money, timed(at, at, [[...eur(150000), usd], eur(100000)]));
+    expect(rows).toHaveLength(3);
+    expect(rows.at(-1)).toEqual(row('Mar 5, 2026, 10:30 AM'));
+  });
+
+  it('as-of-none: without computedAt the document and the sheet have no line and no row', () => {
+    expect(printed(parse(), timed()).doc.children.map((n) => n.kind)).toEqual(['keyValues']);
+    expect(figures(parse(), timed())).toEqual([['Count', 150, 100, 50, 50]]);
+  });
+});

@@ -29,7 +29,17 @@ import {
   reportField,
 } from './common.ts';
 import { type PivotSettings, pivotSettingsDef } from './settings/pivot.ts';
-import { addValues, ctxEnv, frame, groupOf, keyId, titleOf, totalsBase } from './shared.ts';
+import {
+  addValues,
+  asOfRows,
+  ctxEnv,
+  frame,
+  groupOf,
+  keyId,
+  oldestTime,
+  titleOf,
+  totalsBase,
+} from './shared.ts';
 
 type PivotDef = ReportDef<PivotSettings>;
 
@@ -144,7 +154,7 @@ function pivotModel(settings: PivotSettings, ctx: PrintCtx): PivotModel {
           total: settings.rowTotals ? totalResult?.groups[0]?.values[0] : undefined,
         }
       : undefined,
-    computedAt: cellsResult?.computedAt ?? columnsResult?.computedAt,
+    computedAt: oldestTime(cellsResult, columnsResult, rowsResult, totalResult),
   };
 }
 
@@ -234,6 +244,7 @@ function pivotSheet(settings: PivotSettings, ctx: PrintCtx): XlsxSheet {
       ...(settings.rowTotals ? [cell(model.foot.total)] : []),
     ]);
   }
+  rows.push(...asOfRows(ctx, model.computedAt, columns.length));
   return {
     name: model.title !== '' ? model.title : ctx.t('reports:sheet.pivot'),
     columns,

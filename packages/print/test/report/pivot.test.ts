@@ -321,7 +321,7 @@ describe('report.pivot print', () => {
     expect(doc.children[0]).toEqual({ kind: 'text', text: 'Pipeline', style: 'heading' });
     const last = doc.children[doc.children.length - 1];
     expect(last).toMatchObject({ kind: 'text', style: 'muted' });
-    expect((last as { text: string }).text).toContain('As of');
+    expect((last as { text: string }).text).toContain('Figures as of');
   });
 
   it('prints the frame empty when a total is refused', () => {
@@ -406,5 +406,57 @@ describe('report.pivot sheet', () => {
       null,
     ]);
     expect(sheetOf(parse(), pivotCtx({ totals: () => null })).rows).toEqual([]);
+  });
+});
+
+describe('report.pivot: the time of a stored figure', () => {
+  type Which = 'cells' | 'columns' | 'rows' | 'total';
+  const which = (need: PrintTotalsNeed): Which => {
+    if (need.thenBy) return 'cells';
+    if (!need.groupBy) return 'total';
+    return need.groupBy.field === D.stage ? 'columns' : 'rows';
+  };
+  const timed =
+    (times: Partial<Record<Which, string>>) =>
+    (need: PrintTotalsNeed): PrintTotalsResult => {
+      const at = times[which(need)];
+      return { ...answer(need), ...(at === undefined ? {} : { computedAt: at }) };
+    };
+  const settings = () => parse({ rowTotals: true, columnTotals: true });
+  const both = (times: Partial<Record<Which, string>>, s = settings()) => {
+    const c = () => pivotCtx({ totals: timed(times) });
+    return { doc: printed(s, c()).doc, sheet: sheetOf(s, c()) };
+  };
+  const line = (time: string) => ({ kind: 'text', text: `Figures as of ${time}`, style: 'muted' });
+
+  it('as-of-oldest: shows the time of any one of the four results, and the older of two', () => {
+    for (const one of ['cells', 'columns', 'rows', 'total'] as const) {
+      const { doc, sheet } = both({ [one]: '2026-03-05T09:30:00.000Z' });
+      expect(doc.children.at(-1), one).toEqual(line('Mar 5, 2026, 10:30 AM'));
+      expect(sheet.rows.at(-1)?.[0], one).toBe('Figures as of Mar 5, 2026, 10:30 AM');
+    }
+    const two = both({ cells: '2026-03-05T09:30:00.000Z', total: '2026-03-05T08:15:00.000Z' });
+    expect(two.doc.children.at(-1)).toEqual(line('Mar 5, 2026, 9:15 AM'));
+    const other = both({ columns: '2026-03-05T09:30:00.000Z', rows: '2026-03-04T23:00:00.000Z' });
+    expect(other.doc.children.at(-1)).toEqual(line('Mar 5, 2026, 12:00 AM'));
+  });
+
+  it('as-of-sheet: ends the sheet with one row as wide as its columns, with one and four results', () => {
+    const at = '2026-03-05T09:30:00.000Z';
+    for (const times of [{ cells: at }, { cells: at, columns: at, rows: at, total: at }]) {
+      const { sheet } = both(times);
+      const plain = both({}).sheet;
+      expect(sheet.columns).toEqual(plain.columns);
+      expect(sheet.rows).toEqual([
+        ...plain.rows,
+        ['Figures as of Mar 5, 2026, 10:30 AM', ...plain.columns.slice(1).map(() => null)],
+      ]);
+    }
+  });
+
+  it('as-of-none: without computedAt the document and the sheet have no line and no row', () => {
+    const { doc, sheet } = both({});
+    expect(doc.children.map((n) => n.kind)).toEqual(['table']);
+    expect(sheet.rows.map((r) => r[0])).toEqual(['Acme B.V.', 'Globex Ltd', 'Total']);
   });
 });

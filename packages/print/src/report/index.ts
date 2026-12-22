@@ -22,10 +22,13 @@
 // - Print: a `null` totals result (refused) prints the frame (title and headings) empty; keys and
 //   values are formatted with ./common.ts (`keyText`, `measureText`; periods in `ctx.lang`,
 //   references by `ctx.label`, people by `ctx.person`); a field the person cannot see is absent
-//   from `ctx.recordTypes` and its column prints empty; `computedAt` adds a muted "as of" line.
+//   from `ctx.recordTypes` and its column prints empty; a `computedAt` adds a muted line
+//   "Figures as of {time}" with the oldest time of the block's results (`oldestTime`,
+//   ./shared.ts).
 // - Sheet: `{ kind: 'sheet' }` for a table of its own, `{ kind: 'figures' }` for a row of the
 //   shared "Figures", `{ kind: 'params' }` for "Parameters", or `null`. Cells are typed: numbers
 //   as numbers, money as `{ money, currency, digits }`, dates as `{ date }`, text as text.
+//   A block with such a time gives it as its last row too (`asOfRows`, ./shared.ts).
 //   `buildReportSheets` (./sheets.ts) collects them with the walk's own rules.
 // - Texts on paper and in sheets come from `ctx.t` with keys `reports:<key>`, in English in the
 //   server's paper catalog (`packages/server/src/print/locales/en.json`, `reports`).
