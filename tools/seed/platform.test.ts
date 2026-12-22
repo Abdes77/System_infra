@@ -10,8 +10,16 @@ import { connect } from '../../packages/db/src/migrate.ts';
 import { withConn } from '../../packages/db/src/testing.ts';
 import { STAFF_ROLE_NAMES, STANDARD_PLAN, seedPlatform, seedStaffRoles } from './platform.mjs';
 
-/** The names `owner` holds by definition only, never written into its row. */
-const OWNER_BY_DEFINITION: readonly string[] = ['tenants.restore', 'design.manage'];
+/**
+ * The names `owner` holds by definition only, never written into its row (`recordTypeMoves.*`:
+ * track TS10S).
+ */
+const OWNER_BY_DEFINITION: readonly string[] = [
+  'tenants.restore',
+  'design.manage',
+  'recordTypeMoves.read',
+  'recordTypeMoves.manage',
+];
 
 const EIGHT = [
   'core',

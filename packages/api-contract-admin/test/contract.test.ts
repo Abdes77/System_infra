@@ -158,6 +158,7 @@ describe('staff roles', () => {
         'credits.read',
         'fleet.read',
         'jobs.read',
+        'recordTypeMoves.read',
         'support.signin',
         'templates.read',
         'tenants.read',
@@ -171,6 +172,14 @@ describe('staff roles', () => {
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['jobs.read', 'jobs.manage']));
     expect(STAFF_ROLES.support).toContain('jobs.read');
     expect(STAFF_ROLES.support).not.toContain('jobs.manage');
+  });
+
+  it('recordTypeMoves: owner holds both names, support only read', () => {
+    const both = ['recordTypeMoves.read', 'recordTypeMoves.manage'];
+    expect(STAFF_PERMISSIONS).toEqual(expect.arrayContaining(both));
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(both));
+    expect(STAFF_ROLES.support).toContain('recordTypeMoves.read');
+    expect(STAFF_ROLES.support).not.toContain('recordTypeMoves.manage');
   });
 });
 
