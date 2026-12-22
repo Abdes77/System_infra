@@ -247,11 +247,38 @@ export const BREAKERS: Record<BreakerId, Breaker> = {
   'ignores-since': breaker(/people since .* gives the rows p1/, {
     source: readBy((right, ctx, q) => right(ctx, { ...q, since: null })),
   }),
+  'repeats-a-change': breaker(
+    /people since .* gives the rows p5 more than once/,
+    {
+      source: reading((page, q) => {
+        const [id, row] = [page.ids[0], page.table.rows[0]];
+        if (q.since === null || q.cursor !== null || !id || !row) return page;
+        return {
+          ...page,
+          ids: [id, ...page.ids],
+          changedAt: [page.changedAt[0] ?? null, ...page.changedAt],
+          table: { ...page.table, rows: [row, ...page.table.rows] },
+        };
+      }),
+    },
+    'repeated',
+  ),
   'gives-no-mark': breaker(/orders gives no mark/, {
     source: reading(({ mark: _mark, ...page }) => page),
   }),
   'ignores-the-mark': breaker(/orders from its mark gives the rows/, {
     source: readBy((right, ctx, q) => right(ctx, { ...q, since: null })),
+  }),
+  // It gives ids and times of what changed, and leaves the rows themselves out.
+  'empties-changed-rows': breaker(/orders o2 has null in/, {
+    source: reading((page, q) =>
+      q.since?.mark === undefined
+        ? page
+        : {
+            ...page,
+            table: { ...page.table, rows: page.table.rows.map((r) => r.map(() => null)) },
+          },
+    ),
   }),
   'hides-expired-mark': breaker(/orders stops with refused, not cursor_expired/, {
     source: says('cursor_expired', 'refused'),
@@ -294,6 +321,20 @@ export const BREAKERS: Record<BreakerId, Breaker> = {
       const now = await ctx.call('import_page_by_start', { start: start - 1, limit: 1 });
       const [row] = now.ok ? (now.value.items as JsonObject[]) : [];
       return right(ctx, { ...q, cursor: JSON.stringify({ start, last: String(row?.id) }) });
+    }),
+  }),
+  'trusts-the-offset-of-files': breaker(/the list of files answers as if it were whole/, {
+    source: (source) => ({
+      async files(ctx, q) {
+        const { start } = JSON.parse(q.cursor ?? '{"start":0}') as { start: number };
+        let { cursor } = q;
+        if (cursor !== null) {
+          const now = await ctx.call('import_files', { start: start - 1, limit: 1 });
+          const [row] = now.ok ? (now.value.items as JsonObject[]) : [];
+          cursor = JSON.stringify({ start, last: String(row?.id) });
+        }
+        return (await source.files?.(ctx, { ...q, cursor })) ?? { ok: false, code: 'not_found' };
+      },
     }),
   }),
   'hides-the-account': breaker(/the account is \{"id":null/, {
@@ -355,6 +396,17 @@ export const BREAKERS: Record<BreakerId, Breaker> = {
         }),
       },
     },
+    'badRequests',
+  ),
+  'changes-from-elsewhere': breaker(
+    /a request asks for \/v1\/people\/changes/,
+    pages(
+      addressed(
+        (input, right) =>
+          typeof input.since === 'string' ? right.replace('/people?', '/people/changes?') : right,
+        (input) => input,
+      ),
+    ),
     'badRequests',
   ),
   'deletes-files': breaker(
@@ -496,7 +548,7 @@ export const BREAKERS: Record<BreakerId, Breaker> = {
     },
   }),
   'raw-param': breaker(
-    /a parameter with a .*: a request/,
+    /a parameter of people with a .*: a request/,
     pages(
       addressed(
         (input, right) =>
@@ -505,6 +557,22 @@ export const BREAKERS: Record<BreakerId, Breaker> = {
       ),
     ),
   ),
+  'raw-param-in-a-list': breaker(/a parameter of the objects with a .*: a request/, {
+    operations: {
+      import_objects: addressed(
+        (input, right) =>
+          typeof input.areas === 'string' ? `${right}?areas=${input.areas}` : right,
+        (input) => ({ ...input, areas: null }),
+      ),
+    },
+    source: (source) => ({
+      objects: (ctx, q) => {
+        const areas = q.cursor === null ? (q.params.areas?.join(',') ?? null) : null;
+        const call: SourceContext['call'] = (name, input) => ctx.call(name, { ...input, areas });
+        return source.objects({ connector: ctx.connector, now: ctx.now, call }, q);
+      },
+    }),
+  }),
   'raw-id': breaker(/an id with a path: a request asks for \/admin\/delete/, {
     operations: {
       import_stages: addressed(

@@ -77,6 +77,10 @@ import { SOURCE_CASES, type SourceCaseId } from './cases.ts';
 
 // ---------- what a fake vendor says about itself ----------
 
+const LISTS = ['pipelines', 'users', 'files'] as const;
+/** What a source may list besides its objects and their fields. */
+export type SourceList = (typeof LISTS)[number];
+
 /** One way a customer connects: the connector and what is typed or signed in. */
 export interface FakeEntry {
   connector: string;
@@ -88,7 +92,10 @@ export interface FakeEntry {
 export interface FakeRow {
   id: string;
   changedAt: string | null;
-  /** The cells by column, written out by hand; the columns left out are not compared. */
+  /**
+   * The cells by column, written out by hand; the columns left out are not compared, but each column
+   * of an object is written in at least one of its rows.
+   */
   cells?: Record<string, Cell>;
 }
 
@@ -107,7 +114,7 @@ export interface FakeObject {
   /** For `changes: 'since'`: a time, and what a read since then gives. */
   since?: { at: string; ids: readonly string[]; deleted?: readonly string[] };
   /** For `changes: 'mark'`: what a read from the mark gives after `FakeWorld.change`. */
-  mark?: { ids: readonly string[]; deleted: readonly string[] };
+  mark?: { rows: readonly FakeRow[]; deleted: readonly string[] };
   /** The vendor's own names, in a row of an answer, of the id and of a text field, and its column. */
   raw: { id: string; text: string; textColumn: string };
 }
@@ -127,7 +134,8 @@ export interface FakeWorld {
   answer(req: RecordedRequest, tokens: ReadonlySet<string>): TestReply | Promise<TestReply>;
   /** Someone adds a field to an object, and every row gets a value for it. */
   addField(object: string): void;
-  deleteRow(object: string, id: string): void;
+  /** Of an object, or of a list in `SourceFake.offsetLists`. */
+  deleteRow(objectOrList: string, id: string): void;
   /** The changes `FakeObject.mark` tells of. */
   change(object: string): void;
   /** From now on no mark, or no cursor, given before is taken. */
@@ -147,6 +155,8 @@ export interface SourceFake {
   pipelines?: readonly SourcePipeline[];
   users?: readonly SourceUser[];
   files?: readonly SourceFile[];
+  /** Those of the three lists that are read by offset, as `FakeObject.paging` says it of objects. */
+  offsetLists?: readonly SourceList[];
   /** The sums of a complete read of all objects. */
   notices: readonly SourceNotice[];
   /** The values given for the source's parameters in every question. */
@@ -229,10 +239,16 @@ interface SentRequest {
   method: string;
   url: string;
   body: string;
+  headers?: Record<string, string>;
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: these are what must not be there
 const NOT_IN_AN_ADDRESS = /[\u0000-\u0020\u007f]/;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the same
+const NOT_IN_A_HEADER = /[\u0000\r\n]/;
+
+/** Query names of a place that moves when a row before it is deleted. */
+const OFFSET = /^(start|start_?at|offset|skip|page)$/i;
 
 /** Why a request does more than read the fake's vendor, or `null`. */
 export function badRequest(fake: SourceFake, req: SentRequest): string | null {
@@ -248,6 +264,9 @@ export function badRequest(fake: SourceFake, req: SentRequest): string | null {
   }
   if (!fake.hosts.includes(url.hostname)) return `goes to the host ${url.hostname}`;
   if (url.hash !== '') return 'has a fragment in its address';
+  if (Object.values(req.headers ?? {}).some((value) => NOT_IN_A_HEADER.test(value))) {
+    return 'has a line break in a header';
+  }
   if (req.method === 'POST') {
     const allowed = fake.posts.some((p) => p.path === url.pathname && p.allows(req.body));
     return allowed ? null : 'is a POST that is not allowed';
@@ -264,19 +283,22 @@ const placeholders = (text: string): number => text.split(PLACEHOLDER).length - 
 interface Built {
   connector: string;
   operation: string;
-  request: SentRequest;
-  headers: Record<string, string>;
+  request: SentRequest & { headers: Record<string, string> };
   policy: Partial<EgressPolicy> | undefined;
 }
 
-/** What every operation of the source builds, for each connector and each sample input. */
+/**
+ * What every operation of the source, and every other `import_*` one of its connectors, builds for
+ * each sample input.
+ */
 function buildsOf(source: IntakeSource, fake: SourceFake, fail: (why: string) => never): Built[] {
   const out: Built[] = [];
   for (const key of source.connectors) {
     const def = getConnector(key);
     const entry = fake.entries.find((e) => e.connector === key);
     if (def === undefined || entry === undefined) return fail(`the fake has no entry for ${key}`);
-    for (const name of source.operations) {
+    const reads = def.operations.map((op) => op.key).filter((name) => name.startsWith('import_'));
+    for (const name of new Set([...source.operations, ...reads])) {
       const operation = def.operations.find((op) => op.key === name);
       const inputs = fake.inputs[name] ?? [];
       if (operation === undefined) return fail(`the connector ${key} has no ${name}`);
@@ -288,8 +310,7 @@ function buildsOf(source: IntakeSource, fake: SourceFake, fail: (why: string) =>
         out.push({
           connector: key,
           operation: name,
-          request: { method, url, body: text },
-          headers: { ...headers },
+          request: { method, url, body: text, headers: { ...headers } },
           policy,
         });
       }
@@ -384,7 +405,7 @@ export const faults = {
   cutTransfer: (): Fault => async (_req, real) => {
     const reply = await real();
     if ('hang' in reply) return reply;
-    const length = String((reply.body ?? '').length + 500);
+    const length = String(Buffer.byteLength(reply.body ?? '') + 500);
     return {
       ...reply,
       headers: { ...reply.headers, 'content-length': length, connection: 'close' },
@@ -558,6 +579,8 @@ export class StartedSource {
   fault: Fault | null = null;
   /** Lowers the gate's timeout, for an answer that never comes. */
   timeoutMs: number | null = null;
+  /** What goes wrong with the next request handed to the gate, and with no other. */
+  once: { fault: Fault; timeoutMs?: number } | null = null;
   readonly clock = kitClock();
   readonly handed: Handed[] = [];
   /** What `ctx.call` answered the source, in order (V1). */
@@ -681,12 +704,17 @@ export class StartedSource {
         const entry: Handed = { method: req.method, url: req.url, body, headers, sent: true };
         this.handed.push(entry);
         this.clock.advance(REQUEST_MS);
-        const timeoutMs = this.timeoutMs;
+        const { once } = this;
+        this.once = null;
+        if (once !== null) this.fault = once.fault;
+        const timeoutMs = once?.timeoutMs ?? this.timeoutMs;
         try {
           return await gate.request(req, timeoutMs === null ? policy : { ...policy, timeoutMs });
         } catch (error) {
           if (error instanceof EgressError) entry.sent = LEFT.includes(error.code);
           throw error;
+        } finally {
+          if (once !== null) this.fault = null;
         }
       },
     };
@@ -728,10 +756,11 @@ export class StartedSource {
     return opened.ok ? opened.value : this.fail(`openSource answers ${opened.code}`);
   }
 
-  /** Every page of a list, or the code that ended it. */
-  async tryAll<K extends 'objects' | 'fields' | 'pipelines' | 'users' | 'files'>(
+  /** Every page of a list, or the code that ended it; `afterPage` runs between the pages. */
+  async tryAll<K extends 'objects' | 'fields' | SourceList>(
     what: K,
     object?: string,
+    afterPage?: (pages: readonly SourceQuestions[K]['answer'][]) => void,
   ): Promise<Outcome<SourceQuestions[K]['answer'][]>> {
     const open = await this.open();
     const pages: SourceQuestions[K]['answer'][] = [];
@@ -750,6 +779,7 @@ export class StartedSource {
       );
       if (!page.ok) return page;
       pages.push(page.value);
+      afterPage?.(pages);
       cursor = page.value.cursor;
       if (cursor !== null && (used.has(cursor) || used.size >= MAX_LIST_PAGES)) {
         this.fail(`the list of ${what} does not end`);
@@ -759,7 +789,7 @@ export class StartedSource {
     return { ok: true, value: pages };
   }
 
-  async all<K extends 'objects' | 'fields' | 'pipelines' | 'users' | 'files'>(
+  async all<K extends 'objects' | 'fields' | SourceList>(
     what: K,
     object?: string,
   ): Promise<SourceQuestions[K]['answer'][]> {
@@ -783,10 +813,25 @@ export class StartedSource {
     });
   }
 
-  /** The first page of an object, which must come. */
-  async firstPage(open: OpenSource, object: string, fields: SourceField[]): Promise<ReadPage> {
-    const page = await this.page(open, { object, fields });
-    return page.ok ? page.value : this.fail(`the first page of ${object} answers ${page.code}`);
+  /** The page at `cursor`, by default the first one, which must come. */
+  async goodPage(
+    open: OpenSource,
+    q: Pick<ReadQuery, 'object' | 'fields'> & Partial<ReadQuery>,
+  ): Promise<ReadPage> {
+    const page = await this.page(open, q);
+    return page.ok ? page.value : this.fail(`a page of ${q.object} answers ${page.code}`);
+  }
+
+  /** The first page of an object that has rows, and its place: pages before it may be empty. */
+  async firstRows(open: OpenSource, object: string, fields: SourceField[]) {
+    let cursor: string | null = null;
+    for (let n = 0; n < MAX_LIST_PAGES; n += 1) {
+      const { page }: ReadPage = await this.goodPage(open, { object, fields, cursor });
+      if (page.ids[0] !== undefined) return { id: page.ids[0], cursor };
+      if (page.cursor === null) break;
+      cursor = page.cursor;
+    }
+    return this.fail(`${object} gives no page with rows`);
   }
 
   /**
@@ -1035,34 +1080,52 @@ function wholeRead(r: CaseRun, s: StartedSource, object: FakeObject, d: Drive): 
   r.figures.add('repeated', repeated.length);
   if (missing.length > 0) s.fail(`${object.key} lacks the rows ${missing}`);
   if (repeated.length > 0) s.fail(`${object.key} gives the rows ${repeated} more than once`);
+  sameRows(s, object.key, d, want);
+}
+
+/** Each row that came is one of `want`, with its cells and time. */
+function sameRows(
+  s: StartedSource,
+  object: string,
+  d: Drive,
+  want: ReadonlyMap<string, FakeRow>,
+): void {
   for (const [id, row] of d.rows) {
     const known = want.get(id);
     if (known === undefined) {
-      s.fail(`${object.key} gives a row ${id} the vendor has not`);
+      s.fail(`${object} gives a row ${id} the vendor has not`);
       continue;
     }
     if (row.changedAt !== known.changedAt) {
-      s.fail(`${object.key} ${id} changed at ${row.changedAt}, not ${known.changedAt}`);
+      s.fail(`${object} ${id} changed at ${row.changedAt}, not ${known.changedAt}`);
     }
     for (const [column, cell] of Object.entries(known.cells ?? {})) {
       if (row.cells.get(column) !== cell) {
-        s.fail(`${object.key} ${id} has ${row.cells.get(column)} in ${column}, not ${cell}`);
+        s.fail(`${object} ${id} has ${row.cells.get(column)} in ${column}, not ${cell}`);
       }
     }
   }
 }
 
-/** Exactly these ids came as rows, and exactly those are named as gone. */
+/** Exactly these rows came, each once and whole, and exactly those ids are named as gone. */
 function exactly(
+  r: CaseRun,
   s: StartedSource,
-  what: string,
+  object: string,
+  from: string,
   d: Drive,
-  ids: readonly string[],
+  rows: readonly FakeRow[],
   deleted: readonly string[],
 ): void {
+  const what = `${object} ${from}`;
+  const ids = rows.map((row) => row.id);
   if (!isDeepStrictEqual(sorted(d.rows.keys()), sorted(ids))) {
     s.fail(`${what} gives the rows ${sorted(d.rows.keys())}, not ${sorted(ids)}`);
   }
+  const repeated = repeatedIn(d.log);
+  r.figures.add('repeated', repeated.length);
+  if (repeated.length > 0) s.fail(`${what} gives the rows ${repeated} more than once`);
+  sameRows(s, object, d, new Map(rows.map((row) => [row.id, row])));
   if (!isDeepStrictEqual(sorted(new Set(d.deleted)), sorted(deleted))) {
     s.fail(`${what} names ${sorted(new Set(d.deleted))} as gone, not ${sorted(deleted)}`);
   }
@@ -1148,15 +1211,9 @@ async function comesBack(
   const object = largest(r.fake);
   const d = await s.drive(object.key, {
     afterPage: (now) => {
-      if (now.pages !== 1) return;
-      s.timeoutMs = during.timeoutMs ?? null;
-      s.fault = async (req, real) => {
-        s.fault = null;
-        return fault(req, real);
-      };
+      if (now.pages === 1) s.once = { fault, ...during };
     },
   });
-  s.timeoutMs = null;
   if (d.end.state === 'stopped') s.fail(`the read of ${object.key} stops with ${d.end.code}`);
   const codes = d.refusals.map((refusal) => refusal.code);
   if (!isDeepStrictEqual(codes, [code])) {
@@ -1197,7 +1254,9 @@ function unformed(s: StartedSource, from: number, what: string): void {
   const names = new Set(builds.flatMap((b) => queryNames(b.request.url)));
   const secretsIn = (url: string, headers: Record<string, string>, body: string) =>
     placeholders(`${url} ${JSON.stringify(headers)} ${body}`);
-  const most = Math.max(...builds.map((b) => secretsIn(b.request.url, b.headers, b.request.body)));
+  const most = Math.max(
+    ...builds.map(({ request: { url, headers, body } }) => secretsIn(url, headers, body)),
+  );
   for (const req of s.handed.slice(from)) {
     const why = badRequest(s.fake, req);
     if (why !== null) s.fail(`${what}: a request ${why}`);
@@ -1282,8 +1341,12 @@ function sumsOf(notices: readonly SourceNotice[]): SourceNotice[] {
 
 /** A case that had nothing to look at answers why, as text; every other answer says nothing. */
 const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
-  complete: (r) =>
-    r.on(async (s) => {
+  complete: (r) => {
+    for (const { key, columns, rows } of r.fake.objects) {
+      const bare = columns.filter((column) => !rows.some((row) => column in (row.cells ?? {})));
+      if (bare.length > 0) r.fail(`the fake writes no cell of ${key} in ${bare}`);
+    }
+    return r.on(async (s) => {
       for (const object of r.fake.objects) {
         const d = await s.drive(object.key);
         finished(s, object.key, d);
@@ -1294,7 +1357,8 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         r.figures.add('rows', d.rows.size);
         r.figures.add('pages', d.pages);
       }
-    }),
+    });
+  },
 
   'stop-every-page': async (r) => {
     for (const entry of r.fake.entries) {
@@ -1357,7 +1421,8 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         }
         const d = await s.drive(object.key, { since: { at } });
         finished(s, object.key, d);
-        exactly(s, `${object.key} since ${at}`, d, ids, deleted ?? []);
+        const rows = object.rows.filter((row) => ids.includes(row.id));
+        exactly(r, s, object.key, `since ${at}`, d, rows, deleted ?? []);
       }
       for (const object of await withChanges(s, 'full')) {
         const d = await s.drive(object.key, { since: { at: AT } });
@@ -1376,10 +1441,10 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         s.world.change(object.key);
         const d = await s.drive(object.key, { since: { at: AT, mark: first } });
         const second = await markOf(s, object.key, d);
-        exactly(s, `${object.key} from its mark`, d, object.mark.ids, object.mark.deleted);
+        exactly(r, s, object.key, 'from its mark', d, object.mark.rows, object.mark.deleted);
         const none = await s.drive(object.key, { since: { at: AT, mark: second } });
         await markOf(s, object.key, none);
-        exactly(s, `${object.key} from its newest mark`, none, [], []);
+        exactly(r, s, object.key, 'from its newest mark', none, [], []);
       }
       return objects.length === 0 ? noneOf('mark') : undefined;
     }),
@@ -1447,7 +1512,7 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         }
       }
       const notes: string[] = [];
-      for (const what of ['pipelines', 'users', 'files'] as const) {
+      for (const what of LISTS) {
         const known = r.fake[what];
         if (known === undefined) {
           if (r.source[what] !== undefined) s.fail(`the source has ${what}, the vendor has none`);
@@ -1477,27 +1542,47 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
     }),
 
   'row-deleted': async (r) => {
-    const objects = r.fake.objects.filter((o) => o.paging === 'offset');
-    if (objects.length === 0) {
-      return r.on(async (s) => {
-        await s.open();
-        const names = buildsOf(r.source, r.fake, s.fail).flatMap((b) => queryNames(b.request.url));
-        const offset = names.find((name) => /^(start|start_?at|offset|skip|page)$/i.test(name));
-        if (offset !== undefined)
-          s.fail(`an operation sends ${offset}, the fake names no such list`);
-        return 'the vendor has no list read by offset, and no operation sends one';
-      });
-    }
-    for (const { key } of objects) {
-      const pages = await r.on(async (s) => (await s.drive(key)).pages);
-      if (pages < 2) r.fail(`the fake gives ${key} on one page`);
-      // Between the first two pages, and before the last one.
-      for (const at of new Set([1, pages - 1])) {
+    const objects = r.fake.objects.filter((o) => o.paging === 'offset').map((o) => o.key);
+    const lists = r.fake.offsetLists ?? [];
+    await r.on(async (s) => {
+      // One that is read by offset although the fake does not name it would go untried.
+      const byPlace = async (what: string, read: () => Promise<unknown>) => {
+        const from = s.handed.length;
+        await read();
+        const name = s.handed.slice(from).flatMap((h) => queryNames(h.url));
+        const offset = name.find((n) => OFFSET.test(n));
+        if (offset !== undefined) {
+          s.fail(`${what} is read by ${offset}, the fake does not name it as read by offset`);
+        }
+      };
+      for (const { key } of r.fake.objects) {
+        const fields = await s.fields(key);
+        if (!objects.includes(key)) await byPlace(key, () => s.drive(key, { fields }));
+      }
+      for (const what of LISTS) {
+        if (r.source[what] !== undefined && !lists.includes(what)) {
+          await byPlace(`the list of ${what}`, () => s.tryAll(what));
+        }
+      }
+    });
+    /**
+     * Between the first two pages the first row goes. Before the last page it is the last row handed
+     * on, since an object may be two lists of the vendor, one read after the other.
+     */
+    const stops = (pages: number, of: string): number[] =>
+      pages < 2 ? r.fail(`the fake gives ${of} on one page`) : [...new Set([1, pages - 1])];
+    const victim = (at: number, ids: readonly string[]): string => {
+      const id = at === 1 ? ids[0] : ids.at(-1);
+      return id ?? r.fail(`no row was handed on by page ${at}`);
+    };
+    for (const key of objects) {
+      const { pages } = await r.on((s) => s.drive(key));
+      for (const at of stops(pages, key)) {
         await r.on(async (s) => {
           const d = await s.drive(key, {
-            afterPage: (now) => {
-              const first = now.log[0]?.id;
-              if (now.pages === at && first !== undefined) s.world.deleteRow(key, first);
+            afterPage: ({ pages: now, log }) => {
+              const ids = log.map(({ id }) => id);
+              if (now === at) s.world.deleteRow(key, victim(at, ids));
             },
           });
           stoppedWith(s, key, d, ['cursor_expired']);
@@ -1505,6 +1590,27 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         });
       }
     }
+    for (const what of lists) {
+      const pages = (await r.on((s) => s.all(what))).length;
+      for (const at of stops(pages, `the list of ${what}`)) {
+        await r.on(async (s) => {
+          let came = 0;
+          const answer = await s.tryAll(what, undefined, (now) => {
+            came = now.length;
+            const ids = now.flatMap((page) => page.items.map((item) => item.id));
+            if (came === at) s.world.deleteRow(what, victim(at, ids));
+          });
+          if (answer.ok) s.fail(`the list of ${what} answers as if it were whole`);
+          else if (answer.code !== 'cursor_expired') {
+            s.fail(`the list of ${what} answers ${answer.code}, not cursor_expired`);
+          }
+          if (came !== at) s.fail(`the list of ${what} gives a page after its rows have moved`);
+        });
+      }
+    }
+    return objects.length + lists.length === 0
+      ? 'the vendor has no list read by offset, and no request asks for one'
+      : undefined;
   },
 
   account: (r) =>
@@ -1551,9 +1657,8 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
       for (const object of r.fake.objects) {
         const { key, raw } = object;
         const fields = await s.fields(key);
-        const good = await s.firstPage(open, key, fields);
-        const [id] = good.page.ids;
-        if (id === undefined) return s.fail(`the first page of ${key} has no rows`);
+        const { id, cursor } = await s.firstRows(open, key, fields);
+        const q = { object: key, fields, cursor };
         let number = false;
         const first = (change: (row: JsonObject) => JsonObject): Fault => {
           let done = false;
@@ -1566,18 +1671,19 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
           return (req, real) => changed(real, (body) => r.fake.edit(req, body, { row }));
         };
         s.fault = first((row) => ({ ...row, [raw.text]: 'a\u0000b\ud800c\udc00' }));
-        const cell = await s.firstPage(open, key, fields);
+        const cell = await s.goodPage(open, q);
         const at = cell.page.table.columns.indexOf(raw.textColumn);
         const text = cell.page.table.rows[0]?.[at];
         if (text !== 'ab\ufffdc\ufffd') s.fail(`${key} has the cell ${JSON.stringify(text)}`);
         s.fault = first((row) => ({ ...row, [raw.id]: `${row[raw.id]}\u0000\ud800` }));
-        const badId = await s.page(open, { object: key, fields });
+        const badId = await s.page(open, q);
         // An id the vendor sends as a number may be refused as text instead.
-        if (badId.ok ? badId.value.page.ids[0] !== `${id}\ufffd` : !number) {
+        const refused = !badId.ok && number && badId.code === 'bad_answer';
+        if (badId.ok ? badId.value.page.ids[0] !== `${id}\ufffd` : !refused) {
           s.fail(`${key} does not clean an id: ${badId.ok ? badId.value.page.ids[0] : badId.code}`);
         }
         s.fault = first((row) => ({ ...row, [raw.id]: '\u0000' }));
-        const noId = await s.page(open, { object: key, fields });
+        const noId = await s.page(open, q);
         if (noId.ok)
           s.fail(`${key} gives a row whose id is empty the id ${noId.value.page.ids[0]}`);
         else if (noId.code !== 'bad_answer') s.fail(`${key}: an empty id is ${noId.code}`);
@@ -1588,11 +1694,19 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
   'only-reading': (r) =>
     r.on(async (s) => {
       // The requests are looked at first, whatever the source made of the answers.
-      const lists = ['objects', 'pipelines', 'users', 'files'] as const;
+      const lists = ['objects', ...LISTS] as const;
       const open = await s.open();
       await askSource(open, 'account', {});
       for (const what of lists) if (r.source[what] !== undefined) await s.tryAll(what);
-      for (const object of r.fake.objects) await s.drive(object.key);
+      for (const { key, since, mark } of r.fake.objects) {
+        const { end } = await s.drive(key);
+        // A read of changes may go by another way.
+        if (since !== undefined) await s.drive(key, { since: { at: since.at } });
+        if (mark !== undefined && end.state === 'done' && end.mark !== undefined) {
+          s.world.change(key);
+          await s.drive(key, { since: { at: AT, mark: end.mark } });
+        }
+      }
       const [bad] = s.badRequests();
       if (bad !== undefined) s.fail(bad);
       if (s.requests.length < r.fake.objects.length) s.fail('the vendor received no requests');
@@ -1630,7 +1744,7 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         const open = await s.open();
         s.fault = faults.echo(r.fake, values);
         const seen: unknown[] = [await askSource(open, 'account', {})];
-        for (const what of ['objects', 'pipelines', 'users', 'files'] as const) {
+        for (const what of ['objects', ...LISTS] as const) {
           if (r.source[what] !== undefined) seen.push(await s.tryAll(what));
         }
         for (const object of r.fake.objects) {
@@ -1874,7 +1988,7 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
       const open = await s.open();
       for (const object of r.fake.objects) {
         const fields = await s.fields(object.key);
-        const { page } = await s.firstPage(open, object.key, fields);
+        const { page } = await s.goodPage(open, { object: object.key, fields });
         const texts = Object.entries(hostileTexts(s.entry));
         // A good cursor with more behind it.
         if (page.cursor !== null) texts.push(['tail', `${page.cursor}/../../admin`]);
@@ -1911,19 +2025,29 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         s.fail(`the source takes the parameters ${names}, the fake gives others`);
       }
       const open = await s.open();
-      for (const object of r.fake.objects) {
-        const fields = await s.fields(object.key);
-        for (const [kind, text] of Object.entries(hostileTexts(s.entry))) {
-          // A source without parameters must not look at one it did not ask for.
-          const params = Object.fromEntries(
-            (names.length > 0 ? names : ['unknown']).map((name) => [name, [text]]),
-          );
-          const what = `a parameter with a ${kind}`;
+      const saved = new Map<string, SourceField[]>();
+      for (const { key } of r.fake.objects) saved.set(key, await s.fields(key));
+      for (const [kind, text] of Object.entries(hostileTexts(s.entry))) {
+        // A source without parameters must not look at one it did not ask for.
+        const params = Object.fromEntries(
+          (names.length > 0 ? names : ['unknown']).map((name) => [name, [text]]),
+        );
+        const tried = async (of: string, ask: () => Promise<Outcome<unknown>>) => {
+          const what = `a parameter of ${of} with a ${kind}`;
           const from = s.handed.length;
-          const answer = await s.page(open, { object: object.key, fields, params });
+          const answer = await ask();
           unformed(s, from, what);
           // Any text can be the name of something at the vendor, so rows, or none, are fine too.
           if (!answer.ok) refusedOnly(s, what, answer);
+        };
+        for (const [object, fields] of saved) {
+          const q = { cursor: null, params, object };
+          await tried(object, () => s.page(open, { object, fields, params }));
+          await tried(`the fields of ${object}`, () => askSource(open, 'fields', q));
+        }
+        for (const what of ['objects', ...LISTS] as const) {
+          if (r.source[what] === undefined) continue;
+          await tried(`the ${what}`, () => askSource(open, what, { cursor: null, params }));
         }
       }
       return names.length === 0 ? noneOf('parameter') : undefined;
@@ -1934,7 +2058,7 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
       const open = await s.open();
       const saved = new Map<string, SourceField[]>();
       for (const { key } of r.fake.objects) saved.set(key, await s.fields(key));
-      const lists = (['pipelines', 'users', 'files'] as const).filter((w) => r.source[w]);
+      const lists = LISTS.filter((what) => r.source[what]);
       for (const [kind, text] of Object.entries(hostileTexts(s.entry))) {
         const from = s.handed.length;
         s.fault = faults.ids(r.fake, text);

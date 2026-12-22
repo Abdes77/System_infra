@@ -9,7 +9,7 @@ import { getIntakeSource, intakeSources } from '../../../src/intake/sources/inde
 import { startFakeVendor } from '../../connectors/oauth-fake.ts';
 import { BREAKERS } from './breakers.ts';
 import { BREAKER_CASES, SOURCE_CASES } from './cases.ts';
-import { sample, sampleFake } from './fakes/sample.ts';
+import { sample, sampleFake, sampleWith } from './fakes/sample.ts';
 import {
   badRequest,
   type Fault,
@@ -225,22 +225,69 @@ describe('kit harness', () => {
     expect(why('GET', `${base}/people#x`)).toContain('fragment');
     expect(why('GET', `${base}/people?a=x\r\ny`)).toContain('control character');
     expect(why('GET', 'people')).toBe('has no address');
+    const headers = { 'x-filter': 'x\r\nx-sent-by: attacker' };
+    const split = { method: 'GET', url: `${base}/people`, body: '', headers };
+    expect(badRequest(fake, split)).toBe('has a line break in a header');
   });
 
   it('writes down a request the gate refuses, and counts it as bad', async () => {
-    await on(async (s) => {
-      // A connector whose host is not the vendor's own reaches the gate and no further.
-      const only = { ...s.fake, hosts: ['other.example.test'] };
-      expect(s.badRequests()).toEqual([]);
-      s.handed.push({
-        method: 'GET',
-        url: 'https://foreign.example.test/v1/people',
-        body: '',
-        headers: {},
-        sent: false,
-      });
+    const { source, fake } = BREAKERS['follows-next'];
+    const s = await startSource(source, fake);
+    try {
+      const cursor = 'https://foreign.example.test/v1/people';
+      const answer = await call(s, 'import_page', { ...people, cursor });
+      expect(answer).toMatchObject({ ok: false, code: 'host_not_allowed' });
+      expect(s.requests).toEqual([]);
+      expect(s.handed).toMatchObject([{ url: cursor, sent: false }]);
       expect(s.badRequests()).toEqual(['a request goes to the host foreign.example.test']);
-      expect(only.hosts).not.toContain('foreign.example.test');
+    } finally {
+      await s.close();
+    }
+  });
+
+  it('judges an import_* operation the source does not name', async () => {
+    const { source, fake } = sampleWith({
+      connector: (def) => ({
+        operations: def.operations.flatMap((op) =>
+          op.key !== 'import_users'
+            ? [op]
+            : [
+                op,
+                {
+                  ...op,
+                  key: 'import_purge',
+                  build: (connection, input) => ({
+                    ...op.build(connection, input),
+                    method: 'DELETE',
+                  }),
+                },
+              ],
+        ),
+      }),
+    });
+    expect(source.operations).not.toContain('import_purge');
+    await expect(runCase('only-reading-operations', source, fake)).rejects.toThrow(
+      /the fake has no sample input for import_purge/,
+    );
+    const inputs = { ...fake.inputs, import_purge: [{}] };
+    await expect(runCase('only-reading-operations', source, { ...fake, inputs })).rejects.toThrow(
+      /import_purge of sample_\d+ builds a request that is a DELETE/,
+    );
+  });
+
+  it('refuses a fake that leaves the cells of a column unwritten', async () => {
+    const bare = { ...first, rows: first.rows.map(({ id, changedAt }) => ({ id, changedAt })) };
+    const objects = [bare, ...sampleFake.objects.slice(1)];
+    await expect(runCase('complete', sample, { ...sampleFake, objects })).rejects.toThrow(
+      /the fake writes no cell of people in id,name,note/,
+    );
+  });
+
+  it('spoils one request only, also when it never reaches the vendor', async () => {
+    await on(async (s) => {
+      s.once = { fault: faults.hang(), timeoutMs: 1 };
+      expect(await call(s, 'import_page', people)).toMatchObject({ ok: false, code: 'timeout' });
+      expect(await call(s, 'import_page', people)).toMatchObject({ ok: true, status: 200 });
     });
   });
 
@@ -295,6 +342,10 @@ describe('kit harness', () => {
       const start = { start: 2, limit: 4 };
       expect(await read('import_page_by_start', start)).toMatchObject({
         ids: ['v4', 'v5', 'v6', 'v7'],
+      });
+      s.world.deleteRow('files', 'f1');
+      expect(await read('import_files', { start: 0, limit: 2 })).toMatchObject({
+        ids: ['f2', 'f3'],
       });
       s.world.change('orders');
       const orders = { object: 'orders', limit: 3, mark: 'm0-0' };

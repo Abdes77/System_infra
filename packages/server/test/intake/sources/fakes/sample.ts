@@ -116,6 +116,18 @@ function operation(
   };
 }
 
+const operationByStart = (key: string, secret: string, path: string): ConnectorOperation =>
+  operation(
+    key,
+    secret,
+    (input) => address(path, { start: count(input, 'start'), limit: count(input, 'limit') }),
+    (value) => {
+      const { items, more = false, next_start: next } = bodyOf(value);
+      if (more === true && !Number.isInteger(next)) throw new TypeError('no start');
+      return { items: itemsOf(items), next: more === true ? (next as number) : null };
+    },
+  );
+
 const operationsOf = (secret: string): ConnectorOperation[] => [
   operation(
     'import_account',
@@ -158,16 +170,7 @@ const operationsOf = (secret: string): ConnectorOperation[] => [
       return { ...listOf(value), gone, mark: mark === null ? null : String(mark) };
     },
   ),
-  operation(
-    'import_page_by_start',
-    secret,
-    (input) => address('/visits', { start: count(input, 'start'), limit: count(input, 'limit') }),
-    (value) => {
-      const { items, more = false, next_start: next } = bodyOf(value);
-      if (more === true && !Number.isInteger(next)) throw new TypeError('no start');
-      return { items: itemsOf(items), next: more === true ? (next as number) : null };
-    },
-  ),
+  operationByStart('import_page_by_start', secret, '/visits'),
   operation(
     'import_users',
     secret,
@@ -186,12 +189,7 @@ const operationsOf = (secret: string): ConnectorOperation[] => [
     (input) => address(`/pipelines/${checked(input, 'id', ID)}/stages`, {}),
     listOf,
   ),
-  operation(
-    'import_files',
-    secret,
-    (input) => address('/files', { cursor: given(input, 'cursor', CURSOR) }),
-    listOf,
-  ),
+  operationByStart('import_files', secret, '/files'),
 ];
 
 /** The entry with a pasted token and the signed-in one: the same operations. */
@@ -306,13 +304,18 @@ function placeIn(cursor: string | null): { start: number; last: string } | null 
   }
 }
 
-async function readByStart(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePage>> {
+/** The rows of a page by offset, and the cursor after them. */
+async function rowsByStart(
+  ctx: SourceContext,
+  operation: string,
+  q: { cursor: string | null; size: number },
+): Promise<Outcome<{ rows: JsonObject[]; cursor: string | null }>> {
   const place = placeIn(q.cursor);
   if (place === null) return { ok: false, code: 'cursor_expired' };
   const { start, last } = place;
   // One row early, to compare it with the last row of the page before.
   const early = start > 0 ? 1 : 0;
-  const answer = await ctx.call('import_page_by_start', {
+  const answer = await ctx.call(operation, {
     start: start - early,
     limit: q.size + early,
   });
@@ -325,10 +328,19 @@ async function readByStart(ctx: SourceContext, q: ReadQuery): Promise<Outcome<So
   const end = rows.at(-1);
   if (next !== null && (end === undefined || next <= start))
     return { ok: false, code: 'bad_answer' };
+  const cursor =
+    next === null ? null : JSON.stringify({ start: next, last: textIn(end ?? {}, 'id') });
+  return { ok: true, value: { rows, cursor } };
+}
+
+async function readByStart(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePage>> {
+  const answer = await rowsByStart(ctx, 'import_page_by_start', q);
+  if (!answer.ok) return answer;
+  const { rows, cursor } = answer.value;
   const open = rows.filter((row) => row.private !== true);
   const hidden = rows.length - open.length;
   return pageOf(q, open, {
-    cursor: next === null ? null : JSON.stringify({ start: next, last: textIn(end ?? {}, 'id') }),
+    cursor,
     ...(hidden > 0 && { notices: [{ code: 'private_rows', object: q.object, count: hidden }] }),
   });
 }
@@ -411,14 +423,18 @@ function sourceOf(connectors: readonly string[]): IntakeSource {
         active: row.active === true,
         role: cellOf(row.role),
       })),
-    files: (ctx, { cursor }) =>
-      listPage(ctx, 'import_files', { cursor }, (row) => ({
+    async files(ctx, { cursor }) {
+      const answer = await rowsByStart(ctx, 'import_files', { cursor, size: 2 });
+      if (!answer.ok) return answer;
+      const items = answer.value.rows.map((row) => ({
         id: textIn(row, 'id'),
         name: textIn(row, 'title'),
         size: typeof row.size === 'number' ? row.size : null,
         object: 'people',
         recordId: textIn(row, 'person'),
-      })),
+      }));
+      return { ok: true, value: { items, cursor: answer.value.cursor } };
+    },
   };
 }
 
@@ -529,12 +545,12 @@ const LISTS: Record<string, JsonObject[]> = {
     { id: 'l1', title: 'Shop' },
     { id: 'l2', title: 'Yard' },
   ],
-  files: [
-    { id: 'f1', title: 'map.pdf', size: 2048, person: 'p1' },
-    { id: 'f2', title: 'notes.txt', person: 'p2' },
-    { id: 'f3', title: 'boat.jpg', size: 7, person: 'p2' },
-  ],
 };
+const FILES: JsonObject[] = [
+  { id: 'f1', title: 'map.pdf', size: 2048, person: 'p1' },
+  { id: 'f2', title: 'notes.txt', person: 'p2' },
+  { id: 'f3', title: 'boat.jpg', size: 7, person: 'p2' },
+];
 const STAGES: Record<string, JsonObject[]> = {
   l1: [
     { id: 's1', title: 'Asked', order: 1 },
@@ -554,7 +570,8 @@ function sampleWorld(): FakeWorld {
   const people = structuredClone(PEOPLE_ROWS);
   const visits = structuredClone(VISITS);
   const orders = structuredClone(ORDERS);
-  const rows: Record<string, JsonObject[]> = { people, visits, orders };
+  const files = structuredClone(FILES);
+  const rows: Record<string, JsonObject[]> = { people, visits, orders, files };
   const fields = structuredClone(FIELDS);
   /** What a read of orders from a mark gives, by the age of the mark. */
   let changes: { ids: string[]; gone: string[] } = { ids: [], gone: [] };
@@ -624,11 +641,12 @@ function sampleWorld(): FakeWorld {
         );
       });
     }
-    if (name === 'visits') {
+    if (name === 'visits' || name === 'files') {
+      const all = rows[name] ?? [];
       const start = Number(query.start);
-      const items = visits.slice(start, start + limit);
+      const items = all.slice(start, start + limit);
       const next = start + items.length;
-      return json(200, { items, more: next < visits.length, next_start: next });
+      return json(200, { items, more: next < all.length, next_start: next });
     }
     if (name === 'orders') {
       const { mark = null } = query;
@@ -767,7 +785,10 @@ const sampleFakeOf = (key: string): SourceFake => ({
         orderRow('o3', 'Mast', '1000000000000000000000', 3),
         orderRow('o4', 'Oar', '0', 4),
       ],
-      mark: { ids: ['o2', 'o5'], deleted: ['o1'] },
+      mark: {
+        rows: [orderRow('o2', 'Large sail', '98.5', 20), orderRow('o5', 'Keel', '7', 21)],
+        deleted: ['o1'],
+      },
       raw: { id: 'id', text: 'title', textColumn: 'title' },
     },
   ],
@@ -800,6 +821,7 @@ const sampleFakeOf = (key: string): SourceFake => ({
     { id: 'f2', name: 'notes.txt', size: null, object: 'people', recordId: 'p2' },
     { id: 'f3', name: 'boat.jpg', size: 7, object: 'people', recordId: 'p2' },
   ],
+  offsetLists: ['files'],
   notices: [{ code: 'private_rows', object: 'visits', count: 2 }],
   params: { areas: ['north', 'south'] },
   inputs: {
@@ -814,7 +836,7 @@ const sampleFakeOf = (key: string): SourceFake => ({
     import_users: [{ cursor: 'abc' }],
     import_pipelines: [{ cursor: 'abc' }],
     import_stages: [{ id: 'l1' }],
-    import_files: [{ cursor: 'abc' }],
+    import_files: [{ start: 1, limit: 3 }],
   },
   paths: [
     /^\/v1\/(me|objects|people|visits|orders|users|pipelines|files)$/,
@@ -832,7 +854,7 @@ const sampleFakeOf = (key: string): SourceFake => ({
     const out: JsonObject = { ...body, items };
     if (change.next === undefined) return out;
     const { next } = change;
-    if (req.path === '/v1/visits') {
+    if (req.path === '/v1/visits' || req.path === '/v1/files') {
       return { ...out, more: true, next_start: /^\d+$/.test(next) ? Number(next) : next };
     }
     const whole = next.startsWith('https:') ? next : `https://${HOST}${req.path}?cursor=${next}`;
