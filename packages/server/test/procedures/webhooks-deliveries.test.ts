@@ -344,9 +344,45 @@ describe('resume', () => {
     await patchRow(b.db, 'webhook_endpoints', id, `role_id = '${newId()}'`);
     await addRows(b.db, id, { status: 'held' });
     expect(refusals(await b.call('resume', { id }))).toEqual(['roleId role_not_found']);
+    const moved = { id, expectedVersion: 1, url: `https://${OTHER_HOST}/in` };
+    expect(refusals(await b.call('update', moved))).toEqual(['roleId role_not_found']);
     expect(await endpointOf(b.db, id)).toMatchObject({ status: 'paused', failures: 10 });
     expect(await heldRows()).toHaveLength(1);
     await setStatus(id, 'disabled', 1);
+  });
+
+  it('acts only as the role that was checked: another one under the lock is not found', async () => {
+    const url = `https://${OTHER_HOST}/mine`;
+    for (const [name, input] of [
+      ['resume', {}],
+      ['update', { expectedVersion: 1, url }],
+    ] as const) {
+      const id = await pausedEndpoint();
+      await addRows(b.db, id, { status: 'held', recordId });
+      const res = await whileShared(
+        b.db,
+        id,
+        () => b.call(name, { id, ...input }, 'clerk'),
+        async (query) => {
+          // The clerk holds the role that was checked; the id now belongs to one with a wider role.
+          await query(
+            `update tenant.webhook_endpoints set role_id = $3::uuid
+              where tenant_id = $1::uuid and id = $2::uuid`,
+            [b.ws.tenantId, id, roleWith('field')],
+          );
+        },
+      );
+      expect([name, res.status]).toEqual([name, 404]);
+      const [row] = await ownerRows(
+        b.db,
+        'select status, url from tenant.webhook_endpoints where tenant_id = $1::uuid and id = $2::uuid',
+        [id],
+      );
+      expect(row?.status).toBe('paused');
+      expect(row?.url).not.toBe(url);
+      expect(await auditOf(b.db, id)).toEqual([]);
+    }
+    expect(await heldRows()).toHaveLength(2);
   });
 
   it('leaves nothing held that a fan-out writes at the same moment', async () => {
