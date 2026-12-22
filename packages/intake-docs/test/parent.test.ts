@@ -485,6 +485,18 @@ describe('openReader', () => {
     await expect(call(runner)).rejects.toThrow('before it was ready');
   });
 
+  it('also when the runner tells that end as soon as it is asked for it', async () => {
+    const { runner } = madeRunner(() => {});
+    const start = (input: { entry: URL; maxMemory: number }): ReaderProcess => {
+      const made = runner.start(input);
+      made.onEnd = (listener) => listener({ reason: 'ended' });
+      return made;
+    };
+    const from = Date.now();
+    await expect(call({ start })).rejects.toThrow('before it was ready');
+    expect(Date.now() - from).toBeLessThan(100);
+  });
+
   it('takes one job at a time and none when closed, and closing ends the job at work', async () => {
     const { runner, started } = madeRunner(() => {});
     const reader = openReader(runner, DOC_LIMITS);
@@ -837,6 +849,29 @@ describe('the document', () => {
     const all = documentOf((await call(giving({ notices: many }).runner)).result).notices;
     expect(all).toHaveLength(MAX_NOTICES + 1);
     expect(all.at(-1)).toEqual({ code: 'attachment_skipped', count: 500 });
+  });
+
+  it('notices are added up as they come, not all at the end', async () => {
+    const notices = Array.from({ length: 20_000 }, () => ({ code: 'merged_cells' as const }));
+    let atEnd = 0;
+    const { runner } = madeRunner((made) => {
+      made.say(TEXT).part({ notices });
+      setTimeout(() => {
+        const joined = vi.spyOn(JSON, 'stringify');
+        made.say(DONE);
+        setTimeout(() => {
+          atEnd = joined.mock.calls.length;
+          joined.mockRestore();
+        }, 10);
+      }, 1_000);
+    });
+    const reader = openReader(runner, DOC_LIMITS);
+    const running = reader.run({ task: 'read', input: { bytes: BYTES } });
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(documentOf(await running).notices).toEqual([{ code: 'merged_cells', count: 20_000 }]);
+    expect(atEnd).toBeGreaterThan(0);
+    expect(atEnd).toBeLessThan(10);
+    await reader.close();
   });
 
   it('texts of any length come whole, in frames of 1 MB', async () => {

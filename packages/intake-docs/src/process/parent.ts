@@ -104,7 +104,9 @@ class Link {
     this.#work = work;
     this.#messages = new MessageReader();
     this.#frames.reset();
-    if (this.#ready) work.ready();
+    // It can have ended while its listeners were set: no other end is told then.
+    if (this.dead) this.#lose('crash');
+    else if (this.#ready) work.ready();
   }
 
   send(pieces: Uint8Array[]): void {
@@ -172,6 +174,20 @@ interface Counts {
   wasCut: boolean;
 }
 
+/** Equal notices of a page are one, with the sum of their counts. */
+function addNotice(to: Map<string, DocNotice>, notice: DocNotice): void {
+  const { code, page, detail } = notice;
+  let key = JSON.stringify([code, page, detail]);
+  let one = notice;
+  if (to.size >= MAX_NOTICES && !to.has(key)) {
+    key = code;
+    one = { code, ...(notice.count !== undefined && { count: notice.count }) };
+  }
+  const known = to.get(key);
+  if (known) known.count = (known.count ?? 1) + (notice.count ?? 1);
+  else to.set(key, { ...one });
+}
+
 /** What a call's processes gave. What came since the last finished page is kept apart (`staged`). */
 class Gathered {
   format: DocFormat | null = null;
@@ -203,7 +219,8 @@ class Gathered {
       lines: [] as DocLine[],
       tables: new Map<number, FoundTable>(),
       attachments: [] as DocAttachment[],
-      notices: [] as DocNotice[],
+      // Added up as they come: kept one by one, millions would hold the event loop at the end.
+      notices: new Map<string, DocNotice>(),
     };
   }
 
@@ -225,7 +242,7 @@ class Gathered {
       if (this.#fits('items', 1, line.page)) this.#staged.lines.push(line);
     }
     for (const table of part.tables) this.#table(table);
-    for (const notice of part.notices) this.#staged.notices.push(notice);
+    for (const notice of part.notices) addNotice(this.#staged.notices, notice);
   }
 
   attachment(attachment: DocAttachment): void {
@@ -277,7 +294,7 @@ class Gathered {
       for (const places of part.places) into.places.push(places);
     }
     for (const attachment of attachments) this.#attachments.push(attachment);
-    for (const notice of notices) this.notice(notice);
+    for (const notice of notices.values()) this.notice(notice);
     this.#staged = Gathered.#nothing();
     this.#kept = { ...this.#counts };
   }
@@ -288,18 +305,8 @@ class Gathered {
     this.#counts = { ...this.#kept };
   }
 
-  /** Equal notices of a page are one, with the sum of their counts. */
   notice(notice: DocNotice): void {
-    const { code, page, detail } = notice;
-    let key = JSON.stringify([code, page, detail]);
-    let one = notice;
-    if (this.#notices.size >= MAX_NOTICES && !this.#notices.has(key)) {
-      key = code;
-      one = { code, ...(notice.count !== undefined && { count: notice.count }) };
-    }
-    const known = this.#notices.get(key);
-    if (known) known.count = (known.count ?? 1) + (notice.count ?? 1);
-    else this.#notices.set(key, { ...one });
+    addNotice(this.#notices, notice);
   }
 
   /** The state with the counts of this side, for the next process or the next call. */
