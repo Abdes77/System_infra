@@ -150,8 +150,12 @@
       "review": "applied"
     },
     "T12DS12": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T14:57:07Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T12DS13": {
       "status": "todo",
