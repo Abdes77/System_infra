@@ -1,0 +1,84 @@
+# TADMS16b · The proof of a Page
+
+- Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
+  the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1234. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1234`.
+- Beside: one at a time of TADMS07, TADMS09b, TADMS18c.
+
+## Outcome
+
+It is proved again and again that a managed tenant still controls its Page; a lost Page is given up at once and everywhere; and TADI
+can ask from when to when a sign-in, or only a person's word, stands for it.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1234 in full, twice; Q41.1231, Q41.1232
+- autobuild/specs/TADI/SPEC.md, Q41.1604, Q41.1613 to Q41.1615; when Q41.1615 is not in that file: `git show
+  origin/claude/friendly-knuth-ssi1kl:autobuild/specs/TADI/SPEC.md`
+- `packages/server/src/advertising/managed/{identity,identity-store,open,job,tasks}.ts`
+- `packages/server/src/advertising/transport/discovery.ts` and `packages/server/src/advertising/accounts/discover.ts`
+  (`sendDiscovery`, `listIdentities`), `packages/server/src/advertising/accounts/{routes,life,managed}.ts`,
+  `packages/server/src/advertising/changes/stop.ts`
+- `packages/server/test/advertising/managed/attacks/pages.json`
+
+## Owns
+
+- `packages/server/src/advertising/managed/{page-proof,page-proof-rules,page-lost}.ts`,
+  `packages/server/src/advertising/managed/{identity,identity-store,open,job,index}.ts`
+- `packages/server/test/advertising/managed/{page-proof-rules,page-proof,page-lost,page-proof-leads}.test.ts`
+- where TADI is in `main`: the line that registers the port (`packages/server/src/jobs/index.ts` or where TADI's file says)
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- `page-proof-rules.ts`, pure, takes the columns and `now`: `afterSignIn`, `afterStaff`, `afterListWithout`, `afterChange` (each
+  answers the columns to write) and `proofOf(columns, now)` → `PageProof | null`. The chain, the gap of 48 hours and "each proof is
+  judged alone" stand here and nowhere else.
+- `page-proof.ts`: `pageProof(db, input)` word for word, with `after`; the lease (`identity_lease_until`), the 17 seconds, never
+  inside a transaction; all working connections, the one of `identity_signed_by` first; a list that breaks off makes the whole
+  answer unclear. The job: every 20 hours, hourly after a failure, at once after a change, before the first use.
+- `page-lost.ts`: `losePage(db, { platform, cause })` in the order of "Lost"; a step that fails does not keep the later ones from
+  being done, and the job repeats what is missing. The stop of the account is `stopIn` with a cause `system_…`, ended only by the
+  job through `endSystemStop`. Now `refuse` on `page_check` is accepted.
+- **Without TADI in `main`** (as the spec says): `ads_route_remove` for `page` with its claim id, the clearing in every account with
+  `setManagedFacts` and in the connected ones, the need `page_choose`, by one function `giveUpPageHere`; the line of TADMS01 in
+  `docs/DECISIONS.md` is made exact, so that TADI replaces that one function by its `giveUpPage`, registers `pageProof` and
+  `pageHolders` and writes the test through both.
+- **With TADI in `main`**: `giveUpPageHere` is not written; "Lost" calls `giveUpPage`; `registerPageProof({ pageProof, pageHolders
+  })` runs where the server starts; `page-proof-leads.test.ts` holds the five cases and the three further ones of "Who connects it",
+  each with a form that A's admin confirmed.
+- The daily look finds a Page whose route this tenant no longer holds (`ads_routes_of`, or TADI's `ads_route_since`) and does the
+  rest of "Lost". Nothing puts that route back.
+
+## Done when
+
+- `page-proof-rules.test.ts`: every sentence under "Proved", "The chain" and "A lead is judged by its own time" has a case at its
+  exact border (48 hours, 180 days), and the eight cases of "Who connects it" as columns over time
+- `page-proof.test.ts`: two sign-ins, one breaks off, one loses the Page; `after` with two callers at once sends one list; staff
+  first and a sign-in later; 30 and 14 days
+- `page-lost.test.ts`: each step failing alone; another account of the tenant names the Page; the Page named anew opens the account
+  again, a stop by staff stays
+- `attacks --step TADMS16b` and `connects tadi` pass
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server/test/advertising/managed/page-proof-rules.test.ts packages/server/test/advertising/managed/page-proof.test.ts
+  packages/server/test/advertising/managed/page-lost.test.ts packages/server/test/advertising/managed`, `node
+  autobuild/steps/tadm-checks.mjs attacks --step TADMS16b`, `node autobuild/steps/tadm-checks.mjs connects tadi`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS16b`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS16b` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`, `TADI:`
+
+## Out of scope
+
+- Reading leads (TADI).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Draw the times of a Page that is sold and comes back in six ways and
+compare `pageProof` with what a person would say. Then read "Lost" against the spec word by word. A reviewer does not run the full
+`pnpm verify` (contract section 1).

@@ -1,0 +1,63 @@
+# TADMS14 · Creating once
+
+- Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
+  Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1223. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1223`.
+- Beside: one at a time of TADMS07, TADMS09b, TADMS18c.
+
+## Outcome
+
+An account is asked for once per round, after looking whether it is there, under a claim that tests every reason again; whatever the
+answer, the request says truthfully whether something may exist.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1223, Q41.1220
+- contract section 6, points 2 and 3
+- `packages/server/src/advertising/managed/{facts,choose,request,door,details,job}.ts`
+- `packages/server/src/advertising/changes/claim.ts` (TADS: order of locks, `view`),
+  `packages/server/src/advertising/accounts/managed.ts`
+
+## Owns
+
+- `packages/server/src/advertising/managed/create.ts`, `packages/server/src/advertising/managed/job.ts`
+- `packages/server/test/advertising/managed/{create,create-kill,lock-order}.test.ts`
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- Look, claim, call, record, as Q41.1223 says; the order of the record: contract section 6, point 2.
+- The claim takes the locks in the order of the spec and tests **every** reason and `mayStillSend` again, then the place, then
+  `sending`. Nothing is sent with less than 17 seconds left in the run.
+- The table of errors as data, one test per line. `ads_slot_free` only in the cases of the last paragraph of Q41.1223.
+- The name: legal name without control characters and brackets, at most 90 characters with ` [<marker>]`, cut at a whole character.
+- Between claim and record throws at a seam stand for a killed process (the real kills are TADMS29a).
+
+## Done when
+
+- `create.test.ts`: every line of the error table; one hit is adopted instead of created; Microsoft's id read back; a budget
+  currency changed meanwhile; an id that another slot has
+- `create-kill.test.ts`: a stop at each point and two workers at once: the simulator holds one account with the marker
+- `lock-order.test.ts`: two claims and a claim of TADS at once never deadlock, 50 rounds; the order is read from the statements
+- `attacks --step TADMS14` passes
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server/test/advertising/managed/create.test.ts packages/server/test/advertising/managed/create-kill.test.ts
+  packages/server/test/advertising/managed/lock-order.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS14`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS14`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS14` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Reading back a doubt (TADMS15b).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Find an order of two workers, a kill and a late answer that ends with
+two accounts or with an account nobody knows. A reviewer does not run the full `pnpm verify` (contract section 1).

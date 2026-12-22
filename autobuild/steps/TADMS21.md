@@ -1,0 +1,60 @@
+# TADMS21 · Money back, losses, our own money
+
+- Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
+  the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1243, Q41.1244. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1243 Q41.1244`.
+- Beside: one at a time of TADMS07, TADMS09b.
+
+## Outcome
+
+Money that an account does not need comes back, what cannot come back is our loss and never the customer's, a loss is undone when
+its money appears, and staff learn before our Business Center runs dry.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1243, Q41.1244, Q41.1240 ("What holds", I2)
+- `packages/server/src/advertising/managed/{deposit-loss,deposit-job,deposit-find,deposit-store,tasks}.ts`
+
+## Owns
+
+- `packages/server/src/advertising/managed/deposit-back.ts`,
+  `packages/server/src/advertising/managed/{deposit-job,deposit-find,deposit-store}.ts`
+- `packages/server/test/advertising/managed/deposit-back.test.ts`
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- `backAsk(facts)` gives `ask` for `amountBack` by the four bullets of Q41.1243; the claim is that of TADMS19b.
+- `writeOff(tx, …)` for staff (TADMS27) within `lossRoom`; `correctLosses(tx, …)` in the transaction of **every** reading and of
+  every deposit back that is found.
+- Money back works while the tenant is stopped, `deposits.on` is false and the platform is stopped for new spending; only the seal
+  and a switched-off key hold it.
+- After closing: read daily for 7 days, weekly until 90 days; written off by itself only under the condition of the spec.
+  `center_empty` once for the platform, tried hourly; `ads_need_put` in each daily run.
+
+## Done when
+
+- `deposit-back.test.ts`: each of the four reasons; 3 hours and 3 days; `deposit_stuck` after 7 days; the timelines 4 and 5; a
+  closed account that cannot be read; a loss written off and reversed twice; a refund that makes `free` negative ends with I2
+- `attacks --step TADMS21` passes; `T` passes
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server/test/advertising/managed/deposit-back.test.ts packages/server/test/advertising/managed`, `node
+  autobuild/steps/tadm-checks.mjs attacks --step TADMS21`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS21`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS21` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Closing (TADMS23a), deletion (TADMS23b).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Follow one euro through every path of this step. Find where it is
+counted twice or not at all. A reviewer does not run the full `pnpm verify` (contract section 1).

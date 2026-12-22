@@ -1,0 +1,60 @@
+# TADMS27 · Staff procedures: money
+
+- Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
+  the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1266. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1266`.
+- Beside: one at a time of TADMS07, TADMS09b.
+
+## Outcome
+
+Staff with the money right can ask money back, settle a transfer nobody can explain and write off a loss, within the limits the
+rules set, and nobody else can.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1266 (the rows `deposits.*`), Q41.1242, Q41.1243
+- `packages/server-admin/src/procedures/advertising/managed.ts` (TADMS26)
+- `packages/server/src/advertising/managed/{deposit-find,deposit-back,deposit-store}.ts`
+
+## Owns
+
+- `packages/api-contract-admin/src/advertising/managed.ts`,
+  `packages/server-admin/src/procedures/advertising/{managed,deposits}.ts`, `packages/server-admin/src/audit.ts`
+- `packages/server-admin/test/advertising/deposits.test.ts`, `packages/server-admin/test/{coverage.test.ts,gate/gate.test.ts}`
+- `packages/server/src/advertising/managed/index.ts`, `packages/server/src/index.ts`
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- Matrix rows first. `deposits.list`, `.back`, `.settle`, `.writeOff` as in Q41.1266; the amounts are tested inside the transaction
+  by TADMS21's functions, not in the handler.
+- A second call with the same intent (a double click) does no harm: `settle` of a settled row is refused, `writeOff` is held by
+  `lossRoom`.
+- Notes are kept with the deposit and the audit row and never leave the staff side.
+
+## Done when
+
+- `deposits.test.ts`: each right; amounts at and over the limit; settle `done` and `failed` with what `putIn` says afterwards; two
+  staff at once
+- `attacks --step TADMS27`, `pnpm test packages/server-admin packages/api-contract-admin` and `pnpm kpi:k2 --gate` pass
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server-admin/test/advertising/deposits.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS27`, `pnpm
+  test packages/server-admin packages/api-contract-admin`, `pnpm kpi:k2 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS27`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS27` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- `invoices.*` (TADMS25).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Lower a customer's funds or raise what may be sent by any sequence of
+these four procedures. A reviewer does not run the full `pnpm verify` (contract section 1).

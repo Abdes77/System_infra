@@ -1,0 +1,61 @@
+# TADMS15c · Made by hand, and the first whole
+
+- Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
+  Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1226. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1226`.
+- Beside: one at a time of TADMS07, TADMS09b.
+
+## Outcome
+
+Staff can put in an account they made themselves, and only the right one is accepted; and a tenant on the simulated platforms goes
+from "started" to an open account.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1226, Q41.1220
+- `packages/server/src/advertising/managed/{find,create,request,job}.ts`
+- `packages/server/test/advertising/managed/attacks/hand-accounts.json`
+
+## Owns
+
+- `packages/server/src/advertising/managed/by-hand.ts`, `packages/server/src/advertising/managed/job.ts`
+- `packages/server/test/advertising/managed/{by-hand,first-whole}.test.ts`
+- to mend a seam at its cause: `packages/server/src/advertising/managed/`
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- `holdRequest`, `enterAccount` write rows (the staff procedures of TADMS26 call them); the job accepts only by Q41.1226 and answers
+  with its four codes, which name nobody. The place is taken with `by_hand`.
+- `first-whole.test.ts`: one tenant per platform that needs no Page (Google, Microsoft) and one made by hand, from
+  `advertising.started` over the money to `open`, through the jobs only, with one lost answer and one kill at a seam; two tenants at
+  once under one manager; counts at the end against the simulator's truth.
+- `Plan changes needed:` for the briefs that follow.
+
+## Done when
+
+- `by-hand.test.ts`: each of the four refusals; entered while the machine creates; entered by two tenants at once: one gets it
+- `first-whole.test.ts` passes
+- `attacks --step TADMS15c` passes
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server/test/advertising/managed/by-hand.test.ts packages/server/test/advertising/managed/first-whole.test.ts
+  packages/server/test/advertising/managed`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS15c`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS15c`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS15c` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`, `Plan changes
+  needed:`
+
+## Out of scope
+
+- The procedures (TADMS26).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Give tenant A the account made for tenant B: by name, by id, by time.
+A reviewer does not run the full `pnpm verify` (contract section 1).

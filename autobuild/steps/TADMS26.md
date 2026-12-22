@@ -1,0 +1,74 @@
+# TADMS26 · Staff procedures: accounts, Pages, tasks, settings
+
+- Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
+  the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1266, Q41.1267. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1266 Q41.1267`.
+- Beside: one at a time of TADMS07, TADMS09b.
+
+## Outcome
+
+Staff see every managed account and task and can do what the rules leave to a person, each with its right, its note and both audit
+rows, and later tracks reach exactly the functions they were promised.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1266, Q41.1267, Q41.1204, Q41.1260
+- TADS's staff pair as the pattern: `packages/api-contract-admin/src/advertising/tenant.ts`,
+  `packages/server-admin/src/procedures/advertising/tenant.ts`, its tests, `packages/server-admin/src/audit.ts`
+- `packages/server-admin/src/procedures/tenant-config.ts` (`staffTenantContext`);
+  `packages/server-admin/test/{coverage.test.ts,gate/gate.test.ts}`
+- `packages/server/src/advertising/managed/index.ts` and the functions of TADMS15c, TADMS16a, TADMS16b, TADMS23a, TADMS23b
+
+## Owns
+
+- `packages/api-contract-admin/src/advertising/managed.ts`, `packages/server-admin/src/procedures/advertising/managed.ts`; one line
+  each in `packages/api-contract-admin/src/{contract,index}.ts`, `packages/api-contract-admin/src/advertising/`,
+  `packages/server-admin/src/procedures/{index.ts,advertising/index.ts}`, `packages/server-admin/src/audit.ts`
+- `packages/server-admin/test/advertising/managed.test.ts`, `packages/server-admin/test/{coverage.test.ts,gate/gate.test.ts}`,
+  `packages/api-contract-admin/test/`
+- `packages/server/src/advertising/managed/index.ts`, `packages/server/test/advertising/managed/exports.test.ts`,
+  `packages/server/src/index.ts`
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- The rows of the staff matrix first, from the table of Q41.1266. `accounts.close` with `force` wants `advertising.money`;
+  `managedSettings.set` of `deposits` and `slots` too.
+- Every id is looked up under the **named** tenant. Each change: the tenant's audit row and the staff audit row; what needs a
+  platform writes a row and queues a job.
+- `tasks.done` runs what the answer means in the same transaction where rows suffice: `allow` and `refuse` for `trade_check` and
+  `page_check`, `again` and `give_up`; codes that end by themselves are refused.
+- `accounts.list` and `tasks.list` by index and cursor, at most 100.
+- `exports.test.ts`: exactly the names of Q41.1267; `askManager`, the claims and `takeIdentity` cannot be reached from outside.
+- Reads go into `READ_ONLY_PROCEDURES`. If `pnpm check:contract` asks for a record: docs/HOWTO.md, "How to change a frozen
+  contract".
+
+## Done when
+
+- `managed.test.ts`: each procedure with each right and without; foreign ids "not found"; an old version of a setting `CONFLICT`;
+  both audit rows; no secret, message or lead in an answer
+- the matrix, `coverage` and `gate` tests; `exports.test.ts`
+- `attacks --step TADMS26`, `pnpm test packages/server-admin packages/api-contract-admin` and `pnpm kpi:k2 --gate` pass
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server-admin/test/advertising/managed.test.ts packages/server/test/advertising/managed/exports.test.ts`, `node
+  autobuild/steps/tadm-checks.mjs attacks --step TADMS26`, `pnpm test packages/server-admin packages/api-contract-admin`, `pnpm
+  kpi:k2 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS26`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS26` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`, `Screens for
+  later:`
+
+## Out of scope
+
+- `deposits.*` (TADMS27), `invoices.*` (TADMS25).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Do with `read` what wants `manage`, and with `manage` what wants
+`money`. Name tenant A and an id of B in every procedure. A reviewer does not run the full `pnpm verify` (contract section 1).

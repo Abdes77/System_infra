@@ -1,0 +1,73 @@
+# TADMS13c · Accounts to open, and the job
+
+- Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
+  Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1216, Q41.1217, Q41.1221, Q41.1222. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1216
+  Q41.1217 Q41.1221 Q41.1222`.
+- Beside: one at a time of TADMS07, TADMS09b, TADMS18c.
+
+## Outcome
+
+When a tenant starts, the right requests exist with their reasons and questions, they move by themselves when a reason ends, and
+nothing is asked twice or opened by a loop.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1216, Q41.1217, Q41.1220 (the reasons), Q41.1221, Q41.1222
+- `packages/server/src/advertising/managed/{choose-rules,request,reasons,settings,details,trade-check,tasks}.ts`
+- `packages/server/src/advertising/{jobs,index}.ts`, `packages/server/src/advertising/core/{state,clock,needs}.ts`; one job of TADS
+  with `ads_due_begin` and `ads_due_done`
+- `packages/ads/src/{capabilities,change}.ts` (`CAPABILITIES`, `objectMarker`)
+- docs/HOWTO.md: "Add a job", "React to an event"
+
+## Owns
+
+- `packages/server/src/advertising/managed/{choose,facts,job,index}.ts`
+- `packages/server/test/advertising/managed/{choose,job,wanted-platforms}.test.ts`
+- `packages/server/src/advertising/{jobs,index}.ts` (added lines), `packages/server/test/isolation-jobs/advertising-tadm.ts`
+- `packages/db/migrations/platform/4123_ads_due_kinds.sql`, only if TADMS01 asked for it
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- `choose.ts`: `canOpen(db, platform)`, `accountStates(db)`, `accountsToOpen(db)`, `registerWantedPlatforms`, `wantAccount(db,
+  actor, platform, source)`: they read and ask, `choose-rules.ts` decides.
+- `facts.ts`: for each reason of Q41.1220 whether it holds, read in one place, used here and under the locks of TADMS14. The marker
+  is `objectMarker(tenantId, 'managed_account', '<platform>/<round>', null)`.
+- The job `advertising.accounts` (Q41.1221): `ads_due_begin` first, `ads_due_done` last; slices of 4 seconds; a second run at once
+  does no harm. It raises and ends the tasks of the reasons; `slot` and `quota` make **one** task for the platform (Q41.1270).
+  Creating is a call that TADMS14 fills: until then a request rests in `ready`.
+- The event of Q41.1222: `{ accountId, platform, state }` on TADS's topic; every reader checks which member is there (contract
+  section 6, point 6).
+- `index.ts` exports the names of Q41.1267 that exist; `exports.test.ts` comes with TADMS26. If `advertising/planner/` is in `main`:
+  connect `registerWantedPlatforms` where the server starts, with `wanted-platforms.test.ts` through both.
+
+## Done when
+
+- `choose.test.ts`: the twelve tenants of `choice.json` through the database; each point of `canOpen`; France at TikTok falls out
+  before a place is taken
+- `job.test.ts`: `advertising.started` writes requests and questions at once and creates nothing without money; each reason comes
+  and goes with its task; killed at a seam and run again; two runs at once; tenant A's job with B's id does nothing
+- `attacks --step TADMS13c` and `pnpm kpi:k1 --gate` pass
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server/test/advertising/managed/choose.test.ts packages/server/test/advertising/managed/job.test.ts
+  packages/server/test/isolation/jobs.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS13c`, `pnpm kpi:k1 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS13c`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS13c` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Creating (TADMS14), doubt (TADMS15b), Pages (TADMS16a).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Stop and start a tenant in a loop, change its trade, budget and
+settings between two runs, and count requests, tasks and events. A reviewer does not run the full `pnpm verify` (contract section
+1).

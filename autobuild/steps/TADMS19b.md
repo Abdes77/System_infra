@@ -1,0 +1,60 @@
+# TADMS19b · Money in
+
+- Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
+  Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1241. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1241`.
+- Beside: one at a time of TADMS07, TADMS09b.
+
+## Outcome
+
+What the running campaigns of a TikTok account need for a week is sent to it, once, after everything was tested again under the
+locks, and every answer leaves a row that says what may have happened.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1241, Q41.1240 ("What holds"), Q41.1223 (the locks)
+- `packages/server/src/advertising/managed/{deposit-amount,deposit-facts,deposit-store,door,facts,create}.ts`
+- `packages/server/src/advertising/jobs.ts`
+
+## Owns
+
+- `packages/server/src/advertising/managed/deposit-job.ts`, `packages/server/src/advertising/managed/deposit-store.ts`
+- `packages/server/test/advertising/managed/{deposit-job,deposit-claim}.test.ts`
+- `packages/server/src/advertising/jobs.ts`, `packages/server/test/isolation-jobs/advertising-tadm.ts` (added lines)
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- Job `advertising.deposits` as Q41.1241; `ads_due_begin` first, `ads_due_done` last.
+- `claimDeposit(db, accountId, now)`: the locks of Q41.1223 in their order, every test again, the amount inside the transaction,
+  **I1 tested before the commit** (a claim after which it would not hold throws), then `sending`.
+- The table answer → state as data, one test per line. Nothing goes back to `ready` from `unknown`. At most 4 in a day and account.
+- Money back uses the same claim with an amount below 0 (TADMS21): keep one function with its direction as input.
+
+## Done when
+
+- `deposit-job.test.ts`: every line of the table; the smallest amount; `portfolio`; the 10-minute age of the reading; `opening`
+  false still pays running accounts; two platforms and a refund between reading and claim
+- `deposit-claim.test.ts`: two jobs at once, 50 rounds, one open deposit; a stop at each seam
+- `attacks --step TADMS19b` passes
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server/test/advertising/managed/deposit-job.test.ts packages/server/test/advertising/managed/deposit-claim.test.ts`,
+  `node autobuild/steps/tadm-checks.mjs attacks --step TADMS19b`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS19b`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS19b` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Doubt (TADMS20c), money back (TADMS21).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Make I1 fail by any order of two claims, a refund, a late answer and
+a new month. A reviewer does not run the full `pnpm verify` (contract section 1).

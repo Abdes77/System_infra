@@ -1,0 +1,64 @@
+# TADMS22 · Fable review 3: money
+
+- Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
+  Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1240, Q41.1241, Q41.1242, Q41.1243, Q41.1244. Print them in full: `node autobuild/steps/tadm-checks.mjs req
+  Q41.1240 Q41.1241 Q41.1242 Q41.1243 Q41.1244`.
+- Beside: one at a time of TADMS07, TADMS09b.
+
+## Outcome
+
+Someone who did not see the work has written own histories of money and tried to make more leave than was paid in, or money lie
+somewhere unseen, and has written down what worked.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1240 to Q41.1244, Q41.1202 (the deletion), Q41.1282
+- autobuild/specs/part-41/NOTES.md, the entry "TADM's spec after its second check"
+- `packages/server/src/advertising/managed/deposit-*.ts`, `packages/server/src/advertising/managed/held.ts`,
+  `packages/server/src/advertising/limits/guard-input.ts`
+- when it is built: the three rows of TADMS09b
+
+## Owns
+
+- `packages/server/test/advertising/managed/review-3.test.ts`
+- `packages/server/test/advertising/managed/attacks/{swapped-ids,lying-platform}.json` (added cases)
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- **Read first what nobody has re-read:** the last six corrections of the money rules, Q41.1240 to Q41.1244 (NOTES, the entry named
+  above): the third count of "put in"; a transfer nobody finds stays counted; a write-off is reversed when the money reappears; the
+  last look belongs to the account; closing, deletion and force leave `left_minor` and `money_left`; the order in which a list is
+  matched. Judge the **text** as well as the code.
+- **You report; you change no product code.** Write your own histories **before** you open the builders' tests, a second platform
+  and a refund among them, also a dispute after a write-off, a month's turn with money in doubt, two currencies refused, a tenant
+  that comes back after `force`. Those that hold go into `review-3.test.ts`; one that does not becomes an attack case with `step`
+  `TADMS22r` and a finding (MUST or SHOULD).
+- Then the port in the guard's input: does anything but the three rules change?
+
+## Done when
+
+- `review-3.test.ts` holds at least twelve histories of your own and passes
+- the report has `Findings:`, `Looked at:`, `On the text of Q41.1240 to Q41.1244:`
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed`,
+  `node autobuild/steps/tadm-checks.mjs proof KAD2`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS22`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS22` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Findings:`, `Looked at:`, `On the text of
+  Q41.1240 to Q41.1244:`
+
+## Out of scope
+
+- Mending (TADMS22r).
+
+## Review
+
+None of its own: this step is the review, by an agent on Fable that did not see the work. What it finds is mended and reviewed in
+the next step.

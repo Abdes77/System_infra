@@ -1,0 +1,69 @@
+# TADMS23b · Closing and deleting a tenant, force
+
+- Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
+  the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1253, Q41.1202. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1253 Q41.1202`.
+- Beside: one at a time of TADMS07, TADMS09b.
+
+## Outcome
+
+A tenant cannot be closed or deleted while money or an unknown account of it lies at a platform, unless a person forces it, and then
+what is left is written where staff see it.
+
+## Read
+
+- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- with `req`: Q41.1253, Q41.1202 (the last bullet)
+- `packages/server/src/advertising/managed/{leave,deposit-loss,deposit-store,request,tasks}.ts`
+- `packages/server-admin/src/procedures/{tenants,delete}.ts` with TADS's and TADH's calls; `packages/server/src/index.ts` (what the
+  staff side may import)
+
+## Owns
+
+- `packages/server/src/advertising/managed/{idle,force}.ts`, `packages/server/src/advertising/managed/index.ts`
+- `packages/server/test/advertising/managed/{idle,force}.test.ts`
+- `packages/server-admin/src/procedures/{tenants,delete}.ts` (one call each), `packages/server/src/index.ts` (exports)
+- `packages/server-admin/test/advertising/managed-closing.test.ts`, `packages/server-admin/test/export-delete/export-delete.test.ts`
+  (a case)
+
+## Do not change
+
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+  change and the report says so (`Also changed:`).
+
+## Interfaces and what is settled
+
+- `managedIdle(db)`: rows only, usable in the staff app, the codes of Q41.1253.
+- `closeInTransaction(tx, …)` for `tenants.close`: what needs no platform is done there; `CONFLICT` with the code otherwise.
+- `forceClose(tx, …)`: all writes in the staff transaction, nothing sent, nothing waited for, nothing written off; the slot stays
+  `used` and loses its tenant.
+- `rememberMoney(tx, tenantId)` in `deleteTenant`, before the rows go and in the same transaction of the platform database:
+  `leftMinor` per TikTok account into `left_minor` of its slot, and `money_left` without a tenant. The tenant's rows lie in another
+  database: read them first, write in the transaction, and let the deletion fail when they cannot be read. `purgeTenantData` runs
+  before it today: the order is yours to mend, and a second call after a failure must still know the amounts.
+- The task `money_left` ends with a note and clears `left_minor` of that external id only.
+
+## Done when
+
+- `idle.test.ts`: each code; closed accounts and `deposit_stuck` do not count
+- `force.test.ts`: from every state, with the key off, for a closed tenant; an open deposit stays counted; the tenant comes back
+- `managed-closing.test.ts`: `tenants.close` and `deleteTenant` with each code; timeline 6; a deletion that breaks off after the
+  purge and runs again keeps the amount
+- `attacks --step TADMS23b` and `pnpm test packages/server-admin` pass
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server/test/advertising/managed/idle.test.ts packages/server/test/advertising/managed/force.test.ts
+  packages/server-admin/test/advertising/managed-closing.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS23b`,
+  `pnpm test packages/server-admin`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS23b`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS23b` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- The procedure `accounts.close` (TADMS26).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Delete a tenant at the worst moment and look for its money
+afterwards. A reviewer does not run the full `pnpm verify` (contract section 1).
