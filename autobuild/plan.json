@@ -26,7 +26,7 @@
       "name": "No lost edit",
       "target": "500 seeded cases of an edit between decision and write: 0 edits lost, 0 records created from a line with a version",
       "how": "pnpm test packages/server/test/csv/import-version.test.ts (case IV-10; timpdw-checks.mjs version green reads its KLOST line)",
-      "step": "TIMPDWS02"
+      "step": "TIMPDWS02a"
     },
     {
       "id": "K1",
@@ -192,13 +192,13 @@
       ]
     },
     {
-      "id": "TIMPDWS02",
+      "id": "TIMPDWS02a",
       "title": "The version on a line",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Few lines, but in the writer of every import and beside lines another track is about to change; the tests of S01 and all of T06C decide, and an opus review reads the path without a version.",
+      "why": "Replaces TIMPDWS02, whose finished work is saved and applied again. Few lines, but in the writer of every import and beside lines another track is about to change; the tests of S01 and all of T06C decide, and an opus review reads the path without a version.",
       "depends_on": [
         "TIMPDWS01"
       ],
@@ -217,7 +217,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/timpdw-checks.mjs report TIMPDWS02",
+          "cmd": "node autobuild/steps/timpdw-checks.mjs report TIMPDWS02a",
           "timeout_s": 60
         },
         {
@@ -349,7 +349,7 @@
       "effort": "high",
       "why": "One new module fully described by the brief with every case named; an opus review at high reads the counting, the tenant boundary and what the answer tells.",
       "depends_on": [
-        "TIMPDWS02"
+        "TIMPDWS02a"
       ],
       "covers": [
         "Q40.603",
@@ -487,7 +487,7 @@
       "effort": "high",
       "why": "The review docs/REQUIREMENTS.md section 12 asks for, by an agent that did not see the work; opus at high in place of Fable (owed line in FABLE_OWED.md), its own repairs read once more by a second opus.",
       "depends_on": [
-        "TIMPDWS02",
+        "TIMPDWS02a",
         "TIMPDWS03"
       ],
       "covers": [

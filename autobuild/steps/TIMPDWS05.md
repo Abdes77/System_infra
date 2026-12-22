@@ -6,7 +6,7 @@ The acceptance commands have run on the finished tree, the documents say what wa
 
 ## Read
 
-- `autobuild/SPEC.md`; the reports of S01 to S04 and their reviews
+- `autobuild/SPEC.md`; the reports of S01, S02a, S03 and S04 and their reviews (`TIMPDWS02.md` is the first attempt of S02a)
 - the changed code: `git diff "$(git merge-base origin/main HEAD)" -- packages/server/src`
 - whether T09F is in `main`: `git fetch origin main claude/final-build-t09f; git merge-base --is-ancestor origin/claude/final-build-t09f origin/main && echo "in main"`, and the head commit of its branch (never push to or merge it)
 - `docs/ARCHITECTURE.md`: section 10 (the row of `importStart`), "**The import.**", "### Connections and call records"; `docs/HOWTO.md`: "Add a connector", "Add a tenant table"; the last section of `docs/BUILD_REPORT.md` as a model
@@ -53,7 +53,7 @@ This step changes documents only. Do not run `pnpm verify`, `accept:run` or a KP
 
 ## Done when
 
-- `pnpm accept:run --only verify,check:selftest --strict` exits 0, or its `verify` ends at its limit of 1,000 s alone (it takes 1,150 to 1,400 s here). Then do not repeat it: run one full `pnpm verify` to its end, in the background and with the wait line of the same form. It is the second run of `autobuild/CHAIN_C.md`, difference 5, and must exit 0. Write `Time only: <the acceptance run and its seconds>` and `Verify: exit 0 in <s> s` into the report and a line `- TIMPDWS05: … 1,000 s …` into `docs/DECISIONS.md`. A failing test is never closed this way and no limit is raised; for the known flake (`isolation/oauth.test.ts`, "TOAU attack 10") run again, at most three runs, name each
+- `pnpm accept:run --only verify,check:selftest --strict` exits 0, or its `verify` ends at its limit of 1,000 s alone (it takes 1,150 to 1,650 s here). Then do not repeat it: run one full `pnpm verify` to its end, in the background and with the wait line of the same form. It is the second run of `autobuild/CHAIN_C.md`, difference 5, and must exit 0. Write `Time only: <the acceptance run and its seconds>` and `Verify: exit 0 in <s> s` into the report and a line `- TIMPDWS05: … 1,000 s …` into `docs/DECISIONS.md`. A failing test is never closed this way and no limit is raised; for the known flake (`isolation/oauth.test.ts`, "TOAU attack 10") run again, at most three runs, name each
 - `pnpm test packages/server/test/csv/import-version.test.ts`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` and `K3_STEP=TIMPDWS05 pnpm kpi:k3 --gate` pass; the readings stand in the report beside those of the start (K1 2,375 cases, K2 12,974, K3 47.7 ms and 553.3 ms). K3 passes at target with a ready index; no `kpi:k3:compare`, no repeat of a passing run
 - `node tools/checks/frozen.mjs --reviewed` exits 0. This clone is shallow, and then the check fails with "no merge commit holds …": run `git fetch --unshallow origin` first
 - `node tools/checks/findings.mjs --report` and `node tools/verify.mjs --only check` exit 0

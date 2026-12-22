@@ -2,10 +2,10 @@
 // autobuild/ (autobuild/RULES.md, builder rule 11), so these checks are fixed for the whole run.
 // Each subcommand exits 1 with one line per problem, or 0 with one short line.
 //
-//   node autobuild/steps/timpdw-checks.mjs version red    the two version files before S02: every IV/II case fails by
+//   node autobuild/steps/timpdw-checks.mjs version red    the two version files before S02a: every IV/II case fails by
 //                                                         its own assertion and is listed in S01's report, every
 //                                                         IVC/IIC case passes, nothing is skipped
-//   node autobuild/steps/timpdw-checks.mjs version green  the same files from S02 on: every case passes, the KPI
+//   node autobuild/steps/timpdw-checks.mjs version green  the same files from S02a on: every case passes, the KPI
 //                                                         line says 500 cases, no line of S01's commit removed
 //   node autobuild/steps/timpdw-checks.mjs uses           the two files of S03: every case passes
 //   node autobuild/steps/timpdw-checks.mjs uses kept      the same from S04 on, no line of S03's commit removed
@@ -146,7 +146,22 @@ function uses(mode) {
   return undefined;
 }
 
-const base = () => git('merge-base', 'origin/main', 'HEAD').trim();
+/**
+ * The commit of `main` this branch holds: what differs from it is the track's own change, and what
+ * came in with a merge of `main` is not. `origin/main` of this checkout may be older than what was
+ * merged, so the `main` side of the branch's merges counts too: the newest of them is taken.
+ */
+function base() {
+  let from = git('merge-base', 'origin/main', 'HEAD').trim();
+  const merges = lines(git('log', '--first-parent', '--merges', '--format=%P %s', `${from}..HEAD`));
+  for (const l of merges.reverse()) {
+    const main = /^\S+ (\S+) Merge (?:remote-tracking )?(?:branch )?'?(?:origin\/)?main'?(?: |$)/.exec(l)?.[1];
+    if (!main) continue;
+    const newer = spawnSync('git', ['merge-base', '--is-ancestor', from, main], { cwd: root });
+    if (newer.status === 0) from = main;
+  }
+  return from;
+}
 
 /** Files no step of the track may change. A path ending in `/` is a whole folder. */
 const FORBIDDEN = [
@@ -260,17 +275,18 @@ function report(step) {
   const need = (re, what) => {
     if (!re.test(text)) bad.push(`${rel} has no line ${what}`);
   };
-  if (['TIMPDWS01', 'TIMPDWS02', 'TIMPDWS04'].includes(step))
+  if (['TIMPDWS01', 'TIMPDWS02a', 'TIMPDWS04'].includes(step))
     need(/^(?:- )?T09F: [0-9a-f]{8,40}, \S/m, '"T09F: <commit>, <what it changes in the two files, changes neither file, or in main>"');
-  if (['TIMPDWS02', 'TIMPDWS03', 'TIMPDWS04'].includes(step)) {
+  if (['TIMPDWS02a', 'TIMPDWS03', 'TIMPDWS04'].includes(step)) {
     need(VERIFY, '"Verify: exit 0 in <s> s" from a full pnpm verify of this tree');
     if (reviewChangedCode(step) && !VERIFY.test(read(`autobuild/reports/${step}.review.md`)))
       bad.push(`the review changed code or tests: autobuild/reports/${step}.review.md needs its own line "Verify: exit 0 in <s> s"`);
   }
   const decisions = read('docs/DECISIONS.md');
   if (step === 'TIMPDWS01') need(/^(?:- )?Unmerged: \S/m, '"Unmerged: <the branches looked at and the result>"');
-  if (step === 'TIMPDWS02' && !/^- TIMPDWS02: \S/m.test(decisions))
-    bad.push('docs/DECISIONS.md has no line "- TIMPDWS02: …"');
+  // TIMPDWS02a replaced TIMPDWS02 and keeps the line its first attempt wrote.
+  if (step === 'TIMPDWS02a' && !/^- TIMPDWS02a?: \S/m.test(decisions))
+    bad.push('docs/DECISIONS.md has no line "- TIMPDWS02: …" or "- TIMPDWS02a: …"');
   if (step === 'TIMPDWS03') {
     if (!/^- TIMPDWS03: .*open run/m.test(decisions))
       bad.push('docs/DECISIONS.md has no line "- TIMPDWS03: … open run …" (the default beyond "published and draft")');

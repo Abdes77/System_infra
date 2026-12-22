@@ -24,7 +24,7 @@ Report line: `T09F: <commit>, <what it changes in the two files, "changes neithe
 - `autobuild/SPEC.md`; `docs/design/part-40-changes.md`, D10, D17 and "What the independent reviewer examines"
 - `git diff "$(git merge-base origin/main HEAD)" -- packages` and the changed files whole
 - `packages/records/src/store/{write,merge,commands}.ts`; `packages/server/src/procedures/csv.ts` (`importStart`, `importCsv`)
-- afterwards: `autobuild/reports/TIMPDWS01.md` to `TIMPDWS03.md` and their reviews
+- afterwards: `autobuild/reports/TIMPDWS01.md`, `TIMPDWS02a.md` (its first attempt: `TIMPDWS02.md`), `TIMPDWS03.md` and their reviews
 
 ## Owns
 
@@ -69,7 +69,7 @@ timeout 590 bash -c 'until grep -q "^Seed: exit" .tmp/seed.log; do sleep 10; don
 
 **K3 is a timing: run it alone**, last. K1, the verify and the test folders also run one at a time; K2 may run beside typecheck or lint.
 
-**Verify.** You changed code or a test: typecheck and lint once, at the same time, as an early warning; then one full verify at the end, in the background with nothing heavy beside it. It contains typecheck, lint and check, so do not run those again. About 1,150 to 1,400 s:
+**Verify.** You changed code or a test: typecheck and lint once, at the same time, as an early warning; then one full verify at the end, in the background with nothing heavy beside it. It contains typecheck, lint and check, so do not run those again. About 1,150 to 1,650 s:
 
 ```sh
 mkdir -p .tmp; (s=$(date +%s); pnpm verify > .tmp/verify-own.log 2>&1; echo "Verify: exit $? in $(( $(date +%s)-s )) s" >> .tmp/verify-own.log) &
@@ -90,7 +90,7 @@ You changed no code or test: do not run the full verify, the builder's line stan
 - `pnpm kpi:k1 --gate`: 0 leaks, all tables, procedures and jobs covered, not fewer than 2,375 cases
 - `pnpm kpi:k2 --gate`: 100 %, not fewer than 12,974 cases
 - `K3_STEP=TIMPDWS04 pnpm kpi:k3 --gate` at target, and `node tools/kpi/k3-ready.mjs` exits 0 after it; else K3 is "not measured", never a reading. At the start: list p95 47.7 ms, grouped total 553.3 ms. K3 passes when it is at target with a ready index: this track changes no file of the list path, so a difference from the start is noise of the machine. Do not run `kpi:k3:compare` and do not repeat a passing run
-- `untouched` and `small` say ok (the cap of S02 holds for the repairs too)
+- `untouched` and `small` say ok (the cap of S02a holds for the repairs too)
 - the report has `## Attacks` with A1 to A12, `## Findings`, the `FABLE_OWED` line, the three readings beside those of the start, and the `Verify: exit 0 in <s> s` line
 - the report is written as a draft, `node autobuild/steps/timpdw-checks.mjs report TIMPDWS04` says ok, and only then you write it a last time as your last action
 

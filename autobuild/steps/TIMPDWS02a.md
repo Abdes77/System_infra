@@ -1,8 +1,19 @@
-# TIMPDWS02 · The version on a line
+# TIMPDWS02a · The version on a line
 
 ## Outcome
 
 A stored import line may carry the version its row was decided on. The job then writes at that version: the store merges it or refuses it, and it never creates a record. A line without `version` takes exactly today's path. The change is about ten added lines in two files.
+
+## Start from the finished work
+
+This step replaces TIMPDWS02, whose code was complete with a green full verify. Only the slow import test stopped it: `main`'s own file was too low in its passes, and pull request 105 has repaired it; `main` with that repair is merged into this tree. No check changed.
+
+1. `git apply autobuild/failed/TIMPDWS02.patch` brings back the two import files; if it does not fit, `git apply --3way` with the same file (it leaves the files staged, which is fine).
+2. The line `- TIMPDWS02: …` is still in `docs/DECISIONS.md`: keep it, write no second one.
+3. Check both against this brief. Do not rewrite them; change only what is wrong and say what. `autobuild/reports/TIMPDWS02.md` tells what was built and seen.
+4. Run every check below again, the full verify too: attempt 1's line cannot be taken over, because the tree has changed.
+
+If the slow import test fails with this change and passes without it, that is a finding about our change: repair the change, or report `STATUS: BLOCKED` with both runs. Work around nothing and never touch that file.
 
 ## Start check (T09F)
 
@@ -33,7 +44,7 @@ Report line: `T09F: <commit>, <what it changes in the two files, "changes neithe
 ## Owns
 
 - `packages/server/src/jobs/records-import.ts`, `packages/server/src/procedures/csv-import.ts`
-- one or more lines `- TIMPDWS02: …` at the end of `docs/DECISIONS.md`
+- lines `- TIMPDWS02a: …` at the end of `docs/DECISIONS.md`, only for a choice the saved line does not hold
 
 ## Do not change
 
@@ -42,7 +53,7 @@ Report line: `T09F: <commit>, <what it changes in the two files, "changes neithe
 
 ## Interfaces
 
-What the spec asks at each edge, and the shape that was found to fit (choose another only if the tests need it, and say so):
+What the spec asks at each edge, and the shape of the saved work:
 
 - `Line` gets `version?: number`. In `lineOf` a `version` that is present (null counts as present) and is not a safe integer of 1 or more makes the line unreadable: `cells` null, `commandId` kept, because `commandIdsOf` counts with it. Today's check then answers `invalid_row`.
 - Two added checks in the loop; no existing statement moves, so a line without a version keeps today's order:
@@ -57,28 +68,28 @@ What the spec asks at each edge, and the shape that was found to fit (choose ano
 
 ## Speed
 
-Typecheck and lint once, at the same time, as an early warning; then one full verify at the end, in the background with nothing heavy beside it. It contains typecheck, lint and check, so do not run those again. About 1,150 to 1,400 s:
+Typecheck and lint once, at the same time, as an early warning; then one full verify at the end, in the background with nothing heavy beside it. It contains typecheck, lint and check, so do not run those again. About 1,150 to 1,650 s:
 
 ```sh
 mkdir -p .tmp; (s=$(date +%s); pnpm verify > .tmp/verify-own.log 2>&1; echo "Verify: exit $? in $(( $(date +%s)-s )) s" >> .tmp/verify-own.log) &
 timeout 590 bash -c 'until grep -q "^Verify: exit" .tmp/verify-own.log; do sleep 10; done'; tail -1 .tmp/verify-own.log   # its own call; repeat until the line is there
 ```
 
-Copy the last line into the report. Known flake, not ours, never edit it: `packages/server/test/isolation/oauth.test.ts`, "TOAU attack 10" (it failed the planner's baseline verify on 22 December 2026 and passed alone). A failure only in a test this track does not touch: run it alone, then verify again, at most three runs, name each in the report. Test folders run one after another: they share the database. No test or check is dropped to save time.
+Copy the last line into the report. Known flake, not ours, never edit it: `packages/server/test/isolation/oauth.test.ts`, "TOAU attack 10" (it failed the planner's baseline verify on 22 December 2026 and passed alone). Also seen once, by a random request id that held its number: `packages/server/test/isolation/limits.test.ts`, "T06C attack 6". A failure only in a test this track does not touch: run it alone, then verify again, at most three runs, name each in the report. Test folders run one after another: they share the database. No test or check is dropped to save time.
 
 ## Reviewer
 
-You changed no code or test: do not run the full verify, the builder's line stands. You changed one: run it once, as above, and write `Verify: exit 0 in <s> s` into `autobuild/reports/TIMPDWS02.review.md`; the gate asks for it only then.
+You changed no code or test: do not run the full verify, the builder's line stands. You changed one: run it once, as above, and write `Verify: exit 0 in <s> s` into `autobuild/reports/TIMPDWS02a.review.md`; the gate asks for it only then.
 
 ## Done when
 
 - `node autobuild/steps/timpdw-checks.mjs version green`: every case of S01 passes, no line of its files changed, and the KPI line says 500 cases, 0 lost, 0 created
 - `pnpm test packages/server/test/csv packages/server/test/limits packages/server/test/procedures/csv-audit.test.ts packages/server/test/procedures/reports.test.ts` passes, no file edited
-- `ERP_SLOW_TESTS=1 pnpm test packages/server/test/limits/import-job.slow.test.ts` passes
+- `ERP_SLOW_TESTS=1 pnpm test packages/server/test/limits/import-job.slow.test.ts` passes, on the file as `main` has it
 - `pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/limits.test.ts` passes
-- `node autobuild/steps/timpdw-checks.mjs small` and `untouched` say ok (at most 30 added lines of code in the two files, aim for about ten; no other file of `packages/server/src`)
+- `node autobuild/steps/timpdw-checks.mjs small` and `untouched` say ok (at most 30 added lines of code in the two files, the saved work has 20; no other file of `packages/server/src`)
 - the full verify exits 0 and its line is in the report
-- the report is written as a draft, `node autobuild/steps/timpdw-checks.mjs report TIMPDWS02` says ok, and only then you write it a last time as your last action
+- the report is written as a draft, `node autobuild/steps/timpdw-checks.mjs report TIMPDWS02a` says ok, and only then you write it a last time as your last action
 
 ## Out of scope
 
