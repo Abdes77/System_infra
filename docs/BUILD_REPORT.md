@@ -4374,6 +4374,68 @@ shell 319.67 kB, target met; higher than main's last recorded reading, but nothi
 Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
 were used.
 
+## Final build, track TADF
+
+Track TADF added `packages/ads-wire-meta` (`@erp/ads-wire-meta`): pure functions that write the requests to
+Meta's Marketing API (v27.0) and read its answers and lead notifications, 27 operations of an ad account and
+4 of our own business. It opens no connection (`docs/ARCHITECTURE.md`, "Wire: Meta"). Nothing changes for
+people using the app: no app or package imports it, and there is no table, procedure, job, feature key or
+screen. TADF2, TADH and TADS will use it.
+
+Deploy: nothing
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADFS01a | Read Meta's pages: reading, errors, tables | done |
+| TADFS01b | Read Meta's pages: changing, manager, open points | done |
+| TADFS02 | Package and contract | done |
+| TADFS03a | Vendor tables and the run over fixtures | done |
+| TADFS03b | Fixtures: reading | done |
+| TADFS03c | Fixtures: campaign, ad set, ad, media | done |
+| TADFS03d | Fixtures: changes, lead forms, results, manager | done |
+| TADFS04a | Requests, JSON, errors, account | done |
+| TADFS04b | Money and time | done |
+| TADFS05 | Reading accounts, Pages, objects, figures | done |
+| TADFS06 | Targets, campaign, ad set, categories | done |
+| TADFS07 | Ad and media | done |
+| TADFS08 | Status, budget, end day, bid, cap | done |
+| TADFS10 | Lead forms, leads, hook | done |
+| TADFS11 | Results | done |
+| TADFS12 | Manager account; the entry complete | done |
+| TADFS13 | Harden | done |
+| TADFS15 | Acceptance | done |
+| TADFS16 | Documents | done |
+
+(The plan has no TADFS09 and no TADFS14.)
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADFS15) | second run exit 0 in 1735.4 s: 1,523 test files (1,497 passed, 26 skipped, 0 failed), 57,611 tests (57,563 passed, 48 skipped, 0 failed). The first run failed with 3 tests in 2 files outside the package, all 5 s timeouts; each passes alone (`autobuild/FINDINGS.md`, TADF-15-1 and TADF-15-2) |
+| `pnpm accept:run --only check:selftest --strict` | pass, 43.9 s, 203 fixtures of 37 checks |
+| `K6_STEP=TADFS15 pnpm kpi:k6` | navigation p95 98.9 ms, shell 319.71 kB gzip, target met |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KAD14, part of this track | all 31 operations complete (build, answer and error fixture, each passing) | not applicable (the package is new) | 31 of 31 (100 %) | met; it says the code fits the fixtures, not that Meta accepts the requests |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip, not worse than at the start | navigation p95 86 ms, shell 319.67 kB | navigation p95 98.9 ms, shell 319.71 kB | target met; both readings are a little higher, so "not worse" is not claimed; nothing imports the package, and the cause was not looked into |
+
+Licences: the package's one runtime dependency is `@noble/hashes` 2.4.0 (MIT), which `packages/records` and
+`packages/settings-registry` used already. Nothing was copied from outside the
+repository.
+
+Not verified: **Meta itself was never called.** There is no account, app or token and no request was sent.
+26 of the 31 operations have `confirmed: false` in `WIRE_NOTES` (a request, answer or error of their tests
+stands on no page of Meta; 108 of the 223 fixture files say so): listAccounts, getAccount, listObjects,
+getObject, findTargets, readFigures, createCampaign, createAdGroup, createAd, setStatus, setBudget, setEndDay,
+setBid, setAccountCap, uploadImage, uploadVideo, listLeadForms, createLeadForm, subscribeLeads, listLeads,
+getLead, createConversion, sendResults, createAccount, requestIdentity, identityState. Before money is spent the
+points of `docs/HUMAN_TODO.md`, TADF-1, have to be answered, first of all how the account's cap counts.
+
+Gaps in the contract (`src/wire.ts`): it has no text for the open question of a lead form, so the label is the
+constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
+result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
+first `setAccountCap` of an account needs.
+
 ## Final build, track TIMPD1
 
 Track TIMPD1 added the decisions of the import (part 40) as pure code: five files of functions in

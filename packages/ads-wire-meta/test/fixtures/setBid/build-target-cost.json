@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Meta contradicts itself about bid_amount (createAdGroup, \"Page differs\" in our research). The reference says in one field: the most for a result by the optimization_goal, and with IMPRESSIONS as billing event \"per 1,000 occurrences\". The guide on optimized cost per mille calls it the value of the goal itself, in cents. We follow the guide: 1800 is 18 USD for one lead; the live check decides. The strategy stands on the campaign and is not sent again.",
+  "input": {
+    "kind": "ad_group",
+    "id": "5001",
+    "bid": {
+      "strategy": "target_cost",
+      "targetMinor": 1800,
+      "maxClickMinor": null
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/5001?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "bid_amount": 1800
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}
