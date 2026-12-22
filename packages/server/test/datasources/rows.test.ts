@@ -325,6 +325,25 @@ describe('answers made to break the reader', () => {
     expect(await out.rows({ format: 'json', pointer: '' }, [col('/a', 'text')])).toEqual(invalid);
   }, 60_000);
 
+  it('F2-12 refuses cells that together are many times the answer', async () => {
+    const fifty = (from: string, type: RowsColumn['type']) => Array(50).fill(col(from, type));
+    const long = 'x'.repeat(5_000_000);
+    // Without a limit the 50 lists take over 3 GB.
+    text(`{"items":[{"v":[${'1,'.repeat(2_500_000)}1]}]}`);
+    expect(await out.rows(JSON_ROWS, fifty('/v', 'raw'))).toEqual(invalid);
+    expect(await out.rows(JSON_ROWS, fifty('/v', 'text'))).toEqual(invalid);
+    text(`{"items":[{"v":"${long}"}]}`);
+    expect(await out.rows(JSON_ROWS, fifty('/v', 'text'))).toEqual(invalid);
+    // One value of the full size, also named by a few columns, is read.
+    expect(await out.rows(JSON_ROWS, [col('/v', 'text'), col('/v', 'raw')])).toEqual({
+      ok: true,
+      rows: [[long, long]],
+      truncated: false,
+    });
+    text(`v\n${long}\n`);
+    expect(await out.rows(CSV_ROWS, fifty('v', 'text'))).toEqual(invalid);
+  }, 60_000);
+
   it('F2-12 leaves millions of blank CSV rows out as it reads', async () => {
     // Kept as rows, these take over 1 GB.
     text(`a\n${'\n'.repeat(5_242_870)}x\n`);

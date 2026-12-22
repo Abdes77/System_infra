@@ -159,15 +159,41 @@ function cellOf(value: Json | undefined, type: RowsColumn['type']): Json {
   }
 }
 
+/**
+ * The most characters the cells of one answer hold together. What is no text counts 8, and so does
+ * the place of each item of a list.
+ */
+const MAX_CELL_CHARS = 4 * CONNECTOR_BODY_MAX_BYTES;
+
+const sizeOf = (cell: Json): number => {
+  if (typeof cell === 'string') return cell.length;
+  return Array.isArray(cell) ? cell.reduce<number>((sum, item) => sum + 8 + sizeOf(item), 0) : 8;
+};
+
+/**
+ * `cellOf` for the cells of one answer. Many columns may name one value, or values inside each
+ * other, so 5 MB can become gigabytes of cells; past `MAX_CELL_CHARS` it throws.
+ */
+function boundedCells(): typeof cellOf {
+  let size = 0;
+  return (value, type) => {
+    const cell = cellOf(value, type);
+    size += sizeOf(cell);
+    if (size > MAX_CELL_CHARS) throw new Error('the cells are too large');
+    return cell;
+  };
+}
+
 /** The first `maxRows` rows of a JSON document, and whether there are more; throws when it has none. */
 function jsonRows(text: string, pointer: string, columns: RowsColumn[], maxRows: number): Json {
   const list = readPointer(JSON.parse(text) as Json, pointer);
   if (!Array.isArray(list)) throw new Error('the pointer names no list');
+  const cell = boundedCells();
   const rows = list.slice(0, maxRows).map((row) => {
     if (row === null || typeof row !== 'object' || Array.isArray(row)) {
       throw new Error('a row is no object');
     }
-    return columns.map((c) => cellOf(readPointer(row, c.from), c.type));
+    return columns.map((c) => cell(readPointer(row, c.from), c.type));
   });
   return [list.length > maxRows, rows];
 }
@@ -179,9 +205,10 @@ function csvRows(text: string, columns: RowsColumn[], maxRows: number): Json {
   const names = header.map((name) => name.trim());
   const at = columns.map((c) => names.indexOf(c.from));
   if (at.includes(-1)) throw new Error('the header lacks a column');
+  const cell = boundedCells();
   const rows = lines
     .slice(0, maxRows)
-    .map((cells) => columns.map((c, i) => cellOf(cells[at[i] as number], c.type)));
+    .map((cells) => columns.map((c, i) => cell(cells[at[i] as number], c.type)));
   return [lines.length > maxRows, rows];
 }
 
