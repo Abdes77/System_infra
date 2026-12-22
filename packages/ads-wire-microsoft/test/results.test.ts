@@ -17,6 +17,7 @@ import type {
   WireResult,
 } from '../src/wire.ts';
 import { BASE_CONTEXT, refusalProblems, runFixtures } from './fixtures.ts';
+import { plainForms, plainFound } from './plain.ts';
 
 runFixtures('listConversions', listConversions, accountOf);
 runFixtures('createConversion', createConversion, accountOf);
@@ -310,19 +311,6 @@ function generated(seed: number): WireResult[] {
   });
 }
 
-/** Every way of writing a value that must not be found anywhere. */
-function plainForms({ email, phone }: WireResult): string[] {
-  return [email, phone].flatMap((value) => {
-    if (value === null) return [];
-    const texts = [value, value.trim(), value.toLowerCase(), value.trim().toLowerCase()];
-    return texts.flatMap((text) => [
-      text,
-      encodeURIComponent(text),
-      Buffer.from(text, 'utf8').toString('base64').replace(/=+$/, ''),
-    ]);
-  });
-}
-
 function thrownText(run: () => unknown): string {
   try {
     run();
@@ -334,9 +322,6 @@ function thrownText(run: () => unknown): string {
 }
 
 describe('plain values', () => {
-  const found = (texts: string[], forms: string[]) =>
-    texts.flatMap((text) => forms.filter((form) => text.includes(form)));
-
   it.each([
     [1, 2],
     [3, 4],
@@ -401,7 +386,7 @@ describe('plain values', () => {
       ]) {
         texts.push(thrownText(run));
       }
-      expect(found([...new Set(texts)], forms)).toEqual([]);
+      expect(plainFound([...new Set(texts)], forms)).toEqual([]);
     }
     // The search looked at something.
     expect(entries).toBeGreaterThan(5);
@@ -411,7 +396,7 @@ describe('plain values', () => {
   it('are found by this search where they do stand', () => {
     const one = result({ email: ' Jo@Example.com', phone: '+12025550142' });
     for (const text of ['x jo@example.com', 'q=Jo%40Example.com', 'Kjo %2B12025550142']) {
-      expect(found([text], plainForms(one))).not.toEqual([]);
+      expect(plainFound([text], plainForms(one))).not.toEqual([]);
     }
   });
 
