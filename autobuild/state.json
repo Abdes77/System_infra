@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T12:14:03Z",
   "runner": "01Mqro95gP4B5JzgWEUWapHv",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPAS02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "fe40a4a4e7da5d94f39525f1b07c2ac7d82016bd",
+    "issued": false,
+    "issued_at": "2026-12-22T21:57:58Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPAS01": {
       "status": "todo",
@@ -13,7 +22,7 @@
     },
     "TIMPAS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPAS03": {
       "status": "todo",
