@@ -14,6 +14,9 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFP".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
@@ -26,8 +29,9 @@ Rules quoted from other documents, so that you need not open them:
 ## Requirements
 
 **Q39.701 Whom does it sell to.** The first question of the task `finder.plan`: `businesses`, `households` or `both`, each with the id of the knowledge item it rests on. Without
-a basis: `households`, because then no stranger gets a letter. The answer is written at once, so that the share can be decided (it is pending for at
-most 24 hours).
+a basis: `households`, because then no stranger gets a letter. The answer is written at once to `finder_settings.sells_to`, so that the share can be
+decided; what staff set there is never overwritten. `households`: no plan is made. Each call is reserved with `mayCost('plan', …)`: planning has an allowance of its own,
+because no share is known yet.
 
 **Q39.702 The plan.** For `businesses` and `both`: the AI gives at most 20 searches (categories from the list only; places from where the tenant works), exclusions, at most 5
 questions a website can answer, the offer in two sentences with ids of facts. Code sets the rest: the line (500), radius, language, limits.
@@ -68,9 +72,10 @@ Choosing platforms or their budgets (TADA). Letters. Learning by a new version o
 
 ## Decisions taken by default
 
-1. In doubt `households`. A tenant wrongly left out keeps its whole budget in advertising; staff can set `sellsTo`.
+1. In doubt `households`. A tenant wrongly left out keeps its whole budget in advertising; staff can set it with `tenant.setSellsTo`.
 2. Migration 3930 only for the input hash and the attempts (`tenant.finder_plan_runs`).
 3. Twenty descriptions: ten of TADA's twenty that sell to businesses, or its own if there are fewer.
+4. If the check `automations-registered` of part 44 is in `main`, the task gets an exception there that names TLFV.
 
 ## Screens for later
 

@@ -14,6 +14,9 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFV".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 

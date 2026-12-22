@@ -14,14 +14,19 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFM".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
 - TADY: `packages/server/src/advertising/funds/` with the ledger `tenant.ads_funds`, `bookEntry(tx, entry)`, `lockFunding(tx)`, `ledgerOf(db)`, the port `FundsPort`.
-  `receivedMinor` counts every kind except `spent` and `corrected`. TADS: `limits/guard-input.ts` (the only builder of the guard's input), `limits/split.ts`,
+  Its `receivedMinor` lists the kinds it counts. TADS: `limits/guard-input.ts` (the only builder of the guard's input), `limits/split.ts`,
   `limits/budget.ts`, the lock order `ads_settings`, `ads_months`, `ads_funding`, then accounts, changes, objects.
 - What `HANDOVER.md` asked of both may be there or not. Step 1 finds out and does what is missing: the kind `shared` (an additive migration that widens the
-  check), `BudgetSharePort`, `advertisingStopped`, `fundsNeeded` in a transaction.
+  check) **and `receivedMinor` less `shared` in the port's `view`**, `BudgetSharePort`, `advertisingStopped`, `adsFundsNeeded`, a need without a platform. Its first test
+  books a `shared` row and reads the guard's money before and after.
+- The letters and calls are built later: their part of this track's work comes through `FinderChannelAdapter.fate`, with a stand-in here.
 - `@erp/finder`: `shareOf`, `shareStep`, `guardView`. `@erp/ads/simulate` is the hostile platform of TADK's measures.
 
 ## Requirements
@@ -29,34 +34,39 @@ Rules quoted from other documents, so that you need not open them:
 **Q39.501 Tables.** Migrations 3920 (tenant) and 3921 (platform) as in the design, with the checks in the database: `reserved + charged ≤ granted`,
 `booked ≤ charged`, nothing negative.
 
-**Q39.502 What advertising sees.** `view(tx, months)` returns `grantedMinor` per month and `openMinor` = granted − booked of every month not closed. No row for next month: this
-month's amount. State `pending`: 40 % of the budget in force counts as granted, for at most 24 hours.
+**Q39.502 What advertising sees.** `view(tx, month)` returns `claimedMinor` = the larger of wanted and granted of this month, and `openMinor` = granted − booked of every month
+not closed, plus this month's share once more when money for the next month was received. State `pending`: 40 % of the budget in force counts as claimed, for at most 24 hours,
+and only for an order that starts both together.
 
 **Q39.503 Deciding the share.** `finder.share`, at order events and daily: collects `ShareFacts` and calls `shareOf`. The rule number and the facts go to the journal. A
-new share starts on the first of the next month; a first start, a lowering and a staff order at once.
+raise, also one by staff, is written as `wanted` at 12:00 UTC on the first of a month; a lowering, and the share of an order that starts both, at once.
 
-**Q39.504 Granting.** In one transaction with the locks: `ads_settings`, `ads_months`, `ads_funding` (`for update`), `finder_shares`. A raise is granted up to the smaller of
-budget − sum of account limits, and received − open − `fundsNeeded`. The rest stays wanted and is tried again daily. After each change `budgetShareChanged(tx)`.
+**Q39.504 Granting.** In one transaction with the locks: `ads_settings`, `ads_months`, `ads_funding` (`for update`), `finder_shares`. A new `wanted` first calls
+`budgetShareChanged(tx)`, which lowers the account limits and so makes room. Then it is granted up to the smaller of budget − sum of account limits, and received − open −
+`adsFundsNeeded(tx)` (`none` is 0; `unknown` grants nothing). The rest stays wanted and is tried again daily. A test shows that a raise on the first of a month makes the watchdog
+pause nothing on the simulated platform; how often it did is a reading of KLF1.
 
 **Q39.505 The port** (design 9.6). `hold`: price from `finder_prices` for plan and currency; row lock; refused with `share_used`, `price_not_set`, `not_running`. One hold
-per prospect: again gives the same. `charge`, `release(lost)`; a lost letter is never charged.
+per prospect: again gives the same. `running(tx)` asks the state of lead finding and `advertisingStopped(tx)`; `hold` asks it too. `charge`, `release(lost)`; a lost letter is never charged.
 
 **Q39.506 Booking.** Once a day, and at a stop, `charged − booked` becomes one `shared` row, negative, key `finder:<day>:<n>`, and `booked` rises in the same
-transaction.
+transaction. When a dispute left too little in the ledger, the ledger writes the gap as `absorbed`; booking never fails for lack of money.
 
-**Q39.507 End of a month.** After the last day in UTC and when no hold is open: booked, `granted = charged`, `closed`. An open hold older than a day is settled by the
-letter's state first.
+**Q39.507 End of a month.** After the last day in UTC and when no hold is open: booked, `granted = charged`, `closed`. An open hold older than a day is settled first by what
+`fate(tx, prospectId)` of its channel says.
 
-**Q39.508 Stop.** At `advertising.stopped`: no new holds; open ones settle; booked; `granted = charged` in all months; before the refund is planned (it waits
-seven days; with "refund now" this job runs first, in the same request).
+**Q39.508 Stop.** At `advertising.stopped`: no new holds; open ones settle; booked; `granted = charged` in all months, within a day. TADY plans the refund 30 days after a stop,
+or 7 with `refundNow`, so the share's rest is free long before.
 
 **Q39.509 Money falls.** At `advertising.funds.lowered`: `granted` becomes the larger of charged + reserved and what is free.
 
-**Q39.510 Price and rule by staff.** `prices.*`, `rule.*`, `share.set { tenantId, shareBp | null }` with `advertising.money`, journal and staff audit. A price is at
+**Q39.510 Price and rule by staff.** `prices.*`, `rule.*` (keys `share_rule`, `cost_share_bp`, `share_by_results`, `calls_per_day`), `share.set { tenantId, shareBp | null }` with `advertising.money`, journal and staff audit. A price is at
 least 1 minor unit. A new price holds for new approaches only. No price: share 0 with `price_not_set`.
 
-**Q39.511 What AI costs us.** `mayCost(micros)` reserves in `finder_days.cost_micros`; the month's sum stays under `cost_share_bp` (default 4,000) of the granted share, in US
+**Q39.511 What AI costs us.** `mayCost(purpose, micros)`: for `plan` at most 1 US dollar a tenant and month, share or no share; for `work` it reserves in `finder_days.cost_micros`; the month's sum stays under `cost_share_bp` (default 4,000) of the granted share, in US
 dollars at the frozen rate of the month; `settle` puts the real amount. Used up: reading and writing end for the month, with a staff task.
+
+**Q39.513 What is needed from the tenant.** A provider for `registerNeeds` hands on what `finder.status` lists (`mailbox`).
 
 **Q39.512 Tenant number one.** Staff put money in with TADY's `funds.adjust`; a test runs an order that has never seen an invoice.
 
@@ -65,7 +75,7 @@ dollars at the frozen rate of the month; `settle` puts the real amount. Used up:
 | KPI | Target | Command |
 | --- | --- | --- |
 | KLF1 | 0 in 100,000 (model), 0 in 1,000 (database, killed jobs, 20 at once) | `node tools/kpi/finder-money.mjs` |
-| KAD1, KAD2 again with a share present | 0 | the commands of part 41, with `--share` |
+| KAD1, KAD2 again with a share present | 0 | `node tools/kpi/ads-kernel.mjs --share`, `node tools/kpi/ads-server.mjs --only KAD2 --share`; step 12 adds the option |
 | KAD16 again | 0 minor units between ledger and payment stand-in | `node tools/kpi/ads-funds.mjs --only KAD16` |
 
 Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.

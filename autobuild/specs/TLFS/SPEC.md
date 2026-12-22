@@ -1,7 +1,7 @@
 # Spec of track TLFS: the server core
 
 Part 39 (lead finding, one order with advertising; `docs/REQUIREMENTS.md` sections 15 and 16). Read `CLAUDE.md`,
-this spec and, of `docs/design/part-39.md`, only: 3, 4.1, 4.4, 4.6, 8 (rows 3910 to 3913), 9.1, 9.2, 9.6, 9.7, 9.8, 10, 15. Where this spec and section 9 of the design disagree,
+this spec and, of `docs/design/part-39.md`, only: 3, 4.1, 4.4, 4.6, 8 (rows 3910 to 3914), 9.1, 9.2, 9.4 (`registerStopFacts`), 9.6, 9.7, 9.8, 10, 15. Where this spec and section 9 of the design disagree,
 section 9 wins. Branch `claude/final-build-tlfs`. Needs: TLFK, TLFC. Step ids `TLFSS01` and on.
 
 Rules quoted from other documents, so that you need not open them:
@@ -14,6 +14,9 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFS".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
@@ -29,7 +32,7 @@ Rules quoted from other documents, so that you need not open them:
 
 ## Requirements
 
-**Q39.401 Tables.** Migrations 3910 to 3913 as in the design; `TENANT_TABLES`, row factories, grants, restore class `keep`.
+**Q39.401 Tables.** Migrations 3910 to 3914 as in the design; `TENANT_TABLES`, row factories, grants, restore class `keep`.
 
 **Q39.402 Settings and state.** `off → starting → on → stopping → off`. The state follows the order: `advertising.started` → `starting`, `advertising.stopped` →
 `stopping`; with neither (part 41 not in `main`), only staff start it, and without a money port nothing is approached. `finder.core` is a new
@@ -52,14 +55,19 @@ day ends with `known_check_slow` and a staff task. Never a guess.
 later tracks. No port: the day ends and says which is missing.
 
 **Q39.408 Fitting and choosing.** `scoreOf`, `orderOf`; `fit` or `unfit` with reasons; the best go to the channel adapter; e-mail before call; one channel per prospect.
-Mode `suggest`: stays `chosen`. Mode `approve`: the adapter leaves it `waiting`; `waiting.decide { ids, decision }`.
+The adapter gets the mode: `suggest` writes a draft and stops there; `approve` leaves it `waiting`, and `waiting.decide { ids, decision }` answers.
 
 **Q39.409 Journal and undo** (design 9.8). `noteJournal(tx, …)` in the same transaction as the change. `undoJournal(id)` for the kinds that can be undone; refuses
 `changed_since`. Letters and calls: `not_undoable`.
 
-**Q39.410 Tenant procedures.** `finder.status` (states and needs, never a prospect). The other three are added by TLFE, TLFL, TLFN in the same module.
+**Q39.410 Tenant procedures and events.** The five events of design 9.7 are defined here; `finder.started` and `finder.stopped` are sent here. The notifications to the
+tenant's admins get their kinds and texts here; the track that has the cause sends them. `finder.status` (states and needs, never a prospect). The other three are added by TLFE, TLFL, TLFN in the same module.
 
 **Q39.411 Staff procedures.** `admin.finder.tenant.*`, `plans.*`, `prospects.list`, `waiting.*`, `journal.*` as in design 9.7. Lists have cursors, at most 100 a page.
+`setSellsTo` writes `sells_to` with `sells_to_by = 'staff'`, which the planner never overwrites. `setCallers` takes members of the tenant only.
+
+**Q39.415 Tasks for staff.** `raiseFinderTask(tenantId, code, params)` and `endFinderTask`, table `platform.finder_tasks`: one open per tenant and code, ids and codes only;
+`tasks.list`, `.done`. (TADM has a list of its own for platforms; if it is in `main` and open to other parts, use it and leave the table out.)
 
 **Q39.412 Stop.** The order's stop, `tenant.stop`, a switch: the running slice ends before its next prospect; `chosen` and `waiting` go back to `fit`; what was
 sent stays sent.
@@ -108,7 +116,7 @@ database, on concurrency, or after one failure. Reviews: Opus high. Fable: S16 o
 
 | Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TLFSS01 | Migrations 3910 to 3913, lists, key | build | tables; tenant rows | Opus high | Opus high | Q39.401 |
+| TLFSS01 | Migrations 3910 to 3914, lists, key | build | tables; tenant rows | Opus high | Opus high | Q39.401 |
 | TLFSS02 | Attack cases and a list of which test runs which | test | `test/finder/attacks/*.json` | Opus high | Opus high | Q39.402 to Q39.412 |
 | TLFSS03 | Settings, state, binding | build | `core/settings.ts`, `core/state.ts` | Opus high | Opus high | Q39.402 |
 | TLFSS04 | Plans and versions | build | `plans/*` | Sonnet medium | Opus high | Q39.403 |
@@ -120,7 +128,7 @@ database, on concurrency, or after one failure. Reviews: Opus high. Fable: S16 o
 | TLFSS10 | Journal and undo | build | `core/journal.ts` | Opus high | Opus high | Q39.409 |
 | TLFSS11 | Stop and start | build | `core/stop.ts`; stop at every step | Opus high | Opus high | Q39.412 |
 | TLFSS12 | Tenant procedure `finder.status` | build | contract, handler, permission cases | Sonnet medium | Opus high | Q39.410 |
-| TLFSS13 | Staff procedures | build | contract, handlers, audit, permission cases | Sonnet medium | Opus high | Q39.411 |
+| TLFSS13 | Staff procedures and tasks | build | contract, handlers, audit, permission cases; `core/tasks.ts` | Sonnet medium | Opus high | Q39.411, Q39.415 |
 | TLFSS14 | Retention and sweep | build | `run/purge.ts`; plans of the queries | Sonnet medium | Opus high | Q39.413, Q39.414 |
 | TLFSS15 | Kills and same results | test | `tools/kpi/finder-run.mjs` | Opus high | Opus high | KPIs |
 | TLFSS16 | Independent review: isolation and permissions | harden | findings as named tests, repaired | Opus high | **Fable high** | all |

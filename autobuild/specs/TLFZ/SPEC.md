@@ -14,6 +14,9 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFZ".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
@@ -37,7 +40,7 @@ month end; stop; refund. At the end every euro is in one place: advertising, lea
 
 **Q39.1206 Law list.** A page of `docs/` made from `LAW` for the lawyer: rows, sources, days, the letter in five languages, the stop page.
 
-**Q39.1207 Owner's list and screens.** 39-1 to 39-7 in `docs/HUMAN_TODO.md`; design section 16 in `autobuild/UI_DEFERRED.md`; the runbook: a mailbox is blocked, a business complains, the catalogue is bad, everything must stop.
+**Q39.1207 Owner's list and screens.** 39-1 to 39-8 in `docs/HUMAN_TODO.md`; design section 16 in `autobuild/UI_DEFERRED.md`; the runbook: a mailbox is blocked, a business complains, the catalogue is bad, everything must stop.
 
 ## KPIs of this track
 
@@ -46,7 +49,7 @@ month end; stop; refund. At the end every euro is in one place: advertising, lea
 | KLF9 | 100 % of the days of 1,000 ordering tenants among 5,000 finish; the workers needed and the cron's largest number recorded | `node tools/kpi/finder-scale.mjs --only KLF9` |
 | KLF10 | ≤ 1.05 × | `… --only KLF10` |
 | KLF12 | ≤ 60 s | `node tools/kpi/finder-guard.mjs --only KLF12` |
-| Money at the end of Q39.1202 not in exactly one place | 0 minor units, 200 seeds | `pnpm accept:run --only finder` |
+| Money at the end of Q39.1202 not in exactly one place | 0 minor units, 200 seeds | `pnpm accept:run --only finder --strict` |
 
 Seeds are fixed and printed; a failing case is kept by name; readings go to `docs/KPI_LOG.md`.
 
@@ -79,7 +82,7 @@ database, on concurrency, or after one failure. Reviews: Opus high. No Fable ste
 | Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TLFZS01 | Overview: totals, procedures | build | migration 3955, two procedures | Sonnet medium | Opus high | Q39.1201 |
-| TLFZS02 | From order to customer | test | `tools/accept/finder/*` | Opus high | Opus high | Q39.1202 |
+| TLFZS02 | From order to customer | test | `tools/accept/finder/*` and its entry `finder` in `tools/accept/suites.json` | Opus high | Opus high | Q39.1202 |
 | TLFZS03 | Other ways to pay | test | two more runs | Opus high | Opus high | Q39.1203 |
 | TLFZS04 | Repair the seams | integrate | what the two steps before found | Opus high | Opus high | all |
 | TLFZS05 | Scale | test | `tools/kpi/finder-scale.mjs` | Opus high | Opus high | Q39.1204 |

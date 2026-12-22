@@ -14,6 +14,9 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFL".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
@@ -24,10 +27,10 @@ Rules quoted from other documents, so that you need not open them:
 ## Requirements
 
 **Q39.901 The channel.** `channel: 'call'`. `ready`: `finder.calls` on, staff named callers (`tenant.setCallers`, members of the tenant), terms ready. `capacity`: 10 a caller and working day (staff
-setting up to 40), less what has no outcome yet: nobody gets a pile.
+setting `calls_per_day`, at most 40), less what has no outcome yet: nobody gets a pile.
 
 **Q39.902 Giving.** One transaction claims (`claimApproach`, hold); then the record, as the role `run_role_id`, with `commandId` = prospect id: name, telephone number, website, why it fits (quotes), the
-caller in turn; then `charge`. A crash between: the same record again, charged once.
+caller in turn; then `charge` and the event `finder.approached`. A crash between: the same record again, charged once.
 
 **Q39.903 Only proven companies**, only open countries (Sweden, Finland, Norway, France, United States); the telephone number is the one on the website or in the catalogue; a mobile number is left out in the United
 States.
@@ -74,7 +77,7 @@ database, on concurrency, or after one failure. Reviews: Opus high. No Fable ste
 | Step | Title | Kind | Produces, and what proves it | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TLFLS01 | Migration 3940, binding, bundle file | build | table; `templates/crm/finder/calls.json` | Sonnet medium | Opus high | Q39.902 |
-| TLFLS02 | Channel, capacity, callers | build | `calls/channel.ts`, staff procedure | Sonnet medium | Opus high | Q39.901 |
+| TLFLS02 | Channel, capacity, turns, `fate` | build | `calls/channel.ts`; `setCallers` exists from TLFS | Sonnet medium | Opus high | Q39.901 |
 | TLFLS03 | Giving | build | `calls/give.ts`; killed at each boundary | Opus high | Opus high | Q39.902, Q39.903 |
 | TLFLS04 | Outcome | build | procedure, permission cases, stop | Opus high | Opus high | Q39.904 |
 | TLFLS05 | Texts | build | five languages | Sonnet medium | Opus high | Q39.905 |

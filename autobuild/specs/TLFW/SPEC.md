@@ -14,12 +14,15 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFW".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
 - In `main`: `packages/server/src/knowledge/crawl.ts` `crawlSlice(site, store: CrawlPageStore, { gate, policy, userAgent, signal?, limits? })` and `readPage`; `site.ts`
   `siteOf(raw)`, `sitePolicy(site)`. They name no table and take any site; robots rules are read per host (4xx: allowed, 5xx: blocked). They have no pause
-  between pages. `@erp/knowledge`: `extractPage` (at most 12,000 characters, with the structured data of the page), `verifyFacts` (a quote must be on the page),
+  between pages. `@erp/knowledge`: `extractPage` (at most 12,000 characters, with the structured data of the page), `quoteIsOnPage`,
   `looksLikeInstruction`, `robotsRules`.
 - `knowledge/model.ts` shows how a page is given to the model as data: inside a mark, angle brackets replaced, cut at 8,000 characters. Its helpers
   `neutral` and `cut` are not exported.
@@ -43,11 +46,11 @@ address, no browser.
 **Q39.605 Without AI first.** From text and structured data: general e-mail addresses with page and day (evidence), telephone numbers, postal address, company
 number, legal ending, languages. A named address is not kept, not even in the page text: it is replaced by a mark before anything is stored.
 
-**Q39.606 The AI task `finder.read`.** One call per prospect: the pages as data, the plan's questions, and three fixed ones: does the page refuse advertising, what does
+**Q39.606 The AI task `finder.read`.** `mayCost('work', …)` before, `settle` after. One call per prospect: the pages as data, the plan's questions, and three fixed ones: does the page refuse advertising, what does
 the business do in ten words, does it say what kind of legal form it is. Answer: `yes`, `no` or `unknown`, each with a quote. Code keeps an answer only
-when `verifyFacts` finds the quote. No quote: `unknown`. Output with a person's name is cut to nothing.
+when `quoteIsOnPage` finds the quote. No quote: `unknown`. Output with a person's name is cut to nothing.
 
-**Q39.607 "No advertising".** A list of phrases in five languages, or a verified quote: `siteSaysNo`, state `refused`, and `recordStop(keys, 'site')` when TLFG is in
+**Q39.607 "No advertising".** A list of phrases in five languages, or a quote that is on the page: `siteSaysNo`, state `refused`, and `recordStop(keys, 'site')` when TLFG is in
 `main`.
 
 **Q39.608 Result.** `finder_prospects`: `email`, `phone`, `legal_form`, `evidence`, `answers`. Norway: `registerFormOf` when still unknown. Page text is
@@ -82,6 +85,7 @@ Script-only sites, paid lookups, other sources, people.
 1. Four pages, not sixty: what a letter needs stands on them, and cost and load follow the number.
 2. No shared cache of pages between tenants: 14 days between two approaches make it rare that two read the same site in one week.
 3. The model stays the default until a live report shows that a cheaper one keeps KLF6.
+4. If the check `automations-registered` of part 44 is in `main`, the task gets an exception there that names TLFV.
 
 ## Screens for later
 

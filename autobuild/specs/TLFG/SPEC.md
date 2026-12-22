@@ -14,6 +14,9 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFG".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
@@ -23,29 +26,30 @@ Rules quoted from other documents, so that you need not open them:
 - Open routes: a `RouteModule { name, stage: 'open', mount(app) }` in `packages/server/src/routes/`, a line in `routes/index.ts`, an entry in
   `OPEN_ROUTE_LIMITS` (`middleware/route-limiter.ts`) and in the exact list of `test/request-path/route-limiter.test.ts`. A `POST` without `Origin`
   passes the origin check, which a mail program's one-click stop needs.
-- Hashes with a secret: the pattern of `auth/signin-step.ts` (HKDF and HMAC from an installation secret). Platform tables that hold a `tenant_id` are
+- Beside this track runs TLFS, which makes the prospects. This track reads no table of it: everything comes in as arguments (design 9.4).
+- Platform tables that hold a `tenant_id` are
   listed by hand: recipe "Add a table that names a tenant outside schema tenant" in `docs/HOWTO.md`.
 
 ## Requirements
 
 **Q39.301 Tables.** Migrations 3905 and 3906 as in the design. `finder_known.last_holder` is an HMAC of the tenant's id, so the table names no tenant.
 
-**Q39.302 Keys.** `keyHashes(keys)` with a secret derived under the label `finder-known/1`. A missing secret stops the module (`not_available`), never
-falls back.
+**Q39.302 Keys.** `keyHashes(keys)` is an HMAC with `FINDER_KNOWN_SECRET`, a variable of its own that is never changed: a stop holds for ever, and a rotated key
+would forget it. Missing or shorter than 32 bytes: the module is `not_available`, never another key in its place. It goes into `.env.example`.
 
 **Q39.303 The claim.** `finder_claim(key_hashes, holder, days)` in one statement over all keys, in key order: any key stopped → `stopped`; any key with
 `last_at` younger than `days` by **another** holder → `recent`; else all keys get `last_at` and holder → `ok`. 32 at once: exactly one `ok`.
 
-**Q39.304 `claimApproach`** (design 9.4), in this order: switches; this tenant's `finder_approaches` (12 months); `mayApproach`; `known` in the CRM (a function
-given by TLFS, called before the transaction and passed in); last the platform claim. Yes: a row in `finder_approaches`. Every no is
-returned as its word. `stillAllowed` for a second letter: switches, stop, country.
+**Q39.304 `claimApproach(tx, ask)`** (design 9.4), in the order of design section 5: switches; stopped (`finder_known`); `mayApproach`; `known` (asked by the caller before the
+transaction and passed in); this tenant's `finder_approaches` (12 months); last the platform claim, which asks for a stop once more. Yes: a row in
+`finder_approaches`. Every no is returned as its word. `stillAllowed` for a second letter: switches, stop, country.
 
-**Q39.305 Stop by link.** `stopLink(tx, prospectId, keys)` makes 32 random bytes, stores the hash, returns the address on the platform's client domain. `GET`
+**Q39.305 Stop by link.** `stopLink(tx, prospectId, keys)` makes 32 random bytes, stores the hash, returns `https://<platformAppHost()>/api/finder/stop/<token>` (`packages/server/src/domain.ts`). `GET`
 shows the page and changes nothing. `POST` (the button, or `List-Unsubscribe=One-Click`) stops all keys of the prospect. Used twice: the same
 thanks. Unknown: a neutral page, the same time. The link works for ever.
 
 **Q39.306 The page** (design 6.3): who wrote (the tenant's name and address), which data we have, from where and when, why we may, the rights, how to
-complain, the button. Plain HTML from the server in the recipient's language, no script, `noindex`, no third party.
+complain, the button. The facts come through `registerStopFacts` (TLFS gives them; a stand-in here). Plain HTML from the server in the recipient's language, no script, `noindex`, no third party.
 
 **Q39.307 Stops from elsewhere.** `recordStop(keys, how)` with `how` in `link`, `answer`, `caller`, `staff`, `site`. The event `inbox.identity.opted_out` calls it
 for a prospect (through TLFN). `admin.finder.stops.add` takes an address, a domain or a number from staff.
@@ -55,8 +59,9 @@ for a prospect (through TLFN). `admin.finder.stops.add` takes an address, a doma
 **Q39.309 Switches.** `finder_switches`, `finder_off(keys)`; `admin.finder.switches.list`, `.set { key, off, reason }`. They can only close: the law table decides
 what is open. `law.list` shows each row with its sources.
 
-**Q39.310 The only way out.** A check `tools/checks/finder-guard.mjs` in `pnpm check`: only `finder/letters/send.ts` and `finder/calls/give.ts` may import the
-functions that send or hand over, and both must call `claimApproach`; with its own self-test.
+**Q39.310 The only way out.** A check `tools/checks/finder-guard.mjs` in `pnpm check`: `finder/letters/send.ts` is imported only by
+`finder/letters/claim.ts`, which must call `claimApproach` and `stillAllowed`; `finder/calls/give.ts` must call `claimApproach`; nothing else under `finder/` may import the
+mail adapter or make a CRM record. With its own self-test, on examples, because the files come later.
 
 **Q39.311 What a tenant can learn.** `stopped`, `recent` and `known` reach no tenant procedure and no tenant event.
 

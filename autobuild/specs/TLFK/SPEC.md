@@ -14,6 +14,9 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFK".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
@@ -61,9 +64,9 @@ Evidence is needed for every e-mail, at most 30 days old. Duties: always `who`, 
 **Q39.108 The share.** `shareOf` is the table of design 4.2 with `ShareRule` as data (defaults: 4,000 and 2,000 basis points, 200 places, 40
 approaches). Rounded down. Capacity and `too_small` are applied last. It never returns more than the budget.
 
-**Q39.109 The money model.** `shareStep(state, event)` with events `grant`, `hold`, `charge`, `release`, `lose`, `book`, `close`, `stop`, `funds_fell`.
+**Q39.109 The money model.** `shareStep(state, event)` with events `want`, `grant`, `hold`, `charge`, `release`, `lose`, `book`, `close`, `stop`, `funds_fell`.
 Invariants, checked after each event: `0 ≤ booked ≤ charged`; `charged + reserved ≤ granted`; a refused event changes nothing. It also
-gives `guardView(states)` = granted per month and `open`. This model is what TLFM's database code is compared with.
+gives `guardView(states, month)` = `claimed` of this month and `open`, as design 4.3 defines them. This model is what TLFM's database code is compared with.
 
 **Q39.110 Score and order.** `scoreOf` as design 9.3; `orderOf(planId, key)` is a stable hash for equal scores (FNV-1a over UTF-8, 53 bits).
 

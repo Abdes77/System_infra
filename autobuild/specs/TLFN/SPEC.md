@@ -14,14 +14,18 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFN".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
 - The inbox (in `main`) turns an answer into a conversation and a `lead`: events `inbox.message.stored { conversationId, messageId, direction, author }`, `inbox.identity.opted_out { conversationId, identityId }`.
   For an answer to our letter `inbox_threads.external_thread_id` is `mid:<our Message-ID>`, or the ids stand in the message's `In-Reply-To` and `References`.
 - Every letter's `Message-ID` is in `finder_letters` with an index.
-- TADI (part 41): origins of leads (`ads_origins`), asked to take the origin `finder` (`HANDOVER.md`); TADC (results) defines when a lead is won. If the origin is not there, step 2 adds it with an additive
-  migration in block 3945.
+- TADI (part 41, spec Q41.1605 to Q41.1608): `recordOrigin(tx, { typeId, recordId, source, sourceKey, at, landedAt, landingUrl, referrer, country, consent })` in
+  `packages/server/src/origins/record.ts`; sources are entries in `origins/sources.json` with a catalog text; a repeat writes nothing; a record can have several origins, one is the first.
+  TADC (results) defines when a lead is won, and sends only origins with a click id, so never ours.
 - `splitBudget(items, totalMinor, params)` in `@erp/ads-signals`: items with free ids, `dailyMinor`, `minMinor`, `maxMinor`, `locked`, `clicks`, `leads`, `customers`, `spendMinor`.
 
 ## Requirements
@@ -31,7 +35,8 @@ after the record store let the role read it. An answer from another address of t
 
 **Q39.1002 An answer ends our letters**, whatever it says. Words that mean stop (the inbox's `opted_out`) also call `recordStop(keys, 'answer')`.
 
-**Q39.1003 Origin.** One origin per lead, `finder`, never over an existing one.
+**Q39.1003 Origin.** An entry `lead_finding` in `origins/sources.json`. `recordOrigin` with `sourceKey` = prospect id, `at` = the first letter, no landing address, `consent: 'unknown'`. A lead that had an
+origin before keeps it as its first. The event `finder.answered` goes out in the same transaction.
 
 **Q39.1004 Qualified and won.** `qualified` when TINB4's `status` says so, if it exists; `customer` by the same rule TADC uses (bound sales type, field `stage`, option `won`, reached through the lead), with its value.
 Read once a day by record history.
@@ -39,7 +44,7 @@ Read once a day by record history.
 **Q39.1005 Results.** `finder.results` (design 9.7). No price per lead under 5 leads: shown as "too few". Money is what was charged, before fee, with the fee beside it as part 41 does.
 
 **Q39.1006 The share by results.** Monthly, after 28 days: two items for `splitBudget`, `advertising` and `finder`; `spendMinor` = the allotted money, `clicks` = the same in whole units of the currency, `leads` and
-`customers` = the tenant's CRM by origin. **No figure of any platform.** At most a fifth moves; capacity limits it. Ships off (`share_by_results`, staff default) until HUMAN_TODO 41-6 is answered.
+`customers` = the tenant's CRM by origin. **No figure of any platform.** At most a fifth moves; capacity limits it. Ships off (`share_by_results` in `finder_defaults`, set by staff with `rule.set`) until HUMAN_TODO 41-6 is answered.
 
 **Q39.1007 Monthly summary** to the tenant's admins, one text with advertising's when TADS sends one.
 

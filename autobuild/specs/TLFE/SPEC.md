@@ -14,12 +14,15 @@ Rules quoted from other documents, so that you need not open them:
   line in `docs/DECISIONS.md` under "Final build, track TLFE".
 - `pnpm check` refuses the words company, contact and deal in code and strings of `packages/*/src`: write `legal_person`,
   `approach`, `business`.
+- Every track with a table, procedure or job adds its cases to K1, K2 and the job isolation suite (KLF11: 0 leaks) and proves them with
+  `pnpm verify`. The staff permissions `advertising.read`, `.manage`, `.money` come from TADH, TADY and TADS: if one is not in `main`
+  yet, add the same line with an idempotent grant. If `defineRules` of part 46 is in `main`, each new tenant procedure gets its row there.
 
 ## Where the track starts
 
-- The inbox has connected mailboxes in `main`: `inbox/channels/*` (up to 20 a tenant, passwords sealed), the adapter `inbox/email/adapter.ts` over `adapters/mail-socket.ts`, `inbox/email/mime/build.ts`
+- The inbox has connected mailboxes in `main`: `inbox/channels/*` (up to 20 channels of all kinds a tenant, passwords sealed), the adapter `inbox/email/adapter.ts` over `adapters/mail-socket.ts`, `inbox/email/mime/build.ts`
   (`buildEmail`; its headers are fixed today), `inbox/send/job.ts` (60 an hour and 400 a day per mailbox for mail nobody typed), `inbox/email/poll.ts` (once a
-  minute). `inbox/email/classify.ts` recognises a returned letter (`bounce { failed, candidates, recipients, diagnostic }`) and out-of-office mail; `processEmail` stores both as
+  minute). `inbox/email/classify.ts` recognises a returned letter (`bounce { failed, candidates, recipients, spoofed, diagnostic }`) and out-of-office mail; `processEmail` stores both as
   `skipped` and throws the details away.
 - `checkEmailSuppression` is asked by the inbox before each send. Ask it here too.
 - An answer to a `Message-ID` the inbox does not know opens a new conversation with the key `mid:<that id>` and makes a lead for an unknown sender. TLFN uses
@@ -34,16 +37,17 @@ Rules quoted from other documents, so that you need not open them:
 address present. `capacity`: `mailboxAllowance` less what is out today.
 
 **Q39.802 The mailbox.** `finder.mailbox.choose { channelId, sender }` (tenant admin): an active e-mail channel of this tenant. `mailbox_since` starts the slow growth; another mailbox
-starts again. Missing: a need `mailbox`, shown by `finder.status` and through `registerNeeds` of part 41.
+starts again. Missing: a need `mailbox`, shown by `finder.status`; TLFM hands it on to part 41's list.
 
-**Q39.803 The task `finder.letter`.** Input: the offer, the facts by id, one verified quote of the prospect, the language. Output `LetterDraft`. Then `checkLetter`; problems go back once;
+**Q39.803 The task `finder.letter`.** `mayCost('work', …)` before, `settle` after. Mode `suggest`: the letter stays `draft`. Input: the offer, the facts by id, one verified quote of the prospect, the language. Output `LetterDraft`. Then `checkLetter`; problems go back once;
 again: `dropped` with `letter_refused`. The second letter is at most 60 words and adds one new fact.
 
 **Q39.804 The fixed part.** `finishLetter` with the duties of the guard, the tenant's sender data, the page and day where the address was found, the stop link. The text that is
 sent is stored.
 
 **Q39.805 States and claim.** `draft → ready → sending → sent`, and `waiting`, `failed`, `unsure`, `cancelled`. The claim is one transaction: guard (`claimApproach`, or `stillAllowed` for number 2),
-`advertisingStopped`, the hold, `Message-ID`, `sending`. Then one send. Then `sent` and `charge` in one transaction.
+`running(tx)` of the money port, the hold, `Message-ID`, `sending`. Then one send. Then `sent`, `charge` and the event
+`finder.approached` in one transaction. `fate` answers from the letter's state.
 
 **Q39.806 What an answer of the mail server means.** 2xx after the data: `sent`. 4xx before the data: `ready` again, at most 3 times in 24 hours. 5xx: `failed`, hold released; an unknown
 recipient also `bounced`. A lost connection after the data began, or a dead job: `unsure`, hold `lost`, never again.
@@ -56,11 +60,12 @@ only these two names pass. Every existing mail stays byte for byte the same.
 **Q39.809 Second letter.** Five working days after `sent`, only without an answer, a stop, a return, and with the order still running; `In-Reply-To` and `References` name the
 first. After ten more working days: `silent`.
 
-**Q39.810 Returned letters.** A hook `registerReturnedMail((tx, { channelId, messageIds, recipients, permanent }) => …)` where `processEmail` finds a bounce. Ours: `bounced`; permanent: the address is
+**Q39.810 Returned letters.** A hook `registerReturnedMail((tx, { channelId, messageIds, recipients, permanent, spoofed }) => …)` where `processEmail` finds a bounce.
+`spoofed`, or without the `Message-ID` of one of our letters from this mailbox: ignored. Ours: `bounced`; permanent: the address is
 not used again by anybody. Out-of-office: nothing; the second letter waits five more days.
 
 **Q39.811 Brakes** (design 4.5): 5 % of the last 100 returned (from 40 on), 5 % of the last 200 stopped, two refusals for reputation: `mailbox_paused`, a notification and a staff task.
-Staff end the pause; the growth starts again at half.
+Staff end the pause (`admin.finder.mailboxes.resume`, `advertising.manage`); the growth starts again at half.
 
 **Q39.812 Approval.** Mode `approve`: letters stay `waiting` for staff, at most 7 days, then `cancelled`.
 
@@ -92,9 +97,10 @@ Linking answers (TLFN). A mailbox bought by us (C20). Gmail's or Microsoft's own
 ## Decisions taken by default
 
 1. Not through the inbox's queue: it needs a conversation, and a conversation needs a lead. Hundreds of strangers would stand in the CRM.
-2. The inbox's own caps stay above ours. Our letters count in the same hourly and daily figure.
+2. The inbox counts its caps over its own messages, so ours are not in them. Ours are 30 a day at most: together far below what a mail host allows.
 3. An unknown fate is final: better one letter less than one twice.
 4. One mailbox per tenant. A second one is a second release.
+5. If the check `automations-registered` of part 44 is in `main`, the task gets an exception there that names TLFV.
 
 ## Screens for later
 
