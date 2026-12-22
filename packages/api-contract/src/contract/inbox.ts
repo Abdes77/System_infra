@@ -414,7 +414,9 @@ export const inbox = {
     /**
      * A member's reply to a lead (design 13 L4), recorded with the caller's own store and queued
      * for its channel. Without `conversationId` it goes to the conversation of the lead's latest
-     * inbound message, or with `channel` to the lead's latest conversation on that channel.
+     * inbound message, or with `channel` to the lead's latest conversation on that channel; never
+     * to a website chat (`widget`) of a lead someone else is on too: its visitor only typed the
+     * person's address, so a reply there names the conversation (else `inbox_no_channel`).
      * `NOT_FOUND` when the lead or the conversation is not readable or the conversation is not
      * the lead's; `FORBIDDEN` without the create right on messages; `VALIDATION` codes
      * `inbox_no_channel` (the lead has no readable conversation there), `required`, `too_long`

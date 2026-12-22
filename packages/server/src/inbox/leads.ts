@@ -23,6 +23,8 @@ import {
 } from '@erp/records';
 import { type InboxBindings, readBinding } from './binding.ts';
 import type { ChannelKind } from './channels/contract.ts';
+import { leadPeople } from './lead-scope.ts';
+import { UNPROVEN_KEY_CHANNELS } from './leads-resolve.ts';
 import { INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError } from './records.ts';
 import { inboxText } from './text.ts';
@@ -403,6 +405,11 @@ async function leadConversations(
  * latest inbound message, on `channel` when given. `NotFoundError` when the lead or the given
  * conversation is not readable or not the lead's; `ValidationError` `inbox_no_channel` when the
  * lead has no readable conversation there.
+ *
+ * The one place where the server, not the member, picks a lead's conversation (every other send
+ * names its own). It never picks a website chat, whose visitor may have typed the address of the
+ * person the member means, unless that visitor is alone on the lead (review repair F-2): the
+ * member answers such a chat by naming it.
  */
 export async function replyConversation(
   db: TenantDb,
@@ -427,13 +434,20 @@ export async function replyConversation(
   }
   const conversations = await leadConversations(store, b, lead);
   const threads = await threadStates(db, b.inbox_conversation.typeId, idsOf(conversations));
+  const typed = (thread: ThreadState) => UNPROVEN_KEY_CHANNELS.includes(thread.channelKind);
+  let visitorAlone = false;
+  if ([...threads.values()].some(typed)) {
+    const people = await leadPeople(db, lead.id);
+    visitorAlone = !people.proven && people.identities === 1;
+  }
   const time = (at: string | null) => (at === null ? Number.NEGATIVE_INFINITY : Date.parse(at));
   const candidates = conversations
     .map((row) => ({ row, thread: threads.get(row.id) }))
     .filter(
       (c): c is { row: RecordRow; thread: ThreadState } =>
         c.thread !== undefined &&
-        (input.channel === undefined || c.thread.channelKind === input.channel),
+        (input.channel === undefined || c.thread.channelKind === input.channel) &&
+        (visitorAlone || !typed(c.thread)),
     )
     .sort(
       (x, y) =>
