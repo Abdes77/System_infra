@@ -11,19 +11,25 @@ const URL_FORM =
 /** The two paths that name no account. */
 const NO_ACCOUNT = ['/bc/get/', '/event/track/'];
 const FIELD_NAME = /^[a-z][a-z0-9_]*$/;
-/** The fields that say whose data a request touches. A form library is no account of ours. */
-const OWNERS: Readonly<Record<string, Owner>> = {
-  advertiser_id: 'advertiser',
-  advertiser_ids: 'advertiser',
-  bc_id: 'bc',
-  library_id: 'library',
-};
+
+/**
+ * The fields that say whose data a request touches. Sharing pictures or audiences names the other
+ * account as `shared_advertiser_ids` (docs 1773192725768193, 1740245803888706): whatever ends like
+ * an advertiser's id is one. `identity_authorized_bc_id` is a party of an ad and no owner. A form
+ * library is no account of ours.
+ */
+function ownerOf(key: string): Owner | undefined {
+  if (/(?:^|_)advertiser_ids?$/.test(key)) return 'advertiser';
+  if (key === 'bc_id') return 'bc';
+  return key === 'library_id' ? 'library' : undefined;
+}
 
 /**
  * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the two
- * paths that name no account. A transfer also names the account that gets the money: the answer is
- * the Business Center. TikTok names no account in a header. Throws a `TypeError` for every request
- * that names two, none where one belongs, or is not written the way `request.ts` writes it.
+ * paths that name no account. A transfer also names the account that gets the money, and other
+ * paths of `/bc/` the account they change: the answer is the Business Center. TikTok names no
+ * account in a header. Throws a `TypeError` for every request that names two, none where one
+ * belongs, or is not written the way `request.ts` writes it.
  */
 export function accountOf(request: WireRequest): string | null {
   const [, path = '', query] = URL_FORM.exec(request.url) ?? fail('another address');
@@ -57,23 +63,29 @@ function readQuery(query: string | undefined): Fields {
   const fields: Fields = {};
   for (const part of query?.split('&') ?? []) {
     const cut = part.indexOf('=');
+    if (cut < 0) fail('the query');
     const name = decode(part.slice(0, cut));
     const value = decode(part.slice(cut + 1));
-    // Another spelling (`+`, `;`, `#`, a code for a plain letter) is where two readers part ways.
-    if (`${encodeURIComponent(name)}=${encodeURIComponent(value)}` !== part) fail('the query');
     if (!FIELD_NAME.test(name)) fail('the name of a field');
     if (Object.hasOwn(fields, name)) fail('a field twice');
-    fields[name] = /^[[{]/.test(value) ? readExact(value) : value;
+    // JSON after a space is still JSON for TikTok; `readExact` refuses it.
+    fields[name] = /^\s*[[{]/.test(value) ? readExact(value) : value;
   }
   return fields;
 }
 
 function decode(text: string): string {
+  let value: string;
+  let again: string;
   try {
-    return decodeURIComponent(text);
+    value = decodeURIComponent(text);
+    again = encodeURIComponent(value);
   } catch {
     return fail('the query');
   }
+  // Another spelling (`+`, `;`, `#`, a code for a plain letter) is where two readers part ways.
+  if (again !== text) fail('the query');
+  return value;
 }
 
 function readBody({ body, headers }: WireRequest): Fields {
@@ -118,11 +130,11 @@ function readExact(text: string): unknown {
   return value;
 }
 
-/** Puts every id under a name of `OWNERS`, at any depth, into `found`. */
+/** Puts every id under a name `ownerOf` knows, at any depth, into `found`. */
 function collect(value: unknown, found: Record<Owner, Set<string>>): void {
   if (typeof value !== 'object' || value === null) return;
   for (const [key, entry] of Object.entries(value)) {
-    const owner = Array.isArray(value) || !Object.hasOwn(OWNERS, key) ? undefined : OWNERS[key];
+    const owner = Array.isArray(value) ? undefined : ownerOf(key);
     if (owner === undefined) collect(entry, found);
     else found[owner].add(oneId(key, entry));
   }
@@ -130,7 +142,7 @@ function collect(value: unknown, found: Record<Owner, Set<string>>): void {
 
 function oneId(key: string, value: unknown): string {
   let id = value;
-  if (key === 'advertiser_ids') {
+  if (key.endsWith('advertiser_ids')) {
     if (!Array.isArray(value) || value.length !== 1) fail('not one account in the list');
     id = (value as unknown[])[0];
   }

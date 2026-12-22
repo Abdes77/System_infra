@@ -138,6 +138,32 @@ describe('a tampered request', () => {
       'two different accounts',
     ],
     [
+      'another account that pictures are shared with',
+      post('/creative/asset/share/', { advertiser_id: OURS, shared_advertiser_ids: [OTHER] }),
+      'two different accounts',
+    ],
+    [
+      'several accounts that an audience is shared with',
+      post('/dmp/custom_audience/share/', {
+        advertiser_id: OURS,
+        shared_advertiser_ids: [OURS, OTHER],
+      }),
+      'not one account in the list',
+    ],
+    [
+      'another account that an audience was shared with',
+      post('/dmp/custom_audience/share/cancel/', {
+        advertiser_id: OURS,
+        shared_advertiser_id: OTHER,
+      }),
+      'two different accounts',
+    ],
+    [
+      'only an account to share with',
+      post('/creative/asset/share/', { shared_advertiser_ids: [OURS] }),
+      'no account',
+    ],
+    [
       'two Business Centers',
       { ...post('/bc/transfer/', { bc_id: CENTER }), url: `${BASE}/bc/transfer/?bc_id=${OTHER}` },
       'two different accounts',
@@ -193,6 +219,13 @@ describe('a tampered request', () => {
     ['a plus sign in the query', query(`advertiser_id=+${OURS}`), 'the query'],
     ['a line end in the query', query(`advertiser_id=${OURS}\n&advertiser_id=${OTHER}`), 'address'],
     ['a fragment', query(`advertiser_id=${OURS}#`), 'the query'],
+    ['half a character', query(`advertiser_id=${OURS}&a=\ud83d`), 'the query'],
+    ['a name without a value', query(`advertiser_id=${OURS}&a`), 'the query'],
+    [
+      'JSON after a space in the query',
+      get('/campaign/get/', { advertiser_id: OURS, filtering: ` {"advertiser_id":"${OTHER}"}` }),
+      'another way',
+    ],
     ['a broken percent code', query(`advertiser_id=${OURS}&a=%zz`), 'the query'],
     ['a query key with brackets', get('/campaign/get/', { 'advertiser_id[]': OURS }), 'the name'],
     ['a query key in capitals', get('/campaign/get/', { ADVERTISER_ID: OURS }), 'the name'],

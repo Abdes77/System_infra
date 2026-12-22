@@ -88,7 +88,7 @@ export const toyHook: WireLeadHook = {
       const value = readJson(new TextDecoder('utf-8', { fatal: true }).decode(body));
       const routeId = idAt(value, 'advertiser_id');
       const lead = idAt(value, 'id');
-      if (routeId === undefined || lead === undefined) return null;
+      if (routeId === undefined || routeId === '0' || lead === undefined) return null;
       return [{ routeKind: 'account', routeId, leadIds: [lead] }];
     } catch {
       return null;

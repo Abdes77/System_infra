@@ -16,10 +16,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { errorOf } from '../src/errors.ts';
 import { WIRE_NOTES, wire } from '../src/index.ts';
 import type { WireNote } from '../src/notes.ts';
 import { get, post } from '../src/request.ts';
 import type {
+  SendResultsInput,
+  SendResultsOutput,
   WireError,
   WireErrorClass,
   WireLeadHook,
@@ -89,6 +92,10 @@ function checkKinds({ name, note, fixtures }: OperationMember | HookMember): voi
   }
   for (const { file, source } of fixtures) checkNote(source, `${name}/${file}: source`);
   checkNote(note, `${name}: WIRE_NOTES`);
+  // Who reads only the note must learn that a shape is a guess.
+  const doubts = fixtures.filter(({ source }) => !source.confirmed).map(({ file }) => file);
+  const told = doubts.length === 0 || note?.confirmed === false;
+  expect(told, `${name}: WIRE_NOTES says confirmed, ${doubts.join(', ')} not`).toBe(true);
 }
 
 /** So that a member which writes into its input throws. */
@@ -118,6 +125,11 @@ function checkOperation(member: OperationMember): void {
       checkPersonalData(request, input, where);
       if (/^create/.test(verb) && !['createConversion', 'manager.createAccount'].includes(name)) {
         checkStatus(request, input, where);
+        // A campaign is always made paused (design A5); the other two must follow what is asked.
+        for (const status of name === 'createCampaign' ? [] : ['active', 'paused']) {
+          const asked = { ...(input as object), status };
+          checkStatus(operation.build(ctx, asked), asked, `${where}, ${status}`);
+        }
       }
       expectRequest(request, fixture.request, `${where}: request`);
       expect(operation.build(ctx, input), `${where}: built again`).toStrictEqual(request);
@@ -140,16 +152,37 @@ function checkOperation(member: OperationMember): void {
     if (typeof cursor === 'string' && name !== 'listLeads') {
       expect(nextCursor, `${where}: the cursor it was given`).not.toBe(cursor);
     }
-    // The same answer with another code. Partly done (20001) is no success for a change;
-    // `sendResults` says it per result.
-    const codes = effect === 'change' && name !== 'sendResults' ? [20001, 40002, 50000] : [50000];
-    for (const code of codes) {
+    // The same answer with another code. Partly done (20001) is no success for a change and no
+    // whole list for a reading; `sendResults` says it per result.
+    for (const code of [20001, 40002, 50000]) {
       const response = withCode(fixture.response, code);
       if (response === null) continue;
       const read = operation.parse(ctx, input, response);
-      expect(read.ok, `${where}: code ${code} read as success`).toBe(false);
+      if (name === 'sendResults' && code === 20001 && read.ok) {
+        checkResults(read.value, input, `${where}: code 20001`);
+        const good = (read.value as SendResultsOutput).filter(({ error }) => error === null);
+        expect(good, `${where}: code 20001 read as success`).toEqual([]);
+      } else {
+        expect(read.ok, `${where}: code ${code} read as success`).toBe(false);
+      }
+    }
+    if (name === 'sendResults') {
+      checkResults(fixture.value, input, where);
+    } else if (effect === 'change') {
+      // Code 0 alone does not say that anything was changed (Q41.904, Q41.911).
+      for (const body of ['{"code":0}', '{"code":0,"message":"OK","data":{}}']) {
+        const read = operation.parse(ctx, input, { ...fixture.response, body: bytesOf(body) });
+        expect(read.ok, `${where}: ${body} read as success`).toBe(false);
+      }
     }
   }
+}
+
+/** One entry per result, in the order they were given. */
+function checkResults(value: unknown, input: unknown, where: string): void {
+  const { results } = input as SendResultsInput;
+  const keys = (value as SendResultsOutput).map(({ key }) => key);
+  expect(keys, `${where}: one entry per result`).toEqual(results.map(({ key }) => key));
 }
 
 function checkRequest(request: WireRequest, where: string): void {
@@ -262,9 +295,11 @@ function routesFault(routes: ReturnType<WireLeadHook['read']>): string | null {
   if (!Array.isArray(routes)) return 'no list';
   for (const { routeKind, routeId, leadIds } of routes) {
     if (!['account', 'page', 'form'].includes(routeKind)) return 'routeKind';
-    if (typeof routeId !== 'string' || routeId === '') return 'routeId';
+    // TikTok's ids are digits; 0 stands for "none". An id that went through a double or an object
+    // (`7.3e+18`, `[object Object]`) is none.
+    if (typeof routeId !== 'string' || !/^\d+$/.test(routeId) || routeId === '0') return 'routeId';
     if (!Array.isArray(leadIds) || leadIds.length === 0) return 'leadIds';
-    if (!leadIds.every((id) => typeof id === 'string' && id !== '')) return 'leadIds';
+    if (!leadIds.every((id) => typeof id === 'string' && /^\d+$/.test(id))) return 'leadIds';
   }
   return null;
 }
@@ -617,6 +652,67 @@ describe('the checks pass', () => {
   });
 });
 
+/** Made-up results: `output` says what the operation answers for a code and the keys it got. */
+function results(output: (code: number, keys: string[]) => SendResultsOutput): OperationMember {
+  const build = loadFixtures('createToy', TOYS).filter((f) => f.kind === 'build');
+  const [answer] = loadFixtures('createToy', TOYS).filter((f) => f.kind === 'answer');
+  const [error] = loadFixtures('createToy', TOYS).filter((f) => f.kind === 'error');
+  const input = { conversionId: 'crm:1', results: [{ key: 'a' }, { key: 'b' }] };
+  const response = { status: 200, headers: {}, body: bytesOf('{"code":0,"data":{}}') };
+  const value = ['a', 'b'].map((key) => ({ key, error: null }));
+  return {
+    name: 'sendResults',
+    note: toyNote,
+    fixtures: [
+      ...build,
+      { ...answer, input, response, value } as OperationFixture,
+      error as OperationFixture,
+    ],
+    operation: {
+      effect: 'change',
+      build: toy().operation.build,
+      parse(ctx, given, { body, ...rest }) {
+        const { code } = JSON.parse(new TextDecoder().decode(body));
+        const keys = (given as SendResultsInput).results?.map(({ key }) => key);
+        if (keys !== undefined && (code === 0 || code === 20001)) {
+          return { ok: true, value: output(code, keys) };
+        }
+        return toy().operation.parse(ctx, given, { body, ...rest });
+      },
+    },
+  };
+}
+const PARTLY = errorOf('20001', 'Partly done');
+
+describe('the checks of sendResults', () => {
+  const told = (code: number, key: string) => ({ key, error: code === 0 ? null : PARTLY });
+
+  it('pass when each result has its entry and its error', () => {
+    const member = results((code, keys) => keys.map((key) => told(code, key)));
+    expect(() => checkOperation(member)).not.toThrow();
+  });
+
+  it.each<[string, (code: number, keys: string[]) => SendResultsOutput, string]>([
+    [
+      'a part answer read as sent',
+      (_code, keys) => keys.map((key) => told(0, key)),
+      'code 20001 read as success',
+    ],
+    [
+      'a part answer that says it for one only',
+      (code, keys) => keys.map((key, i) => told(i === 0 ? code : 0, key)),
+      'code 20001 read as success',
+    ],
+    [
+      'a part answer without an entry for each',
+      (code, keys) => keys.slice(code === 0 ? 0 : 1).map((key) => told(code, key)),
+      'one entry per result',
+    ],
+  ])('refuse %s', (_name, output, reason) => {
+    expect(() => checkOperation(results(output))).toThrow(reason);
+  });
+});
+
 describe('the checks refuse an operation', () => {
   const without = (kind: string) => ({
     ...toy(),
@@ -639,6 +735,11 @@ describe('the checks refuse an operation', () => {
       'with a note that gives no reason',
       () => ({ ...toy(), note: { ...toyNote, note: '' } }),
       'no reason',
+    ],
+    [
+      'with a note that hides what a fixture calls unconfirmed',
+      () => ({ ...toy(), note: { ...toyNote, confirmed: true } }),
+      'WIRE_NOTES says confirmed',
     ],
     ['with a fixture that names no page', () => source({ page: 'https://example.com/' }), 'page'],
     ['with a fixture read on no day', () => source({ read: '2026-02-30' }), 'no day'],
@@ -713,6 +814,15 @@ describe('the checks refuse an operation', () => {
       'operation_status',
     ],
     [
+      'that always sends one status, as its only fixture has it',
+      () => {
+        const base = { ...toy(), name: 'createAd' };
+        base.fixtures = base.fixtures.filter((f) => f.file !== 'build-active.json');
+        return toyWith((r) => inBody(r, { operation_status: 'DISABLE' }), base);
+      },
+      'build.json, active: operation_status',
+    ],
+    [
       'whose request is not the fixture',
       () => {
         const member = toyWith((r) => inBody(r, { toy_name: 'Kite' }));
@@ -740,6 +850,29 @@ describe('the checks refuse an operation', () => {
       'that takes a part answer for success',
       () => withParse(() => ({ ok: true, value: { id: '7300000000000000001' } })),
       'code 20001 read as success',
+    ],
+    [
+      'that takes a part of a list for the whole',
+      () => {
+        const parse: Operation['parse'] = (ctx, input, response) => {
+          const text = new TextDecoder().decode(response.body).replace(/20001/, '0');
+          return listToys.parse(ctx, input as never, { ...response, body: bytesOf(text) });
+        };
+        return withParse(parse, list());
+      },
+      'code 20001 read as success',
+    ],
+    [
+      'that takes code 0 alone for success',
+      () => {
+        const parse: Operation['parse'] = (ctx, input, response) => {
+          const answer = createToy.parse(ctx, input as ToyInput, response);
+          const bare = !answer.ok && answer.error.code === 'answer_incomplete';
+          return bare ? { ok: true, value: { id: '' } } : answer;
+        };
+        return withParse(parse);
+      },
+      '{"code":0} read as success',
     ],
     [
       'that gives another error than its fixture',
@@ -849,6 +982,17 @@ describe('the checks refuse a lead hook', () => {
       return toyHook.verify(headers, body, secret);
     };
     expect(() => damageHook(hook({ verify }))).toThrow('throws Error: short');
+  });
+
+  it('that gives an id which is none', () => {
+    const route = { routeKind: 'account' as const, routeId: '7', leadIds: ['8'] };
+    for (const routeId of ['', '0', 'undefined', '[object Object]', '7.3e+18']) {
+      expect(() => damageHook(hook({ read: () => [{ ...route, routeId }] }))).toThrow(': routeId');
+    }
+    for (const id of ['', 'null', '7.3e+18']) {
+      const read = () => [{ ...route, leadIds: ['8', id] }];
+      expect(() => damageHook(hook({ read }))).toThrow(': leadIds');
+    }
   });
 });
 
