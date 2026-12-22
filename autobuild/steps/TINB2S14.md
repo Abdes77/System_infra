@@ -14,7 +14,7 @@ wrote is never rewritten. `autobuild/SPEC.md` QINB.34. Read the step reports
   system-written files, the widget (token, sessions, origins, the three routes, limits), the
   ownership proofs (mailbox verification, Meta account check), the refusal floor, the new
   procedures (`inbox.channels.verify`, `inbox.whatsapp.templates.list`, `.sync`,
-  `inbox.widget.rotateKey`), tables tenant `3610`–`3614` and platform `3610`
+  `inbox.widget.rotateKey`), tables tenant `3610`–`3615` and platform `3610`
   (`inbox_route_find` only for active tenants whose billing stage is not `shut`,
   `inbox_route_release_channel`, the `whatsapp_account` route kind), the F-08 exemption of the two
   widget POST paths, the optional binding keys (template fields, `attachments`), and the outbox
@@ -52,9 +52,13 @@ Reuse before port (rules 14 and 15, `autobuild/RULES.md`): the documents name th
 piece reuses, as the `reuse existing` lines of `docs/DECISIONS.md` say; a document that describes a
 second implementation of something `main` has is a MUST finding for the reviewer.
 
-Verify limit: this step's `pnpm verify` must finish within 900 s (`verify_timeout_s` of
-`autobuild/plan.json`); never raise that or any other limit (a test's size, a timeout, a suite
-limit). The report gives the duration of each new test file.
+Also describe what the merge with TINB3 added (`autobuild/reports/TINB2.merge.md`,
+`TINB2.merge.review.md`): how far the AI's context of a lead reaches (`inbox/lead-scope.ts`: a key
+a website visitor typed proves nothing), a person's reply on Meta holding the lead, and the
+standby guard. HUMAN_TODO 2.11 (uploads from tenants' own sites) is already amended.
+
+Checks: `node tools/verify.mjs --only typecheck`, `lint` and `check` instead of a full
+`pnpm verify` (`autobuild/COORDINATION.md` section 7): this step changes documents only.
 
 ## Read
 
@@ -72,7 +76,7 @@ limit). The report gives the duration of each new test file.
 
 ## Done when
 
-- `pnpm verify` exits 0 within 900 s
+- `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0
 - `grep -q '^## Connect a Meta channel' docs/HOWTO.md` and `grep -q '^## Final build, track TINB2' docs/BUILD_REPORT.md` succeed
 - `pnpm test packages/api-contract/test/contract.test.ts` passes
 - `docs/ARCHITECTURE.md` names `inbox.widget.rotateKey` and `inbox.thread.human_replied`; `autobuild/UI_DEFERRED.md` names `inbox.whatsapp.templates.list`; `docs/HUMAN_TODO.md` names `inbox-meta`

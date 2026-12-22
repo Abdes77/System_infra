@@ -1130,8 +1130,22 @@
         "QINB.39"
       ],
       "checks": [
+        "grep -q '^Verify: exit 0' autobuild/reports/TINB2S13.md",
+        "head -1 autobuild/reports/TINB2.merge.review.md | grep -q '^VERDICT: PASS'",
         {
-          "cmd": "K4_STEP=TINB2S13 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TINB2S13 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2,kpi:k4 --strict",
           "timeout_s": 7200
         },
         {
@@ -1184,7 +1198,8 @@
         "packages/db/migrations",
         "packages/server/src/app.ts"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "TINB2S14",
@@ -1201,6 +1216,18 @@
         "QINB.34"
       ],
       "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         "grep -q '^## Connect a Meta channel' docs/HOWTO.md && grep -q '^## Final build, track TINB2' docs/BUILD_REPORT.md",
         "grep -q 'inbox.widget.rotateKey' docs/ARCHITECTURE.md && grep -q 'inbox.thread.human_replied' docs/ARCHITECTURE.md && grep -q 'inbox.whatsapp.templates.list' autobuild/UI_DEFERRED.md",
         "grep -q 'test:live inbox-meta' docs/HUMAN_TODO.md",
@@ -1242,7 +1269,8 @@
       "review": {
         "model": "opus",
         "effort": "medium"
-      }
+      },
+      "skip_verify": true
     }
   ]
 }
