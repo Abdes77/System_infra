@@ -9,9 +9,10 @@ import { createSupportSession } from '../../src/auth/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../inbox/support.ts';
 import { redeemedSupportHandoff } from '../notifications/support.ts';
+import { pageOp } from '../permissions/support.ts';
 import { HOOK_HOST, OTHER_HOST, signedWith } from '../webhooks/receiver.ts';
 import { addEndpoint, endpointOf, eventsOf, patchRow } from '../webhooks/support.ts';
-import { AMOUNT, DEAL, NAME, ROLE_IDS } from './support.ts';
+import { DEAL, NAME, ROLE_IDS } from './support.ts';
 import {
   addRows,
   auditOf,
@@ -67,6 +68,11 @@ interface Item {
   pausedReason: string | null;
   version: number;
   deliveries7d: { delivered: number; failed: number };
+}
+/** What the case about previews reads of `config.resolved`. */
+interface Resolved {
+  pages: { id: string }[];
+  heldRoleIds: string[];
 }
 const listed = async (id: string): Promise<Item | undefined> =>
   (await b.ok<{ items: Item[] }>('list')).items.find((i) => i.id === id);
@@ -428,47 +434,64 @@ describe('who may', () => {
 
   it('a draft or a preview as another role gives no more', async () => {
     const actor = { userId: b.ws.members.sales.userId, staffId: null, requestId: 'webhooks-test' };
+    const roleId = roleWith('field');
+    const pageId = newId();
     const { rev } = (await getDraft(b.db)) ?? { rev: 0 };
+    // In the draft the clerk may do everything, and the endpoint's role nothing.
     await applyDraftOps(b.db, actor, {
       expectedRev: rev,
-      ops: [{ op: 'update', id: CLERK_ROLE, body: WIDE_CLERK }],
+      ops: [
+        { op: 'update', id: CLERK_ROLE, body: WIDE_CLERK },
+        { op: 'update', id: roleId, body: { name: { en: 'field' }, grants: {}, rules: {} } },
+        pageOp(pageId, 'x_webhook_page'),
+      ] as never,
     });
-    const roleId = roleWith('field');
+    const id = await addEndpoint(b.db, { roleId });
     const paused = await addEndpoint(b.db, { roleId, status: 'paused' });
+    const url = `https://${OTHER_HOST}/mine`;
     const live = { 'x-config-preview': 'live' };
-    // The preview is honoured: the draft shows the clerk the amount.
-    expect(await clerkSeesAmount(live)).toBe(true);
-    expect(await clerkSeesAmount({})).toBe(false);
-    for (const headers of [
-      live,
-      { 'x-config-preview': '1' },
-      { ...live, 'x-config-preview-roles': ROLE_IDS.admin },
-    ]) {
-      const made = await b.call('create', newEndpoint({ roleId }), 'clerk', headers);
-      expect(refusals(made)).toEqual(['roleId run_as_exceeds']);
-      const resumed = await b.call('resume', { id: paused }, 'clerk', headers);
-      expect(refusals(resumed)).toEqual(['roleId run_as_exceeds']);
+    const asAdmin = { ...live, 'x-config-preview-roles': ROLE_IDS.admin };
+    // The previews are honoured: they draw the draft's page, and the one as a role holds it.
+    expect(await clerkConfig({})).toEqual({ drawn: false, held: [CLERK_ROLE] });
+    for (const [headers, held] of [
+      [{ 'x-config-preview': '1' }, CLERK_ROLE],
+      [live, CLERK_ROLE],
+      [asAdmin, ROLE_IDS.admin],
+    ] as const) {
+      expect(await clerkConfig(headers)).toEqual({ drawn: true, held: [held] });
+      for (const [name, input] of [
+        ['create', newEndpoint({ roleId })],
+        ['update', { id, expectedVersion: 1, url }],
+        ['resume', { id: paused }],
+      ] as const) {
+        const res = await b.call(name, input, 'clerk', headers);
+        expect(refusals(res), `${name} ${JSON.stringify(headers)}`).toEqual([
+          'roleId run_as_exceeds',
+        ]);
+      }
+    }
+    expect([...(await auditOf(b.db, id)), ...(await auditOf(b.db, paused))]).toEqual([]);
+
+    /** Whether the clerk's configuration has the draft's page, and the roles it is drawn for. */
+    async function clerkConfig(headers: Record<string, string>) {
+      const { host } = b.ws;
+      const res = await testApp().fetch(
+        new Request(`https://${host}/api/rpc/config/resolved`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${host}`,
+            'content-type': 'application/json',
+            cookie: b.sessions.clerk.cookie,
+            ...headers,
+          },
+          body: '{}',
+        }),
+      );
+      expect(res.status).toBe(200);
+      const { config } = ((await res.json()) as { json: { config: Resolved } }).json;
+      return { drawn: config.pages.some((p) => p.id === pageId), held: config.heldRoleIds };
     }
   });
-
-  /** Whether the configuration the clerk gets with these request headers has the amount. */
-  async function clerkSeesAmount(headers: Record<string, string>): Promise<boolean> {
-    const { host } = b.ws;
-    const res = await testApp().fetch(
-      new Request(`https://${host}/api/rpc/config/resolved`, {
-        method: 'POST',
-        headers: {
-          origin: `https://${host}`,
-          'content-type': 'application/json',
-          cookie: b.sessions.clerk.cookie,
-          ...headers,
-        },
-        body: '{}',
-      }),
-    );
-    expect(res.status).toBe(200);
-    return (await res.text()).includes(AMOUNT);
-  }
 
   it('no support session makes, changes, rotates or starts an endpoint', async () => {
     const { userId } = b.ws.members.admin;
