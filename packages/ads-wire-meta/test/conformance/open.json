@@ -1,12 +1,4 @@
 {
   "fixtures": [],
-  "code": [
-    "listConversions",
-    "createConversion",
-    "sendResults",
-    "createAccount",
-    "findAccounts",
-    "requestIdentity",
-    "identityState"
-  ]
+  "code": ["createAccount", "findAccounts", "requestIdentity", "identityState"]
 }

@@ -7,6 +7,7 @@ import { readFigures } from './figures.ts';
 import { createLeadForm, getLead, listLeadForms, listLeads, subscribeLeads } from './leads.ts';
 import { uploadImage, uploadVideo, videoState } from './media.ts';
 import { findByMarker, getObject, listObjects } from './objects.ts';
+import { createConversion, listConversions, sendResults } from './results.ts';
 import { findTargets } from './targeting.ts';
 import type { WireManager, WireOperations } from './wire.ts';
 
@@ -36,6 +37,9 @@ export const operations: Partial<WireOperations> = {
   subscribeLeads,
   listLeads,
   getLead,
+  listConversions,
+  createConversion,
+  sendResults,
 };
 
 /** The built operations of our manager account. */
