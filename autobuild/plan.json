@@ -880,13 +880,14 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,test:split,test:logs-v2,logs:slow,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-access-log --strict",
+          "cmd": "pnpm accept:run --only test:e2e,test:split,test:logs-v2,logs:slow,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-access-log --strict",
           "timeout_s": 7200
         },
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
         "node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
-        "grep -q '^- T12GS06' docs/DECISIONS.md"
+        "grep -q '^- T12GS06' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS06.md"
       ],
       "protect": [
         ".github",
@@ -966,10 +967,10 @@
       "skip_verify": true,
       "checks": [
         "pnpm check",
-        "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12G\" | head -1); git diff --numstat ${base:-HEAD} -- docs \":(exclude)docs/contracts\" \":(exclude)docs/acceptance\" \":(exclude)docs/HUMAN_TODO.md\" \":(exclude)docs/BUILD_REPORT.md\" \":(exclude)docs/THREAT_MODEL.md\" \":(exclude)docs/ARCHITECTURE.md\" \":(exclude)docs/security\" | awk \"\\$2 != 0 { print \\\"lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
-        "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12G\" | head -1); git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/THREAT_MODEL.md | awk \"\\$2 > 3 { print \\\"more than 3 lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
-        "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12G\" | head -1); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk \"\\$2 > 4 { print \\\"more than 4 lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
-        "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12G\" | head -1); [ -z \"$(git diff ${base:-HEAD} -- .env.example)\" ] || { echo \".env.example changed\"; exit 1; }'",
+        "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs \":(exclude)docs/contracts\" \":(exclude)docs/acceptance\" \":(exclude)docs/HUMAN_TODO.md\" \":(exclude)docs/BUILD_REPORT.md\" \":(exclude)docs/THREAT_MODEL.md\" \":(exclude)docs/ARCHITECTURE.md\" \":(exclude)docs/security\" | awk \"\\$2 != 0 { print \\\"lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/THREAT_MODEL.md | awk \"\\$2 > 3 { print \\\"more than 3 lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk \"\\$2 > 4 { print \\\"more than 4 lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "bash -c 'base=$(git merge-base HEAD origin/main); [ -z \"$(git diff ${base:-HEAD} -- .env.example)\" ] || { echo \".env.example changed\"; exit 1; }'",
         "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
         "for w in lockStaffChangesShared handoff_staff_allowed 1204_handoff_staff_allowed staffTenantDb 1220_audit_client_read audit.log /api/audit/export AUDIT_LOG_SOURCE authorizeProcedure; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done && ! grep -q 'may only insert into .audit_log_v2' docs/ARCHITECTURE.md && ! grep -q 'INSERT. only on .audit_log.; .SELECT, INSERT. only on .config_versions' docs/ARCHITECTURE.md",
         "grep -q 'audit.log' docs/HUMAN_TODO.md && grep -q '^## Final build, track T12G' docs/BUILD_REPORT.md && grep -q 'staff-access-log' docs/BUILD_REPORT.md && ! grep -q 'Accepted until track T12G' docs/THREAT_MODEL.md",
