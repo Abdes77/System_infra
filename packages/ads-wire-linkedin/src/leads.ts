@@ -238,13 +238,13 @@ const readLeads: NonNullable<WireOperations['listLeads']>['parse'] = parsing(
  * LinkedIn's words stay, but for what looks like an e-mail address or a phone number. `errors.ts` cut
  * the text at `max`; the cut may have taken the sign by which one is known, so the last word goes too.
  */
-const masked = (text: string, max: number) =>
+export const masked = (text: string, max: number) =>
   // One less: the first half of a pair is not kept at the cut.
   (text.length < max - 1 ? text : text.replace(/(?:[+(]?[0-9][0-9\s().-]*|\S+)$/, '…'))
     .replace(/\S*(?:@|%40)\S*/gi, '…')
     .replace(/[+(]?[0-9][0-9\s().-]{5,}[0-9]/g, '…');
 
-const withoutContactData = (error: WireError): WireError => ({
+export const withoutContactData = (error: WireError): WireError => ({
   ...error,
   code: masked(error.code, MAX_CODE),
   message: masked(error.message, MAX_TEXT),

@@ -24,6 +24,9 @@ const FORMS = {
   llaPartnerConversion: DIGITS,
 } satisfies Record<string, RegExp>;
 
+/** A key or an id of a result (Q41.1024): wider than the general form of a lead's id. */
+const REFERENCE = /^[A-Za-z0-9._:-]{1,100}$/;
+
 export type UrnKind = keyof typeof FORMS;
 
 const prefix = (kind: UrnKind) => `urn:${kind === 'llaPartnerConversion' ? 'lla' : 'li'}:${kind}:`;
@@ -39,6 +42,16 @@ export function bareId(kind: UrnKind, id: string): string {
 /** `urn:li:<kind>:<id>`; a conversion rule is `urn:lla:llaPartnerConversion:<id>`. */
 export function urn(kind: UrnKind, id: string): string {
   return prefix(kind) + bareId(kind, id);
+}
+
+export function isReference(text: unknown): text is string {
+  return typeof text === 'string' && REFERENCE.test(text);
+}
+
+/** The lead of a result, whose id has the wider form of `isReference`. */
+export function leadUrn(id: string): string {
+  if (!isReference(id)) throw new TypeError('Not the id of a lead');
+  return prefix('leadGenFormResponse') + id;
 }
 
 /** The page the context speaks for: the author of an ad, the owner of an image. */

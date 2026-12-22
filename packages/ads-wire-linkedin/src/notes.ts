@@ -20,6 +20,7 @@ const REPORTING = `${DOC}integrations/ads-reporting/ads-reporting${VIEW}`;
 const IMAGES = `${DOC}community-management/shares/images-api${VIEW}`;
 const UPLOADS = `${DOC}community-management/shares/vector-asset-api${VIEW}`;
 const LEADS = `${DOC}lead-sync/leadsync${VIEW}`;
+const CONVERSIONS = `${DOC}integrations/ads-reporting/conversions-api${VIEW}`;
 const WEBHOOKS = `https://learn.microsoft.com/en-us/linkedin/shared/api-guide/webhook-validation${VIEW}`;
 const PAGE_ROLES = `${DOC}community-management/organizations/organization-access-control-by-role${VIEW}`;
 
@@ -143,6 +144,24 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     read: '2026-12-22',
     confirmed: false,
     note: 'Not confirmed: start and count, which the page does not list as parameters, and the form of submittedAtTimeRange, which it shows only for another endpoint. Nor does it name the order of the leads or say whether the end of the range counts: read again from a little before the last time, and know a lead by its id and its time together, because LinkedIn uses the id again when the same person sends the same form again. formId is filtered here, so a page may be empty and still have a nextCursor. A question of a form made elsewhere comes as question_<id>, and a choice as the ids of its options. When one lead cannot be read, or belongs to another account, the whole answer is class unknown and none is given. In an error whatever looks like an e-mail address or a phone number is masked. Needs the permission r_marketing_leadgen_automation, and a role of the member on the page too.',
+  },
+  listConversions: {
+    page: CONVERSIONS,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'The rules of the account that take results through the API and are not disabled: LinkedIn refuses results for a disabled rule. One request without pages, so a cursor throws. Rules of the website tag, and rules another account shares, are left out.',
+  },
+  createConversion: {
+    page: CONVERSIONS,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'The rule covers only the LinkedIn campaigns that exist at that moment: at most 200, active, paused or draft. Results for later ones are accepted but not counted. LinkedIn may count QUALIFIED_LEAD only for LinkedIn campaigns with the optimisation MAX_QUALIFIED_LEAD, which ours do not use; the page says so of another way of tying them, and nothing of this one. A click counts for 90 days, a view for 30.',
+  },
+  sendResults: {
+    page: CONVERSIONS,
+    read: '2026-12-22',
+    confirmed: true,
+    note: 'At most 300 results: that many of the greatest length fit in the body the gate sends (measured by test/max-results.test.ts); LinkedIn itself takes 5,000. LinkedIn has no field for consent: the wire sends what it is given, so TADC decides first. E-mail address and phone number leave as SHA-256 only, and one without the right form is left out; key, click id and lead id leave as they are, so never build a key from an address or a number. A value in another currency than that of the account is left out, because the input does not give its digits; the result is sent without it. LinkedIn refuses the whole batch for one bad entry: that one is class invalid, each other one class conflict with the code batch_rejected, and can be sent again without it. When the wire refuses every result, elements is empty: do not send it, and give parse an empty 200 to read the reasons. Only a 201 counts as arrived; the page shows no body for it, and none is read. At most 600 requests a minute.',
   },
   leadHook: {
     page: WEBHOOKS,

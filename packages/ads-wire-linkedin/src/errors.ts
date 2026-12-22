@@ -18,7 +18,7 @@ export const MAX_CODE = 100;
 export const MAX_TEXT = 1_000;
 
 /** Without control characters and halves of characters, at most `max` long. */
-function clean(x: unknown, max: number): string {
+export function clean(x: unknown, max: number): string {
   if (typeof x !== 'string' && typeof x !== 'number') return '';
   const text = `${x}`.replace(/\p{Cc}/gu, '').replace(/\p{Cs}/gu, '\ufffd');
   // The character at the cut may be a pair: the pattern then finds its first half alone.

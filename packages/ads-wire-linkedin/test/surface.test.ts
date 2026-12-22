@@ -57,7 +57,7 @@ describe('the public surface', () => {
     expect(wire.apiVersionSunset).toBe('2027-11-16');
     expect(wire.hosts).toEqual(['api.linkedin.com', 'www.linkedin.com']);
     expect(wire.mediaBy).toBe('uploadUrl');
-    expect(wire.maxResults).toBe(250);
+    expect(wire.maxResults).toBe(300);
   });
 
   it('holds only operations of the list, each with its effect', () => {
