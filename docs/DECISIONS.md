@@ -5505,3 +5505,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS05: an end of an ad set or campaign that is there but cannot be read is an error, while the time 0 is "no end"; the brief names only the absent one, and a wrong "no end" would hide a broken answer.
 - TADFS05: an action `lead` or `omni_purchase` without `value` counts as 0, as every absent number but `spend` does (Q41.715); a live check must show that Meta fills `value` when windows are named.
 - TADFS05: a row of figures whose `date_stop` is another day than `date_start` is an error: a sum of several days must not stand under one day.
+- TADFS06: with a special category, a radius place beside other places adds the time zone's country to the countries of those places: Q41.717 only names "radius places only", and a country left out would leave a law unnamed.
+- TADFS06: createCampaign checks its days as the ad set does (empty, impossible, past, before the start) although it does not send them: without a good end no ad set could follow it.
+- TADFS06: an entry of a place search whose key or country does not fit our place ids makes the answer an error; only the types we do not know are left out. The country is not used in a search for interests, which are the same everywhere.

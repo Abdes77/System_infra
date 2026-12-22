@@ -1,9 +1,6 @@
 {
   "fixtures": [],
   "code": [
-    "findTargets",
-    "createCampaign",
-    "createAdGroup",
     "createAd",
     "setStatus",
     "setBudget",

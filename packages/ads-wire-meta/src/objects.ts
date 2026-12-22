@@ -191,7 +191,7 @@ export const getObject: WireOperations['getObject'] = {
 };
 
 /** An empty marker would stand in every name. */
-function checkMarker(marker: string): void {
+export function checkMarker(marker: string): void {
   if (typeof marker !== 'string' || !/^\S+$/.test(marker)) {
     throw new TypeError('a marker must be text without spaces');
   }
