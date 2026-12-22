@@ -5320,3 +5320,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADNS03: `expectedMinor` keeps 6 decimals: it is a figure to compare with, never an amount to pay.
 - TADNS03: the Poisson sum of `waste` counts whole leads (3.9 leads are at most 3); fractions stay in all rates.
 - TADNS03: `waste` uses no `Math.exp`, whose last digit may differ between machines: the sum is made from ratios of neighbouring terms, from the most likely count on, divided by the sum of all. `simple-statistics` stays the check in the tests.
+- TADNS05: `fatigue` leaves today out of both windows, because today's figures are not complete yet; `tired` is false, never an error, when a window has too few impressions.
+- TADNS05: in `fatigue` the drop is judged on the returned numbers, `recentRate <= round6((1 − drop) × beforeRate)` with both rates already rounded; z comes from the unrounded shares (contract section 2, point 7). So 13683 / 138 against 39909 / 575 is tired: 0.7 × 0.014408 rounds to 0.010086.
+- TADNS05: `difference` of `compareRates` is measured against the pooled share, so that swapping a and b only turns the sign.
+- TADNS05: too few tries, hits or days stay `insufficient_data` in `compareRates` also after `maxDays`; the caller (TADX) must end such a test itself when `days >= maxDays`.
+- TADNS05: one lead after 14 days of none is `high` in `anomaly`, by the rule for a MAD of 0; the caller (TADP) filters this out for `leads`.
+- TADNS05: the two-share z is 0 also when the root itself is 0 (a pooled share so small that the product vanishes), and `difference` is 0 when the pooled share is 0 (contract section 2, point 2).
+- TADNS05: "hits together" in `compareRates` adds the hits after they were cut to the tries, and the sum passes `round6` before it is compared with `minHits` (contract section 2, point 3).
+- TADNS05: in the rule of `anomaly` for a MAD of 0 both |x − median| and median / 2 pass `round6`; the row of `day` itself and later rows are never points (contract section 2, point 6).

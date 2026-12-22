@@ -2,7 +2,10 @@
 // extension. Plain `node` loads this file by type stripping, so use only erasable TypeScript: no
 // `enum`, no `namespace`, no constructor parameter properties; `import type` / `export type` for
 // types. The public names are those of spec Q41.202, each named here, never as a star export.
+export { anomaly } from './anomaly.ts';
+export { compareRates } from './compare.ts';
 export { DEFAULTS } from './defaults.ts';
+export { fatigue } from './fatigue.ts';
 export { pacing } from './pacing.ts';
 export { rates, smoothedRate, totals } from './rates.ts';
 export type {
