@@ -69,6 +69,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TS9C: chain a, since 2026-12-22T21:17Z
 - TSCH2: chain a, since 2026-12-22T16:13Z
 - TVSP2: chain b, since 2026-12-22T18:55Z
+- TWEM: chain a, since 2026-12-22T21:17Z
 
 ## Chains
 
