@@ -1087,5 +1087,41 @@
       "since": { "day": "2027-01-10", "previousMaxMinor": 1000, "endDayMoved": true },
       "edits": ["2027-01-10T12:00:00Z"]
     }
+  },
+  {
+    "name": "Google: a budget change of a removed item",
+    "why": "Q41.112: a removed item is not active, so 0 is in force before and after. 12:30 is the same day, so x = 0. The 10th has no row, so it gets one of 0, and `previousMaxMinor` is the highest of 0 in force and no row: 0.",
+    "tags": ["removed-item", "same-day"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "removed",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-08", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "removed",
+      "dailyMinor": 1500,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [{ "day": "2027-01-08", "maxMinor": 1000 }, { "day": "2027-01-10", "maxMinor": 0 }],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 0 },
+      "edits": ["2027-01-10T12:00:00Z"]
+    }
   }
 ]

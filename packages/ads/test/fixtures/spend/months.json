@@ -1485,5 +1485,87 @@
       "inFlight": []
     },
     "expected": { "acc": { "minor": 32000, "nextMinor": 29360, "untilEndMinor": 50200 } }
+  },
+  {
+    "name": "Google: a budget over every row of the month",
+    "why": "With an end day, 10 February. Paused today, the 20th; the rows hold 500, the budget is 1,000 now and no `since` says when it came. Settled to the 18th: 18,000. Open: the 19th and 20th, 2 x 500 x 2 = 2,000. The month counts the higher of `b` and the rows: 30.4 x 1,000 - 18,000 = 12,400 (Q41.111, 5b); with the rows alone, 15,200 - 18,000, it would be 0. 18,000 + 2,000. February 0 (2). End: 2,000.",
+    "tags": ["b-above-rows", "month-full", "open-past"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-20T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            { "itemId": "c", "day": "2027-01-01", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-02", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-03", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-04", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-05", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-06", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-07", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-08", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-09", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-10", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-11", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-12", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-13", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-14", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-15", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-16", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-17", "minor": 1000 },
+            { "itemId": "c", "day": "2027-01-18", "minor": 1000 }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                { "day": "2027-01-01", "maxMinor": 500 },
+                { "day": "2027-01-02", "maxMinor": 500 },
+                { "day": "2027-01-03", "maxMinor": 500 },
+                { "day": "2027-01-04", "maxMinor": 500 },
+                { "day": "2027-01-05", "maxMinor": 500 },
+                { "day": "2027-01-06", "maxMinor": 500 },
+                { "day": "2027-01-07", "maxMinor": 500 },
+                { "day": "2027-01-08", "maxMinor": 500 },
+                { "day": "2027-01-09", "maxMinor": 500 },
+                { "day": "2027-01-10", "maxMinor": 500 },
+                { "day": "2027-01-11", "maxMinor": 500 },
+                { "day": "2027-01-12", "maxMinor": 500 },
+                { "day": "2027-01-13", "maxMinor": 500 },
+                { "day": "2027-01-14", "maxMinor": 500 },
+                { "day": "2027-01-15", "maxMinor": 500 },
+                { "day": "2027-01-16", "maxMinor": 500 },
+                { "day": "2027-01-17", "maxMinor": 500 },
+                { "day": "2027-01-18", "maxMinor": 500 },
+                { "day": "2027-01-19", "maxMinor": 500 },
+                { "day": "2027-01-20", "maxMinor": 500 }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": { "acc": { "minor": 20000, "nextMinor": 0, "untilEndMinor": 2000 } }
   }
 ]

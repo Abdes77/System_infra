@@ -8,6 +8,7 @@ const VALUES: string[] = [
   'CAPABILITIES',
   'changeKey',
   'checkPlan',
+  'itemAfter',
   'landingUrl',
   'objectMarker',
   'parseLanding',

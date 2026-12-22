@@ -815,5 +815,102 @@
       ]
     },
     "expected": { "acc": { "minor": 52500, "nextMinor": 45600, "untilEndMinor": 82500 } }
+  },
+  {
+    "name": "Google: a new campaign in flight that is listed already",
+    "why": "With an end day, 10 February. The create and the start are in flight, and the paused item `acc/c1` is listed already: it is one campaign and counts once (Q41.113). The start finds it: min(16 x 2,000, 30.4 x 1,000) = 30,400 (Q41.111, 5b), not twice that. February min(56,000, 30,400). End: 30,400 + 10 x 2,000.",
+    "tags": ["create-already-listed", "flight-create", "flight-status"],
+    "input": {
+      "now": "2027-01-16T12:00:00Z",
+      "stopped": false,
+      "total": { "limitMinor": 100000, "currency": "USD", "rates": {} },
+      "funds": { "receivedMinor": 1000000, "currency": "USD" },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 100000,
+          "figuresReadAt": "2027-01-16T12:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "acc/c1",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "c6530d728660f33e3144609d3dbbbb41eaa77321f9ca7d1efddcbec3f4206c8a",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "create_campaign",
+            "planKey": "c1",
+            "marker": "abcdefghijkl",
+            "endDay": "2027-02-10",
+            "campaign": {
+              "key": "c1",
+              "accountId": "acc",
+              "platform": "google",
+              "kind": "search",
+              "name": "Spring",
+              "dailyMinor": 1000,
+              "startDay": "2027-01-16",
+              "endDay": null,
+              "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": null },
+              "targeting": {
+                "places": [
+                  {
+                    "country": "NL",
+                    "region": null,
+                    "city": null,
+                    "postalCode": null,
+                    "radiusKm": null,
+                    "latitude": null,
+                    "longitude": null
+                  }
+                ],
+                "excludedPlaces": [],
+                "languages": ["nl"],
+                "ageMin": null,
+                "ageMax": null,
+                "gender": "all",
+                "targets": []
+              },
+              "categories": [],
+              "localServices": false,
+              "negativeKeywords": []
+            }
+          },
+          "basis": { "kind": "plan", "planId": "plan-1", "version": 1 },
+          "reason": { "code": "test", "figures": {} }
+        },
+        {
+          "key": "c5acf9b96a800c888b87cecd8a6f28ca661d6159889e423b83a2e4bd98caf1c1",
+          "accountId": "acc",
+          "platform": "google",
+          "action": { "kind": "set_status", "objectId": null, "planKey": "c1", "status": "active" },
+          "basis": { "kind": "plan", "planId": "plan-1", "version": 1 },
+          "reason": { "code": "test", "figures": {} }
+        }
+      ]
+    },
+    "expected": { "acc": { "minor": 30400, "nextMinor": 30400, "untilEndMinor": 50400 } }
   }
 ]

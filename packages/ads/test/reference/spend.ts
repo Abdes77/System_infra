@@ -25,9 +25,20 @@ export interface ChangedAt {
 const DAY = 86_400_000;
 const MINUTE = 60_000;
 
-const at = (day: string): number => Date.parse(`${day}T00:00:00Z`);
-const plus = (day: string, n: number): string =>
-  new Date(at(day) + n * DAY).toISOString().slice(0, 10);
+/** Keeps the answers of a function that is asked the same thing again and again. */
+function kept<Key, Value>(answer: (key: Key) => Value): (key: Key) => Value {
+  const answers = new Map<Key, Value>();
+  return (key) => {
+    const known = answers.get(key);
+    if (known !== undefined) return known;
+    const value = answer(key);
+    answers.set(key, value);
+    return value;
+  };
+}
+const at = kept((day: string): number => Date.parse(`${day}T00:00:00Z`));
+const textOf = kept((ms: number): string => new Date(ms).toISOString().slice(0, 10));
+const plus = (day: string, n: number): string => textOf(at(day) + n * DAY);
 const daysFrom = (a: string, b: string): number => (at(b) - at(a)) / DAY;
 const isDay = (day: string): boolean =>
   /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(at(day)) && plus(day, 0) === day;
@@ -219,15 +230,24 @@ function costOf(range: Range, state: State, context: Context): Parts {
   const inFlightBound = (open: string[], first: string, last: string): bigint => {
     if (period.kind === 'week' && platform !== 'meta') return byDay(open);
     const b2 = big(b ?? 0);
+    // Stricter than the text (TADKS10, docs/DECISIONS.md): Amazon publishes nothing for the month of a
+    // change (5e); a change on the 1st brings all days of the month (5d); a change after midnight can
+    // follow on a whole day of the old budget.
+    const late = worksOn >= first && worksOn <= last;
+    const full = period.kind === 'week' ? 7250n : fullMonth(first);
+    const anew = most(full, period.kind === 'week' ? 0n : big(1000 * daysIn(first)));
     if (first > today) {
-      const full = period.kind === 'week' ? 7250n : fullMonth(first);
-      const late = worksOn >= first && worksOn <= last ? f * b2 : 0n;
-      return least(byDay(open), full * b2) + late;
+      if (!late) return least(byDay(open), full * b2);
+      return (platform === 'amazon' ? byDay(open) : least(byDay(open), anew * b2)) + f * b2;
     }
-    const full = period.kind === 'week' ? 7250n : most(fullMonth(first), big(1000 * daysIn(first)));
+    if (platform === 'amazon') return byDay(open);
+    const extra = period.kind === 'week' ? 250 : 0;
+    const tomorrow =
+      late && worksOn > today ? f + big(1000 * (daysFrom(worksOn, last) + 1) + extra) : 0n;
     const after = open.filter((day) => day >= today);
     return (
-      byDay(open.filter((day) => day < today)) + least(byDay(after), f * budget(today) + full * b2)
+      byDay(open.filter((day) => day < today)) +
+      least(byDay(after), f * budget(today) + most(anew, tomorrow) * b2)
     );
   };
 
@@ -254,9 +274,9 @@ function costOf(range: Range, state: State, context: Context): Parts {
   // Q41.111, 6
   if (item.lifetimeLeftMinor !== null && openDays.length > 0) {
     const lifetime = 1000n * (readOn(openDays) + big(item.lifetimeLeftMinor));
-    if (item.dailyMinor !== null) open = least(open, lifetime);
-    // Once the end day is past nothing of it is left for the next month (Q41.111, 2).
-    else open = range === 'next' && ended ? 1000n * readOn(openDays) : lifetime;
+    // Once the end day is past, next month costs only what the rows say (Q41.111, 2).
+    const all = item.dailyMinor === null && !(range === 'next' && ended);
+    open = all ? lifetime : least(open, lifetime);
   }
   return { settled: readOn(days.filter(settled)), open };
 }
@@ -451,8 +471,9 @@ export function referenceItemAfter(
   if (start(t0) === start(t1)) x = 1000 * daysFrom(t0, t1);
   else if (period.kind === 'week') x = 7000 - 1000 * (daysFrom(t1, plus(start(t1), 6)) + 1);
   else {
-    const full = period.fullMonthMilliDays ?? 1000 * daysIn(t1);
-    x = Math.max(0, full - 1000 * (daysFrom(t1, lastOf(t1)) + 1));
+    // a change on the 1st brings all days of the month (5d), also at Google (TADKS10, docs/DECISIONS.md)
+    const full = Math.max(period.fullMonthMilliDays ?? 0, 1000 * daysIn(t1));
+    x = full - 1000 * (daysFrom(t1, lastOf(t1)) + 1);
   }
   const f = big(dayPerMille);
   const added = (big(after.dailyMinor ?? 0) * big(x) + f - 1n) / f;

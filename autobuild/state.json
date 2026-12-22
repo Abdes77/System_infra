@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01LiNewynApN6q64Yceo1WrK",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADKS10",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7232abfafc909416ae594381baf669b080f8a040",
+    "issued": false,
+    "issued_at": "2026-12-22T11:43:32Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -88,7 +97,7 @@
     },
     "TADKS10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADKS11": {
       "status": "todo",
