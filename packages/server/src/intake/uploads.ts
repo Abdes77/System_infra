@@ -317,6 +317,8 @@ export async function addSource(
     });
     await settle(db, actor, userId, source, null);
   } catch (error) {
+    // Its person completed it once the bytes were there: it is in, and a run may read it already.
+    if (error instanceof Settled && error.state !== 'failed') return { sourceId: source.id };
     // Nobody can go on with it: it goes, so that a caller that tries again does not fill the project.
     await discard(db, actor, source);
     throw error;

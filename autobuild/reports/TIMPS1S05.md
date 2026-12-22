@@ -2,8 +2,8 @@ STATUS: DONE
 
 # TIMPS1S05 · Uploads of source files
 
-Verify: exit 0 in 1643 s
-Added to verify: 4.9 s
+Verify: exit 0 in 1592 s
+Added to verify: 5.4 s
 
 One whole run, after the last change of code: `Tests 52120 passed | 48 skipped`, no failed file. It again takes longer than the
 1,150 to 1,370 s the brief names, as in S04; I did not look into why.

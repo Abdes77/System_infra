@@ -22,7 +22,12 @@ import { unique } from '../request-path/support.ts';
 import { addRun, inChange, logOf, type Reply, refusalOf, sql } from './support.ts';
 
 /** What the store of a test does otherwise than the local one. */
-const store = vi.hoisted(() => ({ noHash: false, failing: '' as '' | 'remove' | 'write' }));
+const store = vi.hoisted(() => ({
+  noHash: false,
+  failing: '' as '' | 'remove' | 'write',
+  /** Runs once the bytes of a server's write are stored, before the writer goes on. */
+  written: null as (() => Promise<unknown>) | null,
+}));
 vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
   const real = await importOriginal<typeof ObjectStoreModule>();
   return {
@@ -38,7 +43,10 @@ vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
             : run(input);
       const overrides: Partial<ObjectStoreModule.ObjectStore> = {
         remove: unless('remove', local.remove),
-        write: unless('write', local.write),
+        write: unless('write', async (input) => {
+          await local.write(input);
+          await store.written?.();
+        }),
         stat: async (ref) => {
           const stat = await local.stat(ref);
           if (!stat || !store.noHash) return stat;
@@ -123,7 +131,7 @@ beforeAll(async () => {
   );
 }, 120_000);
 beforeEach(() => {
-  Object.assign(store, { noHash: false, failing: '' });
+  Object.assign(store, { noHash: false, failing: '', written: null });
 });
 afterAll(() => {
   setQuotaUsage(was);
@@ -644,6 +652,23 @@ describe('addSource', () => {
       expect(await why(add(projectId))).toBe(`project_${state}`);
     }
     expect(await counts(projectId)).toEqual(before);
+  });
+
+  it('keeps the source when its person completes it before the server does', async () => {
+    const projectId = await project();
+    const states: unknown[] = [];
+    store.written = async () => {
+      const { sources } = ok(await as(ws, 'projects.get', { projectId }));
+      const input = { projectId, sourceId: sources[0].id };
+      states.push(ok(await as(ws, 'files.complete', input)).state);
+    };
+    const { sourceId } = await add(projectId);
+    expect(states).toEqual(['uploaded']);
+    expect((await sourceRow(sourceId))?.state).toBe('uploaded');
+    const fileId = await fileIdOf(ws, sourceId);
+    expect(await fileRow(fileId)).toMatchObject({ status: 'scanning', deleted: false });
+    expect(await bytesIn(fileId)).toEqual(DATA);
+    expect(await actionsOf(sourceId)).toEqual(['intake.file.start', 'intake.file.complete']);
   });
 
   it('leaves no source behind when the store does not take the bytes', async () => {

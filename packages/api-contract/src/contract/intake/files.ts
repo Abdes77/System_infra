@@ -42,7 +42,8 @@ export const files = {
   /**
    * Says that the bytes were sent. Bytes that are missing or not what was announced make the file
    * `failed`, are removed and answer `VALIDATION` `file_content`; otherwise it is `uploaded`. A file
-   * that is no longer `uploading` is answered with the state it has.
+   * that is no longer `uploading` is answered with the state it has. `CONFLICT` for one that is:
+   * `project_closed`, `project_removing`, `files_not_configured`.
    */
   complete: procedure({ ...member, effect: 'change' })
     .input(bySource)
