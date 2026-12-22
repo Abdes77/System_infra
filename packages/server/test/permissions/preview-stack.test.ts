@@ -2,7 +2,8 @@
 // pages previews the published configuration with the draft's pages and navigation items laid
 // over it. The draft's roles, record types and fields are not in that preview, including a field
 // removed from the published configuration and added again in the draft under its old id, whose
-// old values stay hidden. Every preview is read-only, unless the header is `live` and the user
+// old values stay hidden. The preview of a holder of `config.publish` draws the whole draft, and
+// reads and writes records with the published record types and fields too. Every preview is read-only, unless the header is `live` and the user
 // holds `config.publish`. A draft page that names draft-only roles, record types and fields
 // answers without a server error.
 import { newId } from '@erp/db/id';
@@ -235,10 +236,13 @@ describe('the preview of a user who may edit pages and not publish', () => {
       expect(list.status, label).toBe(200);
       expect(JSON.stringify(list.data), label).not.toContain(SECRET);
     }
-    // Control: the holder of `config.publish` previews the whole draft, the field included.
-    const full = await g.call(admin(), 'records.get', { typeId: DEAL, id: oldRecordId }, READ_ONLY);
-    expect(full.status).toBe(200);
-    expect((full.data as Row).values[OLD_FIELD]).toBe(SECRET);
+    // Nor to the holder of `config.publish`, who previews the whole draft.
+    for (const headers of PREVIEWS) {
+      const full = await g.call(admin(), 'records.get', { typeId: DEAL, id: oldRecordId }, headers);
+      expect(full.status).toBe(200);
+      expect((full.data as Row).values[NAME]).toBe('old deal');
+      expect(JSON.stringify(full.data)).not.toContain(SECRET);
+    }
   }, 60_000);
 
   it('answers a draft page with dangling references without a server error', async () => {
@@ -314,7 +318,8 @@ describe('the preview of a holder of config.publish', () => {
       READ_ONLY,
     );
     expect(readOnly.status, JSON.stringify(readOnly.data)).toBe(403);
-    const live = await g.call(
+    // A field only the draft has is unknown to a live preview too.
+    const drafted = await g.call(
       admin(),
       'records.create',
       {
@@ -323,9 +328,17 @@ describe('the preview of a holder of config.publish', () => {
       },
       LIVE,
     );
+    expect(drafted.status, JSON.stringify(drafted.data)).toBe(422);
+    expect(JSON.stringify(drafted.data)).toContain('unknown_field');
+    const live = await g.call(
+      admin(),
+      'records.create',
+      { typeId: DEAL, values: { [STAGE]: 'lead', [NAME]: 'live preview' } },
+      LIVE,
+    );
     expect(live.status, JSON.stringify(live.data)).toBe(200);
     const row = live.data as Row;
-    expect(row.values[DRAFT_FIELD]).toBe('draft value');
+    expect(row.values[NAME]).toBe('live preview');
     const removed = await g.call(
       admin(),
       'records.remove',

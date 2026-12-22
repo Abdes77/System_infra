@@ -282,6 +282,11 @@ code).
 | T20E | T20EM3 | independent review of the third merge of main (T06C): the merged `docs/contracts/tenancy.md` and its record lines (done on Opus at high) | `autobuild/reports/T20EM3.review.md` |
 | T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
 | T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
+| T13E | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B, no Fable) | `autobuild/archive/T13E/PLAN_REVIEW.md` |
+| T13E | T13ES02 | independent review of `proposeDraftOps` and its kind filter (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES02'` |
+| T13E | T13ES03 | independent isolation and permissions review of `aiBuilder.propose` (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES03'` |
+| T13E | T13ES07 | independent review of the hardening pass, kind filter and procedure end to end (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES07'` |
+| T13E | merge of main (453109cf9) | independent review of the merge on the builder help path (permissions, monthly AI quota added to `aiBuilder.propose`), done on Opus at high; Fable second look owed | `autobuild/archive/T13E/reports/T13EmergeMain.review.md` |
 
 ## T05
 
@@ -322,3 +327,16 @@ code).
 - TADK TADKS02: independent review of the spending rules in `CAPABILITIES` against the vendors' pages (was fable high, ran on opus high) — commits: 31f708d15, and the review commit (git log --grep '^TADKS02')
 - TADK TADKS09: independent review of the cost cases (was fable high, ran on opus high) — commits: 85c067fa1, and the review commit (git log --grep '^TADKS09')
 - TADK TADKS09B: independent review of the guard's and the watchdog's cases (was fable high, ran on opus high) — commits: 21db01ac7, and the review commit (git log --grep '^TADKS09B')
+- T13F plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — no commits (plan); `autobuild/archive/T13F/FABLE_OWED.md`
+- T13F T13FS02b: second look at the AI step's runner (rendering as the principal, model input, injection frame; independent review done on opus high) — commits: 59ac122cd, 47dad7dc1, 5614e5096, 30515c96d
+| T14E | T14ES01 | independent review of the three tenant tables and the revoked DELETE (tenant isolation, frozen clause; done on Opus at high) | `git log --oneline --grep '^T14ES01'`: 22a1163ce, 84069bec5 |
+| T14E | T14ES02 | independent review of the race-safe create around commitChange (design 5 item 4; done on Opus at high) | `git log --oneline --grep '^T14ES02'`: 8086baf53, c9334c689 |
+| T14E | T14ES03 | independent review of the per-tenant default-entity online step run as the migrator (design 5 item 7; done on Opus at high) | `git log --oneline --grep '^T14ES03'`: 719f8a30c, 7e3e97fdb |
+| T14E | T14ES04 | independent review of the entity write actions (design 5 item 4; done on Opus at high) | `git log --oneline --grep '^T14ES04'`: fc8b4b2a2, 983c5944d |
+| T14E | T14ES05 | independent review of the `money.entities.*` procedures (permissions, design 5 item 6; done on Opus at high) | `git log --oneline --grep '^T14ES05'`: 6c23a5b92, d7a18c93f |
+| T14E | T14ES06 | independent review of `money.currencies.*` and `money.rates.*` (isolation, design 5 item 4; done on Opus at high) | `git log --oneline --grep '^T14ES06'`: 1fed96384, 1e007991b |
+| T14E | T14ES07a | independent review of the rate source `rateSourceFor(tenantId)` (tenant isolation of rate reads; done on Opus at high) | `git log --oneline --grep '^T14ES07a'`: 47d3dc79d, 010f00b91 |
+| T14E | T14ES08 | independent review of the procedure `money.rates.table` (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14ES08'`: 06b6d5999, c9db08c8b |
+| T14E | T14ES09 | independent review of the store option `moneyCounts` (record store, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14ES09'`: 65b98917a, a9e7b21e5 |
+| T14E | T14ES10 | independent review of totals in one currency: `convert`, `convertedTotals`, K2 case 2 (permissions; done on Opus at high) | `git log --oneline --grep '^T14ES10'`: 3085942bf, 4a7507a03 |
+| T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |

@@ -144,6 +144,8 @@ const allowedMajor = {
   'fast-check': '5',
   // Width of a character in the text lengths of @erp/ads (TADKS01; MIT).
   'get-east-asian-width': '1',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
 };
 
 const errors = [];
