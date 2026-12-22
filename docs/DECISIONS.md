@@ -5827,3 +5827,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADNS10: TADP's default rule `notify_anomaly` must filter `leads` (only `low`, or a median above 0), because one lead after 14 days of none is `high` in `anomaly`.
 - TADNS10: TADP merges a policy's `params` over `DEFAULTS` before the call: `p` is the whole set or absent, and a missing or unknown member throws.
 - TADNS10: the package cannot know which platform a figure came from; design decision A21 (a platform's figures steer only that platform) is TADP's to keep.
+- TIMPFB second merge of main (22 December 2026, main 1071cf86): lists keep both sides, `autobuild/kpi.json` is main's (K1 is read again by TIMPFBS08).
