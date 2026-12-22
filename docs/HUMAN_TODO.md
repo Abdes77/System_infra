@@ -152,6 +152,8 @@ order. Several items change frozen contract files: the owner gave standing conse
    tenant. Today the access is only in the staff audit log.
    - Confirm: a browser test starts a support sign-in and finds the email and the list entry.
    - Done in track T01A (T01AS07, T01AS20, T01AS12): the support sign-in writes the tenant's `staff_access` row before the session exists, the tenant's admins are emailed, and `/settings/staff-access` lists every access; `e2e/support.spec.ts` finds the email and the entry.
+1.14 **Plans for the money features.** Decide which plans get `money.entities` and `money.currencies` (and, after T14N, `money.numbering`) and add them in `tools/seed/platform.mjs`. Until then switch them on per tenant with a staff override. (from T14E)
+1.15 **Signup and the currency.** Decide whether signup asks for country and currency. Today every new workspace's default company starts with base currency USD; the admin changes it under Settings, Company. (from T14E)
 1.T15V-1 (from T15VS10, track T15V) **A Peppol access point.** Open an account with a Peppol access point (planned: Storecove), sign its contract and data-processing agreement, compare its price with `docs/plan/COSTS.md`, and put the API key in the hosting secrets. Until then invoices are sent by e-mail only. (Storecove is not among the accounts of `docs/ACCOUNTS.md`, so this one is the owner's; a sandbox key also serves item 9.T15V-2.)
    - Confirm: the key is in the hosting secrets as `STORECOVE_API_KEY` (item 5.T15V-1).
 
@@ -464,6 +466,7 @@ explains each one in one line. Make each secret fresh, for example with
    15 or 30 minutes. Hobby limits to know: a cron at most once a day, and the function duration and
    regions of the plan. Check the current limits on Vercel's pricing page.
    - Confirm: both `/api/health` answer 200, and a monitor call with the secret answers 200.
+6.7 **After the release that carries T14E,** `pnpm db:online` must run (step `1415_money_default_entity`). (from T14E)
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -1048,6 +1051,11 @@ No account is needed. The US pack is data in `packages/country-packs/packs/us/`;
 - Published values that differ from the pack's, for a decision (T14US08 `Facts differing:`): Stripe's `txcd_10103000` is "Software as a service (SaaS) - personal use" (business use is `txcd_10103001`) and `txcd_10201000` is "Video Games - downloaded - non subscription - with permanent rights" (Stripe has no general digital goods code); design P7's codes are kept. `@classytic/us-tax` gives `gross` for GA, PA and WA where the pack keeps retail (GA), gross (PA) and retail from 2020 (WA). No other differing value was found.
 - Facts written from memory, to check first: the five states without state sales tax (AK, DE, MT, NH, OR); the sales tax regime, codes and exemption wording (`tax.json`); the nexus start days, earlier rows, periods and measures listed above; the usual small-business chart layout and names (`chart.json`); the $600 and $2,000 thresholds and 2020 as the first tax year (`reports.json`). After a correction, raise the pack's `version` and `checkedOn` in `pack.json` and run `pnpm test packages/country-packs`.
 - [x] T13FS04 (acceptance of track T13F) was blocked by the run tool only because the merge of main into the branch fell inside its diff window (main's files counted as the step's); its acceptance passed, and the closing ran it again on the merged branch (21 December 2026, docs/DECISIONS.md "T13F closing"). Nothing for the owner to do.
+
+## Legal entities, currencies and rates (track T14E)
+
+- [ ] Autobuild could not build step T14ES13b "Acceptance run of track T14E (again, after the K4 repair)": its builder reported BLOCKED again after a rescue. Blocked on one "Done when" item only: `node tools/accept/run.mjs --check` exits 1 ("no entry for suite signin:takeover, signin:routes, signin:existing-sessions, signin:library-facts, kpi:ai"). These five suites come from other tracks via main (`tools/accept/suites.json`); HEAD's `docs/acceptance/suites.json` never had them, and no suite of this track's list is missing. Recording them needs those tracks' suites run; this step repairs nothing and was not told to run them. Everything else holds. Left out because they depend on it: T14ES14. Brief: autobuild/steps/T14ES13b.md. Its partial work is saved as autobuild/failed/T14ES13b.patch (apply with "git apply").
+- Track T14E, acceptance: step T14ES13b (the acceptance run) was blocked on one item, `node tools/accept/run.mjs --check`, which now names four suites of other tracks with no entry in `docs/acceptance/suites.json` (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`; `main` does not record them either; the fifth, `kpi:ai`, is recorded on `main` since 22 December 2026). Every suite of this track passed. Run those four suites and record them (`pnpm accept:run` for each) before the final merge. K6's shell is 318.65 kB: 11.04 kB over main's reading at the start of T14E (307.61 kB), of which 1.29 kB comes from step T14ES11 and the rest was already on the branch before it (`docs/DECISIONS.md`, `T14ES11: K6`); at closing it is 1.40 kB over current main (317.25 kB at 70e8fbfcd, unchanged at 94e5a6a5), the gate allows 1.0 kB; the target of 350 kB is met.
 
 ## Advertising (part 41): applications with the platforms
 
