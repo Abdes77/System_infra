@@ -5,8 +5,9 @@ import { literal, type Written } from './restli.ts';
 import type { WireRequest } from './wire.ts';
 
 const ROOT = 'https://api.linkedin.com/rest/';
-const MAX_ADDRESS = 8_000;
-const MAX_QUERY = 4_000;
+/** The longest address and query of any request (Q41.1007). */
+export const MAX_ADDRESS = 8_000;
+export const MAX_QUERY = 4_000;
 /** The most the gate sends without `maxRequestBytes`. */
 export const MAX_BODY = 262_144;
 /** The credential by its name. The gate puts the token in its place. */

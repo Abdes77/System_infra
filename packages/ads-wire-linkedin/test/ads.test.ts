@@ -141,6 +141,7 @@ describe('createAd refuses', () => {
       ...['', 'example.com/r', '//example.com/r', 'ftp://example.com', 'javascript:alert(1)'],
       ...['https://', 'https:example.com', 'https://exa mple.com', ' https://example.com'],
       ...['https://example.com/\n', 'https://example.com/a b', 'https:\\\\example.com', null],
+      ...['https:///example.com/r', 'http:////example.com/r'],
     ].map((finalUrl): [string, object] => [
       `the landing page ${JSON.stringify(finalUrl)}`,
       { finalUrl },

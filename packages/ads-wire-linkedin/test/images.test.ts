@@ -112,6 +112,8 @@ const HOSTILE: [string, string][] = [
   ['a placeholder in the query', `${GOOD}&a={{secret:oauthAccessToken}}`],
   ['a placeholder in the path', `${HOST}/dms-uploads/{{secret:clientId}}`],
   ['half a placeholder', `${GOOD}&a={{`],
+  ['a query over 4,000 bytes', `${HOST}/dms-uploads/a?${'a'.repeat(4_001)}`],
+  ['more than 8,000 bytes', `${HOST}/dms-uploads/`.padEnd(8_001, 'a')],
 ];
 
 describe('the address the token goes to', () => {
@@ -119,6 +121,8 @@ describe('the address the token goes to', () => {
     GOOD,
     `${HOST}/dms-uploads/D4D10AQ_-x/feedshare-uploadedImage/0`,
     `${HOST}/dms-uploads/a?ut=a%2Fb%3D&url=https://example.com/../x&n={1}`,
+    `${HOST}/dms-uploads/a?${'a'.repeat(4_000)}`,
+    `${HOST}/dms-uploads/`.padEnd(8_000, 'a'),
   ])('is taken unchanged, %s', (address) => {
     expect(taken(address)).toBe(true);
   });

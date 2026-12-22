@@ -4,7 +4,7 @@
 import { parsing, unreadable } from './errors.ts';
 import { identityUrn, idOf, urn } from './ids.ts';
 import { isObject, readJson } from './json.ts';
-import { BEARER, MAX_BODY, restRequest } from './request.ts';
+import { BEARER, MAX_ADDRESS, MAX_BODY, MAX_QUERY, restRequest } from './request.ts';
 import { value } from './restli.ts';
 import type { WireOperations } from './wire.ts';
 
@@ -19,6 +19,7 @@ const MAX_IMAGE = 6_291_456;
  */
 function isUploadAddress(text: unknown): text is string {
   if (typeof text !== 'string' || !text.startsWith(ORIGIN + FOLDER)) return false;
+  if (text.length > MAX_ADDRESS) return false;
   // Only visible ASCII; no fragment, no backslash, no sign of a credential placeholder.
   if (!/^[\x21-\x7e]+$/.test(text) || /[#\\]|\{\{/.test(text) || !URL.canParse(text)) return false;
   const url = new URL(text);
@@ -29,6 +30,7 @@ function isUploadAddress(text: unknown): text is string {
     url.username === '' &&
     url.password === '' &&
     url.hash === '' &&
+    url.search.length <= MAX_QUERY + 1 &&
     // The same path to every reader: no dots to resolve, and nothing encoded, such as a slash.
     url.pathname === path &&
     !path.includes('%')

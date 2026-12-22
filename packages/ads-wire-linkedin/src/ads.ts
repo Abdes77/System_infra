@@ -27,8 +27,8 @@ function theImage({ images, videos }: CreateAdInput): string {
 
 /** The address as it came: its marker is how a visit is traced back to the ad. */
 function landingPage(address: string): string {
-  // `URL` repairs white space and backslashes, and what is sent is the text.
-  if (!/^https?:\/\/[^\s\p{Cc}\\]+$/iu.test(address) || !URL.canParse(address)) {
+  // `URL` repairs white space, backslashes and a third slash, and what is sent is the text.
+  if (!/^https?:\/\/(?!\/)[^\s\p{Cc}\\]+$/iu.test(address) || !URL.canParse(address)) {
     throw new TypeError('The landing page is not an http or https address');
   }
   if (address.length > MAX_LANDING_PAGE) {
