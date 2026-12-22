@@ -5448,6 +5448,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS09: `setEndDay` gives back the id of the ad group, not of the campaign, and an answer that states another `campaign_id` than the input is `unknown`. Why: the ad group is what TikTok says it changed, and the campaign is not sent.
 - TADTS09: `setBid` with `max_clicks` or `target_cost` is accepted without a check that it fits the ad group. Why: the input has no goal; an amount TikTok did not take is missing in the answer or differs, which is `unknown`.
 - TADTS09 review: `setBid` is `unknown` as well when the answer states an `optimization_goal` the amount is not for (`bid_price`: `CLICK`; `conversion_bid_price`: the four goals of the page and `LEAD_GENERATION`). Why: the page calls the amount valid only with those goals, so one that TikTok merely gives back has no effect.
+- TADTS10: an answer of `readFigures` with fewer rows than TikTok counts (`total_number`, `page_size`), or without these two numbers, is `unknown`, which the brief does not name. Why: a row that is missing takes its spending along. The size is the one TikTok states, so smaller pages than asked for are read too. Not confirmed that `total_number` counts exactly the rows given.
+- TADTS10: a negative `spend`, count or value is unreadable (`unknown`), and so is a count that is neither `-`, missing, `null` nor a whole number. Why: a negative figure would lower a sum, and only "none" may be read as 0.
+- TADTS10: `valueMinor` is rounded down. Why: Q41.903 names no direction for it; it is a result, not a cost, and should not look better than it is.
+- TADTS10: Promote campaigns (made in the TikTok app) are not asked for with `campaign_system_origins`. Why: `listObjects` does not see them either, and TikTok's page shows the filter with `PROMOTE` alone and does not name `ad_id_v2` for them; an error there would stop every figure. `WIRE_NOTES` lists what each level leaves out.
+- TADTS10: the header `x-tt-ads-throttle` decides before the body is read, on every level. Why: TikTok counts the ads of the account, not the objects asked for (doc 1738864850353154), so a sum per campaign or account can be cut as well.
 
 ## Final build, track T11E
 

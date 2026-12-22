@@ -5,7 +5,7 @@ import { refuse } from './refuse.ts';
 import type { WireError, WireResponse } from './wire.ts';
 
 export type RowsPage =
-  | { ok: true; rows: unknown[]; nextPage: number | null }
+  | { ok: true; rows: unknown[]; nextPage: number | null; pageInfo: unknown }
   | { ok: false; error: WireError };
 
 /** The page number of a cursor; TikTok counts from 1. */
@@ -25,7 +25,8 @@ export function readRows(
   if (!answer.ok) return answer;
   const rows = listAt(answer.data, key);
   if (rows === undefined || rows.length > pageSize) return { ok: false, error: missing(key) };
-  const pages = wholeAt(at(answer.data, 'page_info'), 'total_page');
+  const pageInfo = at(answer.data, 'page_info');
+  const pages = wholeAt(pageInfo, 'total_page');
   if (pages === undefined || pages < 0) return { ok: false, error: missing('page_info') };
-  return { ok: true, rows, nextPage: page < pages ? page + 1 : null };
+  return { ok: true, rows, nextPage: page < pages ? page + 1 : null, pageInfo };
 }

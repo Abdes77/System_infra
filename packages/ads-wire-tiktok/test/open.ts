@@ -3,7 +3,6 @@
  * `members.test.ts` compares this list with the object.
  */
 export const OPEN: string[] = [
-  'readFigures',
   'listLeadForms',
   'listLeads',
   'listConversions',

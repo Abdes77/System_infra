@@ -6,6 +6,7 @@ import { setBid, setBudget, setEndDay, setStatus } from './change.ts';
 import { createAd } from './create-ad.ts';
 import { createAdGroup } from './create-ad-group.ts';
 import { createCampaign } from './create-campaign.ts';
+import { readFigures } from './figures.ts';
 import { findByMarker } from './find.ts';
 import { findTargets } from './find-targets.ts';
 import { listIdentities } from './identities.ts';
@@ -34,7 +35,7 @@ export const wire: AdsWire = {
     getObject,
     findByMarker,
     findTargets,
-    readFigures: notBuilt('readFigures'),
+    readFigures,
     createCampaign,
     createAdGroup,
     createAd,
