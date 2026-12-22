@@ -45,7 +45,7 @@ export {
 } from './merge.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
-export { resolveConfig } from './resolve.ts';
+export { resolveConfig, resolveRecordTypes } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
 export {
   checkerFor,

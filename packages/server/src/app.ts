@@ -40,7 +40,7 @@ import {
   routeLimiter,
 } from './middleware/route-limiter.ts';
 import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
-import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
+import { type FreshRuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
 import {
   otherHostRefusal,
@@ -269,16 +269,18 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
  * The tenant-state reader of one app. Its 30 s cache starts afresh whenever a payment event
  * changed a non-payment clock in this process, so a paid invoice unlocks the workspace at once.
  */
-function paymentAwareReader(now?: () => number): RuntimeReader {
+function paymentAwareReader(now?: () => number): FreshRuntimeReader {
   let reader = runtimeReader(now);
   let seen = billingChanges();
+  const current = (): FreshRuntimeReader => {
+    if (billingChanges() !== seen) {
+      seen = billingChanges();
+      reader = runtimeReader(now);
+    }
+    return reader;
+  };
   return {
-    get(tenantId) {
-      if (billingChanges() !== seen) {
-        seen = billingChanges();
-        reader = runtimeReader(now);
-      }
-      return reader.get(tenantId);
-    },
+    get: (tenantId) => current().get(tenantId),
+    fresh: (tenantId) => current().fresh(tenantId),
   };
 }

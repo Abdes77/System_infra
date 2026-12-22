@@ -17,6 +17,15 @@ export interface RuntimeReader {
   get(tenantId: string): Promise<TenantState | null>;
 }
 
+/** A reader that can also pass by its cache. */
+export interface FreshRuntimeReader extends RuntimeReader {
+  /**
+   * Reads the state now, although it may be cached, and refills the cache with it; null for an
+   * unknown tenant.
+   */
+  fresh(tenantId: string): Promise<TenantState | null>;
+}
+
 /** The limits a tenant's context holds, from its runtime row. */
 export type LimitsOf = (
   tenantId: string,
@@ -34,29 +43,34 @@ export function runtimeReaderWith(
   limitsOf: LimitsOf,
   now?: () => number,
   allowanceOf?: AllowanceOf,
-): RuntimeReader {
+): FreshRuntimeReader {
   const cache = ttlCache<TenantState>(RUNTIME_TTL_MS, now);
+  const fresh = async (tenantId: string): Promise<TenantState | null> => {
+    const found = await platformApi().tenant_runtime(tenantId);
+    if (!found) {
+      cache.delete(tenantId);
+      return null;
+    }
+    const [limits, billing] = await Promise.all([
+      limitsOf(tenantId, found),
+      platformApi().billing_state(tenantId),
+    ]);
+    const current = { features: [...found.features], limits };
+    const allowed = allowanceOf ? allowanceOf(current, billing) : current;
+    const runtime: TenantState = {
+      ...found,
+      status: billing.state === 'closed' ? 'closed' : found.status,
+      features: allowed.features,
+      limits: allowed.limits,
+      billing,
+    };
+    cache.set(tenantId, runtime);
+    return runtime;
+  };
   return {
+    fresh,
     async get(tenantId) {
-      const cached = cache.get(tenantId);
-      if (cached) return cached;
-      const found = await platformApi().tenant_runtime(tenantId);
-      if (!found) return null;
-      const [limits, billing] = await Promise.all([
-        limitsOf(tenantId, found),
-        platformApi().billing_state(tenantId),
-      ]);
-      const current = { features: [...found.features], limits };
-      const allowed = allowanceOf ? allowanceOf(current, billing) : current;
-      const runtime: TenantState = {
-        ...found,
-        status: billing.state === 'closed' ? 'closed' : found.status,
-        features: allowed.features,
-        limits: allowed.limits,
-        billing,
-      };
-      cache.set(tenantId, runtime);
-      return runtime;
+      return cache.get(tenantId) ?? fresh(tenantId);
     },
   };
 }

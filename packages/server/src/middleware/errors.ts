@@ -43,16 +43,18 @@ export function tenantBusyError(retryAfterSeconds: number): ORPCError<'TENANT_BU
 /**
  * A handler's `TENANT_BUSY` answer gets `Retry-After` with its `retryAfterSeconds`, as the
  * refusal written by a stage (`tenantBusyResponse`) has. Only a 429 without the header is read (a
- * copy of its body).
+ * copy of its body): the oRPC `{ json, meta }` envelope, or the plain error inside it.
  */
 export async function retryAfterOfBusy(response: Response): Promise<void> {
   if (response.status !== 429 || response.headers.has('Retry-After')) return;
+  type Busy = { code?: unknown; data?: { retryAfterSeconds?: unknown } };
   const body = (await response
     .clone()
     .json()
-    .catch(() => null)) as { json?: { code?: unknown; data?: { retryAfterSeconds?: unknown } } };
-  const seconds = body?.json?.data?.retryAfterSeconds;
-  if (body?.json?.code === 'TENANT_BUSY' && typeof seconds === 'number') {
+    .catch(() => null)) as (Busy & { json?: Busy }) | null;
+  const error = body?.json ?? body;
+  const seconds = error?.data?.retryAfterSeconds;
+  if (error?.code === 'TENANT_BUSY' && typeof seconds === 'number') {
     response.headers.set('Retry-After', String(seconds));
   }
 }

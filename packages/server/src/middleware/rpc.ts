@@ -18,7 +18,7 @@
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
-import { ORPCError, type Router } from '@orpc/server';
+import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
 import { type AuthSession, type ClientAuth, signinSwitchedOff } from '../auth/index.ts';
@@ -28,8 +28,9 @@ import { quotaRefusal } from '../limits/quota.ts';
 import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { usageOf } from '../usage.ts';
-import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
-import { fail, retryAfterOfBusy, tenantBusyError, tenantBusyResponse } from './errors.ts';
+import { type AppEnv, baseContext, type RequestContext, type TenantState } from './context.ts';
+import { fail, retryAfterOfBusy, tenantBusyResponse } from './errors.ts';
+import { procedureErrors } from './procedure-errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate, type SessionOutcome } from './session.ts';
 import { stageRefusal } from './stage.ts';
@@ -109,15 +110,6 @@ export interface RpcDeps {
   report?: ErrorReporter | undefined;
 }
 
-/**
- * Whether an error thrown inside a procedure is one to report: anything that is not one of the
- * contract's errors (the oRPC handler answers it as a 500), and a contract error of status 500
- * or more. `NOT_FOUND`, `VALIDATION` and the like are answers, not failures.
- */
-function reportable(error: unknown): boolean {
-  return !(error instanceof ORPCError) || error.status >= 500;
-}
-
 /** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */
 export function procedurePath(request: Request): string {
   const { pathname } = new URL(request.url);
@@ -151,31 +143,9 @@ export async function holdsAnyGrant(
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   const metas = deps.metas ?? METAS;
   checkLazyAccess(metas);
-  // The oRPC handler turns an error of a handler into its 500 answer itself, so the app's
-  // `onError` never sees it: the interceptor hands it to the reporter first (never awaited, a
-  // failing reporter changes no answer). A refusal of the database cap is turned into the
-  // contract's `TENANT_BUSY` before that, so it is answered as a 429 and not reported.
-  const handler = new RPCHandler(deps.router as Router<never, RequestContext>, {
-    interceptors: [
-      async (options) => {
-        try {
-          return await options.next();
-        } catch (thrown) {
-          let error = thrown;
-          if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
-          const report = deps.report;
-          if (report !== undefined && reportable(error)) {
-            const { requestId } = options.context;
-            try {
-              Promise.resolve(report(error, { requestId })).catch(() => {});
-            } catch {
-              // A reporter that throws at once changes no answer either.
-            }
-          }
-          throw error;
-        }
-      },
-    ],
+  // The errors of a handler: `TENANT_BUSY` for the database cap, the reporter for a failure.
+  const handler = new RPCHandler<RequestContext>(deps.router, {
+    interceptors: [procedureErrors(deps)],
   });
   const stage: MiddlewareHandler<AppEnv> = async (c) => {
     const meta = metas.get(procedurePath(c.req.raw));
@@ -249,30 +219,16 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
 
     const headers = new Headers(c.req.raw.headers);
     headers.set('host', new URL(c.req.raw.url).host);
-    let ctx: RequestContext = {
+    let ctx = baseContext({
       requestId,
       scope: meta.scope,
       host: host.hostname,
       tenant: host.tenant,
-      user: null,
-      actor: { userId: null, staffId: null, requestId },
       headers,
       auth: deps.auth,
-      features: [],
-      limits: {},
-      db: null,
-      session: null,
-      runtime: null,
-      config: null,
-      schema: null,
-      policy: null,
-      store: null,
-      configVersion: 0,
-      attributesHash: '',
-      grants: noGrants(),
       usage: usageOf(c.req.raw),
       rateStore: rateStoreOf(c.req.raw),
-    };
+    });
 
     if (meta.scope !== 'public') {
       // Looked up above, before the limits.

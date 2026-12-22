@@ -137,6 +137,44 @@ export function noGrants(): Grants {
   return Object.fromEntries(GRANT_KEYS.map((key) => [key, false])) as Grants;
 }
 
+/**
+ * The context of a request before anybody is known: no user, session or tenant state, no access
+ * (`config`, `schema`, `policy` and `store` null) and no grant. The request path adds each part
+ * once it has checked it.
+ */
+export function baseContext(
+  request: Pick<
+    RequestContext,
+    'requestId' | 'scope' | 'host' | 'tenant' | 'headers' | 'auth' | 'usage' | 'rateStore'
+  >,
+): RequestContext {
+  const { requestId, scope, host, tenant, headers, auth, usage, rateStore } = request;
+  return {
+    requestId,
+    scope,
+    host,
+    tenant,
+    user: null,
+    actor: { userId: null, staffId: null, requestId },
+    headers,
+    auth,
+    features: [],
+    limits: {},
+    db: null,
+    session: null,
+    runtime: null,
+    config: null,
+    schema: null,
+    policy: null,
+    store: null,
+    configVersion: 0,
+    attributesHash: '',
+    grants: noGrants(),
+    usage,
+    rateStore,
+  };
+}
+
 /** Narrows the context of a `tenant` procedure; the request path guarantees the parts. */
 export function tenantContext(ctx: RequestContext): TenantContext {
   if (

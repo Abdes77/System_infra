@@ -2,10 +2,11 @@
 // layers, the tenant's own document, the tenant's features and the user's roles. Pure: no I/O,
 // no clock, no randomness; no argument is changed. Browser-safe.
 // Step T07DS15: the policy is made effective (`effectivePolicy`, permissions.md §3.10) before the
-// record types are resolved, so a computed field over a hidden input is in no field list, every
-// computed field is read-only, and no default, show-when condition or rule whose formula reads a
-// hidden field or a type the policy may not read reaches the browser (§5.5, §5.8). A field whose
-// number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
+// record types are resolved (`resolveRecordTypes`), so a computed field over a hidden input is in
+// no field list, every computed field is read-only, and no default, show-when condition or rule
+// whose formula reads a hidden field or a type the policy may not read reaches the browser (§5.5,
+// §5.8). A field whose number pattern is dated by, or counted per, a hidden field is hidden in the
+// same way (T07D close).
 import {
   buildAccessPolicy,
   grantsOf,
@@ -16,6 +17,7 @@ import {
   usesRoleVars,
 } from '@erp/permissions';
 import {
+  type AccessPolicy,
   type AccessRule,
   effectivePolicy,
   type FormulaPlace,
@@ -26,6 +28,7 @@ import {
 import type {
   BlockNode,
   ConfigInput,
+  EffectiveConfig,
   FieldBody,
   LiveObject,
   ResolvedAccess,
@@ -310,6 +313,38 @@ function resolveViews(
   return kept;
 }
 
+/**
+ * §5.8: the record types `roles` may see, with their fields and access, by key then id. `policy`
+ * is the policy of `roles` as built (`buildAccessPolicy` or `buildServicePolicy`). It is made
+ * effective (permissions.md §3.10) here when the stack has formulas: a computed field over a
+ * hidden input is hidden, every computed field read-only, and a number pattern over a hidden
+ * field hides its number field; no default, show-when condition or rule that reads something
+ * hidden is given. Without formulas it is the same policy. Pure.
+ */
+export function resolveRecordTypes(
+  effective: EffectiveConfig,
+  roles: readonly RoleDef[],
+  policy: AccessPolicy,
+): ResolvedRecordType[] {
+  const { objects } = effective;
+  const schema = hasFormulas(objects) ? toSchemaView(effective) : undefined;
+  const made = schema === undefined ? policy : effectivePolicy(policy, schema);
+  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(made, schema);
+  const fields = ofKind(objects, 'field');
+  const recordTypes: ResolvedRecordType[] = [];
+  for (const type of ofKind(objects, 'record_type').sort(byKeyThenId)) {
+    const typePolicy = Object.hasOwn(made.types, type.id) ? made.types[type.id] : undefined;
+    if (typePolicy === undefined) continue;
+    if (!RULE_ACTIONS.some((action) => typePolicy[action].allow)) continue;
+    const readsHidden: ReadsHidden | undefined =
+      hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
+    recordTypes.push(
+      resolveType(type, typePolicy, fields, personalActions(roles, type.id), readsHidden),
+    );
+  }
+  return recordTypes;
+}
+
 /** configuration.md §5: what one user sees. */
 export function resolveConfig(
   input: ConfigInput,
@@ -326,13 +361,7 @@ export function resolveConfig(
   const held = new Set(heldRoleIds);
   // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
   // user's attributes; a rule that uses them is opaque (§5.8).
-  // Then made effective (permissions.md §3.10) when the stack has formulas: a computed field over a
-  // hidden input is hidden, every computed field read-only, and a number pattern over a hidden
-  // field hides its number field. Without formulas it is the same.
   const built = buildAccessPolicy(heldRoles, { id: user.id });
-  const schema = hasFormulas(objects) ? toSchemaView(effective) : undefined;
-  const policy = schema === undefined ? built : effectivePolicy(built, schema);
-  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
   const grants = grantsOf(heldRoles);
 
   // §5.4, §5.6
@@ -358,18 +387,7 @@ export function resolveConfig(
   const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
 
   // §5.8
-  const fields = ofKind(objects, 'field');
-  const recordTypes: ResolvedRecordType[] = [];
-  for (const type of ofKind(objects, 'record_type').sort(byKeyThenId)) {
-    const typePolicy = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : undefined;
-    if (typePolicy === undefined) continue;
-    if (!RULE_ACTIONS.some((action) => typePolicy[action].allow)) continue;
-    const readsHidden: ReadsHidden | undefined =
-      hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
-    recordTypes.push(
-      resolveType(type, typePolicy, fields, personalActions(heldRoles, type.id), readsHidden),
-    );
-  }
+  const recordTypes = resolveRecordTypes(effective, heldRoles, built);
 
   // §5.9
   const resolvedPages: ResolvedPage[] = pages.map(({ page: p, root }) => ({

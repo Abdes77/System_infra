@@ -8,11 +8,16 @@
 // stores it has run. The reader itself is `runtimeReaderWith` (runtime.ts), which the portal API
 // shares.
 import { allowanceIn, tenantLimits } from '../billing/index.ts';
-import { RUNTIME_TTL_MS, type RuntimeReader, runtimeReaderWith } from './runtime.ts';
+import {
+  type FreshRuntimeReader,
+  RUNTIME_TTL_MS,
+  type RuntimeReader,
+  runtimeReaderWith,
+} from './runtime.ts';
 
-export { RUNTIME_TTL_MS, type RuntimeReader };
+export { type FreshRuntimeReader, RUNTIME_TTL_MS, type RuntimeReader };
 
 /** The member API's reader: the limits with the subscription's seats, the billing state applied. */
-export function runtimeReader(now?: () => number): RuntimeReader {
+export function runtimeReader(now?: () => number): FreshRuntimeReader {
   return runtimeReaderWith(tenantLimits, now, allowanceIn);
 }

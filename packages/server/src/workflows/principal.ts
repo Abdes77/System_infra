@@ -9,21 +9,15 @@
 //   policy `buildServicePolicy([role])` (no condition on `user.id` allows anything), the published
 //   schema, and a record store whose actor has no user and no staff id. No such role now:
 //   `RunFailure('role_gone')`.
-import {
-  ConfigConflictError,
-  type EffectiveConfig,
-  effectiveConfig,
-  rolesOf,
-  toSchemaView,
-} from '@erp/config';
-import { type LoadedConfig, loadConfigInput } from '@erp/config/server';
 import { type Actor, platformApi, type TenantDb } from '@erp/db';
-import { buildServicePolicy } from '@erp/permissions';
-import { createRecordStore, type RecordStore } from '@erp/records';
+import type { RecordStore } from '@erp/records';
 import type { AccessPolicy } from '@erp/records/model';
 import { tenantMember } from '../auth/members.ts';
 import { accessFor } from '../context.ts';
+import { roleAccess } from '../role-access.ts';
 import { RunFailure } from './errors.ts';
+
+export { publishedConfig } from '../role-access.ts';
 
 export interface RunPrincipal {
   kind: 'user' | 'role';
@@ -49,31 +43,6 @@ export interface PrincipalRun {
   principalKind: 'user' | 'role';
   principalUserId: string | null;
   principalRoleId: string | null;
-}
-
-/** The effective configuration of a loaded stack, computed once per loaded object. */
-const effectives = new WeakMap<LoadedConfig, EffectiveConfig>();
-
-/**
- * The tenant's **published** configuration (never a draft or a preview): its version and its live
- * objects. Null for a tenant without a configuration.
- */
-export async function publishedConfig(
-  tenantId: string,
-): Promise<{ version: number; effective: EffectiveConfig } | null> {
-  let loaded: LoadedConfig;
-  try {
-    loaded = await loadConfigInput(tenantId);
-  } catch (error) {
-    if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') return null;
-    throw error;
-  }
-  let effective = effectives.get(loaded);
-  if (!effective) {
-    effective = effectiveConfig(loaded);
-    effectives.set(loaded, effective);
-  }
-  return { version: loaded.version, effective };
 }
 
 async function userPrincipal(
@@ -102,14 +71,9 @@ async function rolePrincipal(
   requestId: string,
 ): Promise<RunPrincipal> {
   if (roleId === null) throw new RunFailure('role_gone');
-  const published = await publishedConfig(db.tenantId);
-  if (!published) throw new RunFailure('role_gone');
-  const { effective } = published;
-  const roles = rolesOf(effective, [roleId]);
-  if (roles.length === 0) throw new RunFailure('role_gone');
-  const policy = buildServicePolicy(roles);
-  const actor: Actor = { userId: null, staffId: null, requestId };
-  const store = createRecordStore({ db, schema: toSchemaView(effective), policy, actor });
+  const access = await roleAccess(db, roleId, requestId);
+  if (!access) throw new RunFailure('role_gone');
+  const { store, policy, actor } = access;
   return { kind: 'role', userId: null, roleId, store, policy, actor };
 }
 
