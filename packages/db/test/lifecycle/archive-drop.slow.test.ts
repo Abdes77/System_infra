@@ -8,8 +8,11 @@
 // refused lock on the part or on the parent leaves it the same way (`lock_timeout`), and a lock
 // freed before the third try lets the drop through; a part of 12 months ago is `too_recent`; the
 // default part and an outbox day are `not_archive_part`; an `erp_admin` connection is
-// `owner_required`; a malformed `expected` is `invalid_expected`. Every case runs on the one
-// scratch database of `../dated/scratch.ts`, in order.
+// `owner_required`; a malformed `expected` is `invalid_expected`. The order of the locks
+// (T11FS14a): a read through the parent that arrives during the count finishes and does not stop
+// the drop; while the drop waits for the parent it holds the part in `share` mode only, forced
+// again, and a write to the part waits; a parent freed before the third try is dropped from with
+// one count. Every case runs on the one scratch database of `../dated/scratch.ts`, in order.
 import type postgres from 'postgres';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -358,4 +361,192 @@ describe('dropArchivedPartOn', () => {
     expect(attached()).not.toContain(part);
     await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
   });
+});
+
+describe('the lock order of dropArchivedPartOn', () => {
+  const PARENT = 'tenant.audit_log_v2';
+  let watch: postgres.Sql;
+  let other: postgres.Sql;
+  let dropPid: number;
+  let otherPid: number;
+
+  const pidOf = async (conn: postgres.Sql): Promise<number> => {
+    const [row] = await conn.unsafe('select pg_backend_pid() as pid');
+    return Number(row?.pid);
+  };
+
+  /** The table locks of a session on `table`, `mode` or `mode (waits)`, sorted. */
+  const locksOf = async (pid: number, table: string): Promise<string[]> => {
+    const rows = await watch.unsafe(
+      `select mode || case when granted then '' else ' (waits)' end as lock
+         from pg_locks where pid = $1 and relation = $2::regclass order by 1`,
+      [pid, table],
+    );
+    return rows.map((r) => String(r.lock));
+  };
+
+  /** Resolves once session `pid` has `lock` on `table`; fails after five seconds. */
+  const untilLock = async (pid: number, table: string, lock: string): Promise<void> => {
+    const end = performance.now() + 5_000;
+    while (!(await locksOf(pid, table)).includes(lock)) {
+      if (performance.now() > end) throw new Error(`session ${pid} never had ${lock} on ${table}`);
+      await new Promise((r) => setTimeout(r, 2));
+    }
+  };
+
+  /** `mig`, whose count of a part starts only once `beforeCount` resolved (the locks are held). */
+  const migCounting = (beforeCount: () => Promise<void>): postgres.Sql => {
+    const wrap = (tx: postgres.TransactionSql): postgres.TransactionSql =>
+      new Proxy(tx, {
+        get(target, key) {
+          if (key === 'unsafe') {
+            return (text: string, params?: never[]) =>
+              text.includes('count(*)')
+                ? beforeCount().then(() => target.unsafe(text, params))
+                : target.unsafe(text, params);
+          }
+          if (key === 'savepoint') {
+            return (fn: (sp: postgres.TransactionSql) => Promise<unknown>) =>
+              target.savepoint((sp) => fn(wrap(sp)));
+          }
+          return Reflect.get(target, key);
+        },
+      });
+    return {
+      begin: (fn: (tx: postgres.TransactionSql) => Promise<unknown>) =>
+        mig.begin((tx) => fn(wrap(tx))),
+    } as unknown as postgres.Sql;
+  };
+
+  beforeAll(async () => {
+    watch = db.connect('migrator');
+    other = db.connect('migrator');
+    dropPid = await pidOf(mig);
+    otherPid = await pidOf(other);
+    // Months -19 (the read), -18 (the write), -17 (the refused parent), A 3 and B 2 each.
+    await maintainDatedPartsOn(mig, { from: monthStart(-19) });
+    for (const k of [-19, -18, -17]) {
+      await plantAudit(TENANT_A, inMonth(k), 3);
+      await plantAudit(TENANT_B, inMonth(k), 2);
+    }
+  }, SCRATCH_TIMEOUT_MS);
+
+  const expected = { [TENANT_A]: 3, [TENANT_B]: 2 };
+
+  it(
+    'a read through the parent that starts during the count finishes, and the same call drops the month',
+    async () => {
+      const part = monthName(-19);
+      const staff = db.connect('admin');
+      const staffPid = await pidOf(staff);
+      const reads: Promise<unknown>[] = [];
+      const out = await dropArchivedPartOn(
+        migCounting(async () => {
+          expect(await locksOf(dropPid, part)).toContain('AccessExclusiveLock');
+          // As `audit.list` reads: the parent is locked first, then every part.
+          const read = staff.unsafe(`select count(*)::int as n from ${PARENT}`).execute();
+          reads.push(read.then((rows) => rows.length));
+          await untilLock(staffPid, part, 'AccessShareLock (waits)');
+          expect(await locksOf(staffPid, PARENT)).toEqual(['AccessShareLock']);
+        }),
+        { part, expected },
+      );
+      expect(out).toEqual({ part, rows: 5 });
+      // One count, so one read; it finished with its row.
+      expect(await Promise.all(reads)).toEqual([1]);
+      expect(attached()).not.toContain(part);
+      await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
+    },
+    LOCK_CASE_MS,
+  );
+
+  it(
+    'while the drop waits for the parent the part is forced again and read freely, and a write to it waits',
+    async () => {
+      const part = monthName(-18);
+      let write: Promise<unknown> = Promise.resolve();
+      let drop: Promise<unknown> = Promise.resolve();
+      await holding(`lock table only ${PARENT} in access share mode`, null, async () => {
+        drop = dropArchivedPartOn(mig, { part, expected });
+        await untilLock(dropPid, PARENT, 'AccessExclusiveLock (waits)');
+        // The exclusive lock of the count is given back; the one that keeps the count true stays.
+        expect(await locksOf(dropPid, part)).toEqual(['ShareLock']);
+        // Forced, and the switch-off is undone, not only unseen: its (sub)transaction is aborted.
+        const [row] = await watch.unsafe(
+          `select relforcerowsecurity as forced, pg_xact_status(xmax::text::xid8) as switch
+             from pg_class where oid = $1::regclass`,
+          [part],
+        );
+        expect(row).toEqual({ forced: true, switch: 'aborted' });
+        // A read of the part goes on.
+        await watch.unsafe(`select count(*) from ${part}`);
+        write = other
+          .begin(async (tx) => {
+            await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [TENANT_A]);
+            await tx.unsafe(
+              `insert into ${part} (tenant_id, id, at, action, object_kind, object_id)
+               select $1::uuid, ${idAt('$2::timestamptz')}, $2::timestamptz, 'test.late', 'test', 'x'`,
+              [TENANT_A, inMonth(-18).toISOString()],
+            );
+          })
+          .then(
+            () => 'written',
+            (e: { code?: string }) => e.code,
+          );
+        await untilLock(otherPid, part, 'RowExclusiveLock (waits)');
+        expect(rowsOf(part)).toBe(
+          counts([
+            [TENANT_A, 3],
+            [TENANT_B, 2],
+          ]),
+        );
+      });
+      // The parent is free: the month goes with the rows that were counted, the write finds no table.
+      expect(await drop).toEqual({ part, rows: 5 });
+      expect(await write).toBe('42P01');
+      expect(attached()).not.toContain(part);
+    },
+    LOCK_CASE_MS,
+  );
+
+  it(
+    'a parent refused at first and freed before the last try lets the drop through with one count; a save meanwhile waits under 500 ms',
+    async () => {
+      const part = monthName(-17);
+      let countings = 0;
+      const t0 = performance.now();
+      // Freed between the second try (after about 1.2 s) and the third (after about 2.3 s).
+      const out = await holding(
+        `lock table only ${PARENT} in access share mode`,
+        1_700,
+        async () => {
+          const drop = dropArchivedPartOn(
+            migCounting(async () => {
+              countings++;
+            }),
+            { part, expected },
+          );
+          await untilLock(dropPid, PARENT, 'AccessExclusiveLock (waits)');
+          const asked = performance.now();
+          await other.begin(async (tx) => {
+            await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [TENANT_B]);
+            await tx.unsafe(
+              `insert into ${PARENT} (tenant_id, id, at, action, object_kind, object_id)
+               select $1::uuid, ${idAt('now()')}, now(), 'test.save', 'test', 'x'`,
+              [TENANT_B],
+            );
+          });
+          expect(performance.now() - asked).toBeLessThan(500);
+          expect(await locksOf(dropPid, part)).toEqual(['ShareLock']);
+          return drop;
+        },
+      );
+      expect(out).toEqual({ part, rows: 5 });
+      expect(performance.now() - t0).toBeGreaterThan(2_000);
+      expect(countings).toBe(1);
+      expect(attached()).not.toContain(part);
+      await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
+    },
+    LOCK_CASE_MS,
+  );
 });

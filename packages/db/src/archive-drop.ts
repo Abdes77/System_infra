@@ -2,8 +2,11 @@
 // "T11F plan" lines of docs/DECISIONS.md change it). The lifecycle tick copies an old audit month
 // into retained files and sets its `platform.archive_runs` row `copied` with the rows per tenant
 // (`expected`); `finishArchiveRuns`, called by `pnpm db:parts`, drops the part through
-// `dropArchivedPartOn`, which refuses unless the part holds exactly those rows. Owner code only:
-// not exported from the package entry, because no app process holds the owner's URL.
+// `dropArchivedPartOn`, which refuses unless the part holds exactly those rows (it counts them
+// first, with the rows locked against change, gives its exclusive lock back, and only then asks
+// for the parent's lock, so a read that waited for the count finishes instead of stopping it).
+// Owner code only: not exported from the package entry, because no app process holds the owner's
+// URL.
 //
 // A tenant deleted since its rows were counted has its certificate and no tenant row: its rows
 // were retained by its deletion, so it is taken out of `expected`. This never hides a row: the
