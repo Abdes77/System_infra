@@ -27,7 +27,7 @@
         "email": "E-Mail",
         "wish": "Interesse"
       },
-      "rule": "Ein Punkt der Liste ist ein Kunde. Die Spalten heißen, wie der zweite Absatz sie nennt. Frau Yıldız im letzten Absatz gehört dazu. Standnummer und Jahr sind keine Werte."
+      "rule": "Ein Punkt der Liste ist ein Kunde. Die Spalten heißen, wie der zweite Absatz sie nennt. Frau Yıldız im Absatz nach der Liste gehört dazu. Standnummer und Jahr sind keine Werte."
     }
   ],
   "content": [

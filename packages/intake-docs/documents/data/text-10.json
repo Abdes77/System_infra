@@ -24,7 +24,7 @@
         "price": "Price"
       },
       "chosen": ["Item no."],
-      "rule": "One row for each item offered. The order number 40718, the customer number 2260, the years and the percentage are no values of an item. The price of the glue stands in a sentence; its size is the size of the tub."
+      "rule": "One row for each item offered. The order number 40718, the customer number 2260, the years and the percentage are no values of an item. The price of the glue stands in a sentence; its size is the size of the tub. The price is the sum with its sign; the words after it (\"a metre\", \"a sheet\", \"a bundle\", \"each\") belong to no column."
     }
   ],
   "content": [

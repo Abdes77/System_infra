@@ -52,7 +52,7 @@
         "size": "Size"
       },
       "chosen": ["Name", "Address", "Phone", "Size"],
-      "rule": "One row for each new customer. The size is the number of gallons with its unit. The sheet attached is for the customers and holds none. Pete drives the route and is no customer."
+      "rule": "One row for each new customer. The size is the number of gallons with its unit. The sheet attached is for the customers and holds none. Pete drives the route and is no customer. The day is the one promised: the motel also asked for Thursdays, which the text puts off, so its day is \"Mondays\" alone."
     }
   ],
   "content": [
