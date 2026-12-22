@@ -55,6 +55,11 @@ import {
 } from './sending-paused.tsx';
 import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from './sign-in-code.tsx';
 import {
+  SsoDomainUnverifiedEmail,
+  type SsoDomainUnverifiedEmailProps,
+  ssoDomainUnverifiedSubject,
+} from './sso-domain-unverified.tsx';
+import {
   StaffAccessEmail,
   type StaffAccessEmailProps,
   staffAccessSubject,
@@ -83,6 +88,7 @@ export type {
   SecurityNoticeKind,
   SendingPausedEmailProps,
   SignInCodeEmailProps,
+  SsoDomainUnverifiedEmailProps,
   StaffAccessEmailProps,
   TestEmailProps,
 };
@@ -164,6 +170,18 @@ export function domainFailedMessage(
     to,
     domainFailedSubject(props.domain, props.lang),
     createElement(DomainFailedEmail, props),
+  );
+}
+
+/** The notice that a company sign-on domain lost its verification, ready for `sendEmail`. */
+export function ssoDomainUnverifiedMessage(
+  to: string,
+  props: SsoDomainUnverifiedEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    ssoDomainUnverifiedSubject(props.domain, props.lang),
+    createElement(SsoDomainUnverifiedEmail, props),
   );
 }
 

@@ -106,6 +106,14 @@
     "fallback": "Until the domain verifies again, the email of {{tenant}} goes out from the platform's fallback address instead of your own addresses.",
     "action": "Open the email settings, check that the DNS records of the domain are still in place, and choose \"Check now\"."
   },
+  "ssoDomainUnverified": {
+    "subject": "The domain {{domain}} is no longer verified",
+    "preview": "{{domain}} lost its verification",
+    "heading": "A company sign-on domain is no longer verified",
+    "intro": "We could not find the DNS record {{record}} of {{domain}} for seven days, so {{tenant}} no longer holds {{domain}} as a verified domain.",
+    "effect": "Until the domain is verified again, company sign-on and directory sync do not accept addresses of {{domain}}.",
+    "action": "Put the DNS record back, then open the sign-on settings and check the domain."
+  },
   "staffAccess": {
     "subject": "{{staff}} from support signed in as {{user}}",
     "preview": "{{staff}} signed in as {{user}}",

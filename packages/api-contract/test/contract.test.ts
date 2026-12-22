@@ -172,6 +172,7 @@ describe('feature keys', () => {
       'billing.self_service',
       'signin.methods',
       'signin.policy',
+      'signin.sso',
       'offline.use',
       'views.core',
       'settings.module',
