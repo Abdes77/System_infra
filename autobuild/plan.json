@@ -1347,7 +1347,6 @@
         "docs/HOWTO.md",
         "docs/RUNBOOK.md",
         "docs/HUMAN_TODO.md",
-        "docs/contracts/configuration.md",
         "docs/contracts/records.md",
         "docs/contracts/tenancy.md"
       ],
