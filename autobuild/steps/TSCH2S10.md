@@ -12,7 +12,8 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
   calendars, automatic cleanup of left-behind events, screens).
 - `docs/HOWTO.md`: `## Connect a Google or Microsoft calendar`: the feature keys (`schedule.core`, `schedule.calendars`,
   `connectors.core`, `connectors.oauth`, all off), the grants (`customize`, and `config.edit.workflows` for `connect`), the
-  `OAUTH_GOOGLE_*` and `OAUTH_MICROSOFT_*` variables and the redirect URL, `connections.create`, `schedule.calendars.connect`
+  `OAUTH_GOOGLE_*` and `OAUTH_MICROSOFT_*` variables (optional: without them the app runs and the sign-in answers
+  `oauth_not_configured`; not the variables of the member sign-in) and the redirect URL, `connections.create`, `schedule.calendars.connect`
   → the vendor URL, `list` and `choose` (the busy time is read at once), `disconnect` (events stay in the calendar). One
   sentence on adding a tool provider (`packages/server/src/inbox/ai/tools/providers.ts`) to `## Switch on AI replies for a
   channel` or beside it. A row per live check (`pnpm test:live schedule-google`, `schedule-microsoft`) where the HOWTO
@@ -23,12 +24,15 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
   `## Scheduling: calendar events left behind` (after a tenant restore, `holds` are rewound but the calendar is kept; after
   `choose` or `connect` of another calendar or a `disconnect`: the platform's own events never block time, delete them by
   hand in the calendar).
-- `docs/HUMAN_TODO.md`: check that the lines of TSCH2S02 and TSCH2S03 are there and complete (OAuth apps at Google and
+- `docs/HUMAN_TODO.md`: check that the items `12.TSCH2-1` (TSCH2S02) and `12.TSCH2-2` (TSCH2S03) are there and complete (OAuth apps at Google and
   Microsoft with scopes and redirect URL, the four `OAUTH_*` variables, both `pnpm test:live` commands as owner work, and
   whether the vendor details were checked against the vendors' documentation, as their reports say); add nothing else.
 - `docs/BUILD_REPORT.md`: `## Final build, track TSCH2`: what was built; what was reused instead of ported (the
   `TSCH2…: reuse existing` lines); the readings of TSCH2S09 (or "not run"); what is not verified (live Google and
-  Microsoft); the independent reviews done on Opus with Fable owed; the restore repair.
+  Microsoft); the independent reviews done on Opus with Fable owed; the restore repair. `node tools/checks/report.mjs --extras`
+  fails on main since 22 December 2026 for a reason outside this track (`no row for suite kpi:ai`: T13E recorded the suite
+  without a row). When it still does, add under your section one row per suite it names, exactly as
+  `docs/acceptance/suites.json` holds it, e.g. `| kpi:ai | \`pnpm kpi:ai --gate\` | pass | recorded by its own track, not run by TSCH2 |`.
 - `autobuild/UI_DEFERRED.md`: `### Track TSCH2 (booking from the inbox AI, calendars), added by TSCH2S10`, in the format of
   `### Track TSCH`, with the spec's two rows: `| TSCH2 | TSCH2S06 | Connect a Google or Microsoft calendar, choose the
   calendar, disconnect | \`schedule.calendars.list\`, \`schedule.calendars.connect\`, \`schedule.calendars.choose\`,
@@ -41,6 +45,12 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
 - `autobuild/designs/modules-cs.md`, its "Shared files" list (added line): TINB4's lead merge (`inbox.leads.merge`) must
   repoint `tenant.schedule_holds.lead_id` of the merged lead under the booking lock (`writeHold`'s settings row lock), or a
   merged lead could hold two future bookings. The same as a line under `For the chain session:` in your report.
+- **Your report** has the line `Deploy: …` (`autobuild/COORDINATION.md` section 3; the closing copies it): every new variable
+  a process needs **to start**, every new start-up check, every migration; `nothing` for a part that has none. Read it from the
+  code (`git diff origin/main...HEAD -- .env.example packages/db/migrations packages/*/src apps`), do not assume. Expected:
+  `Deploy: no variable needed to start (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check;
+  tenant migrations 3730 to 3733` and any `373x` TSCH2S08b added. If the track did add a start-up check or a needed variable,
+  start the report `STATUS: BLOCKED` and name the line of code: it breaks a rule every chain follows.
 - `docs/DECISIONS.md`, lines at its end:
   - every reuse decision has its `TSCH2…: reuse existing <thing> instead of port …` line (the steps wrote theirs; add a
     missing one, and `TSCH2 (plan): reuse existing gate test egress, TOAU's storeTokens and the fake-server pattern instead
@@ -52,7 +62,9 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
     fails is cancelled and the handoff note names it, a cancel stays; **decided:** `schedule_holds.calendar_error_code`
     (in `3731`): a write that fails for good stores its code and leaves the selection; **decided:**
     `schedule.calendars.connect` keeps `customize` and also requires `config.edit.workflows` and `connectors.oauth`;
-    `calendarBusy` a required input; the platform's own events never read as busy, left-behind events deleted by hand;
+    `calendarBusy` a required input; the lead index in a migration of its own (`3733`, made `concurrently`); the gates of the
+    build steps without the full verify (T12G arrangement), finding ids from the migration block (`F-3730`…) and KPI ids
+    `TSCH2-KS3`, `TSCH2-KS4`; the platform's own events never read as busy, left-behind events deleted by hand;
     only title, times and the customer's name, phone and email reach the calendar; the AI cannot move a meeting (cancel,
     then book); offers in `inbox_ai_turns.offered_slots`, the lead in `schedule_holds.lead_id` (`3731`, `3732` beside the
     spec's `3730`); tool providers merged in `decideTurn` and the prompt-version rule; the pure calendar code in
@@ -61,9 +73,10 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `autobuild/SPEC.md` Q37.56; `autobuild/plan.json` `requirements`; `grep -n 'TSCH2' docs/DECISIONS.md`
 - `grep -n -A8 -E '^(Deviations|Skipped|For the chain session|Plan changes needed):' autobuild/reports/TSCH2S*.md`; `autobuild/reports/TSCH2S09.md` (whole, if it exists)
-- `docs/ARCHITECTURE.md` (the TSCH2 section), `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings (`grep -n '^## '`) and the TSCH sections as the model; `autobuild/UI_DEFERRED.md` lines 280–295; `autobuild/designs/modules-cs.md` "Shared files"
+- `docs/ARCHITECTURE.md` (the TSCH2 section), `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings (`grep -n '^## '`) and the TSCH sections as the model; `autobuild/UI_DEFERRED.md` lines 298–306; `autobuild/designs/modules-cs.md` "Shared files"
 
 ## Owns
 
@@ -75,9 +88,11 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
 
 ## Done when
 
-- `pnpm verify` exits 0
+- `node tools/verify.mjs --only check` and `pnpm test packages/api-contract/test/contract.test.ts` exit 0 (documents only: no full `pnpm verify`
+  here; TSCH2S09 ran it on the same code and the closing runs it again)
+- your report has the line `Deploy: …`
 - the headings above exist (`grep -q` of each, as the step's checks do); both `test:live` commands are in `docs/HUMAN_TODO.md`; `### Track TSCH2` with `schedule.calendars.connect` in `autobuild/UI_DEFERRED.md`; the four ported calendar files in `THIRD_PARTY.md`; the lead-merge line in `autobuild/designs/modules-cs.md`
-- `docs/DECISIONS.md` has at least 9 `TSCH2…reuse existing` lines and at least 12 `TSCH2 (plan):` lines
+- `docs/DECISIONS.md` has at least 10 `TSCH2…reuse existing` lines and at least 12 `TSCH2 (plan):` lines
 - `node tools/checks/report.mjs --extras`, `owner-docs.mjs`, `findings.mjs --report` and `pnpm check:licences` exit 0
 - `git diff --numstat HEAD` of the edited documents shows 0 deleted lines
 

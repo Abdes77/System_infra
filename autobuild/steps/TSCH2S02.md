@@ -28,7 +28,7 @@ https://github.com/Abdes77/customer-support <your scratch dir>/cs` and check the
 Calendar client that could run as `callConnector` operations (one making its own HTTP calls cannot); nothing from n8n;
 write what you searched in the report. Check the shapes against Google's public documentation (Calendar API v3
 `events.list`, `insert`, `get`, `delete`, `calendarList.list`; OAuth 2.0 for web server apps) once if reachable; if not, keep
-the source's details and add one `docs/HUMAN_TODO.md` line saying so. No live call with real keys in the build.
+the source's details and say so in a sub-line of the `docs/HUMAN_TODO.md` item of part 6. No live call with real keys in the build.
 
 What to build:
 
@@ -37,7 +37,9 @@ What to build:
    all-day) and `googleEventId(bookingId)` (the client-chosen event id), exported from the package index; fast unit tests
    in `packages/scheduling/test/calendars-google.test.ts` from the source's cases.
 2. Feature key `schedule.calendars` in `packages/config/src/features.ts` ("Google or Microsoft calendar for meeting
-   scheduling: busy times and booked meetings in the calendar; off unless granted"; `docs/HOWTO.md` "Add a feature key").
+   scheduling: busy times and booked meetings in the calendar; off unless granted"; `docs/HOWTO.md` "Add a feature key"),
+   right after `schedule.calendly`, and the same place in the key list (and the title) of the case "feature keys" in
+   `packages/api-contract/test/contract.test.ts` (about line 252). The test plans already leave out every `schedule.*` key.
 3. `packages/server/src/connectors/types/google-calendar.ts`: `defineConnector({ key: 'google_calendar', feature:
    'schedule.calendars', hosts: { fixed: ['www.googleapis.com', 'oauth2.googleapis.com', 'accounts.google.com'] },
    secrets: [], oauth: { flow: 'code', authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth', tokenUrl:
@@ -45,6 +47,8 @@ What to build:
    and calendar.events scope URLs], clientIdEnv: 'OAUTH_GOOGLE_CLIENT_ID', clientSecretEnv: 'OAUTH_GOOGLE_CLIENT_SECRET',
    extraParams: { access_type: 'offline', prompt: 'consent' } }, … })`. `accounts.google.com` is a fixed host only because
    `defineConnector` requires the authorize URL's host there (the gate never calls it; this corrects the spec's host list).
+   The two variables are the connector's own, not the `GOOGLE_CLIENT_ID` pair of the member sign-in (T05); without them the
+   app starts as before and `startOAuthFlow` refuses with `oauth_not_configured`.
    Registered in `connectors/types/index.ts`. Every operation sends `Bearer {{secret:oauthAccessToken}}` and takes no host,
    path or header from input. **Input bounds**: a calendar id is at most 500 characters and becomes exactly one
    `encodeURIComponent` path segment on the fixed host (`/`, `..`, `?`, `#`, `%2F` stay inside it); a page token is at most
@@ -74,7 +78,8 @@ What to build:
 6. **Live check, run by the owner only**: `packages/server/test/live/schedule-google.live.test.ts` (as
    `schedule-calendly.live.test.ts`), read only, with `GOOGLE_CALENDAR_LIVE_TOKEN`; without it, it prints `live
    schedule-google: skipped, GOOGLE_CALENDAR_LIVE_TOKEN is not set`. `.env.example`: `GOOGLE_CALENDAR_LIVE_TOKEN=` and the
-   commented `OAUTH_GOOGLE_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_SECRET`. `docs/HUMAN_TODO.md`, one line: the OAuth app at Google
+   commented `OAUTH_GOOGLE_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_SECRET` (in the block "OAuth sign-in of connectors").
+   `docs/HUMAN_TODO.md`, one item `12.TSCH2-1 (from TSCH2S02, track TSCH2)` in section 12: the OAuth app at Google
    (Calendar API, two scopes, redirect `https://app.<APP_DOMAIN>/api/connections/oauth/callback`), the two variables,
    `GOOGLE_CALENDAR_LIVE_TOKEN=… pnpm test:live schedule-google`.
 
@@ -85,10 +90,11 @@ done; the token only in the `authorization` header (`connectors/needles.ts`); 40
 cases at the call boundary**: calendar ids with `/`, `..`, `?`, `#`, `%2F` reach the fake as one encoded segment on the fixed
 host; 501 characters refused; a page token of 2,049 characters refused and one with `&x=` encoded, not a new parameter.
 
-No screen, no browser test. Flakes and timings near a limit: a dated line in `autobuild/FINDINGS.md` and your report.
+No screen, no browser test. Flakes and timings near a limit: a line in `autobuild/FINDINGS.md` (id `TSCH2-02-<n>`) and your report.
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `docs/HOWTO.md` "Add a connector", "Add a connector with OAuth", "Add a feature key"
 - `packages/server/src/connectors/registry.ts` lines 1–130 and 200–290; `connectors/types/calendly.ts` lines 1–140; `connectors/types/index.ts`
 - `packages/server/src/connectors/call.ts` lines 40–95 and 375–420; `connectors/oauth/store.ts` lines 160–200
@@ -98,9 +104,9 @@ No screen, no browser test. Flakes and timings near a limit: a dated line in `au
 
 - `packages/scheduling/src/calendars/google.ts`, `packages/scheduling/src/index.ts` (exports), `packages/scheduling/test/calendars-google.test.ts` (new)
 - `packages/server/src/connectors/types/google-calendar.ts` (new), `connectors/types/index.ts` (one line), `connectors/locales/en.json`, `packages/i18n/locales/en.json` (additions) and what `pnpm i18n:test-language` writes
-- `packages/server/src/schedule/calendars/provider.ts`, `calendars/google.ts` (new); `packages/config/src/features.ts` (one entry) and what "Add a feature key" names
+- `packages/server/src/schedule/calendars/provider.ts`, `calendars/google.ts` (new); `packages/config/src/features.ts` (one entry) and `packages/api-contract/test/contract.test.ts` (the key in the list of the case "feature keys", nothing else)
 - `packages/server/test/schedule/google-calendar.test.ts`, `calendar-fake.ts`, `packages/server/test/live/schedule-google.live.test.ts` (new)
-- `.env.example`, `THIRD_PARTY.md` (rows), `docs/HUMAN_TODO.md` (one line), `docs/DECISIONS.md` (lines at the end)
+- `.env.example`, `THIRD_PARTY.md` (rows), `docs/HUMAN_TODO.md` (one item), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
 
@@ -108,8 +114,11 @@ No screen, no browser test. Flakes and timings near a limit: a dated line in `au
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/schedule/google-calendar.test.ts packages/scheduling/test/calendars-google.test.ts` passes
+- one full `pnpm verify` ran to its end with exit 0 after your last code change, in the background, and your report has the
+  line `Verify: exit 0 in <s> s` (how: `autobuild/steps/TSCH2-common.md`; it may take over 1,000 s; a red test is never closed
+  over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
+  commands below
+- `pnpm test packages/server/test/schedule/google-calendar.test.ts packages/scheduling/test/calendars-google.test.ts packages/server/test/connectors packages/api-contract/test/contract.test.ts` passes
 - `node tools/checks/egress-only.mjs`, `feature-keys.mjs`, `env-example.mjs`, `pnpm check:licences`, `check:no-crm-code` and `check:imports` pass; `pnpm test:live schedule-google` without the token prints the skip line
 - `docs/DECISIONS.md` has both `TSCH2S02: reuse existing …` lines; `THIRD_PARTY.md` a row per ported file
 - your report has `New test time: <n> s` (vitest JSON reporter, files you added; budget about 15 s; over it a FINDINGS line and bounded cases, never a dropped one)

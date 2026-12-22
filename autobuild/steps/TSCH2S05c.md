@@ -38,12 +38,13 @@ Tests `packages/server/test/schedule/ai-prompt.test.ts`: the part present only w
 text; the version rule (present, absent, changed text, the 64-character bound); the reply-job case. Scripted models, one
 tenant pair per file.
 
-No screen, no browser test. Flakes and timings near a limit: a dated line in `autobuild/FINDINGS.md` and your report.
+No screen, no browser test. Flakes and timings near a limit: a line in `autobuild/FINDINGS.md` (id `TSCH2-05c-<n>`) and your report.
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `packages/server/src/inbox/ai/prompt/build.ts`, `prompt/core/index.ts`, `prompt/fingerprint.ts` lines 1–40
-- `packages/server/src/inbox/ai/tools/providers.ts`, `tools/schedule.ts` (TSCH2S05b); `inbox/ai/reply/generate.ts` lines 240–330; `reply/job.ts` lines 100–170
+- `packages/server/src/inbox/ai/tools/providers.ts`, `tools/schedule.ts` (TSCH2S05b); `inbox/ai/reply/generate.ts` lines 225–333; `reply/job.ts` lines 96–200
 - `packages/server/test/inbox/ai/prompt/prompt-versions.test.ts` lines 40–90; `packages/server/test/inbox/ai/reply.test.ts` lines 1–80; `packages/server/test/schedule/ai-tools.test.ts` lines 1–80
 
 ## Owns
@@ -57,8 +58,11 @@ No screen, no browser test. Flakes and timings near a limit: a dated line in `au
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/schedule/ai-prompt.test.ts` passes; TINB3's prompt tests pass unchanged (inside verify)
+- one full `pnpm verify` ran to its end with exit 0 after your last code change, in the background, and your report has the
+  line `Verify: exit 0 in <s> s` (how: `autobuild/steps/TSCH2-common.md`; it may take over 1,000 s; a red test is never closed
+  over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
+  commands below
+- `pnpm test packages/server/test/schedule packages/server/test/inbox/ai` passes, `ai-prompt.test.ts` and TINB3's unchanged prompt tests among them
 - `pnpm check:no-crm-code` passes
 - your report has `New test time: <n> s` (vitest JSON reporter, files you added; budget about 15 s; over it a FINDINGS line and bounded cases, never a dropped one)
 

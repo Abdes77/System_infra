@@ -50,11 +50,12 @@ pair, fast):
   unaffected;
 - `leadBookings` with another tenant's lead id or a lead with only manual bookings answers none.
 
-Flakes and timings near a limit: a dated line in `autobuild/FINDINGS.md` and your report. Keep the
+Flakes and timings near a limit: a line in `autobuild/FINDINGS.md` (id `TSCH2-05a-<n>`) and your report. Keep the
 concurrency case small and fast (no sleeps).
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `packages/server/src/schedule/holds.ts`, `book.ts`; `packages/server/test/schedule/support.ts`
 - `packages/server/test/schedule/book.test.ts` lines 1–60 and its `KS2` case (the concurrency pattern)
 - `docs/HOWTO.md` "Book from code"
@@ -75,8 +76,11 @@ concurrency case small and fast (no sleeps).
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/schedule/lead-bookings.test.ts` passes, the concurrent case among them
+- one full `pnpm verify` ran to its end with exit 0 after your last code change, in the background, and your report has the
+  line `Verify: exit 0 in <s> s` (how: `autobuild/steps/TSCH2-common.md`; it may take over 1,000 s; a red test is never closed
+  over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
+  commands below
+- `pnpm test packages/server/test/schedule packages/server/test/procedures/schedule.test.ts` passes, the concurrent case of `lead-bookings.test.ts` among them
 - `pnpm check:no-crm-code` passes
 - your report has `New test time: <n> s` (vitest JSON reporter, files you added; budget about 15 s; over it a FINDINGS
   line and bounded cases, never a dropped one)

@@ -3,8 +3,8 @@
 Part 37 (owner, 10 December 2026, "recycle as much as possible…"). Design:
 `docs/design/part-37.md` (M1, M2, M4, 3, 4, 5); port list and overlaps:
 `autobuild/designs/modules-cs.md`. This is the track's copy, brought in line with `autobuild/plan.json` after plan review
-round 1 (18 December 2026); the prepared spec stays in `autobuild/specs/TSCH2/SPEC.md`. Step ids `TSCH2S01` to `TSCH2S10`
-with sub-steps. Migrations: tenant `3730`, `3731`, `3732` (block `3730`–`3739`; `3733`–`3739` free for repairs). Branch
+round 1 (18 December 2026) and again after the merge of main of 22 December 2026 (`autobuild/PLAN_REVIEW.md`, "Second look"); the prepared spec stays in `autobuild/specs/TSCH2/SPEC.md`. Step ids `TSCH2S01` to `TSCH2S10`
+with sub-steps. Migrations: tenant `3730`, `3731`, `3732`, `3733` (block `3730`–`3739`; `3734`–`3739` free for repairs). Branch
 `claude/final-build-tsch2`. Suggested priority 4.
 
 Builds on (all merged in main): TSCH (slots, booking, holds, `@erp/scheduling`), TINB3 (the inbox engine and its tool hook
@@ -27,7 +27,8 @@ lacks is ported. Port source (rule 15): `packages/scheduling/src/calendars/*`, t
   checks are owner work.
 - **Q37.51 Tables.** Tenant `3730_schedule_calendars.sql` (one row per tenant: connection, provider, chosen calendar, zone,
   `busy_cache` of spans only, `synced_at`, `error_code`); additive `3731` `schedule_holds.lead_id` and
-  `calendar_error_code`; `3732` `inbox_ai_turns.offered_slots`; protected, Drizzle, row factory,
+  `calendar_error_code`; `3732` `inbox_ai_turns.offered_slots`; `3733` the lead index of `schedule_holds`, made
+  `concurrently` and so a file of its own (`pnpm check:migrations`); protected, Drizzle, row factory,
   `client-role.extras.json`, restore kind `keep`.
 - **Q37.52 Busy from calendars, events in calendars.** Job `schedule.calendars.sync` (every 300 s per tenant with a chosen
   calendar, and on `schedule.confirm`, `schedule.cancel` and `schedule.calendars.changed`): a 14-day slice into
@@ -57,10 +58,15 @@ lacks is ported. Port source (rule 15): `packages/scheduling/src/calendars/*`, t
 | --- | --- | --- |
 | K1 isolation | 0 leaks; `schedule_calendars`, 4 procedures, 1 job covered | `pnpm kpi:k1 --gate` |
 | K2 permissions | 100 % | `pnpm kpi:k2 --gate` |
-| K4 upgrade | passes with `3730`–`3732` | `pnpm kpi:k4 --gate` |
-| KS3 AI booking | scripted conversations: the booked slot is always one offered and free; 0 double bookings | `pnpm test packages/server/test/schedule/ai-tools.test.ts` |
-| KS4 calendars | fake Google and Microsoft: busy spans honoured; event created and deleted once each | `pnpm test packages/server/test/schedule/calendars.test.ts` |
+| K4 upgrade | passes with `3730`–`3733` | `pnpm kpi:k4 --gate` |
+| TSCH2-KS3 AI booking | scripted conversations: the booked slot is always one offered and free; 0 double bookings | `pnpm test packages/server/test/schedule/ai-tools.test.ts` |
+| TSCH2-KS4 calendars | fake Google and Microsoft: busy spans honoured; event created and deleted once each | `pnpm test packages/server/test/schedule/calendars.test.ts` |
 | Browser suite | 0 new tests, no screen | `git diff --quiet origin/main...HEAD -- e2e` (after unshallowing) |
+
+Gates (T12G arrangement, `autobuild/COORDINATION.md` section 7): a build, integrate or harden step's gate runs the step's own
+checks, `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`, and reads the builder's line `Verify: exit 0
+in <s> s` from one full run; the full `pnpm verify` stays in TSCH2S09 and at the closing. Nothing the track adds stops a
+hosted app from starting when a variable is missing. Ids carry the track (`autobuild/steps/TSCH2-common.md`).
 
 ## What changes for people using the app
 
@@ -94,12 +100,12 @@ cleanup of events left behind after a restore or a change of calendar, every scr
 
 | Step | Title | Kind | Build | Review | Needs | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TSCH2S01 | Tenant 3730 schedule_calendars, 3731 schedule_holds.lead_id and calendar_error_code, 3732 inbox_ai_turns.offered_slots | build | opus, medium | opus, high | — | Q37.51 |
+| TSCH2S01 | Tenant 3730 schedule_calendars, 3731 schedule_holds.lead_id and calendar_error_code, 3732 inbox_ai_turns.offered_slots, 3733 the lead index | build | opus, medium | opus, high | — | Q37.51 |
 | TSCH2S02 | Connector google_calendar (OAuth through TOAU), pure Google code in @erp/scheduling, the provider layer, feature schedule.calendars, the fake (exemplar) | build | opus, high | opus, high | — | Q37.50 |
 | TSCH2S03 | Connector microsoft_calendar, following the Google exemplar | build | sonnet, high | opus, high | TSCH2S02 | Q37.50 |
-| TSCH2S04 | Job schedule.calendars.sync: busy cache, calendar busy as a required input of slots and booking, events written once (KS4) | build | opus, high | opus, high | TSCH2S01, TSCH2S02, TSCH2S03 | Q37.52, Q37.55 |
+| TSCH2S04 | Job schedule.calendars.sync: busy cache, calendar busy as a required input of slots and booking, events written once (TSCH2-KS4) | build | opus, high | opus, high | TSCH2S01, TSCH2S02, TSCH2S03 | Q37.52, Q37.55 |
 | TSCH2S05a | A lead's bookings: lead_id on the hold, one future booking per lead under the booking lock, leadBookings | build | opus, high | opus, high | TSCH2S01 | Q37.53, Q37.55 |
-| TSCH2S05b | AI tools offer_times, book_meeting, cancel_meeting as a named tool provider in the inbox turn; offers kept; auto mode and guard rules (KS3) | build | opus, high | opus, high | TSCH2S04, TSCH2S05a | Q37.53, Q37.55 |
+| TSCH2S05b | AI tools offer_times, book_meeting, cancel_meeting as a named tool provider in the inbox turn; offers kept; auto mode and guard rules (TSCH2-KS3) | build | opus, high | opus, high | TSCH2S04, TSCH2S05a | Q37.53, Q37.55 |
 | TSCH2S05c | Booking part of the prompt, the prompt-version rule, and the reply-job run of the tools | build | opus, medium | opus, high | TSCH2S05b | Q37.53 |
 | TSCH2S06 | Procedures schedule.calendars.list, connect, choose, disconnect: contract, handlers, effect, isolation inputs, sync at once | build | opus, high | opus, high | TSCH2S01, TSCH2S02, TSCH2S03, TSCH2S04 | Q37.54, Q37.55 |
 | TSCH2S06b | Integrate: connect, sync, offer and book, event, cancel, delete end to end; the architecture section; brief corrections | integrate | opus, high | opus, high | TSCH2S05c, TSCH2S06 | Q37.52, Q37.53, Q37.54 |
@@ -107,7 +113,7 @@ cleanup of events left behind after a restore or a change of calendar, every scr
 | TSCH2S07b | Restore swap takes the booking lock before it replaces rows (TSCH close finding) | harden | opus, xhigh | opus, high | — | Q37.57 |
 | TSCH2S08a | Independent review A: the AI tools' reach, the lead rule and lock, busy spans | harden | opus, high | opus, high | TSCH2S07a, TSCH2S07b | Q37.53, Q37.55 |
 | TSCH2S08b | Independent review B: tokens, connectors, calendar writes, procedures, tables, restore lock; FABLE_OWED rows | harden | opus, high | opus, high | TSCH2S08a | Q37.50, Q37.54, Q37.55, Q37.57 |
-| TSCH2S09 | Acceptance: one accept:run of the track, K1, K2, K4, KS3, KS4, no browser test, no screen | accept | sonnet, medium | opus, high | TSCH2S08b | Q37.50, Q37.51, Q37.52, Q37.53, Q37.54, Q37.55, Q37.56, Q37.57 |
+| TSCH2S09 | Acceptance: one full verify, one accept:run of the track, K1, K2, K4, TSCH2-KS3, TSCH2-KS4, no browser test, no screen | accept | sonnet, medium | opus, high | TSCH2S08b | Q37.50, Q37.51, Q37.52, Q37.53, Q37.54, Q37.55, Q37.56, Q37.57 |
 | TSCH2S10 | Documents: architecture, how-to, runbook, human to-do, build report, UI_DEFERRED rows, THIRD_PARTY, reuse and plan lines | accept | sonnet, medium | opus, high | TSCH2S08b | Q37.56 |
 
 Steps run in this order. TSCH2S07b needs nothing of the track; TSCH2S10 runs after TSCH2S09 and writes "not run" for a

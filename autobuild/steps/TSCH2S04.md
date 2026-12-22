@@ -1,10 +1,10 @@
-# TSCH2S04 · Job schedule.calendars.sync: busy cache, calendar busy in slots and booking, events written once (KS4)
+# TSCH2S04 · Job schedule.calendars.sync: busy cache, calendar busy in slots and booking, events written once (TSCH2-KS4)
 
 ## Outcome
 
 A tenant with `schedule.calendars` on and a chosen calendar is never offered or booked a time its Google or Microsoft
 calendar shows busy, and every manual or AI booking appears in that calendar once and disappears once when cancelled
-(`autobuild/SPEC.md` Q37.52, Q37.55; KPI KS4: fake Google and Microsoft, busy spans honoured, each event created once and
+(`autobuild/SPEC.md` Q37.52, Q37.55; KPI TSCH2-KS4: fake Google and Microsoft, busy spans honoured, each event created once and
 deleted once).
 
 **Reuse first** (builder rule 15). Extend, with these paths: the provider layer of TSCH2S02/S03
@@ -34,8 +34,9 @@ What to build:
 2. **`calendarBusy: readonly Interval[]` becomes a required input** of `scheduleSearch`, `scheduleSlots` and `bookSlot`
    (decided in plan review round 1), so no caller can ignore the calendar by leaving it out; `bookSlot`'s re-check
    (`findSlot`) then refuses a calendar-busy slot with `schedule_slot_unavailable`. `schedule.slots` and `schedule.book`
-   (`packages/server/src/procedures/schedule.ts`) pass `await readCalendarBusy(ctx.db, <the tenant's features>, now)`; the
-   sweep and the Calendly events pass `[]` explicitly. In TSCH's tests (`slots`, `book`, `sweep`, `calendly-hook`) add
+   (`packages/server/src/procedures/schedule.ts`) pass `await readCalendarBusy(t.db, t.features, now)` (`t` is
+   `tenantContext(context)`). They are the only callers in the product: the sweep and the Calendly events call `writeHold`
+   and need no change. In TSCH's tests (`slots`, `book`, `sweep`, `calendly-hook`) add
    `calendarBusy: []` to the calls **and change nothing else** (a check fails on a removed `expect`, `it`, `test` or
    `describe` line).
 3. `packages/server/src/schedule/calendars/sync.ts`, job `schedule.calendars.sync` (queue `automation`, feature
@@ -68,7 +69,7 @@ What to build:
 4. The isolation entry of the job in `packages/server/test/isolation-jobs/schedule.ts` (README of that folder): B and C hold
    a calendar row, holds with event ids and a cache; A's run calls the fake for A only and changes nothing of B or C.
 
-Tests `packages/server/test/schedule/calendars.test.ts`, KS4 cases titled `KS4`, once per vendor (`describe.each` over the
+Tests `packages/server/test/schedule/calendars.test.ts`, cases titled `TSCH2-KS4`, once per vendor (`describe.each` over the
 fake of TSCH2S02/S03): a busy event 10:00–11:00 and a free one at 14:00 → no offered slot meets 10:00–11:00, 14:00 offered,
 `bookSlot` of 10:00 `schedule_slot_unavailable`; an own event of the platform is not busy; `busy_cache` holds only `start`
 and `end`; a confirmed manual booking **and a `source: 'ai'` booking made through `bookSlot`** each get exactly one event
@@ -78,10 +79,11 @@ gets none; a value in `notes`, `location` or another field never reaches the fak
 its code; a 401 stores `error_code` and keeps the cache; a 503 throws; with the feature off nothing is used or called.
 One tenant and one fake per file, an injected clock, no sleeps.
 
-No screen, no browser test. Flakes and timings near a limit: a dated line in `autobuild/FINDINGS.md` and your report.
+No screen, no browser test. Flakes and timings near a limit: a line in `autobuild/FINDINGS.md` (id `TSCH2-04-<n>`) and your report.
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `autobuild/SPEC.md` Q37.52; `docs/HOWTO.md` "Add a job", "Add a schedule", "React to an event"
 - `packages/server/src/schedule/slots.ts`, `book.ts` lines 1–70 and 225–265, `jobs.ts`, `calendly-sync.ts` lines 1–60 and 110–180, `calendly-events.ts` lines 125–210
 - `packages/server/src/schedule/calendars/provider.ts`; `packages/server/test/schedule/calendar-fake.ts`; `packages/server/src/procedures/schedule.ts` lines 150–220
@@ -90,7 +92,7 @@ No screen, no browser test. Flakes and timings near a limit: a dated line in `au
 ## Owns
 
 - `packages/server/src/schedule/calendars/busy.ts`, `sync.ts`, `packages/server/src/schedule/locales/en.json` and its text helper (new); `packages/scheduling/src/text.ts`, `packages/scheduling/test/text.test.ts` (new), `packages/scheduling/src/index.ts` (exports)
-- `packages/server/src/schedule/slots.ts`, `book.ts`, `jobs.ts`, `calendly-events.ts`, `sweep.ts`, `packages/server/src/procedures/schedule.ts` (the busy input and its wiring, the moved `plainLine`)
+- `packages/server/src/schedule/slots.ts`, `book.ts`, `jobs.ts`, `calendly-events.ts`, `packages/server/src/procedures/schedule.ts` (the busy input and its wiring, the moved `plainLine`)
 - The calls in `packages/server/test/schedule/{slots,book,sweep,calendly-hook}.test.ts` (the added argument only)
 - `packages/server/test/schedule/calendars.test.ts` (new), `calendar-fake.ts` (additions), `packages/server/test/isolation-jobs/schedule.ts` (one entry)
 - `THIRD_PARTY.md` (rows), `docs/DECISIONS.md` (lines at the end); measurement output of `pnpm kpi:k1`
@@ -101,8 +103,11 @@ No screen, no browser test. Flakes and timings near a limit: a dated line in `au
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/schedule/calendars.test.ts packages/scheduling/test/text.test.ts` passes, the `KS4` cases among them
+- one full `pnpm verify` ran to its end with exit 0 after your last code change, in the background, and your report has the
+  line `Verify: exit 0 in <s> s` (how: `autobuild/steps/TSCH2-common.md`; it may take over 1,000 s; a red test is never closed
+  over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
+  commands below
+- `pnpm test packages/server/test/schedule packages/scheduling/test packages/server/test/procedures/schedule.test.ts packages/server/test/isolation/jobs.test.ts` passes, the `TSCH2-KS4` cases of `calendars.test.ts` among them
 - TSCH's four test files differ only by the added argument; `node tools/checks/egress-only.mjs`, `pnpm check:no-crm-code` pass; both `TSCH2S04: reuse existing …` lines are in `docs/DECISIONS.md`
 - `pnpm kpi:k1 --gate` passes with `schedule.calendars.sync` covered (run it in the background)
 - your report has `New test time: <n> s` (vitest JSON reporter, files you added; budget about 15 s; over it a FINDINGS line and bounded cases, never a dropped one)

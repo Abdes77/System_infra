@@ -47,7 +47,7 @@ audit row, event or error holds a token, a verifier, a state or a secret box. Wi
 `calendars` group in `contract/schedule.ts`), the handlers in `procedures/schedule.ts`, the isolation inputs in
 `packages/server/test/isolation-inputs/schedule.ts` (each swap really names another tenant's connection or row),
 `schedule.calendars.list` added to the list of read procedures in `packages/server/test/billing-stage/matrix.test.ts` (the
-`reads` list, lines ~135–145), and one row in the procedure table of `docs/ARCHITECTURE.md` section 10
+`reads` list, lines ~127–147), and one row in the procedure table of `docs/ARCHITECTURE.md` section 10
 (`packages/api-contract/test/contract.test.ts` reads it) in the style of the `schedule.calendly` row: `schedule.calendars`
 (feature `schedule.calendars`, grant `customize`) | `list`, `connect`, `choose`, `disconnect` (track TSCH2, …).
 
@@ -58,18 +58,20 @@ of the fake is not offered by `schedule.slots` → `disconnect`; feature off →
 `FORBIDDEN`; **a member with `customize` but not `config.edit.workflows`, and a tenant without `connectors.oauth`, get
 `FORBIDDEN` (or the `oauth_off` code) on `connect` and nothing is written**; another tenant's connection id → `NOT_FOUND`;
 a Calendly connection → `schedule_calendar_connector`; a read-only calendar → `schedule_calendar_unknown`; `choose` before
-`connect` → `schedule_calendar_not_connected`; the vendor failing → `calendars: null` with the code; the read-only stage;
+`connect` → `schedule_calendar_not_connected`; the vendor failing → `calendars: null` with the code; without the `OAUTH_*` variables `connect` answers
+`oauth_not_configured` and writes nothing; the read-only stage;
 no answer holds a token (`connectors/needles.ts`).
 
-No screen, no browser test. Flakes and timings near a limit: a dated line in `autobuild/FINDINGS.md` and your report.
+No screen, no browser test. Flakes and timings near a limit: a line in `autobuild/FINDINGS.md` (id `TSCH2-06-<n>`) and your report.
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `autobuild/SPEC.md` Q37.54; `docs/HOWTO.md` "Set `effect` on a new procedure"
-- `packages/api-contract/src/contract/schedule.ts`; `packages/server/src/procedures/schedule.ts`; `procedures/connections.ts` (the `oauth.start` handler)
-- `packages/server/src/connectors/oauth/start.ts` lines 1–80; `connectors/oauth/store.ts` lines 60–160; `connectors/store.ts` lines 25–130
+- `packages/api-contract/src/contract/schedule.ts`; `packages/server/src/procedures/schedule.ts`; `procedures/connections.ts` lines 183–216 (`oauth.start`, `oauth.status`)
+- `packages/server/src/connectors/oauth/start.ts`; `connectors/oauth/store.ts` lines 60–160; `connectors/store.ts` lines 25–130
 - `packages/server/test/isolation-inputs/schedule.ts`, `types.ts`; `packages/server/test/procedures/schedule.test.ts` lines 1–80; `packages/server/test/billing-stage/matrix.test.ts` lines 120–150
-- `packages/api-contract/test/contract.test.ts` lines 1–75; `docs/ARCHITECTURE.md` lines 1660–1675
+- `packages/api-contract/test/contract.test.ts` lines 1–120; `docs/ARCHITECTURE.md` lines 2286–2296 (`grep -n '^| .schedule.calendly' docs/ARCHITECTURE.md`)
 
 ## Owns
 
@@ -83,8 +85,11 @@ No screen, no browser test. Flakes and timings near a limit: a dated line in `au
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/procedures/schedule-calendars.test.ts packages/api-contract/test/contract.test.ts packages/server/test/billing-stage/matrix.test.ts` passes; `node tools/checks/feature-keys.mjs` passes
+- one full `pnpm verify` ran to its end with exit 0 after your last code change, in the background, and your report has the
+  line `Verify: exit 0 in <s> s` (how: `autobuild/steps/TSCH2-common.md`; it may take over 1,000 s; a red test is never closed
+  over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
+  commands below
+- `pnpm test packages/server/test/procedures/schedule-calendars.test.ts packages/server/test/procedures/schedule.test.ts packages/api-contract/test/contract.test.ts packages/server/test/billing-stage/matrix.test.ts` passes; `node tools/checks/feature-keys.mjs` passes
 - `pnpm kpi:k1 --gate` passes with the four `schedule.calendars.*` procedures covered (run it in the background)
 - `docs/DECISIONS.md` has the `TSCH2S06: reuse existing …` line
 - your report has `New test time: <n> s` (vitest JSON reporter, files you added; budget about 15 s; over it a FINDINGS line and bounded cases, never a dropped one)

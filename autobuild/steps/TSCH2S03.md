@@ -23,7 +23,8 @@ Microsoft part of `src/testing/fakes.ts`. Clone at `/tmp/claude-0/s/951955551850
 as `callConnector` operations (the official SDKs make their own HTTP calls, so they do not fit); nothing from n8n; say what
 you searched. Check the shapes against Microsoft's public Graph documentation (`calendarView`, `POST …/events` with
 `transactionId`, `GET` and `DELETE` an event, `/me/calendars`, single-value extended properties; the identity platform's
-authorization code flow) once if reachable; if not, keep the source's details and add one `docs/HUMAN_TODO.md` line. No live
+authorization code flow) once if reachable; if not, keep the source's details and say so in a sub-line of the
+`docs/HUMAN_TODO.md` item of part 5. No live
 call with real keys in the build.
 
 What to build:
@@ -64,7 +65,9 @@ What to build:
 5. **Live check, run by the owner only**: `packages/server/test/live/schedule-microsoft.live.test.ts`, read only, with
    `MICROSOFT_CALENDAR_LIVE_TOKEN`; skip line `live schedule-microsoft: skipped, MICROSOFT_CALENDAR_LIVE_TOKEN is not set`.
    `.env.example`: `MICROSOFT_CALENDAR_LIVE_TOKEN=` and commented `OAUTH_MICROSOFT_CLIENT_ID`, `OAUTH_MICROSOFT_CLIENT_SECRET`.
-   `docs/HUMAN_TODO.md`, one line: the app registration in Microsoft Entra (three scopes, redirect
+   The variables are the connector's own, not the `MICROSOFT_CLIENT_ID` pair of the member sign-in (T05); without them the app
+   starts as before and the sign-in is refused with `oauth_not_configured`.
+   `docs/HUMAN_TODO.md`, one item `12.TSCH2-2 (from TSCH2S03, track TSCH2)` in section 12: the app registration in Microsoft Entra (three scopes, redirect
    `https://app.<APP_DOMAIN>/api/connections/oauth/callback`), the two variables, `MICROSOFT_CALENDAR_LIVE_TOKEN=… pnpm
    test:live schedule-microsoft`.
 
@@ -74,10 +77,11 @@ item 3; delete of a missing event done; token only in the header; 401 not transi
 `@odata.nextLink` on another host is refused and calls nothing more; a skip token holding `&` or `#` reaches the fake as one
 value; Google's calendar-id cases. Keep them fast.
 
-No screen, no browser test. Flakes and timings near a limit: a dated line in `autobuild/FINDINGS.md` and your report.
+No screen, no browser test. Flakes and timings near a limit: a line in `autobuild/FINDINGS.md` (id `TSCH2-03-<n>`) and your report.
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - TSCH2S02's files named above, and `autobuild/reports/TSCH2S02.md` "Deviations"
 - Source `calendars/microsoft.ts` and the Microsoft cases of `src/providers.test.ts`
 
@@ -86,7 +90,7 @@ No screen, no browser test. Flakes and timings near a limit: a dated line in `au
 - `packages/scheduling/src/calendars/microsoft.ts`, `packages/scheduling/src/index.ts` (exports), `packages/scheduling/test/calendars-microsoft.test.ts` (new)
 - `packages/server/src/connectors/types/microsoft-calendar.ts`, `packages/server/src/schedule/calendars/microsoft.ts` (new); `calendars/provider.ts`, `connectors/types/index.ts` (registration only)
 - `packages/server/test/schedule/calendar-fake.ts` (additions), `microsoft-calendar.test.ts`, `packages/server/test/live/schedule-microsoft.live.test.ts` (new)
-- Locale files (as above), `.env.example`, `THIRD_PARTY.md` (rows), `docs/HUMAN_TODO.md` (one line), `docs/DECISIONS.md` (lines at the end)
+- Locale files (as above), `.env.example`, `THIRD_PARTY.md` (rows), `docs/HUMAN_TODO.md` (one item), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
 
@@ -94,8 +98,11 @@ No screen, no browser test. Flakes and timings near a limit: a dated line in `au
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/schedule/microsoft-calendar.test.ts packages/scheduling/test/calendars-microsoft.test.ts` passes
+- one full `pnpm verify` ran to its end with exit 0 after your last code change, in the background, and your report has the
+  line `Verify: exit 0 in <s> s` (how: `autobuild/steps/TSCH2-common.md`; it may take over 1,000 s; a red test is never closed
+  over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
+  commands below
+- `pnpm test packages/server/test/schedule/microsoft-calendar.test.ts packages/scheduling/test/calendars-microsoft.test.ts packages/server/test/schedule/google-calendar.test.ts packages/scheduling/test/calendars-google.test.ts packages/server/test/connectors` passes
 - `node tools/checks/egress-only.mjs`, `env-example.mjs`, `pnpm check:licences`, `pnpm check:no-crm-code` pass; `pnpm test:live schedule-microsoft` without the token prints the skip line
 - your report has `New test time: <n> s` (vitest JSON reporter, files you added; budget about 15 s; over it a FINDINGS line and bounded cases, never a dropped one)
 

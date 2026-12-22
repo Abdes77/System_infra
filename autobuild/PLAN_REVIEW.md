@@ -69,3 +69,61 @@ decisions. The planning agent applied all of them (27 as written, 6 differently,
 ## Documents
 32. SHOULD. `autobuild/SPEC.md` (the track copy) contradicts `plan.json` (accounts.google.com, migrations 3730–3733, `slot_id`, Q37.55 extras, Q37.57, the step outline). Rewrite its requirements, KPI table and step outline from `plan.json`. Do not touch `autobuild/specs/TSCH2/SPEC.md`.
 33. SHOULD. Lead merges (TINB4's `inbox.leads.merge`): S10 adds a `For the chain session:` line and a row in `autobuild/designs/tinb.md` (or modules-cs.md) shared-files list: TINB4's merge repoints `schedule_holds.lead_id` under the booking lock.
+
+
+# Second look after the merge of main (22 December 2026)
+
+`origin/main` (1,273 commits) was merged into the branch before the first step was built. The planning agent compared the plan
+and all 15 briefs with the merged code (`git diff ORIG_HEAD HEAD`). What is required, the steps, their order, models, efforts,
+reviews and everything marked "Decided" above stay. `node autobuild/ab.mjs validate`: 0 errors, 0 warnings.
+
+## What did not move
+`packages/scheduling`, `packages/server/src/schedule`, `packages/server/src/connectors` (TOAU included), the schedule and
+connector tests, `procedures/schedule.ts`, `isolation/schedule.test.ts` and the schedule entries of the isolation folders are
+byte-identical, and main has no `373*` migration. Nothing the track builds exists on main or on another remote branch (searched:
+`schedule_calendars`, `google_calendar`, `leadBookings`, `lockBeforeSwap`), so no step was dropped.
+
+## What was corrected
+1. **S01, would have failed its own check:** `create index` on the existing `schedule_holds` inside `3731` is refused by `pnpm
+   check:migrations` (tried in a scratch folder). The index is now `3733_schedule_holds_lead_idx.sql`, `-- erp:no-transaction`,
+   `concurrently`; four files `3730`–`3733`, repairs from `3734`. Q37.51 and K4's target say so.
+2. **S02:** the case "feature keys" of `packages/api-contract/test/contract.test.ts` lists every key, so the new key goes into
+   that list too (file added to Owns). The connector's `OAUTH_*` variables are not the member sign-in's (T05).
+3. **S04:** only `procedures/schedule.ts` calls `scheduleSlots` and `bookSlot`; the sweep and the Calendly events need no change.
+4. **S05b, S05c:** `decideTurn` has a fifth argument, the model route (`ai.route_eu`, T13C), passed on unchanged; `runReply`
+   reads the runtime row once, and the providers' features come from that row. `reply/job.ts` was missing from Owns.
+   `reply/handoff.ts` holds no text: the note that names the cancelled meeting is the system text of the failed guard in `decideTurn`.
+5. **S07b is still needed:** on main the swap still takes no lock on `schedule_settings` before `RESTORE_SWAP_SQL`. Its new
+   built-in step `records.imports.stop`, `OUTBOX_TABLES` and the feed event change nothing about that; the brief names them.
+   `swap.test.ts` now imports from `packages/server/src` itself, so the test uses the real `writeHold` instead of a copy of its
+   statements (changes "19" above; DECISIONS line `TSCH2S07b: reuse existing writeHold …`). `stagePages` only counts pages:
+   the brief names `realRun`, `stepUntil`, `step` and `runToEnd`. `imports.test.ts` is protected.
+6. **S07a, common rules:** audit and outbox rows now have dated twins (`audit_log_v2`, `outbox_v2`); a test looking for a token
+   reads both; product code never names them (`check:log-tables`).
+7. **S10:** `report.mjs --extras` fails on main today for another track (`no row for suite kpi:ai`); the brief says how to pass honestly.
+8. Line numbers, reading lists and check commands in all briefs; `git diff origin/main` became `origin/main...HEAD` in S08a and S08b.
+
+## Rules in force since the plan was written
+- **Gates (T12G arrangement).** S01 to S08b: `skip_verify`, the three `verify.mjs --only` phases, the step's checks and the
+  report line `Verify: exit 0 in <s> s` from one full run. The gate no longer runs the whole suite, so item 24 above ("only new
+  or changed test files") no longer holds: each gate runs the test folders its step can break (35 to 85 s each, measured).
+- **S09:** the full `pnpm verify` runs directly, to its end: as a suite of `accept:run` it is stopped at 1,000 s. The other seven
+  suites are unchanged. The gate's freshness test compared with the last commit; after the step's own commit the review's gate
+  would always have failed. It now compares with the last commit that changed code or a test.
+- **S10** (documents only) also skips the full verify: the check phase, the test that reads the architecture, its greps.
+- **Ids.** `findings.mjs` accepts only `F-<digits>` and items `<n>.<n>`, so `F-TSCH2-1` is refused, and a track does not change a
+  check. The security findings take the track's migration block: `F-3730`…`F-3739`, items `12.3730`…. Everything else carries the
+  track id: `TSCH2-<step>-<n>` in `FINDINGS.md`, items `12.TSCH2-1` and `-2`, KPI ids `TSCH2-KS3`, `TSCH2-KS4`, `TSCH2-E2E`.
+- **Start-up and deploy.** No missing variable stops an app; S06 tests `oauth_not_configured`; S10 reports the line `Deploy: …`.
+- **No merge of main** during the build; the reviewer of S01 reviews the builder's own commit only.
+- **At the same time:** independent checks yes, two database suites never.
+- These shared rules are in `autobuild/steps/TSCH2-common.md`, first in every brief's reading list; each brief's "Done when" names the
+  full verify. `commit_trailer` names the current model.
+
+## Tested, and not finished
+On the merged tree (22 December 2026, before any step): the phases `typecheck`, `lint` and `check` pass (about 150 s together);
+`pnpm test` passes for `packages/server-admin/test/restore` with `tenant-tables` (83 s), `packages/server/test/schedule` with
+`packages/scheduling/test` (35 s), `packages/server/test/inbox/ai` (55 s), the isolation, procedure, matrix and connector files
+(84 s) and the schedule and inbox tables (7 s). Not run: the full `pnpm verify`, K2, K4, the browser suite. `pnpm kpi:k1` was
+stopped unfinished after about 220 s when the track was paused, so there is no reading; its limit in `accept:run` is 240 s and the
+last recorded run took 218.8 s, so TSCH2S09 may pass it by time.

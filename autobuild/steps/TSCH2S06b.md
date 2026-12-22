@@ -24,23 +24,24 @@ briefs match the code (an `integrate` step, `autobuild/PLANNING.md` section 4; `
    prompt part and its version rule, the four procedures (feature, grants, the extra grant on `connect`, effect, inputs,
    outputs, codes). Each statement as the code holds it.
 4. **Plan changes needed.** Read the briefs `autobuild/steps/TSCH2S07a.md`, `TSCH2S07b.md`, `TSCH2S08a.md`, `TSCH2S08b.md`,
-   `TSCH2S09.md`, `TSCH2S10.md` and list, under `Plan changes needed:` in your report, each statement that no longer
+   `TSCH2S09.md`, `TSCH2S10.md`, `TSCH2-common.md` and list, under `Plan changes needed:` in your report, each statement that no longer
    matches the code (a path, a name, a code, a case), with the correction; or "none". You do not edit the briefs.
 
 Reuse (builder rule 15): only the existing fakes, test support and procedures; no new fake or helper beside them. A
 duplicate found on the way is repaired with the existing code and named in the report.
 
-No screen, no browser test. Flakes and timings near a limit: a dated line in `autobuild/FINDINGS.md` and your report.
+No screen, no browser test. Flakes and timings near a limit: a line in `autobuild/FINDINGS.md` (id `TSCH2-06b-<n>`) and your report.
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `autobuild/SPEC.md` Q37.52–Q37.54; `autobuild/reports/TSCH2S0*.md` "Deviations" (`grep -n -A8 '^Deviations' autobuild/reports/TSCH2S0*.md`)
 - `packages/server/test/procedures/schedule-calendars.test.ts`, `packages/server/test/schedule/ai-tools.test.ts`, `calendars.test.ts` lines 1–80 each (their support)
 - `docs/ARCHITECTURE.md`: `grep -n '^## ' docs/ARCHITECTURE.md`, and the TSCH section (`## Scheduling …`) as the model
 
 ## Owns
 
-- `packages/server/test/schedule/calendars-flow.test.ts` (new); repairs of seams in `packages/server/src/schedule/**`, `packages/server/src/inbox/ai/tools/**`, `packages/server/src/procedures/schedule.ts`, each with its case
+- `packages/server/test/schedule/calendars-flow.test.ts` (new); repairs of seams in `packages/server/src/schedule/**`, `packages/server/src/inbox/ai/tools/**`, `inbox/ai/reply/{generate,job,commit}.ts`, `packages/server/src/procedures/schedule.ts`, each with its case
 - `docs/ARCHITECTURE.md` (the new section, added lines only)
 
 ## Do not change
@@ -49,8 +50,11 @@ No screen, no browser test. Flakes and timings near a limit: a dated line in `au
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/schedule/calendars-flow.test.ts` passes for both vendors
+- one full `pnpm verify` ran to its end with exit 0 after your last code change, in the background, and your report has the
+  line `Verify: exit 0 in <s> s` (how: `autobuild/steps/TSCH2-common.md`; it may take over 1,000 s; a red test is never closed
+  over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
+  commands below
+- `pnpm test packages/server/test/schedule packages/server/test/inbox/ai packages/server/test/procedures/schedule-calendars.test.ts packages/server/test/procedures/schedule.test.ts` passes, `calendars-flow.test.ts` for both vendors among them
 - `docs/ARCHITECTURE.md` has the section; your report has `Plan changes needed:` with each correction or "none"
 - your report has `New test time: <n> s` (vitest JSON reporter, files you added; budget about 15 s; over it a FINDINGS line and bounded cases, never a dropped one)
 

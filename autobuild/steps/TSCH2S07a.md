@@ -23,7 +23,8 @@ guard is removed (`autobuild/SPEC.md` Q37.55; design `docs/design/part-37.md` 5;
       records only a code;
    8. `schedule.calendars.connect` and `choose` of B with A's connection id or A's calendar id
       answer `NOT_FOUND` or the validation code and write nothing in A or B;
-   9. no answer of `schedule.calendars.*`, no audit row, outbox payload, job failure or
+   9. no answer of `schedule.calendars.*`, no audit row, outbox payload (both dated twins too: `AUDIT_LOG_SOURCE`,
+       `OUTBOX_SOURCE` of `@erp/db`), job failure or
       `tenant.connector_calls` row holds the access token, the refresh token, a PKCE verifier or a
       state (`packages/server/test/connectors/needles.ts`);
    10. events of the fake calendar carrying titles, attendee addresses and a prompt-injection text
@@ -48,16 +49,17 @@ guard is removed (`autobuild/SPEC.md` Q37.55; design `docs/design/part-37.md` 5;
 
 A guard that a case shows missing is repaired here with the case. A defect rated medium or higher
 that you cannot repair goes to `docs/security/findings.json` as an open finding with its
-`docs/HUMAN_TODO.md` item (`docs/HOWTO.md` "Close a security finding"); finding ids are the next
-free id after what `docs/security/findings.json` holds now. Something broken outside this track
+`docs/HUMAN_TODO.md` item (`docs/HOWTO.md` "Close a security finding"); its id is the track's own, `F-3730` and up, and its
+item `12.3730` and up (`autobuild/steps/TSCH2-common.md` "Ids carry the track"). Something broken outside this track
 goes into your report under `For the chain session:` (`autobuild/CHAIN.md` rule 7) and, if it is a
-flake or a timing near a limit, a dated line in `autobuild/FINDINGS.md`.
+flake or a timing near a limit, a line in `autobuild/FINDINGS.md` (id `TSCH2-07a-<n>`).
 
-Keep the cases fast (shared tenants per file, scripted models, no sleeps): `pnpm verify` is near
-its 1,000 s limit.
+Keep the cases fast (shared tenants per file, scripted models, no sleeps): `pnpm verify` is over
+its 1,000 s limit on this machine already.
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `autobuild/SPEC.md` Q37.55; `docs/design/part-37.md` section 5
 - `packages/server/test/isolation/schedule.test.ts` lines 1–120 (its world and style)
 - `packages/server/src/inbox/ai/tools/schedule.ts`, `packages/server/src/schedule/calendars/{busy,sync,link}.ts`, `packages/scheduling/src/text.ts`, `packages/server/src/inbox/ai/tools/providers.ts`, `schedule/book.ts` (`leadBookings`)
@@ -67,7 +69,7 @@ its 1,000 s limit.
 ## Owns
 
 - `packages/server/test/isolation/schedule.test.ts` (added cases)
-- Repairs in `packages/server/src/inbox/ai/tools/schedule.ts`, `packages/server/src/schedule/**`, `packages/server/src/procedures/schedule.ts`, each with its case
+- Repairs in `packages/server/src/inbox/ai/tools/**`, `inbox/ai/reply/{generate,job,commit}.ts`, `packages/server/src/schedule/**`, `packages/server/src/procedures/schedule.ts`, each with its case
 - `docs/THREAT_MODEL.md` (one row), `docs/security/findings.json`, `findings.lock.json`, `docs/HUMAN_TODO.md` (open findings only); measurement output of `pnpm kpi:k1` and `pnpm kpi:k2`
 
 ## Do not change
@@ -76,9 +78,12 @@ its 1,000 s limit.
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/isolation/schedule.test.ts` passes, with at least 14 distinct `it('TSCH2 attack <n>: …')` cases (the check counts `it(` titles)
-- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass (run them in the background)
+- one full `pnpm verify` ran to its end with exit 0 after your last code change, in the background, and your report has the
+  line `Verify: exit 0 in <s> s` (how: `autobuild/steps/TSCH2-common.md`; it may take over 1,000 s; a red test is never closed
+  over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
+  commands below
+- `pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/server/test/procedures/schedule-calendars.test.ts` passes, with at least 14 distinct `it('TSCH2 attack <n>: …')` cases (the check counts `it(` titles)
+- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass (in the background, one after the other: they share the test database)
 - `node tools/checks/findings.mjs --schema` and `pnpm check:selftest` pass
 - your report has `New test time: <n> s` (the added cases' durations from vitest's JSON reporter; budget about 15 s;
   over it a FINDINGS line and bounded cases, never a dropped one)

@@ -16,7 +16,8 @@ Examine, in this order, each with the code path named:
    state; the calendar operations send the token only as `{{secret:oauthAccessToken}}`.
 2. The connectors (`connectors/types/{google,microsoft}-calendar.ts`, `schedule/calendars/{provider,google,microsoft}.ts`,
    `packages/scheduling/src/calendars/*`): no input or answer reaches a host, path, query or header unchecked (calendar ids,
-   page and skip tokens, Graph's next link); the OAuth scopes are the least the features need.
+   page and skip tokens, Graph's next link); the OAuth scopes are the least the features need; no missing `OAUTH_*` variable
+   stops an app from starting (the sign-in is refused `oauth_not_configured`).
 3. Calendar writes (`schedule/calendars/sync.ts`): each event created once and deleted once across overlapping runs; a hold
    failing for good leaves the selection; only the named booking fields reach the calendar, inert
    (`packages/scheduling/src/text.ts`); the job of A never calls a connection for B; no transaction open during a vendor
@@ -25,10 +26,10 @@ Examine, in this order, each with the code path named:
 5. The procedures (`schedule/calendars/link.ts`, `procedures/schedule.ts`, `packages/api-contract/src/contract/schedule.ts`):
    feature, grant `customize`, effect; `connect` also requires `config.edit.workflows` and `connectors.oauth` (decided; check
    it holds); only the tenant's own calendar connection; `choose` fills the cache at once.
-6. The tables (`packages/db/migrations/tenant/3730_*`, `3731_*`, `3732_*`): protected, keys starting with `tenant_id`,
+6. The tables (`packages/db/migrations/tenant/3730_*`, `3731_*`, `3732_*`, `3733_*`): protected, keys starting with `tenant_id`,
    checks that keep text out, restore kind `keep`.
 7. The restore lock (`packages/server-admin/src/restore/swap.ts`, `lockBeforeSwap` in `packages/db/src/tenant-tables.ts`):
-   taken before any row is replaced, from the manifest only, no deadlock with the hold writers; the `TSCH2S07b` cases of
+   taken before any row is replaced, from the manifest only, no deadlock with the hold writers or the built-in replay steps; the `TSCH2S07b` cases of
    `packages/server-admin/test/restore/swap.test.ts` fail without it (try it).
 8. Reuse (owner, 15 December 2026): no second OAuth flow, token store or refresh beside TOAU's, no HTTP client beside the
    gate, no third `plainLine`, no connection service beside `connections.*`. A duplicate is a MUST finding: replace it.
@@ -37,10 +38,12 @@ Before your own reading, spot-check TSCH2S07a's cases 7 and 9 (`TSCH2 attack 7:`
 `packages/server/test/isolation/schedule.test.ts`): revert the guarding line, see the case fail, restore it, and say which line
 each guards.
 
-Each defect: repair it with a test that fails without the repair. Finding ids: the next free id after what
-`docs/security/findings.json` holds then (after TSCH2S08a's; a renumbering gets a DECISIONS line). Open findings, closed
+Each defect: repair it with a test that fails without the repair. Finding ids are the track's own: the
+first of `F-3730` to `F-3739` not yet in `docs/security/findings.json` (after TSCH2S08a's), the item of an open one `12.<same
+number>` (`autobuild/steps/TSCH2-common.md`). Open findings, closed
 findings (`"step": "TSCH2S08b"`, `closedBy`, the lock) and `For the chain session:` exactly as `docs/HOWTO.md` "Close a
-security finding" and TSCH2S08a's brief say; flakes and timings near a limit as dated lines in `autobuild/FINDINGS.md`.
+security finding" and TSCH2S08a's brief say; flakes and timings near a limit as lines in `autobuild/FINDINGS.md` (id
+`TSCH2-08b-<n>`).
 
 **FABLE_OWED** (reviewers write only their own report, so this step owns the track's rows). In the table of
 `autobuild/FABLE_OWED.md`, in its format `| TSCH2 | <step> | <what Fable was to do> | autobuild/archive/TSCH2/FABLE_OWED.md |`,
@@ -52,25 +55,29 @@ review dropped, covered by TSCH2S08a/TSCH2S08b | … |` and name it in your repo
 
 ## Read
 
+- `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `docs/design/part-37.md` sections 2 (M2), 5; `autobuild/SPEC.md` "Requirements"
-- `git fetch origin main`, then `git diff origin/main --stat`, then the files named above
+- `git fetch origin main`, then `git diff origin/main...HEAD --stat` (three dots: only the track's own changes; never merge main), then the files named above
 - `docs/HOWTO.md` "Close a security finding"; the head of `autobuild/FABLE_OWED.md` and its TSCH rows
 - Do not read `autobuild/reports/**` before you have formed your own findings (the `.review.md` files only for the FABLE_OWED rows, after).
 
 ## Owns
 
-- Repairs in `packages/server/src/connectors/types/{google,microsoft}-calendar.ts`, `packages/server/src/schedule/calendars/**`, `packages/scheduling/src/{calendars,text}*`, `packages/server/src/procedures/schedule.ts`, `packages/api-contract/src/contract/schedule.ts`, `packages/server-admin/src/restore/swap.ts`, `packages/db/src/tenant-tables.ts`, and new additive migrations `3733_…` to `3739_…` (never an edit of an applied file), with tests under `packages/server/test/**`, `packages/scheduling/test/**`, `packages/server-admin/test/restore/**`, `packages/db/test/**`
+- Repairs in `packages/server/src/connectors/types/{google,microsoft}-calendar.ts`, `packages/server/src/schedule/calendars/**`, `packages/scheduling/src/{calendars,text}*`, `packages/server/src/procedures/schedule.ts`, `packages/api-contract/src/contract/schedule.ts`, `packages/server-admin/src/restore/swap.ts`, `packages/db/src/tenant-tables.ts`, and new additive migrations `3734_…` to `3739_…` (never an edit of an applied file), with tests under `packages/server/test/**`, `packages/scheduling/test/**`, `packages/server-admin/test/restore/**`, `packages/db/test/**`
 - `docs/security/findings.json`, `findings.lock.json`, `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`), `docs/HUMAN_TODO.md` (one item per open finding), `autobuild/FABLE_OWED.md` (the rows above), `autobuild/FINDINGS.md` (dated lines)
 
 ## Do not change
 
-- Every frozen file; `tools/kpi/**`, `tools/checks/**`; the attack cases of TSCH and TSCH2S07a, the KS3 and KS4 cases and the `TSCH2S07b` cases (add cases, never loosen one); `e2e/**`.
+- Every frozen file; `tools/kpi/**`, `tools/checks/**`; the attack cases of TSCH and TSCH2S07a, the TSCH2-KS3 and TSCH2-KS4 cases and the `TSCH2S07b` cases (add cases, never loosen one); `e2e/**`.
 
 ## Done when
 
-- `pnpm verify` exits 0
+- one full `pnpm verify` ran to its end with exit 0 after your last code change, in the background, and your report has the
+  line `Verify: exit 0 in <s> s` (how: `autobuild/steps/TSCH2-common.md`; it may take over 1,000 s; a red test is never closed
+  over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
+  commands below
 - `node tools/checks/findings.mjs --closed TSCH2S08b`, `--schema` and `--report` exit 0
-- `pnpm test` of the isolation file, the connector, sync, procedure and swap test files (the step's check) passes; `pnpm kpi:k1 --gate` passes (run it in the background)
+- `pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/scheduling/test packages/server/test/connectors packages/server/test/procedures/schedule-calendars.test.ts packages/server-admin/test/restore packages/db/test/schedule-calendars.test.ts packages/db/test/tenant-tables.test.ts` passes; `pnpm kpi:k1 --gate` passes (run it in the background)
 - every row of the FABLE_OWED list above exists, each with its `.review.md` or marked "review dropped"
 - your report lists each of the eight points and the spot-checks with what you checked and found, and `For the chain session:`
 

@@ -10,10 +10,10 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmn71B6eCykWV8NqTL5",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmn71B6eCykWV8NqTL5",
   "requirements": {
     "Q37.50": "Connectors google_calendar (fixed hosts www.googleapis.com, oauth2.googleapis.com and accounts.google.com for the browser sign-in) and microsoft_calendar (graph.microsoft.com, login.microsoftonline.com) through TOAU's oauth member; operations free_busy, create_event, get_event, delete_event, list_calendars; the pure parts ported into @erp/scheduling (calendars/*), the wiring in the server; every write repeat-safe by the booking id; the platform's own events never read back as busy; vendor details checked against the vendors' documentation when reachable, otherwise a HUMAN_TODO line; no live call with real keys in the build",
-    "Q37.51": "Tenant 3730_schedule_calendars (one row per tenant: connection, provider, chosen calendar, zone, busy_cache of spans only, synced_at, error_code) with additive 3731 schedule_holds.lead_id and calendar_error_code and 3732 inbox_ai_turns.offered_slots; tenant_fn.protect, Drizzle, row factory, client-role extras, restore kind keep",
+    "Q37.51": "Tenant 3730_schedule_calendars (one row per tenant: connection, provider, chosen calendar, zone, busy_cache of spans only, synced_at, error_code) with additive 3731 schedule_holds.lead_id and calendar_error_code and 3732 inbox_ai_turns.offered_slots, and 3733 the lead index of schedule_holds (made concurrently, so a file of its own); tenant_fn.protect, Drizzle, row factory, client-role extras, restore kind keep",
     "Q37.52": "Job schedule.calendars.sync (every 300 s for a tenant with schedule.calendars and a chosen calendar, and on the booking's confirm and cancel events and on schedule.calendars.changed): a 14-day slice of busy spans into busy_cache; schedule.slots, schedule.book and the AI pass those spans (a required input); a confirmed manual or AI booking gets its calendar event and the event id on its hold, a cancelled one has its event deleted, each once; a hold whose write fails for good keeps its code and leaves the selection",
     "Q37.53": "AI tools in the inbox engine through TINB3's turnTools extra hook (AI SDK tool()), as a list of named tool providers: offer_times (preference by parsePreference and pickOffers), book_meeting({ slot_id }) (only a slot offered in this conversation, re-checked free, booked through scheduleRecords with source ai and the lead's details, at most one future booking per lead) and cancel_meeting (only this lead's AI bookings); present only when schedule.core and inbox.ai.reply are on and the schedule is bound; book_meeting and cancel_meeting only in auto mode; a booking of a turn whose guard fails is cancelled again; the prompt part only with the tools, with its own prompt version",
     "Q37.54": "Procedures schedule.calendars.list, .connect ({ connectionId } of a calendar connector; also needs config.edit.workflows and connectors.oauth, as connections.oauth.start; answers TOAU's sign-in URL), .disconnect, .choose ({ calendarId }); feature schedule.calendars (off), grant customize, effect, isolation inputs, billing-stage lists; connect and choose start a sync at once",
@@ -39,26 +39,26 @@
     {
       "id": "K4",
       "name": "Upgrade",
-      "target": "passes with tenant 3730, 3731 and 3732",
+      "target": "passes with tenant 3730 to 3733",
       "how": "pnpm kpi:k4 --gate",
       "step": "TSCH2S09"
     },
     {
-      "id": "KS3",
+      "id": "TSCH2-KS3",
       "name": "AI booking",
       "target": "scripted conversations: the booked slot is always one offered and free; 0 double bookings",
       "how": "pnpm test packages/server/test/schedule/ai-tools.test.ts",
       "step": "TSCH2S05b"
     },
     {
-      "id": "KS4",
+      "id": "TSCH2-KS4",
       "name": "Calendars",
       "target": "fake Google and Microsoft: busy spans honoured; each event created once and deleted once",
       "how": "pnpm test packages/server/test/schedule/calendars.test.ts",
       "step": "TSCH2S04"
     },
     {
-      "id": "KE2E",
+      "id": "TSCH2-E2E",
       "name": "Browser suite and screens",
       "target": "0 new browser tests; no change under apps or the UI packages",
       "how": "git diff origin/main...HEAD -- e2e (and -- apps packages/blocks packages/blocks-staff packages/ui packages/builder) is empty",
@@ -86,24 +86,29 @@
   "steps": [
     {
       "id": "TSCH2S01",
-      "title": "Tenant 3730 schedule_calendars, 3731 schedule_holds.lead_id and calendar_error_code, 3732 inbox_ai_turns.offered_slots",
+      "title": "Tenant 3730 schedule_calendars, 3731 schedule_holds.lead_id and calendar_error_code, 3732 inbox_ai_turns.offered_slots, 3733 the lead index",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Three additive migrations on the TSCH and TINB3 shapes, fully specified in the brief and proven by the table tests, K1 and K4; opus at medium as the spec says; tenant isolation changes, so an independent opus review at high (Fable owed).",
+      "why": "Four additive migrations on the TSCH and TINB3 shapes, fully specified in the brief and proven by the table tests, K1 and K4; opus at medium as the spec says; tenant isolation changes, so an independent opus review at high (Fable owed).",
       "depends_on": [],
       "covers": [
         "Q37.51"
       ],
+      "skip_verify": true,
       "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S01.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
         "pnpm db:migrate && pnpm db:migrate",
         "pnpm db:migrate --target test && pnpm db:migrate --target test",
         "pnpm check:migrations",
-        "pnpm test packages/db/test/schedule-calendars.test.ts",
+        "pnpm test packages/db/test/schedule-calendars.test.ts packages/db/test/schedule-tables.test.ts packages/db/test/schedule-routes.test.ts packages/db/test/inbox-ai-tables.test.ts packages/db/test/tenant-tables.test.ts",
         "pnpm test:contract packages/db/test/contract/client-role.test.ts",
         "! grep -il 'create extension' packages/db/migrations/tenant/373*.sql",
-        "test $(ls packages/db/migrations/tenant/373[0-2]_*.sql | wc -l) -eq 3 && test -z \"$(ls packages/db/migrations/platform | grep '^373')\"",
+        "test $(ls packages/db/migrations/tenant/373[0-3]_*.sql | wc -l) -eq 4 && test -z \"$(ls packages/db/migrations/platform | grep '^373')\" && head -n 5 packages/db/migrations/tenant/3733_*.sql | grep -qx -- '-- erp:no-transaction'",
         "grep -q '^New test time:' autobuild/reports/TSCH2S01.md",
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -171,8 +176,13 @@
       "covers": [
         "Q37.50"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server/test/schedule/google-calendar.test.ts packages/scheduling/test/calendars-google.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S02.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server/test/schedule/google-calendar.test.ts packages/scheduling/test/calendars-google.test.ts packages/server/test/connectors packages/api-contract/test/contract.test.ts",
         "node tools/checks/egress-only.mjs",
         "node tools/checks/feature-keys.mjs",
         "node tools/checks/env-example.mjs",
@@ -249,8 +259,13 @@
       "covers": [
         "Q37.50"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server/test/schedule/microsoft-calendar.test.ts packages/scheduling/test/calendars-microsoft.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S03.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server/test/schedule/microsoft-calendar.test.ts packages/scheduling/test/calendars-microsoft.test.ts packages/server/test/schedule/google-calendar.test.ts packages/scheduling/test/calendars-google.test.ts packages/server/test/connectors",
         "node tools/checks/egress-only.mjs",
         "node tools/checks/env-example.mjs",
         "pnpm check:licences",
@@ -314,7 +329,7 @@
     },
     {
       "id": "TSCH2S04",
-      "title": "Job schedule.calendars.sync: busy cache, calendar busy as a required input of slots and booking, events written once (KS4)",
+      "title": "Job schedule.calendars.sync: busy cache, calendar busy as a required input of slots and booking, events written once (TSCH2-KS4)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -329,9 +344,15 @@
         "Q37.52",
         "Q37.55"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server/test/schedule/calendars.test.ts packages/scheduling/test/text.test.ts",
-        "grep -q 'KS4' packages/server/test/schedule/calendars.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S04.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server/test/schedule packages/scheduling/test packages/server/test/procedures/schedule.test.ts packages/server/test/isolation/jobs.test.ts",
+        "test -s packages/scheduling/test/text.test.ts",
+        "grep -q 'TSCH2-KS4' packages/server/test/schedule/calendars.test.ts",
         "test -z \"$(git diff HEAD -- packages/server/test/schedule/slots.test.ts packages/server/test/schedule/book.test.ts packages/server/test/schedule/sweep.test.ts packages/server/test/schedule/calendly-hook.test.ts | grep -E '^-[^-]' | grep -E 'expect|\\bit\\(|\\btest\\(|describe')\"",
         "node tools/checks/egress-only.mjs",
         "pnpm check:no-crm-code",
@@ -413,8 +434,13 @@
         "Q37.53",
         "Q37.55"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server/test/schedule/lead-bookings.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S05a.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server/test/schedule packages/server/test/procedures/schedule.test.ts",
         "grep -q 'concurrent' packages/server/test/schedule/lead-bookings.test.ts",
         "pnpm check:no-crm-code",
         "grep -q '^New test time:' autobuild/reports/TSCH2S05a.md"
@@ -473,7 +499,7 @@
     },
     {
       "id": "TSCH2S05b",
-      "title": "AI tools offer_times, book_meeting, cancel_meeting as a named tool provider in the inbox turn; offers kept; auto mode and guard rules (KS3)",
+      "title": "AI tools offer_times, book_meeting, cancel_meeting as a named tool provider in the inbox turn; offers kept; auto mode and guard rules (TSCH2-KS3)",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
@@ -487,9 +513,14 @@
         "Q37.53",
         "Q37.55"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server/test/schedule/ai-tools.test.ts",
-        "grep -q 'KS3' packages/server/test/schedule/ai-tools.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S05b.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server/test/schedule packages/server/test/inbox/ai",
+        "grep -q 'TSCH2-KS3' packages/server/test/schedule/ai-tools.test.ts",
         "test -z \"$(grep -rlE 'generateText|streamText' packages/server/src/schedule packages/server/src/inbox/ai/tools)\"",
         "pnpm check:imports",
         "pnpm check:no-crm-code",
@@ -564,8 +595,13 @@
       "covers": [
         "Q37.53"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server/test/schedule/ai-prompt.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S05c.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "test -s packages/server/test/schedule/ai-prompt.test.ts && pnpm test packages/server/test/schedule packages/server/test/inbox/ai",
         "pnpm check:no-crm-code",
         "grep -q '^New test time:' autobuild/reports/TSCH2S05c.md"
       ],
@@ -642,8 +678,13 @@
         "Q37.54",
         "Q37.55"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server/test/procedures/schedule-calendars.test.ts packages/api-contract/test/contract.test.ts packages/server/test/billing-stage/matrix.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S06.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server/test/procedures/schedule-calendars.test.ts packages/server/test/procedures/schedule.test.ts packages/api-contract/test/contract.test.ts packages/server/test/billing-stage/matrix.test.ts",
         "node tools/checks/feature-keys.mjs",
         "grep -q 'TSCH2S06.*reuse existing' docs/DECISIONS.md",
         "grep -q '^New test time:' autobuild/reports/TSCH2S06.md",
@@ -734,8 +775,13 @@
         "Q37.53",
         "Q37.54"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server/test/schedule/calendars-flow.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S06b.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "test -s packages/server/test/schedule/calendars-flow.test.ts && pnpm test packages/server/test/schedule packages/server/test/inbox/ai packages/server/test/procedures/schedule-calendars.test.ts packages/server/test/procedures/schedule.test.ts",
         "grep -q '^## Booking from the inbox AI and connected calendars (track TSCH2)' docs/ARCHITECTURE.md",
         "grep -q '^Plan changes needed:' autobuild/reports/TSCH2S06b.md",
         "grep -q '^New test time:' autobuild/reports/TSCH2S06b.md"
@@ -821,8 +867,13 @@
       "covers": [
         "Q37.55"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server/test/isolation/schedule.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S07a.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/server/test/procedures/schedule-calendars.test.ts",
         "test $(grep -oE \"it\\(['\\\"\\`]TSCH2 attack [0-9]+:\" packages/server/test/isolation/schedule.test.ts | sort -u | wc -l) -ge 14",
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -916,10 +967,16 @@
       "covers": [
         "Q37.57"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/server-admin/test/restore/swap.test.ts packages/db/test/tenant-tables.test.ts",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S07b.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server-admin/test/restore packages/db/test/tenant-tables.test.ts packages/server/test/schedule",
         "grep -q 'TSCH2S07b' packages/server-admin/test/restore/swap.test.ts",
         "pnpm check:db-access",
+        "grep -q 'TSCH2S07b.*reuse existing' docs/DECISIONS.md",
         "node -e \"const t=require('fs').readFileSync('autobuild/reports/TSCH2S07b.md','utf8');const m=t.match(/Swap file time: before ([0-9.]+) s, after ([0-9.]+) s/);if(!m||Number(m[2])-Number(m[1])>20){console.error('swap file time missing or grew by more than 20 s');process.exit(1)}\""
       ],
       "review": {
@@ -969,6 +1026,7 @@
         "packages/server-admin/test/restore/dry-run.test.ts",
         "packages/server-admin/test/restore/fixtures",
         "packages/server-admin/test/restore/guards.test.ts",
+        "packages/server-admin/test/restore/imports.test.ts",
         "packages/server-admin/test/restore/neon.test.ts",
         "packages/server-admin/test/restore/other-tenants.test.ts",
         "packages/server-admin/test/restore/outside.test.ts",
@@ -995,11 +1053,16 @@
         "Q37.53",
         "Q37.55"
       ],
+      "skip_verify": true,
       "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S08a.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
         "node tools/checks/findings.mjs --closed TSCH2S08a",
         "node tools/checks/findings.mjs --schema",
         "node tools/checks/findings.mjs --report",
-        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule/lead-bookings.test.ts packages/server/test/schedule/ai-tools.test.ts"
+        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/server/test/inbox/ai"
       ],
       "review": {
         "model": "opus",
@@ -1049,11 +1112,16 @@
         "Q37.55",
         "Q37.57"
       ],
+      "skip_verify": true,
       "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S08b.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
         "node tools/checks/findings.mjs --closed TSCH2S08b",
         "node tools/checks/findings.mjs --schema",
         "node tools/checks/findings.mjs --report",
-        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule/google-calendar.test.ts packages/scheduling/test/calendars-google.test.ts packages/server/test/schedule/microsoft-calendar.test.ts packages/scheduling/test/calendars-microsoft.test.ts packages/server/test/schedule/calendars.test.ts packages/scheduling/test/text.test.ts packages/server/test/procedures/schedule-calendars.test.ts packages/server-admin/test/restore/swap.test.ts",
+        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/scheduling/test packages/server/test/connectors packages/server/test/procedures/schedule-calendars.test.ts packages/server-admin/test/restore packages/db/test/schedule-calendars.test.ts packages/db/test/tenant-tables.test.ts",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1093,12 +1161,12 @@
     },
     {
       "id": "TSCH2S09",
-      "title": "Acceptance: one accept:run of the track, K1, K2, K4, KS3, KS4, no browser test, no screen",
+      "title": "Acceptance: one full verify, one accept:run of the track, K1, K2, K4, TSCH2-KS3, TSCH2-KS4, no browser test, no screen",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs fixed commands once and records readings with every code and test path protected, so a failing reading is reported BLOCKED, not repaired; sonnet at medium; the gate reads the recorded run instead of repeating it and skips verify, which the run contains; an opus review at high confirms the readings are honest.",
+      "why": "Runs fixed commands once and records readings with every code and test path protected, so a failing reading is reported BLOCKED, not repaired; sonnet at medium; the full verify runs here to its end (it passes 1,000 s by time alone, so not as a gate or suite) and the gate reads the recorded run instead of repeating it; an opus review at high confirms the readings are honest.",
       "depends_on": [
         "TSCH2S08b"
       ],
@@ -1114,7 +1182,8 @@
       ],
       "skip_verify": true,
       "checks": [
-        "node -e \"const s=require('./docs/acceptance/suites.json');const since=Date.parse(require('child_process').execSync('git log -1 --format=%cI HEAD').toString().trim());let bad=0;for(const id of ['verify','test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=s.find(x=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>=since)){console.error('suite',id,e?e.result:'missing',e?e.at:'');bad=1}}process.exit(bad)\"",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S09.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "node -e \"const s=require('./docs/acceptance/suites.json');const since=Date.parse(require('child_process').execSync('git log -1 --format=%cI HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml').toString().trim());let bad=0;for(const id of ['test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=s.find(x=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>=since)){console.error('suite',id,e?e.result:'missing',e?e.at:'');bad=1}}process.exit(bad)\"",
         "pnpm test packages/server/test/schedule/ai-tools.test.ts packages/server/test/schedule/calendars.test.ts",
         "git fetch -q origin main && { [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && git merge-base origin/main HEAD >/dev/null && git diff --quiet origin/main...HEAD -- e2e",
         "git fetch -q origin main && { [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && git merge-base origin/main HEAD >/dev/null && git diff --quiet origin/main...HEAD -- apps packages/blocks packages/blocks-staff packages/ui packages/builder",
@@ -1172,19 +1241,23 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writes added sections and lines from the reports and the code; sonnet at medium as the spec says; greps and the document checks prove the shape and an opus review at high checks every statement against the code.",
+      "why": "Writes added sections and lines from the reports and the code; sonnet at medium as the spec says; greps and the document checks prove the shape and an opus review at high checks every statement against the code; documents only, so the gate runs the check phase and the test that reads the architecture, and the full verify of TSCH2S09 and of the closing cover the code.",
       "depends_on": [
         "TSCH2S08b"
       ],
       "covers": [
         "Q37.56"
       ],
+      "skip_verify": true,
       "checks": [
+        "node tools/verify.mjs --only check",
+        "pnpm test packages/api-contract/test/contract.test.ts",
+        "grep -qE '^Deploy: .+' autobuild/reports/TSCH2S10.md",
         "grep -q '^## Booking from the inbox AI and connected calendars (track TSCH2)' docs/ARCHITECTURE.md && grep -q '^## Final build, track TSCH2' docs/BUILD_REPORT.md",
         "grep -q '^## Connect a Google or Microsoft calendar' docs/HOWTO.md && grep -q 'test:live schedule-google' docs/HUMAN_TODO.md && grep -q 'test:live schedule-microsoft' docs/HUMAN_TODO.md",
         "grep -q '### Track TSCH2' autobuild/UI_DEFERRED.md && grep -q 'schedule.calendars.connect' autobuild/UI_DEFERRED.md",
         "for f in packages/server/src/connectors/types/google-calendar.ts packages/server/src/connectors/types/microsoft-calendar.ts packages/scheduling/src/calendars/google.ts packages/scheduling/src/calendars/microsoft.ts; do grep -q \"$f\" THIRD_PARTY.md || { echo \"no THIRD_PARTY row for $f\"; exit 1; }; done",
-        "test $(grep -c 'TSCH2.*reuse existing' docs/DECISIONS.md) -ge 9 && test $(grep -c 'TSCH2 (plan):' docs/DECISIONS.md) -ge 12",
+        "test $(grep -c 'TSCH2.*reuse existing' docs/DECISIONS.md) -ge 10 && test $(grep -c 'TSCH2 (plan):' docs/DECISIONS.md) -ge 12",
         "grep -q 'schedule_holds.lead_id' autobuild/designs/modules-cs.md",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/owner-docs.mjs",
