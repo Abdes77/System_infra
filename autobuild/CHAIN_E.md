@@ -254,6 +254,30 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   both: each is stricter than the design, changes no contract, and a refusal costs only a
   wait. Its plan now has 25 steps (TADKS13A, TADKS13B added). Noted for TADS and TADP in
   `autobuild/specs/part-41/NOTES.md` section 8.
+- 22 December 2026, 20:36 UTC: orders 12 to 14 read and passed to the eight building tracks.
+  **The owner's plan of 22 December 2026** (order 14; pull request 121, branch
+  `claude/fervent-bell-si90zv`, not yet in `main`) changes chain E's work:
+  - TADP and TADA are released as designed (they still need TADS). TADX is not held but needs
+    TAB2 (the test engine of part 43) once 121 is in `main`: it uses that engine, not its own.
+    TADO also shows versions, tests and returns.
+  - Chain E is the home of two more parts: **part 44, automations that improve themselves**
+    (first cut TSI1 to TSI5), and **part 39, lead finding, redesigned with advertising** (track
+    TLFR, the redesign; pull request 50 is not merged). Each is designed first, in one pull
+    request with no code, and is held on the board until its design is in the lane.
+  - Started now, as the order allows ("a design may start now" from the plan's branch): the
+    design session of part 44, `session_01LiNewzpnML193wyHp5H97W`, Opus at high effort, branch
+    `claude/design-part-44`. It reports to the chain session, which has the design reviewed
+    once on Fable (COORDINATION section 13 point 4) and then opens the pull request.
+  - TLFR is a track: it is claimed and started when 121 is in `main` and the board knows it.
+  - Models from then on: COORDINATION section 13. Owed on Fable in chain E's tracks: the
+    reviews of the spending guard (TADK), of the money (TADY), of the door's sign-in and
+    credentials (TADH), of the charging in T06D and T20C. The other owed lines close as "done
+    on Opus" when the keeper has sorted `autobuild/FABLE_OWED.md`.
+  - Order 13: chain E tidies this file once, with its next pull request of records (what
+    `autobuild/COORDINATION.md` replaced goes; what is open is carried over first); a closed
+    track deletes its `autobuild/specs/<track>/` once its archive holds the final spec.
+  - Order 12: no document outside chain E's own tracks is moved, renamed or deleted until the
+    clean-up of pull request 119 has landed.
 
 ## Where chain E is
 
