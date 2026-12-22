@@ -10,7 +10,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 114, TADF, chain e. Deploy: nothing
+Empty.
 
 ## Who builds what
 
@@ -27,7 +27,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T20C: chain e, since 2026-12-22T14:35Z
 - T21C: chain b, since 2026-12-22T14:07Z
 - TADB: chain e, since 2026-12-22T14:06Z
-- TADF: chain e, since 2026-12-22T14:06Z
 - TADG: chain e, since 2026-12-22T14:06Z
 - TADH: chain e, since 2026-12-22T14:06Z
 - TADK: chain e, since 2026-12-22T14:07Z
@@ -39,7 +38,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Chains
 
 - b: last heard from 2026-12-22T14:32Z, orders read 3 of 3; 10 places
-- e: last heard from 2026-12-22T14:36Z, orders read 3 of 3; 10 places
+- e: last heard from 2026-12-22T15:05Z, orders read 3 of 3; 10 places
 
 ## Part numbers given out
 
