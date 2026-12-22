@@ -31,7 +31,7 @@ is so, and show a telephone number. These five are exported beside the contract,
 ## Interfaces
 
 - `targeting.ts`: `setTargets`, `readTargets`, `setIntent`; `call.ts`: `microsoftCall` with `createPhone`,
-  `attachPhone`. Each is a `WireOperation` and obeys all rules of 14.1. Export their types. (TADBS12 joins
+  `attachPhone`. Each is a `WireOperation` and obeys all rules of 14.1. Export their types. (TADBS12b joins
   the first three with TADBS10's places file into `microsoftTargeting`.)
 - `setTargets` takes `{ campaignId; targeting: WireTargeting; hasPlace: boolean }` and gives `{ criterionIds:
   string[] }`. `readTargets` takes `{ campaignId; type }` (`Location`, `Radius` or `LocationIntent`) and gives `{ type; places: { criterionId; place: WirePlace; excluded: boolean; inForce: boolean }[]; intent:
@@ -39,7 +39,7 @@ is so, and show a telephone number. These five are exported beside the contract,
   `{ country; phone }` (E.164) and gives `{ id }`; `attachPhone` takes `{ campaignId; extensionId }` and gives `{ id }`, the campaign's.
 - `TARGETING_NOTES: Record<string, WireNote>` in the same file as the operations (type from
   `src/note.ts`): `page`, `read`, `confirmed` and `note`, which says what is not sent, what is refused and what a
-  caller must know. TADBS12 joins them. `CALL_NOTES` likewise.
+  caller must know. TADBS12b joins them. `CALL_NOTES` likewise.
 
 Settled (do it so):
 
@@ -108,7 +108,7 @@ Settled (do it so):
 
 **Reviewer:** you did not see this work being made. Run the package's tests, the three
 `verify.mjs --only` phases and the checks below; the full `pnpm verify` belongs to the builder and
-to TADBS14 (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: any way in which a campaign ends up without places or with the wide intent while the
+to TADBS14b (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: any way in which a campaign ends up without places or with the wide intent while the
 answer says done.
 
 ## Done when

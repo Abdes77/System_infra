@@ -4,7 +4,14 @@
   "started_at": "2026-12-22T00:09:31Z",
   "runner": "01LiNex3ttVXDaAgweFziXj5",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADBS08",
+    "phase": "build",
+    "attempt": 1,
+    "base": "5690f24485c67acf1880aaa541fee3e21171a79d",
+    "issued": false,
+    "issued_at": "2026-12-22T09:20:46Z"
+  },
   "steps": {
     "TADBS01a": {
       "status": "done",
@@ -78,7 +85,7 @@
     },
     "TADBS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADBS09": {
       "status": "todo",
@@ -132,9 +139,9 @@
     "TADBS14",
     "TADBS15"
   ],
-  "watchdog": "trig_01HyaHLFwY6fEsWymBjnTG3K",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T00:09:34Z",
-  "taken_over_at": "2026-12-22T00:59:23Z",
+  "taken_over_at": "2026-12-22T09:21:56Z",
   "last_failure": {
     "id": "TADBS06",
     "phase": "build",

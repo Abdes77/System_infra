@@ -1,10 +1,17 @@
-# TADBS06 · Creating campaigns, ad groups, ads and images
+# TADBS06b · Creating campaigns, ad groups, ads and images
 
 ## Outcome
 
 The server can create a paused search campaign with its own budget, an ad group with its last day, a
 responsive search ad and an image. What Microsoft cannot take in the same request is written down, so
 that nobody believes it was set.
+
+The code exists already: it was finished as TADBS06, its own checks passed and a full `pnpm verify` with it
+ended with exit 0 twice on 22 December 2026 (autobuild/reports/TADBS06.md). That step was stopped only
+because the plan's scope check did not know a test repair that the chain session delivered; the check is
+corrected. So start with `git apply autobuild/failed/TADBS06.patch`, read the result against this brief,
+correct what does not match, and do not write it again. The lines of the choices are already in
+docs/DECISIONS.md.
 
 ## Read
 
@@ -31,12 +38,12 @@ that nobody believes it was set.
 
 ## Interfaces
 
-- `create.ts`: `createCampaign`, `createAdGroup`, `createAd`, and `biddingScheme(bid, ctx)` for TADBS07.
+- `create.ts`: `createCampaign`, `createAdGroup`, `createAd`, and `biddingScheme(bid, ctx)` for TADBS07b.
   `biddingScheme` gives `{ Type: 'MaxClicks' }`, `{ Type: 'MaxConversions' }` or that with `TargetCpa`.
   `media.ts`: `uploadImage`, `IMAGE_LIMITS`: `{ maxBytes: 76800, minWidth: 40, minHeight: 20, maxWidth: 2592, maxHeight: 2048 }`.
 - `CREATE_NOTES: Record<string, WireNote>` in the same file as the operations (type from
   `src/note.ts`): `page`, `read`, `confirmed` and `note`, which says what is not sent, what is refused and what a
-  caller must know. TADBS12 joins them. `MEDIA_NOTES` likewise.
+  caller must know. TADBS12b joins them. `MEDIA_NOTES` likewise.
 
 Settled (do it so):
 
@@ -78,7 +85,7 @@ Settled (do it so):
 - **Fixtures are the specification**, written from Microsoft's pages by another agent. Make the code
   meet them. If a fixture contradicts the page it names, the contract or this brief, correct that
   fixture and add a row to `test/fixtures/CORRECTIONS.md`:
-  `| `<operation>/<file>.json` | TADBS06 | <page address, or "contract", or "repository rule"> | <what it says> |`.
+  `| `<operation>/<file>.json` | TADBS06b | <page address, or "contract", or "repository rule"> | <what it says> |`.
   The gate refuses a changed fixture without its row, and the reviewer opens the page of every row.
   Never bend a fixture to the code. New fixtures need no row.
 - **A fault in an earlier file of `src`** is repaired there, with a test in that file's test, and named
@@ -105,12 +112,12 @@ Settled (do it so):
   report says under `Rule 14:` what was used.
 - **No screen, no migration, no procedure, no feature key, no Fable, no commit.** Files outside
   "Owns" are other tracks' ground.
-- A choice you had to make gets one line: `printf '%s\n' '- TADBS06: …' >> docs/DECISIONS.md` (TADBS01a
+- A choice you had to make gets one line: `printf '%s\n' '- TADBS06b: …' >> docs/DECISIONS.md` (TADBS01a
   made the heading; look with `tail -n 5`; the file has 2 MB, never open it or print a search of it).
 
 **Reviewer:** you did not see this work being made. Run the package's tests, the three
 `verify.mjs --only` phases and the checks below; the full `pnpm verify` belongs to the builder and
-to TADBS14 (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: anything that could create an active campaign, a wrong amount or last day, a missing
+to TADBS14b (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: anything that could create an active campaign, a wrong amount or last day, a missing
 `UseCampaignLevelDates: false`, and an input that is dropped without its note.
 
 ## Done when
@@ -140,4 +147,4 @@ three red runs of that kind report `STATUS: BLOCKED` with the names.
 
 ## Out of scope
 
-- `setTargets`, phone (TADBS08); keywords and changes (TADBS07); extra image formats, video.
+- `setTargets`, phone (TADBS08); keywords and changes (TADBS07b); extra image formats, video.

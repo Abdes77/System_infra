@@ -1047,4 +1047,3 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 - **41-13** Put Google's notice on working with third parties on the website, easy to see (A22). Usual time: 10 minutes.
 - **41-14** Run each platform's live check once: `node tools/ads/live-<platform>.mjs`. It creates a paused campaign, reads it back, removes it, and spends nothing. Usual time: 30 min each.
 - **41-15** Run the worker app before about 500 tenants use advertising. Usual time: with hosting.
-- [ ] Autobuild could not build step TADBS06 "Creating campaigns, ad groups, ads and images": its builder reported BLOCKED again after a rescue. # TADBS06: Creating campaigns, ad groups, ads and images Left out because they depend on it: TADBS07, TADBS12, TADBS13, TADBS14, TADBS15. Brief: autobuild/steps/TADBS06.md. Its partial work is saved as autobuild/failed/TADBS06.patch (apply with "git apply").

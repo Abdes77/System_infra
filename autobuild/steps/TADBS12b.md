@@ -1,24 +1,23 @@
-# TADBS13 · Harden: attack the wire and repair what gives way
+# TADBS12b · Join the wire: exports, notes, conformance
 
 ## Outcome
 
-Somebody who did not write the package has tried to make it spend on the wrong thing, act on the
-wrong account, leak personal data or a token, hang, or claim success wrongly. Each weakness found is
-repaired and has a named test.
+The package is whole: `src/index.ts` exports `wire: AdsWire`, its notes and the side operations, and one
+test proves the contract for all 31 operations and prints the KAD14 table.
 
 ## Read
 
-- autobuild/SPEC.md: Q41.804 to Q41.822, "Decisions taken by default"
-- packages/ads-wire-microsoft/src/** (all), test/fixtures.ts, test/conformance.test.ts
+- autobuild/SPEC.md: Q41.803, Q41.823, "KPIs of this track"
+- packages/ads-wire-microsoft/src/** (all) and test/fixtures.ts
 - the contract's rules: `sed -n '/^.src.index.ts. exports/,/^### 14.3/p' docs/design/part-41.md`
-- the "Settled" lists of the briefs TADBS04 to TADBS11, and "Interfaces" of TADBS12, in autobuild/steps/ (these are decisions, not
-  findings)
-- not the reports or reviews of the earlier steps: form your own view first
+- docs/research/advertising-wire-microsoft.md: "Open points", "Corrections to the spec"
+- autobuild/reports/TADBS04.md to TADBS11.md: only "Deviations" and the lines on notes
 
 ## Owns
 
-- packages/ads-wire-microsoft/test/hardening.test.ts; repairs anywhere in `src` except `wire.ts`, and in
-  test/conformance.test.ts where it proves less than it says; a correction of a fixture, with its row
+- packages/ads-wire-microsoft/src/index.ts, src/notes.ts, test/conformance.test.ts; repairs of seams in other files
+  of `src`, each with a test
+- a correction of a fixture, with its row
 
 ## Do not change
 
@@ -31,41 +30,41 @@ repaired and has a named test.
 
 ## Interfaces
 
-Try at least these, for every operation they fit, with generated input from a fixed seed (a small
-generator written in the test; no new dependency):
-
-1. **Answers:** 5,000 broken ones (wrong types at any place, missing and extra members, `null`, very deep
-   and very long JSON, not UTF-8, cut anywhere, HTML from a proxy, status 200 with a fault). `parse` never
-   throws, ends fast, and never says `ok` for a change that is not certain (`sendResults` always says `ok`: there
-   no sent entry may come back without an error). `{}` is not certain, with `trackingid` neither.
-2. **Files:** zip and GZip bombs, a wrong size in the head, two files, a name with `../`, a CSV with a
-   million columns or an unclosed quote. The bytes given out are counted, not the time.
-3. **Account:** ids that disagree in header, body and scope, repeated headers in other case, an id with
-   a line break, a slash, a placeholder `{{secret:…}}` or `?` in it, `__proto__` as a member name.
-4. **Money and days:** 0, 1, the greatest safe number, negative, a fraction, `NaN`, currencies with 0, 2
-   and 3 digits, 29 February, a day that does not exist, year's end, the summer time change.
-5. **Placeholders in any text input** (name, address, headline): a `{{secret:…}}` a tenant typed must never
-   reach address or headers, where the gate would fill it in; the same in the two download addresses, also
-   URL-encoded or in capitals.
-6. **Personal data:** e-mail and phone in every error, thrown message, `cause` and note path.
-7. **Contract:** a `TypeError` for an input the contract allows and no note names; an outcome
-   `not_applied` where Microsoft may have acted; a list that is shorter than the answer without an error; a campaign, an excluded place, an intent or a
-   spending that disappears or looks harmless (a list that is `null`, a row not in force, `--` in `Spend`); `setTargets` that leaves a campaign open to the world.
-8. **Freezing:** inputs and constants frozen with `Object.freeze` still work; nothing exported can be
-   changed by a caller in a way that affects the next request.
-9. **The joining step had no review:** each sentence of `WIRE_NOTES` against the code; one thing done in two
-   ways; each promise of the TADBS12 brief really asserted in `conformance.test.ts`.
-
-The report lists under `Probed:` each of the nine with what was tried, and under `Found:` each weakness,
-its test and its repair, or "none". A weakness that only `wire.ts` could cure is reported for the chain
-session under `For the chain session:`, not repaired.
+- `src/notes.ts`: `WIRE_NOTES`, the `*_NOTES` of all files joined, exactly the 31 names (22 of
+  `operations`, 2 of `manager`, 5 of `microsoftTargeting`, 2 of `microsoftCall`), each
+  `{ page, read, confirmed, note }`. Two files with the same name is a test failure. Add what a caller
+  must know and no file says yet: corrections of error codes, what is refused, what is not sent, and
+  for `sendResults` the number `maxResults` with the name of its test.
+- `src/index.ts`: `wire: AdsWire` from `src/constants.ts`, `MAX_RESULTS` of `results.ts` and the operations (`leadHook` null, `manager` with
+  two), `export * from './wire.ts'`, `WIRE_NOTES`, `microsoftTargeting`, `microsoftCall` with their types,
+  `IMAGE_LIMITS`. Nothing else: helpers stay inside. `microsoftTargeting` joins `targeting.ts` and
+  `places-file.ts`.
+- `test/conformance.test.ts` (`// @vitest-environment node`), for every one of the 31: the three
+  fixtures exist; `runFixtures` with `accountOf`; `build` twice gives the same bytes and does not
+  change its input; address on `hosts`, https; `secrets` equals the placeholders in address and headers,
+  none in the body, none for a download; sizes in range, and no `maxRequestBytes` anywhere;
+  a list, pinned in the test, of which operations are `effect: 'change'` (`createCampaign`, `createAdGroup`,
+  `createAd`, `createKeywords`, `addNegativeKeywords`, `setStatus`, `setBudget`, `setEndDay`, `setBid`,
+  `uploadImage`, `createConversion`, `sendResults`, `createAccount`, `setTargets`, `setIntent`, `createPhone`,
+  `attachPhone`), and that no `read` uses `PUT` or `DELETE` or an address of a change; `accountOf` gives `ctx.accountId` or
+  null; `parse` survives an empty, a cut, a wrong-typed and a binary answer, and statuses 200, 400, 500
+  with each, without throwing and never with `ok: true` for a change (one
+  exception: `sendResults`, whose answer is always `ok: true`; there every sent entry must have an error); `{}` counts as a broken answer for every change, with `trackingid` too; `WIRE_NOTES` is complete.
+- `confirmed` in a note is `false` for every operation the research document marks `Confirmed: no`, and a test compares the two by name; the note then names the open part.
+- It prints two lines the gate reads, in this form:
+  `KAD14: 31 of 31 operations with build, answer and error fixture; <n> confirmed, <m> unconfirmed`
+  and `Plain contact data: 0 in <n> requests`: the e-mail addresses and telephone numbers of all `sendResults` inputs, searched as TADBS11 does in every built
+  request of all operations. (`createPhone` sends the firm's own number, which is what it is for; its fixtures use another number.)
+  Above them a table: operation, page, date, confirmed.
+- The report ends with `Plan changes needed:` (briefs TADBS13b to TADBS15b that no longer match, or
+  "none").
 
 ## Rules
 
 - **Fixtures are the specification**, written from Microsoft's pages by another agent. Make the code
   meet them. If a fixture contradicts the page it names, the contract or this brief, correct that
   fixture and add a row to `test/fixtures/CORRECTIONS.md`:
-  `| `<operation>/<file>.json` | TADBS13 | <page address, or "contract", or "repository rule"> | <what it says> |`.
+  `| `<operation>/<file>.json` | TADBS12b | <page address, or "contract", or "repository rule"> | <what it says> |`.
   The gate refuses a changed fixture without its row, and the reviewer opens the page of every row.
   Never bend a fixture to the code. New fixtures need no row.
 - **A fault in an earlier file of `src`** is repaired there, with a test in that file's test, and named
@@ -92,20 +91,13 @@ session under `For the chain session:`, not repaired.
   report says under `Rule 14:` what was used.
 - **No screen, no migration, no procedure, no feature key, no Fable, no commit.** Files outside
   "Owns" are other tracks' ground.
-- A choice you had to make gets one line: `printf '%s\n' '- TADBS13: …' >> docs/DECISIONS.md` (TADBS01a
+- A choice you had to make gets one line: `printf '%s\n' '- TADBS12b: …' >> docs/DECISIONS.md` (TADBS01a
   made the heading; look with `tail -n 5`; the file has 2 MB, never open it or print a search of it).
-
-**Reviewer:** you did not see this work being made. Run the package's tests, the three
-`verify.mjs --only` phases and the checks below; the full `pnpm verify` belongs to the builder and
-to TADBS14 (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Undo a repair in thought: does its test then fail? Try two attacks of
-your own that the list does not name, and look at item 9 yourself.
 
 ## Done when
 
-- `hardening.test.ts` has a named case for each of items 1 to 8 and for every finding; no case measures
-  time, and a case that takes over a second alone gets smaller work (the reading goes into the report)
-- `node autobuild/checks/tadb-checks.mjs tests …`, `surface`, `kpi`, `fixtures all`, `changed`, `wire` and `scope` pass
-- the report has `Rule 14:`, `Probed:` and `Found:`
+- `node autobuild/checks/tadb-checks.mjs surface`, `fixtures all`, `kpi` and `tests conformance.test.ts:150 all:300` pass
+- the report holds `KAD14:` with the printed line, `Rule 14:` and `Plan changes needed:`
 - the report has the line `Verify: exit 0` ("Full verify" below)
 
 The orchestrator then runs the commands of this list again, with `node tools/verify.mjs --only
@@ -125,4 +117,4 @@ three red runs of that kind report `STATUS: BLOCKED` with the names.
 
 ## Out of scope
 
-- New features, matters of taste, the gate (`packages/egress`), the live check (TADB2).
+- New operations; registering the platform and the live check (TADB2); documents (TADBS15b).

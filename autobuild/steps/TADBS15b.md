@@ -1,4 +1,4 @@
-# TADBS15 · Documents: what was built, what is owed, what waits for a person
+# TADBS15b · Documents: what was built, what is owed, what waits for a person
 
 ## Outcome
 
@@ -8,13 +8,13 @@ must still do, so that TADS, TADB2 and TADM can rely on it. Only added lines.
 ## Read
 
 - autobuild/SPEC.md: Q41.824, "Decisions taken by default", "Out of scope"
-- autobuild/reports/TADBS14.md (whole; if that step was blocked, the reason is in docs/HUMAN_TODO.md and
+- autobuild/reports/TADBS14b.md (whole; if that step was blocked, the reason is in docs/HUMAN_TODO.md and
   autobuild/state.json, and the build report says so in place of the readings); the others through `grep -n -A8
   -E 'Rule 14:|Deviations|Unconfirmed:|Found:|For the chain session:' autobuild/reports/TADBS*.md`
 - packages/ads-wire-microsoft/src/index.ts, src/notes.ts
 - docs/research/advertising-wire-microsoft.md
 - autobuild/kpi.json (`K6`), docs/acceptance/suites.json (`check:selftest`, `frozen:reviewed`,
-  `e2e-gate:reviewed`), written by the gate of TADBS14
+  `e2e-gate:reviewed`), written by the gate of TADBS14b
 - the models to follow: docs/ARCHITECTURE.md, section 2 (the package lists) and `## 6e.`; the last `## Final build`
   section of docs/BUILD_REPORT.md; the last section of autobuild/FABLE_OWED.md; docs/HUMAN_TODO.md
   from `## Advertising (part 41)`
@@ -44,9 +44,9 @@ must still do, so that TADS, TADB2 and TADM can rely on it. Only added lines.
 - **docs/BUILD_REPORT.md:** `## Final build, track TADB` at the end: what it is; steps and their state;
   KAD14, plain contact data and K6 with target, reading, main's reading and verdict; K1 and K2 not run (no table,
   procedure or job); that the `verify` entry of docs/acceptance/suites.json is an older run, and how this
-  track ran verify (TADBS14); `Not verified` (nothing was sent to Microsoft; the unconfirmed shapes by name; `pnpm
+  track ran verify (TADBS14b); `Not verified` (nothing was sent to Microsoft; the unconfirmed shapes by name; `pnpm
   test:e2e` runs at closing); `Deploy: nothing`; what changes for users: nothing.
-- **docs/DECISIONS.md:** under `## Final build, track TADB`, lines `- TADBS15: …` for the choices others
+- **docs/DECISIONS.md:** under `## Final build, track TADB`, lines `- TADBS15b: …` for the choices others
   meet: places in a second request, the intent in a third, and never active before `readTargets` shows a wanted place in force and `PeopleIn`; excluded places alone leave the
   rest of the world open, so `setTargets` asks for `hasPlace`; a change is done only when the list of errors is there; the end day on all ad groups;
   no cap per click; no age and gender limits; own search pages only; code 0 `transient`, and a listed code decides
@@ -67,7 +67,7 @@ must still do, so that TADS, TADB2 and TADM can rely on it. Only added lines.
 - **autobuild/FABLE_OWED.md:** at the end `## Track TADB: Microsoft wire` and one line each, beginning
   `- TADB <step>:`, with what Fable was to do and the commits (`git log --oneline --grep '^TADBS'`):
   `plan review` (completeness and architecture critic), TADBS04 (independent review: credentials in a
-  request, account check), TADBS06, TADBS07 (independent review: money), TADBS08 (independent review:
+  request, account check), TADBS06b, TADBS07b (independent review: money), TADBS08 (independent review:
   money, places), TADBS11 (independent review: personal data). Each ran on Opus at high.
 - No screen was left out, so `autobuild/UI_DEFERRED.md` gets no line; say so in the report.
 
@@ -83,7 +83,7 @@ more than `WIRE_NOTES` is wrong. Compare the `Rule 14:` lines and the headers of
 - `node autobuild/checks/tadb-checks.mjs added docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md …` passes: nothing that was there
   was changed or removed
 - the sections, lines and words above are in place (the gate looks for the headings, `TADB-1`, eight
-  `- TADBS15` decisions and the six owed reviews)
+  `- TADBS15b` decisions and the six owed reviews)
 - `node autobuild/checks/tadb-checks.mjs research all` and `scope`, `node tools/checks/findings.mjs --report` and `pnpm
   check` exit 0 (no code changed, so no full `pnpm verify`)
 

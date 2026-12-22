@@ -35,7 +35,7 @@ result gets its own answer.
   string | null`, `hashedPhone(text): string | null` (SHA-256 of `@noble/hashes`, `libphonenumber-js`).
 - `RESULT_NOTES: Record<string, WireNote>` in the same file as the operations (type from
   `src/note.ts`): `page`, `read`, `confirmed` and `note`, which says what is not sent, what is refused and what a
-  caller must know. TADBS12 joins them.
+  caller must know. TADBS12b joins them.
 
 Settled (do it so):
 
@@ -116,7 +116,7 @@ Settled (do it so):
 
 **Reviewer:** you did not see this work being made. Run the package's tests, the three
 `verify.mjs --only` phases and the checks below; the full `pnpm verify` belongs to the builder and
-to TADBS14 (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: a plain value in a request, an error or a thrown message; an error on the wrong entry.
+to TADBS14b (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: a plain value in a request, an error or a thrown message; an error on the wrong entry.
 
 ## Done when
 

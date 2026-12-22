@@ -1,4 +1,4 @@
-# TADBS07 · Keywords and changes to what runs
+# TADBS07b · Keywords and changes to what runs
 
 ## Outcome
 
@@ -35,7 +35,7 @@ budget, last day and bidding, with an answer that never claims more than Microso
   `setEndDay`, `setBid`.
 - `KEYWORD_NOTES: Record<string, WireNote>` in the same file as the operations (type from
   `src/note.ts`): `page`, `read`, `confirmed` and `note`, which says what is not sent, what is refused and what a
-  caller must know. TADBS12 joins them. `CHANGE_NOTES` likewise.
+  caller must know. TADBS12b joins them. `CHANGE_NOTES` likewise.
 
 Settled (do it so):
 
@@ -72,7 +72,7 @@ Settled (do it so):
 - **Fixtures are the specification**, written from Microsoft's pages by another agent. Make the code
   meet them. If a fixture contradicts the page it names, the contract or this brief, correct that
   fixture and add a row to `test/fixtures/CORRECTIONS.md`:
-  `| `<operation>/<file>.json` | TADBS07 | <page address, or "contract", or "repository rule"> | <what it says> |`.
+  `| `<operation>/<file>.json` | TADBS07b | <page address, or "contract", or "repository rule"> | <what it says> |`.
   The gate refuses a changed fixture without its row, and the reviewer opens the page of every row.
   Never bend a fixture to the code. New fixtures need no row.
 - **A fault in an earlier file of `src`** is repaired there, with a test in that file's test, and named
@@ -99,12 +99,12 @@ Settled (do it so):
   report says under `Rule 14:` what was used.
 - **No screen, no migration, no procedure, no feature key, no Fable, no commit.** Files outside
   "Owns" are other tracks' ground.
-- A choice you had to make gets one line: `printf '%s\n' '- TADBS07: …' >> docs/DECISIONS.md` (TADBS01a
+- A choice you had to make gets one line: `printf '%s\n' '- TADBS07b: …' >> docs/DECISIONS.md` (TADBS01a
   made the heading; look with `tail -n 5`; the file has 2 MB, never open it or print a search of it).
 
 **Reviewer:** you did not see this work being made. Run the package's tests, the three
 `verify.mjs --only` phases and the checks below; the full `pnpm verify` belongs to the builder and
-to TADBS14 (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: a refused change that reads as done, an end day that is one day off, a changed field
+to TADBS14b (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: a refused change that reads as done, an end day that is one day off, a changed field
 nobody asked for.
 
 ## Done when
@@ -133,4 +133,4 @@ three red runs of that kind report `STATUS: BLOCKED` with the names.
 
 ## Out of scope
 
-- Creating (TADBS06); criteria (TADBS08).
+- Creating (TADBS06b); criteria (TADBS08).

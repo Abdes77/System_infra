@@ -81,3 +81,10 @@ research document were made to agree. New source: Microsoft's MIT client `msads`
 - Briefs changed: TADBS03a to TADBS13 and TADBS15. TADBS02 and TADBS14 already agreed.
 - Interfaces changed in the briefs of both sides: `changeResult(response, member, count)`, `toVendorZone(iana, use)`,
   `setTargets` with `hasPlace`, `readTargets` with `inForce`.
+
+## Correction of 22 December 2026 (after TADBS06)
+
+TADBS06 was blocked by a fault of the plan's scope check, not by its code (docs/DECISIONS.md, "TADB
+orchestrator"). The check accepts files identical to what the chain session's branch delivered. The
+blocked step and the five that were skipped with it have new ids ending in `b`; contents, checks,
+models and reviews are unchanged.

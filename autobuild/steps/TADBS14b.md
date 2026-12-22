@@ -1,4 +1,4 @@
-# TADBS14 · Acceptance run: licences, whole verify, KPI readings
+# TADBS14b · Acceptance run: licences, whole verify, KPI readings
 
 ## Outcome
 
@@ -18,7 +18,7 @@ failure is reported, not repaired. The gate then runs the acceptance commands it
 
 ## Do not change
 
-- packages/ads-wire-microsoft/** and all other code, tools, the shared lists; the documents of TADBS15
+- packages/ads-wire-microsoft/** and all other code, tools, the shared lists; the documents of TADBS15b
 - Do not run `pnpm accept:run`, `pnpm kpi:k6` or `pnpm test:e2e`: the gate runs the first two after you
   (and writes `docs/acceptance/suites.json`, `autobuild/kpi.json` and the K6 row itself); the browser
   suite runs at the track's closing, by the track session.
@@ -27,12 +27,12 @@ failure is reported, not repaired. The gate then runs the acceptance commands it
 
 Run `pg_ctlcluster 16 main start` first, then:
 
-1. `pnpm check:licences`. Copy the `Rule 14:` lines that say a file was copied (TADBS15's reviewer compares
+1. `pnpm check:licences`. Copy the `Rule 14:` lines that say a file was copied (TADBS15b's reviewer compares
    them with `THIRD_PARTY.md`), or write "nothing copied".
 2. `node autobuild/checks/tadb-checks.mjs kpi` prints the `KAD14:` and `Plain contact data:` lines. Copy them into the
    report and add two rows to the table of docs/KPI_LOG.md (never a second pair on a retry):
-   `| <today> | TADBS14 | KAD14 | <n> of 31 operations, <c> confirmed on the page | target met |` and
-   `| <today> | TADBS14 | KAD14-plain | 0 plain e-mail or phone in <n> built requests | target met |`
+   `| <today> | TADBS14b | KAD14 | <n> of 31 operations, <c> confirmed on the page | target met |` and
+   `| <today> | TADBS14b | KAD14-plain | 0 plain e-mail or phone in <n> built requests | target met |`
    (or `target missed; <what>`).
 3. `Before (main):` the entry `K6` of `git show $(git merge-base HEAD origin/main):autobuild/kpi.json`.
 4. `Deleted files:` the output of `git diff --name-status --diff-filter=D $(git merge-base HEAD
@@ -54,8 +54,8 @@ Run `pg_ctlcluster 16 main start` first, then:
 
 - the report holds, each at the start of a line: `KAD14:`, `Plain contact data:`, `Before (main):`,
   `Deleted files:`, `Deploy: nothing`, `Rule 14:`, `For the chain session:`
-- `pnpm check:licences` exits 0; docs/KPI_LOG.md has exactly one row each for `TADBS14 | KAD14` and
-  `TADBS14 | KAD14-plain`
+- `pnpm check:licences` exits 0; docs/KPI_LOG.md has exactly one row each for `TADBS14b | KAD14` and
+  `TADBS14b | KAD14-plain`
 - `node autobuild/checks/tadb-checks.mjs kpi`, `surface`, `fixtures all`, `changed`, `wire` and `scope` pass
 - the report has the line `Verify: exit 0` ("Full verify" below)
 
@@ -76,4 +76,4 @@ three red runs of that kind report `STATUS: BLOCKED` with the names.
 
 ## Out of scope
 
-- Repairs; the documents (TADBS15); merging `main` and the message to the chain session.
+- Repairs; the documents (TADBS15b); merging `main` and the message to the chain session.

@@ -39,7 +39,7 @@ gives the ids of places from Microsoft's own file.
   Both are side operations: `WireOperation`s that obey 14.1; export their types.
 - `REPORT_NOTES: Record<string, WireNote>` in the same file as the operations (type from
   `src/note.ts`): `page`, `read`, `confirmed` and `note`, which says what is not sent, what is refused and what a
-  caller must know. TADBS12 joins them. `PLACES_NOTES` likewise.
+  caller must know. TADBS12b joins them. `PLACES_NOTES` likewise.
 
 Settled (do it so):
 
@@ -107,7 +107,7 @@ Settled (do it so):
 
 **Reviewer:** you did not see this work being made. Run the package's tests, the three
 `verify.mjs --only` phases and the checks below; the full `pnpm verify` belongs to the builder and
-to TADBS14 (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: rows lost without an error, a day in the wrong zone, unpacking without a limit.
+to TADBS14b (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Look hardest at: rows lost without an error, a day in the wrong zone, unpacking without a limit.
 
 ## Done when
 

@@ -76,7 +76,7 @@ Cases that must be there beyond one per kind:
 
 **Reviewer:** you did not see this work being made. Run the package's tests, the three
 `verify.mjs --only` phases and the checks below; the full `pnpm verify` belongs to the builder and
-to TADBS14 (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Recompute every hash with `sha256sum` and compare one fixture per
+to TADBS14b (after a repair in `src` say so in your report). Leave the report line `Verify: exit 0` as it is. Recompute every hash with `sha256sum` and compare one fixture per
 operation with its page.
 
 ## Done when
