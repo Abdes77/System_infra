@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-22T00:07:47Z",
   "runner": "01LiNex2UYkiYGWBn1cqxMM9",
   "lean": true,
@@ -100,5 +100,6 @@
     "TADNS10"
   ],
   "watchdog": "trig_014XaHadsYErrBbBFPEnd7Yd",
-  "runner_started_at": "2026-12-22T00:07:49Z"
+  "runner_started_at": "2026-12-22T00:07:49Z",
+  "finished_at": "2026-12-22T07:05:26Z"
 }
