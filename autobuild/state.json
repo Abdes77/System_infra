@@ -3,9 +3,49 @@
   "status": "running",
   "started_at": "2026-12-22T02:54:19Z",
   "runner": "01Mqro98gRrivHsx61FBEdZR",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TIMPFBS01",
+    "phase": "build",
+    "attempt": 1,
+    "base": "af5d81b5956addc53aa1e72e4bd66a6dc05e2053",
+    "issued": true,
+    "issued_at": "2026-12-22T02:54:24Z"
+  },
+  "steps": {
+    "TIMPFBS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TIMPFBS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPFBS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPFBS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPFBS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPFBS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPFBS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPFBS08": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TIMPFBS01",
     "TIMPFBS02",
