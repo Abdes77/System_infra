@@ -2,10 +2,13 @@
 // says, for a host, which methods are accepted, whether a second factor is required and what the
 // session limits are. `policyOf` and `ssoActive` read its inputs; nothing else in this file touches
 // a database. Company sign-on (`sso`, docs/design/part-12.md 2.20) is accepted while the tenant holds
-// `signin.sso` and has an active connection: the connection's status is its switch, not the row.
+// `signin.sso` and has an active connection: the connection's status is its switch, not the row. The
+// row may also require it of the people of the tenant's verified domains (`ssoRequired`, all but the
+// break-glass member): `mustUseSso` says of whom, and it holds only while `sso` is accepted.
 import { SIGNIN_FIRST_FACTORS, SIGNIN_SECOND_FACTORS } from '@erp/api-contract';
 import { getTenantDb, platformApi } from '@erp/db';
 import { activeConnections, SSO_METHOD } from '../sso/connections.ts';
+import { verifiedDomains } from '../sso/domains.ts';
 import { FEATURE_SSO } from '../sso/features.ts';
 import { deployedMethods } from './signin-methods.ts';
 import type { AuthDeps } from './types.ts';
@@ -27,7 +30,19 @@ export interface SigninPolicy {
   rememberIdleSeconds: number | null;
   /** Seconds from the sign-in after which the session ends whatever its use. */
   absoluteSeconds: number;
+  /**
+   * The people of `ssoDomains` sign in through the company only. False wherever `sso` is not
+   * accepted, whatever the row says: a connection switched off locks nobody out.
+   */
+  ssoRequired: boolean;
+  /** The one member `ssoRequired` does not bind. */
+  breakGlassUserId: string | null;
+  /** The tenant's verified domains, lower case; read (and not empty) only with `ssoRequired`. */
+  ssoDomains: string[];
 }
+
+/** Nobody is required to use company sign-on. */
+const NO_SSO_REQUIRED = { ssoRequired: false, breakGlassUserId: null };
 
 /**
  * What a tenant with a key and no row gets, and the platform address when not dormant (decision
@@ -39,6 +54,8 @@ export const DEFAULT_POLICY: SigninPolicy = {
   idleSeconds: 12 * HOUR,
   rememberIdleSeconds: 30 * DAY,
   absoluteSeconds: 90 * DAY,
+  ...NO_SSO_REQUIRED,
+  ssoDomains: [],
 };
 
 /** A tenant with neither key, and the dormant platform address: every session "stays signed in". */
@@ -48,6 +65,8 @@ export const LEGACY_POLICY: SigninPolicy = {
   idleSeconds: 30 * DAY,
   rememberIdleSeconds: null,
   absoluteSeconds: 90 * DAY,
+  ...NO_SSO_REQUIRED,
+  ssoDomains: [],
 };
 
 /** The row of `tenant.signin_policy` as far as the policy reads it. */
@@ -57,6 +76,8 @@ export type SigninPolicyRow = {
   idle_minutes: number;
   remember_idle_days: number | null;
   absolute_hours: number;
+  sso_required?: boolean;
+  break_glass_user_id?: string | null;
   version?: number;
 };
 
@@ -71,6 +92,8 @@ const deployedFirstFactors = (deployed: readonly string[]): string[] =>
 export interface PolicyFacts {
   /** The tenant has an active single sign-on connection (`ssoActive`). */
   ssoActive: boolean;
+  /** The tenant's verified domains; only asked for where the row requires company sign-on. */
+  ssoDomains?: readonly string[];
 }
 
 const unique = (list: readonly string[]): string[] => [...new Set(list)];
@@ -88,7 +111,8 @@ const unique = (list: readonly string[]): string[] => [...new Set(list)];
  *
  * `sso`: accepted by a tenant that holds `signin.sso` and has an active connection
  * (`facts.ssoActive`), whatever the row says and also with neither key (the legacy limits);
- * otherwise never, also when the row names it. Never on the platform address.
+ * otherwise never, also when the row names it. Never on the platform address. `ssoRequired` is the
+ * row's while `sso` is accepted, else false.
  */
 export function effectivePolicy(
   row: SigninPolicyRow | null,
@@ -110,6 +134,7 @@ export function effectivePolicy(
   if (!withMethods && !withPolicy) {
     return { ...LEGACY_POLICY, methods: [...LEGACY_POLICY.methods, ...sso] };
   }
+  const required = withPolicy && row?.sso_required === true && sso.length > 0;
   const base: SigninPolicy =
     withPolicy && row !== null
       ? {
@@ -119,6 +144,9 @@ export function effectivePolicy(
           rememberIdleSeconds:
             row.remember_idle_days === null ? null : row.remember_idle_days * DAY,
           absoluteSeconds: row.absolute_hours * HOUR,
+          ssoRequired: required,
+          breakGlassUserId: row.break_glass_user_id ?? null,
+          ssoDomains: required ? [...(facts.ssoDomains ?? [])] : [],
         }
       : { ...DEFAULT_POLICY, methods: [...DEFAULT_POLICY.methods] };
   const allowed = new Set<string>(acceptableFirstFactors(features, deployed));
@@ -173,13 +201,38 @@ export function survivesMethodCut(
   return methods.some((m) => open.includes(m));
 }
 
+/** The person a session is for, as far as the policy asks. */
+export interface PolicyUser {
+  id: string;
+  email: string | null;
+}
+
+/**
+ * Whether `policy` lets this person in through company sign-on only: it requires it, their address
+ * is in one of the verified domains and they are not the break-glass member. The domain is the part
+ * after the last `@`, lower case, as the SQL of `signin_sessions_sso_required` reads it.
+ */
+export function mustUseSso(policy: SigninPolicy, user: PolicyUser): boolean {
+  if (!policy.ssoRequired || user.id === policy.breakGlassUserId) return false;
+  const at = user.email?.lastIndexOf('@') ?? -1;
+  return at >= 0 && policy.ssoDomains.includes((user.email ?? '').slice(at + 1).toLowerCase());
+}
+
 /**
  * Whether a session with these `methods` meets `policy`: one of its first factors is accepted
  * and, when a second factor is required, it holds `passkey`, `sso`, `totp` or `backup-code`. A passkey
  * counts as both factors (user verification is required, design 2.11); so does a single sign-on (the
  * identity provider owns that step, design part 12, 2.20).
+ *
+ * `user` is whose session it is: a person `mustUseSso` names needs `sso` among the methods. Every
+ * caller that knows the person passes them; without `user` that rule is not looked at.
  */
-export function satisfies(policy: SigninPolicy, methods: readonly string[]): boolean {
+export function satisfies(
+  policy: SigninPolicy,
+  methods: readonly string[],
+  user?: PolicyUser,
+): boolean {
+  if (user && mustUseSso(policy, user) && !methods.includes(SSO_METHOD)) return false;
   const first = methods.some((m) => FIRST_FACTORS.includes(m) && policy.methods.includes(m));
   if (!first) return false;
   if (policy.secondFactor !== 'required') return true;
@@ -246,7 +299,8 @@ export async function ssoActive(tenantId: string, features: readonly string[]): 
 /**
  * The effective policy of a host: `null` for the platform address. The features come from
  * `deps.tenantFeatures` (default: `tenant_runtime`); the row is read through `getTenantDb` only
- * when the tenant has `signin.policy`, its active connections only when it has `signin.sso`.
+ * when the tenant has `signin.policy`, its active connections only when it has `signin.sso`, its
+ * verified domains only when, besides, a connection is active and the row says `sso_required`.
  * `deps.builtMethods` is the instance's built list (default `BUILT_METHODS`).
  */
 export async function policyOf(
@@ -261,13 +315,19 @@ export async function policyOf(
   if (features.includes(FEATURE_SIGNIN_POLICY)) {
     row = await getTenantDb(tenantId).read(async (tx) => {
       const rows = await tx.query<SigninPolicyRow>(
-        `select methods, second_factor, idle_minutes, remember_idle_days, absolute_hours, version
+        `select methods, second_factor, idle_minutes, remember_idle_days, absolute_hours,
+                sso_required, break_glass_user_id::text, version
            from tenant.signin_policy where tenant_id = $1::uuid`,
         [tenantId],
       );
       return rows[0] ?? null;
     });
   }
-  const facts = { ssoActive: await ssoActive(tenantId, features) };
+  const active = await ssoActive(tenantId, features);
+  const facts: PolicyFacts = {
+    ssoActive: active,
+    ssoDomains:
+      active && row?.sso_required === true ? await verifiedDomains(getTenantDb(tenantId)) : [],
+  };
   return { policy: effectivePolicy(row, features, deployed, facts), version: row?.version ?? 0 };
 }

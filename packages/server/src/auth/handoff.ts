@@ -26,7 +26,9 @@ import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
 import { hostOfMetadata } from './members.ts';
 import {
   limitsFor,
+  mustUseSso,
   type PolicyOf,
+  type PolicyUser,
   policyOf,
   type SigninPolicy,
   satisfies,
@@ -158,6 +160,7 @@ export async function createSsoSession(
 export const HANDOFF_HOOK_REFUSALS: readonly string[] = [
   'second_factor_required',
   'method_not_allowed',
+  'sso_required',
   'policy_changed',
 ];
 
@@ -200,14 +203,17 @@ export type HandoffRefusal = 'policy' | 'second-factor';
  * policy offers) and within the total limit. Null when accepted; `second-factor` when only the
  * required second factor is missing; `policy` otherwise (a refused first factor, or a sign-in too
  * old for the limits). A sign-in time in the future is refused too. A single sign-on is never handed
- * over (tenancy.md §6.8): it proves the person to one tenant only.
+ * over (tenancy.md §6.8): it proves the person to one tenant only. So a person (`user`, passed by
+ * every caller) of whom the policy requires company sign-on is always refused (`policy`).
  */
 export function handoffRefusal(
   policy: SigninPolicy,
   proof: SigninProof,
   now: Date = new Date(),
+  user?: PolicyUser,
 ): HandoffRefusal | null {
   if (proof.methods.includes(SSO_METHOD)) return 'policy';
+  if (user && mustUseSso(policy, user)) return 'policy';
   // One of the carried first factors must be accepted (as `satisfies` and the session hook
   // read it): a sign-in that holds the emailed code and a registered passkey meets a
   // passkeys-only policy (design 2.11).

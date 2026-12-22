@@ -82,8 +82,10 @@ export {
   userTenants,
 } from './members.ts';
 export {
+  applyEffective,
   applyInput,
   applyPolicy,
+  applySsoRequired,
   type SigninDeps,
   SigninPolicyInvalidError,
   signinDeps,
@@ -95,8 +97,10 @@ export {
   effectivePolicy,
   FEATURE_SIGNIN_METHODS,
   FEATURE_SIGNIN_POLICY,
+  mustUseSso,
   type PolicyFacts,
   type PolicyOf,
+  type PolicyUser,
   policyFeatures,
   policyOf,
   type SigninPolicy,

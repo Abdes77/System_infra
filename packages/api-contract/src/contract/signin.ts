@@ -20,6 +20,13 @@ export const signinPolicySchema = z.object({
   rememberIdleDays: z.number().nullable(),
   /** Hours from the sign-in after which a session ends whatever its use (1 to 2160). */
   absoluteHours: z.number(),
+  /**
+   * The people of the workspace's verified domains sign in through the company only; the others
+   * keep `methods`. Always in an answer; absent in `policySet`: false.
+   */
+  ssoRequired: z.boolean().optional(),
+  /** The one member `ssoRequired` does not bind. Always in an answer; absent in `policySet`: null. */
+  breakGlassUserId: z.string().nullable().optional(),
 });
 export type SigninPolicyInput = z.infer<typeof signinPolicySchema>;
 
@@ -57,14 +64,19 @@ export const signin = {
       policy: signinPolicySchema,
       isDefault: z.boolean(),
       version: z.number().int(),
-      available: z.object({ methods: z.array(z.string()), secondFactor: z.boolean() }),
+      available: z.object({
+        methods: z.array(z.string()),
+        secondFactor: z.boolean(),
+        /** An active connection and at least one verified domain, with `signin.sso`. */
+        ssoRequired: z.boolean(),
+      }),
     }),
   ),
   /**
    * Sets the policy. `SIGNIN_REQUIRED` (`reason: 'fresh'`) for a sign-in older than 15 minutes,
    * `CONFLICT` for a stale `version`, `VALIDATION` with the issue codes `no_method`,
    * `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits`,
-   * `own_session`. With `dryRun` nothing is written and `sessionsEnded` is the number of sessions
+   * `sso_unavailable`, `unknown_member`, `own_session`. With `dryRun` nothing is written and `sessionsEnded` is the number of sessions
    * the policy would end.
    */
   policySet: procedure({ ...manage, feature: 'signin.policy', effect: 'change' })

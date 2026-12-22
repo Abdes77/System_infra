@@ -2,7 +2,7 @@
 // route calls `run(tenant, budget)` for every job and every tenant, so a later step (the daily
 // usage sweep) adds a line to `jobs` and the route stays as it is.
 import { type OutboxHandler, platformApi, processOutbox } from '@erp/db';
-import { applyPolicy } from './auth/index.ts';
+import { applyPolicy, applySsoRequired } from './auth/index.ts';
 import { billingAdvanceJob } from './billing/advance-job.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
@@ -45,6 +45,15 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
   // tenant; what the payload names is not read.
   'sso.connection.disabled': async (event) => {
     await platformApi().signin_sessions_end_method(event.tenantId, SSO_METHOD);
+  },
+  // A domain became verified, or a connection became active: where the tenant's stored policy
+  // requires company sign-on, the other sessions of the people it binds by now end. Only the
+  // event's tenant; what the payload names is not read.
+  'sso.domain.verify': async (event) => {
+    await applySsoRequired(event.tenantId);
+  },
+  'sso.connection.activated': async (event) => {
+    await applySsoRequired(event.tenantId);
   },
 };
 
