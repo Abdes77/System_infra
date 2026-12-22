@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/pages",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The guide names the member access_status for Pages a business owns; for Pages of clients it only says \"the response is PENDING\". The admin of the Page still has to agree.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "identityId": "3001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "access_status": "PENDING"
+    }
+  },
+  "value": {
+    "ok": true
+  }
+}

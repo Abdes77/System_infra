@@ -1,0 +1,116 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/server-event",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The refused results of answer-refused are not in the body. Meta's limit is 7 days; ours is an hour less, because one late event spoils the whole request. The third result has exactly that age, the last is a second younger. A phone without + has no country, and a click id of Google is none of Meta's, so the fifth has nothing to match.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:a1",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:a2",
+        "kind": "lost",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:a3",
+        "kind": "won",
+        "at": "2026-12-15T13:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:a4",
+        "kind": "won",
+        "at": "2026-12-22T12:00:01.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:a5",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleOfGoogle"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": "(202) 555-0143",
+        "consent": "granted"
+      },
+      {
+        "key": "result:a6",
+        "kind": "won",
+        "at": "2026-12-15T13:00:01.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ben.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/7700001/events?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "data": [
+        {
+          "event_name": "Lead",
+          "event_time": 1797780600,
+          "event_id": "result:a1",
+          "action_source": "other",
+          "user_data": {
+            "em": "bb5aaf880f360f2dbcae12dcd39c46cbdd0a2ea0009aea4e172cdfe8f0618edc"
+          }
+        },
+        {
+          "event_name": "won",
+          "event_time": 1797339601,
+          "event_id": "result:a6",
+          "action_source": "other",
+          "user_data": {
+            "em": "8f8bb1892ef9f65e05300e8bc6222a70a8c5968e1b2b29be665d0a780d8ae28e"
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

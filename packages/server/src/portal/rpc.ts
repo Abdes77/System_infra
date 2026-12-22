@@ -19,7 +19,7 @@ import type { RuntimeReader } from '../middleware/runtime.ts';
 import { stageRefusal } from '../middleware/stage.ts';
 import { usageOf } from '../usage.ts';
 import type { PortalContext, PortalEnv, PortalUserInfo } from './context.ts';
-import { portalCookieOf, readPortalSession } from './session.ts';
+import { portalCookieOf, readPortalSession, sessionHostOf } from './session.ts';
 
 export const PORTAL_RPC_PREFIX = '/api/rpc';
 
@@ -64,7 +64,7 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     // Access. `session-or-link` is `session` until T20D: no link is read yet.
     let portalUser: PortalUserInfo | null = null;
     if (meta.access !== 'none') {
-      portalUser = await readPortalSession(db, portalCookieOf(c));
+      portalUser = await readPortalSession(db, portalCookieOf(c), sessionHostOf(c.req.url));
       if (portalUser === null) return errorResponse('UNAUTHENTICATED', undefined, requestId);
     }
 

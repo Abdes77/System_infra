@@ -96,8 +96,8 @@ describe('the coverage rules', () => {
     ).toBe(true);
   });
 
-  it('knows the eight step types', () => {
-    expect(stepTypes().map((d) => d.type)).toHaveLength(8);
+  it('knows the nine step types', () => {
+    expect(stepTypes().map((d) => d.type)).toHaveLength(9);
   });
 
   it.each(stepTypes().map((d) => d.type))('has a valid and a refused file for %s', (type) => {

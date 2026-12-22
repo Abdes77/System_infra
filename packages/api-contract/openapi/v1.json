@@ -1574,6 +1574,9 @@
                                 },
                                 "unique": {
                                   "type": "boolean"
+                                },
+                                "unpublished": {
+                                  "const": true
                                 }
                               },
                               "required": [
@@ -6672,6 +6675,21 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "convert": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "currency": {
+                        "type": "string"
+                      },
+                      "day": {
+                        "type": "string"
+                      },
+                      "rateType": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
                   "filter": {
                     "properties": {
                       "root": {
@@ -6881,6 +6899,66 @@
                   "properties": {
                     "capped": {
                       "const": true
+                    },
+                    "conversion": {
+                      "properties": {
+                        "currency": {
+                          "type": "string"
+                        },
+                        "day": {
+                          "type": "string"
+                        },
+                        "missing": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "rateType": {
+                          "type": "string"
+                        },
+                        "rates": {
+                          "additionalProperties": {
+                            "properties": {
+                              "day": {
+                                "type": "string"
+                              },
+                              "rate": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "enum": [
+                                  "manual",
+                                  "ecb"
+                                ],
+                                "type": "string"
+                              },
+                              "stale": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "rate",
+                              "day",
+                              "source",
+                              "stale"
+                            ],
+                            "type": "object"
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "currency",
+                        "day",
+                        "rateType",
+                        "rates",
+                        "missing"
+                      ],
+                      "type": "object"
                     },
                     "groups": {
                       "items": {

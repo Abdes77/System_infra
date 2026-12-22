@@ -50,6 +50,54 @@ function architectureTable(): Row[] {
   return rows;
 }
 
+/** A row of a design document's procedure table: `| \`path\` | \`feature\` | who, effect | ...`. */
+interface DesignRow {
+  path: string;
+  feature: string;
+  /** `admin` means `grant: 'customize'`; `member` means no grant. */
+  who: 'admin' | 'member';
+  effect: string;
+  source: string;
+}
+
+/**
+ * The design procedure tables whose rows name each procedure's feature, grant and effect. Each
+ * procedure of the contract that is a row of one gets exactly that meta; section 10 of
+ * ARCHITECTURE still names every procedure.
+ */
+const DESIGN_TABLES = [{ file: 'docs/design/part-14.md', heading: '### 4.3 ' }];
+
+function designRows(): DesignRow[] {
+  const rows: DesignRow[] = [];
+  for (const { file, heading } of DESIGN_TABLES) {
+    const doc = readFileSync(join(root, file), 'utf8');
+    const start = doc.indexOf(heading);
+    expect(start, `${file} ${heading}`).toBeGreaterThanOrEqual(0);
+    const section = doc.slice(start, doc.indexOf('\n#', start + 1));
+    expect(section, `${file} ${heading}`).toContain('| Procedure | Feature | Who, effect |');
+    for (const line of section.split('\n')) {
+      const m = /^\| `([\w.]+)` \| `([\w.]+)` \| (admin|member), (\w+) \|/.exec(line);
+      if (!m) continue;
+      rows.push({
+        path: m[1] ?? '',
+        feature: m[2] ?? '',
+        who: m[3] as DesignRow['who'],
+        effect: m[4] ?? '',
+        source: `${file} ${heading.trim()}`,
+      });
+    }
+  }
+  return rows;
+}
+
+/**
+ * Procedures of the contract that ARCHITECTURE section 10 does not name yet, each by its exact
+ * path: steps that may not change `docs/ARCHITECTURE.md` (T14ES06) list theirs here, and each
+ * must be a row of a design table (whose feature, grant and effect the case below checks). The
+ * track's documentation step adds them to section 10 and empties this list.
+ */
+const AWAITING_SECTION_10: readonly string[] = [];
+
 const metas = new Map<string, ProcedureMeta>();
 const errorMaps = new Map<string, Record<string, { status?: number } | undefined>>();
 eachProcedure(contract, (path, p) => {
@@ -67,8 +115,32 @@ describe('tenant contract', () => {
   });
 
   it('has exactly the procedures of ARCHITECTURE section 10', () => {
-    const expected = table.flatMap((r) => r.procedures.map((p) => `${r.group}.${p}`)).sort();
+    const named = table.flatMap((r) => r.procedures.map((p) => `${r.group}.${p}`));
+    // A procedure named here is not in section 10 yet; it must be a row of a design table.
+    for (const path of AWAITING_SECTION_10) {
+      expect(named, path).not.toContain(path);
+      expect(
+        designRows().map((r) => r.path),
+        path,
+      ).toContain(path);
+    }
+    const expected = [...named, ...AWAITING_SECTION_10].sort();
     expect(procedurePaths(contract)).toEqual(expected);
+  });
+
+  it('gives each procedure built from a design table the feature, grant and effect of its row', () => {
+    const rows = designRows();
+    expect(rows.map((r) => r.path)).toContain('money.context');
+    for (const row of rows) {
+      // A row of a later step is not in the contract yet.
+      const meta = metas.get(row.path);
+      if (meta === undefined) continue;
+      const at = `${row.path} (${row.source})`;
+      expect(meta.scope, at).toBe('tenant');
+      expect(meta.feature, at).toBe(row.feature);
+      expect(meta.grant, at).toBe(row.who === 'admin' ? 'customize' : undefined);
+      expect(meta.effect, at).toBe(row.effect);
+    }
   });
 
   it('gives each group the scope, feature, grant and lock exemption the table names', () => {
@@ -126,7 +198,7 @@ describe('tenant contract', () => {
 });
 
 describe('feature keys', () => {
-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email and inbox.test, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal key portal, then the AI route key ai.route_eu, re-exported unchanged from @erp/config', () => {
+  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email and inbox.test, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities and money.currencies, then the builder help key ai.builder, re-exported unchanged from @erp/config', () => {
     expect(FEATURES).toBe(CONFIG_FEATURES);
     expect(FEATURES.map((f) => f.key)).toEqual([
       'core',
@@ -186,7 +258,12 @@ describe('feature keys', () => {
       'api.keys',
       'changes.feed',
       'portal',
+      'portal.domains',
       'ai.route_eu',
+      'workflows.ai',
+      'money.entities',
+      'money.currencies',
+      'ai.builder',
     ]);
     for (const f of FEATURES) {
       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);

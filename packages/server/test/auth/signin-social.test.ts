@@ -323,11 +323,25 @@ describe('a first sign-in', () => {
 });
 
 describe('no provider token is stored (design 2.13 rule 4)', () => {
+  /**
+   * The accounts of a person: the whole row and the row version PostgreSQL keeps of it. An UPDATE,
+   * also one that changes no value, leaves a version with another `xmin` (the transaction that
+   * wrote it) or, in the same transaction, another `cmin` (the write's number in it, from 0).
+   */
+  const accountVersions = (userId: string) =>
+    sql(
+      `select a.xmin::text as xmin, a.cmin::text as cmin, to_jsonb(a) as row
+         from auth.account a where a.user_id = $1::uuid order by a.id`,
+      [userId],
+    );
+
   it('every token column of auth.account stays null across three sign-ins, and the account is never rewritten', async () => {
     const s = socialSetup(mock);
     for (const provider of ['google', 'microsoft'] as const) {
       const email = address(`so-tok-${provider}`);
       const sub = unique('sub');
+      let first: Awaited<ReturnType<typeof accountVersions>> = [];
+      let person: (typeof first)[number] | undefined;
       for (let i = 0; i < 3; i += 1) {
         const { location } = await s.signIn(new Jar(), provider, {
           sub,
@@ -335,16 +349,27 @@ describe('no provider token is stored (design 2.13 rule 4)', () => {
           emailVerified: true,
         });
         expect(location).toBe('/home');
+        if (i === 0) {
+          const id = String((await personOf(email))?.id);
+          first = await accountVersions(id);
+          [person] = await sql(
+            'select xmin::text as xmin, cmin::text as cmin from auth."user" where id = $1::uuid',
+            [id],
+          );
+        }
       }
       const userId = String((await personOf(email))?.id);
       const accounts = await accountsOf(userId);
       expect(accounts).toHaveLength(1);
       for (const column of TOKEN_COLUMNS) expect(accounts[0]?.[column], column).toBeNull();
-      const [row] = await sql(
-        'select created_at = updated_at as untouched from auth.account where user_id = $1::uuid',
-        [userId],
-      );
-      expect(row?.untouched).toBe(true);
+      // Not rewritten inside the first sign-in: after it the person and the account are still the
+      // first and the second write of the one transaction that made them. `created_at = updated_at`
+      // cannot say this: the library reads the clock once for each, so they may be a millisecond
+      // apart.
+      expect(person?.cmin).toBe('0');
+      expect(first).toEqual([{ xmin: person?.xmin, cmin: '1', row: expect.any(Object) }]);
+      // Nor by the later ones: the same version of the same row after the third.
+      expect(await accountVersions(userId)).toEqual(first);
       expect(await sessionsOfUser(userId)).toHaveLength(3);
     }
   });

@@ -10,6 +10,12 @@ export {
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
 export {
+  AI_BUILDER_DESCRIPTION_MAX,
+  AI_BUILDER_OPS_MAX,
+  type AiBuilderProposal,
+  aiBuilderProposalSchema,
+} from './contract/ai-builder.ts';
+export {
   API_KEY_NAME_MAX,
   API_KEY_USAGE_DAYS,
   API_KEYS_LIST_MAX,

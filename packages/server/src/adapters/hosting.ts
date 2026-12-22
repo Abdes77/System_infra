@@ -1,10 +1,22 @@
-// Hosting adapter (SPEC R61): the domains of the hosted client project. With HOSTING_API_TOKEN
-// set the calls go to the hosting provider's API (Vercel project domains; HOSTING_PROJECT_ID
-// names the project, HOSTING_TEAM_ID the team when there is one). Without a token a mock answers
-// from fixtures, so tests and a local run need no account. Certificates are the host's business.
+// Hosting adapter (SPEC R61): the domains of the hosted projects. With HOSTING_API_TOKEN set the
+// calls go to the hosting provider's API (Vercel project domains; HOSTING_TEAM_ID names the team
+// when there is one). Without a token a mock answers from fixtures, so tests and a local run need
+// no account. Certificates are the host's business.
+//
+// Two projects (docs/design/part-20.md 2.23): `client`, the workspaces' own names
+// (HOSTING_PROJECT_ID), and `portal`, the portals' own names (HOSTING_PORTAL_PROJECT_ID, never
+// HOSTING_PROJECT_ID in its place). Every call takes the project, `client` by default. The portal
+// project is unavailable while HOSTING_PORTAL_PROJECT_ID is unset and either production applies
+// (`refusalApplies`) or HOSTING_API_TOKEN is set: every call for it then throws
+// `HostingUnavailableError`, never an answer such as "not verified" (`hostingAvailable`).
 //
 // `checkDomain` says which DNS record the tenant must create and whether the domain verifies
-// now; the caller activates the domain in `platform.tenant_domains` only when it does.
+// now; the caller activates the domain in `platform.tenant_domains` (or `portal_domains`) only
+// when it does.
+import { refusalApplies } from '../domain.ts';
+
+/** The hosting project a name is added to: the workspaces' (`client`) or the portals' (`portal`). */
+export type HostingProject = 'client' | 'portal';
 
 export interface DnsRecord {
   type: 'CNAME' | 'A' | 'TXT';
@@ -29,6 +41,31 @@ export class HostingConflictError extends Error {
   }
 }
 
+/**
+ * The project cannot be used with these settings (the portal project without
+ * HOSTING_PORTAL_PROJECT_ID, see `hostingAvailable`): nothing was asked.
+ */
+export class HostingUnavailableError extends Error {
+  constructor(readonly project: HostingProject) {
+    super(`hosting: the ${project} project is not configured`);
+    this.name = 'HostingUnavailableError';
+  }
+}
+
+const portalProjectId = (): string => (process.env.HOSTING_PORTAL_PROJECT_ID ?? '').trim();
+
+/**
+ * Whether the project can be used. The client project always can (without a token the mock
+ * answers). The portal project cannot while HOSTING_PORTAL_PROJECT_ID is unset and either
+ * production applies (`refusalApplies`: APP_ENV or VERCEL_ENV is production) or HOSTING_API_TOKEN
+ * is set: the portals' names are never added to the client project, nor to a mock in production.
+ */
+export function hostingAvailable(project: HostingProject = 'client'): boolean {
+  if (project === 'client') return true;
+  if (portalProjectId() !== '') return true;
+  return !(refusalApplies() || Boolean(process.env.HOSTING_API_TOKEN));
+}
+
 // ---------- mock ----------
 
 /**
@@ -49,18 +86,25 @@ export type MockDomains = Readonly<Record<string, MockDomain>>;
 const MOCK_TARGET = 'cname.mock-hosting.test';
 
 let fixtures: MockDomains = {};
-/** What the mock hosting has been given with `addDomain` and not yet `removeDomain`. */
-const added = new Set<string>();
+/**
+ * What the mock hosting has been given with `addDomain` and not yet `removeDomain`, per project. A
+ * name one project holds is refused to the other, as the provider answers 409.
+ */
+const added: Record<HostingProject, Set<string>> = { client: new Set(), portal: new Set() };
 
 /** Replaces the fixtures of the mock and forgets the domains it has been given (tests). */
 export function setMockDomains(next: MockDomains): void {
   fixtures = next;
-  added.clear();
+  added.client.clear();
+  added.portal.clear();
 }
-/** The hostnames the mock hosting currently holds (tests). */
-export function mockHostedDomains(): string[] {
-  return [...added].sort();
+/** The hostnames the mock hosting currently holds in the project (tests). */
+export function mockHostedDomains(project: HostingProject = 'client'): string[] {
+  return [...added[project]].sort();
 }
+
+const otherProject = (project: HostingProject): HostingProject =>
+  project === 'client' ? 'portal' : 'client';
 
 function mockCheck(hostname: string): DomainCheck {
   const fixture = fixtures[hostname];
@@ -102,10 +146,15 @@ export function hostingSettingsProblem(): string | null {
   return null;
 }
 
-function providerConfig(): ProviderConfig | null {
+/**
+ * The provider's settings for the project, or null when the mock answers (no token). Throws
+ * `HostingUnavailableError` for a project that cannot be used (`hostingAvailable`).
+ */
+function providerConfig(which: HostingProject): ProviderConfig | null {
+  if (!hostingAvailable(which)) throw new HostingUnavailableError(which);
   const token = process.env.HOSTING_API_TOKEN;
   if (!token) return null;
-  const project = process.env.HOSTING_PROJECT_ID;
+  const project = which === 'portal' ? portalProjectId() : process.env.HOSTING_PROJECT_ID;
   if (!project) throw new Error('hosting: HOSTING_PROJECT_ID is required with HOSTING_API_TOKEN');
   const pinned = (process.env.HOSTING_CNAME_TARGET ?? '').trim().replace(/\.$/, '');
   return {
@@ -179,11 +228,16 @@ async function providerCheck(cfg: ProviderConfig, hostname: string): Promise<Dom
 // ---------- the adapter ----------
 
 /** Registers the hostname with the hosting project; returns the record the tenant must create. */
-export async function addDomain(hostname: string): Promise<DomainCheck> {
-  const cfg = providerConfig();
+export async function addDomain(
+  hostname: string,
+  project: HostingProject = 'client',
+): Promise<DomainCheck> {
+  const cfg = providerConfig(project);
   if (!cfg) {
-    if (fixtures[hostname]?.taken === true) throw new HostingConflictError(hostname);
-    added.add(hostname);
+    if (fixtures[hostname]?.taken === true || added[otherProject(project)].has(hostname)) {
+      throw new HostingConflictError(hostname);
+    }
+    added[project].add(hostname);
     return mockCheck(hostname);
   }
   const result = await call(
@@ -200,16 +254,22 @@ export async function addDomain(hostname: string): Promise<DomainCheck> {
 }
 
 /** The record to create and whether the domain verifies now. */
-export async function checkDomain(hostname: string): Promise<DomainCheck> {
-  const cfg = providerConfig();
+export async function checkDomain(
+  hostname: string,
+  project: HostingProject = 'client',
+): Promise<DomainCheck> {
+  const cfg = providerConfig(project);
   return cfg ? providerCheck(cfg, hostname) : mockCheck(hostname);
 }
 
 /** Takes the hostname off the hosting project; a hostname it does not hold is not an error. */
-export async function removeDomain(hostname: string): Promise<void> {
-  const cfg = providerConfig();
+export async function removeDomain(
+  hostname: string,
+  project: HostingProject = 'client',
+): Promise<void> {
+  const cfg = providerConfig(project);
   if (!cfg) {
-    added.delete(hostname);
+    added[project].delete(hostname);
     return;
   }
   const result = await call(cfg, 'DELETE', projectPath(cfg, hostname));

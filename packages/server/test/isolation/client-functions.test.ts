@@ -44,6 +44,8 @@ const SURFACE: Record<string, Surface> = {
   sweep_tenants: at('CF-2'),
   resolve_host: at('CF-2'),
   tenant_runtime: at('CF-2'),
+  // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
+  portal_domain_resolve: at('CF-2'),
   // CF-3: the sign-in data of any tenant, read by keys the chain gives (F-01 residual).
   auth_member_list: at('CF-3', 'recommended'),
   auth_member_by_user: at('CF-3', 'recommended'),
@@ -211,6 +213,13 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
+  // id the server passes like the custom domains; a hostname is a workspace or a portal name.
+  portal_domain_request: at('CF-8'),
+  portal_domain_activate: at('CF-8'),
+  portal_domain_check_record: at('CF-8'),
+  portal_domain_deactivate: at('CF-8'),
+  portal_domain_due: at('CF-8'),
 };
 
 /**
@@ -249,8 +258,17 @@ const clientFunctions = catalog
 
 let w: World;
 let before: Record<string, string>;
+/** An active portal name of B (T20ES01), written as erp_migrator before B is fingerprinted. */
+const portalOfB = `cf-portal-${newId().slice(-12)}.example.test`;
 beforeAll(async () => {
   w = await createWorld(testApp());
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.portal_domains (hostname, tenant_id, status, verified_at)
+       values ($1, $2::uuid, 'active', now())`,
+      [portalOfB, w.b.ids.tenantId],
+    ),
+  );
   before = await fingerprint(w.b);
 }, 180_000);
 
@@ -494,12 +512,44 @@ describe('the client role’s function surface (CF-1)', () => {
           params: entry.args.map((a) => encode(a, a.value(w.a.ids))),
         };
       });
+      // The registry's values make the portal functions and `domain_request` refuse early, so
+      // they also get valid calls that walk their whole bodies (T20ES01, migration 2002), in this
+      // order inside the transaction: a fresh portal name of A requested, activated, resolved,
+      // checked, due and removed, and a fresh workspace name of A requested.
+      const fresh = `p${newId().replaceAll('-', '').slice(-12)}.example.test`;
+      const tenantId = w.a.ids.tenantId;
+      const valid = [
+        ['portal_domain_request', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
+        ['portal_domain_activate', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
+        ['portal_domain_resolve', ['text'], [`cf-portal.${fresh}`]],
+        [
+          'portal_domain_check_record',
+          ['uuid', 'text', 'bool'],
+          [tenantId, `cf-portal.${fresh}`, false],
+        ],
+        ['portal_domain_due', ['uuid'], [tenantId]],
+        ['portal_domain_deactivate', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
+        ['domain_request', ['uuid', 'text'], [tenantId, `cf-workspace.${fresh}`]],
+      ] as const;
+      calls.push(
+        ...valid.map(([name, types, params]) => ({
+          name: `${name} (valid call)`,
+          text: callText(name, [...types]),
+          params: [...params] as unknown[],
+        })),
+      );
       const all = async (q: Query) => {
         const out: Outcome[] = [];
         for (const call of calls) out.push(await q(call.text, call.params));
         return out;
       };
       const plain = await rolledBack(all);
+      expect(
+        plain
+          .slice(-valid.length)
+          .map((o, i) => `${valid[i]?.[0]}: ${o.code ?? 'ok'} ${o.message ?? ''}`),
+        'the valid calls succeed',
+      ).toEqual(valid.map(([name]) => `${name}: ok `));
       const shadowed = await rolledBackWithTemp(all, shadow);
       const ranAsOwner = shadowed
         .map((o, i) => ({ name: calls[i]?.name, message: o.message }))
@@ -578,6 +628,8 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(found.tenantIds).toContain(w.b.ids.tenantId);
       const [byHost] = await rowsOf(q, 'resolve_host', ['text'], [w.b.ids.host]);
       expect(byHost?.tenant_id).toBe(w.b.ids.tenantId);
+      const [byPortal] = await rowsOf(q, 'portal_domain_resolve', ['text'], [portalOfB]);
+      expect(byPortal?.tenant_id).toBe(w.b.ids.tenantId);
     });
   });
 
@@ -1023,9 +1075,19 @@ describe('the chain, as erp_client, from no id at all', () => {
     });
   });
 
-  it('CF-8 admitted: B’s domains and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
+  it('CF-8 admitted: B’s domains, portal names and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
     await rolledBack(async (q) => {
       expect((await q(callText('domain_list', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
+      const portalNames = await rowsOf(
+        q,
+        'portal_domain_request',
+        ['uuid', 'text'],
+        [w.b.ids.tenantId, null],
+      );
+      expect(portalNames.map((d) => [d.hostname, d.status])).toEqual([[portalOfB, 'active']]);
+      expect(
+        (await q(callText('portal_domain_due', ['uuid']), [w.b.ids.tenantId])).code,
+      ).toBeNull();
       expect((await q(callText('email_domains_of', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
       expect(
         (await q(callText('fx_rates_on', ['text', 'date']), ['ecb', '2026-01-02'])).code,
