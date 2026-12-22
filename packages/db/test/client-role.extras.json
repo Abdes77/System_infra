@@ -142,5 +142,8 @@
   "SELECT, INSERT on tenant.ads_funds",
   "SELECT, INSERT, UPDATE, DELETE on tenant.ads_charges",
   "SELECT, INSERT, UPDATE, DELETE on tenant.ads_funding",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_refunds"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_refunds",
+  "SELECT, INSERT, UPDATE on tenant.legal_entities",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates"
 ]

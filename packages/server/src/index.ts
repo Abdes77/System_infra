@@ -7,6 +7,17 @@ export {
   resolveFee,
   setFeeOverride,
 } from './advertising/funds/index.ts';
+export {
+  allowedKindsOf,
+  BUILDER_MAX_STEPS,
+  BuilderRunError,
+  type DraftProposal,
+  PROPOSAL_OPS_MAX,
+  type ProposalIssue,
+  type ProposeDraftOpsInput,
+  proposeDraftOps,
+} from './ai/builder-help.ts';
+export { countDailyKey } from './ai-limit.ts';
 export { type AppDeps, createApp } from './app.ts';
 export {
   DEFAULT_GRACE_DAYS,
@@ -63,6 +74,16 @@ export type {
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
 export { type ErrorReporter, reportError } from './middleware/report.ts';
+export { STAFF_FEATURE } from './middleware/workspace.ts';
+export {
+  MONEY_ENTITIES_LIMIT_DEFAULT,
+  MONEY_ENTITIES_LIMIT_KEY,
+  type RateAnswer,
+  type RateQuery,
+  type RateSource,
+  rateSourceFor,
+  usableCurrencies,
+} from './money/index.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

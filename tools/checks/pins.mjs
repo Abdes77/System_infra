@@ -142,6 +142,8 @@ const allowedMajor = {
   '@noble/hashes': '2',
   // Property tests of the advertising ledger, packages/server/test/advertising/funds (TADYS02; MIT, development only).
   'fast-check': '5',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
 };
 
 const errors = [];

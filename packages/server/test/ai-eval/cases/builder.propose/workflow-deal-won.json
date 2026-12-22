@@ -1,0 +1,89 @@
+{
+  "id": "builder.workflow-deal-won",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "all",
+  "input": {
+    "description": "When a deal is won, tell its owner.",
+    "focus": "any"
+  },
+  "expect": {
+    "opsMin": 1,
+    "kindsAny": ["workflow"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {}
+        },
+        {
+          "name": "record_types",
+          "input": {}
+        },
+        {
+          "name": "workflow_format",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:deal_won",
+                  "kind": "workflow",
+                  "key": "x_deal_won",
+                  "body": {
+                    "name": {
+                      "en": "Tell the owner about a won deal"
+                    },
+                    "enabled": true,
+                    "trigger": {
+                      "kind": "record",
+                      "typeId": "{{type.deal}}",
+                      "on": ["updated"],
+                      "fields": ["{{field.deal.stage}}"],
+                      "when": {
+                        "formula": "stage = \"won\""
+                      }
+                    },
+                    "runAs": {
+                      "kind": "trigger"
+                    },
+                    "start": "new:tell",
+                    "steps": [
+                      {
+                        "id": "new:tell",
+                        "type": "notify",
+                        "to": {
+                          "userFields": [
+                            {
+                              "formula": "owner"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "en": "{record} is won"
+                        },
+                        "record": "trigger"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "summary": "Adds a workflow that notifies the owner when the stage of a deal becomes Won."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "A record trigger with a condition and a notice to the user of a field; the model is shown no roles, so none is named."
+}

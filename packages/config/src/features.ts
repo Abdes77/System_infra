@@ -283,6 +283,10 @@ export const FEATURES = [
       "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
   },
   {
+    key: 'portal.domains',
+    description: "The portal on the tenant's own domain names; off unless granted",
+  },
+  {
     key: 'ai.route_eu',
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
@@ -291,6 +295,22 @@ export const FEATURES = [
     key: 'advertising.funds',
     description:
       'Advertising money: a monthly advertising budget paid in advance, its renewal and its ledger; off unless granted',
+  },
+  { key: 'workflows.ai', description: 'The AI step in workflows; off unless granted' },
+  {
+    key: 'money.entities',
+    description:
+      'Several legal entities in one workspace: the settings page of the legal entities and the legal-entity field type; off unless granted',
+  },
+  {
+    key: 'money.currencies',
+    description:
+      'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
+  },
+  {
+    key: 'ai.builder',
+    description:
+      'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 
