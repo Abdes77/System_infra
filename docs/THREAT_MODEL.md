@@ -663,19 +663,24 @@ What it protects and what it does not:
   reads the records whose value is computed anew (tried in the T12DS09 review). Whoever may edit data
   and publish should be trusted with the fields that conditions name.
 - Someone removed from the workspace never keeps roles, also when another admin gives them some at the same
-  moment: `members.remove` and `members.setRoles` each look again after their own write (repaired in the
-  T12DS09 review: an invitation that named no roles would have given them back).
-  Since the third merge review of T12D that look asks the sign-in store itself, never the session of whoever
-  asked (who may have signed out meanwhile), a refused removal and the acceptance of an invitation look too, and
-  the second clearing is decided under the lock of role assignments: somebody who is a member again keeps the
-  roles of the new invitation. That clearing is not judged by the delegation rule or `last_admin`, because it
-  only takes roles of someone who is no member; its audit row is the ordinary `roles.assign`.
+  moment. Members and roles are in two databases, so the rule is kept by the lock of role assignments
+  (`packages/server/src/auth/left-roles.ts`, T12D role writes review): under it `members.setRoles` writes only
+  to somebody the sign-in store shows as a member then; an accepted invitation and a refused removal write only
+  while the very membership they belong to lasts; a removal, once the membership is gone, waits for the lock and
+  takes what is left; and the same clearing runs before an invitation is accepted, so a new membership starts
+  with the roles of its invitation and nothing a removal cut short left behind. The sign-in store is asked
+  itself, never through the session of whoever asked (who may have signed out meanwhile). When it does not
+  answer, the write is rolled back, at the latest at the limit of a tenant transaction (5 s).
+  The clearing is not judged by the delegation rule or `last_admin`, because it only takes roles of someone who
+  is no member; its audit row is the ordinary `roles.assign`, by whoever removed or, before an acceptance, by the
+  person who accepts.
 - Left open, because members and roles are in two databases: while the sign-in library removes somebody (the moment
   between "roles taken" and "no member"), another admin can still give that person a role. The removal then ends
   with that role taken as well, although the remover may not cover it. If in the same moment every other holder
   of `manageMembers` gives theirs up, relying on that person, the workspace has no admin until staff
   repair it. It takes several finished requests within one call of the library. In the same moment, roles
-  taken from that person on purpose come back when the library refuses the removal.
+  taken from that person on purpose come back when the library refuses the removal (roles given to them
+  meanwhile stay, unless a second removal, refused as well, took those).
 - Builder help (T13E) never sees or proposes a role, so no tag rule and no named action either. It does write field
   bodies, and a field body carries the tags that roles hide or lock by: a proposal after which a field
   has lost a tag gets the issue `tags_removed`, goes back to the model once, and is shown to the person when it stays.

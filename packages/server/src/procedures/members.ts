@@ -16,8 +16,10 @@ import {
   listInvitations,
   listMembers,
   MemberError,
+  NoMember,
   removeMember,
   revokeInvitation,
+  tenantMember,
 } from '../auth/index.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -146,26 +148,31 @@ const PUBLISH_TRIES = 5;
  * role assignments (permissions.md §7.3), which a publish that takes `manageMembers` from a role
  * takes as well: the roles they hold, the roles the actor holds and the published version are read
  * there, so no assignment and no such publish falls between the judgment and the write. The
- * configuration itself is loaded before the lock (nothing waits for a second connection while it
- * is held) and loaded anew when its version is no longer the published one. Refused: a role
- * added or removed that the actor does not cover, and `last_admin`. Answers the roles replaced and
- * the roles held now.
+ * configuration itself is loaded before the lock (nothing waits for a second connection of the
+ * tenant's database while it is held) and loaded anew when its version is no longer the published one. Refused: a role
+ * added or removed that the actor does not cover, and `last_admin`. Whether they are a member is
+ * looked at there too (`NoMember`, ../auth/left-roles.ts). Answers the roles replaced, the roles
+ * held now and the membership (the library's member id) they were written for.
  */
 async function assignRoles(
   t: TenantContext,
   userId: string,
   roleIds: readonly string[],
-): Promise<{ before: readonly string[]; after: string[] }> {
+): Promise<{ before: readonly string[]; after: string[]; memberId: string }> {
   for (let attempt = 1; attempt <= PUBLISH_TRIES; attempt += 1) {
     const delegation = await delegationOf(t);
     const memberIds = await memberIdsOf(t);
     let before: readonly string[] = [];
+    let memberId = '';
     try {
       const after = await setUserRoles(t.db, t.actor, userId, roleIds, {
         max: rolesPerUserLimit(t.limits),
         memberIds,
         decide: async (change) => {
           if ((await publishedVersionIn(change.tx)) !== delegation.version) throw new ConfigMoved();
+          const member = await tenantMember(t.tenant.id, userId, t.auth);
+          if (!member) throw new NoMember();
+          memberId = member.memberId;
           before = change.before;
           const actorRoleIds = await change.roleIdsOf(t.user.id);
           return {
@@ -174,7 +181,7 @@ async function assignRoles(
           };
         },
       });
-      return { before, after };
+      return { before, after, memberId };
     } catch (error) {
       if (!(error instanceof ConfigMoved)) throw error;
     }
@@ -183,47 +190,45 @@ async function assignRoles(
 }
 
 /**
- * Whether they are a member now, asked of the sign-in store without the session of the request:
- * what follows a write must not depend on whoever asked still being signed in and a member.
+ * Gives back the roles a refused removal took, unless they hold others by now or the membership the
+ * roles were taken from has ended (both under the lock): removed meanwhile, they get nothing, also
+ * when an invitation made them a member again.
  */
-const isMemberNow = (t: TenantContext, userId: string): Promise<boolean> =>
-  isMember(t.tenant.id, userId, t.auth);
-
-/** Somebody gave the member roles after a removal took theirs. */
-class RolesGiven extends Error {}
-
-/**
- * Gives back the roles a refused removal took, unless they hold others by now (under the lock), and
- * looks afterwards, as every role write here, whether they are still a member.
- */
-async function giveBack(t: TenantContext, userId: string, roleIds: readonly string[]) {
-  await setUserRoles(t.db, t.actor, userId, roleIds, {
+async function giveBack(
+  t: TenantContext,
+  userId: string,
+  taken: { before: readonly string[]; memberId: string },
+) {
+  await setUserRoles(t.db, t.actor, userId, taken.before, {
     decide: async ({ before }) => {
-      if (before.length > 0) throw new RolesGiven();
+      const member = before.length > 0 ? null : await tenantMember(t.tenant.id, userId, t.auth);
+      if (member?.memberId !== taken.memberId) throw new NoMember();
       return { keepHeld: [], issues: [] };
     },
   }).catch((error: unknown) => {
-    if (!(error instanceof RolesGiven)) throw error;
+    if (!(error instanceof NoMember)) throw error;
   });
-  if (!(await isMemberNow(t, userId))) await clearRoles(t, userId);
 }
 
-/** Takes every role of someone who is no member (any more); a member keeps theirs. */
+/**
+ * Takes every role of someone who is no member (any more); a member keeps theirs. The sign-in store
+ * is asked without the session of the request: whoever asked may have signed out meanwhile.
+ */
 const clearRoles = (t: TenantContext, userId: string): Promise<void> =>
-  clearLeftRoles(t.db, t.actor, userId, () => isMemberNow(t, userId));
+  clearLeftRoles(t.db, t.actor, userId, () => isMember(t.tenant.id, userId, t.auth));
 
 /**
  * `members.remove` of someone who is no member (any more). Roles, units and groups in their name
  * are what a removal left behind when it failed between the two databases; asking again removes
- * them, or the person would get them back when invited again (an invitation that names no roles
- * keeps the roles held). An id that is no user id (another spelling of a member's id among them)
- * has no rows: the stores read none and refuse it, which changes nothing. Answers NOT_FOUND.
+ * them. An id that is no user id (another spelling of a member's id among them) has no rows: the
+ * stores refuse it, which changes nothing. Answers NOT_FOUND.
  */
 async function leftBehind(t: TenantContext, userId: string, errors: unknown): Promise<never> {
-  await clearRoles(t, userId);
-  await removeOrgMember(t.db, t.actor, userId).catch((error: unknown) => {
+  const refused = (error: unknown) => {
     if (!(error instanceof ValidationError)) throw error;
-  });
+  };
+  await clearRoles(t, userId).catch(refused);
+  await removeOrgMember(t.db, t.actor, userId).catch(refused);
   throw (errors as Raise).NOT_FOUND?.();
 }
 
@@ -313,10 +318,11 @@ export const members = {
       // removal changes nothing, and a removal that fails after this leaves a member without
       // roles (asking again finishes it), never a non-member holding roles. A member without
       // roles goes the same way: only under the lock is it known that they hold none.
-      let held: readonly string[];
+      let taken: Awaited<ReturnType<typeof assignRoles>>;
       try {
-        held = (await assignRoles(t, input.userId, [])).before;
+        taken = await assignRoles(t, input.userId, []);
       } catch (error) {
+        if (error instanceof NoMember) return leftBehind(t, input.userId, errors);
         // `last_admin` names the member being removed, the one input of `remove`.
         if (error instanceof ValidationError) {
           const issues = error.issues.map((i) =>
@@ -334,17 +340,18 @@ export const members = {
         // member any more): the person stays a member, so the roles taken above are given back,
         // unless someone changed them meanwhile. Only while they are still a member: someone
         // removed meanwhile never gets roles back.
-        if (error instanceof MemberError && error.reason !== 'not_found' && held.length > 0) {
-          if (await isMemberNow(t, input.userId)) {
-            await giveBack(t, input.userId, held);
-          }
+        if (
+          error instanceof MemberError &&
+          error.reason !== 'not_found' &&
+          taken.before.length > 0
+        ) {
+          await giveBack(t, input.userId, taken);
         }
         throw error;
       }
       // Removed meanwhile by someone else: what is left in their name goes, as below.
       if (!removed) return leftBehind(t, input.userId, errors);
-      // Roles somebody gave them between the two writes go too (`setRoles` looks after its own
-      // write whether they are still a member, so one of the two always finds them).
+      // Roles somebody gave them between the two writes go too; from here on nobody can give any.
       await clearRoles(t, input.userId);
       // So do their units and groups, whether or not the tenant has the feature `org.units`.
       await removeOrgMember(t.db, t.actor, input.userId);
@@ -360,13 +367,14 @@ export const members = {
         throw errors.NOT_FOUND();
       }
       // Every role added and every role removed must be covered by the actor (design 2.13).
-      const { after } = await assignRoles(t, input.userId, wanted);
-      // Removed while this waited for the lock: a non-member never keeps roles, or an invitation
-      // that names none would give them back.
-      if (!(await isMemberNow(t, input.userId))) {
-        return leftBehind(t, input.userId, errors);
+      try {
+        const { after } = await assignRoles(t, input.userId, wanted);
+        return { userId: input.userId, roleIds: after };
+      } catch (error) {
+        // Removed while this waited for the lock.
+        if (error instanceof NoMember) return leftBehind(t, input.userId, errors);
+        throw error;
       }
-      return { userId: input.userId, roleIds: after };
     }),
   ),
 };

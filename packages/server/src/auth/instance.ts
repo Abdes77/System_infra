@@ -33,7 +33,7 @@ import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.
 import { afterAnswer } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
-import { clearLeftRoles } from './left-roles.ts';
+import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
   clearPasswordTries,
   limitCodeRequests,
@@ -363,6 +363,17 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       staffId: found?.session?.supportStaffId ?? null,
       requestId: headers?.get('x-request-id') || newId(),
     };
+  }
+
+  /** Whether the sign-in store holds a member row with these values now. */
+  async function hasMember(where: Record<string, string>): Promise<boolean> {
+    if (!self.instance) throw new Error('the sign-in instance is not built yet');
+    const { adapter } = await self.instance.$context;
+    const n = await adapter.count({
+      model: 'member',
+      where: Object.entries(where).map(([field, value]) => ({ field, value })),
+    });
+    return n > 0;
   }
 
   /**
@@ -775,6 +786,17 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               { email: invitation.email },
             );
           },
+          // A new member starts with the roles of the invitation and no others: what an earlier
+          // membership left (a removal cut short, a role given while it ran) goes first.
+          async beforeAcceptInvitation({ invitation, user }) {
+            const { organizationId } = invitation;
+            await clearLeftRoles(
+              getTenantDb(organizationId),
+              await currentActor(user.id),
+              user.id,
+              () => hasMember({ organizationId, userId: user.id }),
+            );
+          },
           async afterAcceptInvitation({ invitation, member, user }) {
             const actor = await currentActor(user.id);
             await recordChange(
@@ -788,29 +810,27 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               userId: member.userId,
             });
             // The invitation named tenant roles: the new member gets them, and the library's
-            // own role of the member goes back to a name it knows.
+            // own role of the member goes back to a name it knows. Only while this membership
+            // lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get
+            // nothing, also when another invitation made them a member again. Roles somebody gave
+            // them since they became a member stay.
             const roleIds = roleIdsOf(invitation.role);
             if (roleIds.length > 0) {
-              const db = getTenantDb(member.organizationId);
-              await setUserRoles(db, actor, user.id, roleIds);
-              const adapter = (await self.instance?.$context)?.adapter;
-              await adapter?.update({
+              await setUserRoles(getTenantDb(member.organizationId), actor, user.id, roleIds, {
+                decide: async ({ before }) => {
+                  if (before.length > 0 || !(await hasMember({ id: member.id }))) {
+                    throw new NoMember();
+                  }
+                  return { keepHeld: [], issues: [] };
+                },
+              }).catch((error: unknown) => {
+                if (!(error instanceof NoMember)) throw error;
+              });
+              await (await self.instance?.$context)?.adapter.update({
                 model: 'member',
                 where: [{ field: 'id', value: member.id }],
                 update: { role: 'member' },
               });
-              // Removed again while this was under way: `members.remove` found no roles yet, and
-              // a non-member never keeps any.
-              const isMemberNow = async () =>
-                !adapter ||
-                (await adapter.count({
-                  model: 'member',
-                  where: [
-                    { field: 'organizationId', value: member.organizationId },
-                    { field: 'userId', value: user.id },
-                  ],
-                })) > 0;
-              if (!(await isMemberNow())) await clearLeftRoles(db, actor, user.id, isMemberNow);
             }
           },
         },

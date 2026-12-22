@@ -61,7 +61,7 @@ export {
  * null for an instance of every hostname (the shared one among them).
  */
 export const authWorkspaceOf = workspaceOf;
-export { clearLeftRoles } from './left-roles.ts';
+export { clearLeftRoles, NoMember } from './left-roles.ts';
 export {
   countSeats,
   findMember,
@@ -77,6 +77,7 @@ export {
   type MemberRow,
   removeMember,
   revokeInvitation,
+  tenantMember,
   type UserTenant,
   userNames,
   userTenants,

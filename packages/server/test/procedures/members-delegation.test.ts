@@ -31,12 +31,32 @@ const gate = vi.hoisted(() => ({
   removedMeanwhile: false,
   /** Runs once, right after the next `removeMember` removed the member and before it answers. */
   afterRemoval: null as (() => Promise<void>) | null,
+  /** Runs once, right before the next `removeMember`. */
+  beforeRemoval: null as (() => Promise<void>) | null,
+  /** Runs once, after the next new member is recorded and before the invitation's roles are written. */
+  afterJoining: null as (() => Promise<void>) | null,
+  /** While set, the sign-in store does not answer who is a member (asked without a session). */
+  storeDown: false,
+  /** While set, it hangs instead. */
+  storeHangs: false,
 }));
 
 vi.mock('../../src/auth/index.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/auth/index.ts')>();
+  const down = async () => {
+    if (gate.storeHangs) await new Promise(() => {});
+    if (gate.storeDown) throw new Error('the sign-in store does not answer');
+  };
   return {
     ...real,
+    isMember: async (...args: Parameters<typeof real.isMember>) => {
+      await down();
+      return real.isMember(...args);
+    },
+    tenantMember: async (...args: Parameters<typeof real.tenantMember>) => {
+      await down();
+      return real.tenantMember(...args);
+    },
     listMembers: async (...args: Parameters<typeof real.listMembers>) => {
       const found = await real.listMembers(...args);
       if (gate.size > 0) {
@@ -51,6 +71,11 @@ vi.mock('../../src/auth/index.ts', async (importOriginal) => {
       return found;
     },
     removeMember: async (...args: Parameters<typeof real.removeMember>) => {
+      if (gate.beforeRemoval) {
+        const next = gate.beforeRemoval;
+        gate.beforeRemoval = null;
+        await next();
+      }
       if (gate.afterRemoval) {
         const next = gate.afterRemoval;
         gate.afterRemoval = null;
@@ -62,6 +87,20 @@ vi.mock('../../src/auth/index.ts', async (importOriginal) => {
       gate.removedMeanwhile = false;
       await real.removeMember(...args);
       throw new real.MemberError('not_found', 'member_not_found', 'userId');
+    },
+  };
+});
+
+vi.mock('../../src/auth/changes.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/auth/changes.ts')>();
+  return {
+    ...real,
+    recordChange: async (...args: Parameters<typeof real.recordChange>) => {
+      await real.recordChange(...args);
+      const next = gate.afterJoining;
+      if (args[2] !== 'member.add' || !next) return;
+      gate.afterJoining = null;
+      await next();
     },
   };
 });
@@ -625,6 +664,34 @@ describe('roles and membership, whoever asked and in whatever order', () => {
         await c.query('rollback');
       }
     });
+  /**
+   * Accepts the invitation, lets its first transaction under the lock through (the look for roles
+   * left behind, before the membership) and runs `meanwhile` with the connection that holds the
+   * lock while the second one, which writes the roles, waits.
+   */
+  const whileJoining = (
+    guest: { cookie: string },
+    invitationId: string,
+    meanwhile: () => Promise<void>,
+  ) =>
+    withConn('admin', 'tenant', async (second) => {
+      const { running, mine } = await locked(async (c) => {
+        const accepted = accept(guest, invitationId);
+        await waiting(c, 1);
+        await second.query('begin');
+        const lock = second.query(LOCK, [ws.tenantId]);
+        await waiting(c, 2);
+        return { running: accepted, mine: lock };
+      });
+      await mine;
+      await waiting(second, 1);
+      try {
+        await meanwhile();
+      } finally {
+        await second.query('rollback');
+      }
+      return running;
+    });
   /** Ends every session of the member, as signing out does. */
   const signOut = (m: Member) =>
     withConn('migrator', 'platform', (c) =>
@@ -729,16 +796,97 @@ describe('roles and membership, whoever asked and in whatever order', () => {
     const email = `${unique('guest')}@example.test`;
     const id = await invite(email, [ADMIN]);
     const guest = await signInAs(email, ws.host);
-    const { running } = await locked(async (c) => {
-      const accepted = accept(guest, id);
-      await waiting(c, 1);
+    await whileJoining(guest, id, async () => {
       // A member already, whose roles are about to be written.
       expect(await memberIds()).toContain(guest.userId);
       await removeInLibrary(guest.userId);
-      return { running: accepted };
     });
-    await running;
     expect(await memberIds()).not.toContain(guest.userId);
     expect(await getUserRoleIds(ws.db, guest.userId)).toEqual([]);
+  });
+
+  it('nor do they come back when a second invitation that names no roles was accepted by then', async () => {
+    const email = `${unique('guest')}@example.test`;
+    const id = await invite(email, [ADMIN]);
+    const guest = await signInAs(email, ws.host);
+    gate.afterJoining = async () => {
+      await removeInLibrary(guest.userId);
+      expect((await accept(guest, await invite(email, []))).status).toBe(200);
+    };
+    await accept(guest, id);
+    expect(gate.afterJoining).toBeNull();
+    expect(await memberIds()).toContain(guest.userId);
+    expect(await getUserRoleIds(ws.db, guest.userId)).toEqual([]);
+  });
+
+  it('roles somebody gave a new member before the invitation wrote its own stay', async () => {
+    const email = `${unique('guest')}@example.test`;
+    const id = await invite(email, [ADMIN]);
+    const guest = await signInAs(email, ws.host);
+    gate.afterJoining = async () => {
+      const roles = { userId: guest.userId, roleIds: [READER] };
+      expect((await call(owner, 'members.setRoles', roles)).status).toBe(200);
+    };
+    expect((await accept(guest, id)).status).toBe(200);
+    expect(gate.afterJoining).toBeNull();
+    expect(await getUserRoleIds(ws.db, guest.userId)).toEqual([READER]);
+  });
+
+  it('roles a removal took are not given back to a later membership of the same person', async () => {
+    const [target, actor] = [ws.mover, ws.members.sales];
+    gate.beforeRemoval = async () => {
+      expect(await held(target)).toEqual([]);
+      await signOut(actor);
+      await removeInLibrary(target.userId);
+      expect((await accept(target.session, await invite(target.email, []))).status).toBe(200);
+    };
+    const refused = await call(actor, 'members.remove', { userId: target.userId });
+    expect(refused.status).not.toBe(200);
+    expect(await memberIds()).toContain(target.userId);
+    expect(await held(target)).toEqual([]);
+  });
+
+  it('a role write whose look at the sign-in store fails writes nothing', async () => {
+    const [target, writer] = [ws.mover, ws.members.sales];
+    try {
+      const { running } = await locked(async (c) => {
+        const write = call(writer, 'members.setRoles', { userId: target.userId, roleIds: [ADMIN] });
+        await waiting(c, 1);
+        await removeInLibrary(target.userId);
+        gate.storeDown = true;
+        return { running: write };
+      });
+      expect((await running).status).toBe(500);
+    } finally {
+      gate.storeDown = false;
+    }
+    expect(await held(target)).not.toContain(ADMIN);
+  });
+
+  it('a sign-in store that hangs ends the write at the transaction limit and frees the lock', async () => {
+    const write = () =>
+      call(ws.members.sales, 'members.setRoles', { userId: ws.mover.userId, roleIds: [ADMIN] });
+    vi.stubEnv('TENANT_TX_LIMIT_MS', '1000');
+    gate.storeHangs = true;
+    try {
+      expect((await write()).status).toBeGreaterThanOrEqual(500);
+    } finally {
+      gate.storeHangs = false;
+      vi.unstubAllEnvs();
+    }
+    expect(await held(ws.mover)).toEqual([READER]);
+    expect((await write()).status).toBe(200);
+    expect(await held(ws.mover)).toEqual([ADMIN]);
+  });
+
+  it('roles left in the name of a former member are gone when they join again', async () => {
+    const target = ws.mover;
+    // A removal cut short after the library's part.
+    await removeInLibrary(target.userId);
+    expect(await held(target)).toEqual([READER]);
+    const id = await invite(target.email, []);
+    expect((await accept(target.session, id)).status).toBe(200);
+    expect(await memberIds()).toContain(target.userId);
+    expect(await held(target)).toEqual([]);
   });
 });
