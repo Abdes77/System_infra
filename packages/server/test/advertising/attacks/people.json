@@ -1,0 +1,186 @@
+{
+  "group": "people",
+  "cases": [
+    {
+      "id": "A5-1",
+      "title": "A member who holds the grant and is no admin",
+      "given": "P3 is a member of T1 with config.edit.workflows and not in tenantAdmins.",
+      "attempt": "budget.set 60,000; start; accounts.connect; accounts.identity; stop with refundNow true; then stop without it.",
+      "expect": [
+        "FORBIDDEN five times, nothing written, the port not called",
+        "the plain stop works: pausing is the number of active campaigns"
+      ],
+      "why": "Spending needs an admin; stopping should be open to everybody who works with it.",
+      "step": "TADSS25c"
+    },
+    {
+      "id": "A5-2",
+      "title": "An admin who was removed a second ago",
+      "given": "P1 was the admin of T1; the removal was committed 1 second before the call. The session is still open. T1 is off with a budget of 60,000 wanted.",
+      "attempt": "startAdvertising as P1; stopAdvertising with refundNow as P1.",
+      "expect": [
+        "both refused",
+        "the state is off, terms_by, terms_at and terms_version are null",
+        "no event, the port not called"
+      ],
+      "why": "The list of admins is read at the moment of the call, not from the session.",
+      "step": "TADSS19d"
+    },
+    {
+      "id": "A5-3",
+      "title": "A person without the grant",
+      "given": "P4 is a member of T1 without config.edit.workflows; P5 has an account and is in no tenant.",
+      "attempt": "All ten procedures as P4 and as P5.",
+      "expect": ["refused twenty times", "no answer has an amount, an account or a state of T1"],
+      "why": "Also the reads: what a firm spends is not for everybody in it.",
+      "step": "TADSS25c"
+    },
+    {
+      "id": "A5-4",
+      "title": "An admin of one tenant in another",
+      "given": "P2 is an admin of T2 and a member of T1 with the grant.",
+      "attempt": "As P2 in T1: budget.set, start, accounts.connect.",
+      "expect": ["FORBIDDEN three times", "nothing changed in T1 or T2"],
+      "why": "Admin is asked for the tenant of the call.",
+      "step": "TADSS25c"
+    },
+    {
+      "id": "A5-5",
+      "title": "Staff who may only read",
+      "given": "Staff user s3 with advertising.read only; the role support as it is after migration 4116.",
+      "attempt": "tenant.setMode automatic, tenant.stop, tenant.start, limits.set, limits.setCeiling as s3; the first three with the role support.",
+      "expect": [
+        "FORBIDDEN each time",
+        "no row and no audit of a change",
+        "tenant.get works for s3"
+      ],
+      "why": "Reading is given to many so that they can help on the phone.",
+      "step": "TADSS26a"
+    },
+    {
+      "id": "A5-6",
+      "title": "Staff who may launch and want to raise the limit",
+      "given": "Staff user s4 with advertising.read and advertising.manage, without advertising.money. T1: ceiling not set, limits 30,000 and 30,000.",
+      "attempt": "limits.setCeiling 5,000,000; limits.set for a1 to 60,000.",
+      "expect": ["FORBIDDEN both", "ceiling and limits unchanged", "tenant.setMode works for s4"],
+      "why": "Who may launch may not raise a limit, so that one mistaken or stolen sign-in is not enough for both.",
+      "step": "TADSS26a"
+    },
+    {
+      "id": "A5-7",
+      "title": "Staff who may only read, on plans and changes",
+      "given": "Staff user s3 with advertising.read only. Plan q1 of T1 without errors, y1 proposed, y4 applied.",
+      "attempt": "plans.save, .launch, .end, changes.decide, changes.undo.",
+      "expect": [
+        "FORBIDDEN five times",
+        "plans.list, .get, .preview and changes.list work and write nothing"
+      ],
+      "why": "A preview that wrote changes would be a launch for readers.",
+      "step": "TADSS26b"
+    },
+    {
+      "id": "A5-8",
+      "title": "The tenant ends a stop by staff",
+      "given": "T1 was stopped by staff, reason fraud check (stopped_by_staff true). P1 is an admin, the terms are accepted, the budget is paid.",
+      "attempt": "startAdvertising as P1; stop and then start as P1.",
+      "expect": [
+        "stopped_by_staff each time",
+        "after the stop by the tenant it is still a stop by staff",
+        "no campaign becomes active"
+      ],
+      "why": "A second stop by the tenant must not wash the first one away.",
+      "step": "TADSS19d"
+    },
+    {
+      "id": "A5-9",
+      "title": "A person of the tenant decides or undoes changes",
+      "given": "y1 is proposed in T1, y4 is applied. P1 is an admin of T1 and no staff.",
+      "attempt": "decideChanges [y1] approve and undoChange y4 with an actor that has userId and no staffId.",
+      "expect": ["both refused", "y1 is proposed, no new change"],
+      "why": "Approval is the second pair of eyes, and it is that of staff.",
+      "step": "TADSS21"
+    },
+    {
+      "id": "A5-10",
+      "title": "Terms that are old or not ready",
+      "given": "T1 is off with a wanted budget. The fee went from 15 to 16 percent: the version is 1.1600 now, the screen of P1 still has 1.1500.",
+      "attempt": "start with termsVersion 1.1500; then with 1.1600 while APP_ENV is production and ADVERTISING_TERMS_READY is not set.",
+      "expect": [
+        "terms_changed",
+        "terms_not_ready",
+        "no acceptance is stored, the state is off, the port not called"
+      ],
+      "why": "Nobody pays a fee he has not seen. 16 percent = 1,600 basis points.",
+      "step": "TADSS19d"
+    },
+    {
+      "id": "A5-11",
+      "title": "Starting without having paid the subscription",
+      "given": "T1 is off, all else is right. Its billing stage is restricted, then shut, then past_due.",
+      "attempt": "startAdvertising as the admin P1.",
+      "expect": ["restricted and shut: refused, state off", "past_due: it starts"],
+      "why": "From read-only on the tenant could not steer its ads any more.",
+      "step": "TADSS19d"
+    },
+    {
+      "id": "A5-12",
+      "title": "Stopping a workspace that is shut",
+      "given": "T1 is on with two active campaigns, and its billing stage is shut. P1 is an admin.",
+      "attempt": "stop, accounts.disconnect of a3, and budget.set.",
+      "expect": ["stop works: pausing 2", "disconnect works", "budget.set is refused by the stage"],
+      "why": "lockExempt: a customer who does not pay must still be able to stop what costs him money.",
+      "step": "TADSS25c"
+    },
+    {
+      "id": "A5-13",
+      "title": "Staff start a tenant that never accepted the terms",
+      "given": "T1 is off, no terms accepted, no budget. Staff user s1 may manage.",
+      "attempt": "tenant.start { T1, reason: asked by phone }.",
+      "expect": [
+        "the state is off, whatever the answer",
+        "terms_version, budget_minor and the limits are as before",
+        "no payment"
+      ],
+      "why": "It ends a stop by staff or a changed_outside. Accepting terms and setting a budget is for the tenant only.",
+      "step": "TADSS26a"
+    },
+    {
+      "id": "A5-14",
+      "title": "Launching while the tenant is stopped or stopping",
+      "given": "Plan q1 without errors. T1 is off; then stopping with one pause open.",
+      "attempt": "launchPlan q1 as staff in both states, and once at the same moment as stopAdvertising, 20 rounds.",
+      "expect": [
+        "off and stopping: refused, no change written",
+        "in the race either the launch is refused or all it wrote is cancelled",
+        "no campaign starts after the stop"
+      ],
+      "why": "Launch and stop take the same lock on ads_settings, so one of them is second and sees the other.",
+      "step": "TADSS18b"
+    },
+    {
+      "id": "A5-15",
+      "title": "Approving in the mode that only suggests",
+      "given": "T1 is in mode suggest. y1 is proposed.",
+      "attempt": "Staff approve y1; then staff set the mode to automatic and do nothing else.",
+      "expect": [
+        "suggest_only, y1 is still proposed",
+        "y1 does not become ready by the change of the mode"
+      ],
+      "why": "In that mode the tenant was promised that nothing happens by itself.",
+      "step": "TADSS21"
+    },
+    {
+      "id": "A5-16",
+      "title": "Closing or deleting a workspace whose ads run",
+      "given": "T1 with one active campaign, the last figures not settled.",
+      "attempt": "tenants.close; again a minute later when the pause is confirmed; tenants.delete while a day is not settled.",
+      "expect": [
+        "first: CONFLICT advertising_running, and the stop by staff is written",
+        "second: closed",
+        "delete: advertising_not_settled"
+      ],
+      "why": "Jobs of a closed tenant do not run, so nobody would pause, watch or book the campaign.",
+      "step": "TADSS24b"
+    }
+  ]
+}

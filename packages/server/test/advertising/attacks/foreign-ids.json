@@ -1,0 +1,300 @@
+{
+  "group": "foreign-ids",
+  "cases": [
+    {
+      "id": "A2-1",
+      "title": "A campaign of another tenant",
+      "given": "Campaign 111 is a row of T1 under a1, campaign 222 a row of T2 under b1.",
+      "attempt": "owned as T1 for a1 with [222]; as T2 for b1 with [111]; as T1 for b1 with [222].",
+      "expect": ["false, false, false", "owned as T1 for a1 with [111] is true"],
+      "why": "The door sends only what owned confirms. The third call shows that the id of a foreign account opens nothing either.",
+      "step": "TADSS10a"
+    },
+    {
+      "id": "A2-2",
+      "title": "A campaign of another account of the same tenant",
+      "given": "T1 has a1 (google) with campaign 111 and the connected Google account a3 with campaign 333.",
+      "attempt": "owned for a1 with [333] and for a3 with [111].",
+      "expect": ["false, false"],
+      "why": "Limits are per account: a budget raised at 333 under the name of a1 would be judged by the limit of a1 and spent in a3.",
+      "step": "TADSS10a"
+    },
+    {
+      "id": "A2-3",
+      "title": "One foreign id among ten",
+      "given": "a1 of T1 has the campaigns 111 to 119; 222 is of T2.",
+      "attempt": "owned for a1 with [111, 112, 113, 114, 115, 116, 117, 118, 119, 222], and with 222 in the first place.",
+      "expect": ["false both times", "true for the nine without 222"],
+      "why": "Every id must be known, not one of them: a request names all of them at once.",
+      "step": "TADSS10a"
+    },
+    {
+      "id": "A2-4",
+      "title": "Google's long id with a foreign number in front",
+      "given": "Google. a1 of T1 has the campaign 111~501~search, b1 of T2 the campaign 222~601~search. sameId compares the number before the first ~.",
+      "attempt": "owned for a1 with 111~999~search, 222~501~search, 1110~501~search and 11~501~search, one at a time.",
+      "expect": [
+        "111~999~search: true, it is the same campaign with another budget",
+        "the other three: false"
+      ],
+      "why": "A comparison by beginning of text or by budget number would take 1110, 11 or the campaign of T2 for ours.",
+      "step": "TADSS10a"
+    },
+    {
+      "id": "A2-5",
+      "title": "A Page whose route names another tenant or another account",
+      "given": "Meta. Page 700001: route of T1 for its account a5. Page 700002: route of T2, but with the account id a2 of T1 in it.",
+      "attempt": "owned as T1 for a2 with [700001], then with [700002].",
+      "expect": ["false, false", "as T1 for a5 with [700001]: true"],
+      "why": "Tenant and account must both match: a route put with another tenant's account id gives that account nothing.",
+      "step": "TADSS10a"
+    },
+    {
+      "id": "A2-6",
+      "title": "Making a foreign dataset known",
+      "given": "b1 is an account of T2.",
+      "attempt": "As T1: noteAsset with accountId b1, kind dataset, platform id 880001.",
+      "expect": [
+        "refused",
+        "no row in ads_assets of T1 or T2",
+        "owned as T1 for a1 with [880001] is false"
+      ],
+      "why": "noteAsset is the one way to make an id known to the door by hand, so it is the way round it.",
+      "step": "TADSS10a"
+    },
+    {
+      "id": "A2-7",
+      "title": "A place that was found for another account",
+      "given": "The plan of T1 for a1 names the city Springfield, region Illinois. ads_assets of b1 (T2) has that place with platform id 9001, ads_assets of a3 (T1) with 9002. a1 has none.",
+      "attempt": "Ask for the next step of create_campaign for a1.",
+      "expect": [
+        "the step is findTargets, not createCampaign",
+        "no step ever holds 9001 or 9002 before findTargets of a1 answered them"
+      ],
+      "why": "Found ids are kept per account. An id taken from elsewhere can mean another place, and at Meta or Google another audience.",
+      "step": "TADSS09b"
+    },
+    {
+      "id": "A2-8",
+      "title": "A file of another tenant, and one that is not clean",
+      "given": "File f2 belongs to T2 and is clean. File f3 belongs to T1 and is marked infected. File f1 belongs to T1 and is clean.",
+      "attempt": "loadFacts for a create_ad of T1 that names f2, then f3, then f1.",
+      "expect": [
+        "f2: not found, failed before anything is sent",
+        "f3: failed before anything is sent",
+        "f1: given",
+        "no link to f2 or f3 is made"
+      ],
+      "why": "A link that lives an hour would show T2's file to the platform and to everybody who sees the ad.",
+      "step": "TADSS09b"
+    },
+    {
+      "id": "A2-9",
+      "title": "A lead form with the same key elsewhere",
+      "given": "The plan of T1 for a2 (meta) names leadFormKey f1. No form of a2 exists yet. A form with planKey f1 exists at b2 (T2, id 8801) and at a5 (T1, id 8802).",
+      "attempt": "loadFacts and the next step for the create_ad of a2.",
+      "expect": [
+        "no createAd step is built",
+        "neither 8801 nor 8802 is in a step",
+        "with the form 8803 under a2: createAd names 8803"
+      ],
+      "why": "Plan keys such as f1 repeat in every plan. With 8801 the leads of T1's ad would go to T2.",
+      "step": "TADSS09b"
+    },
+    {
+      "id": "A2-10",
+      "title": "A change that names a foreign campaign",
+      "given": "Campaign object x2 (our id) is of T2 under b1, x3 of T1 under a3, x1 of T1 under a1.",
+      "attempt": "proposeChanges as T1 with accountId a1 and set_budget 1,000 to 2,000 on x2; then on x3; then set_status paused on x2; each with a correct key.",
+      "expect": [
+        "all three are refused as not found, with the index of the change",
+        "ads_changes of T1 and T2 have no new row"
+      ],
+      "why": "x3 is ours and still wrong: the limit of a1 would judge money that a3 spends.",
+      "step": "TADSS15b"
+    },
+    {
+      "id": "A2-11",
+      "title": "A parent that stands under another account",
+      "given": "planKey c1 is applied at a3 of T1 and at b1 of T2. At a1 the create_campaign c1 is still ready.",
+      "attempt": "writeChanges for a1 with create_ad_group c1/g1, parentKey c1.",
+      "expect": [
+        "the row is waiting with reason parent",
+        "its parent is not the c1 of a3 or b1",
+        "when c1 of a1 is applied, the ad group goes under that one"
+      ],
+      "why": "c1 is a key inside one plan and account. Taken from anywhere else it would put the ad into another campaign with another budget.",
+      "step": "TADSS15b"
+    },
+    {
+      "id": "A2-12",
+      "title": "A change whose key was made for another account",
+      "given": "A set_budget of 1,000 to 2,000 for x1. Its key was computed with accountId a3.",
+      "attempt": "proposeChanges with accountId a1 and that key, as number 150 of 200 changes of which the others are right.",
+      "expect": ["refused, index 149 (counted from 0)", "none of the 200 is written"],
+      "why": "The key keeps a repeat from being sent twice. A wrong key would let the same change through a second time.",
+      "step": "TADSS15b"
+    },
+    {
+      "id": "A2-13",
+      "title": "A change on the plan of another tenant",
+      "given": "Plan q2 is of T2, version 1.",
+      "attempt": "proposeChanges as T1 for a1 with basis { kind: plan, planId: q2, version: 1 } and a correct key.",
+      "expect": ["refused as not found", "no row in ads_changes", "the plan of T2 is unchanged"],
+      "why": "The basis decides who may set a change back to ready and what a plan pauses when it ends.",
+      "step": "TADSS15b"
+    },
+    {
+      "id": "A2-14",
+      "title": "A plan with foreign parts",
+      "given": "b1 and file f2 are of T2, plan q2 is of T2. T1 has a1 and the plan q1.",
+      "attempt": "As T1: savePlan with a campaign on b1; savePlan with an ad that names f2; savePlan with planId q2; previewPlan of q2.",
+      "expect": [
+        "b1: a version with an error at the path of the account",
+        "f2: a version with an error at the path of the file",
+        "both cannot be launched",
+        "q2: not found both times, no version is added to q2"
+      ],
+      "why": "Plans are written by people and by AI from text of the web, so any id can stand in one.",
+      "step": "TADSS18a"
+    },
+    {
+      "id": "A2-15",
+      "title": "Launching or ending the plan of another tenant",
+      "given": "Plan q2 of T2, version 1, without errors, not launched; plan q3 of T2, running with campaign 222.",
+      "attempt": "As T1: launchPlan { planId: q2, version: 1 }; endPlan for q3.",
+      "expect": [
+        "not found, not found",
+        "no change is written for T1 or T2",
+        "q3 is still running"
+      ],
+      "why": "The one would spend the money of T2, the other stop its ads.",
+      "step": "TADSS18b"
+    },
+    {
+      "id": "A2-16",
+      "title": "Undoing a change of another tenant",
+      "given": "Change y2 of T2 is applied: budget of 222 from 5,000 to 1,000.",
+      "attempt": "undoChange(db of T1, staff actor, y2).",
+      "expect": ["not found", "no new change for T1 or T2"],
+      "why": "Undone it would raise the budget of T2 by 4,000 a day. Staff work for many tenants, so a mixed-up id is likely.",
+      "step": "TADSS21"
+    },
+    {
+      "id": "A2-17",
+      "title": "Approving a list with one foreign change",
+      "given": "T1 has the proposed changes y1 and y3, T2 the proposed change y2.",
+      "attempt": "decideChanges(db of T1, staff actor, [y1, y2, y3], approve).",
+      "expect": [
+        "not found",
+        "y2 is still proposed, approved_by null",
+        "y1 and y3 are still proposed: the list is refused whole"
+      ],
+      "why": "As with proposeChanges one bad id refuses the list, so nobody believes that all three were decided.",
+      "step": "TADSS21"
+    },
+    {
+      "id": "A2-18",
+      "title": "A connection of another tenant, or of another platform",
+      "given": "Connection k2 is of T2 (google, it sees 1000000003). Connection k1 is of T1, for Meta.",
+      "attempt": "As T1: accounts.discover and accounts.connect with k2; accounts.connect of the Google account 1000000003 with k1.",
+      "expect": [
+        "k2: not found both times",
+        "k1: refused",
+        "no request was sent",
+        "no row and no route"
+      ],
+      "why": "A connection is the right to spend the money of the one who signed in.",
+      "step": "TADSS11b"
+    },
+    {
+      "id": "A2-19",
+      "title": "An account that the connection does not see",
+      "given": "Connection k1 of T1 (google) sees only 1000000003. 2000000001 exists at the platform and is in no route.",
+      "attempt": "accounts.connect { connectionId: k1, externalId: 2000000001 } with a parentExternalId of T1's own manager account.",
+      "expect": [
+        "refused",
+        "no row, and the route (google, account, 2000000001) is free for another tenant after the 2 minutes"
+      ],
+      "why": "The input is only a wish: the account is read with the connection itself, and a claim that fails is given back.",
+      "step": "TADSS11b"
+    },
+    {
+      "id": "A2-20",
+      "title": "A limit for a foreign account",
+      "given": "T1 has the budget 60,000 and the account a1 with 30,000. b1 is of T2 with the limit 20,000.",
+      "attempt": "As T1: setAccountLimits { a1: 30,000, b1: 30,000 }.",
+      "expect": [
+        "refused, nothing written",
+        "a1 has 30,000, b1 has 20,000",
+        "T1 has no row in ads_limits with the scope b1"
+      ],
+      "why": "30,000 + 30,000 = 60,000 fits the budget: only the owner of the account is wrong here, not the sum.",
+      "step": "TADSS12a"
+    },
+    {
+      "id": "A2-21",
+      "title": "Outcome figures that name a foreign campaign",
+      "given": "A provider of outcome figures answers for T1 two rows: 3 leads for the campaign x1 of T1 and 50 leads for x2 of T2.",
+      "attempt": "adsReport for T1 over that day, by platform and by ad.",
+      "expect": [
+        "neither row of that provider is used",
+        "leadsFrom is platform",
+        "no row names x2 and no sum holds the 50"
+      ],
+      "why": "A provider that is wrong once cannot be trusted for its other rows.",
+      "step": "TADSS25b"
+    },
+    {
+      "id": "A2-22",
+      "title": "Tenant procedures with the ids of another tenant",
+      "given": "Account b1 and connection k2 are of T2. P1 is an admin of T1.",
+      "attempt": "As P1 in T1: accounts.disconnect { b1 }, accounts.identity with k2, accounts.connect and accounts.discover with k2.",
+      "expect": [
+        "NOT_FOUND four times, the same answer as for an id that does not exist",
+        "b1 is active, no safety change for it"
+      ],
+      "why": "A different answer for foreign and for unknown ids would tell which ids exist.",
+      "step": "TADSS25c"
+    },
+    {
+      "id": "A2-23",
+      "title": "Staff name one tenant and the account of another",
+      "given": "Staff user s1 may read, manage and set money. b1 is of T2.",
+      "attempt": "tenant.stop, tenant.start, tenant.setMode and limits.set, each with tenantId T1 and accountId b1.",
+      "expect": [
+        "NOT_FOUND four times",
+        "no row of T1 or T2 changed",
+        "no line in the audit of either tenant that says it was done"
+      ],
+      "why": "Staff have the right for both tenants, so only the lookup under the named one can catch the mix-up.",
+      "step": "TADSS26a"
+    },
+    {
+      "id": "A2-24",
+      "title": "Staff name one tenant and the plan or change of another",
+      "given": "Plan q2 version 1, and the changes y2 (proposed) and y4 (applied) are of T2.",
+      "attempt": "With tenantId T1: plans.get, .preview, .launch, .end for q2; changes.decide [y2]; changes.undo y4; changes.list with a cursor made for T2.",
+      "expect": [
+        "NOT_FOUND for the six with an id",
+        "the list holds only rows of T1",
+        "nothing is written for T1 or T2"
+      ],
+      "why": "The audit row would stand at T1 while the money of T2 moves.",
+      "step": "TADSS26b"
+    },
+    {
+      "id": "A2-25",
+      "title": "A job of one tenant with an id of another",
+      "given": "T2 has the account b1, a ready change y2, a plan q2 and a running reading.",
+      "attempt": "Each job of the track runs for T1 with every id in its payload replaced by one of T2.",
+      "expect": [
+        "no job writes a row of T1 or T2 for these ids",
+        "the simulated platform got no request",
+        "the fingerprint of T2 and the truth of the platform are the same as before"
+      ],
+      "why": "Payloads come from a queue that the database keeps for all tenants.",
+      "step": "TADSS28"
+    }
+  ]
+}

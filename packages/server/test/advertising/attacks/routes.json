@@ -1,0 +1,251 @@
+{
+  "group": "routes",
+  "cases": [
+    {
+      "id": "A1-1",
+      "title": "Fifty tenants claim one platform account at once",
+      "given": "No route (google, account, 1000000001) exists. Fifty tenants, one database connection each.",
+      "attempt": "All fifty call ads_route_put for that route at the same moment, each with its own tenant id, account id and claim id.",
+      "expect": [
+        "one call answers new, the other 49 answer taken",
+        "platform.ads_routes has one row for the route, with the tenant and claim id of the call that got new",
+        "ads_route_find answers that tenant and account"
+      ],
+      "why": "One platform account belongs to one tenant: with two holders, both budgets would be spent from one account and one tenant would steer the ads of the other.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-2",
+      "title": "Another tenant takes a route right after its release",
+      "given": "T1 holds (google, account, 1000000001). It releases it with its own claim id; T2 waits for that. The row's released_at is moved back to 119 seconds, then to 121 seconds before now.",
+      "attempt": "T2 calls ads_route_put at 0, 119 and 121 seconds after the release.",
+      "expect": [
+        "0 seconds: taken, the row unchanged",
+        "119 seconds: taken, the row unchanged",
+        "121 seconds: new, tenant T2, held_since not before released_at, created_at not before released_at"
+      ],
+      "why": "The hold is 2 minutes = 120 seconds: a request of T1 that was on its way when it let go must have ended before T2 owns the account.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-3",
+      "title": "Release, claim and claim again by two tenants at once, 200 rounds",
+      "given": "T1 holds (google, account, 1000000001) at the start of each round and releases it; released_at is moved back by 0, 119, 121 or 300 seconds in turn.",
+      "attempt": "In each round T1 and T2 call ads_route_put for the route at the same moment on two connections.",
+      "expect": [
+        "after each round the route has one row and one holder, and exactly one of the two calls answered new",
+        "with 0 and 119 seconds the holder is always T1",
+        "when T2 holds it, held_since is not before the released_at of T1",
+        "no round ends in an error or a deadlock"
+      ],
+      "why": "Connect, disconnect and connect again is the way a route would be slipped away. 0 and 119 are under the 120 seconds, 121 and 300 over them.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-4",
+      "title": "A late release with an old claim id",
+      "given": "T1 holds (google, account, 1000000001) under claim id k1. T1 clicks connect again: the second put replaced k1 by k2.",
+      "attempt": "The first request, which failed meanwhile, calls ads_route_remove with k1; then T2 calls ads_route_put.",
+      "expect": [
+        "the remove answers false",
+        "released_at stays null and the claim id k2",
+        "T2 gets taken"
+      ],
+      "why": "If the old claim could release, the account that T1 has just connected would be free for T2.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-5",
+      "title": "Releasing the route of another tenant with its right claim id",
+      "given": "T1 holds (google, account, 1000000001) under claim id k1. T2 has learned k1.",
+      "attempt": "T2 calls ads_route_remove for its own tenant id with k1, once with p_keep false and once with true.",
+      "expect": ["both answer false", "the row of T1 is the same in every column"],
+      "why": "The claim id is a guard against our own late requests, not a password: the tenant must match too.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-6",
+      "title": "The leads from before",
+      "given": "T1 held the route (meta, page, 700001) since 3 days and released it 10 minutes ago (both times moved back as the migrator). T2 takes it and releases it; that release is moved back 5 minutes; T1 takes it again.",
+      "attempt": "Read held_since after the put of T2 and after the second put of T1.",
+      "expect": [
+        "T2: new, held_since is the time of its put and not the 3 days",
+        "T1 the second time: new, held_since is the time of its second put, later than the release of T2",
+        "a put by T1 while it still held the route left held_since as it was"
+      ],
+      "why": "Leads are given out from held_since on. An older value would hand T2 the leads of T1, or T1 those that came while the Page was with T2.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-7",
+      "title": "A route for a tenant that is closed or does not exist",
+      "given": "T3 is closed in platform.tenants. A tenant id from newId() has no row. The route (google, account, 3000000009) is free.",
+      "attempt": "ads_route_put is called for each of the two tenant ids.",
+      "expect": [
+        "both are refused with TENANT_NOT_FOUND",
+        "platform.ads_routes has no row for the route",
+        "T2 can take it at once: new"
+      ],
+      "why": "A closed tenant that holds a route would block the account for its real owner, and nobody could give it back.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-8",
+      "title": "What a tenant learns from a refused claim",
+      "given": "T1 holds (google, account, 1000000001).",
+      "attempt": "T2 calls ads_route_put for it and then ads_routes_of for itself.",
+      "expect": [
+        "the put answers the word taken and nothing else",
+        "ads_routes_of for T2 does not list the route",
+        "no error text names T1, its account id or a time"
+      ],
+      "why": "That somebody else advertises with an account is already more than T2 has a right to know.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-9",
+      "title": "A route that names the account of another tenant",
+      "given": "T1 has the open account a1, external id 1000000001. The route (google, account, 1000000001) belongs to T1, but its account id is b1 of T2, and it was claimed 61 minutes ago.",
+      "attempt": "tidyRoutes runs for T1, then for T2.",
+      "expect": [
+        "before the tidying readAccount(b1) as T1 is null",
+        "after it the row names T1 and a1",
+        "the rows of T2, its routes and b1 are unchanged",
+        "lost is empty for both"
+      ],
+      "why": "A wrong account id is put right and never followed. 61 minutes is over the hour that tidyRoutes leaves to a claim in progress.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-10",
+      "title": "Two registrations of one account by one tenant, both orders of the commits",
+      "given": "T1 has no managed Google account. Two connections register the managed account 1000000001 for T1 with two account ids; their transactions are held open.",
+      "attempt": "Both claims are made, then the first commits before the second; in a second run the second commits before the first.",
+      "expect": [
+        "in both runs one row of ads_accounts that is not closed",
+        "the other call is refused",
+        "the route is held by T1, is not released, and names the account of the surviving row",
+        "T2 gets taken for it"
+      ],
+      "why": "The loser cleans up after itself. If it released the route of the winner, the account would run with a route that T2 can take.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-11",
+      "title": "A crash between the claim and the row",
+      "given": "T1 claimed the route (google, account, 1000000001); its process ended before the row was committed. No row of T1 names the external id.",
+      "attempt": "T2 registers the account. Then T1 registers it again. In a second run, instead of T1, tidyRoutes runs for T1 with claimed_at moved back 59 and then 61 minutes, and T2 tries once more, at once and 121 seconds after the release.",
+      "expect": [
+        "T2 is refused at first, T1 succeeds with one row",
+        "second run: after 59 minutes the route is still held, after 61 it is released",
+        "T2 at once after the release: refused; after 121 seconds: it gets the account"
+      ],
+      "why": "The leftover may lock nobody out for long and may not be taken while T1 could still be at work: 1 hour, then 120 seconds.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-12",
+      "title": "A commit that succeeded and whose answer was lost",
+      "given": "withRoute claims (google, account, 1000000001) for T1; a fault seam throws after the row was committed. In a second run the read that follows fails as well.",
+      "attempt": "The caller gets the error; then T2 tries to register the same account.",
+      "expect": [
+        "in both runs the row of T1 exists and its route is not released",
+        "T2 is refused"
+      ],
+      "why": "An error is no proof that nothing was written. Releasing here would leave an open account whose route T2 can take.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-13",
+      "title": "A reconnect between the closing commit and the release",
+      "given": "T1 closes its connected account a3 (google, 1000000003). Its claim ids were read before the closing commit.",
+      "attempt": "After that commit and before releaseRoutes T1 connects the same account again; a second account of T1 also takes the Page 700001 that a3 used.",
+      "expect": [
+        "releaseRoutes changes neither route",
+        "both are held by T1 under the new claim ids",
+        "T2 gets taken for both"
+      ],
+      "why": "Only the claims that were read before the close may be let go, never the ones found at the moment of the release.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-14",
+      "title": "Another tenant connects an account that we closed for a tenant",
+      "given": "T1 had the managed account a1 (google, 1000000001), now closed, with 45,000 spent. Its route is marked kept_closed.",
+      "attempt": "T2 claims the route for a connected account, before and after tidyRoutes ran for T1 with every time moved back 200 days.",
+      "expect": [
+        "T2 is refused both times",
+        "the route still names T1 and a1 with kept_closed true"
+      ],
+      "why": "The account hangs under our own manager account and its history is that of T1: nobody else may ever run ads or read figures in it.",
+      "step": "TADSS11a"
+    },
+    {
+      "id": "A1-15",
+      "title": "Two tenants connect the same account at once",
+      "given": "T1 and T2 each have a connection whose sign-in really sees the Google account 1000000003.",
+      "attempt": "accounts.connect with 1000000003 by both at the same moment, 20 rounds with a new account each.",
+      "expect": [
+        "one accountId, one refusal account_in_use in each round",
+        "one row of ads_accounts over both tenants for each account",
+        "the refused side has no row, no route and no due structure read"
+      ],
+      "why": "Seeing an account is not owning it: an agency's sign-in sees the accounts of many firms.",
+      "step": "TADSS11b"
+    },
+    {
+      "id": "A1-16",
+      "title": "One tenant connects the same account twice at once, both orders of the commits",
+      "given": "T1 has a connection that sees the Google account 1000000003, and no row for it.",
+      "attempt": "Two calls of accounts.connect at the same moment; a fault seam lets the first commit first, in a second run the second.",
+      "expect": [
+        "both calls answer the same accountId",
+        "one row and one route, held, under the account id of the row",
+        "the first structure read is due once"
+      ],
+      "why": "Two rows would be two limits for one platform account: it could spend the sum of both.",
+      "step": "TADSS11b"
+    },
+    {
+      "id": "A1-17",
+      "title": "The Page of another tenant",
+      "given": "Meta. The Page 700001 is the identity of b2 of T2, which holds the route (meta, page, 700001). A sign-in of T1 has a role on the same Page, so listIdentities returns it.",
+      "attempt": "T1 calls accounts.identity with 700001, then with 700009, which listIdentities did not return.",
+      "expect": [
+        "700001: account_in_use",
+        "700009: refused",
+        "identity_id of the account of T1 stays null",
+        "no route of T1, the route of T2 unchanged"
+      ],
+      "why": "With the Page T1 would advertise in the name of T2 and get its leads.",
+      "step": "TADSS11b"
+    },
+    {
+      "id": "A1-18",
+      "title": "Disconnecting to free an account whose ads still run",
+      "given": "T1 has the connected Google account a3 with three active campaigns of ours, 1,000 a day each. No pause has been confirmed yet.",
+      "attempt": "T1 calls accounts.disconnect; T2 calls accounts.connect for the same external id; T1 calls disconnect once more.",
+      "expect": [
+        "disconnect answers pausing 3 both times",
+        "a3 is not closed and its route is held",
+        "three safety changes, not six",
+        "T2 gets account_in_use"
+      ],
+      "why": "Given back at once, the campaigns of T1 would run on in an account that nobody watches and T2 owns.",
+      "step": "TADSS11b"
+    },
+    {
+      "id": "A1-19",
+      "title": "An open account whose route is with another tenant",
+      "given": "T1 has the open account a1 (google, 1000000001); the route is held by T2 (planted as the migrator).",
+      "attempt": "dailyUpkeep runs for T1.",
+      "expect": [
+        "one alarm wrong_account that names T1 and a1 and not T2",
+        "the route still belongs to T2",
+        "the row of a1 is unchanged"
+      ],
+      "why": "Two holders are a mistake that only a person can judge. Taking the route back by itself would be the very attack.",
+      "step": "TADSS20a"
+    }
+  ]
+}

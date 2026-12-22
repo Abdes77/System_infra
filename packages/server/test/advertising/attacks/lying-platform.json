@@ -1,0 +1,206 @@
+{
+  "group": "lying-platform",
+  "cases": [
+    {
+      "id": "A6-1",
+      "title": "The answer describes another account",
+      "given": "T1 connects 1000000003 (google). getAccount answers ok with accountId 2000000001, name, currency USD.",
+      "attempt": "accounts.connect { externalId: 1000000003 }.",
+      "expect": [
+        "refused",
+        "no row, neither for the one nor for the other id",
+        "both routes are free for another tenant after the 2 minutes"
+      ],
+      "why": "Stored under either id the row would mix the name and currency of one account with the money of another.",
+      "step": "TADSS11b"
+    },
+    {
+      "id": "A6-2",
+      "title": "Amounts and numbers that cannot be",
+      "given": "A reading of a1 for 9 and 10 February. The row of c1 for 9 February holds 700. A page has twenty right rows and one of: spend -500; spend 12.5; clicks 9,007,199,254,740,992; day 2027-02-11; level ad in a page of level campaign.",
+      "attempt": "storePage with each of these pages.",
+      "expect": [
+        "each page fails whole: none of the twenty rows is written",
+        "failures is one higher and last_error is a code",
+        "figures_read_at and figures_through do not move",
+        "the 700 are unchanged"
+      ],
+      "why": "-500 would make room under the limit. 9,007,199,254,740,992 = 2^53 is the first number that is no longer exact.",
+      "step": "TADSS22a"
+    },
+    {
+      "id": "A6-3",
+      "title": "Ten to the fifteenth clicks",
+      "given": "A row of c1 for 9 February with 1,000,000,000,000,000 clicks and the same number of views, spend 1,000.",
+      "attempt": "storePage and completeRead, then read the row back.",
+      "expect": [
+        "stored exactly: 1000000000000000",
+        "read back as the same number",
+        "the reading is complete"
+      ],
+      "why": "10^15 is under 2^53 = 9.007 x 10^15 and over the 2,147,483,647 of an int. A row that breaks the reading would make the account blind.",
+      "step": "TADSS22a"
+    },
+    {
+      "id": "A6-4",
+      "title": "Control characters in a name",
+      "given": "getAccount answers the name Shop + U+0000 + U+001B [31m + U+202E + a line break + 5,000 letters.",
+      "attempt": "accounts.discover and accounts.connect.",
+      "expect": [
+        "connect succeeds",
+        "the stored name has no control and no direction character and at most 200 characters",
+        "the log has no line that begins with the text after the line break"
+      ],
+      "why": "U+0000 is an error in PostgreSQL text, the escape colours a terminal, U+202E turns a name round and a line break forges a log line.",
+      "step": "TADSS11b"
+    },
+    {
+      "id": "A6-5",
+      "title": "A person's campaign with our marker",
+      "given": "Connected account a3. c1 is ours: external id 111, marker abcdefgh2345. A person copied it at the platform: id 999, the same name with the marker, 9,000 a day, active.",
+      "attempt": "Read the structure; then stop T1.",
+      "expect": [
+        "999 is a row of its own with ours false",
+        "111 is ours, its budget is unchanged",
+        "the stop pauses 111, and no request ever names 999",
+        "the guard is given 999 as an item with 9,000 a day"
+      ],
+      "why": "Ours means marker and journal: the journal has only the id 111. What the person spends counts all the same.",
+      "step": "TADSS14"
+    },
+    {
+      "id": "A6-6",
+      "title": "A list that never ends",
+      "given": "Google, a1 with c1. listObjects answers every page with a new cursor; in a second run with the same cursor again and again.",
+      "attempt": "advertising.read-structure runs until it stops.",
+      "expect": [
+        "at most 200 pages in one run and 5,000 in all",
+        "then the reading ends with too_large and one alarm",
+        "nothing is marked removed, the time of the last structure read does not move",
+        "with the same cursor there are at least 5 seconds between two requests"
+      ],
+      "why": "Half a list says nothing about what is missing. A list that was cut off as if complete would make running campaigns removed, and those are not paused.",
+      "step": "TADSS14"
+    },
+    {
+      "id": "A6-7",
+      "title": "A list that forgets a running campaign",
+      "given": "a1 has c1 and c2, both active. A complete list has only c2; the next one, asked for 59 or 61 seconds later, has only c2 again, or both.",
+      "attempt": "Read the structure twice in each of the four ways.",
+      "expect": [
+        "after one list c1 is still active and counts",
+        "missing in two lists 61 seconds apart: removed",
+        "missing in two lists 59 seconds apart: still active",
+        "back in the second list: active"
+      ],
+      "why": "A campaign that is taken as gone makes room under the limit while it spends.",
+      "step": "TADSS14"
+    },
+    {
+      "id": "A6-8",
+      "title": "An older reading that ends later",
+      "given": "a1, 10 February. The daily reading began at 10:00 and stands still. A watch reading began at 10:05, is complete and stored 4,000 for c1. The page of the daily one says 1,500.",
+      "attempt": "The daily reading goes on at 10:20, stores its page and completes.",
+      "expect": [
+        "c1 has 4,000 for the day",
+        "figures_read_at is 10:05, not 10:00 and not 10:20",
+        "rows that only the daily reading had are stored"
+      ],
+      "why": "The figure of 10:00 would hide 2,500 that were already seen.",
+      "step": "TADSS22a"
+    },
+    {
+      "id": "A6-9",
+      "title": "An account that says nothing about its spending",
+      "given": "Meta, a2. getAccount answers cap: null. Our figures of the account: 12,345 in rows and 5,000 archived. A first set_account_cap with moreMinor 20,000.",
+      "attempt": "The change is applied.",
+      "expect": [
+        "spentMinor of the request is 17,345",
+        "it is not 0 and not taken from getAccount",
+        "a later structure read with cap: null stores no cap known, and no spending of 0"
+      ],
+      "why": "12,345 + 5,000 = 17,345. Meta tells what was spent only beside a cap that exists. With 0 the cap would lie under what is spent.",
+      "step": "TADSS16"
+    },
+    {
+      "id": "A6-10",
+      "title": "A budget that is confirmed and not set",
+      "given": "TikTok. The ad group of c1 has 5,000 a day. setBudget to 10,000 answers ok; getObject still says 5,000.",
+      "attempt": "The change is recorded and the read-backs run; the simulator never applies it.",
+      "expect": [
+        "applied is never written",
+        "while in doubt the guard counts 10,000",
+        "after 5 read-backs that find it not done: failed, one alarm gave_up",
+        "the mirror has 5,000 all the time"
+      ],
+      "why": "The other way round is worse: a cut from 10,000 to 5,000 that is believed and not done spends twice as much.",
+      "step": "TADSS17"
+    },
+    {
+      "id": "A6-11",
+      "title": "A budget that reads back differently",
+      "given": "Meta, an account in TWD: two digits in our amounts, whole dollars at Meta. A set_budget from 9,000 to 10,050 reads back as 10,000; in a second run as 12,000.",
+      "attempt": "The answer was lost; the read-back compares.",
+      "expect": [
+        "10,000: applied",
+        "12,000: failed, changed_outside",
+        "with 12,000 the guard counts 12,000 from then on"
+      ],
+      "why": "10,050 - 10,000 = 50 is under one whole dollar of 100 minor units. More than was sent was never ordered by us.",
+      "step": "TADSS17"
+    },
+    {
+      "id": "A6-12",
+      "title": "A failed pause inside a good answer",
+      "given": "TikTok. c1 is active. setStatus paused answers HTTP 200 with code 0 and c1 in error_list, 60 times; then it works.",
+      "attempt": "advertising.pause runs for an hour and a few minutes.",
+      "expect": [
+        "the change is not applied before the 61st try",
+        "one try a minute, without an end",
+        "alarm pause_failed after the third try and then once an hour",
+        "at the end the simulator shows paused"
+      ],
+      "why": "Read by its HTTP status the pause would be done after the first try, with the campaign running.",
+      "step": "TADSS19c"
+    },
+    {
+      "id": "A6-13",
+      "title": "An account that changes its currency",
+      "given": "a3 (connected, USD) has a limit of 60,000 and 45,000 read. getAccount answers currency JPY.",
+      "attempt": "advertising.read-structure runs, then a raise is claimed.",
+      "expect": [
+        "the row keeps USD",
+        "nothing of that reading is written and it is not complete",
+        "the raise is not sent once the copy is older than 60 minutes"
+      ],
+      "why": "45,000 cents are 450 dollars, 45,000 yen about 300. Amounts of two currencies in one row make every sum wrong.",
+      "step": "TADSS14"
+    },
+    {
+      "id": "A6-14",
+      "title": "An answer that nobody can read",
+      "given": "setStatus active for c1. The platform answers 200 with an empty body, with HTML, and with JSON without the expected member.",
+      "attempt": "applyChange for each.",
+      "expect": [
+        "unknown each time, never failed and never applied",
+        "sent_at stays and the money of c1 counts",
+        "the read-back is due"
+      ],
+      "why": "The request reached the platform, so c1 may be running.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A6-15",
+      "title": "Ads that add up to more than their campaign",
+      "given": "c1 on 9 February: campaign figure 10,000, its two ads 6,000 and 5,000.",
+      "attempt": "adsReport for the day by platform, by day and by ad.",
+      "expect": [
+        "each view adds up to 10,000",
+        "by ad: one row other:google with 10,000, no row for the two ads",
+        "no row is negative"
+      ],
+      "why": "6,000 + 5,000 = 11,000; a row for the rest would be -1,000. They were read at different moments.",
+      "step": "TADSS25b"
+    }
+  ]
+}

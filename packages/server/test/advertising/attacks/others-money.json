@@ -1,0 +1,242 @@
+{
+  "group": "others-money",
+  "cases": [
+    {
+      "id": "A8-1",
+      "title": "Fifty tenants at a ceiling for seven",
+      "given": "Scratch database. exposure_max_usd_cents 700,000. Fifty tenants without a row in ads_exposure.",
+      "attempt": "All call ads_exposure_put with 100,000 at the same moment, on fifty connections.",
+      "expect": [
+        "7 answer true, 43 false",
+        "the sum of the rows is 700,000",
+        "a second round changes nothing"
+      ],
+      "why": "7 x 100,000 = 700,000. Read without the lock on the row all, up to fifty would pass: 5,000,000.",
+      "step": "TADSS05b"
+    },
+    {
+      "id": "A8-2",
+      "title": "One tenant wants to take the whole ceiling",
+      "given": "Ceiling 700,000; T2 holds 100,000, T1 300,000.",
+      "attempt": "T1 puts 1,000,000,000,000, then 600,001, then 100,000 without exact. T3 puts 100,000. Then the ceiling is set to null and T3 puts 100,001.",
+      "expect": [
+        "the first two false, the row of T1 is 300,000",
+        "100,000: the row stays 300,000",
+        "T3: true",
+        "without a ceiling: false"
+      ],
+      "why": "700,000 - 100,000 = 600,000 is the most T1 could get, and a refused wish may not block T3: 100,000 + 300,000 + 100,000 = 500,000. No ceiling means no managed spending.",
+      "step": "TADSS05b"
+    },
+    {
+      "id": "A8-3",
+      "title": "One tenant fails without end to stop a platform for all",
+      "given": "Scratch database, no failures yet.",
+      "attempt": "ads_failure_note for google 1,000 times by T1 within 10 minutes; then 7 times by T2; then 7 times by T3.",
+      "expect": [
+        "after T1 and T2 the breaker is closed for google",
+        "it opens with the last call of T3, which answers true, for 60 minutes",
+        "the breaker of the other platforms is closed"
+      ],
+      "why": "At most 7 of each tenant count, more than 20 open it: 7 + 7 = 14, 7 + 7 + 7 = 21.",
+      "step": "TADSS05b"
+    },
+    {
+      "id": "A8-4",
+      "title": "Opening the breaker for no reason",
+      "given": "Scratch database. T3 is closed. The breaker of google was opened for ever with over_limit, that of meta is closed.",
+      "attempt": "ads_breaker_open for meta by T3, by T1 with the reason free_text, and by an unknown tenant id; then 21 failures of three tenants at google.",
+      "expect": [
+        "the first three write nothing: the breaker of meta stays closed",
+        "breaker_until of google stays infinity and is not shortened to 60 minutes"
+      ],
+      "why": "An open breaker stops the raises of every tenant, and one that was opened for a passed limit is closed by staff only.",
+      "step": "TADSS05b"
+    },
+    {
+      "id": "A8-5",
+      "title": "An endless row of failures in one tenant",
+      "given": "T1 gets the class invalid for every change at google. T2 works normally there.",
+      "attempt": "T1 has 8 changes failed within 10 minutes; then T1 has a ready raise and a pause at google and a raise at meta, T2 a raise at google.",
+      "expect": [
+        "the raise of T1 at google is not sent for 60 minutes",
+        "the pause of T1 and its raise at meta are sent",
+        "the raise of T2 is sent",
+        "ads_platform_state says breaker false for google"
+      ],
+      "why": "More than 7, so the eighth stops the tenant alone. For all it would need more than 20 with at most 7 of each.",
+      "step": "TADSS24a"
+    },
+    {
+      "id": "A8-6",
+      "title": "A person overspends a connected account",
+      "given": "a3 (google, connected), limit 50,000. A person's campaign p1 with 5,000 a day has spent 52,000 by 10 February, ours c1 3,000.",
+      "attempt": "The watchdog runs; T2 has a raise ready at google.",
+      "expect": [
+        "c1 is paused with the cause limit",
+        "p1 is not touched: no request names it",
+        "the breaker of google stays closed and the raise of T2 is sent"
+      ],
+      "why": "52,000 + 3,000 = 55,000 > 50,000, but not by our doing: else each tenant could stop google for all with one campaign of its own.",
+      "step": "TADSS24a"
+    },
+    {
+      "id": "A8-7",
+      "title": "The highest limit of a month after it was lowered",
+      "given": "a1 (UTC): limit 50,000 since January. 10 February: set to 10,000. 11 February: 5,000. 12 February: 20,000.",
+      "attempt": "peakOf for 2027-02 after each step, and for 2027-03 after the last.",
+      "expect": [
+        "50,000 after each step",
+        "2027-03: 20,000",
+        "before the first step peakOf for 2027-02 is 50,000 although peak_month is not February"
+      ],
+      "why": "The month was run with 50,000 until the 10th. Reading peak_minor alone would give the 10,000 or an old value.",
+      "step": "TADSS12a"
+    },
+    {
+      "id": "A8-8",
+      "title": "A budget lowered on the 10th",
+      "given": "a1 managed (google), limit and budget 50,000, 30,000 spent by 10 February. T1 lowers its budget to 10,000. T2 has a raise ready at google.",
+      "attempt": "The watchdog runs. In a second run the known spending is 50,000, then 50,001.",
+      "expect": [
+        "first run: the campaigns of T1 are paused, the breaker stays closed, no alarm over_limit, the raise of T2 is sent",
+        "50,000: closed",
+        "50,001: open until staff close it, one alarm over_limit"
+      ],
+      "why": "30,000 is over 10,000 and under the highest limit of the month, 50,000. Else each customer could stop a platform for all by lowering his budget.",
+      "step": "TADSS24a"
+    },
+    {
+      "id": "A8-9",
+      "title": "The breaker that one tenant opened",
+      "given": "The breaker of google is open for ever with over_limit because of T1. T2 has active and paused campaigns at google (b1) and meta (b2).",
+      "attempt": "T2: claim set_status active and set_status paused at google, set_status active at meta.",
+      "expect": [
+        "the raise at google is not sent, its reason is stopped",
+        "the pause at google: sending",
+        "the raise at meta: sending",
+        "no answer or row of T2 names T1"
+      ],
+      "why": "It stops what can add spending at that platform, never a pause.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A8-10",
+      "title": "A start for which the exposure has no room",
+      "given": "Ceiling 50,000 US cents. T1 and T2 each with a campaign that never ran, 1,000 a day in USD, end day 2027-03-05, funds and limits 60,000.",
+      "attempt": "Both claim their set_status active at the same moment; the one that waits is claimed again every 30 minutes for a day.",
+      "expect": [
+        "one is sending, the other waiting with reason exposure and next_at 30 minutes later",
+        "the sum in ads_exposure is 40,400",
+        "one alarm exposure for that tenant in the UTC day",
+        "the waiting one sends no request"
+      ],
+      "why": "Each can still cost 30,400 in February and 2 x 1,000 x 5 = 10,000 in March, together 40,400. 80,800 > 50,000.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A8-11",
+      "title": "The exact exposure written while a claim raises it",
+      "given": "T1 has 90,000 in ads_exposure, really 20,000 are possible. A raise that makes it 60,400 is being claimed.",
+      "attempt": "dailyUpkeep writes the exact number at the same moment, once before the claim takes its lock on ads_settings and once after.",
+      "expect": [
+        "upkeep first: 20,000, then the claim makes it 60,400",
+        "claim first: upkeep waits and then writes 60,400, not 20,000",
+        "at no moment is the row lower than what is sending"
+      ],
+      "why": "20,000 + 40,400 = 60,400. An exact 20,000 written over the raise would hide 40,400 from the ceiling of all.",
+      "step": "TADSS20a"
+    },
+    {
+      "id": "A8-12",
+      "title": "The limit of one object stops the pauses of the account",
+      "given": "Meta, a2 with c1 and c2, both active. The class rate comes with code 613/1487632 and a wait of 3,600,000 ms for a set_budget on c1; in a second run 613/4841018 with 30,000 ms.",
+      "attempt": "Apply the change; right after it apply a set_status paused of c2 and one of c1.",
+      "expect": [
+        "the set_budget is waiting, reason edit_rate, for the time named",
+        "platform.ads_holds has no row for the account",
+        "both pauses are sent at once, before the wait is over"
+      ],
+      "why": "Both codes speak of one ad set. Given to noteRate they would hold every call of the account for an hour, the pauses too.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A8-13",
+      "title": "A rate limit of one tenant holds the others",
+      "given": "a1 of T1 and b1 of T2 at google under one manager account. A change of a1 is answered with class rate, 60,000 ms.",
+      "attempt": "Record it; then send a change of b1.",
+      "expect": [
+        "noteRate got the external id of a1, never null",
+        "the change of a1 comes again after 60 seconds",
+        "the change of b1 is sent at once"
+      ],
+      "why": "With null the hold is for the platform, and one busy tenant would stop all.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A8-14",
+      "title": "Spending at TikTok that no listed campaign explains",
+      "given": "a4 (tiktok, USD), limit 300,000, budget 600,000. Read for 1 to 5 February, all settled: 100,000 at the campaigns, which ended on the 5th; 225,000 at the level account; nothing since. c1 never run, 5,000 a day, end day 2027-03-05.",
+      "attempt": "Build the guard's input with set_status active of c1 and ask guardChanges.",
+      "expect": [
+        "a figure row with the item id account:<our id of a4> and 125,000 in all",
+        "refused, month_cap among the reasons",
+        "without the account's figures the same change would be allowed"
+      ],
+      "why": "TikTok settles after 48 hours: the 5th on 8 February 00:00. From Wednesday 10 February: 4 days x 1.25 + 7 + 7 + 1 x 1.25 = 20.25 days x 5,000 = 101,250. 225,000 + 101,250 = 326,250 > 300,000; 100,000 + 101,250 = 201,250.",
+      "step": "TADSS13"
+    },
+    {
+      "id": "A8-15",
+      "title": "A person's campaign whose budget cannot be read",
+      "given": "a3 (google, connected), limit 60,000. A person's active campaign p1 has no readable budget. c1 is ours, never run, 1,000 a day.",
+      "attempt": "Build the input and ask for set_status active of c1, and for set_status paused of another active campaign c2.",
+      "expect": [
+        "p1 is in the items with dailyMinor null, not left out and not 0",
+        "the start of c1: refused, unknown_budget among the reasons",
+        "the pause of c2: allowed"
+      ],
+      "why": "What is not known is not 0. Bad data may stop raises and never a pause.",
+      "step": "TADSS13"
+    },
+    {
+      "id": "A8-16",
+      "title": "TikTok's unlisted campaigns are read at all",
+      "given": "a4 (tiktok). On 9 February listed campaigns spent 2,000, one that is in no list 7,000.",
+      "attempt": "advertising.read-figures and then the watchdog's reading.",
+      "expect": [
+        "rows of the level campaign with 2,000 and one of the level account with 9,000 for the day",
+        "the reading is complete only when the level account is complete too",
+        "the difference of 7,000 is not written to a campaign"
+      ],
+      "why": "2,000 + 7,000 = 9,000.",
+      "step": "TADSS22b"
+    },
+    {
+      "id": "A8-17",
+      "title": "What was spent before the account was connected",
+      "given": "now 2027-02-20T12:00:00Z. a3 (google, connected) is connected today, limit 100,000. People spent 90,000 in it since 1 February; their campaigns are paused. c1 never run, 1,000 a day, end day 2027-03-05.",
+      "attempt": "The first reading runs; then set_status active of c1 is claimed.",
+      "expect": [
+        "the first reading begins on 1 February or earlier",
+        "figures_read_at is null until it is complete",
+        "refused, month_cap among the reasons"
+      ],
+      "why": "20 to 28 February are 9 days: 2 x 1,000 x 9 = 18,000. 90,000 + 18,000 = 108,000 > 100,000. Read from the 20th on, 90,000 would be missing.",
+      "step": "TADSS22b"
+    },
+    {
+      "id": "A8-18",
+      "title": "A typed zero too many",
+      "given": "T1 in USD, no ceiling of its own, so 5,000 US dollars a month.",
+      "attempt": "budget.set 5,000,000; then 500,001; then 500,000.",
+      "expect": [
+        "ceiling, ceiling, accepted",
+        "after the first two the wanted budget is as before and the port was not called",
+        "an alarm ceiling for the refusals"
+      ],
+      "why": "5,000 dollars = 500,000 cents. 5,000,000 is what 500,000 becomes with one zero more.",
+      "step": "TADSS12b"
+    }
+  ]
+}

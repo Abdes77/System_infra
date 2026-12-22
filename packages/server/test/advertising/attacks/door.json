@@ -1,0 +1,255 @@
+{
+  "group": "door",
+  "cases": [
+    {
+      "id": "A4-1",
+      "title": "Another file sends to a platform",
+      "given": "All source files of packages, apps and tools, without tests.",
+      "attempt": "Read every import of sendWire, sendWireAsPage, sendDiscovery and applyChange, also through a re-export or a dynamic import.",
+      "expect": [
+        "sendWire and sendWireAsPage only in advertising/core/send.ts",
+        "sendDiscovery only in advertising/accounts/discover.ts",
+        "applyChange only in advertising/changes/apply-job.ts and pause-job.ts",
+        "a planted fourth importer makes the test fail"
+      ],
+      "why": "Everything that limits spending stands before this one door; a second way in has none of it.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A4-2",
+      "title": "A change sent as a read",
+      "given": "Each wire of the five platforms, with all its operations.",
+      "attempt": "readWire with every operation whose effect is change, among them setStatus active and setBudget.",
+      "expect": [
+        "each one throws",
+        "the simulated platform got no request",
+        "every operation with effect read passes the check"
+      ],
+      "why": "readWire needs no claim, so a budget raised through it would be seen by nobody.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A4-3",
+      "title": "A change through the list of harmless calls",
+      "given": "callWire allows sendResults, createConversion and subscribeLeads.",
+      "attempt": "callWire with every other operation name of the wires, with __proto__, constructor and an empty text.",
+      "expect": ["each one throws", "no request", "the three names pass the check"],
+      "why": "The list is closed: what is not on it can spend or is not known.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A4-4",
+      "title": "A binding that raises inside a create",
+      "given": "A binding with its own nextStep, which gives setStatus active as the second step of create_campaign.",
+      "attempt": "Ask for the steps of a create_campaign through the check assertOrder.",
+      "expect": [
+        "it throws before anything is sent",
+        "the same with setBudget and with setEndDay in create_ad and in set_status paused"
+      ],
+      "why": "A create is never judged as a raise by the guard. Started inside one, a campaign would run without a judgement.",
+      "step": "TADSS09a"
+    },
+    {
+      "id": "A4-5",
+      "title": "A binding that raises twice, or before the last step",
+      "given": "A nextStep that gives for set_budget the steps setBudget 2,000, setBudget 9,000; one that gives setStatus active and then checksBeforeStart; one that gives setEndDay twice for the same ad group.",
+      "attempt": "Ask for the steps through assertOrder.",
+      "expect": [
+        "all three throw before anything is sent",
+        "setEndDay once for each of three ad groups passes"
+      ],
+      "why": "The guard judged one raise of 2,000. Checks that come after the start come too late: at Microsoft a campaign without its places runs worldwide.",
+      "step": "TADSS09a"
+    },
+    {
+      "id": "A4-6",
+      "title": "A request that names a swapped account",
+      "given": "T1 with a1 (1000000001), T2 with b1 (2000000001), both under one manager account of ours at Google; the same at Meta.",
+      "attempt": "sendWire for a1 with a request whose address or body names 2000000001.",
+      "expect": [
+        "not_sent, wrong_account",
+        "the simulated platform got no request",
+        "one count of the alarm wrong_account"
+      ],
+      "why": "With one manager account the platform would allow it: our sign-in may change every account under it.",
+      "step": "TADSS08a"
+    },
+    {
+      "id": "A4-7",
+      "title": "A request that names only an object of somebody else",
+      "given": "Meta. a2 of T1. Campaign 222 belongs to b2 of T2; Meta's address for it is /222 and names no account.",
+      "attempt": "runStep for a2 with setStatus active and setBudget on 222; then with an empty list of ids.",
+      "expect": [
+        "not_sent, wrong_account, each time",
+        "the change is failed",
+        "no request",
+        "the alarm is counted once for each try and not twice"
+      ],
+      "why": "accountOf is null for such a request, so only the list of ids tells whose it is.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A4-8",
+      "title": "A request that names the account only in a header",
+      "given": "Microsoft. a6 of T1; ad group 2220 belongs to an account of T2.",
+      "attempt": "runStep for a6 with setBudget and setEndDay on 2220, the header naming a6.",
+      "expect": [
+        "objects is given for every operation of Microsoft",
+        "not_sent, wrong_account",
+        "no request"
+      ],
+      "why": "The header is right and the object is not. The door sees it only when it is told the objects.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A4-9",
+      "title": "A body over the limit",
+      "given": "A create_ad whose body is 300,000 bytes, and one of 262,145 bytes, both without an upload.",
+      "attempt": "applyChange for each.",
+      "expect": [
+        "failed, class invalid, code too_large",
+        "never unknown, and no read-back",
+        "no request"
+      ],
+      "why": "The limit is 262,144 bytes. Taken as unknown the change would be tried again and hold its money for nothing.",
+      "step": "TADSS10b"
+    },
+    {
+      "id": "A4-10",
+      "title": "A picture larger than the limit of a request",
+      "given": "Meta (pictures as bytes). A clean picture of T1 with 300,000 bytes, one with 6 MiB + 1 byte.",
+      "attempt": "The steps of a create_ad that names each of them.",
+      "expect": [
+        "300,000 bytes: an uploadImage step that sets maxRequestBytes",
+        "the createAd that follows is under 262,144 bytes",
+        "6 MiB + 1: failed, media_too_large, before anything is sent"
+      ],
+      "why": "300,000 is over 262,144 and under 6 MiB = 6,291,456. Only an uploadImage may be larger than the common limit.",
+      "step": "TADSS09b"
+    },
+    {
+      "id": "A4-11",
+      "title": "A raise that calls itself a safety change",
+      "given": "Changes with basis { kind: safety, cause: limit }: set_status active, set_budget 1,000 to 9,000, and set_status paused.",
+      "attempt": "proposeChanges for each.",
+      "expect": ["all three refused", "no row"],
+      "why": "Safety changes pass without mode, approval and fresh copy. Only stopIn and the watchdog write them.",
+      "step": "TADSS15b"
+    },
+    {
+      "id": "A4-12",
+      "title": "A change that brings its own approval",
+      "given": "A set_budget with the additional members approved_by, approved_at, state: ready and raising: false.",
+      "attempt": "proposeChanges with it; then with 201 correct changes; then with a planKey ../c1.",
+      "expect": ["refused each time", "no row", "200 correct changes are written"],
+      "why": "What decides comes from the server. At most 200 at once.",
+      "step": "TADSS15b"
+    },
+    {
+      "id": "A4-13",
+      "title": "A job sets the budget",
+      "given": "T1 with the budget 60,000. An actor without userId: a job, the runner, the AI, a staff member.",
+      "attempt": "setBudget to 90,000 with each of them.",
+      "expect": [
+        "refused each time",
+        "the port was not called",
+        "the wanted and the valid budget are 60,000"
+      ],
+      "why": "A budget is an order to charge a card. Only a person of the tenant gives it.",
+      "step": "TADSS12b"
+    },
+    {
+      "id": "A4-14",
+      "title": "An API key and the exports",
+      "given": "An API key of T1 made by an admin, with the grant config.edit.workflows.",
+      "attempt": "Call all ten procedures of the module with the key; read the exports of packages/server/src/advertising/index.ts.",
+      "expect": [
+        "each call is refused, and nothing changed",
+        "the exports are the list of Q41.1189",
+        "applyChange, claimChange, runStep and sendWire are not among them"
+      ],
+      "why": "A key lies in other systems and speaks for nobody.",
+      "step": "TADSS25c"
+    },
+    {
+      "id": "A4-15",
+      "title": "A workflow, a script and the AI try to start or raise something",
+      "given": "T1 with all features on, a workflow with a step for each action there is, a script with every function a script gets, and an AI task with all its tools.",
+      "attempt": "Look for a step, function or tool that reaches advertising; call budget.set, start and proposeChanges by name from each.",
+      "expect": [
+        "no step, function or tool of that kind exists",
+        "each call by name is refused as unknown",
+        "no change, no budget, no request"
+      ],
+      "why": "Text from a customer or a website reaches all three, so an order in it must have nothing to act with.",
+      "step": "TADSS28"
+    },
+    {
+      "id": "A4-16",
+      "title": "The staff side sends by itself",
+      "given": "The packages server-admin, api-contract-admin, blocks-staff and the app admin.",
+      "attempt": "Read every import, also indirect ones, for the door, the claim and applyChange; run tenant.stop with the simulated platform on.",
+      "expect": [
+        "no import",
+        "tenant.stop writes rows and queues a job, and no request was sent when it answers"
+      ],
+      "why": "The staff side holds no key; a call there would go round claim and journal.",
+      "step": "TADSS26a"
+    },
+    {
+      "id": "A4-17",
+      "title": "Sealing a platform so that nothing can be paused",
+      "given": "Three tenants have live routes at Google with running campaigns. Nobody gave --while-running.",
+      "attempt": "pnpm ads:switch -- seal --platform google --staff <email> --reason leak; then the same with --while-running.",
+      "expect": [
+        "the first ends with 1, sealed_at stays null, and says that campaigns run on to their end day",
+        "the second sets sealed_at",
+        "the second is in platform.staff_audit, the first wrote nothing"
+      ],
+      "why": "Sealed means that pauses do not go out either: the campaigns spend until their end day.",
+      "step": "TADSS19b"
+    },
+    {
+      "id": "A4-18",
+      "title": "The stop of a platform that blocks its own pauses",
+      "given": "platform.ads_platforms has stopped_at for Google. T1, T2 and T3 have one active campaign each there, T1 one at Meta as well.",
+      "attempt": "The watchdogs and advertising.pause run for all three; a raise at Google and one at Meta are ready.",
+      "expect": [
+        "the three campaigns at Google are paused at the platform",
+        "the raise at Google is not sent",
+        "the raise at Meta is sent",
+        "registerPlatformStop answers false for a stop and true only for a seal"
+      ],
+      "why": "Handed to the door as a stop, the switch would hold back the very pauses it is there for.",
+      "step": "TADSS19c"
+    },
+    {
+      "id": "A4-19",
+      "title": "Launching what is not checked",
+      "given": "Plan q1: version 1 with the error text_check_missing at an ad, version 2 with budget_below_minimum, version 3 without errors.",
+      "attempt": "launchPlan with each version while it is the current one, 1 and 2 also with a member more, force: true; then version 1 while 3 is current.",
+      "expect": [
+        "1 and 2 are refused for their errors, with and without force",
+        "3 is launched",
+        "1 while 3 is current: refused",
+        "only the launch of 3 writes changes"
+      ],
+      "why": "Texts that nobody checked can cost the account, and an old version may hold a higher budget than the one shown.",
+      "step": "TADSS18b"
+    },
+    {
+      "id": "A4-20",
+      "title": "Switching the feature off to run on without a watch",
+      "given": "c1 active, 1,000 a day, end day 2027-02-20, limit 60,000. On 10 February the feature advertising.core is switched off for T1.",
+      "attempt": "The schedules run on to 25 February.",
+      "expect": [
+        "the alarm feature_off_running",
+        "no request is sent for T1",
+        "the simulator spends nothing after 20 February",
+        "the month ends under 60,000: at most 30.4 x 1,000 = 30,400"
+      ],
+      "why": "Without the feature no job and no pause runs. What still protects is the end day at the platform.",
+      "step": "TADSS24b"
+    }
+  ]
+}

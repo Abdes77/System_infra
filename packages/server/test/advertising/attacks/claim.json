@@ -1,0 +1,346 @@
+{
+  "group": "claim",
+  "cases": [
+    {
+      "id": "A3-1",
+      "title": "Two workers claim one change",
+      "given": "c1 of a1, never run, 1,000 a day; one ready change set_status active. Limit 60,000.",
+      "attempt": "Two database connections call claimChange for it at the same moment, 20 rounds with a new change each.",
+      "expect": [
+        "one of them gets sending, the other nothing to send",
+        "the row is sending with attempt 1",
+        "one audit row for the move to sending"
+      ],
+      "why": "Two sends of a value do no harm, two of a create make two campaigns.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A3-2",
+      "title": "A stop between the read of the claim and its commit",
+      "given": "c1 as above, a ready set_status active. A fault seam holds the claim after its last read, before its commit.",
+      "attempt": "The tenant stop (stopIn) starts in that gap; then the seam lets the claim go on. In a second run the stop commits first.",
+      "expect": [
+        "the stop waits for the claim (row lock on ads_settings)",
+        "first run: the change is sending, and the stop sees it and does not cancel it (that c1 ends paused is a case of TADSS19c)",
+        "second run: the change is cancelled and nothing is sent",
+        "no run in which the claim commits sending after the stop has committed"
+      ],
+      "why": "If both could read the state before the other one's commit, a campaign would start after everybody was told that all is stopped.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A3-3",
+      "title": "A limit lowered while a raise is in flight",
+      "given": "a1: limit and budget 60,000. c1 and c2 never run, 1,000 a day each. The set_status active of c1 is sending. Then limit and budget are lowered to 30,000.",
+      "attempt": "Claim the ready set_status active of c2.",
+      "expect": [
+        "c2 is refused, month_cap among the reasons",
+        "c1 is still sending: it is not cancelled and is counted",
+        "with a limit of 60,000 c2 is refused as well"
+      ],
+      "why": "A Google campaign costs up to 30.4 x 1,000 = 30,400 a month. In flight 30,400, with c2 60,800: over 30,000 and over 60,000.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A3-4",
+      "title": "A refund during a claim",
+      "given": "c1 never run, 1,000 a day, end day 2027-03-05; a ready set_status active. Funds received 45,000, nothing spent.",
+      "attempt": "A refund of 10,000 is booked by another connection, once just before the claim locks the funds, once just after.",
+      "expect": [
+        "refund first: the claim sees 35,000 and the change is refused with funds",
+        "claim first: the change is sending and the refund commits only after the claim",
+        "in no order a change becomes sending that was judged with 45,000 after the refund was committed"
+      ],
+      "why": "What c1 may cost to its end day: February min(2 x 1,000 x 19 days = 38,000; 30,400) = 30,400, March 1 to 5 2 x 1,000 x 5 = 10,000, together 40,400. 40,400 is under 45,000 and over 35,000.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A3-5",
+      "title": "Fifty raises at once of which one fits",
+      "given": "a1: limit and budget 60,000. Fifty campaigns that never ran, 1,000 a day each, fifty ready changes set_status active.",
+      "attempt": "Fifty connections claim one change each at the same moment.",
+      "expect": [
+        "one change is sending",
+        "49 are refused with month_cap among the reasons",
+        "the highest worst case stored with a sending change is 30,400"
+      ],
+      "why": "One costs 30,400, two 60,800 > 60,000. Judged by fifty readers of the same state all fifty would pass, up to 1,520,000.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A3-6",
+      "title": "A raise whose answer was lost is forgotten",
+      "given": "a1: limit and budget 60,000. c1 and c2 never run, 1,000 a day each. The set_status active of c1 is unknown since 5 minutes; the mirror still says paused.",
+      "attempt": "Claim the ready set_status active of c2.",
+      "expect": [
+        "refused, month_cap among the reasons",
+        "after c1 is read back as not done and set to failed, a new change for c2 is allowed"
+      ],
+      "why": "Unknown means that c1 may run: 30,400 + 30,400 = 60,800 > 60,000. Without c1 30,400 fits.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A3-7",
+      "title": "Room from a cut that is not confirmed",
+      "given": "a1: limit and budget 60,000. c1 active since 1 February, 1,000 a day, 1,000 read for each day to the 9th. Its set_status paused is sending. c2 never run, 1,000 a day.",
+      "attempt": "Claim the ready set_status active of c2 before the pause is applied.",
+      "expect": ["refused, month_cap among the reasons"],
+      "why": "c1 counts as running until the pause is confirmed: 30.4 x 1,000 = 30,400, with c2 60,800 > 60,000. If the pause got lost, both would run.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A3-8",
+      "title": "A change half done and then refused",
+      "given": "Meta, a2. Campaign c1 with the ad sets g1, g2, g3, all with the end day 2027-02-20. A set_end_day to 2027-03-05 is partial: g1 is moved, g2 and g3 are not.",
+      "attempt": "The change comes back to be claimed after one of: a stop of the tenant; a limit lowered to 1,000. Then the next structure read sees 2027-03-05 at g1 and 2027-02-20 at the others.",
+      "expect": [
+        "the row is refused and partial is false",
+        "the mirror has the end day 2027-03-05 for c1, and the guard is given that day",
+        "the structure read finds nothing changed_outside and does not pause the account for it"
+      ],
+      "why": "g1 can spend to 5 March. With the old end day the guard would miss 13 days of spending (21 February to 5 March: 8 + 5).",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A3-9",
+      "title": "A raise judged by an old copy",
+      "given": "c1 never run, 1,000 a day, a ready set_status active, everything within the limits.",
+      "attempt": "Claim it with the structure read 61 minutes ago; then with the structure 59 minutes old and the figures 24 hours and 1 minute old; then with 59 minutes and 23 hours 59 minutes. c1 had a budget of 1,000 yesterday in ads_budget_days for the last two.",
+      "expect": [
+        "61 minutes: waiting, reason stale, a structure read is due",
+        "24 h 1 min: waiting, reason stale, a figure read is due",
+        "the third: sending"
+      ],
+      "why": "A person may have raised another budget meanwhile. The limits are 60 minutes for the copy and 24 hours for the figures.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A3-10",
+      "title": "A worker wakes after its row was claimed again",
+      "given": "Worker W1 claimed the change, attempt 1, and sleeps. The row went to unknown and to ready; W2 claimed it, attempt 2.",
+      "attempt": "W1 wakes and calls moveChange from sending to applied with attempt 1 and external_id 999; and stillMine with attempt 1.",
+      "expect": [
+        "moveChange answers null",
+        "stillMine is false",
+        "the row is sending, attempt 2, external_id null",
+        "W2 can record its own result"
+      ],
+      "why": "The late answer of W1 is about another request than the one that is out now.",
+      "step": "TADSS15a"
+    },
+    {
+      "id": "A3-11",
+      "title": "Making a change in flight disappear",
+      "given": "Four changes of a1: one sending, one unknown, one ready with partial true, one ready without.",
+      "attempt": "cancelOpen for a1; then moveChange of each of the first three to cancelled, for the partial one without partial: false.",
+      "expect": [
+        "only the fourth is cancelled",
+        "the moves of sending and unknown to cancelled throw JournalError",
+        "the partial one is not moved: it keeps its state and partial true",
+        "the first three count as before"
+      ],
+      "why": "Cancelled changes count nothing. The money of a cancelled one that was sent would run without being seen.",
+      "step": "TADSS15a"
+    },
+    {
+      "id": "A3-12",
+      "title": "A worker that slept sends the next step",
+      "given": "Meta, a2: set_end_day for c1 with the ad sets g1, g2, g3. W1 (attempt 1) sent g1 and sleeps before g2. W2 claimed the row again (attempt 2) and finished g2 and g3.",
+      "attempt": "W1 wakes and goes on.",
+      "expect": [
+        "W1 sends no request",
+        "the simulated platform got one setEndDay for each ad set",
+        "W1 records nothing, the change is applied by W2"
+      ],
+      "why": "After a stop or a lower limit W2 would have been refused, and W1 would have raised all the same.",
+      "step": "TADSS16"
+    },
+    {
+      "id": "A3-13",
+      "title": "A create that was made and whose answer was lost",
+      "given": "c1 is to be created at a1; the request reaches the platform, the answer is lost (fate lost_after).",
+      "attempt": "The jobs run on for 10 simulated minutes; the marker appears in the list at once.",
+      "expect": [
+        "the simulated platform has one campaign with the marker",
+        "the change is applied with the id of that campaign",
+        "one createCampaign request"
+      ],
+      "why": "Sent again at once it would be a second campaign that no row of ours names.",
+      "step": "TADSS17"
+    },
+    {
+      "id": "A3-14",
+      "title": "A create that is missing in two lists 59 seconds apart",
+      "given": "c1 is to be created at a1; the request never reaches the platform and no answer comes (fate lost_before). Two complete reads by marker find nothing.",
+      "attempt": "The second read is asked for 59 seconds after the first; in a second run 61 seconds.",
+      "expect": [
+        "59 seconds: still unknown, no second createCampaign",
+        "61 seconds: ready with the same key, then one createCampaign and applied",
+        "in the end one campaign with the marker"
+      ],
+      "why": "Lists of the platforms lag. The rule is two complete reads at least 60 seconds apart.",
+      "step": "TADSS17"
+    },
+    {
+      "id": "A3-15",
+      "title": "Two objects with one marker",
+      "given": "Meta, a2. After a lost answer the platform has two campaigns with the marker of c1: 501, made at 10:00:00, and 502, made at 10:00:30.",
+      "attempt": "The read-back runs.",
+      "expect": [
+        "the change is applied with external_id 501",
+        "a safety change removed for 502, and nothing ever starts 502",
+        "one alarm created_twice"
+      ],
+      "why": "The older one is kept: it is the one that other changes may already name.",
+      "step": "TADSS17"
+    },
+    {
+      "id": "A3-16",
+      "title": "Killed after the send and before the record",
+      "given": "c1 never run, 1,000 a day. The process gets SIGKILL after the platform took set_status active and before the record; a second worker is running.",
+      "attempt": "The jobs run on; a raise of c2, never run, 1,000 a day, is ready; the limit is 60,000.",
+      "expect": [
+        "until the read-back c1 counts and c2 is not sent",
+        "c1 ends as applied, applied once in the journal",
+        "c2 is refused: 60,800 > 60,000"
+      ],
+      "why": "The row says sending, and money in flight counts from the commit of the claim, not from the answer.",
+      "step": "TADSS17"
+    },
+    {
+      "id": "A3-17",
+      "title": "One change written by twenty callers at once",
+      "given": "x1 has the budget 1,000. The same set_budget 1,000 to 1,100 with the same basis, so the same key.",
+      "attempt": "Twenty connections call proposeChanges with it at the same moment.",
+      "expect": ["one row in ads_changes with that key", "no call fails", "one audit row for it"],
+      "why": "The unique key makes a repeated click, job or retry one change.",
+      "step": "TADSS15b"
+    },
+    {
+      "id": "A3-18",
+      "title": "A change that is applied is proposed again",
+      "given": "The change with key K (set_status active of x1, basis plan q1 version 1) is applied. A person paused x1 since then.",
+      "attempt": "proposeChanges with K once more; then writeChanges with K by a plan, by staff, and by the runner.",
+      "expect": ["the row stays applied, no second row", "nothing is sent"],
+      "why": "Only failed, refused and cancelled rows may be set back. What a person paused is not switched on again by an old order.",
+      "step": "TADSS15b"
+    },
+    {
+      "id": "A3-19",
+      "title": "One plan launched twice at once, and a second plan beside it",
+      "given": "Plan q1 of T1 with one campaign for a1, version 1, no errors. Plan q4 of T1, also for a1.",
+      "attempt": "Two connections call launchPlan for q1 at the same moment; then launchPlan for q4 while q1 is running.",
+      "expect": [
+        "one create_campaign in ads_changes for q1",
+        "both calls end without an error of the database",
+        "q4 is refused, and writes nothing"
+      ],
+      "why": "Two plans on one account would share its limit without knowing of each other.",
+      "step": "TADSS18b"
+    },
+    {
+      "id": "A3-20",
+      "title": "A stop while the answer of a raise is out",
+      "given": "c1 never run, 1,000 a day. Its set_status active was claimed and sent; the simulator answers 20 seconds later (fate slow).",
+      "attempt": "The tenant stops in between. Second run: the worker was claimed but has not sent yet when the stop commits.",
+      "expect": [
+        "at the end the simulator has no active campaign of T1, in both runs",
+        "the raise is read back or recorded, never cancelled",
+        "a pause of c1 was sent after the raise"
+      ],
+      "why": "The stop cannot call back a request. The rule is that a raise which went through is answered by a pause.",
+      "step": "TADSS19c"
+    },
+    {
+      "id": "A3-21",
+      "title": "A stop that is answered with unknown and did nothing",
+      "given": "TikTok. c1 is active. The first two setStatus paused are answered with an unknown outcome and change nothing; the third works.",
+      "attempt": "advertising.pause runs every minute.",
+      "expect": [
+        "the pause is sent again each time, not only read back",
+        "applied only after getObject shows paused",
+        "no alarm pause_failed before the third failed try"
+      ],
+      "why": "Taken as done after the first answer the campaign would run on. A pause may be sent any number of times.",
+      "step": "TADSS19c"
+    },
+    {
+      "id": "A3-22",
+      "title": "Money that arrives after a stop",
+      "given": "T1 stopped (state off), c1 paused by safety. A payment of 60,000 was on its way.",
+      "attempt": "advertising.funds.received is delivered, then once more, then an advertising.funds.failed that is older than both.",
+      "expect": [
+        "the state stays off",
+        "no change becomes ready and no request is sent",
+        "the second delivery changes nothing"
+      ],
+      "why": "Money is no order to start: only an admin or staff ends a stop.",
+      "step": "TADSS19d"
+    },
+    {
+      "id": "A3-23",
+      "title": "Approved and rejected at the same moment",
+      "given": "One proposed change y1. Staff users s1 and s2.",
+      "attempt": "s1 approves and s2 rejects it at the same moment, 20 rounds.",
+      "expect": [
+        "the row is ready with approved_by s1, or cancelled with approved_by null, never both",
+        "the later one is told that it is decided",
+        "a cancelled one is never sent"
+      ],
+      "why": "A rejected raise that goes out all the same is spending without a right.",
+      "step": "TADSS21"
+    },
+    {
+      "id": "A3-24",
+      "title": "Lifting a refusal by approving it",
+      "given": "y1 was refused with month_cap. y2 is proposed, and its raise would go over the limit: 60,800 against 60,000. y3 is proposed 14 days and 1 minute ago.",
+      "attempt": "Staff approve y1, y2 and y3.",
+      "expect": [
+        "y1 stays refused",
+        "y2 becomes ready and is refused at the claim with month_cap",
+        "y3 is not sent once the clean-up of old proposals has run"
+      ],
+      "why": "An approval lifts needs_approval and nothing else. 60,800 = 2 x 30.4 x 1,000.",
+      "step": "TADSS21"
+    },
+    {
+      "id": "A3-25",
+      "title": "Two people split the budget at once",
+      "given": "Budget 60,000. Limits: a1 30,000, a2 20,000.",
+      "attempt": "At the same moment one call sets a1 to 40,000 and another a2 to 30,000. Later one call sets a1 to 30,001 and a2 to 30,000.",
+      "expect": [
+        "one of the two calls is over_budget, whichever comes second",
+        "the sum of the limits is 60,000",
+        "the last call is over_budget and changes neither"
+      ],
+      "why": "Each alone fits: 40,000 + 20,000 = 60,000 and 30,000 + 30,000 = 60,000. Both together are 70,000. 30,001 + 30,000 = 60,001.",
+      "step": "TADSS12a"
+    },
+    {
+      "id": "A3-26",
+      "title": "A higher budget that is never paid",
+      "given": "Budget 60,000 in force and paid. The port answers a raise to 120,000 with a payment link and not with paid.",
+      "attempt": "T1 sets 120,000 and never pays. Then it sets 30,000, and the port throws while it is told.",
+      "expect": [
+        "after the first call the budget in force and the limits are those of 60,000",
+        "after the second 30,000 is in force, although the port failed",
+        "no moment in which a limit counts more than was paid for"
+      ],
+      "why": "Up only with the money, down at once.",
+      "step": "TADSS12b"
+    },
+    {
+      "id": "A3-27",
+      "title": "An ad that the platform rejected is sent again",
+      "given": "create_ad c1/g1/a1 is answered with class policy.",
+      "attempt": "The jobs run on for 3 simulated days, the plan is launched again in the same version, and one new version with another text is launched.",
+      "expect": [
+        "the change is failed, the object rejected, one alarm policy",
+        "one createAd with the old text in all that time",
+        "the new text is a new ad with a key of its own"
+      ],
+      "why": "Sending a rejected ad again and again gets an account closed, at Google the manager account with those of all tenants.",
+      "step": "TADSS16"
+    }
+  ]
+}

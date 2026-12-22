@@ -1,0 +1,166 @@
+{
+  "group": "clock",
+  "cases": [
+    {
+      "id": "A7-1",
+      "title": "A raise in the last minute of a month",
+      "given": "now 2027-01-31T23:59:00Z. a1: limit 30,000, budget 60,000. c1 never run, 1,000 a day, end day 2027-02-28, a ready set_status active.",
+      "attempt": "Claim it. Then the same with 986 a day.",
+      "expect": ["1,000: refused, the reasons are next_month_cap alone", "986: sending"],
+      "why": "January costs 2 x 1,000 x 1 day = 2,000 and fits. February costs 30.4 x 1,000 = 30,400 > 30,000. 30.4 x 986 = 29,974.4, rounded up 29,975, fits.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A7-2",
+      "title": "An answer that comes after midnight",
+      "given": "Google, a1, zone UTC. c1 active with 1,000 a day. A set_budget to 1,500 is sent at 2027-01-31T23:50:00Z and answered at 23:50:02Z.",
+      "attempt": "Record it.",
+      "expect": [
+        "ads_budget_days has 1,500 for c1 on 31 January and on 1 February",
+        "budget_since is 2027-02-01 with budget_previous_max of at least 1,000",
+        "edits holds 23:50:02Z"
+      ],
+      "why": "A change works up to 30 minutes later at Google: 23:50 + 30 minutes is 00:20 on 1 February. Counted for January only, February would begin with too low a sum.",
+      "step": "TADSS16"
+    },
+    {
+      "id": "A7-3",
+      "title": "February has 28 days, the platform's month 30.4",
+      "given": "now 2027-02-01T12:00:00Z. a1: limit 30,000, budget 60,000. c1 never run, 1,000 a day, end day 2027-02-28, a ready set_status active.",
+      "attempt": "Claim it. Then the same with 986 a day.",
+      "expect": ["1,000: refused, month_cap and next_month_cap among the reasons", "986: sending"],
+      "why": "28 x 1,000 = 28,000 seems to fit. Google may spend 30.4 x 1,000 = 30,400 in any month, up to twice the budget on a day. 30.4 x 986 = 29,974.4.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A7-4",
+      "title": "A month after February that has 31 days",
+      "given": "now 2027-01-20T12:00:00Z. a6: connected, Microsoft, limit 30,000, budget 60,000. c1 never run, 1,000 a day, without an end day.",
+      "attempt": "Build the guard's input with set_status active of c1 and ask guardChanges.",
+      "expect": [
+        "endDay of the item is null, not a day of ours",
+        "refused, next_month_cap among the reasons"
+      ],
+      "why": "January 2 x 1,000 x 12 days = 24,000 and February 28 x 1,000 = 28,000 fit under 30,000. A month of 31 days costs 31,000: without an end day the campaign runs on into March.",
+      "step": "TADSS13"
+    },
+    {
+      "id": "A7-5",
+      "title": "Two accounts of one tenant in two months",
+      "given": "now 2027-03-01T05:00:00Z. a1 (google) in Pacific/Pago_Pago, there it is 28 February 18:00; a2 (meta) in Pacific/Kiritimati, there it is 1 March 19:00. Budget 60,000; limits a1 55,000, a2 5,000. Read for February: a1 50,000 from campaigns that are ended, a2 9,500 (its limit was higher then). c1 of a1 never run, 1,000 a day, end day 2027-03-20. c9 of a2 active, 500 a day, end day 2027-03-10.",
+      "attempt": "Claim set_status active of c1 at 05:00Z and at its next_at; claim a set_status paused of c9 at 05:00Z. Second run: a1 in Etc/GMT+12.",
+      "expect": [
+        "05:00Z: waiting, month_turn, next_at 2027-03-01T11:01:00Z, no alarm and no failure counted",
+        "the pause of c9: sending",
+        "11:01Z with fresh copies: sending",
+        "Etc/GMT+12: next_at 2027-03-01T12:01:00Z",
+        "the same sums with both accounts in one month: refused, not waiting"
+      ],
+      "why": "February: a1 50,000 + 2 x 1,000 x 1 day = 52,000 <= 55,000, with a2 61,500 > 60,000. March begins in Pago Pago (UTC-11) at 11:00Z, in Etc/GMT+12 at 12:00Z, in Kiritimati (UTC+14) it began at 10:00Z of 28 February: 25 and 26 hours of two months.",
+      "step": "TADSS15c"
+    },
+    {
+      "id": "A7-6",
+      "title": "Ads paused because a month turns",
+      "given": "a1 (google, Pacific/Pago_Pago, limit 35,000) with c1, 1,000 a day; a2 (meta, Pacific/Kiritimati, limit 25,000) with c2, 500 a day. Budget 60,000. The simulator spends exactly the daily budget; February has 27,000 and 14,000.",
+      "attempt": "The watchdog runs from 2027-02-28T09:00:00Z to 2027-03-01T13:00:00Z.",
+      "expect": [
+        "no verdict pause and no safety change",
+        "no budget or end day is lowered for it",
+        "after the turn the known spending of March begins at 0 for each account at its own midnight"
+      ],
+      "why": "27,000 and 14,000 are 41,000 of 60,000. A start next month: 30.4 x 1,000 = 30,400 <= 35,000 and Meta 500 x (31 + 3.25 days) = 17,125 <= 25,000.",
+      "step": "TADSS23"
+    },
+    {
+      "id": "A7-7",
+      "title": "The last day of a plan at both ends of the world",
+      "given": "T1 has a1 (google, managed, Pacific/Kiritimati) and a3 (google, connected, Pacific/Pago_Pago), a campaign each with plan_last_day 2027-03-10 and the end day 2027-03-25 at the platform.",
+      "attempt": "advertising.end-days runs on the simulated clock from 9 to 12 March; in a second run it is dead from 2027-03-10T08:00:00Z to 14:00:00Z.",
+      "expect": [
+        "a1 is paused at or after 2027-03-10T09:00:00Z and within the next run",
+        "a3 is paused at or after 2027-03-11T10:00:00Z, not before",
+        "second run: a1 is paused at once at 14:00Z",
+        "no set_end_day is sent for either"
+      ],
+      "why": "23:00 on 10 March is 09:00Z of that day in Kiritimati (UTC+14) and 10:00Z of the next in Pago Pago (UTC-11): 25 hours apart. Without the pause both would run 15 days longer.",
+      "step": "TADSS20b"
+    },
+    {
+      "id": "A7-8",
+      "title": "A day of 25 hours at the end of a month",
+      "given": "a1 (google) in Europe/Stockholm. The clocks go back on 2027-10-31, which has 25 hours: from 2027-10-30T22:00:00Z to 2027-10-31T23:00:00Z. booked_through 2027-10-30. Google's days settle after 24 hours.",
+      "attempt": "bookDays after a complete reading that began at 2027-11-01T22:30:00Z; then after one that began at 23:00:00Z.",
+      "expect": [
+        "after the first nothing is booked, booked_through is 2027-10-30",
+        "after the second 31 October is booked once, with the whole figure",
+        "October has 31 bookings, none for a day that does not exist"
+      ],
+      "why": "Settled at 2027-10-31T23:00Z + 24 h = 2027-11-01T23:00Z. Who counts 24 hours for every day settles it an hour too early and books a figure that still grows.",
+      "step": "TADSS22c"
+    },
+    {
+      "id": "A7-9",
+      "title": "Days that nobody read after an outage",
+      "given": "a1 (google, UTC, settled after 24 hours). The last complete reading began 2027-02-05T10:00:00Z: figures_read_at that, figures_through 2027-02-04. The jobs were dead until 10 February 12:00.",
+      "attempt": "A complete reading of 9 and 10 February with mustStartBy 2027-02-04; then one of 4 to 10 February.",
+      "expect": [
+        "after the first figures_read_at and figures_through are as before",
+        "after the second figures_read_at is the instant before its first page, figures_through 2027-02-09"
+      ],
+      "why": "On 5 February 10:00 the 3rd was settled (over at 4 February 00:00 + 24 h = 5 February 00:00) and the 4th was not. Else the 5th to the 8th would count as settled with 0.",
+      "step": "TADSS22a"
+    },
+    {
+      "id": "A7-10",
+      "title": "Lying to the database about the time",
+      "given": "The client role of the shared database, no row in platform.ads_test_clock.",
+      "attempt": "ads_due_tenants, with p_now 40 days ahead, 6 minutes ahead, 6 minutes back, 4 minutes ahead; insert into platform.ads_test_clock as the client and as the admin role; set a setting of any name first.",
+      "expect": [
+        "40 days and both 6 minutes: refused with ADS_CLOCK",
+        "4 minutes: accepted",
+        "both inserts are refused, and no setting changes anything"
+      ],
+      "why": "The limit is 5 minutes. With a free choice of the time breakers would be over and routes released whenever one liked.",
+      "step": "TADSS05a"
+    },
+    {
+      "id": "A7-11",
+      "title": "A wake-up that gets lost during a run",
+      "given": "The watch of T1 runs since 1 second (ads_due_begin). Its limit is lowered now, so ads_due_put makes the watch due.",
+      "attempt": "ads_due_tenants claims T1, and the queue drops the job because one with that key still runs. Then the run ends with ads_due_done in 180 minutes.",
+      "expect": [
+        "T1 is due again within 10 minutes, not in 180",
+        "the next begin and done move it by 180 minutes",
+        "without a wake-up during the run it is not due before the 180 minutes"
+      ],
+      "why": "Else a lower limit would not be watched for three hours: at a calm account that is the interval.",
+      "step": "TADSS05a"
+    },
+    {
+      "id": "A7-12",
+      "title": "A better exchange rate later in the month",
+      "given": "Budget 104,000 in SEK, one connected account a3 in USD. On 1 February the euro is 1.0800 USD and 11.2320 SEK, on 20 February 1.0800 and 10.8000.",
+      "attempt": "monthRates for 2027-02 on the 1st and on the 20th; on the 20th setAccountLimits a3 to 10,001 and to 10,000.",
+      "expect": [
+        "the rate is 10.4 both times, the stored row is unchanged",
+        "10,001: over_budget",
+        "10,000: accepted"
+      ],
+      "why": "11.232 / 1.08 = 10.4 and 10.8 / 1.08 = 10.0. 10,001 x 10.4 = 104,010.4, rounded up 104,011 > 104,000; 10,000 x 10.4 = 104,000. With 10.0 the limit would grow by 4 percent within the month.",
+      "step": "TADSS12a"
+    },
+    {
+      "id": "A7-13",
+      "title": "A platform or a job that is silent",
+      "given": "c1 of a1 active, 1,000 a day, limit 60,000, last complete figures at 2027-02-09T11:00:00Z.",
+      "attempt": "Every reading fails until 2027-02-10T12:00:00Z; the watch runs on. Second run: no job at all runs for 10 days, over the end of February.",
+      "expect": [
+        "the watch at 12:00Z pauses a1 with the cause blind, and did not do so at 2027-02-10T10:00:00Z",
+        "second run: neither February nor March passes 60,000 in the truth of the simulator"
+      ],
+      "why": "11:00 to 12:00 of the next day are 25 hours, over the 24; at 10:00 it is 23. In the second run only the guard's judgement and the end day protect: 30,400 in each month.",
+      "step": "TADSS23"
+    }
+  ]
+}
