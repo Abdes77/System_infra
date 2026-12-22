@@ -30,7 +30,7 @@ import type {
 type Row = Record<string, unknown>;
 
 /** Without paging a list can be long: the most the contract allows. */
-const MAX_LIST_BYTES = 8_388_608;
+export const MAX_LIST_BYTES = 8_388_608;
 
 /** All types. Left out, Microsoft lists search campaigns only. A type it adds later is one line here. */
 const CAMPAIGN_TYPES = [
@@ -247,7 +247,7 @@ function readObject(
 // ---------- answers ----------
 
 /** The list of an answer and its partial error. Only a list is a list: `null` may hide something. */
-function readRows(
+export function readRows(
   response: WireResponse,
   member: string,
 ): { rows: unknown[] | null; partial: WireError | null } | { fault: WireError } {
