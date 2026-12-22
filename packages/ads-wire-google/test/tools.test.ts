@@ -546,6 +546,14 @@ describe('a search', () => {
         "campaign.id > 0 AND campaign.status != 'REMOVED'",
       ),
     ],
+    [
+      'with fields that hold a digit',
+      having(
+        'campaign.id,',
+        'campaign.id, ad_group_ad.ad.responsive_search_ad.path1, metrics.video_quartile_p25_rate, ' +
+          'conversion_action.google_analytics_4_settings.event_name,',
+      ),
+    ],
     ['with other spaces', having('campaign.id > 0', 'campaign.id>0').replace(' FROM', '\n  FROM')],
     ['with the usual order written out', having('BY campaign.id', 'BY campaign.id ASC')],
   ])('passes %s', (_label, text) => {
@@ -556,6 +564,12 @@ describe('a search', () => {
   it.each([
     ['a wrong field', 'campaign.end_date_time', 'campaign.end_date', ['campaign.end_date']],
     ['a field below a value', 'campaign.end_date_time', 'campaign.name.x', ['campaign.name.x']],
+    [
+      'a digit set apart',
+      'campaign.end_date_time',
+      'ad_group_ad.ad.responsive_search_ad.path_1',
+      ['ad_group_ad.ad.responsive_search_ad.path_1'],
+    ],
     ['a wrong metric', 'metrics.cost_micros', 'metrics.cost', ['metrics.cost']],
     ['a wrong segment', 'segments.date FROM', 'segments.day FROM', ['segments.day']],
     ['a wrong resource', 'campaign.end_date_time', 'campaigns.id', ['campaigns.id']],
@@ -620,6 +634,8 @@ describe('a search', () => {
     ['a second query', 'LIMIT 500', 'LIMIT 500; SELECT customer.id FROM customer'],
     ['a trailing comma', 'segments.date FROM', 'segments.date, FROM'],
     ['a comment', 'LIMIT 500', 'LIMIT 500 --'],
+    ['no space after a number', 'campaign.id > 0 AND', 'campaign.id > 0AND'],
+    ['no space after a text', "'2026-12-20' ORDER", "'2026-12-20'ORDER"],
   ])('is not read with %s', (_label, piece, to) => {
     const text = having(piece, to);
     expect(() => unknownNames(search(text))).toThrow('the query');
@@ -664,6 +680,11 @@ describe('the frame of a request', () => {
     ['a parameter in the address', { url: `${url}?alt=json` }],
     ['a header too few', { headers: { authorization: HEADERS.authorization } }],
     ['a header too many', { headers: { ...HEADERS, 'developer-token': 'x' } }],
+    [
+      'a header without a value',
+      { headers: { ...HEADERS, 'developer-token': undefined as never } },
+    ],
+    ['a member no request has', { redirect: 'follow' } as Partial<WireRequest>],
     ['a header twice', { headers: { ...HEADERS, Authorization: HEADERS.authorization } }],
     ['another manager', { headers: { ...HEADERS, 'login-customer-id': '1234567890' } }],
     ['no secret named', { secrets: [] }],
@@ -902,6 +923,10 @@ describe('a fixture on disk', () => {
     ['a national phone number', 'call (212) 555-1234'],
     ['a phone number without a sign', { phoneNumber: '2125551234' }],
     ['a phone number beside its name', { fieldType: 'PHONE_NUMBER', fieldValue: '2125551234' }],
+    ['a phone number as a number', { phone: 2125551234 }],
+    ['a phone number in JSON text', '{"column":"PHONE_NUMBER","text":"2125551234"}'],
+    ['an address in JSON text', '{"e":"max\\u0040web.de"}'],
+    ['a member for a token in bytes', { $base64: btoa('{"access_token":"x"}') }],
     ['a web address of somebody', 'https://roofing.test/x?gclid=1'],
   ])('has a problem with %s', (_label, value) => {
     const raw = { ...answer, input: { value } };

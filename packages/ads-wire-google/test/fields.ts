@@ -65,8 +65,9 @@ export interface Query {
   limit: string | null;
 }
 
+/** A value and the word after it need a space between them: `5AND` is a piece put together wrong. */
 const TOKEN =
-  /\s*('(?:[^'\\\n\r]|\\[\\'"nrt])*'|"(?:[^"\\\n\r]|\\[\\'"nrt])*"|[A-Za-z][\w.]*|-?\d+(?:\.\d+)?|!=|>=|<=|[=<>(),])/y;
+  /\s*((?:'(?:[^'\\\n\r]|\\[\\'"nrt])*'|"(?:[^"\\\n\r]|\\[\\'"nrt])*"|-?\d+(?:\.\d+)?)(?![\w.])|[A-Za-z][\w.]*|!=|>=|<=|[=<>(),])/y;
 const FIELD = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*)*$/;
 const VALUE = /^(?:['"].*|-?\d.*|[A-Z][A-Z0-9_]*|true|false)$/;
 const WORDS = [
@@ -166,8 +167,14 @@ export function readQuery(text: string): Query {
 
 // ---------- names ----------
 
+/**
+ * `path1` in Google's definition is `path1` in a query too, never `path_1`: only a letter may follow
+ * `_`. The one name with a digit there is written out.
+ */
 const camel = (name: string): string =>
-  name.replace(/_([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
+  name === 'google_analytics_4_settings'
+    ? 'googleAnalytics4Settings'
+    : name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 
 const isList = (definition: Definition, type: string, name: string): boolean =>
   Object.hasOwn(definition.lists, type) &&

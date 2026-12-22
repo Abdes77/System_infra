@@ -191,9 +191,14 @@ function expectQuery(query: unknown, wanted: string): void {
  */
 export function expectRequest(request: WireRequest, f: Fixture): void {
   const wanted = wantedOf(f);
+  const others = Object.keys(request).filter(
+    (name) => ![...REQUEST, ...LIMITS, 'secrets'].includes(name),
+  );
+  expect(others, 'members a request does not have').toEqual([]);
   expect(request.method, 'method').toBe(wanted.method);
   expect(request.url, 'url').toBe(wanted.url);
-  expect(lowerCased(request.headers), 'headers').toEqual(lowerCased(wanted.headers));
+  // Strictly: a header without a value is not the same as no header.
+  expect(lowerCased(request.headers), 'headers').toStrictEqual(lowerCased(wanted.headers));
   expect(request.maxRequestBytes, 'maxRequestBytes').toBe(wanted.maxRequestBytes);
   expect(request.maxResponseBytes, 'maxResponseBytes').toBe(wanted.maxResponseBytes);
   expect(request.secrets, 'secrets').toEqual(['oauthAccessToken']);
@@ -304,13 +309,27 @@ function formProblems(file: string, raw: Json): string[] {
   return problems;
 }
 
-/** Every text in the file with the names above it, also inside `$base64`. */
+/** The JSON object or list a text holds, or undefined. */
+function jsonIn(text: string): unknown {
+  if (!/^\s*[[{]/.test(text)) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Every text and number in the file with the names above it, also inside `$base64` and JSON text. */
 function* textsOf(value: unknown, path: readonly string[] = []): Generator<[string, string[]]> {
-  if (typeof value === 'string') yield [value, [...path]];
+  if (typeof value === 'number') yield [String(value), [...path]];
+  if (typeof value === 'string') {
+    yield [value, [...path]];
+    yield* textsOf(jsonIn(value), path);
+  }
   if (Array.isArray(value)) for (const item of value) yield* textsOf(item, path);
   if (!isObject(value)) return;
   if (typeof value.$base64 === 'string') {
-    yield [Buffer.from(value.$base64, 'base64').toString('latin1'), [...path]];
+    yield* textsOf(Buffer.from(value.$base64, 'base64').toString('latin1'), path);
   }
   // `{ fieldType: 'PHONE_NUMBER', fieldValue: … }`: the value beside is a phone number.
   const label = Object.values(value).some((item) => /^\w*phone\w*$/i.test(String(item)));
