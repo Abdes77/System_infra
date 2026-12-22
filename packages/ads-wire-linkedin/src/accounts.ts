@@ -8,7 +8,8 @@ import type { Page, Paged, WireAccount, WireAnswer, WireOperation, WireRequest }
 
 const PAGE_SIZE = '100';
 
-const oneOf = (words: readonly string[]) => record([['values', list(words.map(value))]]);
+/** A filter of the finders `q=search`: `(values:List(a,b))`. */
+export const oneOf = (words: readonly string[]) => record([['values', list(words.map(value))]]);
 
 /** One page of the search; `manager.findAccounts` sends the same request. */
 export function accountsRequest({ cursor }: Page): WireRequest {

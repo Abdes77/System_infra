@@ -1,0 +1,52 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A group with a total budget: `runSchedule.end` is required then, and exclusive.",
+  "ctx": {},
+  "input": {
+    "kind": "campaign",
+    "id": "610000001",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "account": "urn:li:sponsoredAccount:510000001",
+      "backfilled": false,
+      "id": 610000001,
+      "name": "Spring [ab12]",
+      "runSchedule": {
+        "start": 1798761600000,
+        "end": 1799625600000
+      },
+      "test": false,
+      "servingStatuses": ["BILLING_HOLD"],
+      "status": "ACTIVE",
+      "totalBudget": {
+        "amount": "60000.00",
+        "currencyCode": "USD"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "kind": "campaign",
+      "id": "610000001",
+      "parentId": null,
+      "name": "Spring [ab12]",
+      "status": "active",
+      "review": "unknown",
+      "reviewReasons": ["BILLING_HOLD"],
+      "dailyMinor": null,
+      "lifetimeMinor": 6000000,
+      "sharedBudgetId": null,
+      "endDay": "2027-01-10",
+      "finalUrl": null
+    }
+  }
+}
