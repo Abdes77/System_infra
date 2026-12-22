@@ -2713,7 +2713,10 @@ too), in its own pool of at most 2 connections.
 schema `tenant` a restore kind: `restore` (replaced by the snapshot's rows), `keep` (never
 rewound), `counter` (snapshot rows loaded, then the named columns merged to the larger value),
 `guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ;
-for posted documents and issued numbers) and `transient` (`restore_stage`). The entries for
+for posted documents and issued numbers) and `transient` (neither copied nor emptied: the run's own
+`restore_stage`, `records_copy_dirty`, and working rows that can be read again from their source,
+the import's `intake_objects`, `intake_rows`, `intake_keys` and `intake_source_info`; a table of
+the last sort needs a replay hook that marks what no longer fits, here `intake.stop`). The entries for
 `files` may carry `pageRows`. `RESTORE_OUTSIDE` (`restore/outside.ts`) does the same for every
 table outside schema `tenant` that names a tenant (`platform`, `auth`, `staff`, `jobs`, `meta`,
 the queue's schema): `keep`, `auth_restore`, `sessions_end` or `pointers`, each with a reason.

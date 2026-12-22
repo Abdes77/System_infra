@@ -11,7 +11,9 @@
  * - `counter`: the snapshot's rows are loaded, then every column in `columns` is merged to the
  *   larger of live and snapshot;
  * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's;
- * - `transient`: not copied, not kept (the run's own working rows).
+ * - `transient`: neither copied nor emptied, the live rows stay where they are: the run's own
+ *   working rows, and working rows that can be read again from their source. A table of the second
+ *   sort needs a replay hook that marks what no longer fits the restored rows.
  */
 export type RestoreKind = 'restore' | 'keep' | 'counter' | 'guard' | 'transient';
 
@@ -142,6 +144,15 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   schedule_calendly: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
+  // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back
+  // together with the records; so do the links and the ledger, which say what an import wrote.
+  // Pages of at most about 10 MB: a plan is at most 512 KiB, a run's `cursor` and `progress` at
+  // most 1 MiB each.
+  intake_projects: { restore: 'restore', pageRows: 15 },
+  intake_runs: { restore: 'restore', pageRows: 4 },
+  intake_sources: { restore: 'restore' },
+  intake_links: { restore: 'restore' },
+  intake_writes: { restore: 'restore' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).
@@ -149,9 +160,15 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
   storage_state: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
-  // tenant content.
+  // tenant content or can be read again from their source.
   restore_stage: { restore: 'transient' },
   records_copy_dirty: { restore: 'transient' },
+  // TIMPS1: what an import staged, read again from the customer's files or the connected source.
+  // The replay hook `intake.stop` (TIMPS1S10b) marks it stale after a restore.
+  intake_objects: { restore: 'transient' },
+  intake_rows: { restore: 'transient' },
+  intake_keys: { restore: 'transient' },
+  intake_source_info: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

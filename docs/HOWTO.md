@@ -931,7 +931,13 @@ it (design part 38, 2.4). Do all of this in the same change:
      rows differ from the snapshot's.
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
-   - `transient`: the restore's own working rows. Only `restore_stage` has it.
+   - `transient`: working rows that a restore neither copies nor empties. The restore's own
+     (`restore_stage`), those of another process that are no tenant content
+     (`records_copy_dirty`), and rows that can be read again from their source (the staging of an
+     import: `intake_objects`, `intake_rows`, `intake_keys`, `intake_source_info`). After a restore
+     such rows stand beside restored ones, so a table of the last sort needs a replay hook
+     (`registerRestoreReplay`) that marks what no longer fits; for the import it is
+     `intake.stop`. The staff export leaves `transient` tables out.
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
    so a restore never brings an erased person back.

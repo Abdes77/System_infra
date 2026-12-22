@@ -23,7 +23,14 @@ describe('TENANT_TABLES matches the catalog', () => {
   }
 
   it('TRANSIENT_TABLES are the entries of kind transient', () => {
-    expect(TRANSIENT_TABLES).toEqual(['restore_stage', 'records_copy_dirty']);
+    expect(TRANSIENT_TABLES).toEqual([
+      'restore_stage',
+      'records_copy_dirty',
+      'intake_objects',
+      'intake_rows',
+      'intake_keys',
+      'intake_source_info',
+    ]);
   });
 });
 
@@ -93,6 +100,9 @@ describe('the kinds of design part 38, 2.4', () => {
   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
   // merge of main (T05)").
+  // TIMPS1S02 adds the nine intake tables: five `restore` (projects, runs, uploaded files, links and
+  // the ledger of what an import wrote) and four `transient` (staged tables, rows, keys and what a
+  // connected source says about itself), working rows that can be read again from their source.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   it('keeps the change log and the feed epoch, 38 keep in all (T06A, T11A, T19A, T20A, T05)', () => {
@@ -100,8 +110,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(38);
   });
 
-  it('has 50 restore, 36 keep, two counters, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(50);
+  it('has 55 restore, 36 keep, two counters, six transient and one guard', () => {
+    expect(of('restore')).toHaveLength(55);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(36);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
@@ -114,7 +124,20 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
-    expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
+    expect(of('transient')).toEqual([
+      'restore_stage',
+      'records_copy_dirty',
+      'intake_objects',
+      'intake_rows',
+      'intake_keys',
+      'intake_source_info',
+    ]);
+    // The projects, runs, files, links and ledger of an import go back with the records it wrote.
+    expect(
+      ['intake_projects', 'intake_runs', 'intake_sources', 'intake_links', 'intake_writes'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['restore', 'restore', 'restore', 'restore', 'restore']);
     expect(of('guard')).toEqual(['storage_state']);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(
