@@ -8,8 +8,13 @@
 //     override of a page and of a role is published through the store
 //     (tools/rehearse/overrides.ts); the online steps of earlier releases (every step before 0250:
 //     0002, 0100, 0101) run to their end, as the release before left them
-//     (tools/rehearse/online-earlier.ts); build A of the current tree is made and its API and files
-//     are put behind the switch proxy (tools/rehearse/proxy.mjs).
+//     (tools/rehearse/online-earlier.ts); when the release before has `tenant.legal_entities`
+//     (its provisioning made one default entity each), the seeded tenants' rows are deleted as
+//     the superuser, so that step 1415 has every tenant to do under load; when it has not (hold
+//     mode on track T14E: migrations 1410 to 1412 come with this release, in step 4), there is
+//     nothing to delete and the tenants have no default entity by themselves; build A of the
+//     current tree is made and its API and files are put behind the switch proxy
+//     (tools/rehearse/proxy.mjs).
 //  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
 //     at LOAD_RATE requests per second, until the end.
 //  3. A browser session opens on build A and visits the dashboard only.
@@ -20,14 +25,17 @@
 //  6. The online steps, under load: `pnpm db:online --target rehearsal` runs to its end, with
 //     0250_records_split (track T02B: the move to the split record tables), 0300_record_versions and 0301_record_links (track T03: the history and the links of the
 //     existing records; the rows each wrote, the `rows` of their maintenance audit rows, go into
-//     `K4_RESULT` as `online.rows`), 0400 (configurations to rows, storage 2) and 0401 (whole-body
-//     overrides to patches); the
+//     `K4_RESULT` as `online.rows`), 0400 (configurations to rows, storage 2), 0401 (whole-body
+//     overrides to patches) and 1415 (every tenant's default legal entity); the
 //     steps of earlier releases are done since step 1 and skipped (their waits, such as the 60
 //     seconds of 0101, would only keep the load going and grow the job backlog it leaves). The
 //     rehearsal fails when a step failed, a tenant was reported as failed or skipped
 //     (tools/rehearse/online.mjs), or afterwards a tenant is not in storage 2 with its overrides
 //     as patches (`tools/config/storage.ts --check rows` and `--check patches`, and
-//     `tools/rehearse/overrides.ts --verify`).
+//     `tools/rehearse/overrides.ts --verify`), or an active tenant has no default entity. Just
+//     before the steps every active tenant must lack its default entity (so 1415 does real work
+//     under load); the default entities step 1415 made go into `K4_RESULT` as
+//     `online.entitiesMade`, the seeded rows deleted in step 1 as `online.entitiesDeleted`.
 //  7. The old browser session edits a record and opens the deals board, a block it had not loaded.
 //  8. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
 //     line `K4_RESULT {...}` for tools/kpi/k4.mjs. Its member `latencyBy` (TPERFS04a) says where
@@ -48,6 +56,18 @@
 // of `rehearsal.probe.b`, either topic without `processed_at`); `twice` (events with more than
 // one audit row of a probe). They go into `K4_RESULT` as `jobs`.
 //
+// Hold mode (T06BS07a, KPI K4 of a track's own migrations): on a branch whose migration files
+// `main` does not have (`heldMigrations`: added since `git merge-base HEAD origin/main`, else
+// `main`, committed or not), those files are held back from step 1 and applied in step 4,
+// together with the rehearsal migration, while the load runs. The release before is then `main`'s
+// tree at that merge base (`git archive` into .tmp/rehearse-base, `pnpm install --offline`): step
+// 1 migrates, seeds, publishes the overrides and runs the earlier online steps with its code, and
+// build A, API A and worker A are made from it, because the branch's own code may need the held
+// migrations (its seed and its request path do). Builds B and the steps after 4 are the branch's.
+// The rehearsal fails when a held file was applied before step 4 or is missing after it;
+// `K4_RESULT.held` names the files (`base`, `files`). On `main` itself nothing is held and the
+// rehearsal is the one of before. `--split` never holds.
+//
 // Exits 0 when the script ran to the end, whatever the failure count; 1 when a step of the
 // rehearsal itself failed (no result line then).
 //
@@ -64,6 +84,21 @@
 // (`compareRecords` of tools/rehearse/lib.mjs). Prints `KS1_RESULT {...}` after `K4_RESULT`,
 // appends a KS1 row to docs/KPI_LOG.md (step tag `KS1_STEP`, else the current step, else
 // `manual`) and exits 1 unless every KS1 target is met (`ks1Verdict`).
+//
+// `--logs` (`pnpm rehearse:logs`, KPI KL1, docs/design/part-11.md 2.3 and section 9): the switch
+// of the audit log to the dated tables, the way it happens at a release. As `--split` does for
+// records, step 1 sets the flag `logs` of `lifecycle.settings` to `legacy` as the migrator before
+// the seed, so the seed, the load and both builds write the old tables `tenant.audit_log` and
+// `tenant.outbox`. Just before step 6, every audit row readers see of the tenants the load uses is
+// kept by id with a hash of its columns (table `kl1.before` of the rehearsal database). Step 6's
+// `pnpm db:online --target rehearsal` runs `1150_logs_switch` under load: it sets the flag to
+// `v2`, waits until no process can still write the old tables, copies and deletes. After the
+// load, per tenant the load used (`logsCountSql`): the rows kept before the switch that are gone
+// or changed, the audit rows of the load's users against the writes the load got a good answer
+// for (`stats.writes` of tools/rehearse/load.mjs), ids seen twice through the readers' source,
+// old rows still beside an equal or a different twin, and the step's `mismatched`; the events
+// are the `jobs` counts above. Prints `KL1_RESULT {...}` after `K4_RESULT` and exits 1 unless every
+// KL1 target is met (`kl1Verdict` of tools/rehearse/lib.mjs); `pnpm kpi:logs` records it.
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -79,12 +114,36 @@ import {
   hostRequest,
   inboxFor,
   KS1,
+  kl1Tenant,
+  kl1Totals,
+  kl1Verdict,
   ks1Row,
   ks1Verdict,
   parseSplitLine,
   sleep,
 } from './lib.mjs';
-import { earlierSteps, onlineProblems, REQUIRED_STEPS, readOnlineSteps } from './online.mjs';
+import {
+  defaultEntityProblems,
+  earlierSteps,
+  onlineProblems,
+  REQUIRED_STEPS,
+  readOnlineSteps,
+} from './online.mjs';
+
+// Both log tables of a database (the flag `logs` decides which one a save writes; a fresh database
+// writes the new ones): the audit rows of the new table and the rows of the old table without a
+// twin in it, and the outbox rows of both. The tools cannot import `logs.ts` of `@erp/db`.
+const AUDIT_COLUMNS =
+  'tenant_id, id, at, actor_user_id, actor_staff_id, action, object_kind, object_id, detail, request_id';
+const OUTBOX_COLUMNS =
+  'tenant_id, id, topic, payload, created_at, available_at, attempts, processed_at';
+const AUDIT_ALL = `(select ${AUDIT_COLUMNS} from tenant.audit_log_v2
+  union all
+  select ${AUDIT_COLUMNS} from tenant.audit_log o
+   where not exists (select from tenant.audit_log_v2 t where t.tenant_id = o.tenant_id and t.id = o.id))`;
+const OUTBOX_ALL = `(select ${OUTBOX_COLUMNS} from tenant.outbox_v2
+  union all
+  select ${OUTBOX_COLUMNS} from tenant.outbox)`;
 
 export const DATABASE = 'erp_rehearsal';
 export const MIN_REQUESTS = 5000;
@@ -104,6 +163,10 @@ const BROWSER_USER = 'admin@acme.test';
 const WORK = join(root, '.tmp', 'rehearse');
 const INBOX = join(WORK, 'inbox');
 const MIGRATION = 'tools/rehearse/migrations/9999_rehearsal.sql';
+/** Hold mode: the tree of the release before (`main` at the merge base), with its packages. */
+const BASE_DIR = join(root, '.tmp', 'rehearse-base');
+/** The migration files of a branch, as `git` names them. */
+const MIGRATION_FILE = /^packages\/db\/migrations\/(platform|tenant)\/[^/]+\.sql$/;
 /** The topics the load writes (packages/records/src/store/write.ts). */
 export const TOPICS = ['record.created', 'record.updated'];
 /** How long a worker may take to stop after SIGTERM, and the queue to empty after the load. */
@@ -111,6 +174,12 @@ const WORKER_STOP_MS = 30_000;
 const SETTLE_MS = 90_000;
 /** `pnpm rehearse:split`: the switch to the split record tables under load (KS1). */
 const SPLIT = process.argv.includes('--split');
+/** `pnpm rehearse:logs`: the switch of the audit log to the dated tables under load (KL1). */
+const LOGS = process.argv.includes('--logs');
+/** The online step of the audit log switch, whose state holds `copied`, `deleted`, `mismatched`. */
+export const LOGS_STEP = '1150_logs_switch';
+/** The audit actions of a record save of the load (packages/records/src/store/write.ts). */
+export const SAVE_ACTIONS = ['record.create', 'record.update'];
 /** Records with an answer the load must have, beyond KS1's minimum, before it stops. */
 const SEEN_MARGIN = 100;
 
@@ -165,9 +234,89 @@ const log = (line) => console.log(`rehearse: ${line}`);
 const started = Date.now();
 const since = () => `${((Date.now() - started) / 1000).toFixed(1)} s`;
 
-function run(command, args, extra = {}) {
-  const r = spawnSync(command, args, { cwd: root, env: { ...env, ...extra }, stdio: 'inherit' });
+function run(command, args, extra = {}, cwd = root) {
+  const r = spawnSync(command, args, { cwd, env: { ...env, ...extra }, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed (${r.status})`);
+}
+
+/** The lines `git` prints in the repository; throws when it fails. */
+function gitLines(args) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(r.stderr ?? '').trim()}`);
+  return r.stdout
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+}
+
+/**
+ * Hold mode: the migration files of this branch that `main` does not have. `base` is
+ * `git merge-base HEAD origin/main` (else `main`; null when neither is known, and then nothing is
+ * held); `files` are those `git diff --name-only --diff-filter=A <base>` names under
+ * packages/db/migrations (committed or only in the working tree) and the untracked new ones there,
+ * sorted. On `main` itself the list is empty.
+ */
+export function heldMigrations(git = gitLines) {
+  let base = null;
+  for (const ref of ['origin/main', 'main']) {
+    try {
+      const [sha] = git(['merge-base', 'HEAD', ref]);
+      if (sha && /^[0-9a-f]{40,64}$/.test(sha)) {
+        base = sha;
+        break;
+      }
+    } catch {
+      // that ref is not known here: try the next
+    }
+  }
+  if (!base) return { base: null, files: [] };
+  const added = git([
+    'diff',
+    '--name-only',
+    '--diff-filter=A',
+    base,
+    '--',
+    'packages/db/migrations',
+  ]);
+  const untracked = git([
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '--',
+    'packages/db/migrations',
+  ]);
+  const files = [...new Set([...added, ...untracked])].filter((f) => MIGRATION_FILE.test(f)).sort();
+  return { base, files };
+}
+
+/** `kind/name` of a held file, as the ledger `meta.schema_migrations` keeps it. */
+export const ledgerName = (file) => file.split('/').slice(-2).join('/');
+
+/** The held files (`kind/name`) the rehearsal database's ledger lists as applied. */
+function appliedOf(held) {
+  if (held.length === 0) return [];
+  const names = `array[${held.map((f) => literal(ledgerName(f))).join(', ')}]::text[]`;
+  const text = sql(
+    `select string_agg(kind || '/' || name, ',' order by kind, name) from meta.schema_migrations
+      where kind || '/' || name = any(${names})`,
+  );
+  return text === '' ? [] : text.split(',');
+}
+
+/**
+ * Hold mode: `main`'s tree at `base` in BASE_DIR, its packages installed from the store (the
+ * lockfile is the branch's or older, so nothing is fetched). Returns the folder.
+ */
+function prepareBase(base) {
+  rmSync(BASE_DIR, { recursive: true, force: true });
+  mkdirSync(BASE_DIR, { recursive: true });
+  const r = spawnSync('sh', ['-c', `git archive ${base} | tar -x -C "${BASE_DIR}"`], {
+    cwd: root,
+    stdio: 'inherit',
+  });
+  if (r.status !== 0) throw new Error(`could not extract the tree of ${base} (${r.status})`);
+  run('pnpm', ['install', '--offline', '--frozen-lockfile'], {}, BASE_DIR);
+  return BASE_DIR;
 }
 
 /**
@@ -226,15 +375,15 @@ async function waitFor(what, test, timeoutMs = 120_000) {
   throw new Error(`${what}: not ready after ${timeoutMs / 1000} s`);
 }
 
-function startApi(name, id) {
+function startApi(name, id, cwd = root) {
   const child = track(
     spawn(process.execPath, ['--import', 'tsx', 'apps/client/server/index.ts'], {
-      cwd: root,
+      cwd,
       env: {
         ...env,
         PORT: String(API_PORT[name]),
         BUILD_ID: id,
-        TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+        TSX_TSCONFIG_PATH: join(cwd, 'tools/dev/tsconfig.json'),
       },
       stdio: ['ignore', 'inherit', 'inherit'],
     }),
@@ -243,15 +392,15 @@ function startApi(name, id) {
 }
 
 /** The worker beside API `name` (tools/rehearse/worker.ts); its lines are passed on, prefixed. */
-function startJobWorker(name, id) {
+function startJobWorker(name, id, cwd = root) {
   const child = track(
     spawn(process.execPath, ['--import', 'tsx', 'tools/rehearse/worker.ts'], {
-      cwd: root,
+      cwd,
       env: {
         ...env,
         BUILD_ID: id,
         REHEARSAL_BUILD: name,
-        TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+        TSX_TSCONFIG_PATH: join(cwd, 'tools/dev/tsconfig.json'),
       },
       stdio: ['ignore', 'pipe', 'inherit'],
     }),
@@ -262,6 +411,16 @@ function startJobWorker(name, id) {
 
 /** One value of the rehearsal database, as text. */
 const sql = (query) => psql(query, { db: DATABASE });
+/** The lines of a query's answer, empty lines left out. */
+const sqlLines = (query) => sql(query).split('\n').filter(Boolean);
+/**
+ * The active tenants and the tenants with a default legal entity, as two separate queries, never
+ * one joining the platform and tenant schemas.
+ */
+const defaultEntities = () => ({
+  active: sqlLines(`select id from platform.tenants where status = 'active'`),
+  withDefault: sqlLines('select tenant_id from tenant.legal_entities where is_default'),
+});
 /** The database's time now, as text (compared with `created_at` in the database). */
 const dbNow = () => sql('select now()::text');
 
@@ -308,7 +467,7 @@ function onlineRows() {
   const actions = Object.values(ONLINE_STEPS).map(literal).join(', ');
   return JSON.parse(
     sql(
-      `select json_build_object(${parts.join(', ')})::text from tenant.audit_log where action in (${actions})`,
+      `select json_build_object(${parts.join(', ')})::text from ${AUDIT_ALL} src where action in (${actions})`,
     ),
   );
 }
@@ -385,9 +544,9 @@ export function jobCountsSql({ since, beatB, stopA }) {
   return `with ev as (
     select o.topic, o.created_at, o.processed_at is not null as processed,
       ${done('rehearsal.probe')} as probe, ${done('rehearsal.probe.b')} as probe_b
-    from tenant.outbox o where o.topic in (${TOPIC_LIST}) and o.created_at >= ${t(since)}
+    from ${OUTBOX_ALL} o where o.topic in (${TOPIC_LIST}) and o.created_at >= ${t(since)}
   ), runs as (
-    select tenant_id, detail->>'ref' as ref from tenant.audit_log where action = 'rehearsal.probe'
+    select tenant_id, detail->>'ref' as ref from ${AUDIT_ALL} src where action = 'rehearsal.probe'
     group by tenant_id, detail->>'ref', detail->>'job' having count(*) > 1
   )
   select json_build_object(
@@ -731,12 +890,24 @@ async function rehearse() {
   const ids = { A: buildId({}), B: '' };
   log(`build A has id ${ids.A}`);
 
-  // 1. The database, build A, its API and the proxy.
+  // 1. The database, build A, its API and the proxy. Hold mode: all of it from `main`'s tree.
   await freePorts([PORT, API_PORT.A, API_PORT.B]);
   run(process.execPath, [join(root, 'tools/db/ensure.mjs')]);
+  const hold = SPLIT ? { base: null, files: [] } : heldMigrations();
+  const prior = hold.files.length > 0 ? prepareBase(hold.base) : root;
+  if (hold.files.length > 0) {
+    log(
+      `hold mode: ${hold.files.length} migration file(s) main does not have wait for step 4 ` +
+        `(${hold.files.map(ledgerName).join(', ')}); the release before is main at ${hold.base}`,
+    );
+  }
   psql(`drop database if exists ${DATABASE} with (force)`);
   psql(`create database ${DATABASE} owner erp_migrator`);
-  run('pnpm', ['db:migrate', '--target', 'rehearsal']);
+  run('pnpm', ['db:migrate', '--target', 'rehearsal'], {}, prior);
+  {
+    const early = appliedOf(hold.files);
+    if (early.length > 0) throw new Error(`held migrations applied in step 1: ${early.join(', ')}`);
+  }
   if (SPLIT) {
     asMigrator(
       `update storage.defaults set value = 'legacy', updated_at = now() where key = 'records'`,
@@ -745,13 +916,31 @@ async function rehearse() {
     if (value !== 'legacy') throw new Error(`storage.defaults says "${value}", not legacy`);
     log('records default set to legacy before the seed');
   }
-  run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1']);
+  if (LOGS) {
+    asMigrator(
+      `update lifecycle.settings set value = 'legacy', updated_at = now() where key = 'logs'`,
+    );
+    const value = sql(`select value from lifecycle.settings where key = 'logs'`);
+    if (value !== 'legacy') throw new Error(`the logs flag says "${value}", not legacy`);
+    log('logs flag set to legacy before the seed');
+  }
+  run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1'], {}, prior);
   const preT03 = makePreT03();
   log(
     `pre-T03 data: ${preT03.versions} history and ${preT03.links} link rows of the seeded records removed`,
   );
-  run('pnpm', ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal']);
-  run('pnpm', ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal']);
+  run(
+    'pnpm',
+    ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal'],
+    {},
+    prior,
+  );
+  run(
+    'pnpm',
+    ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal'],
+    {},
+    prior,
+  );
   {
     const rows = readOnlineSteps(DATABASE);
     const earlier = earlierSteps(rows.map((r) => r.id));
@@ -765,14 +954,33 @@ async function rehearse() {
       throw new Error('a step of this release ran before the load');
     }
   }
+  // When the release before has `tenant.legal_entities`, its seed provisions every tenant's
+  // default entity: without them step 1415 does real work under load. Only this rehearsal
+  // database's rows, as the superuser. When it has not (hold mode: migrations 1410 to 1412 come in
+  // step 4), the tenants have no default entity and there is nothing to delete; the check before
+  // step 6 proves either way that every active tenant lacks one.
+  let entitiesDeleted = 0;
+  if (sql(`select to_regclass('tenant.legal_entities') is not null`) === 't') {
+    entitiesDeleted = Number(
+      sql('with gone as (delete from tenant.legal_entities returning 1) select count(*) from gone'),
+    );
+    log(`deleted the ${entitiesDeleted} seeded legal entity row(s) for step 1415`);
+  } else {
+    log(
+      'the release before has no tenant.legal_entities: no default entity to delete for step 1415',
+    );
+  }
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 
-  run(process.execPath, ['tools/rehearse/build.mjs', '--out', join(WORK, 'A')], {
-    BUILD_ID: ids.A,
-  });
-  const apiA = startApi('A', ids.A);
-  const workerA = startJobWorker('A', ids.A);
+  run(
+    process.execPath,
+    ['tools/rehearse/build.mjs', '--out', join(WORK, 'A')],
+    { BUILD_ID: ids.A },
+    prior,
+  );
+  const apiA = startApi('A', ids.A, prior);
+  const workerA = startJobWorker('A', ids.A, prior);
   await apiReady('A');
   await firstBeat('A', ids.A);
   log(`worker A (build ${ids.A}) beats at ${since()}`);
@@ -794,6 +1002,12 @@ async function rehearse() {
   run('pnpm', ['db:migrate', '--target', 'rehearsal', '--extra', `tenant=${MIGRATION}`]);
   const migrationMs = Date.now() - t4;
   log(`migration applied in ${migrationMs} ms at ${since()}`);
+  if (hold.files.length > 0) {
+    const applied = appliedOf(hold.files);
+    const missing = hold.files.map(ledgerName).filter((f) => !applied.includes(f));
+    if (missing.length > 0) throw new Error(`held migrations not applied in step 4: ${missing}`);
+    log(`held migrations applied under load: ${applied.join(', ')}`);
+  }
 
   // 5. Build B, its API, the switch, A stops after its open requests.
   ids.B = nextBuildId(ids.A);
@@ -820,7 +1034,27 @@ async function rehearse() {
   const page = await hostRequest(PORT, HOST, '/');
   const scriptB = mainScriptOf(page.text);
 
-  // 6. The online steps, while the load runs on build B.
+  // --logs: the audit rows readers see before the switch, kept to be found again after it.
+  const logsTenants = LOGS ? loadTenants() : null;
+  if (LOGS) {
+    const kept = sql(snapshotSql(Object.values(logsTenants)))
+      .split('\n')
+      .pop();
+    log(`${kept} audit row(s) of the load's tenants kept before the switch at ${since()}`);
+  }
+
+  // 6. The online steps, while the load runs on build B. Every active tenant lacks its default
+  // entity until step 1415 makes it (`tenant.legal_entities` exists from step 4 at the latest).
+  const entitiesBefore = defaultEntities();
+  {
+    const wrong = defaultEntityProblems(
+      'before',
+      entitiesBefore.active,
+      entitiesBefore.withDefault,
+    );
+    if (wrong.length > 0)
+      throw new Error(`step 1415 would have nothing to do: ${wrong.join('; ')}`);
+  }
   load.phase('online');
   const t6 = Date.now();
   const totalBeforeOnline = load.state.total;
@@ -839,6 +1073,16 @@ async function rehearse() {
   if (problems.length > 0) {
     throw new Error(`the online steps did not finish every tenant: ${problems.join('; ')}`);
   }
+  const entitiesAfter = defaultEntities();
+  {
+    const wrong = defaultEntityProblems('after', entitiesAfter.active, entitiesAfter.withDefault);
+    if (wrong.length > 0) throw new Error(wrong.join('; '));
+  }
+  const entitiesMade = entitiesAfter.withDefault.length - entitiesBefore.withDefault.length;
+  log(
+    `step 1415 made ${entitiesMade} default entit${entitiesMade === 1 ? 'y' : 'ies'} under load ` +
+      `(${entitiesBefore.active.length} active tenant(s) had none before it)`,
+  );
   for (const check of ['rows', 'patches']) {
     await runAsync('pnpm', [
       'exec',
@@ -896,6 +1140,17 @@ async function rehearse() {
       `${settleMs} ms); record.created while both workers ran: ${jobs.created.bothAlive}, ` +
       `${jobs.created.bothAliveReachedB} reached rehearsal.probe.b`,
   );
+  const logsCounts = LOGS
+    ? JSON.parse(
+        sql(
+          logsCountSql({
+            tenantIds: Object.values(logsTenants),
+            emails: LOAD_USERS.map((u) => u.email),
+            since: loadSince,
+          }),
+        ),
+      )
+    : null;
   await stopJobWorker('B', workerB);
   apiB.kill('SIGTERM');
   await exited(apiB);
@@ -916,12 +1171,15 @@ async function rehearse() {
     openOnAAtSwitch: openOnA,
     drainMs,
     migrationMs,
+    held: { base: hold.base, files: hold.files.map(ledgerName) },
     online: {
       ms: onlineMs,
       requests: duringOnline,
       steps: REQUIRED_STEPS,
       rows: onlineRowsAfter,
       preT03,
+      entitiesDeleted,
+      entitiesMade,
     },
     builds: { A: ids.A, B: ids.B },
     jobs,
@@ -938,7 +1196,107 @@ async function rehearse() {
   for (const f of stats.failures.slice(0, 10)) log(`failed: ${JSON.stringify(f)}`);
   console.log(`K4_RESULT ${JSON.stringify(result)}`);
   if (SPLIT) return splitResult(stats, online);
+  if (LOGS)
+    return logsResult({ stats, jobs, duringOnline, tenants: logsTenants, counts: logsCounts });
   return 0;
+}
+
+/** --logs: the tenant id of each host the load uses (`LOAD_USERS`). */
+function loadTenants() {
+  const out = {};
+  for (const host of new Set(LOAD_USERS.map((u) => u.host))) {
+    const sub = host.split('.')[0];
+    const id = sql(`select id::text from platform.tenants where subdomain = ${literal(sub)}`);
+    if (!UUID.test(id)) throw new Error(`no tenant for ${host}`);
+    out[host] = id;
+  }
+  return out;
+}
+
+const AUDIT_HASH = `md5(row(${AUDIT_COLUMNS})::text)`;
+const uuids = (ids) => `array[${ids.map(literal).join(', ')}]::uuid[]`;
+
+/**
+ * --logs, before the switch: table `kl1.before` (made again) with `tenant_id`, `id` and the hash
+ * of the columns of every audit row readers see (both tables, a copied row once) of `tenantIds`.
+ * The last statement prints how many rows it kept.
+ */
+export function snapshotSql(tenantIds) {
+  return `create schema if not exists kl1;
+    drop table if exists kl1.before;
+    create table kl1.before as
+      select tenant_id, id, ${AUDIT_HASH} as h from ${AUDIT_ALL} src
+       where tenant_id = any(${uuids(tenantIds)});
+    select count(*) from kl1.before;`;
+}
+
+const TWIN = `tenant.audit_log o join tenant.audit_log_v2 v on v.tenant_id = o.tenant_id and v.id = o.id`;
+const ROW_O = `row(${AUDIT_COLUMNS.split(', ')
+  .map((c) => `o.${c}`)
+  .join(', ')})`;
+const ROW_V = `row(${AUDIT_COLUMNS.split(', ')
+  .map((c) => `v.${c}`)
+  .join(', ')})`;
+
+/**
+ * --logs, after the load: one JSON object keyed by tenant id with the counts `kl1Tenant` of
+ * tools/rehearse/lib.mjs judges: `before` (rows kept by `snapshotSql`), `beforeLost` (of them,
+ * gone or changed in the readers' source), `found` (audit rows of a record save by the load's
+ * users, `emails`, since `since`), `duplicateIds`, `equalTwins` and `differentTwins` (old rows
+ * beside a twin in the new table), `oldLeft` and `v2Rows`.
+ */
+export function logsCountSql({ tenantIds, emails, since }) {
+  const list = emails.map((e) => literal(e.toLowerCase())).join(', ');
+  const actions = SAVE_ACTIONS.map(literal).join(', ');
+  return `with users as (select id::text as id from auth."user" where lower(email) in (${list})),
+  src as (
+    select tenant_id, id, ${AUDIT_HASH} as h, action, actor_user_id, at from ${AUDIT_ALL} src
+     where tenant_id = any(${uuids(tenantIds)})
+  )
+  select coalesce(json_object_agg(t.tid::text, json_build_object(
+    'before', (select count(*) from kl1.before b where b.tenant_id = t.tid),
+    'beforeLost', (select count(*) from kl1.before b where b.tenant_id = t.tid
+      and not exists (select from src s where s.tenant_id = b.tenant_id and s.id = b.id and s.h = b.h)),
+    'found', (select count(*) from src s where s.tenant_id = t.tid and s.action in (${actions})
+      and s.actor_user_id::text in (select id from users) and s.at >= ${literal(since)}::timestamptz),
+    'duplicateIds', (select count(*) - count(distinct id) from src s where s.tenant_id = t.tid),
+    'equalTwins', (select count(*) from ${TWIN} where o.tenant_id = t.tid
+      and ${ROW_O} is not distinct from ${ROW_V}),
+    'differentTwins', (select count(*) from ${TWIN} where o.tenant_id = t.tid
+      and ${ROW_O} is distinct from ${ROW_V}),
+    'oldLeft', (select count(*) from tenant.audit_log o where o.tenant_id = t.tid),
+    'v2Rows', (select count(*) from tenant.audit_log_v2 v where v.tenant_id = t.tid))), '{}')::text
+  from unnest(${uuids(tenantIds)}) as t(tid)`;
+}
+
+/** --logs: the `KL1_RESULT` line; resolves to the exit code (0 when every KL1 target is met). */
+function logsResult({ stats, jobs, duringOnline, tenants, counts }) {
+  const state = JSON.parse(
+    sql(
+      `select coalesce((select state::text from meta.online_steps where id = ${literal(LOGS_STEP)}), 'null')`,
+    ),
+  );
+  const perTenant = {};
+  for (const [host, id] of Object.entries(tenants)) {
+    perTenant[id] = { host, ...kl1Tenant(counts[id] ?? {}, stats.writes?.[host]) };
+  }
+  const audit = kl1Totals(perTenant);
+  const result = {
+    requests: stats.total,
+    failed: stats.failed,
+    duringSwitch: duringOnline,
+    audit,
+    events: { events: jobs.events, lost: jobs.lost, twice: jobs.twice },
+    mismatched: Number.isInteger(state?.mismatched) ? state.mismatched : null,
+    copied: Number.isInteger(state?.copied) ? state.copied : null,
+    deleted: Number.isInteger(state?.deleted) ? state.deleted : null,
+    flag: sql(`select value from lifecycle.settings where key = 'logs'`),
+    tenants: perTenant,
+  };
+  const verdict = kl1Verdict(result);
+  console.log(`KL1_RESULT ${JSON.stringify(result)}`);
+  log(`KL1: target ${verdict.pass ? 'met' : `missed (${verdict.reasons.join('; ')})`}`);
+  return verdict.pass ? 0 : 1;
 }
 
 /** --split: the comparison, the `KS1_RESULT` line and the log row; resolves to the exit code. */
@@ -992,11 +1350,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       process.exit(1);
     });
   }
+  // Hold mode: `main`'s tree is only for this run.
+  const dropBase = () => rmSync(BASE_DIR, { recursive: true, force: true });
   rehearse().then(
-    (code) => process.exit(code),
+    (code) => {
+      dropBase();
+      process.exit(code);
+    },
     (error) => {
       console.error(`rehearse: ${error instanceof Error ? error.stack : error}`);
       stopAll();
+      dropBase();
       process.exit(1);
     },
   );

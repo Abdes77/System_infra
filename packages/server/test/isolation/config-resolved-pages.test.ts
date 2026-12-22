@@ -8,16 +8,23 @@
 // nor their keys, anywhere in its pages (the template's own pages included), from the first
 // answer and from the cached one; what the member may read is kept. The admin, who may read
 // them, gets the page as stored (the control).
+// The same page in a draft (configuration.md §8.3): a preview names no field the published policy
+// hides from the previewer, though the draft opens every field and type to their role; it does
+// name the fields only the draft has, which it draws marked and empty.
 import './faults.ts';
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { setUserRoles } from '@erp/permissions/server';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
 import { testApp } from '../../src/testing.ts';
+import { type GrantWorkspace, grantWorkspace, type View } from '../permissions/support.ts';
 import {
   AMOUNT,
   COMPANY,
   crmWorkspace,
   DEAL,
+  LIMITED_ROLE,
   type Member,
   NAME,
   objectOf,
@@ -72,7 +79,7 @@ interface Page {
 }
 interface Resolved {
   pages: Page[];
-  recordTypes: { id: string; fields: { id: string; key: string }[] }[];
+  recordTypes: { id: string; fields: { id: string; key: string; unpublished?: boolean }[] }[];
 }
 
 const text = (en: string) => ({ en });
@@ -329,5 +336,160 @@ describe('config.resolved pages name no hidden field', () => {
         expect(text).toContain(INDUSTRY);
       }
     }
+  });
+});
+
+describe('config.resolved pages of a preview name no field the published policy hides', () => {
+  let g: GrantWorkspace;
+  const DRAFT_PAGE = newId();
+  const DRAFT_FIELD = newId();
+  const DRAFT_TYPE = newId();
+  const DRAFT_TYPE_FIELD = newId();
+  const onDraftField = node(newId(), 'list', {
+    typeId: DEAL,
+    columns: [{ field: NAME }, { field: DRAFT_FIELD }],
+  });
+  const onDraftType = node(newId(), 'list', {
+    typeId: DRAFT_TYPE,
+    columns: [{ field: DRAFT_TYPE_FIELD }],
+  });
+  const withDraftBlocks = (root: Node): Node => ({
+    ...root,
+    children: [...(root.children ?? []), onDraftField, onDraftType],
+  });
+  const headersOf = (value: string, ...roles: string[]): Record<string, string> => ({
+    [PREVIEW_HEADER]: value,
+    ...(roles.length === 0 ? {} : { [PREVIEW_ROLES_HEADER]: roles.join(',') }),
+  });
+  const seen = async (m: Member, headers: Record<string, string> = {}): Promise<Resolved> => {
+    const answer = await g.call(m, 'config.resolved', undefined, headers);
+    expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+    return (answer.data as { config: Resolved }).config;
+  };
+  const draftPageOf = (r: Resolved) => r.pages.find((p) => p.id === DRAFT_PAGE);
+  /** Nothing of the answer names what the published limited role may not read. */
+  const namesNothingHidden = (r: Resolved) => {
+    const pages = JSON.stringify(r.pages);
+    for (const id of [AMOUNT, INDUSTRY, COMPANY_NAME]) {
+      expect(fieldIds(r).has(id), id).toBe(false);
+      expect(pages, id).not.toContain(id);
+    }
+  };
+
+  beforeAll(async () => {
+    g = await grantWorkspace({ features: { [ROLE_PREVIEW_FEATURE]: true } });
+    const allow = { allow: true };
+    const all = { read: allow, create: allow, update: allow, delete: allow };
+    const textField = (id: string, key: string, typeId: string) => ({
+      op: 'add',
+      object: {
+        id,
+        kind: 'field',
+        key,
+        body: { typeId, type: 'text', name: text(key), order: 90 },
+      },
+    });
+    const d = await g.draft();
+    const applied = await g.call(g.ws.members.admin, 'builder.draftApply', {
+      expectedRev: d.rev,
+      ops: [
+        {
+          op: 'add',
+          object: {
+            id: DRAFT_TYPE,
+            kind: 'record_type',
+            key: 'x_draft_type',
+            body: { name: text('Draft'), pluralName: text('Drafts'), storage: 'json' },
+          },
+        },
+        textField(DRAFT_TYPE_FIELD, 'x_draft_type_name', DRAFT_TYPE),
+        textField(DRAFT_FIELD, 'x_draft_field', DEAL),
+        // The limited role as the draft has it reads the amount, companies and the new type.
+        {
+          op: 'update',
+          id: LIMITED_ROLE,
+          body: {
+            name: text('Limited'),
+            grants: {},
+            rules: { [DEAL]: all, [COMPANY]: all, [DRAFT_TYPE]: all },
+          },
+        },
+        {
+          op: 'add',
+          object: {
+            id: DRAFT_PAGE,
+            kind: 'page',
+            key: 'x_ts10a_draft_page',
+            body: {
+              ...(page.body as object),
+              root: withDraftBlocks(storedRoot(AMOUNT, INDUSTRY)),
+            },
+          },
+        },
+      ],
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    expect((applied.data as View).open).toBe(true);
+  }, 180_000);
+  afterAll(async () => {
+    await g.discard();
+  });
+  const hold = (...roleIds: string[]) =>
+    setUserRoles(
+      g.ws.db,
+      { userId: null, staffId: null, requestId: 'config-resolved-pages-test' },
+      g.ws.mover.userId,
+      roleIds,
+    );
+
+  it.each(['1', 'live'])(
+    'TS10A pages: a publisher whose published role hides them, previewing the whole draft (%s), is told of none and sees the fields only the draft has',
+    async (value) => {
+      await hold(g.roleOf['config.publish'], LIMITED_ROLE);
+      const r = await seen(g.ws.mover, headersOf(value));
+      namesNothingHidden(r);
+      expect(draftPageOf(r)?.root).toEqual(withDraftBlocks(limitedRoot()));
+      expect(draftPageOf(r)?.vars).toEqual([]);
+      const deal = r.recordTypes.find((t) => t.id === DEAL);
+      expect(deal?.fields.filter((f) => f.unpublished).map((f) => f.id)).toEqual([DRAFT_FIELD]);
+      // The type only the draft has, and companies, stay types the previewer cannot read.
+      expect(r.recordTypes.map((t) => t.id)).toEqual([DEAL]);
+    },
+  );
+
+  it('TS10A pages: a page editor, previewing the published configuration with the draft pages, is told of none', async () => {
+    await hold(g.roleOf['config.edit.pages'], LIMITED_ROLE);
+    const r = await seen(g.ws.mover, headersOf('1'));
+    namesNothingHidden(r);
+    expect(draftPageOf(r)?.root.children?.slice(0, -2)).toEqual(limitedRoot().children);
+    expect(r.recordTypes.flatMap((t) => t.fields).filter((f) => f.unpublished)).toEqual([]);
+  });
+
+  it('TS10A pages: the admin, previewing as the limited role, is told of none that role hides as published', async () => {
+    const admin = g.ws.members.admin;
+    const r = await seen(admin, headersOf('1', LIMITED_ROLE));
+    namesNothingHidden(r);
+    expect(draftPageOf(r)?.root).toEqual(withDraftBlocks(limitedRoot()));
+    // Control: the admin's own preview has the page as the draft stores it, save the column of the
+    // new type, for which the draft gives the admin's role no rule.
+    const own = await seen(admin, headersOf('1'));
+    const stored = withDraftBlocks(storedRoot(AMOUNT, INDUSTRY));
+    expect(draftPageOf(own)?.root).toEqual({
+      ...stored,
+      children: [
+        ...(stored.children ?? []).slice(0, -1),
+        { ...onDraftType, settings: { typeId: DRAFT_TYPE, columns: [] } },
+      ],
+    });
+  });
+
+  it('TS10A pages: previews leave the cached published answers as they were', async () => {
+    await hold(g.roleOf['config.publish'], LIMITED_ROLE);
+    const before = await seen(g.ws.mover);
+    namesNothingHidden(before);
+    expect(draftPageOf(before)).toBeUndefined();
+    await seen(g.ws.mover, headersOf('1'));
+    await seen(g.ws.members.admin, headersOf('1', LIMITED_ROLE));
+    expect(await seen(g.ws.mover)).toEqual(before);
   });
 });

@@ -1,0 +1,65 @@
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 05a53ad04..c8069c0dd 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1505,3 +1505,5 @@ fails unless this table has a row for that KPI.
+ | 2026-12-19 | T06BS12 | KB2 | 100 % (425 of 425 cases pass) | target met; pnpm kpi:billing (whole run 186.0 s) |
+ | 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.0 s) |
+ | 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
++| 2026-12-21 | T18PS11 | KP1 | 821 of 821 tests (fixed in happy-dom and node, 5000 invoices, 1000 payment sequences, 1000 ledgers) | target met |
++| 2026-12-21 | T18PS11 | KP2 | 94 of 94 tests: 256 bytes, 2 golden files, 21 parse cases, 200 round trips | target met |
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index bd7509850..f36a60966 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -2,11 +2,12 @@
+   {
+     "id": "verify",
+     "command": "pnpm verify",
+-    "result": "pass",
+-    "exitCode": 0,
+-    "seconds": 967.2,
+-    "at": "2026-12-18T08:29:46.712Z",
+-    "tail": "push live check skipped: no keys\n ↓ |node-isolated| packages/server/test/live/push.live.test.ts (1 test | 1 skipped)\n ✓ |browser| apps/client/test/search.test.ts (3 tests) 4ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ↓ |node-isolated| packages/server/test/print/kpi.test.ts (1 test | 1 skipped)\n ✓ |node-alone| packages/db/test/contract/sql-isolation.test.ts (5 tests) 8773ms\n   ✓ plain SQL on schema tenant (5)\n     ✓ with no tenant set, on a fresh connection, only rows of that tenant are reached (§2.4, R29) 1744ms\n     ✓ with no tenant set, on a connection that just served a tenant, only rows of that tenant are reached (§2.4, R29) 1838ms\n     ✓ with tenant A set, only rows of that tenant are reached (§2.4, R29) 1871ms\n     ✓ with a tenant without rows set, only rows of that tenant are reached (§2.4, R29) 1780ms\n\n Test Files  965 passed | 17 skipped (982)\n      Tests  34192 passed | 30 skipped (34222)\n   Start at  08:13:41\n   Duration  965.25s (tests 78%, import 18%, environment 2%, transform 1%)\n\nJSON report written to /home/user/System_infra/.tmp/verify/vitest.json\nverify: pnpm test ok in 966.7 s\nverify: ok in 966.9 s"
++    "result": "fail",
++    "exitCode": null,
++    "seconds": 1001.1,
++    "at": "2026-12-21T12:49:43.825Z",
++    "timedOut": true,
++    "tail": "\n ✓ |browser| packages/runtime/test/device/store.test.ts (37 tests) 275ms\n ✓ |browser| packages/formula/test/corpus.test.ts (1088 tests) 256ms\n ✓ |browser| packages/runtime/test/print/print.test.tsx (8 tests) 227ms\nstdout | packages/formula/test/corpus-browser.test.ts > the formula corpus in the browser environment > runs every example and each one passes\nKF1 browser 1086/1086\n\n ✓ |browser| packages/formula/test/corpus-browser.test.ts (2 tests) 237ms\n ✓ |browser| packages/runtime/test/device/persist.test.ts (23 tests) 259ms\n ✓ |browser| packages/runtime/test/offline/queue-merge.test.ts (102 tests) 245ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/db/test/write-path/commit-change.test.ts (6 tests) 216ms\nverify: SIGTERM, stopping every phase\n ELIFECYCLE  Command failed.\n ✓ |node-isolated| packages/server/test/ai/route.test.ts (40 tests) 199ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ELIFECYCLE  Test failed. See above for more details.\nverify: pnpm test stopped after 1000.7 s (another phase failed)\n\ntimed out after 1000 s"
+   },
+   {
+     "id": "test:e2e",
+@@ -63,9 +64,9 @@
+     "command": "pnpm check:selftest",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 25.1,
+-    "at": "2026-12-18T09:04:10.368Z",
+-    "tail": "selftest: egress-only/imapflow-import fails as expected\nselftest: egress-only/ky-import fails as expected\nselftest: egress-only/node-https-import fails as expected\nselftest: egress-only/seam-outside-test fails as expected\nselftest: egress-only/testing-import-in-src fails as expected\nselftest: egress-only/testing-import-in-src-test-folder fails as expected\nselftest: egress-only/undici-import fails as expected\nselftest: egress-only/websocket fails as expected\nselftest: settings-docs/missing fails as expected\nselftest: settings-docs/stale fails as expected\nselftest: record-tables/db-src fails as expected\nselftest: record-tables/index-v2 fails as expected\nselftest: record-tables/mixed fails as expected\nselftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest ok: 163 fixtures of 29 checks"
++    "seconds": 23.4,
++    "at": "2026-12-21T12:16:20.510Z",
++    "tail": "selftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest ok: 198 fixtures of 35 checks"
+   },
+   {
+     "id": "rehearse:restore",
+@@ -442,8 +443,8 @@
+     "command": "node tools/checks/frozen.mjs --reviewed",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 0.4,
+-    "at": "2026-12-18T11:28:56.344Z",
++    "seconds": 0.6,
++    "at": "2026-12-21T12:16:21.085Z",
+     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
+   },
+   {
+@@ -452,7 +453,7 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 0,
+-    "at": "2026-12-18T11:28:56.374Z",
++    "at": "2026-12-21T12:16:21.114Z",
+     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
+   },
+   {

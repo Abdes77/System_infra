@@ -1,8 +1,8 @@
 // `offline`: offline use (docs/design/part-21.md §4.2, track T21B). The request path has checked
 // the feature `offline.use` and the grant `customize` before a handler runs. The three writes are
 // refused with `FORBIDDEN` in a support session (the consent is the tenant's own, as
-// `push.subscribe` refuses staff) and in a preview (`previewAsked`: the context's schema and
-// configuration are then the draft's), before any input is checked. `../offline/settings.ts`
+// `push.subscribe` refuses staff) and in a preview (`previewAsked`: the context's
+// configuration is then the draft's), before any input is checked. `../offline/settings.ts`
 // checks the input and writes.
 //
 // The member's procedures (T21BS03) need no grant but `devicesAll` (`manageMembers`, checked by

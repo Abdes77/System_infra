@@ -64,6 +64,7 @@ import {
   ownOutput,
   PDF_CONTENT_TYPE,
   readOutput,
+  XLSX_CONTENT_TYPE,
 } from '../print/outputs.ts';
 import { findTemplate, listTemplates } from '../print/template.ts';
 import { impl } from './base.ts';
@@ -75,8 +76,6 @@ export const PRINT_LANGUAGES: readonly string[] = ['en', 'ar-XB'];
 export const MAX_PRINT_PENDING = 10;
 /** How long a download link works: 60 seconds. */
 export const PRINT_DOWNLOAD_SECONDS = 60;
-/** The content type of a spreadsheet output (report exports). */
-const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** An IANA name: `UTC`, `Europe/Paris`, `America/Argentina/Buenos_Aires`, `Etc/GMT+1`. */
@@ -84,16 +83,16 @@ const ZONE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,3}$/;
 /** A language tag of an `Accept-Language` header. */
 const LOCALE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
 
-const refuse = (path: string, code: string): ValidationError =>
+export const refuse = (path: string, code: string): ValidationError =>
   new ValidationError([{ path, code }]);
 
 /** `lang` when it is a catalog language, else English. */
-function catalogLang(lang: string | undefined): string {
+export function catalogLang(lang: string | undefined): string {
   return lang !== undefined && PRINT_LANGUAGES.includes(lang) ? lang : 'en';
 }
 
 /** The IANA time zone `value` in its canonical form; `UTC` when absent; else `VALIDATION`. */
-function zoneOf(value: string | undefined): string {
+export function zoneOf(value: string | undefined): string {
   if (value === undefined) return 'UTC';
   if (value.length <= 64 && ZONE.test(value)) {
     try {
@@ -225,9 +224,12 @@ function idsIn(value: unknown): string[] {
 }
 
 // ---------- render ----------
+//
+// `reports.export` (procedures/reports.ts) asks for its files with the helpers below too: the same
+// lock, the same count of every output of the person (prints and report exports), the same replay.
 
 /** Stops the change of a repeated `commandId`: nothing is written, the first output answers. */
-class RenderReplay extends Error {
+export class RenderReplay extends Error {
   constructor(readonly outputId: string) {
     super('print.render: the command was seen before');
     this.name = 'RenderReplay';
@@ -235,14 +237,29 @@ class RenderReplay extends Error {
 }
 
 /** Locks the print requests of one person in this tenant until the transaction ends. */
-async function lockRequester(tx: TenantWriteTx, userId: string): Promise<void> {
+export async function lockRequester(tx: TenantWriteTx, userId: string): Promise<void> {
   await tx.query('select pg_advisory_xact_lock(hashtextextended($1::text, 0))', [
     `print.render:${tx.tenantId}:${userId}`,
   ]);
 }
 
+/**
+ * Refuses with `{ path: 'pageId', code: 'too_many' }` while `MAX_PRINT_PENDING` outputs of the
+ * person, of either source (`print` or `report`), are `queued` or `running`. Called after
+ * `lockRequester` in the same transaction, so two requests cannot both pass it.
+ */
+export async function refuseTooMany(tx: TenantWriteTx, userId: string): Promise<void> {
+  const [row] = await tx.query<{ n: number }>(
+    `select count(*)::int as n from tenant.print_outputs
+      where tenant_id = $1::uuid and user_id = $2::uuid
+        and state in ('queued', 'running')`,
+    [tx.tenantId, userId],
+  );
+  if (Number(row?.n ?? 0) >= MAX_PRINT_PENDING) throw refuse('pageId', 'too_many');
+}
+
 /** The output id `completeCommand` stored for the command; a key of another kind is refused. */
-function replayedOutput(result: Json | null): string {
+export function replayedOutput(result: Json | null): string {
   const id = (result as { id?: unknown } | null)?.id;
   if (typeof id !== 'string' || !UUID.test(id)) throw refuse('commandId', 'key_reused');
   return id;
@@ -378,13 +395,7 @@ export const print = {
               });
               if (claim.replay) throw new RenderReplay(replayedOutput(claim.result));
             }
-            const [row] = await tx.query<{ n: number }>(
-              `select count(*)::int as n from tenant.print_outputs
-                where tenant_id = $1::uuid and user_id = $2::uuid
-                  and state in ('queued', 'running')`,
-              [tx.tenantId, user.id],
-            );
-            if (Number(row?.n ?? 0) >= MAX_PRINT_PENDING) throw refuse('pageId', 'too_many');
+            await refuseTooMany(tx, user.id);
           },
           apply: async (tx) => {
             await createOutput(tx, {
@@ -478,6 +489,9 @@ export const print = {
       const record = await readable(store, typeId, recordId);
       if (!record) throw new NotFoundError('unknown record');
       const output = await copyAllowed(ctx, own, { unattached: true });
+      // A report is about no record (design 2.21 speaks of documents): its file stays in "My
+      // files". Refused after the copy rule (a stale file keeps its answer), before any change.
+      if (output.source === 'report') throw refuse('outputId', 'report_not_attachable');
       attachableField(ctx, typeId, fieldId);
       const ref = { outputId: output.id, userId: user.id, fileId: output.fileId as string };
       const target = { typeId: record.typeId, recordId: record.id, fieldId };

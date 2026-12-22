@@ -2,10 +2,10 @@
 // tenant A while tenants B and C hold marked rows (B: the isolation world's tenant; C: a tenant
 // whose names and addresses carry its own mark) and pending invitations; nothing of B or C is
 // read into what the job produces or changed by it, and an event of A that names B's or C's rows
-// does nothing to them. `auth.invitation.email` has its own case below; every other job of
-// `registerServerJobs()` (the `on.<key>` jobs of `outboxHandlers`) and of `registerStaffJobs()`
-// gets a generated case from its entry in packages/server/test/isolation-jobs, and a job without
-// an entry is a failing case. The marker case of T02A attack 6 holds the list against the
+// does nothing to them. `auth.invitation.email` and `billing.notice` have their own cases below;
+// every other job of `registerServerJobs()` (the `on.<key>` jobs of `outboxHandlers`) and of
+// `registerStaffJobs()` gets a generated case from its entry in packages/server/test/isolation-jobs,
+// and a job without an entry is a failing case. The marker case of T02A attack 6 holds the list against the
 // registries; attack 7 asserts that the table cases of `tenant.jobs_done` are generated.
 import './faults.ts';
 import { mkdtempSync } from 'node:fs';
@@ -28,10 +28,11 @@ import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { countOrCode, DENIED, insertSql } from '../../../db/test/contract/support.ts';
 import { registerStaffJobs } from '../../../server-admin/src/jobs/index.ts';
-import { readFakeInbox } from '../../src/adapters/email.ts';
+import { readFakeInbox, readFakeInboxSince } from '../../src/adapters/email.ts';
 import { inviteMember } from '../../src/auth/index.ts';
 import { outboxHandlers } from '../../src/cron.ts';
 import { registerServerJobs } from '../../src/index.ts';
+import { BILLING_NOTICE_JOB } from '../../src/jobs/billing-notice.ts';
 import { INVITATION_EMAIL_JOB } from '../../src/jobs/invitation-email.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import type { JobCaseIds, JobEntry, JobInputs } from '../isolation-jobs/types.ts';
@@ -61,7 +62,7 @@ const jobEntries: JobInputs = Object.assign(
 );
 
 /** The jobs this file has a case of its own for; every other job is generated from its entry. */
-const OWN_CASES = new Set([INVITATION_EMAIL_JOB]);
+const OWN_CASES = new Set([INVITATION_EMAIL_JOB, BILLING_NOTICE_JOB]);
 
 // The registries are read before the cases are made, so every job gets its case.
 resetJobs();
@@ -268,6 +269,94 @@ describe('tenant jobs', () => {
     await expectBAndCUnchanged();
   }, 120_000);
 
+  it(`tenant job ${BILLING_NOTICE_JOB}: A's notice mails only A's billing user; an event of A naming B's notice sends nothing for B, and B's and C's rows are neither read nor changed`, async () => {
+    const tenantA = w.a.ids.tenantId;
+    const tenantB = w.b.ids.tenantId;
+    const platformSql = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (conn) => conn.query(text, params));
+    // A is overdue since an hour, its owner responsible for payment; B holds an unsent notice of
+    // its own (the table is no part of the fingerprint, so it is read by name below).
+    const [wasA] = await platformSql(
+      `select billing_user_id::text as billing_user_id, past_due_since
+         from platform.tenant_billing where tenant_id = $1::uuid`,
+      [tenantA],
+    );
+    const since = new Date(Date.now() - 60 * 60 * 1000);
+    const keyA = `past_due:${since.toISOString().slice(0, 10)}:d0`;
+    const keyB = 'shut:2026-01-02';
+    await platformSql(
+      `insert into platform.tenant_billing (tenant_id, billing_user_id, past_due_since)
+       values ($1::uuid, $2::uuid, $3)
+       on conflict (tenant_id) do update
+         set billing_user_id = excluded.billing_user_id, past_due_since = excluded.past_due_since`,
+      [tenantA, w.a.ids.ownerId, since],
+    );
+    await platformSql(
+      `insert into platform.billing_notices (tenant_id, key, kind) values ($1::uuid, $2, 'shut')
+       on conflict (tenant_id, key) do nothing`,
+      [tenantB, keyB],
+    );
+    const noticeOfB = () =>
+      platformSql(
+        `select key, kind, attempts, sent_at, claimed_at from platform.billing_notices
+          where tenant_id = $1::uuid order by key`,
+        [tenantB],
+      );
+    const wasB = await noticeOfB();
+    const started = Date.now();
+    try {
+      await writeEventOf(tenantA, 'billing.notice', { key: keyA, kind: 'payment_failed' });
+      const ran = await runJobsUntilIdle({ tenantIds: [tenantA] });
+      expect(ran.every((r) => r.tenantId === tenantA)).toBe(true);
+      expect(ran.filter((r) => r.job === BILLING_NOTICE_JOB).map((r) => r.outcome)).toEqual([
+        'done',
+      ]);
+      // Control: A's billing user got A's mail, with nothing of B or C in it.
+      const mail = await readFakeInboxSince(w.a.ownerEmail, started);
+      expect(mail).toHaveLength(1);
+      expect(mail[0]?.text).toContain(w.a.ids.host);
+      expect(leaksOf(mail, w.b)).toEqual([]);
+      expect(leaksOfC(mail)).toEqual([]);
+
+      // Events of A that name B's notice (and B and C as tenants) send nothing for B or C and
+      // touch none of their rows; the one whose kind holds for A is A's own notice, mailed once.
+      await writeEventOf(tenantA, 'billing.notice', { key: keyB, kind: 'shut', tenantId: tenantB });
+      await writeEventOf(tenantA, 'billing.notice', {
+        key: keyA,
+        kind: 'payment_failed',
+        tenantId: tenantB,
+      });
+      await writeEventOf(tenantA, 'billing.notice', {
+        key: keyA,
+        kind: 'payment_failed',
+        tenantId: c.tenantId,
+      });
+      const forged = await runJobsUntilIdle({ tenantIds: [tenantA] });
+      expect(forged.every((r) => r.tenantId === tenantA)).toBe(true);
+      expect(forged.filter((r) => r.job === BILLING_NOTICE_JOB).map((r) => r.outcome)).toEqual([
+        'done',
+        'done',
+        'done',
+      ]);
+      expect(await readFakeInboxSince(w.a.ownerEmail, started)).toHaveLength(1);
+      expect(await readFakeInboxSince(w.b.ownerEmail, started)).toEqual([]);
+      expect(await readFakeInboxSince(w.b.memberEmail, started)).toEqual([]);
+      expect(await readFakeInboxSince(`owner.${c.sentinel}@example.test`, started)).toEqual([]);
+      expect(await noticeOfB()).toEqual(wasB);
+      await expectBAndCUnchanged();
+    } finally {
+      await platformSql(
+        `update platform.tenant_billing set billing_user_id = $2::uuid, past_due_since = $3
+          where tenant_id = $1::uuid`,
+        [tenantA, wasA?.billing_user_id ?? null, wasA?.past_due_since ?? null],
+      );
+      await platformSql(
+        'delete from platform.billing_notices where tenant_id = $1::uuid and key = $2',
+        [tenantB, keyB],
+      );
+    }
+  }, 120_000);
+
   // The `on.<key>` jobs of `outboxHandlers` and the staff jobs, from their registry entries.
   for (const name of generated) {
     const entry = jobEntries[name];
@@ -283,9 +372,11 @@ describe('tenant jobs', () => {
   }
 
   it('T02A attack 6: every registered job has a case', () => {
-    // The registries this file read are the product's: the invitation email and one job per
-    // entry of outboxHandlers; staff jobs, when there are any, are named `staff.<…>`.
+    // The registries this file read are the product's: the invitation email, the billing notice
+    // and one job per entry of outboxHandlers; staff jobs, when there are any, are named
+    // `staff.<…>`.
     expect(registered).toContain(INVITATION_EMAIL_JOB);
+    expect(registered).toContain(BILLING_NOTICE_JOB);
     for (const key of Object.keys(outboxHandlers)) expect(registered).toContain(`on.${key}`);
     // Every job has a case of its own here or a generated one from its entry.
     const withoutCase = registered.filter((n) => !OWN_CASES.has(n) && !jobEntries[n]);

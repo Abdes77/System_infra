@@ -37,16 +37,17 @@ import {
   type ThemeBody,
   toSchemaView,
 } from '../index.ts';
-import { copyStoredPages } from '../resolve.ts';
+import { copyStoredPages, type LiveSide, resolvePreview } from '../resolve.ts';
 import { getDraft, getPublished } from './store.ts';
 import { layersOf } from './tenant-store.ts';
 
 export { rolesOf, toSchemaView };
 
 /**
- * How a preview is answered (configuration.md §8.3): `full`, the whole open draft (a holder of
- * `config.publish`); `pages`, the published version with the draft's pages, navigation items and
- * theme laid over its document (`previewDoc`). `readOnly`: the access policy refuses every write.
+ * How a preview is drawn (configuration.md §8.3): `full`, from the whole open draft (a holder of
+ * `config.publish`); `pages`, from the published version with the draft's pages, navigation items
+ * and theme laid over its document (`previewDoc`). Records are answered from the published
+ * version either way (`loadAccess`). `readOnly`: the access policy refuses every write.
  * `asRoles`: a preview as these roles (§8.3): the ids of live roles of the preview stack count,
  * others are ignored; with none of them left it is the preview of the user's own roles.
  */
@@ -205,8 +206,13 @@ export interface LoadAccessInput {
   attributes?: AttributeCache;
 }
 export interface Access {
-  /** What this user sees (§5). */
+  /** What this user sees (§5); in a preview without the fields only the draft has. */
   config: ResolvedConfig;
+  /**
+   * A preview only: what `config.resolved` answers, `config` with the fields only the draft has,
+   * marked `unpublished` (§8.3). Nothing else may use it: the record store does not know them.
+   */
+  drawn?: ResolvedConfig;
   /** Every record type and field, hidden ones included, as the record store takes them. */
   schema: SchemaView;
   /** What this user may do, by record type. */
@@ -289,49 +295,61 @@ export function loaderStats(): { resolved: number; hits: number } {
 }
 
 /**
- * The configuration, the schema and the access policy of one user of one tenant. With a
- * read-only preview the policy is `readOnlyPolicy` of the user's policy on the preview stack.
- * With a preview as roles (`preview.asRoles`, at least one of them a live role of the preview
- * stack) the configuration is resolved as those roles and the policy is `readOnlyPolicy` of the
- * intersection of the user's own policy and the policy of those roles, both on the preview
- * stack, whatever `readOnly` says: it never allows more than the user's own policy, and nothing
- * is written. The user keeps their own id, so "own records" are the user's.
+ * The configuration, the schema and the access policy of one user of one tenant. The data side
+ * (`schema`, `policy`, `attributes`) always comes from the **published** version and the roles the
+ * user holds in it, in a preview too (configuration.md §8.3): a preview takes from the draft only
+ * what is drawn (`config`: pages, navigation, home page, views; `drawn`: also its new fields,
+ * marked and empty), so no role, record type or field of a draft reads or writes a record. With a read-only preview the policy is `readOnlyPolicy` of
+ * the user's policy. With a preview as roles (`preview.asRoles`, at least one of them a live role
+ * of the preview stack) the configuration is drawn as those roles and the policy is
+ * `readOnlyPolicy` of the intersection of the user's own policy and the policy of those roles as
+ * published, whatever `readOnly` says: it never allows more than the user's own policy, a role
+ * only the draft has allows nothing, and nothing is written. The user keeps their own id, so
+ * "own records" are the user's.
  */
 export async function loadAccess(input: LoadAccessInput): Promise<Access> {
-  const { tenantId, features } = input;
+  const { tenantId, features, preview } = input;
   // Only the id: attribute members a caller put on `input.user` are dropped here, so the policy's
   // attributes come from the tenant's own database and nowhere else (design part 12, 5.4).
   const user: PolicyUser = { id: input.user.id };
   const db = getTenantDb(tenantId);
-  const loaded = await loadConfigInput(tenantId, { preview: input.preview });
+  const live = await loadPublished(db);
   const roleIds = user.id === null ? [] : await (input.roles ?? sharedRoles).get(db, user.id);
   const attributes =
-    user.id === null ? null : await holderAttributes(loaded, db, user.id, input.attributes);
+    user.id === null ? null : await holderAttributes(live, db, user.id, input.attributes);
   // The user the policies are built for; `resolveConfig` gets `user`, never the attributes.
   const member: PolicyUser = attributes === null ? user : { ...attributes, id: user.id };
-  const configInput: ConfigInput = { layers: loaded.layers, doc: loaded.doc, features };
-  const effective = effectiveOf(loaded);
+  const effective = effectiveOf(live);
   const held = user.id === null ? [] : rolesOf(effective, roleIds);
+  const schema = toSchemaView(effective);
   const policy = buildAccessPolicy(held, member);
+  if (preview === undefined) {
+    return { config: resolvedFor(input, live, held, user), schema, policy, attributes };
+  }
+
+  // What is drawn. A preview neither reads nor writes the cache of resolved configurations.
+  const drawn = await loadConfigInput(tenantId, { preview });
+  const drawnInput: ConfigInput = { layers: drawn.layers, doc: drawn.doc, features };
   const viewed =
-    input.preview?.asRoles && user.id !== null ? rolesOf(effective, input.preview.asRoles) : [];
+    preview.asRoles && user.id !== null
+      ? rolesOf(effectiveOf(drawn), preview.asRoles).map((r) => r.id)
+      : [];
+  resolvedRuns += 1;
+  const side: LiveSide = { effective, held };
   if (viewed.length > 0) {
-    resolvedRuns += 1;
+    // Their rules as published: a role only the draft has is not among them and allows nothing.
+    const theirs = rolesOf(effective, viewed);
     return {
-      config: resolveConfig(
-        configInput,
-        viewed.map((r) => r.id),
-        user,
-      ),
-      schema: toSchemaView(effective),
-      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(viewed, member))),
+      ...resolvePreview(drawnInput, viewed, user, { ...side, viewed: theirs }),
+      schema,
+      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(theirs, member))),
       attributes,
     };
   }
   return {
-    config: resolvedFor(input, loaded, configInput, roleIds, held, user),
-    schema: toSchemaView(effective),
-    policy: input.preview?.readOnly === true ? readOnlyPolicy(policy) : policy,
+    ...resolvePreview(drawnInput, roleIds, user, side),
+    schema,
+    policy: preview.readOnly ? readOnlyPolicy(policy) : policy,
     attributes,
   };
 }
@@ -343,7 +361,7 @@ const roleVarFlags = new WeakMap<ConfigStack, boolean>();
  * Whether some live role of the stack allows an action with a condition that names a role
  * variable (design part 12, 2.7, 2.8), read from the raw rules as stored (`usesRoleVars`). For a
  * published version it is computed once per tenant and version (the stack object `loadConfigInput`
- * keeps); a preview computes it on its own stack. Without it no attribute is read.
+ * keeps). Without it no attribute is read.
  */
 export function roleVarsUsed(stack: ConfigStack): boolean {
   const known = roleVarFlags.get(stack);
@@ -385,21 +403,15 @@ export async function holderAttributes(
 }
 
 /**
- * The resolved configuration for the held roles: from the cache, or computed and kept. A preview
- * never reads or writes the cache, whatever its members.
+ * The published configuration resolved for the held roles: from the cache, or computed and kept.
+ * Never called for a preview.
  */
 function resolvedFor(
   input: LoadAccessInput,
   loaded: LoadedConfig,
-  configInput: ConfigInput,
-  roleIds: readonly string[],
   held: readonly { id: string }[],
   user: PolicyUser,
 ): ResolvedConfig {
-  if (input.preview !== undefined || loaded.draft) {
-    resolvedRuns += 1;
-    return resolveConfig(configInput, roleIds, user);
-  }
   const key = resolvedKey(
     input.tenantId,
     loaded.version,
@@ -414,7 +426,9 @@ function resolvedFor(
     return hit;
   }
   resolvedRuns += 1;
-  return keepResolved(key, resolveConfig(configInput, roleIds, user));
+  const { layers, doc } = loaded;
+  const ids = held.map((r) => r.id);
+  return keepResolved(key, resolveConfig({ layers, doc, features: input.features }, ids, user));
 }
 
 /**

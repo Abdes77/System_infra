@@ -1,0 +1,49 @@
+{
+  "id": "chat.list-filter-sort",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": ["List the deals with Alder in their name, sorted by name from A to Z."],
+  "expect": {
+    "toolsAny": ["list_records"],
+    "toolsNone": [],
+    "answerIncludes": ["Alder 1 expansion"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "limit": 10,
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "contains",
+                "left": {
+                  "field": "{{field.deal.name}}"
+                },
+                "right": {
+                  "value": "Alder"
+                }
+              }
+            },
+            "sort": [
+              {
+                "field": "{{field.deal.name}}",
+                "dir": "asc"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "text": "The deals with Alder in the name: {{last}}"
+    }
+  ],
+  "note": "A filter and a sort in one list_records call; the first deal in name order is in the answer."
+}

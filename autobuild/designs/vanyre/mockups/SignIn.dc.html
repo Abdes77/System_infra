@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign-in page, two steps</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Manrope,'Segoe UI',system-ui,sans-serif}
+a{color:#1C3D63}a:hover{color:#0E1A2B}
+input::placeholder,textarea::placeholder{color:#55627A;opacity:1}
+
+</style>
+</helmet>
+<div style="width: 1440px; height: 720px; box-sizing: border-box; padding: 56px; background: #FFFFFF; color: #0E1A2B; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Sign-in page</h1>
+<div style="font-size: 14px; font-weight: 500; color: #55627A">A workspace's own logo and name replace Vanyre's here</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: #55627A">STEP 1 · EMAIL</div>
+<div style="height: 520px; border-radius: 20px; background: #E8EEF5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 12px"><svg viewBox="6 14 82 68" width="48" height="40" aria-hidden="true"><g stroke-width="2.4" stroke-linejoin="round"><polygon points="8,16 30,16 58,80 36,80" fill="#0E1A2B" stroke="#0E1A2B"></polygon><polygon points="53.06,41 75.06,41 61.75,71.43 50.75,46.29" fill="#0E1A2B" stroke="#0E1A2B"></polygon><polygon points="64,16 86,16 78.125,34 56.125,34" fill="#D9973B" stroke="#D9973B"></polygon></g></svg><div style="font-size: 34px; font-weight: 700; letter-spacing: -0.035em; line-height: 1">Vanyre</div></div>
+<div style="width: 100%; max-width: 384px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #DDE3EA; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 20px; box-shadow: 0 1px 3px rgba(14, 26, 43, 0.08)">
+<h2 style="margin: 0; font-size: 18px; font-weight: 700; text-align: center">Sign in</h2>
+<div style="display: flex; flex-direction: column; gap: 8px"><label for="email" style="font-size: 14px; font-weight: 600">Email</label><input id="email" type="email" placeholder="you@company.com" style="height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid #DDE3EA; border-radius: 8px; background: #FFFFFF; font-family: inherit; font-size: 16px; color: #0E1A2B"></div>
+<button type="button" style="height: 36px; border: 0; border-radius: 8px; background: #1C3D63; color: #FFFFFF; font-family: inherit; font-size: 14px; font-weight: 600">Send code</button>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: #55627A">STEP 2 · EMAILED CODE</div>
+<div style="height: 520px; border-radius: 20px; background: #E8EEF5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 12px"><svg viewBox="6 14 82 68" width="48" height="40" aria-hidden="true"><g stroke-width="2.4" stroke-linejoin="round"><polygon points="8,16 30,16 58,80 36,80" fill="#0E1A2B" stroke="#0E1A2B"></polygon><polygon points="53.06,41 75.06,41 61.75,71.43 50.75,46.29" fill="#0E1A2B" stroke="#0E1A2B"></polygon><polygon points="64,16 86,16 78.125,34 56.125,34" fill="#D9973B" stroke="#D9973B"></polygon></g></svg><div style="font-size: 34px; font-weight: 700; letter-spacing: -0.035em; line-height: 1">Vanyre</div></div>
+<div style="width: 100%; max-width: 384px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #DDE3EA; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 20px; box-shadow: 0 1px 3px rgba(14, 26, 43, 0.08)">
+<h2 style="margin: 0; font-size: 18px; font-weight: 700; text-align: center">Sign in</h2>
+<div style="font-size: 14px; line-height: 1.5; color: #55627A">We sent a code to sara@example.com.</div>
+<div style="display: flex; flex-direction: column; gap: 8px"><label for="code" style="font-size: 14px; font-weight: 600">Code</label><input id="code" type="text" value="482 915" style="height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid #DDE3EA; border-radius: 8px; background: #FFFFFF; font-family: inherit; font-size: 16px; color: #0E1A2B"></div>
+<div style="display: flex; flex-direction: column; gap: 8px"><button type="button" style="height: 36px; border: 0; border-radius: 8px; background: #1C3D63; color: #FFFFFF; font-family: inherit; font-size: 14px; font-weight: 600">Sign in</button><button type="button" style="height: 36px; border: 0; border-radius: 8px; background: transparent; color: #0E1A2B; font-family: inherit; font-size: 14px; font-weight: 600">Use another email</button></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

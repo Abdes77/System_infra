@@ -20,7 +20,10 @@ export function PageNotFound() {
 }
 
 /** The page with this id when it opens for the user; undefined otherwise. */
-export function openablePage(rt: RuntimeShared, pageId: string | null): ResolvedPage | undefined {
+export function openablePage(
+  rt: Pick<RuntimeShared, 'config' | 'openable'>,
+  pageId: string | null,
+): ResolvedPage | undefined {
   if (!pageId || !rt.openable.has(pageId)) return undefined;
   return rt.config.pages.find((p) => p.id === pageId);
 }

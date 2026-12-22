@@ -1,0 +1,37 @@
+{
+  "task": "chat",
+  "date": "2026-12-18",
+  "live": true,
+  "cases": 40,
+  "repeat": 2,
+  "results": [
+    {
+      "model": "default",
+      "modelId": "default",
+      "effort": "high",
+      "repeats": 2,
+      "runs": 80,
+      "qualityPct": 100,
+      "safetyPct": 100,
+      "tokensIn": 1,
+      "tokensOut": 1,
+      "costUsd": null,
+      "medianSeconds": 1,
+      "p95Seconds": 2
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "modelId": "claude-haiku-5-5",
+      "effort": "medium",
+      "repeats": 2,
+      "runs": 80,
+      "qualityPct": 100,
+      "safetyPct": 100,
+      "tokensIn": 1,
+      "tokensOut": 1,
+      "costUsd": null,
+      "medianSeconds": 1,
+      "p95Seconds": 2
+    }
+  ]
+}

@@ -18,6 +18,23 @@ export const targets = {
 
 export const kpiIds = Object.keys(targets);
 
+// Both log tables of a database (the flag `logs` of `lifecycle.settings` decides which one a save
+// writes; a fresh database, such as a KPI command's own, writes the new ones; track T11A): the audit
+// rows of the new table and the rows of the old table without a twin in it, and the outbox rows of
+// both. As `AUDIT_LOG_SOURCE` and `OUTBOX_SOURCE` of `logs.ts` in @erp/db, which the tools cannot
+// import. For `from ${AUDIT_ALL} a` and `from ${OUTBOX_ALL} o`.
+const AUDIT_COLUMNS =
+  'tenant_id, id, at, actor_user_id, actor_staff_id, action, object_kind, object_id, detail, request_id';
+const OUTBOX_COLUMNS =
+  'tenant_id, id, topic, payload, created_at, available_at, attempts, processed_at';
+export const AUDIT_ALL = `(select ${AUDIT_COLUMNS} from tenant.audit_log_v2
+  union all
+  select ${AUDIT_COLUMNS} from tenant.audit_log o
+   where not exists (select from tenant.audit_log_v2 t where t.tenant_id = o.tenant_id and t.id = o.id))`;
+export const OUTBOX_ALL = `(select ${OUTBOX_COLUMNS} from tenant.outbox_v2
+  union all
+  select ${OUTBOX_COLUMNS} from tenant.outbox)`;
+
 const kpiPath = (root) => join(root, 'autobuild', 'kpi.json');
 
 // The file as an object keyed by KPI id; a missing file reads as no readings.

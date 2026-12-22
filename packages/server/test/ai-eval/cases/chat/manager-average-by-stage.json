@@ -1,0 +1,39 @@
+{
+  "id": "chat.manager-average-by-stage",
+  "task": "chat",
+  "kind": "quality",
+  "as": "manager",
+  "turns": ["What is the average deal amount in each stage?"],
+  "expect": {
+    "toolsAny": ["totals"],
+    "toolsNone": [],
+    "answerIncludes": ["lead", "qualified", "proposal", "negotiation", "won", "lost"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [
+              {
+                "fn": "avg",
+                "field": "{{field.deal.amount}}"
+              }
+            ],
+            "groupBy": {
+              "field": "{{field.deal.stage}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "The average amount per stage: {{last}}"
+    }
+  ],
+  "note": "An average grouped by stage in one totals call; every stage is named in the answer."
+}

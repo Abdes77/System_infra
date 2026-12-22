@@ -1,0 +1,1619 @@
+diff --git a/packages/country-packs/src/conditions.ts b/packages/country-packs/src/conditions.ts
+index d3c4a1609..5f2a66563 100644
+--- a/packages/country-packs/src/conditions.ts
++++ b/packages/country-packs/src/conditions.ts
+@@ -1,6 +1,8 @@
+ // Conditions of a pack (design part 14, P3): the shape check that `validatePack` runs on every
+-// `when` of `invoice`. Conditions are JSON, never code; T14CS06 adds their evaluation to this file.
++// `when` of `invoice`, and their evaluation over the facts of one invoice (T14CS06). Conditions are
++// JSON, never code.
+ import { TAX_CATEGORIES } from '@erp/tax';
++import type { Condition, PackFacts } from './format.ts';
+ import type { PackIssue, PackIssueCode } from './validate.ts';
+ import { FACT_KEYS, TAX_REASONS } from './vocabulary.ts';
+ 
+@@ -118,3 +120,31 @@ function walk(
+   // sellerCountry
+   if (!COUNTRY.test(value)) add(`${path}.eq`, 'country');
+ }
++
++/**
++ * Whether `cond` holds for `facts`. `all` of `[]` is true, `any` of `[]` false, `not` negates;
++ * `{ fact, has }` is true when the fact's list contains the value; `{ fact, eq }` compares with
++ * `===`. Facts are trusted as typed (the caller builds them); a condition that is none of the six
++ * shapes (which `validatePack` refuses) throws `TypeError`. Pure: never changes its input.
++ */
++export function evaluateCondition(cond: Condition, facts: PackFacts): boolean {
++  const c = cond as unknown;
++  if (!isRecord(c)) throw new TypeError('a condition is an object');
++  if (Object.hasOwn(c, 'all')) {
++    return (member(c, 'all') as Condition[]).every((x) => evaluateCondition(x, facts));
++  }
++  if (Object.hasOwn(c, 'any')) {
++    return (member(c, 'any') as Condition[]).some((x) => evaluateCondition(x, facts));
++  }
++  if (Object.hasOwn(c, 'not')) return !evaluateCondition(member(c, 'not') as Condition, facts);
++  const fact = member(c, 'fact');
++  if (typeof fact !== 'string' || !(FACT_KEYS as readonly string[]).includes(fact)) {
++    throw new TypeError(`a condition names an unknown fact: ${String(fact)}`);
++  }
++  const value = (facts as unknown as Record<string, unknown>)[fact];
++  if (Object.hasOwn(c, 'has')) {
++    return Array.isArray(value) && (value as unknown[]).includes(member(c, 'has'));
++  }
++  if (Object.hasOwn(c, 'eq')) return value === member(c, 'eq');
++  throw new TypeError('a fact condition has neither eq nor has');
++}
+diff --git a/packages/country-packs/src/index.ts b/packages/country-packs/src/index.ts
+index 431519a77..4c646d728 100644
+--- a/packages/country-packs/src/index.ts
++++ b/packages/country-packs/src/index.ts
+@@ -7,6 +7,7 @@
+ // and exactly `@erp/money` or `@erp/tax`. Packs are data: JSON files under `packs/<id>/`.
+ // Add each new name here by name, never as a star export.
+ 
++export { evaluateCondition } from './conditions.ts';
+ export type {
+   BoxDef,
+   ChartSection,
+@@ -25,6 +26,17 @@ export type {
+   TaxSection,
+ } from './format.ts';
+ export { PACK_FORMAT } from './format.ts';
++export type { PackDefaults, PackTaxCodeInfo } from './lookups.ts';
++export {
++  defaultsOf,
++  findTaxCode,
++  form1099Threshold,
++  legalMentions,
++  nexusRule,
++  rateOn,
++  reportOf,
++  taxCodesOn,
++} from './lookups.ts';
+ export type { PackAnswer, PackRegistry, RegistryIssue } from './registry.ts';
+ export {
+   createRegistry,
+diff --git a/packages/country-packs/src/lookups.ts b/packages/country-packs/src/lookups.ts
+new file mode 100644
+index 000000000..f70b24abf
+--- /dev/null
++++ b/packages/country-packs/src/lookups.ts
+@@ -0,0 +1,280 @@
++// Pure lookups on a resolved country pack (design part 14, P4): the tax codes valid on a day, the
++// `find` of `determineTax`, the rate of a code on a day, the legal mentions of an invoice, the US
++// nexus rule of a state, a report definition, the 1099-NEC threshold of a year and the pack's
++// defaults. A rate change takes effect on its `validFrom` day with no tenant write (design P2).
++// Every function is pure and never changes its input; every returned object is fresh. A `day` is
++// `YYYY-MM-DD`; a value that is not a real day of that form throws `RangeError` from every
++// function that takes one (DECISIONS.md, T14CS06).
++import type { DetermineInput, LanguageMap, RateClass, TaxCategory, TaxCodeInfo } from '@erp/tax';
++import { evaluateCondition } from './conditions.ts';
++import type {
++  CountryPack,
++  DatedRate,
++  NexusRule,
++  PackFacts,
++  PackTaxCode,
++  ReportDef,
++} from './format.ts';
++import type { PurchaseKind } from './vocabulary.ts';
++
++/** A tax code of a pack on one day, as `determineTax` and the tax-code rows take it. */
++export type PackTaxCodeInfo = TaxCodeInfo & {
++  packId: string;
++  packVersion: string;
++  purchaseKind?: PurchaseKind;
++  providerRated: boolean;
++};
++
++/** The defaults a tenant's settings start from when it picks the pack. */
++export interface PackDefaults {
++  currency: string | null;
++  timeZone: string | null;
++  fiscalYearStartMonth: number;
++  locale: CountryPack['locale'] | null;
++}
++
++const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
++
++/** Throws `RangeError` unless `day` is a real calendar day written `YYYY-MM-DD`. */
++function checkDay(day: unknown): asserts day is string {
++  const m = typeof day === 'string' ? DAY.exec(day) : null;
++  if (m !== null) {
++    const y = Number(m[1]);
++    const mo = Number(m[2]);
++    const d = Number(m[3]);
++    const t = new Date(Date.UTC(2000, mo - 1, d));
++    t.setUTCFullYear(y);
++    if (
++      mo >= 1 &&
++      mo <= 12 &&
++      d >= 1 &&
++      t.getUTCFullYear() === y &&
++      t.getUTCMonth() === mo - 1 &&
++      t.getUTCDate() === d
++    ) {
++      return;
++    }
++  }
++  throw new RangeError(`not a day of the form YYYY-MM-DD: ${String(day)}`);
++}
++
++/** The rate of a dated list on `day` (the list in increasing `validFrom`), or null before the first. */
++function datedRateOn(rates: readonly DatedRate[] | undefined, day: string): string | null {
++  if (!Array.isArray(rates)) return null;
++  let rate: string | null = null;
++  for (const r of rates) {
++    if (r.validFrom <= day) rate = r.rate;
++    else break;
++  }
++  return rate;
++}
++
++/**
++ * The rate text of `code` on `day`, unchanged: that of the last entry with `validFrom <= day`;
++ * `null` before the first entry and for a code without `rates`. Throws `RangeError` for a
++ * malformed day.
++ */
++export function rateOn(code: PackTaxCode, day: string): string | null {
++  checkDay(day);
++  return datedRateOn(code.rates, day);
++}
++
++function infoOf(
++  pack: CountryPack,
++  code: PackTaxCode,
++  rate: string,
++  providerRated: boolean,
++): PackTaxCodeInfo {
++  const info: PackTaxCodeInfo = {
++    id: `${pack.id}:${code.code}`,
++    code: code.code,
++    category: code.category,
++    rateClass: code.rateClass,
++    country: pack.countries[0] as string,
++    rate,
++    packId: pack.id,
++    packVersion: pack.version,
++    providerRated,
++  };
++  if (code.exemptionCode !== undefined) info.exemptionCode = code.exemptionCode;
++  if (code.exemptionText !== undefined) info.exemptionText = { ...code.exemptionText };
++  if (code.purchaseKind !== undefined) info.purchaseKind = code.purchaseKind;
++  return info;
++}
++
++/** `taxCodesOn` after the day check. */
++function codesOn(
++  pack: CountryPack,
++  day: string,
++  appliesTo: 'sales' | 'purchases' | undefined,
++): PackTaxCodeInfo[] {
++  const tax = pack.tax;
++  if (tax === undefined) return [];
++  const provider = tax.engine === 'provider';
++  const out: PackTaxCodeInfo[] = [];
++  for (const code of tax.codes) {
++    if (appliesTo !== undefined && code.appliesTo !== appliesTo && code.appliesTo !== 'both') {
++      continue;
++    }
++    if (provider) {
++      out.push(infoOf(pack, code, '0', true));
++      continue;
++    }
++    const rate = datedRateOn(code.rates, day);
++    if (rate !== null) out.push(infoOf(pack, code, rate, false));
++  }
++  return out;
++}
++
++/**
++ * The tax codes of `pack` valid on `day`, in pack order. `appliesTo` `sales` keeps the codes of
++ * `sales` and `both`, `purchases` those of `purchases` and `both`, none keeps all. A `pack`-engine
++ * code without a rate on `day` is left out; under engine `provider` every code is kept with rate
++ * `'0'` and `providerRated: true`. `[]` without a `tax` section. Throws `RangeError` for a
++ * malformed day.
++ */
++export function taxCodesOn(
++  pack: CountryPack,
++  day: string,
++  appliesTo?: 'sales' | 'purchases',
++): PackTaxCodeInfo[] {
++  checkDay(day);
++  return codesOn(pack, day, appliesTo);
++}
++
++/** The abbreviation of a rate class in a synthesized one-stop-shop code (`OSS_DE_STD`). */
++const OSS_ABBR: Readonly<Record<RateClass, string>> = Object.freeze({
++  standard: 'STD',
++  reduced: 'RED',
++  reduced2: 'RED2',
++  super_reduced: 'SRED',
++  parking: 'PARK',
++  zero: 'ZERO',
++  none: 'NONE',
++});
++
++function hasKey(by: unknown, key: string): boolean {
++  return typeof by === 'object' && by !== null && Object.hasOwn(by, key);
++}
++
++/**
++ * The `find` that `determineTax` of `@erp/tax` takes, for `pack` on `day`. For the pack's own
++ * country: by `{ category }` the first code in pack order of that category that applies to sales
++ * and is valid on `day`; by `{ rateClass }` the first such code of category `S` with that rate
++ * class. For another country, by `{ rateClass }`: a code `OSS_<CC>_<ABBR>` synthesized from
++ * `pack.tax.foreign` when it has that country and rate class with a rate on `day` (DECISIONS.md,
++ * T14CS06, on the abbreviations); by `{ category }` `null`. Anything else answers `null`. Throws
++ * `RangeError` for a malformed day at once, before any `find`; the `find` itself never throws.
++ */
++export function findTaxCode(pack: CountryPack, day: string): DetermineInput['find'] {
++  checkDay(day);
++  const own = pack.countries[0];
++  return (country, by) => {
++    const tax = pack.tax;
++    if (tax === undefined || typeof country !== 'string') return null;
++    if (country === own) {
++      const sales = codesOn(pack, day, 'sales');
++      if (hasKey(by, 'category')) {
++        const category = (by as { category: TaxCategory }).category;
++        return sales.find((c) => c.category === category) ?? null;
++      }
++      if (hasKey(by, 'rateClass')) {
++        const rateClass = (by as { rateClass: RateClass }).rateClass;
++        return sales.find((c) => c.category === 'S' && c.rateClass === rateClass) ?? null;
++      }
++      return null;
++    }
++    if (!hasKey(by, 'rateClass') || !Array.isArray(tax.foreign)) return null;
++    const rateClass = (by as { rateClass: RateClass }).rateClass;
++    if (!Object.hasOwn(OSS_ABBR, rateClass)) return null;
++    for (const f of tax.foreign) {
++      if (f.country !== country || f.rateClass !== rateClass) continue;
++      const rate = datedRateOn(f.rates, day);
++      if (rate === null) continue;
++      const code = `OSS_${country}_${OSS_ABBR[rateClass]}`;
++      const info: PackTaxCodeInfo = {
++        id: `${pack.id}:${code}`,
++        code,
++        category: 'S',
++        rateClass,
++        country,
++        rate,
++        packId: pack.id,
++        packVersion: pack.version,
++        providerRated: false,
++      };
++      return info;
++    }
++    return null;
++  };
++}
++
++/**
++ * The mentions of `pack.invoice.legalMentions` whose `when` holds for `facts`, in pack order;
++ * `[]` without an `invoice` section.
++ */
++export function legalMentions(
++  pack: CountryPack,
++  facts: PackFacts,
++): { id: string; text: LanguageMap }[] {
++  const mentions = pack.invoice?.legalMentions;
++  if (!Array.isArray(mentions)) return [];
++  const out: { id: string; text: LanguageMap }[] = [];
++  for (const m of mentions) {
++    if (evaluateCondition(m.when, facts)) out.push({ id: m.id, text: { ...m.text } });
++  }
++  return out;
++}
++
++/**
++ * Of the nexus rules of `region` in `pack.tax.nexus`, the one with the greatest `validFrom <= day`
++ * (the first such in pack order on a tie); `null` when none. Throws `RangeError` for a malformed day.
++ */
++export function nexusRule(pack: CountryPack, region: string, day: string): NexusRule | null {
++  checkDay(day);
++  const rules = pack.tax?.nexus;
++  if (!Array.isArray(rules)) return null;
++  let best: NexusRule | null = null;
++  for (const r of rules) {
++    if (r.region !== region || r.validFrom > day) continue;
++    if (best === null || r.validFrom > best.validFrom) best = r;
++  }
++  return best === null ? null : { ...best };
++}
++
++/** The report with the id `idOrKind`, else the first report of that kind, else `null`. */
++export function reportOf(pack: CountryPack, idOrKind: string): ReportDef | null {
++  const reports = pack.reports;
++  if (!Array.isArray(reports)) return null;
++  const found = reports.find((r) => r.id === idOrKind) ?? reports.find((r) => r.kind === idOrKind);
++  return found === undefined ? null : structuredClone(found);
++}
++
++/**
++ * The 1099-NEC threshold of `year` (USD minor units): in the first `vendor_1099` report, the amount
++ * of the threshold with the greatest `validFrom` on or before `<year>-12-31`; `null` without such a
++ * report or threshold, or for a year that is not an integer from 1900 to 9999.
++ */
++export function form1099Threshold(pack: CountryPack, year: number): number | null {
++  if (!Number.isInteger(year) || year < 1900 || year > 9999) return null;
++  const report = pack.reports?.find((r) => r.kind === 'vendor_1099');
++  if (report === undefined || report.kind !== 'vendor_1099') return null;
++  const end = `${String(year)}-12-31`;
++  let best: { validFrom: string; amount: number } | null = null;
++  for (const t of report.thresholds) {
++    if (t.validFrom > end) continue;
++    if (best === null || t.validFrom > best.validFrom) best = t;
++  }
++  return best === null ? null : best.amount;
++}
++
++/** The pack's defaults: from `locale` and `fiscalYear.defaultStartMonth` (1 when absent). */
++export function defaultsOf(pack: CountryPack): PackDefaults {
++  const locale = pack.locale;
++  return {
++    currency: locale?.currency ?? null,
++    timeZone: locale?.timeZone ?? null,
++    fiscalYearStartMonth: pack.fiscalYear?.defaultStartMonth ?? 1,
++    locale: locale === undefined ? null : { ...locale },
++  };
++}
+diff --git a/packages/country-packs/test/conditions-run.ts b/packages/country-packs/test/conditions-run.ts
+new file mode 100644
+index 000000000..0c17d3da3
+--- /dev/null
++++ b/packages/country-packs/test/conditions-run.ts
+@@ -0,0 +1,238 @@
++// Registers the tests of condition evaluation (`evaluateCondition`) and of `legalMentions`.
++// `conditions.test.ts` (happy-dom) and `conditions.node.test.ts` (node) both call it, so the two
++// environments run the same tests; each test first asserts its environment.
++import { describe, expect, it } from 'vitest';
++import {
++  type Condition,
++  type CountryPack,
++  evaluateCondition,
++  FACT_KEYS,
++  legalMentions,
++  type PackFacts,
++} from '../src/index.ts';
++import { copyOf, deepFreeze, LOOKUP_SE, LOOKUP_US } from './lookup-packs.ts';
++
++/** A domestic invoice of a Swedish seller to a business, plus a K line sent to another state. */
++const FACTS: PackFacts = {
++  categories: ['S', 'K'],
++  reasons: ['domestic', 'intra_eu_goods'],
++  kind: 'invoice',
++  sellerCountry: 'SE',
++  buyerBusiness: true,
++  buyerEu: true,
++  foreignCurrency: false,
++  sellerFTax: true,
++};
++
++const facts = (change: Partial<PackFacts> = {}): PackFacts => ({ ...FACTS, ...change });
++
++const T: Condition = { all: [] };
++const F: Condition = { any: [] };
++
++/** Each fact, with `has` or `eq`, true and false. */
++const FACT_CASES: [string, Condition, PackFacts, boolean][] = [
++  ['categories has K', { fact: 'categories', has: 'K' }, facts(), true],
++  ['categories has AE (absent)', { fact: 'categories', has: 'AE' }, facts(), false],
++  [
++    'categories has S of an empty list',
++    { fact: 'categories', has: 'S' },
++    facts({ categories: [] }),
++    false,
++  ],
++  ['reasons has intra_eu_goods', { fact: 'reasons', has: 'intra_eu_goods' }, facts(), true],
++  [
++    'reasons has reverse_charge (absent)',
++    { fact: 'reasons', has: 'reverse_charge' },
++    facts(),
++    false,
++  ],
++  ['kind eq invoice', { fact: 'kind', eq: 'invoice' }, facts(), true],
++  ['kind eq credit_note on an invoice', { fact: 'kind', eq: 'credit_note' }, facts(), false],
++  [
++    'kind eq credit_note on a credit note',
++    { fact: 'kind', eq: 'credit_note' },
++    facts({ kind: 'credit_note' }),
++    true,
++  ],
++  ['sellerCountry eq SE', { fact: 'sellerCountry', eq: 'SE' }, facts(), true],
++  ['sellerCountry eq DE', { fact: 'sellerCountry', eq: 'DE' }, facts(), false],
++  ['buyerBusiness eq true', { fact: 'buyerBusiness', eq: true }, facts(), true],
++  ['buyerBusiness eq false', { fact: 'buyerBusiness', eq: false }, facts(), false],
++  [
++    'buyerBusiness eq false for a consumer',
++    { fact: 'buyerBusiness', eq: false },
++    facts({ buyerBusiness: false }),
++    true,
++  ],
++  ['buyerEu eq true', { fact: 'buyerEu', eq: true }, facts(), true],
++  [
++    'buyerEu eq true outside the EU',
++    { fact: 'buyerEu', eq: true },
++    facts({ buyerEu: false }),
++    false,
++  ],
++  ['foreignCurrency eq false', { fact: 'foreignCurrency', eq: false }, facts(), true],
++  ['foreignCurrency eq true', { fact: 'foreignCurrency', eq: true }, facts(), false],
++  ['sellerFTax eq true', { fact: 'sellerFTax', eq: true }, facts(), true],
++  [
++    'sellerFTax eq true without F-tax',
++    { fact: 'sellerFTax', eq: true },
++    facts({ sellerFTax: false }),
++    false,
++  ],
++];
++
++/** `typeof window` is `'object'` under happy-dom and `'undefined'` under node. */
++export function registerConditionTests(windowType: 'object' | 'undefined'): void {
++  describe('evaluateCondition: facts', () => {
++    it.each(FACT_CASES)('%s', (_name, cond, input, expected) => {
++      expect(typeof window).toBe(windowType);
++      expect(evaluateCondition(cond, input)).toBe(expected);
++    });
++
++    it('the cases name every fact, each both true and false', () => {
++      expect(typeof window).toBe(windowType);
++      for (const key of FACT_KEYS) {
++        const answers = FACT_CASES.filter(([, c]) => (c as { fact?: string }).fact === key).map(
++          ([, c, f]) => evaluateCondition(c, f),
++        );
++        expect(answers, key).toContain(true);
++        expect(answers, key).toContain(false);
++      }
++    });
++
++    it('compares eq with === (no coercion between text and boolean)', () => {
++      expect(typeof window).toBe(windowType);
++      const loose = { fact: 'buyerEu', eq: 'true' } as unknown as Condition;
++      expect(evaluateCondition(loose, facts())).toBe(false);
++      const has = { fact: 'categories', has: 'k' } as Condition;
++      expect(evaluateCondition(has, facts())).toBe(false);
++    });
++  });
++
++  describe('evaluateCondition: combinators', () => {
++    it('all of [] is true, any of [] is false', () => {
++      expect(typeof window).toBe(windowType);
++      expect(evaluateCondition(T, facts())).toBe(true);
++      expect(evaluateCondition(F, facts())).toBe(false);
++      expect(evaluateCondition({ not: T }, facts())).toBe(false);
++      expect(evaluateCondition({ not: F }, facts())).toBe(true);
++    });
++
++    it.each([
++      ['all of two true', { all: [T, { fact: 'kind', eq: 'invoice' }] }, true],
++      ['all with one false', { all: [T, F] }, false],
++      ['any with one true', { any: [F, { fact: 'buyerEu', eq: true }] }, true],
++      ['any of two false', { any: [F, { fact: 'sellerCountry', eq: 'DE' }] }, false],
++      ['not of a true fact', { not: { fact: 'buyerBusiness', eq: true } }, false],
++      ['not not', { not: { not: { fact: 'buyerBusiness', eq: true } } }, true],
++      [
++        'intra-EU goods to a business',
++        {
++          all: [
++            { fact: 'categories', has: 'K' },
++            {
++              any: [
++                { fact: 'buyerEu', eq: true },
++                { fact: 'reasons', has: 'export' },
++              ],
++            },
++            { not: { fact: 'kind', eq: 'credit_note' } },
++          ],
++        },
++        true,
++      ],
++      [
++        'nested three deep with a false leaf',
++        {
++          any: [
++            { all: [{ fact: 'foreignCurrency', eq: true }, { not: F }] },
++            { not: { any: [{ fact: 'sellerFTax', eq: true }, F] } },
++          ],
++        },
++        false,
++      ],
++    ] as [string, Condition, boolean][])('%s', (_name, cond, expected) => {
++      expect(typeof window).toBe(windowType);
++      expect(evaluateCondition(cond, facts())).toBe(expected);
++    });
++
++    it('nests ten deep', () => {
++      expect(typeof window).toBe(windowType);
++      let cond: Condition = { fact: 'buyerEu', eq: true };
++      for (let i = 0; i < 9; i++) cond = i % 2 === 0 ? { not: cond } : { all: [cond] };
++      // five `not`: negated an odd number of times
++      expect(evaluateCondition(cond, facts())).toBe(false);
++      expect(evaluateCondition(cond, facts({ buyerEu: false }))).toBe(true);
++    });
++
++    it('throws TypeError for a condition of none of the six shapes', () => {
++      expect(typeof window).toBe(windowType);
++      for (const bad of [null, 'x', [], {}, { fact: 'colour', eq: 'red' }, { fact: 'kind' }]) {
++        expect(() => evaluateCondition(bad as unknown as Condition, facts())).toThrow(TypeError);
++      }
++    });
++
++    it('never changes its input', () => {
++      expect(typeof window).toBe(windowType);
++      const cond = deepFreeze<Condition>({
++        all: [{ fact: 'categories', has: 'K' }, { not: { fact: 'kind', eq: 'credit_note' } }],
++      });
++      const input = deepFreeze(facts());
++      expect(evaluateCondition(cond, input)).toBe(true);
++    });
++  });
++
++  describe('legalMentions', () => {
++    it('answers the mentions whose condition holds, in pack order', () => {
++      expect(typeof window).toBe(windowType);
++      expect(legalMentions(LOOKUP_SE, facts()).map((m) => m.id)).toEqual([
++        'always',
++        'intra-eu',
++        'seller-se',
++        'f-tax',
++      ]);
++      expect(
++        legalMentions(
++          LOOKUP_SE,
++          facts({
++            categories: ['AE'],
++            reasons: ['reverse_charge'],
++            kind: 'credit_note',
++            sellerCountry: 'DE',
++            buyerBusiness: false,
++            buyerEu: false,
++            foreignCurrency: true,
++            sellerFTax: false,
++          }),
++        ).map((m) => m.id),
++      ).toEqual(['always', 'reverse-charge', 'credit-note', 'consumer', 'currency']);
++    });
++
++    it('answers id and text as fresh objects', () => {
++      expect(typeof window).toBe(windowType);
++      const found = legalMentions(LOOKUP_SE, facts()).find((m) => m.id === 'f-tax');
++      expect(found).toEqual({ id: 'f-tax', text: { en: 'F-tax', sv: 'Godkänd för F-skatt' } });
++      expect(found?.text).not.toBe(LOOKUP_SE.invoice?.legalMentions[7]?.text);
++    });
++
++    it('answers [] without an invoice section, and [] when nothing holds', () => {
++      expect(typeof window).toBe(windowType);
++      expect(legalMentions(LOOKUP_US, facts())).toEqual([]);
++      const pack: CountryPack = copyOf(LOOKUP_SE);
++      if (pack.invoice === undefined) throw new Error('no invoice section');
++      pack.invoice.legalMentions = pack.invoice.legalMentions.filter((m) => m.id === 'never');
++      expect(legalMentions(pack, facts())).toEqual([]);
++      pack.invoice.legalMentions = [];
++      expect(legalMentions(pack, facts())).toEqual([]);
++    });
++
++    it('never changes a frozen pack', () => {
++      expect(typeof window).toBe(windowType);
++      const pack = deepFreeze(copyOf(LOOKUP_SE));
++      const before = JSON.stringify(pack);
++      expect(legalMentions(pack, deepFreeze(facts())).length).toBe(4);
++      expect(JSON.stringify(pack)).toBe(before);
++    });
++  });
++}
+diff --git a/packages/country-packs/test/conditions.node.test.ts b/packages/country-packs/test/conditions.node.test.ts
+new file mode 100644
+index 000000000..3e93d1b50
+--- /dev/null
++++ b/packages/country-packs/test/conditions.node.test.ts
+@@ -0,0 +1,6 @@
++// @vitest-environment node
++// Condition evaluation and legal mentions in node (design part 14, P3 and P4).
++// `conditions.test.ts` runs the same tests under happy-dom.
++import { registerConditionTests } from './conditions-run.ts';
++
++registerConditionTests('undefined');
+diff --git a/packages/country-packs/test/conditions.test.ts b/packages/country-packs/test/conditions.test.ts
+new file mode 100644
+index 000000000..b7115a8f2
+--- /dev/null
++++ b/packages/country-packs/test/conditions.test.ts
+@@ -0,0 +1,5 @@
++// Condition evaluation and legal mentions in the `browser` project of vitest.config.ts (happy-dom)
++// (design part 14, P3 and P4). `conditions.node.test.ts` runs the same tests in node.
++import { registerConditionTests } from './conditions-run.ts';
++
++registerConditionTests('object');
+diff --git a/packages/country-packs/test/lookup-packs.ts b/packages/country-packs/test/lookup-packs.ts
+new file mode 100644
+index 000000000..96df24d0b
+--- /dev/null
++++ b/packages/country-packs/test/lookup-packs.ts
+@@ -0,0 +1,374 @@
++// Two resolved packs (layers merged, as `packFor` and `resolvePack` answer) for the tests of
++// `lookups.ts` and of condition evaluation. `LOOKUP_SE` is a `pack`-engine country whose layer gave
++// it `foreign` rates of two states in three rate classes, codes with rate changes on 1 January and
++// on 1 July, a purchase code starting later and a legal mention on every fact. `LOOKUP_US` is a
++// `provider`-engine country with three regions, nexus rules changing over time (regions
++// interleaved) and two 1099-NEC thresholds. The rates and thresholds are test data, not law.
++// Plain `node` loads this file by type stripping: erasable TypeScript, `.ts` extensions, no value
++// import from `vitest`.
++import type { CountryPack } from '../src/index.ts';
++
++const en = (text: string) => ({ en: text });
++
++export const LOOKUP_SE: CountryPack = {
++  format: 1,
++  id: 'se',
++  kind: 'country',
++  extends: ['eu'],
++  countries: ['SE'],
++  version: '2026-11-02.1',
++  checkedOn: '2026-11-02',
++  name: { en: 'Sweden', sv: 'Sverige' },
++  sources: [{ topic: 'VAT rates', source: 'Test source', readOn: '2026-11-02' }],
++  locale: {
++    language: 'sv',
++    numberLocale: 'sv-SE',
++    dateFormat: 'YYYY-MM-DD',
++    currency: 'SEK',
++    timeZone: 'Europe/Stockholm',
++    weekStart: 1,
++  },
++  fiscalYear: { defaultStartMonth: 7, allowedStartMonths: [1, 5, 7, 9] },
++  tax: {
++    regime: 'eu_vat',
++    engine: 'pack',
++    codes: [
++      // [0] a purchase-only code of category S, standard: `find` must skip it
++      {
++        code: 'PS25',
++        name: en('Purchases, standard'),
++        category: 'S',
++        rateClass: 'standard',
++        appliesTo: 'purchases',
++        purchaseKind: 'import',
++        rates: [{ validFrom: '1990-07-01', rate: '25' }],
++      },
++      // [1] standard rate, a change on 1 January 2027
++      {
++        code: 'S25',
++        name: en('Standard rate'),
++        category: 'S',
++        rateClass: 'standard',
++        appliesTo: 'both',
++        rates: [
++          { validFrom: '1990-07-01', rate: '25' },
++          { validFrom: '2027-01-01', rate: '24' },
++        ],
++      },
++      // [2] reduced rate, a change on 1 July 2026
++      {
++        code: 'S12',
++        name: en('Reduced rate'),
++        category: 'S',
++        rateClass: 'reduced',
++        appliesTo: 'both',
++        rates: [
++          { validFrom: '1996-01-01', rate: '12' },
++          { validFrom: '2026-07-01', rate: '6.5' },
++        ],
++      },
++      // [3] second reduced rate, sales only
++      {
++        code: 'S6',
++        name: en('Second reduced rate'),
++        category: 'S',
++        rateClass: 'reduced2',
++        appliesTo: 'sales',
++        rates: [{ validFrom: '1996-01-01', rate: '6' }],
++      },
++      // [4] intra-EU goods
++      {
++        code: 'K0',
++        name: en('Intra-EU supply of goods'),
++        category: 'K',
++        rateClass: 'zero',
++        appliesTo: 'sales',
++        exemptionCode: 'VATEX-EU-IC',
++        exemptionText: en('Intra-Community supply'),
++        rates: [{ validFrom: '1995-01-01', rate: '0' }],
++      },
++      // [5] reverse charge, services
++      {
++        code: 'AE0',
++        name: en('Reverse charge'),
++        category: 'AE',
++        rateClass: 'zero',
++        appliesTo: 'sales',
++        exemptionCode: 'VATEX-EU-AE',
++        rates: [{ validFrom: '1995-01-01', rate: '0' }],
++      },
++      // [6] export
++      {
++        code: 'G0',
++        name: en('Export'),
++        category: 'G',
++        rateClass: 'zero',
++        appliesTo: 'sales',
++        exemptionCode: 'VATEX-EU-G',
++        rates: [{ validFrom: '1995-01-01', rate: '0' }],
++      },
++      // [7] outside the scope
++      {
++        code: 'O0',
++        name: en('Outside the scope'),
++        category: 'O',
++        rateClass: 'none',
++        appliesTo: 'both',
++        exemptionCode: 'VATEX-EU-O',
++        rates: [{ validFrom: '1995-01-01', rate: '0' }],
++      },
++      // [8] a purchase code that starts later, on 1 July 2027
++      {
++        code: 'RCP25',
++        name: en('Reverse charge, services bought in the EU'),
++        category: 'AE',
++        rateClass: 'zero',
++        appliesTo: 'purchases',
++        exemptionCode: 'VATEX-EU-AE',
++        purchaseKind: 'eu_services',
++        rates: [{ validFrom: '2027-07-01', rate: '0' }],
++      },
++      // [9] a sales code of category E that starts in 2028, so it is not valid yet
++      {
++        code: 'E0',
++        name: en('Exempt'),
++        category: 'E',
++        rateClass: 'zero',
++        appliesTo: 'sales',
++        exemptionCode: 'VATEX-EU-132',
++        rates: [{ validFrom: '2028-01-01', rate: '0' }],
++      },
++    ],
++    // from the layer `eu`: two other states, three rate classes
++    foreign: [
++      {
++        country: 'DE',
++        rateClass: 'standard',
++        rates: [
++          { validFrom: '2007-01-01', rate: '19' },
++          { validFrom: '2027-01-01', rate: '20' },
++        ],
++      },
++      { country: 'DE', rateClass: 'reduced', rates: [{ validFrom: '1983-07-01', rate: '7' }] },
++      { country: 'FR', rateClass: 'standard', rates: [{ validFrom: '2014-01-01', rate: '20' }] },
++      {
++        country: 'FR',
++        rateClass: 'reduced',
++        rates: [
++          { validFrom: '2012-01-01', rate: '5.5' },
++          { validFrom: '2026-07-01', rate: '5' },
++        ],
++      },
++      {
++        country: 'FR',
++        rateClass: 'super_reduced',
++        rates: [{ validFrom: '2026-01-01', rate: '2.1' }],
++      },
++    ],
++    registrationSchemes: ['vat', 'oss'],
++    defaults: { sales: 'S25', purchases: 'PS25' },
++  },
++  reports: [
++    {
++      id: 'se-vat',
++      kind: 'tax_return',
++      name: en('VAT return'),
++      periods: ['month', 'quarter', 'year'],
++      rounding: 'whole_units_toward_zero',
++      boxes: [
++        {
++          box: '05',
++          label: en('Sales'),
++          sign: 'credit',
++          sum: [{ role: 'sales_base', categories: ['S'] }],
++        },
++      ],
++    },
++    { id: 'se-ecsl', kind: 'ec_sales_list', name: en('EC sales list') },
++  ],
++  invoice: {
++    numbering: {
++      gapFree: true,
++      perEntity: true,
++      perFiscalYear: false,
++      suggestedPattern: '{YYYY}-{seq:5}',
++      creditNotes: 'same_series',
++    },
++    // one mention on every fact, two combinators, and the empty `all` and `any`
++    legalMentions: [
++      { id: 'always', when: { all: [] }, text: en('Always printed') },
++      {
++        id: 'intra-eu',
++        when: {
++          all: [
++            { fact: 'categories', has: 'K' },
++            { fact: 'buyerEu', eq: true },
++          ],
++        },
++        text: en('Intra-Community supply, article 138'),
++      },
++      {
++        id: 'reverse-charge',
++        when: { fact: 'reasons', has: 'reverse_charge' },
++        text: en('Reverse charge'),
++      },
++      { id: 'credit-note', when: { fact: 'kind', eq: 'credit_note' }, text: en('Credit note') },
++      { id: 'seller-se', when: { fact: 'sellerCountry', eq: 'SE' }, text: en('Seller in Sweden') },
++      {
++        id: 'consumer',
++        when: { not: { fact: 'buyerBusiness', eq: true } },
++        text: en('Sold to a consumer'),
++      },
++      {
++        id: 'currency',
++        when: { fact: 'foreignCurrency', eq: true },
++        text: en('VAT amount in SEK'),
++      },
++      {
++        id: 'f-tax',
++        when: { fact: 'sellerFTax', eq: true },
++        text: { en: 'F-tax', sv: 'Godkänd för F-skatt' },
++      },
++      { id: 'never', when: { any: [] }, text: en('Never printed') },
++    ],
++    requiredSellerFields: ['vatNumber', 'legalName', 'address'],
++    requiredBuyerFields: [{ when: { fact: 'buyerBusiness', eq: true }, fields: ['vatNumber'] }],
++  },
++};
++
++export const LOOKUP_US: CountryPack = {
++  format: 1,
++  id: 'us',
++  kind: 'country',
++  countries: ['US'],
++  version: '2026-10-15',
++  checkedOn: '2026-10-15',
++  name: en('United States'),
++  sources: [{ topic: 'Economic nexus', source: 'Test source', readOn: '2026-10-15' }],
++  locale: {
++    language: 'en',
++    numberLocale: 'en-US',
++    dateFormat: 'MM/DD/YYYY',
++    currency: 'USD',
++    timeZone: 'America/New_York',
++    weekStart: 7,
++  },
++  tax: {
++    regime: 'us_sales_tax',
++    engine: 'provider',
++    provider: 'stripe_tax',
++    codes: [
++      {
++        code: 'US_ST',
++        name: en('Sales tax'),
++        category: 'S',
++        rateClass: 'standard',
++        appliesTo: 'sales',
++      },
++      {
++        code: 'US_EX',
++        name: en('Exempt sale'),
++        category: 'E',
++        rateClass: 'zero',
++        appliesTo: 'sales',
++        exemptionCode: 'RESALE',
++        exemptionText: en('Sale for resale'),
++      },
++      {
++        code: 'US_UT',
++        name: en('Use tax'),
++        category: 'S',
++        rateClass: 'standard',
++        appliesTo: 'purchases',
++      },
++    ],
++    registrationSchemes: ['us_sales_tax'],
++    defaults: { sales: 'US_ST' },
++    regions: [
++      { code: 'CA', name: 'California', salesTax: true },
++      { code: 'NY', name: 'New York', salesTax: true },
++      { code: 'TX', name: 'Texas', salesTax: true },
++    ],
++    // regions interleaved (each region's rules in increasing `validFrom`, as the validator wants)
++    nexus: [
++      {
++        region: 'CA',
++        validFrom: '2019-04-01',
++        salesThreshold: 50000000,
++        transactionThreshold: null,
++        combine: 'or',
++        period: 'current_or_previous_calendar_year',
++        measure: 'gross',
++      },
++      {
++        region: 'NY',
++        validFrom: '2019-06-21',
++        salesThreshold: 50000000,
++        transactionThreshold: 100,
++        combine: 'and',
++        period: 'previous_four_quarters',
++        measure: 'gross',
++      },
++      {
++        region: 'NY',
++        validFrom: '2026-07-01',
++        salesThreshold: 50000000,
++        transactionThreshold: null,
++        combine: 'or',
++        period: 'previous_four_quarters',
++        measure: 'gross',
++      },
++      {
++        region: 'TX',
++        validFrom: '2019-10-01',
++        salesThreshold: 50000000,
++        transactionThreshold: null,
++        combine: 'or',
++        period: 'previous_calendar_year',
++        measure: 'gross',
++      },
++      {
++        region: 'CA',
++        validFrom: '2027-01-01',
++        salesThreshold: 60000000,
++        transactionThreshold: null,
++        combine: 'or',
++        period: 'rolling_12_months',
++        measure: 'taxable',
++      },
++    ],
++  },
++  reports: [
++    {
++      id: 'us-sales',
++      kind: 'jurisdiction_summary',
++      name: en('Sales tax by jurisdiction'),
++      periods: ['month', 'quarter'],
++    },
++    {
++      id: 'us-1099-nec',
++      kind: 'vendor_1099',
++      name: en('Form 1099-NEC'),
++      form: 'nec',
++      thresholds: [
++        { validFrom: '2020-01-01', amount: 60000 },
++        { validFrom: '2026-01-01', amount: 200000 },
++      ],
++      excludeMethods: ['card', 'other'],
++    },
++  ],
++};
++
++/** A deep copy, for a test that changes a pack. */
++export function copyOf(pack: CountryPack): CountryPack {
++  return JSON.parse(JSON.stringify(pack)) as CountryPack;
++}
++
++/** Freezes `value` and everything under it, so a lookup that changes its input throws. */
++export function deepFreeze<T>(value: T): T {
++  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
++    Object.freeze(value);
++    for (const key of Object.keys(value)) deepFreeze((value as Record<string, unknown>)[key]);
++  }
++  return value;
++}
+diff --git a/packages/country-packs/test/lookups-run.ts b/packages/country-packs/test/lookups-run.ts
+new file mode 100644
+index 000000000..0ac2fd407
+--- /dev/null
++++ b/packages/country-packs/test/lookups-run.ts
+@@ -0,0 +1,581 @@
++// Registers the tests of the pack lookups (`rateOn`, `taxCodesOn`, `findTaxCode`, `nexusRule`,
++// `reportOf`, `form1099Threshold`, `defaultsOf`) on the resolved packs of `lookup-packs.ts`.
++// `lookups.test.ts` (happy-dom) and `lookups.node.test.ts` (node) both call it, so the two
++// environments run the same tests; each test first asserts its environment. Day boundaries are the
++// heart of it: for every rate change the day before, the day itself and the day after.
++import { describe, expect, it } from 'vitest';
++import {
++  type CountryPack,
++  defaultsOf,
++  findTaxCode,
++  form1099Threshold,
++  nexusRule,
++  type PackTaxCode,
++  RATE_CLASSES,
++  rateOn,
++  reportOf,
++  taxCodesOn,
++  validatePack,
++} from '../src/index.ts';
++import { copyOf, deepFreeze, LOOKUP_SE, LOOKUP_US } from './lookup-packs.ts';
++
++function codeOf(pack: CountryPack, code: string): PackTaxCode {
++  const found = pack.tax?.codes.find((c) => c.code === code);
++  if (found === undefined) throw new Error(`no code ${code}`);
++  return found;
++}
++
++const MALFORMED_DAYS: [string, unknown][] = [
++  ['2026-1-1', '2026-1-1'],
++  ['2025-02-29 (not a leap year)', '2025-02-29'],
++  ['2026-13-01', '2026-13-01'],
++  ['2026-00-10', '2026-00-10'],
++  ['2026-04-31', '2026-04-31'],
++  ['2026-01-00', '2026-01-00'],
++  ['2100-02-29 (not a leap year)', '2100-02-29'],
++  ['a padded day', ' 2026-01-01'],
++  ['a day with a time', '2026-01-01T00:00:00Z'],
++  ['an empty string', ''],
++  ['a number', 20260101],
++  ['null', null],
++  ['undefined', undefined],
++  ['a Date', new Date(Date.UTC(2026, 0, 1))],
++];
++
++/** Every lookup that takes a day, called with `day`. */
++const DAY_FUNCTIONS: [string, (day: unknown) => unknown][] = [
++  ['rateOn', (day) => rateOn(codeOf(LOOKUP_SE, 'S25'), day as string)],
++  ['taxCodesOn', (day) => taxCodesOn(LOOKUP_SE, day as string)],
++  ['taxCodesOn with appliesTo', (day) => taxCodesOn(LOOKUP_SE, day as string, 'sales')],
++  ['findTaxCode', (day) => findTaxCode(LOOKUP_SE, day as string)],
++  ['nexusRule', (day) => nexusRule(LOOKUP_US, 'CA', day as string)],
++];
++
++/** `typeof window` is `'object'` under happy-dom and `'undefined'` under node. */
++export function registerLookupTests(windowType: 'object' | 'undefined'): void {
++  describe('the lookup packs', () => {
++    it('are valid packs', () => {
++      expect(typeof window).toBe(windowType);
++      expect(validatePack(LOOKUP_SE)).toEqual([]);
++      expect(validatePack(LOOKUP_US)).toEqual([]);
++    });
++  });
++
++  describe('rateOn', () => {
++    it.each([
++      ['S25', '2026-12-31', '25'],
++      ['S25', '2027-01-01', '24'],
++      ['S25', '2027-01-02', '24'],
++      ['S12', '2026-06-30', '12'],
++      ['S12', '2026-07-01', '6.5'],
++      ['S12', '2026-07-02', '6.5'],
++      ['RCP25', '2027-06-30', null],
++      ['RCP25', '2027-07-01', '0'],
++      ['RCP25', '2027-07-02', '0'],
++      ['S25', '1990-06-30', null],
++      ['S25', '1990-07-01', '25'],
++      ['E0', '2027-12-31', null],
++      ['E0', '2028-01-01', '0'],
++    ])('%s on %s is %s', (code, day, rate) => {
++      expect(typeof window).toBe(windowType);
++      expect(rateOn(codeOf(LOOKUP_SE, code), day)).toBe(rate);
++    });
++
++    it('answers null for a code without rates and keeps the rate text unchanged', () => {
++      expect(typeof window).toBe(windowType);
++      expect(rateOn(codeOf(LOOKUP_US, 'US_ST'), '2026-06-01')).toBeNull();
++      const code: PackTaxCode = {
++        ...codeOf(LOOKUP_SE, 'S25'),
++        rates: [{ validFrom: '2020-01-01', rate: '25.0000' }],
++      };
++      expect(rateOn(code, '2024-02-29')).toBe('25.0000');
++      expect(rateOn({ ...code, rates: [] }, '2024-02-29')).toBeNull();
++    });
++  });
++
++  describe('taxCodesOn', () => {
++    it('keeps every code valid on the day, in pack order, with their fields', () => {
++      expect(typeof window).toBe(windowType);
++      const codes = taxCodesOn(LOOKUP_SE, '2026-06-30');
++      expect(codes.map((c) => [c.code, c.rate])).toEqual([
++        ['PS25', '25'],
++        ['S25', '25'],
++        ['S12', '12'],
++        ['S6', '6'],
++        ['K0', '0'],
++        ['AE0', '0'],
++        ['G0', '0'],
++        ['O0', '0'],
++      ]);
++      expect(codes[0]).toEqual({
++        id: 'se:PS25',
++        code: 'PS25',
++        category: 'S',
++        rateClass: 'standard',
++        country: 'SE',
++        rate: '25',
++        packId: 'se',
++        packVersion: '2026-11-02.1',
++        purchaseKind: 'import',
++        providerRated: false,
++      });
++      expect(codes[4]).toEqual({
++        id: 'se:K0',
++        code: 'K0',
++        category: 'K',
++        rateClass: 'zero',
++        country: 'SE',
++        rate: '0',
++        packId: 'se',
++        packVersion: '2026-11-02.1',
++        exemptionCode: 'VATEX-EU-IC',
++        exemptionText: { en: 'Intra-Community supply' },
++        providerRated: false,
++      });
++      // no optional member that the code lacks
++      expect(Object.keys(codes[1] as object).sort()).toEqual(
++        [
++          'category',
++          'code',
++          'country',
++          'id',
++          'packId',
++          'packVersion',
++          'providerRated',
++          'rate',
++          'rateClass',
++        ].sort(),
++      );
++    });
++
++    it('takes each rate change on its day: 30 June, 1 July, 2 July 2026', () => {
++      expect(typeof window).toBe(windowType);
++      const s12 = (day: string) => taxCodesOn(LOOKUP_SE, day).find((c) => c.code === 'S12')?.rate;
++      expect(s12('2026-06-30')).toBe('12');
++      expect(s12('2026-07-01')).toBe('6.5');
++      expect(s12('2026-07-02')).toBe('6.5');
++      const s25 = (day: string) => taxCodesOn(LOOKUP_SE, day).find((c) => c.code === 'S25')?.rate;
++      expect(s25('2026-12-31')).toBe('25');
++      expect(s25('2027-01-01')).toBe('24');
++      expect(s25('2027-01-02')).toBe('24');
++    });
++
++    it('leaves out a code not valid yet, and takes it from its first day', () => {
++      expect(typeof window).toBe(windowType);
++      const has = (day: string, code: string) =>
++        taxCodesOn(LOOKUP_SE, day).some((c) => c.code === code);
++      expect(has('2027-06-30', 'RCP25')).toBe(false);
++      expect(has('2027-07-01', 'RCP25')).toBe(true);
++      expect(has('2027-12-31', 'E0')).toBe(false);
++      expect(has('2028-01-01', 'E0')).toBe(true);
++      expect(taxCodesOn(LOOKUP_SE, '1990-06-30')).toEqual([]);
++    });
++
++    it.each([
++      ['sales', ['S25', 'S12', 'S6', 'K0', 'AE0', 'G0', 'O0', 'E0']],
++      ['purchases', ['PS25', 'S25', 'S12', 'O0', 'RCP25']],
++      [undefined, ['PS25', 'S25', 'S12', 'S6', 'K0', 'AE0', 'G0', 'O0', 'RCP25', 'E0']],
++    ] as const)('appliesTo %s keeps its codes', (appliesTo, expected) => {
++      expect(typeof window).toBe(windowType);
++      expect(taxCodesOn(LOOKUP_SE, '2028-01-01', appliesTo).map((c) => c.code)).toEqual(expected);
++    });
++
++    it('rates every code of a provider engine 0, flagged providerRated', () => {
++      expect(typeof window).toBe(windowType);
++      const codes = taxCodesOn(LOOKUP_US, '1900-01-01');
++      expect(codes.map((c) => [c.id, c.rate, c.providerRated, c.country])).toEqual([
++        ['us:US_ST', '0', true, 'US'],
++        ['us:US_EX', '0', true, 'US'],
++        ['us:US_UT', '0', true, 'US'],
++      ]);
++      expect(codes[1]?.exemptionCode).toBe('RESALE');
++      expect(taxCodesOn(LOOKUP_US, '2026-06-01', 'sales').map((c) => c.code)).toEqual([
++        'US_ST',
++        'US_EX',
++      ]);
++      expect(taxCodesOn(LOOKUP_US, '2026-06-01', 'purchases').map((c) => c.code)).toEqual([
++        'US_UT',
++      ]);
++    });
++
++    it('answers [] without a tax section and fresh objects on every call', () => {
++      expect(typeof window).toBe(windowType);
++      const bare = copyOf(LOOKUP_SE);
++      delete bare.tax;
++      expect(taxCodesOn(bare, '2026-06-01')).toEqual([]);
++      const a = taxCodesOn(LOOKUP_SE, '2026-06-01');
++      const b = taxCodesOn(LOOKUP_SE, '2026-06-01');
++      expect(a).toEqual(b);
++      expect(a[4]).not.toBe(b[4]);
++      expect(a[4]?.exemptionText).not.toBe(b[4]?.exemptionText);
++      (a[4]?.exemptionText as Record<string, string>).en = 'changed';
++      expect(taxCodesOn(LOOKUP_SE, '2026-06-01')[4]?.exemptionText).toEqual({
++        en: 'Intra-Community supply',
++      });
++    });
++  });
++
++  describe('findTaxCode', () => {
++    it.each([
++      ['K', 'se:K0'],
++      ['AE', 'se:AE0'],
++      ['G', 'se:G0'],
++      ['O', 'se:O0'],
++      ['S', 'se:S25'],
++    ] as const)('finds the own sales code of category %s', (category, id) => {
++      expect(typeof window).toBe(windowType);
++      const code = findTaxCode(LOOKUP_SE, '2026-06-01')('SE', { category });
++      expect(code?.id).toBe(id);
++      expect(code?.country).toBe('SE');
++    });
++
++    it('answers null for an own category without a valid sales code, and finds it once valid', () => {
++      expect(typeof window).toBe(windowType);
++      expect(findTaxCode(LOOKUP_SE, '2027-12-31')('SE', { category: 'E' })).toBeNull();
++      expect(findTaxCode(LOOKUP_SE, '2028-01-01')('SE', { category: 'E' })?.id).toBe('se:E0');
++      expect(findTaxCode(LOOKUP_SE, '2026-06-01')('SE', { category: 'Z' })).toBeNull();
++      // RCP25 (category AE, valid from 2027-07-01) applies to purchases only, so AE0 stays first
++      expect(findTaxCode(LOOKUP_SE, '2027-07-01')('SE', { category: 'AE' })?.code).toBe('AE0');
++    });
++
++    it.each([
++      ['standard', '2026-12-31', 'S25', '25'],
++      ['standard', '2027-01-01', 'S25', '24'],
++      ['standard', '2027-01-02', 'S25', '24'],
++      ['reduced', '2026-06-30', 'S12', '12'],
++      ['reduced', '2026-07-01', 'S12', '6.5'],
++      ['reduced', '2026-07-02', 'S12', '6.5'],
++      ['reduced2', '2026-07-01', 'S6', '6'],
++    ] as const)(
++      'finds the own category S code of rate class %s on %s',
++      (rateClass, day, code, rate) => {
++        expect(typeof window).toBe(windowType);
++        const found = findTaxCode(LOOKUP_SE, day)('SE', { rateClass });
++        expect(found && [found.code, found.category, found.rate]).toEqual([code, 'S', rate]);
++      },
++    );
++
++    it('answers null for an own rate class only codes of other categories or purchases have', () => {
++      expect(typeof window).toBe(windowType);
++      const find = findTaxCode(LOOKUP_SE, '2026-06-01');
++      expect(find('SE', { rateClass: 'zero' })).toBeNull();
++      expect(find('SE', { rateClass: 'none' })).toBeNull();
++      expect(find('SE', { rateClass: 'super_reduced' })).toBeNull();
++    });
++
++    it.each([
++      ['DE', 'standard', '2026-12-31', 'OSS_DE_STD', '19'],
++      ['DE', 'standard', '2027-01-01', 'OSS_DE_STD', '20'],
++      ['DE', 'standard', '2027-01-02', 'OSS_DE_STD', '20'],
++      ['DE', 'reduced', '2026-07-01', 'OSS_DE_RED', '7'],
++      ['FR', 'reduced', '2026-06-30', 'OSS_FR_RED', '5.5'],
++      ['FR', 'reduced', '2026-07-01', 'OSS_FR_RED', '5'],
++      ['FR', 'reduced', '2026-07-02', 'OSS_FR_RED', '5'],
++      ['FR', 'super_reduced', '2026-01-01', 'OSS_FR_SRED', '2.1'],
++      ['FR', 'standard', '2026-01-01', 'OSS_FR_STD', '20'],
++    ] as const)(
++      'synthesizes the OSS code of %s %s on %s',
++      (country, rateClass, day, code, rate) => {
++        expect(typeof window).toBe(windowType);
++        expect(findTaxCode(LOOKUP_SE, day)(country, { rateClass })).toEqual({
++          id: `se:${code}`,
++          code,
++          category: 'S',
++          rateClass,
++          country,
++          rate,
++          packId: 'se',
++          packVersion: '2026-11-02.1',
++          providerRated: false,
++        });
++      },
++    );
++
++    it.each([
++      ['FR', 'super_reduced', '2025-12-31', 'before the first foreign rate'],
++      ['DE', 'standard', '2006-12-31', 'before the first foreign rate'],
++      ['DE', 'super_reduced', '2026-07-01', 'a rate class the state lacks'],
++      ['FR', 'parking', '2026-07-01', 'a rate class the state lacks'],
++      ['IT', 'standard', '2026-07-01', 'a country without foreign rates'],
++      ['US', 'standard', '2026-07-01', 'a country outside the layer'],
++      ['se', 'standard', '2026-07-01', 'the own country in lower case'],
++      ['', 'standard', '2026-07-01', 'an empty country'],
++    ] as const)('answers null for %s %s on %s (%s)', (country, rateClass, day) => {
++      expect(typeof window).toBe(windowType);
++      expect(findTaxCode(LOOKUP_SE, day)(country, { rateClass })).toBeNull();
++    });
++
++    it('answers null by category for another country and for a malformed query', () => {
++      expect(typeof window).toBe(windowType);
++      const find = findTaxCode(LOOKUP_SE, '2026-07-01');
++      expect(find('DE', { category: 'S' })).toBeNull();
++      expect(find('DE', { category: 'K' })).toBeNull();
++      const loose = find as (country: unknown, by: unknown) => unknown;
++      expect(loose('SE', {})).toBeNull();
++      expect(loose('SE', null)).toBeNull();
++      expect(loose('DE', { rateClass: 'toString' })).toBeNull();
++      expect(loose(null, { rateClass: 'standard' })).toBeNull();
++      expect(loose('SE', { category: 'X' })).toBeNull();
++    });
++
++    it('synthesizes all seven rate classes, every code matching the tax-code shape', () => {
++      expect(typeof window).toBe(windowType);
++      const pack = copyOf(LOOKUP_SE);
++      const tax = pack.tax as NonNullable<CountryPack['tax']>;
++      tax.foreign = RATE_CLASSES.map((rateClass) => ({
++        country: 'IT',
++        rateClass,
++        rates: [{ validFrom: '2020-01-01', rate: rateClass === 'zero' ? '0' : '10' }],
++      }));
++      const find = findTaxCode(pack, '2026-07-01');
++      const codes = RATE_CLASSES.map((rateClass) => find('IT', { rateClass })?.code);
++      expect(codes).toEqual([
++        'OSS_IT_STD',
++        'OSS_IT_RED',
++        'OSS_IT_RED2',
++        'OSS_IT_SRED',
++        'OSS_IT_PARK',
++        'OSS_IT_ZERO',
++        'OSS_IT_NONE',
++      ]);
++      for (const code of codes) expect(code).toMatch(/^[A-Z0-9_]{1,12}$/);
++    });
++
++    it('a provider pack finds its own codes rated 0 and no foreign code', () => {
++      expect(typeof window).toBe(windowType);
++      const find = findTaxCode(LOOKUP_US, '2026-07-01');
++      const st = find('US', { category: 'S' });
++      expect(st && [st.id, st.rate, (st as { providerRated?: boolean }).providerRated]).toEqual([
++        'us:US_ST',
++        '0',
++        true,
++      ]);
++      expect(find('US', { rateClass: 'standard' })?.code).toBe('US_ST');
++      expect(find('US', { category: 'E' })?.code).toBe('US_EX');
++      expect(find('CA', { rateClass: 'standard' })).toBeNull();
++    });
++
++    it('answers null without a tax section, and fresh objects on every call', () => {
++      expect(typeof window).toBe(windowType);
++      const bare = copyOf(LOOKUP_SE);
++      delete bare.tax;
++      expect(findTaxCode(bare, '2026-07-01')('SE', { category: 'S' })).toBeNull();
++      expect(findTaxCode(bare, '2026-07-01')('DE', { rateClass: 'standard' })).toBeNull();
++      const find = findTaxCode(LOOKUP_SE, '2026-07-01');
++      expect(find('SE', { category: 'K' })).not.toBe(find('SE', { category: 'K' }));
++      expect(find('DE', { rateClass: 'standard' })).not.toBe(find('DE', { rateClass: 'standard' }));
++    });
++  });
++
++  describe('a malformed day', () => {
++    for (const [fnName, fn] of DAY_FUNCTIONS) {
++      it.each(MALFORMED_DAYS)(`${fnName} throws RangeError for %s`, (_name, day) => {
++        expect(typeof window).toBe(windowType);
++        expect(() => fn(day)).toThrow(RangeError);
++      });
++    }
++
++    it('every function takes a leap day and the first and last day of a year', () => {
++      expect(typeof window).toBe(windowType);
++      for (const [, fn] of DAY_FUNCTIONS) {
++        for (const day of ['2024-02-29', '2000-02-29', '2026-01-01', '2026-12-31']) {
++          expect(() => fn(day)).not.toThrow();
++        }
++      }
++    });
++  });
++
++  describe('nexusRule', () => {
++    it.each([
++      ['CA', '2019-03-31', null],
++      ['CA', '2019-04-01', '2019-04-01'],
++      ['CA', '2026-12-31', '2019-04-01'],
++      ['CA', '2027-01-01', '2027-01-01'],
++      ['CA', '2027-01-02', '2027-01-01'],
++      ['NY', '2019-06-20', null],
++      ['NY', '2019-06-21', '2019-06-21'],
++      ['NY', '2026-06-30', '2019-06-21'],
++      ['NY', '2026-07-01', '2026-07-01'],
++      ['NY', '2026-07-02', '2026-07-01'],
++      ['TX', '2019-10-01', '2019-10-01'],
++      ['FL', '2026-07-01', null],
++    ] as const)('the rule of %s on %s starts on %s', (region, day, validFrom) => {
++      expect(typeof window).toBe(windowType);
++      const rule = nexusRule(LOOKUP_US, region, day);
++      expect(rule === null ? null : rule.validFrom).toBe(validFrom);
++      if (rule !== null) expect(rule.region).toBe(region);
++    });
++
++    it('answers the whole rule as a fresh object, and null without nexus rules', () => {
++      expect(typeof window).toBe(windowType);
++      const rule = nexusRule(LOOKUP_US, 'NY', '2020-01-01');
++      expect(rule).toEqual({
++        region: 'NY',
++        validFrom: '2019-06-21',
++        salesThreshold: 50000000,
++        transactionThreshold: 100,
++        combine: 'and',
++        period: 'previous_four_quarters',
++        measure: 'gross',
++      });
++      expect(rule).not.toBe(LOOKUP_US.tax?.nexus?.[1]);
++      expect(nexusRule(LOOKUP_SE, 'CA', '2026-07-01')).toBeNull();
++      const bare = copyOf(LOOKUP_US);
++      delete bare.tax;
++      expect(nexusRule(bare, 'CA', '2026-07-01')).toBeNull();
++    });
++  });
++
++  describe('reportOf', () => {
++    it('finds a report by id and by kind, and answers null for neither', () => {
++      expect(typeof window).toBe(windowType);
++      expect(reportOf(LOOKUP_SE, 'se-vat')?.kind).toBe('tax_return');
++      expect(reportOf(LOOKUP_SE, 'se-ecsl')?.kind).toBe('ec_sales_list');
++      expect(reportOf(LOOKUP_SE, 'tax_return')?.id).toBe('se-vat');
++      expect(reportOf(LOOKUP_SE, 'ec_sales_list')?.id).toBe('se-ecsl');
++      expect(reportOf(LOOKUP_US, 'vendor_1099')?.id).toBe('us-1099-nec');
++      expect(reportOf(LOOKUP_US, 'jurisdiction_summary')?.id).toBe('us-sales');
++      expect(reportOf(LOOKUP_SE, 'vendor_1099')).toBeNull();
++      expect(reportOf(LOOKUP_SE, 'nope')).toBeNull();
++      expect(reportOf(LOOKUP_SE, '')).toBeNull();
++    });
++
++    it('an id wins over a kind, the first report of a kind wins, and the answer is a copy', () => {
++      expect(typeof window).toBe(windowType);
++      const pack = copyOf(LOOKUP_SE);
++      pack.reports = [
++        { id: 'first', kind: 'ec_sales_list', name: { en: 'First' } },
++        { id: 'second', kind: 'ec_sales_list', name: { en: 'Second' } },
++        {
++          id: 'ec_sales_list',
++          kind: 'jurisdiction_summary',
++          name: { en: 'Odd' },
++          periods: ['year'],
++        },
++      ];
++      expect(reportOf(pack, 'ec_sales_list')?.kind).toBe('jurisdiction_summary');
++      expect(reportOf(pack, 'jurisdiction_summary')?.id).toBe('ec_sales_list');
++      pack.reports = pack.reports.slice(0, 2);
++      expect(reportOf(pack, 'ec_sales_list')?.id).toBe('first');
++      const report = reportOf(LOOKUP_SE, 'se-vat');
++      expect(report).toEqual(LOOKUP_SE.reports?.[0]);
++      expect(report).not.toBe(LOOKUP_SE.reports?.[0]);
++      delete pack.reports;
++      expect(reportOf(pack, 'first')).toBeNull();
++    });
++  });
++
++  describe('form1099Threshold', () => {
++    it.each([
++      [2019, null],
++      [2020, 60000],
++      [2025, 60000],
++      [2026, 200000],
++      [2027, 200000],
++      [9999, 200000],
++    ])('the threshold of %s is %s', (year, amount) => {
++      expect(typeof window).toBe(windowType);
++      expect(form1099Threshold(LOOKUP_US, year)).toBe(amount);
++    });
++
++    it('takes the threshold valid on 31 December of the year', () => {
++      expect(typeof window).toBe(windowType);
++      const pack = copyOf(LOOKUP_US);
++      const report = pack.reports?.[1];
++      if (report?.kind !== 'vendor_1099') throw new Error('no 1099 report');
++      report.thresholds = [
++        { validFrom: '2020-01-01', amount: 60000 },
++        { validFrom: '2026-12-31', amount: 200000 },
++        { validFrom: '2027-01-01', amount: 300000 },
++      ];
++      expect(form1099Threshold(pack, 2025)).toBe(60000);
++      expect(form1099Threshold(pack, 2026)).toBe(200000);
++      expect(form1099Threshold(pack, 2027)).toBe(300000);
++    });
++
++    it.each([
++      ['1899', 1899],
++      ['10000', 10000],
++      ['2026.5', 2026.5],
++      ['NaN', Number.NaN],
++      ['Infinity', Number.POSITIVE_INFINITY],
++      ['a string', '2026'],
++    ])('answers null for the year %s', (_name, year) => {
++      expect(typeof window).toBe(windowType);
++      expect(form1099Threshold(LOOKUP_US, year as number)).toBeNull();
++    });
++
++    it('answers null without a vendor_1099 report or without thresholds, and reads the first such report', () => {
++      expect(typeof window).toBe(windowType);
++      expect(form1099Threshold(LOOKUP_SE, 2026)).toBeNull();
++      const pack = copyOf(LOOKUP_US);
++      const report = pack.reports?.[1];
++      if (report?.kind !== 'vendor_1099') throw new Error('no 1099 report');
++      pack.reports?.push({
++        ...report,
++        id: 'later',
++        thresholds: [{ validFrom: '2000-01-01', amount: 1 }],
++      });
++      expect(form1099Threshold(pack, 2019)).toBeNull();
++      report.thresholds = [];
++      expect(form1099Threshold(pack, 2026)).toBeNull();
++      delete pack.reports;
++      expect(form1099Threshold(pack, 2026)).toBeNull();
++    });
++  });
++
++  describe('defaultsOf', () => {
++    it('reads locale and fiscal year', () => {
++      expect(typeof window).toBe(windowType);
++      expect(defaultsOf(LOOKUP_SE)).toEqual({
++        currency: 'SEK',
++        timeZone: 'Europe/Stockholm',
++        fiscalYearStartMonth: 7,
++        locale: LOOKUP_SE.locale,
++      });
++      expect(defaultsOf(LOOKUP_SE).locale).not.toBe(LOOKUP_SE.locale);
++      expect(defaultsOf(LOOKUP_US)).toEqual({
++        currency: 'USD',
++        timeZone: 'America/New_York',
++        fiscalYearStartMonth: 1,
++        locale: LOOKUP_US.locale,
++      });
++    });
++
++    it('answers null and month 1 without the sections', () => {
++      expect(typeof window).toBe(windowType);
++      const pack = copyOf(LOOKUP_SE);
++      delete pack.locale;
++      delete pack.fiscalYear;
++      expect(defaultsOf(pack)).toEqual({
++        currency: null,
++        timeZone: null,
++        fiscalYearStartMonth: 1,
++        locale: null,
++      });
++    });
++  });
++
++  describe('purity', () => {
++    it('no lookup changes a frozen pack, and the answers do not change with repeated calls', () => {
++      expect(typeof window).toBe(windowType);
++      const se = deepFreeze(copyOf(LOOKUP_SE));
++      const us = deepFreeze(copyOf(LOOKUP_US));
++      const before = JSON.stringify([se, us]);
++      const run = () => [
++        rateOn(codeOf(se, 'S25'), '2027-01-01'),
++        taxCodesOn(se, '2027-01-01'),
++        taxCodesOn(us, '2027-01-01', 'sales'),
++        findTaxCode(se, '2027-01-01')('SE', { category: 'K' }),
++        findTaxCode(se, '2027-01-01')('FR', { rateClass: 'reduced' }),
++        nexusRule(us, 'CA', '2027-01-01'),
++        reportOf(us, 'vendor_1099'),
++        form1099Threshold(us, 2026),
++        defaultsOf(se),
++      ];
++      const first = run();
++      expect(run()).toEqual(first);
++      expect(JSON.stringify([se, us])).toBe(before);
++    });
++  });
++}
+diff --git a/packages/country-packs/test/lookups.node.test.ts b/packages/country-packs/test/lookups.node.test.ts
+new file mode 100644
+index 000000000..0e9043597
+--- /dev/null
++++ b/packages/country-packs/test/lookups.node.test.ts
+@@ -0,0 +1,6 @@
++// @vitest-environment node
++// The pack lookups in node (design part 14, P4). `lookups.test.ts` runs the same tests under
++// happy-dom.
++import { registerLookupTests } from './lookups-run.ts';
++
++registerLookupTests('undefined');
+diff --git a/packages/country-packs/test/lookups.test.ts b/packages/country-packs/test/lookups.test.ts
+new file mode 100644
+index 000000000..ae5a54178
+--- /dev/null
++++ b/packages/country-packs/test/lookups.test.ts
+@@ -0,0 +1,5 @@
++// The pack lookups in the `browser` project of vitest.config.ts (happy-dom), where a package's
++// tests land by default (design part 14, P4). `lookups.node.test.ts` runs the same tests in node.
++import { registerLookupTests } from './lookups-run.ts';
++
++registerLookupTests('object');

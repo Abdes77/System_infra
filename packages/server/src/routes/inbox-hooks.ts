@@ -19,7 +19,9 @@
 //      `stageInbound` (a repeat of a provider id stages nothing) and every delivery status is
 //      applied (`signals.ts`, forward only). `204`; `503` with `retry-after` when a status arrived
 //      while its message was being sent, so the provider delivers the body again (its messages
-//      are staged once all the same).
+//      are staged once all the same). Then the conversation signals (TINB3S07, `applySignals`): a
+//      reply from the provider's own app holds the lead. Every message, status and signal must
+//      name the proven channel's account (`400` otherwise).
 // No answer echoes anything of the request, and nothing of the body or the secret is logged.
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { bodyLimit } from 'hono/body-limit';
@@ -30,7 +32,7 @@ import { channelAdapter } from '../inbox/channels/registry.ts';
 import { openChannelSecrets } from '../inbox/channels/secrets.ts';
 import { testChannelSecret } from '../inbox/channels/test/adapter.ts';
 import { TEST_CHANNEL_SECRET_NAME, TEST_HOOK_PATH } from '../inbox/channels/test/webhook.ts';
-import { applyStatuses } from '../inbox/signals.ts';
+import { applySignals, applyStatuses } from '../inbox/signals.ts';
 import { stageInbound } from '../inbox/stage.ts';
 import { errorResponse, tooLarge } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
@@ -203,7 +205,7 @@ export function inboxHooksRoute(): RouteModule {
           }
           if (parsed === null) return c.body(null, 400);
           if (
-            [...parsed.messages, ...parsed.statuses].some(
+            [...parsed.messages, ...parsed.statuses, ...parsed.signals].some(
               (item) => item.externalAccountId !== channel.externalId,
             )
           ) {
@@ -221,6 +223,8 @@ export function inboxHooksRoute(): RouteModule {
             if (counts.retry > 0) {
               return c.body(null, 503, { 'retry-after': String(INBOX_HOOK_RETRY_SECONDS) });
             }
+            // A reply from the provider's own app holds the lead (TINB3S07).
+            await applySignals(channel.db, channel.id, parsed.signals, { requestId: REQUEST_ID });
           } catch (error) {
             console.error(`inbox: hook_failed kind=test ${scrubError(error)}`);
             throw error;

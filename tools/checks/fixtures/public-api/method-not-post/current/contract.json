@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "procedures": [
+    {
+      "path": "items.list",
+      "meta": {
+        "feature": "core",
+        "publicApi": true,
+        "scope": "tenant"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "errors": {}
+    }
+  ]
+}

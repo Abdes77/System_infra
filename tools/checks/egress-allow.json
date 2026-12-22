@@ -28,6 +28,14 @@
     "reason": "ECB reference rates: GET of the public rate files from the fixed host www.ecb.europa.eu (or the operator's FX_ECB_URL, environment), no key and no tenant data; no tenant setting chooses the host; redirects only to the same origin"
   },
   {
+    "file": "packages/server/src/adapters/vies.ts",
+    "reason": "VIES (EU VAT number check, track T15V): POST to the fixed Commission host ec.europa.eu, or the operator's VIES_URL (environment), with the VAT number asked and the requester's VAT number, no key; no tenant setting chooses the host; redirects are refused"
+  },
+  {
+    "file": "packages/server/src/adapters/einvoice.ts",
+    "reason": "Peppol access point Storecove (track T15V): calls the fixed vendor host api.storecove.com, or the operator's STORECOVE_URL (environment), with the platform's own key, carrying UBL the platform built; no tenant setting chooses the host; redirects are refused"
+  },
+  {
     "file": "packages/server/src/testing.ts",
     "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
   },
@@ -38,6 +46,18 @@
   {
     "file": "packages/server/src/adapters/mail-socket.ts",
     "reason": "IMAP and SMTP of a tenant's own mailbox (TINBS04, design part 36 D6): the only file that loads imapflow and nodemailer. The mail host is typed by a tenant, so every connection is first checked by resolveSocketTarget of @erp/egress (no IP literal, no private name, the platform's own hosts and the block list refused, every resolved address public, ports 993, 465 and 587 only) and the connection is pinned to the one checked address (the clients get the address, never the name), with the host name as TLS server name and the certificate checked against it"
+  },
+  {
+    "file": "packages/server/src/auth/signin-providers.ts",
+    "reason": "Google and Microsoft sign-in (T05S13, design part 5 section 2.13): the sign-in library, configured here (oauthProviders), calls the fixed Google and Microsoft hosts (discovery, token, keys) with the platform's own client credentials; the override addresses GOOGLE_OIDC_DISCOVERY_URL and MICROSOFT_AUTHORITY are refused outside local environments (assertSigninConfig); no tenant setting chooses a host"
+  },
+  {
+    "file": "packages/script-sandbox/src/local.ts",
+    "reason": "the local script sandbox (design part 19, 2.8): spawns the stand-in's Node child process with node:child_process, for development and tests only; sandboxFromEnv refuses it unless APP_ENV is development or test outside a Vercel deployment; it makes no network call of its own"
+  },
+  {
+    "file": "packages/script-sandbox/src/cloudflare.ts",
+    "reason": "Cloudflare Workers for Platforms (design part 19, 2.4 and 4.1): deploys and removes script Workers at the fixed vendor host api.cloudflare.com with the platform's own token, and posts signed runs to the operator's SCRIPT_DISPATCH_URL (environment, never a host a tenant chooses); the API base changes only through the factory's test options, never a variable; redirects are refused"
   },
   {
     "file": "packages/regions/src/send.ts",

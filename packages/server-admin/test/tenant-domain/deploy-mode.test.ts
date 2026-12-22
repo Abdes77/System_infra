@@ -76,7 +76,7 @@ const ROUTES = [
 ] as const;
 
 describe('the staff API in test hosting', () => {
-  const app = createAdminApp();
+  const app = createAdminApp({ fleetTick: false, rolloutTick: false });
   const get = (host: string, path: string, method = 'GET') =>
     app.fetch(
       new Request(`https://${host}${path}`, {
@@ -111,7 +111,7 @@ describe('the staff API in test hosting', () => {
     honour({ APP_ENV: 'Production ' });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      createAdminApp();
+      createAdminApp({ fleetTick: false, rolloutTick: false });
       expect(log.mock.calls.map((c) => c.join(' '))).toEqual([
         'admin api: refusing to serve: DEPLOY_MODE=test is refused with APP_ENV=production',
       ]);

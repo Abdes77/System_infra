@@ -1,0 +1,51 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/adaccount",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 3979 with this text is in the page's list. The code of the error is ours: account_limit. No page names the HTTP status.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "name": "Example Plumbing [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Plumbing LLC",
+      "websiteUrl": "https://example.com",
+      "trade": "plumber",
+      "street": "1 Example Street",
+      "city": "New York",
+      "region": "NY",
+      "postalCode": "10001",
+      "phone": null
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "You have exceeded the number of allowed ad accounts for your Business Manager at this time.",
+        "code": 3979,
+        "fbtrace_id": "Aexample40"
+      }
+    }
+  },
+  "error": {
+    "class": "quota",
+    "code": "account_limit",
+    "message": "You have exceeded the number of allowed ad accounts for your Business Manager at this time.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

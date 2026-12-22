@@ -54,11 +54,12 @@ function mayResolve(host: string, domains: { app: string; tenant: string }): boo
   return true;
 }
 
-/** Hostname to tenant through `platform_api.resolve_host`; null when there is none. */
-export async function resolveTenant(
-  hostname: string,
-  opts: ResolveTenantOptions = {},
-): Promise<TenantRef | null> {
+/**
+ * The hostname `resolveTenant` looks up for `hostname` and `opts`: normalised, after the
+ * substitution of an honoured preview name; null when it may not be looked up at all (no tenant).
+ * A cache of hostname to tenant keys on this value and on nothing else of the request.
+ */
+export function resolvableHost(hostname: string, opts: ResolveTenantOptions = {}): string | null {
   const domains = configuredDomains();
   let host = normaliseHost(hostname);
   if (opts.previewTenant && previewAllowed()) {
@@ -66,5 +67,15 @@ export async function resolveTenant(
     host = `${opts.previewTenant.trim().toLowerCase()}.${domains.tenant}`;
   }
   if (!host || !mayResolve(host, domains)) return null;
+  return host;
+}
+
+/** Hostname to tenant through `platform_api.resolve_host`; null when there is none. */
+export async function resolveTenant(
+  hostname: string,
+  opts: ResolveTenantOptions = {},
+): Promise<TenantRef | null> {
+  const host = resolvableHost(hostname, opts);
+  if (host === null) return null;
   return platformApi().resolve_host(host);
 }

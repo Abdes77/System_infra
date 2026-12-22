@@ -9,58 +9,86 @@
 // value the store returned (so a hidden field never reaches it); the import ignores the column. A
 // `multiReference` cell is the record ids joined by `;`, read back the same way and checked id by
 // id by the store. The value of a field with `autoNumber` is given by the store, never by the file.
+// `records.importStart` takes a file of up to `import.rows` rows for the job `records.import`
+// (design part 6, 2.11): the same checks as `importCsv`, then the import, its rows in chunks of 500
+// (each row with the command id its write will claim) and the job's event in one `commitChange`.
+// `importStatus` and `importCancel` answer only the importer. The pieces both imports and the job
+// share (parser, header, rows, the write of one row) are in `csv-import.ts`.
+// Each export writes the audit action and event `records.exported` `{ typeId, rows, truncated }`
+// (design part 10, 2.27).
 // Computed fields (docs/design/part-07.md 2.21, 2.25): the export has a column for each stored one
 // (`save`, `job`) the caller sees, never for one computed on read, which has no stored value; the
 // import drops the column of every computed field the caller sees and names it in `notices`, as
 // the store would drop the value anyway.
-import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+import { fairUseOf } from '@erp/config';
+import { commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { jobEvent } from '@erp/jobs';
 import {
-  ConflictError,
-  dropNumbered,
   type FieldDef,
   type Money,
   NotFoundError,
   type RecordRow,
   type RecordTypeDef,
-  type TypePolicy,
-  withoutNumberedRequired,
 } from '@erp/records';
 import { plansOf } from '@erp/records/formula/server';
-import { type SchemaView, validateValues } from '@erp/records/model';
-import { tenantContext } from '../middleware/context.ts';
+import type { SchemaView } from '@erp/records/model';
+import { limitsMode, over } from '../limits/mode.ts';
+import { checkQuota } from '../limits/quota.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
+import {
+  type Column,
+  columnsOf,
+  fieldKeys,
+  IMPORT_CHUNK_ROWS,
+  IMPORT_INLINE_MAX_ROWS,
+  IMPORT_MAX_BYTES,
+  IMPORT_MAX_ERRORS,
+  IMPORT_MAX_ROWS,
+  type ImportError,
+  type ImportMode,
+  type ImportNotice,
+  isBlankRow,
+  LIST_SEPARATOR,
+  lockedFields,
+  mayImport,
+  neutralise,
+  parseCsv,
+  policyOf,
+  RECORDS_IMPORT_JOB,
+  REFERENCE_SEPARATOR,
+  readHeader,
+  readRow,
+  rowErrors,
+  rowsToCreate,
+  UUID,
+  visibleFields,
+  writeRow,
+} from './csv-import.ts';
 import { mapped } from './records.ts';
 
-/** The most rows and bytes one import takes. */
-export const IMPORT_MAX_ROWS = 5000;
-export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
-/** The most row errors an import answers with. */
-export const IMPORT_MAX_ERRORS = 100;
+// The shared pieces keep their old place for the callers of this file.
+export {
+  dryCheck,
+  IMPORT_INLINE_MAX_ROWS,
+  IMPORT_MAX_BYTES,
+  IMPORT_MAX_ERRORS,
+  IMPORT_MAX_ROWS,
+  type ImportError,
+  type ImportNotice,
+  neutralise,
+  parseCsv,
+  restore,
+} from './csv-import.ts';
+
 /** The most rows one export holds; `truncated` says when more exist. */
 export const EXPORT_MAX_ROWS = 50_000;
 const PAGE = 200;
-const LIST_SEPARATOR = '|';
 /** What joins the file names of an `attachment` cell. */
 const FILE_SEPARATOR = ';';
-/** What joins the ids of a `multiReference` cell (design part 03, 4.9). */
-const REFERENCE_SEPARATOR = ';';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // ---------- format ----------
-
-/** A cell that a spreadsheet would run as a formula starts with one of these. */
-const FORMULA_START = /^[=+\-@\t\r]/;
-/** What the export puts in front of such a cell, and what the import takes away again. */
-const NEUTRALISED = /^'[=+\-@\t\r]/;
-
-/** Text for a cell: a value that starts like a formula gets a quote in front (CSV injection). */
-export function neutralise(text: string): string {
-  return FORMULA_START.test(text) ? `'${text}` : text;
-}
-/** The reverse of `neutralise`, for a file the export wrote. */
-export function restore(text: string): string {
-  return NEUTRALISED.test(text) ? text.slice(1) : text;
-}
 
 function quoted(cell: string): string {
   return /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
@@ -70,85 +98,13 @@ export function csvLine(cells: readonly string[]): string {
   return cells.map(quoted).join(',');
 }
 
-/** The rows of a CSV text (RFC 4180: quoted cells, doubled quotes, line breaks inside quotes). */
-export function parseCsv(input: string): string[][] {
-  const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let inQuotes = false;
-  let at = 0;
-  const endCell = () => {
-    row.push(cell);
-    cell = '';
-  };
-  const endRow = () => {
-    endCell();
-    rows.push(row);
-    row = [];
-  };
-  while (at < text.length) {
-    const ch = text[at] as string;
-    if (inQuotes) {
-      if (ch === '"') {
-        if (text[at + 1] === '"') {
-          cell += '"';
-          at += 1;
-        } else inQuotes = false;
-      } else cell += ch;
-    } else if (ch === '"' && cell === '') inQuotes = true;
-    else if (ch === ',') endCell();
-    else if (ch === '\r') {
-      if (text[at + 1] === '\n') at += 1;
-      endRow();
-    } else if (ch === '\n') endRow();
-    else cell += ch;
-    at += 1;
-  }
-  if (cell !== '' || row.length > 0) endRow();
-  return rows;
-}
-
 // ---------- columns ----------
-
-interface Column {
-  header: string;
-  field: FieldDef;
-  /** `money` has a second column for the currency. */
-  part: 'value' | 'currency';
-}
-
-const policyOf = (
-  policy: { types: Record<string, TypePolicy>; all?: TypePolicy },
-  typeId: string,
-): TypePolicy | undefined => policy.types[typeId] ?? policy.all;
-
-/** The fields the caller may see: every field of the type but the hidden ones. */
-function visibleFields(type: RecordTypeDef, rule: TypePolicy | undefined): FieldDef[] {
-  const hidden = new Set(rule?.hidden ?? []);
-  return type.fields.filter((f) => !hidden.has(f.id));
-}
-
-/** A field whose value is a formula's (any mode): the file never sets it. */
-const isComputed = (field: FieldDef): boolean =>
-  field.computed !== undefined && field.computed !== null;
 
 /** The fields of `fields` without those computed on read (mode `read`): they hold no value. */
 function storedFields(schema: SchemaView, type: RecordTypeDef, fields: FieldDef[]): FieldDef[] {
   const plans = plansOf(schema).types.get(type.id);
   if (plans === undefined) return fields;
   return fields.filter((f) => plans.computed.get(f.id)?.mode !== 'read');
-}
-
-function columnsOf(fields: readonly FieldDef[]): Column[] {
-  return fields.flatMap((field): Column[] =>
-    field.type === 'money'
-      ? [
-          { header: field.key, field, part: 'value' },
-          { header: `${field.key}_currency`, field, part: 'currency' },
-        ]
-      : [{ header: field.key, field, part: 'value' }],
-  );
 }
 
 function isMoney(value: unknown): value is Money {
@@ -222,7 +178,7 @@ function cellOf(column: Column, row: RecordRow, names: FileNames): string {
 export const csvProcedures = {
   exportCsv: impl.records.exportCsv.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { store, schema, policy, db } = tenantContext(context);
+      const { store, schema, policy, db, actor } = tenantContext(context);
       // The first page also refuses an unknown or unreadable type.
       let page = await store.list({
         typeId: input.typeId,
@@ -257,7 +213,22 @@ export const csvProcedures = {
           limit: PAGE,
         });
       }
-      return { csv: `${lines.join('\r\n')}\r\n`, rows: count, truncated };
+      const csv = `${lines.join('\r\n')}\r\n`;
+      // The export is recorded (design part 10, 2.27): identifiers and counts only, never record
+      // data. A refused export (an unknown or unreadable type, a query over the limits) threw
+      // above and records nothing. The procedure stays a read for the read-only billing stage.
+      const detail = { typeId: type.id, rows: count, truncated };
+      await commitChange(db, {
+        actor,
+        action: 'records.exported',
+        object: { kind: 'type', id: type.id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async () => detail,
+        audit: () => detail,
+        events: () => [{ topic: 'records.exported', payload: detail }],
+      });
+      return { csv, rows: count, truncated };
     }),
   ),
 
@@ -265,24 +236,14 @@ export const csvProcedures = {
 
   importCsv: impl.records.importCsv.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { store, schema, policy } = tenantContext(context);
-      const type = schema.types.find((t) => t.id === input.typeId);
-      if (!type) throw new NotFoundError();
-      const rule = policyOf(policy, type.id);
-      const may = (action: 'create' | 'update') => rule?.[action].allow === true;
-      // A role that may not write the type at all is refused before the file is read.
-      if (input.mode === 'create' ? !may('create') : !may('create') && !may('update')) {
-        throw new ForbiddenError();
-      }
-      if (Buffer.byteLength(input.csv, 'utf8') > IMPORT_MAX_BYTES) {
-        throw new ValidationError([{ path: 'csv', code: 'too_large' }]);
-      }
-      const table = parseCsv(input.csv);
-      const header = table[0] ?? [];
-      const body = table.slice(1);
+      const ctx = tenantContext(context);
+      const { store } = ctx;
+      const { type, rule, header, body } = openImport(ctx, input.typeId, input.mode, input.csv);
       if (body.length > IMPORT_MAX_ROWS) {
         throw new ValidationError([{ path: 'csv', code: 'too_many_rows' }]);
       }
+      // More rows than the request writes belong to `importStart` (design part 6, 2.11).
+      if (!input.dryRun && body.length > IMPORT_INLINE_MAX_ROWS) await inlineLimit(ctx);
 
       const found: ImportError[] = [];
       const notices: ImportNotice[] = [];
@@ -302,64 +263,33 @@ export const csvProcedures = {
 
       // The header: only the columns of visible fields. A hidden field is as unknown as any. The
       // column of a visible computed field is dropped and named once in `notices`.
-      const visible = visibleFields(type, rule);
-      const byHeader = new Map<string, Column>();
-      for (const column of columnsOf(visible)) byHeader.set(column.header, column);
-      const keyOf = new Map(type.fields.map((f) => [f.id, f.key] as const));
-      const seen = new Set<string>();
-      let headerBad = false;
-      const columns: (Column | 'id' | null)[] = header.map((raw) => {
-        const name = raw.trim();
-        let ok = true;
-        if (seen.has(name)) {
-          fail(1, name, 'duplicate_column');
-          ok = false;
-        }
-        seen.add(name);
-        const column = name === 'id' ? 'id' : byHeader.get(name);
-        if (column === undefined) {
-          fail(1, name, 'unknown_column');
-          ok = false;
-        }
-        if (!ok) headerBad = true;
-        if (ok && column !== undefined && column !== 'id' && isComputed(column.field)) {
-          if (!notices.some((n) => n.field === column.field.key)) {
-            notices.push({ field: column.field.key, code: 'computed' });
-          }
-          return null;
-        }
-        return ok ? (column ?? null) : null;
-      });
-      if (headerBad) return { ...result(0, 0), failed: 1 };
+      const { columns, errors: refused, notices: dropped } = readHeader(type, rule, header);
+      notices.push(...dropped);
+      if (refused.length > 0) {
+        for (const e of refused) fail(e.row, e.field, e.message);
+        return { ...result(0, 0), failed: 1 };
+      }
+      // The quota of records, by the rows that would create one (no bypass of `importStart`).
+      if (!input.dryRun) {
+        await recordQuota(ctx, await rowsToCreate(store, type.id, input.mode, columns, body));
+      }
 
-      const locked = new Set([...(rule?.hidden ?? []), ...(rule?.readonly ?? [])]);
+      const keyOf = fieldKeys(type);
+      const dry = input.dryRun ? { rule, locked: lockedFields(rule) } : undefined;
       let created = 0;
       let updated = 0;
       for (const [index, cells] of body.entries()) {
         const rowNumber = index + 2;
-        if (cells.every((c) => c.trim() === '')) continue;
+        if (isBlankRow(cells)) continue;
         const parsed = readRow(columns, cells, keyOf);
         if (parsed.errors.length > 0) {
           failed += 1;
           for (const e of parsed.errors) fail(rowNumber, e.field, e.message);
           continue;
         }
-        const { id, values } = parsed;
         try {
-          // `upsert` updates the readable record with that id and creates it otherwise.
-          const existing =
-            input.mode === 'upsert' && id !== undefined ? await store.get(type.id, id) : null;
-          if (input.dryRun) {
-            dryCheck(type, rule, locked, existing !== null, id, values);
-          } else if (existing) {
-            await store.update(type.id, existing.id, {
-              expectedVersion: existing.version,
-              values,
-            });
-          } else {
-            await store.create(type.id, { ...(id !== undefined ? { id } : {}), values });
-          }
-          if (existing) updated += 1;
+          const done = await writeRow(store, type, input.mode, parsed, { dry });
+          if (done === 'updated') updated += 1;
           else created += 1;
         } catch (error) {
           failed += 1;
@@ -369,134 +299,198 @@ export const csvProcedures = {
       return result(created, updated);
     }),
   ),
+
+  // ---------- import as a job (design part 6, 2.11 and 4.2) ----------
+
+  importStart: impl.records.importStart.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const { type, rule, header, body } = openImport(ctx, input.typeId, input.mode, input.csv);
+      if (body.length > fairUseOf(ctx.limits).importRows) {
+        throw new ValidationError([{ path: 'csv', code: 'too_many_rows' }]);
+      }
+      const { columns, errors: refused } = readHeader(type, rule, header);
+      if (refused.length > 0) {
+        // At most the errors `importCsv` answers with: a header of millions of bad columns must
+        // not become an answer of millions of issues.
+        throw new ValidationError(
+          refused
+            .slice(0, IMPORT_MAX_ERRORS)
+            .map((e) => ({ path: `csv.header.${e.field ?? ''}`, code: e.message })),
+        );
+      }
+      await recordQuota(ctx, await rowsToCreate(ctx.store, type.id, input.mode, columns, body));
+
+      const importId = newId();
+      // Each row with the command id its write claims, so the job writes it exactly once.
+      const lines = body.map((cells) => ({ commandId: newId(), cells }));
+      await commitChange(ctx.db, {
+        actor: ctx.actor,
+        action: 'import.start',
+        object: { kind: 'import', id: importId },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          await tx.query(
+            `insert into tenant.imports (tenant_id, id, type_id, mode, header, rows, created_by)
+             values ($1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7::uuid)`,
+            [
+              tx.tenantId,
+              importId,
+              type.id,
+              input.mode,
+              JSON.stringify(header),
+              body.length,
+              ctx.user.id,
+            ],
+          );
+          for (let seq = 0; seq * IMPORT_CHUNK_ROWS < lines.length; seq += 1) {
+            const first = seq * IMPORT_CHUNK_ROWS;
+            await tx.query(
+              `insert into tenant.import_chunks (tenant_id, import_id, seq, first_row, lines)
+               values ($1::uuid, $2::uuid, $3, $4, $5::jsonb)`,
+              [
+                tx.tenantId,
+                importId,
+                seq,
+                first,
+                JSON.stringify(lines.slice(first, first + IMPORT_CHUNK_ROWS)),
+              ],
+            );
+          }
+          return null;
+        },
+        // Ids and counts only: the cells are personal data.
+        audit: () => ({ importId, typeId: type.id, mode: input.mode, rows: body.length }),
+        events: () => [jobEvent(RECORDS_IMPORT_JOB, { importId })],
+      });
+      return { importId, rows: body.length };
+    }),
+  ),
+
+  importStatus: impl.records.importStatus.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const row = await ownImport(ctx, input.importId);
+      return {
+        status: row.status,
+        rows: row.rows,
+        done: row.next_row,
+        created: row.created,
+        updated: row.updated,
+        failed: row.failed,
+        errors: Array.isArray(row.errors) ? row.errors : [],
+        finishedAt: row.finished_at === null ? null : new Date(row.finished_at).toISOString(),
+      };
+    }),
+  ),
+
+  importCancel: impl.records.importCancel.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const row = await ownImport(ctx, input.importId);
+      // A finished import keeps its status.
+      if (!ACTIVE.has(row.status)) return { status: row.status };
+      const status = await commitChange(ctx.db, {
+        actor: ctx.actor,
+        action: 'import.cancel',
+        object: { kind: 'import', id: row.id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx): Promise<ImportStatus> => {
+          const [now] = await tx.query<{ status: ImportStatus }>(
+            `select status from tenant.imports
+              where tenant_id = $1::uuid and id = $2::uuid and created_by = $3::uuid for update`,
+            [tx.tenantId, row.id, ctx.user.id],
+          );
+          if (!now) throw new NotFoundError();
+          if (!ACTIVE.has(now.status)) return now.status;
+          await tx.query(
+            `update tenant.imports set status = 'cancelled', finished_at = now()
+              where tenant_id = $1::uuid and id = $2::uuid`,
+            [tx.tenantId, row.id],
+          );
+          // The chunks hold the file's cells (personal data): gone with the import's end.
+          await tx.query(
+            'delete from tenant.import_chunks where tenant_id = $1::uuid and import_id = $2::uuid',
+            [tx.tenantId, row.id],
+          );
+          return 'cancelled';
+        },
+        audit: (done) => ({ importId: row.id, status: done }),
+        events: (done) => [
+          { topic: 'records.import.cancel', payload: { importId: row.id, status: done } },
+        ],
+      });
+      return { status };
+    }),
+  ),
 };
 
-export interface ImportError {
-  row: number;
-  field: string | null;
-  message: string;
-}
-
-/** A column the import did not take: `computed`, the column of a computed field. */
-export interface ImportNotice {
-  field: string;
-  code: 'computed';
-}
-
-type Cell = { field: string | null; message: string };
-type Values = Record<string, string | number | boolean | Money | string[] | null>;
-
-/** The values of one data row, keyed by field id, or what is wrong with its cells. */
-function readRow(
-  columns: readonly (Column | 'id' | null)[],
-  cells: readonly string[],
-  keyOf: ReadonlyMap<string, string>,
-): { id: string | undefined; values: Values; errors: Cell[] } {
-  const errors: Cell[] = [];
-  const values: Values = {};
-  const money = new Map<string, { amount?: string; currency?: string; key: string }>();
-  let id: string | undefined;
-  if (cells.length > columns.length && cells.slice(columns.length).some((c) => c.trim() !== '')) {
-    errors.push({ field: null, message: 'too_many_cells' });
-  }
-  for (const [at, column] of columns.entries()) {
-    if (column === null) continue;
-    const text = restore(cells[at] ?? '');
-    if (column === 'id') {
-      if (text.trim() !== '') id = text.trim().toLowerCase();
-      continue;
-    }
-    // The names of an export's attachment column are not file ids: the import ignores it.
-    if (column.field.type === 'attachment') continue;
-    const key = keyOf.get(column.field.id) ?? column.header;
-    if (column.field.type === 'money') {
-      const slot = money.get(column.field.id) ?? { key };
-      slot[column.part === 'value' ? 'amount' : 'currency'] = text.trim();
-      money.set(column.field.id, slot);
-      continue;
-    }
-    const value = parseCell(column.field, text);
-    if (value === 'invalid') errors.push({ field: key, message: 'invalid_type' });
-    else values[column.field.id] = value;
-  }
-  for (const [fieldId, { amount = '', currency = '', key }] of money) {
-    if (amount === '' && currency === '') values[fieldId] = null;
-    else if (!/^[+-]?\d+$/.test(amount) || !Number.isSafeInteger(Number(amount))) {
-      errors.push({ field: key, message: 'invalid_format' });
-    } else values[fieldId] = { amount: Number(amount), currency: currency.toUpperCase() };
-  }
-  if (id !== undefined && !UUID.test(id)) errors.push({ field: 'id', message: 'invalid_id' });
-  return { id, values, errors };
-}
-
-const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
-
-/** The value of one cell; `null` for an empty one, `'invalid'` when it cannot be read as the type. */
-function parseCell(field: FieldDef, text: string): Values[string] | 'invalid' {
-  if (field.type === 'longText') return text === '' ? null : text;
-  const trimmed = text.trim();
-  if (trimmed === '') return null;
-  switch (field.type) {
-    case 'number': {
-      if (!NUMBER.test(trimmed)) return 'invalid';
-      const n = Number(trimmed);
-      return Number.isFinite(n) ? n : 'invalid';
-    }
-    case 'boolean': {
-      const lower = trimmed.toLowerCase();
-      return lower === 'true' ? true : lower === 'false' ? false : 'invalid';
-    }
-    case 'multiChoice':
-    case 'multiReference': {
-      const ids = trimmed
-        .split(field.type === 'multiReference' ? REFERENCE_SEPARATOR : LIST_SEPARATOR)
-        .map((s) => s.trim())
-        .filter((s) => s !== '');
-      return ids.length === 0 ? null : ids;
-    }
-    default:
-      return trimmed;
-  }
-}
-
-/** What the store reports for a row, as import errors. */
-function rowErrors(error: unknown, keyOf: ReadonlyMap<string, string>): Cell[] {
-  if (error instanceof ValidationError) {
-    return error.issues.map((i) => ({
-      field: keyOf.get(i.path) ?? (i.path === '' ? null : i.path),
-      message: i.code,
-    }));
-  }
-  if (error instanceof ForbiddenError) return [{ field: null, message: 'forbidden' }];
-  if (error instanceof NotFoundError) return [{ field: null, message: 'not_found' }];
-  if (error instanceof ConflictError) return [{ field: null, message: 'conflict' }];
-  throw error;
-}
+type ImportStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+/** The states of an import that is not finished. */
+const ACTIVE: ReadonlySet<string> = new Set(['queued', 'running']);
 
 /**
- * What a dry run can tell without writing: the permissions that do not depend on a record, and
- * the validation of the values exactly as the store applies it (locked fields dropped first, and
- * the value of a field with `autoNumber`, which the store gives and never requires of the caller:
- * records.md §6.8). Conditions on a record (own records only) are judged by the store on the real
- * run.
+ * The checks every import makes before its rows: the type exists, the role may write it at all
+ * (refused before the file is read), the size; then the file is parsed into its header and rows.
  */
-export function dryCheck(
-  type: RecordTypeDef,
-  rule: TypePolicy | undefined,
-  locked: ReadonlySet<string>,
-  exists: boolean,
-  id: string | undefined,
-  values: Values,
-): void {
-  const action = exists ? 'update' : 'create';
-  if (rule?.[action].allow !== true) throw new ForbiddenError();
-  const open = dropNumbered(
-    type,
-    Object.fromEntries(Object.entries(values).filter(([f]) => !locked.has(f))),
-  );
-  const { issues } = validateValues(exists ? type : withoutNumberedRequired(type), open, action);
-  if (issues.length > 0) throw new ValidationError(issues);
-  if (!exists && id !== undefined && !UUID.test(id)) {
-    throw new ValidationError([{ path: 'id', code: 'invalid_id' }]);
+function openImport(ctx: TenantContext, typeId: string, mode: ImportMode, csv: string) {
+  const type: RecordTypeDef | undefined = ctx.schema.types.find((t) => t.id === typeId);
+  if (!type) throw new NotFoundError();
+  const rule = policyOf(ctx.policy, type.id);
+  if (!mayImport(rule, mode)) throw new ForbiddenError();
+  if (Buffer.byteLength(csv, 'utf8') > IMPORT_MAX_BYTES) {
+    throw new ValidationError([{ path: 'csv', code: 'too_large' }]);
   }
+  const table = parseCsv(csv);
+  return { type, rule, header: table[0] ?? [], body: table.slice(1) };
+}
+
+/** A file of more rows than the request writes: refused in `enforce`, counted in `observe`. */
+async function inlineLimit(ctx: TenantContext): Promise<void> {
+  if (limitsMode(ctx.limits) === 'enforce') {
+    throw new ValidationError([{ path: 'csv', code: 'use_import_start' }]);
+  }
+  if (ctx.usage) over({ usage: ctx.usage, tenantId: ctx.tenant.id }, 'import.inline');
+  else await over({ tenantId: ctx.tenant.id }, 'import.inline');
+}
+
+/** The quota `records.count` for `rows` new records; nothing to check when none is created. */
+async function recordQuota(ctx: TenantContext, rows: number): Promise<void> {
+  if (rows <= 0) return;
+  await checkQuota(
+    { tenantId: ctx.tenant.id, limits: ctx.limits, usage: ctx.usage },
+    'records.count',
+    rows,
+  );
+}
+
+type ImportRow = {
+  id: string;
+  status: ImportStatus;
+  rows: number;
+  next_row: number;
+  created: number;
+  updated: number;
+  failed: number;
+  errors: unknown;
+  finished_at: Date | string | null;
+};
+
+/** The caller's own import of the tenant; anything else (another user's, unknown) is not found. */
+async function ownImport(ctx: TenantContext, importId: string): Promise<ImportRow> {
+  const id = importId.toLowerCase();
+  if (!UUID.test(id)) throw new NotFoundError();
+  const [row] = await ctx.db.read((tx) =>
+    tx.query<ImportRow>(
+      `select id::text as id, status, rows, next_row, created, updated, failed, errors,
+              finished_at
+         from tenant.imports
+        where tenant_id = $1::uuid and id = $2::uuid and created_by = $3::uuid`,
+      [tx.tenantId, id, ctx.user.id],
+    ),
+  );
+  if (!row) throw new NotFoundError();
+  return row;
 }

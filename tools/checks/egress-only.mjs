@@ -14,7 +14,15 @@
 // a mail client's name as its argument (`createRequire(import.meta.url)('nodemailer')`) fails.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { codeExtensions, finish, lineOf, read, rootFromArgs, sourceFiles } from './lib.mjs';
+import {
+  codeExtensions,
+  finish,
+  isTestPath,
+  lineOf,
+  read,
+  rootFromArgs,
+  sourceFiles,
+} from './lib.mjs';
 
 const root = rootFromArgs();
 const ALLOW_FILE = 'tools/checks/egress-allow.json';
@@ -75,17 +83,6 @@ function readAllow() {
 }
 
 // ---- which file is what ----
-
-/**
- * Test code: a file under the test folder of its package or app (`packages/<name>/test/`,
- * `apps/<name>/e2e/`). A folder or a file named like a test anywhere else (`src/test/helper.ts`,
- * `src/a.test.ts`) is source: production code beside it can import it, so every rule reads it.
- */
-function isTestPath(rel) {
-  const [top, , folder, ...rest] = rel.split('/');
-  if (top !== 'packages' && top !== 'apps') return false;
-  return rest.length > 0 && ['test', 'tests', '__tests__', 'e2e'].includes(folder);
-}
 
 /** Server code the network rules read. */
 function inServerScope(rel) {

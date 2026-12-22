@@ -14,7 +14,15 @@
     "breadcrumb": "Breadcrumb",
     "more": "More",
     "commandTitle": "Command palette",
-    "commandDescription": "Search for a command to run."
+    "commandDescription": "Search for a command to run.",
+    "design": {
+      "packs": {
+        "default": "Standard",
+        "compact-dark-topbar": "Compact dark, top bar",
+        "vanyre": "Vanyre"
+      }
+    },
+    "brand": "Vanyre"
   },
   "auth": {
     "signIn": "Sign in",
@@ -29,6 +37,40 @@
     "useAnotherEmail": "Use another email"
   },
   "shell": {
+    "navigation": {
+      "label": "Navigation",
+      "menu": "Navigation",
+      "title": "Navigation",
+      "intro": "Choose how people move around the workspace. The desktop and the phone are set apart.",
+      "desktop": "Desktop",
+      "desktopHelp": "Windows as wide as a tablet or wider.",
+      "mobile": "Phone",
+      "mobileHelp": "Narrow windows, such as a phone.",
+      "sideMenu": "Side menu",
+      "sideMenuHelp": "The menu at the side. On a phone it opens from the menu button.",
+      "bottomBar": "Bottom bar",
+      "bottomBarHelp": "Up to five pages at the bottom of the window. The others are under More.",
+      "oneNeeded": "One of the two is always on.",
+      "modes": {
+        "side": "Side menu",
+        "bottom": "Bottom bar",
+        "both": "Side menu and bottom bar"
+      },
+      "workspaceDefault": "Workspace default",
+      "members": "Members with their own choice",
+      "membersHelp": "A member listed here sees this choice instead of the workspace's.",
+      "member": "Member",
+      "addMember": "Add a member",
+      "chooseMember": "Choose a member",
+      "remove": "Remove",
+      "noMembers": "Every member sees the workspace's choice.",
+      "tooMany": "No more members can have a choice of their own.",
+      "loading": "Loading the navigation settings…",
+      "loadFailed": "The navigation settings could not be loaded.",
+      "saved": "Navigation saved.",
+      "saveFailed": "The change could not be saved. Try again.",
+      "conflict": "Someone else changed this setting. The page shows the newest values."
+    },
     "search": "Search",
     "refreshRequired": "A new version is available. Refresh to continue.",
     "refresh": "Refresh",
@@ -275,6 +317,33 @@
     },
     "email": {
       "menu": "Email"
+    },
+    "design": {
+      "menu": "Design",
+      "title": "Design",
+      "intro": "Choose how this workspace looks, for every member.",
+      "packsTitle": "Design",
+      "platform": "Platform default",
+      "platformHelp": "Follows what {{brand}} sets for every workspace: currently {{pack}}.",
+      "mode": {
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "layout": {
+        "sidebar": "Side menu",
+        "topbar": "Top bar"
+      },
+      "modeTitle": "Mode",
+      "modeHelp": "Each design opens light or dark by itself; you can fix one.",
+      "modeChoice": {
+        "own": "The design's own",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "loading": "Loading the design…",
+      "loadFailed": "The design settings could not be loaded.",
+      "saved": "Saved. Every member sees the change at their next page load or within a few minutes.",
+      "saveFailed": "The change was not saved. Try again."
     }
   },
   "records": {
@@ -520,7 +589,9 @@
         "stepLimit": "The question needed too many steps. Ask something narrower.",
         "forbidden": "You may not ask questions here.",
         "locked": "This workspace is locked.",
-        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now."
+        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
+        "declined": "The assistant declined to answer this.",
+        "unavailable": "The assistant is not available right now."
       },
       "settings": {
         "title": "Title",
@@ -700,6 +771,136 @@
           "typeId": "Record type",
           "subject": "Subject",
           "preheader": "Preheader"
+        }
+      }
+    },
+    "report": {
+      "params": {
+        "settings": {
+          "items": "Parameters",
+          "items.kind": "Kind",
+          "items.fromVar": "From variable",
+          "items.toVar": "To variable",
+          "items.label": "Label",
+          "items.initial": "Initial period",
+          "items.var": "Variable",
+          "items.typeId": "Record type",
+          "items.fieldId": "Field"
+        }
+      },
+      "table": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "range": "Date range",
+          "range.fieldId": "Date field",
+          "range.fromVar": "From variable",
+          "range.toVar": "To variable",
+          "groupBy": "Group by",
+          "groupBy.field": "Field",
+          "groupBy.period": "Period",
+          "thenBy": "Then group by",
+          "thenBy.field": "Field",
+          "thenBy.period": "Period",
+          "measures": "Measures",
+          "measures.key": "Measure key",
+          "measures.fn": "Measure",
+          "measures.field": "Field",
+          "measures.label": "Heading",
+          "calculated": "Calculated columns",
+          "calculated.key": "Column key",
+          "calculated.label": "Heading",
+          "calculated.formula": "Formula",
+          "calculated.format": "Format",
+          "totalRow": "Total row",
+          "sort": "Sort",
+          "sort.by": "Sort by",
+          "sort.dir": "Direction",
+          "limit": "Most rows",
+          "title": "Title"
+        }
+      },
+      "pivot": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "range": "Date range",
+          "range.fieldId": "Date field",
+          "range.fromVar": "From variable",
+          "range.toVar": "To variable",
+          "rows": "Rows",
+          "rows.field": "Field",
+          "rows.period": "Period",
+          "columns": "Columns",
+          "columns.field": "Field",
+          "columns.period": "Period",
+          "measure": "Measure",
+          "measure.fn": "Measure",
+          "measure.field": "Field",
+          "rowTotals": "Row totals",
+          "columnTotals": "Column totals",
+          "maxColumns": "Most columns",
+          "title": "Title"
+        }
+      },
+      "chart": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "range": "Date range",
+          "range.fieldId": "Date field",
+          "range.fromVar": "From variable",
+          "range.toVar": "To variable",
+          "groupBy": "Group by",
+          "groupBy.field": "Field",
+          "groupBy.period": "Period",
+          "seriesBy": "Series by",
+          "seriesBy.field": "Field",
+          "seriesBy.period": "Period",
+          "measure": "Measure",
+          "measure.fn": "Measure",
+          "measure.field": "Field",
+          "kind": "Chart type",
+          "title": "Title",
+          "heightPx": "Height (pixels)"
+        }
+      },
+      "compare": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "dateFieldId": "Date field",
+          "fromVar": "From variable",
+          "toVar": "To variable",
+          "measure": "Measure",
+          "measure.fn": "Measure",
+          "measure.field": "Field",
+          "compareWith": "Compare with",
+          "label": "Label",
+          "format": "Number format"
+        }
+      },
+      "list": {
+        "settings": {
+          "typeId": "Record type",
+          "filter": "Filter",
+          "range": "Date range",
+          "range.fieldId": "Date field",
+          "range.fromVar": "From variable",
+          "range.toVar": "To variable",
+          "sort": "Sort",
+          "sort.field": "Field",
+          "sort.dir": "Direction",
+          "columns": "Columns",
+          "limit": "Rows per page",
+          "title": "Title"
+        }
+      },
+      "export": {
+        "settings": {
+          "formats": "Formats",
+          "paper": "Paper",
+          "orientation": "Orientation"
         }
       }
     }
@@ -1321,7 +1522,7 @@
       }
     },
     "shell": {
-      "brand": "Admin",
+      "brand": "Staff",
       "signOut": "Sign out",
       "toggleSidebar": "Toggle sidebar"
     },
@@ -1861,6 +2062,10 @@
         "label": "Manage service credits",
         "description": "Set the availability and the credit schedule, and compute, apply, hold or waive service credits."
       },
+      "design.manage": {
+        "label": "Choose the default design",
+        "description": "Choose the design pack every workspace shows unless it has chosen its own."
+      },
       "tenants.restore": {
         "label": "Restore tenants",
         "description": "Preview, start and cancel the restore of one tenant to a past moment, once its tenant_restore feature is on."
@@ -1872,6 +2077,14 @@
       "jobs.manage": {
         "label": "Manage background jobs",
         "description": "Retry or discard background jobs that failed."
+      },
+      "fleet.read": {
+        "label": "Read fleet health",
+        "description": "See the health of every tenant, the alerts and the isolation checks."
+      },
+      "alerts.manage": {
+        "label": "Manage alerts",
+        "description": "Acknowledge alerts and run the isolation check now."
       },
       "staff.manage": {
         "label": "Manage staff",
@@ -2027,6 +2240,48 @@
       "fromBaseUrl": "From the base URL",
       "empty": "No connector types are registered.",
       "failed": "The connector types could not be loaded. Try again."
+    },
+    "plans": "Plans",
+    "plansPage": {
+      "title": "Plans",
+      "intro": "Every workspace gets the features of its plan. Give a feature to a plan and the workspaces on it, new ones included, get the module within a minute.",
+      "failed": "The plans could not be loaded.",
+      "empty": "No plans yet.",
+      "name": "Name",
+      "key": "Key",
+      "status": "Status",
+      "features": "Features",
+      "tenants": "Workspaces",
+      "statusValue": {
+        "active": "Active",
+        "retired": "Retired"
+      },
+      "notFound": "This plan does not exist.",
+      "back": "All plans",
+      "planIntro_one": "{{count}} workspace is on this plan. A workspace's own override of a feature wins over the plan.",
+      "planIntro_other": "{{count}} workspaces are on this plan. A workspace's own override of a feature wins over the plan.",
+      "saveFailed": "The change was not saved. Try again.",
+      "readOnly": "You can read the plans; changing them needs the permission to write plans.",
+      "feature": "Feature",
+      "onPlan": "On the plan"
+    },
+    "design": "Design",
+    "designPage": {
+      "title": "Design",
+      "intro": "The platform default is what every workspace shows unless it chooses its own. A change applies at once, without a reload.",
+      "failed": "The designs could not be loaded.",
+      "saveFailed": "The platform default was not changed. Try again.",
+      "default": "Platform default",
+      "makeDefault": "Set as platform default",
+      "mode": {
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "layout": {
+        "sidebar": "Side menu",
+        "topbar": "Top bar"
+      },
+      "readOnly": "Changing the platform default needs the permission to manage the design."
     }
   },
   "emails": {
@@ -2067,6 +2322,45 @@
         "post_message": {
           "label": "Post a message",
           "text": "Message"
+        }
+      }
+    },
+    "calendly": {
+      "name": "Calendly",
+      "secrets": {
+        "token": "Personal access token"
+      },
+      "operations": {
+        "current_user": {
+          "label": "Read the connected user"
+        },
+        "event_types": {
+          "label": "List event types"
+        },
+        "scheduling_link": {
+          "label": "Make a one-time booking link"
+        },
+        "webhook_subscribe": {
+          "label": "Subscribe to booking events"
+        },
+        "webhook_get": {
+          "label": "Read a subscription"
+        },
+        "webhook_delete": {
+          "label": "Delete a subscription"
+        },
+        "fields": {
+          "userUri": "User address",
+          "organizationUri": "Organization address",
+          "eventTypeUri": "Event type address",
+          "schedulingUrl": "Scheduling page",
+          "timezone": "Time zone",
+          "bookingUrl": "Booking link",
+          "url": "Callback URL",
+          "signingKey": "Signing key",
+          "uri": "Subscription address",
+          "state": "State",
+          "callbackUrl": "Callback URL"
         }
       }
     },
@@ -2542,13 +2836,18 @@
       "invalid_formula": "A formula of this step could not be worked out.",
       "invalid_value": "The record refused a value this step worked out, such as an empty required field or an unknown option.",
       "step_unknown": "This kind of step cannot run yet.",
-      "too_large": "The step produced more data than a run may keep.",
+      "too_large": "The step had more data than a run allows: its output, or the text it would send to the AI.",
       "too_many_recipients": "The step names more people or addresses than it may reach at once.",
       "invalid_address": "An address this step would email is not a valid email address.",
       "limit_emails": "The workspace sent as many workflow emails today as its plan allows.",
       "no_approvers": "None of the people this approval step asks is a member of the workspace.",
       "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
-      "connector_refused": "The connection or the outside system refused the call this step made."
+      "connector_refused": "The connection or the outside system refused the call this step made.",
+      "ai_declined": "The AI declined to answer this step's instruction.",
+      "ai_invalid_output": "The AI's answer did not fit what this step allows, so no later step used it.",
+      "ai_unavailable_route": "No AI model is available to the workspace for this step.",
+      "ai_daily_limit": "The workspace used all the AI requests its plan allows today.",
+      "ai_request_refused": "The AI provider refused the request this step made."
     },
     "callErrors": {
       "generic": "The request could not be completed. Try again.",
@@ -2622,5 +2921,160 @@
     "myFiles": "My files",
     "emailSubject": "{{name}}",
     "emailText": "Your document \"{{name}}\" is attached."
+  },
+  "reports": {
+    "notice": {
+      "firstRows": "{{count}} lists show their first rows only",
+      "firstRows_one": "{{count}} list shows its first rows only",
+      "hidden": "{{count}} fields you may not see are left empty",
+      "hidden_one": "{{count}} field you may not see is left empty",
+      "calculated": "{{count}} calculated columns could not be computed and are left empty",
+      "calculated_one": "{{count}} calculated column could not be computed and is left empty",
+      "tooSlow": "{{count}} parts took too long to read and are left empty",
+      "tooSlow_one": "{{count}} part took too long to read and is left empty",
+      "refused": "{{count}} parts could not be read and are left empty",
+      "refused_one": "{{count}} part could not be read and is left empty",
+      "groupsTruncated": "{{count}} totals have more groups than a file holds and show the first ones",
+      "groupsTruncated_one": "{{count}} total has more groups than a file holds and shows the first ones"
+    },
+    "error": {
+      "timeZone": {
+        "invalid": "The time zone is not valid."
+      },
+      "pageId": {
+        "print_preview": "Reports cannot be exported in a preview.",
+        "print_unavailable": "Exporting is not available.",
+        "too_many": "Too many exports are waiting. Try again later."
+      },
+      "vars": {
+        "invalid": "A value of the page is not valid.",
+        "too_large": "The values of the page are too large."
+      },
+      "commandId": {
+        "invalid_format": "The request is not valid.",
+        "key_reused": "This request was already used for another export."
+      },
+      "report_too_large": "The report is too large to export.",
+      "report_feature_off": "Reports are not switched on for this workspace.",
+      "renderer_refused": "The document could not be made from this page.",
+      "renderer_missing": "Making documents is not available.",
+      "print_template_missing": "This page is not available.",
+      "print_member_missing": "Your access to this workspace has ended.",
+      "print_unavailable": "Exporting is not available.",
+      "renderer_failed": "The report could not be made. Try again.",
+      "renderer_timeout": "Making the report took too long. Try again.",
+      "print_failed": "The report could not be made. Try again.",
+      "print_timeout": "Making the report took too long. Try again."
+    },
+    "export": {
+      "pdf": "Export PDF",
+      "xlsx": "Export spreadsheet",
+      "queued": "The export is waiting to start.",
+      "done": "The export is ready.",
+      "failed": "The export failed."
+    }
+  },
+  "knowledge": {
+    "category": {
+      "services": "Services",
+      "service_area": "Service area",
+      "hours": "Opening hours",
+      "licenses": "Licences and insurance",
+      "warranties": "Warranties",
+      "financing": "Financing",
+      "team": "Team",
+      "brands": "Brands",
+      "reviews": "Reviews",
+      "differentiators": "What sets the business apart",
+      "pricing": "Pricing",
+      "policies": "Policies",
+      "faq": "Frequent questions",
+      "other": "Other"
+    },
+    "origin": {
+      "manual": "Written by a person",
+      "website": "From the website",
+      "import": "Imported"
+    },
+    "sourceStatus": {
+      "idle": "Not read yet",
+      "queued": "Waiting to be read",
+      "crawling": "Reading the website",
+      "ready": "Read",
+      "failed": "Reading failed"
+    },
+    "pageState": {
+      "queued": "Waiting",
+      "read": "Read",
+      "unchanged": "Unchanged since the last reading",
+      "disallowed": "Not allowed by the website (robots.txt)",
+      "off_site": "Outside the website",
+      "failed": "Could not be read"
+    },
+    "error": {
+      "knowledge_url_refused": "This address cannot be read. Use the public address of your own website.",
+      "knowledge_one_source": "The workspace already has a website. Remove it before adding another.",
+      "knowledge_crawl_running": "The website is being read already. Wait until it is done.",
+      "knowledge_crawl_limit": "The website was read too often today. Try again tomorrow.",
+      "knowledge_crawl_failed": "The website could not be read.",
+      "knowledge_item_limit": "The knowledge base holds its most active facts (500). Archive some first.",
+      "knowledge_ai_limit": "The workspace has used this month's AI requests.",
+      "knowledge_spend_paused": "AI features are paused because the spending limit was reached.",
+      "knowledge_extract_failed": "The facts of this page could not be read.",
+      "knowledge_not_found": "This fact or source no longer exists.",
+      "knowledge_invalid_category": "Choose one of the categories.",
+      "knowledge_invalid_title": "A title needs 1 to 200 characters.",
+      "knowledge_invalid_content": "A fact needs 1 to 4000 characters of text.",
+      "knowledge_invalid_position": "The position must be a whole number from 0 to 100000.",
+      "knowledge_invalid_flag": "Choose yes or no.",
+      "robots_unavailable": "The website's robots.txt could not be read.",
+      "http_error": "The website answered with an error.",
+      "not_html": "The page is not a web page.",
+      "off_site": "The page is outside the website.",
+      "scheme": "Only https addresses can be read.",
+      "ip_literal": "An address made of numbers cannot be read; use the website name.",
+      "port": "Only the standard https port can be read.",
+      "host_not_allowed": "The page is on another website.",
+      "host_blocked": "This website cannot be read.",
+      "self_host": "An address of this service cannot be read.",
+      "dns_failed": "The website name could not be found.",
+      "address_not_public": "The website is not on the public internet.",
+      "response_too_large": "The page is too large to read.",
+      "timeout": "The website took too long to answer.",
+      "connect_failed": "The website could not be reached.",
+      "tls": "The website has no valid secure connection.",
+      "too_many_redirects": "The page sends the reader on too many times.",
+      "credentials_in_url": "An address with a user name or password cannot be read.",
+      "too_long": "The address is too long (300 characters at most)."
+    }
+  },
+  "limits": {
+    "rate": {
+      "write": "Too many requests: try again in a few seconds."
+    },
+    "quota": {
+      "records": {
+        "count": "This workspace has reached its record limit."
+      },
+      "storage": {
+        "bytes": "This workspace has reached its storage limit."
+      },
+      "ai": {
+        "tokens_month": "This workspace has used its AI allowance for this month."
+      },
+      "other": "This workspace has reached a usage limit."
+    }
+  },
+  "offlineQueue": {
+    "errors": {
+      "full_one": "{{count}} change is waiting to be sent and there is no room for more. Connect to send it first.",
+      "full_other": "{{count}} changes are waiting to be sent and there is no room for more. Connect to send them first.",
+      "recordGone": "This record was removed on this device. The removal has not been sent yet."
+    },
+    "reasons": {
+      "old": "Too old to send safely. Send it again or discard it.",
+      "dependsOnRefused": "Depends on a change that was not sent.",
+      "idTaken": "A record with this id already exists, so this new record was not saved."
+    }
   }
 }

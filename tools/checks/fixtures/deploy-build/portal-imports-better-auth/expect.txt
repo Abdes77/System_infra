@@ -1,0 +1,1 @@
+the bundle holds a file of the sign-in library or the member path

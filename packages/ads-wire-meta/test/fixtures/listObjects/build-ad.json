@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/ads",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "No status filter: Meta then leaves out archived and deleted objects. creative.link_url is not the destination and is not asked for.",
+  "input": {
+    "kind": "ad",
+    "parentId": null,
+    "cursor": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/act_1001/ads?fields=id%2Cname%2Cadset_id%2Cstatus%2Ceffective_status%2Cad_review_feedback%2Cissues_info%2Ccreative%7Bobject_story_spec%7D&limit=100&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

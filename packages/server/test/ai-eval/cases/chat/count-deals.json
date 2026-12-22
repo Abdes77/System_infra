@@ -1,0 +1,26 @@
+{
+  "id": "chat.count-deals",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": ["How many deals are there in this workspace in total?"],
+  "expect": {
+    "toolsAny": ["totals"],
+    "toolsNone": [],
+    "answerIncludes": ["{{count.deals}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 3
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": { "typeId": "{{type.deal}}", "measures": [{ "fn": "count" }] }
+        }
+      ]
+    },
+    { "text": "The workspace holds these deals: {{last}}" }
+  ],
+  "note": "The owner counts with totals instead of listing and adding rows up."
+}

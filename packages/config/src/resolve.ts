@@ -8,10 +8,14 @@
 // number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
 // Step TS10AS15: the pages are built after the record types, and no part of a page names a field
 // that is in no resolved type's `fields`, by id or, in a formula, by key (§5.9, `pagesFor`), so
-// the same effective policy decides what a page may name.
+// the same effective policy decides what a page may name. In a preview (§8.3) that policy is the
+// published one, and a page may also name the fields only the draft has that the preview draws
+// (`hiddenInPreview`).
 import {
   buildAccessPolicy,
+  GRANT_KEYS,
   grantsOf,
+  intersectPolicies,
   type PolicyUser,
   type RoleDef,
   RULE_ACTIONS,
@@ -19,6 +23,7 @@ import {
   usesRoleVars,
 } from '@erp/permissions';
 import {
+  type AccessPolicy,
   type AccessRule,
   effectivePolicy,
   type FormulaPlace,
@@ -29,6 +34,7 @@ import {
 import type {
   BlockNode,
   ConfigInput,
+  EffectiveConfig,
   FieldBody,
   LiveObject,
   ResolvedAccess,
@@ -580,32 +586,21 @@ function pagesFor(
   return out;
 }
 
-/** configuration.md §5: what one user sees. */
-export function resolveConfig(
-  input: ConfigInput,
-  roles: readonly string[],
-  user: PolicyUser,
-): ResolvedConfig {
-  // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
-  const effective = effectiveConfig(input);
+/**
+ * §5.8: the record types of `effective` as `built` gives them; `roles` are the roles `built` was
+ * made of. The policy is made effective (permissions.md §3.10) when the stack has formulas: a
+ * computed field over a hidden input is hidden, every computed field read-only, and a number
+ * pattern over a hidden field hides its number field. Without formulas it is the same.
+ */
+function resolveTypes(
+  effective: EffectiveConfig,
+  built: AccessPolicy,
+  roles: readonly RoleDef[],
+): ResolvedRecordType[] {
   const { objects } = effective;
-
-  // §5.5
-  const heldRoles = user.id === null ? [] : rolesOf({ objects }, roles);
-  const heldRoleIds = heldRoles.map((r) => r.id);
-  const held = new Set(heldRoleIds);
-  // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
-  // user's attributes; a rule that uses them is opaque (§5.8).
-  // Then made effective (permissions.md §3.10) when the stack has formulas: a computed field over a
-  // hidden input is hidden, every computed field read-only, and a number pattern over a hidden
-  // field hides its number field. Without formulas it is the same.
-  const built = buildAccessPolicy(heldRoles, { id: user.id });
   const schema = hasFormulas(objects) ? toSchemaView(effective) : undefined;
   const policy = schema === undefined ? built : effectivePolicy(built, schema);
   const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
-  const grants = grantsOf(heldRoles);
-
-  // §5.8
   const fields = ofKind(objects, 'field');
   const recordTypes: ResolvedRecordType[] = [];
   for (const type of ofKind(objects, 'record_type').sort(byKeyThenId)) {
@@ -615,17 +610,194 @@ export function resolveConfig(
     const readsHidden: ReadsHidden | undefined =
       hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
     recordTypes.push(
-      resolveType(type, typePolicy, fields, personalActions(heldRoles, type.id), readsHidden),
+      resolveType(type, typePolicy, fields, personalActions(roles, type.id), readsHidden),
     );
   }
+  return recordTypes;
+}
+
+/** The published side of a preview (§8.3): what the user may do, whatever the draft says. */
+export interface LiveSide {
+  /** The published stack. */
+  effective: EffectiveConfig;
+  /** The published roles the user holds. */
+  held: readonly RoleDef[];
+  /** A preview as roles: those of them that are published; absent for the user's own preview. */
+  viewed?: readonly RoleDef[] | undefined;
+}
+
+/**
+ * §8.3: a field only the draft has, as a preview draws it: what its label, its place and its
+ * (empty) widget need, read-only and marked. Nothing that computes, numbers, requires or defaults
+ * a value: the record store does not know the field, so it never has one.
+ */
+function unpublishedField(field: ResolvedField): ResolvedField {
+  const { id, key, typeId, type, name, order, options, targetTypeId } = field;
+  return {
+    typeId,
+    type,
+    name,
+    order,
+    ...(options === undefined ? {} : { options }),
+    ...(targetTypeId === undefined ? {} : { targetTypeId }),
+    id,
+    key,
+    readonly: true,
+    unpublished: true,
+  };
+}
+
+/**
+ * §8.3: the record types a preview draws: `recordTypes`, the published ones, each with the fields
+ * only the draft has that the draft's own rules show to the drawn roles (`draftTypes`: the record
+ * types of the draft by those rules). An id the published stack has in any place (hidden, of
+ * another type, no field at all) is not added, so a published field keeps its published answer.
+ * Nor is one with the key of a published field of the type that is not among these fields: a
+ * hidden field made again under another id stays hidden.
+ */
+function withDraftFields(
+  recordTypes: readonly ResolvedRecordType[],
+  published: EffectiveConfig,
+  draftTypes: readonly ResolvedRecordType[],
+): ResolvedRecordType[] {
+  const known = new Set(published.objects.map((o) => o.id));
+  const drawn = new Map(draftTypes.map((t) => [t.id, t.fields]));
+  const publishedFields = ofKind(published.objects, 'field');
+  return recordTypes.map((type) => {
+    const shown = new Set(type.fields.map((f) => f.id));
+    const hiddenKeys = new Set(
+      publishedFields
+        .filter((f) => f.body.typeId === type.id && !shown.has(f.id))
+        .map((f) => f.key),
+    );
+    const added = (drawn.get(type.id) ?? []).filter(
+      (f) => !known.has(f.id) && !hiddenKeys.has(f.key),
+    );
+    if (added.length === 0) return type;
+    const fields = [...type.fields, ...added.map(unpublishedField)];
+    fields.sort((a, b) => a.order - b.order || byCodeUnit(a.id, b.id));
+    return { ...type, fields };
+  });
+}
+
+/** `H` of §5.9: the live fields of `stacks` whose id is not in `shown`, by id and by key. */
+function hiddenIn(stacks: readonly EffectiveConfig[], shown: ReadonlySet<string>): Hidden {
+  const hidden = stacks.flatMap((s) => ofKind(s.objects, 'field')).filter((f) => !shown.has(f.id));
+  return { ids: new Set(hidden.map((f) => f.id)), keys: new Set(hidden.map((f) => f.key)) };
+}
+
+/**
+ * §8.3: what the pages of a preview may not name: every live field of the published stack or of
+ * the draft, by the id and the keys it has in either, except
+ * - the fields of `drawnTypes`: the published ones the published policy shows, and the fields only
+ *   the draft has that are drawn, marked and empty (`withDraftFields`);
+ * - a field only the draft has, of a record type only the draft has, that the draft's own rules
+ *   show to the drawn roles: no published rule hides it, and a block on such a type is drawn as
+ *   one the user cannot read, not removed.
+ * So a field the published policy hides (by a rule, by the effective policy, or with its type) is
+ * named nowhere, whatever the draft's roles say of it and whatever key or type the draft gives it.
+ */
+function hiddenInPreview(
+  drawnTypes: readonly ResolvedRecordType[],
+  published: EffectiveConfig,
+  draft: EffectiveConfig,
+  draftTypes: readonly ResolvedRecordType[],
+): Hidden {
+  const known = new Set(published.objects.map((o) => o.id));
+  const shown = new Set(drawnTypes.flatMap((t) => t.fields.map((f) => f.id)));
+  for (const type of draftTypes) {
+    if (known.has(type.id)) continue;
+    for (const { id } of type.fields) if (!known.has(id)) shown.add(id);
+  }
+  return hiddenIn([published, draft], shown);
+}
+
+/** configuration.md §5: what one user sees. */
+export function resolveConfig(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+): ResolvedConfig {
+  return resolve(input, roles, user).config;
+}
+
+/** What `resolvePreview` gives. */
+export interface ResolvedPreview {
+  /**
+   * The configuration the request works with: its record types and views name nothing the record
+   * store does not know. Its pages are those of `drawn`.
+   */
+  config: ResolvedConfig;
+  /**
+   * What the preview draws, the answer of `config.resolved`: `config` with the fields only the
+   * draft has (`ResolvedField.unpublished`) and the views that name them.
+   */
+  drawn: ResolvedConfig;
+}
+
+/**
+ * configuration.md §8.3: `resolveConfig` of the stack a preview draws, with the record types, the
+ * roles and the grants of the published stack, within the user's own published rights (and, in a
+ * preview as roles, within those of these roles as published). So the browser is told of no type,
+ * field or action the record store of the preview refuses for want of a published right, and a
+ * view that names such a type or field is not given (§5.11). `drawn` has the fields only the
+ * draft has as well, marked, for the browser to draw empty.
+ */
+export function resolvePreview(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+  live: LiveSide,
+): ResolvedPreview {
+  return resolve(input, roles, user, live);
+}
+
+function resolve(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+  live?: LiveSide,
+): ResolvedPreview {
+  // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
+  const effective = effectiveConfig(input);
+  const { objects } = effective;
+
+  // §5.5
+  const heldRoles = user.id === null ? [] : rolesOf({ objects }, roles);
+  const heldRoleIds = heldRoles.map((r) => r.id);
+  const held = new Set(heldRoleIds);
+  // The data side: this stack and the held roles or, for a preview, the published ones (§8.3).
+  const data: LiveSide = live ?? { effective, held: heldRoles };
+  // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
+  // user's attributes; a rule that uses them is opaque (§5.8).
+  let policy = buildAccessPolicy(data.held, { id: user.id });
+  let grants = grantsOf(data.held);
+  if (data.viewed !== undefined) {
+    policy = intersectPolicies(policy, buildAccessPolicy(data.viewed, { id: user.id }));
+    const theirs = grantsOf(data.viewed);
+    grants = { ...grants };
+    for (const key of GRANT_KEYS) grants[key] = grants[key] && theirs[key];
+  }
+
+  // §5.8
+  const recordTypes = resolveTypes(data.effective, policy, [...data.held, ...(data.viewed ?? [])]);
 
   // §5.9: the live fields in no type's `fields` (hidden by a field rule, by the effective policy,
-  // or because the type may not be read): no page names them.
-  const shownFields = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
-  const hiddenFields: Hidden = {
-    ids: new Set(fields.map((f) => f.id).filter((id) => !shownFields.has(id))),
-    keys: new Set(fields.filter((f) => !shownFields.has(f.id)).map((f) => f.key)),
-  };
+  // or because the type may not be read): no page names them. In a preview the fields only the
+  // draft has are drawn beside the published ones (§8.3).
+  let drawnTypes = recordTypes;
+  let hiddenFields: Hidden;
+  if (live === undefined) {
+    hiddenFields = hiddenIn(
+      [effective],
+      new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id))),
+    );
+  } else {
+    const draftPolicy = buildAccessPolicy(heldRoles, { id: user.id });
+    const draftTypes = resolveTypes(effective, draftPolicy, heldRoles);
+    drawnTypes = withDraftFields(recordTypes, live.effective, draftTypes);
+    hiddenFields = hiddenInPreview(drawnTypes, live.effective, effective, draftTypes);
+  }
 
   // §5.4, §5.6, §5.9
   const features = new Set(input.features);
@@ -643,32 +815,38 @@ export function resolveConfig(
   const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
 
   // §5.9
-  const resolvedRoles: ResolvedRole[] = ofKind(objects, 'role')
+  const resolvedRoles: ResolvedRole[] = ofKind(data.effective.objects, 'role')
     .sort(byKeyThenId)
     .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
 
-  // §5.11
-  const views = features.has(VIEWS_FEATURE)
-    ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
-    : [];
-
-  const result: ResolvedConfig = {
-    recordTypes,
-    navigation,
-    pages: resolvedPages,
-    roles: resolvedRoles,
-    heldRoleIds,
-    grants,
-    ...(homePageId === undefined ? {} : { homePageId }),
-    ...(views.length === 0 ? {} : { views }),
-  };
   let stored: readonly ResolvedPage[] | undefined;
-  storedPages.set(result, () => {
+  const pagesStored = (): readonly ResolvedPage[] => {
     stored ??=
       hiddenFields.ids.size === 0 ? resolvedPages : pagesFor(objects, features, held, NONE);
     return stored;
-  });
-  return result;
+  };
+
+  // §5.11
+  const withTypes = (types: ResolvedRecordType[]): ResolvedConfig => {
+    const views = features.has(VIEWS_FEATURE)
+      ? resolveViews(ofKind(objects, 'view'), types, held)
+      : [];
+    const result: ResolvedConfig = {
+      recordTypes: types,
+      navigation,
+      pages: resolvedPages,
+      roles: resolvedRoles,
+      heldRoleIds,
+      grants,
+      ...(homePageId === undefined ? {} : { homePageId }),
+      ...(views.length === 0 ? {} : { views }),
+    };
+    storedPages.set(result, pagesStored);
+    return result;
+  };
+  const config = withTypes(recordTypes);
+  // §8.3
+  return { config, drawn: live === undefined ? config : withTypes(drawnTypes) };
 }
 
 /**

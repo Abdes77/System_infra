@@ -1,7 +1,7 @@
 // The configuration loader (step S034): a published configuration is usable through the record
 // store at once, a new record type needs no database change, role changes show after the 30 s of
-// the role cache and not before, and a draft is read only by a preview: the whole draft in a
-// `full` one, only its pages in a `pages` one, and a read-only preview refuses every write.
+// the role cache and not before, and a draft is read only by a preview, which draws its pages: the
+// schema and the policy stay the published ones, and a read-only preview refuses every write.
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
@@ -369,8 +369,19 @@ describe('what is loaded and kept', () => {
     const roles = createRoleCache();
     const base = { tenantId: tenant.tenantId, user: { id: user }, features: FEATURES, roles };
     expect(has(await loadAccess(base))).toBe(false);
-    expect(has(await loadAccess({ ...base, preview: FULL }))).toBe(true);
-    expect((await loadConfigInput(tenant.tenantId, { preview: FULL })).draft).toBe(true);
+    // The preview's stack is the draft; its schema and its record types stay the published ones.
+    const previewed = await loadAccess({ ...base, preview: FULL });
+    expect(has(previewed)).toBe(false);
+    expect(JSON.stringify(previewed.config.recordTypes)).not.toContain(fieldId);
+    // Only what is drawn has the field, marked; a request without a preview has no such answer.
+    const marked = previewed.drawn?.recordTypes.flatMap((t) =>
+      t.fields.filter((f) => f.unpublished),
+    );
+    expect(marked?.map((f) => f.id)).toEqual([fieldId]);
+    expect((await loadAccess(base)).drawn).toBeUndefined();
+    const stack = await loadConfigInput(tenant.tenantId, { preview: FULL });
+    expect(stack.draft).toBe(true);
+    expect(JSON.stringify(stack.doc)).toContain(fieldId);
     expect((await loadConfigInput(tenant.tenantId)).draft).toBe(false);
     // the stored published input did not take the draft
     expect(has(await loadAccess(base))).toBe(false);
@@ -434,9 +445,11 @@ describe('what is loaded and kept', () => {
       }
     }
     expect(own.policy.types[DEAL]?.create.allow).toBe(true);
+    expect(readOnly.config.pages.some((p) => p.id === pageId)).toBe(true);
+    expect(readOnly.schema).toEqual(own.schema);
     expect(
       readOnly.schema.types.find((t) => t.id === DEAL)?.fields.some((x) => x.id === fieldId),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('a tenant without a configuration is refused', async () => {
