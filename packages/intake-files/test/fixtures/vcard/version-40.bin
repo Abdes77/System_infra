@@ -1,0 +1,16 @@
+BEGIN:VCARD
+VERSION:4.0
+KIND:individual
+FN:Ana García
+N:García;Ana;;;
+ORG:Ejemplo S.L.;Ventas;Madrid
+TITLE:Directora
+EMAIL;TYPE=work:ana@example.com
+TEL;PREF=1;TYPE="voice,home":+34 91 1
+TEL;TYPE=cell:+34 600 2
+ADR;TYPE=work:;;Calle Mayor 1;Madrid;Madrid;28013;España
+URL:https://example.com/ana
+BDAY:19960415
+NOTE:uno\, dos
+UID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1
+END:VCARD

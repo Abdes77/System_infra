@@ -1,0 +1,20 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Example//Address Book//EN
+N:Müller;Jürgen;Karl;Dr.;Jr.
+FN:Dr. Jürgen Müller
+ORG:Müller GmbH
+TITLE:Geschäftsführer
+EMAIL;TYPE=INTERNET;TYPE=WORK:j@example.com
+EMAIL;TYPE=HOME:privat@example.com
+TEL;TYPE=WORK;TYPE=VOICE:+49 30 1
+TEL;TYPE=CELL,PREF:+49 170 2
+TEL:+49 30 3
+ADR;TYPE=WORK:PO Box 7;Suite 2;1 Main St;Springfield;IL;62701;USA
+PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJ
+ CQgKDBQNDAsLDBk=
+URL:https://example.com
+BDAY:1996-04-15
+NOTE:VIP
+UID:card-30
+END:VCARD
