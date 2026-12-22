@@ -89,7 +89,9 @@ function nameOf(entry: Entry): string {
   // Only the first field: each costs a checksum of the whole name, and one entry may hold thousands.
   const unicode = entry.extraFields.find((field) => field.id === UNICODE_NAME);
   const { generalPurposeBitFlag: flags, fileNameRaw: raw } = entry;
-  return yauzl.getFileNameLowLevel(flags, raw, unicode ? [unicode] : [], false);
+  const name = yauzl.getFileNameLowLevel(flags, raw, unicode ? [unicode] : [], true);
+  // Not left to `yauzl`, whose `replace` gives a text that holds 32 bytes for each character.
+  return name.split('\\').join('/');
 }
 
 /** Two entries that use the same bytes are how a small archive unpacks to a large one. */
@@ -118,7 +120,9 @@ async function unpacked(entry: Listed, budget: Budget, upTo: number): Promise<Ui
   try {
     for await (const piece of piecesOf(entry)) {
       size += piece.length;
-      const fresh = Math.min(size, entry.declared) - entry.taken;
+      // A stored entry comes as one piece, a view: a look at it uses no more than it asked for.
+      const used = entry.method === 0 && upTo < size ? upTo : size;
+      const fresh = Math.min(used, entry.declared) - entry.taken;
       if (fresh > 0) {
         budget.takeBytes(fresh);
         entry.taken += fresh;

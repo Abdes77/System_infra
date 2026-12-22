@@ -352,6 +352,20 @@ describe('unpack', () => {
     expect(budget.limits.maxUnpackedBytes - budget.left.bytes).toBe(10);
   });
 
+  it('takes for a look at a stored entry only what was looked at', async () => {
+    const budget = budgetOf({ maxUnpackedBytes: text.length });
+    const taken = () => text.length - budget.left.bytes;
+    const opened = await openArchive(archive([{ name: 'a.csv', data: utf8(text) }]), budget);
+    const [entry] = opened.entries;
+    if (!entry) throw new Error('one entry');
+    expect(await contentOf(opened, entry, 100)).toBe(text.slice(0, 100));
+    expect(taken()).toBe(100);
+    expect(await contentOf(opened, entry, 40)).toBe(text.slice(0, 40));
+    expect(taken()).toBe(100);
+    expect(await contentOf(opened, entry)).toBe(text);
+    expect(taken()).toBe(text.length);
+  });
+
   it('looks at a stored entry without its end, whose checksum is then not known', async () => {
     const opened = await openArchive(hostile['crc-wrong'](), budgetOf());
     const [entry] = opened.entries;
@@ -361,7 +375,7 @@ describe('unpack', () => {
   });
 });
 
-describe('the memory of a 400 MB bomb with maxUnpackedBytes 10 MB', () => {
+describe('memory: a 400 MB bomb with maxUnpackedBytes 10 MB, and long names', () => {
   let dir = '';
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'intake-archive-'));
@@ -395,6 +409,17 @@ describe('the memory of a 400 MB bomb with maxUnpackedBytes 10 MB', () => {
     const peak = peakOf(declared === undefined ? {} : { declared }, 10 * MB);
     expect(peak).toMatchObject({ end, taken });
     expect(peak.raisedMb).toBeLessThan(40);
+  });
+
+  it('lists 13 MB of names, all backslashes, in a heap of 128 MB', () => {
+    const path = join(dir, 'names.zip');
+    const name = new Uint8Array(65_500).fill(0x5c);
+    writeFileSync(path, archive(Array.from({ length: 200 }, () => ({ name }))));
+    const script = fileURLToPath(new URL('./archive-peak.ts', import.meta.url));
+    const args = ['--max-old-space-size=128', script, path, '0'];
+    const run = spawnSync('node', args, { encoding: 'utf8' });
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout)).toMatchObject({ end: 'read', taken: 0 });
   });
 
   it('would be seen: 100 MB that are allowed raise the peak by at least as much', () => {
