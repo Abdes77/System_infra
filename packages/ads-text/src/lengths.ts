@@ -10,7 +10,7 @@ import type { AdsPlatform, TextField, TextKind, TextRule } from './types.ts';
 type LengthRule = Extract<TextRule, { kind: 'length' }>;
 
 /** The order of `AdText`. */
-const FIELD_ORDER: Readonly<Record<TextField, number>> = {
+export const FIELD_ORDER: Readonly<Record<TextField, number>> = {
   headlines: 0,
   longHeadlines: 1,
   descriptions: 2,
