@@ -105,6 +105,13 @@ export interface SessionHookContext {
   context?: {
     session?: { session?: SessionRowLike | null } | null;
     internalAdapter?: SessionAdapter;
+    /** The library's adapter, to read the person's authenticator (model `twoFactor`). */
+    adapter?: {
+      findOne<T>(input: {
+        model: string;
+        where: { field: string; value: string }[];
+      }): Promise<T | null>;
+    };
   };
 }
 
@@ -171,6 +178,18 @@ interface Seen {
   tenantId: string;
   version: number;
   at: number;
+}
+
+/** Whether the person's authenticator is confirmed by now (its first code was right). */
+async function authenticatorConfirmed(
+  ctx: SessionHookContext | null | undefined,
+  userId: string,
+): Promise<boolean> {
+  const found = await ctx?.context?.adapter?.findOne<{ verified?: boolean | null }>({
+    model: 'twoFactor',
+    where: [{ field: 'userId', value: userId }],
+  });
+  return found?.verified === true;
 }
 
 /** A before hook whose insert failed never reaches the after hook: its entry goes after a minute. */
@@ -302,8 +321,13 @@ export function sessionCreateHooks(
         // At the first enrolment code the library marks the person as having an authenticator
         // before it asks for the new session, and confirms the authenticator after it. Refused in
         // between, the mark alone would stay: the old session would count as absent (R-A) and no
-        // code could complete a sign-in. So it is taken back.
-        if (replacing && route === VERIFY_TOTP_ROUTE) {
+        // code could complete a sign-in. So it is taken back, unless the same enrolment was
+        // confirmed from inside meanwhile: then the mark is that one's and stays.
+        if (
+          replacing &&
+          route === VERIFY_TOTP_ROUTE &&
+          !(await authenticatorConfirmed(ctx, given.userId))
+        ) {
           await (await adapter(ctx)).updateUser?.(given.userId, { twoFactorEnabled: false });
         }
         throw refuse('NETWORK_NOT_ALLOWED', ERRORS.NETWORK_NOT_ALLOWED.message);
