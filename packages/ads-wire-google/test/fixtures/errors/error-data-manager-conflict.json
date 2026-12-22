@@ -2,7 +2,7 @@
   "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
   "read": "2026-12-22",
   "confirmed": false,
-  "note": "Correction C9 for a 409. The page names the status; no page shows this body.",
+  "note": "Correction C9: a 409 is `conflict`. The page names `ABORTED` among the errors to retry after a wait, so a caller may send the same request again. No page shows this body.",
   "context": {},
   "input": null,
   "status": 409,
