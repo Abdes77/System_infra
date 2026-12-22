@@ -1,6 +1,6 @@
 # Google Ads: what Google's pages say about each operation
 
-For the package `@erp/ads-wire-google` (track TADG, requirement Q41.601). This half covers accounts, structure, creating, changing and errors (step TADGS01a). Figures, leads, results and the manager account are added by TADGS01b.
+For the package `@erp/ads-wire-google` (track TADG, requirement Q41.601). Accounts, structure, creating, changing and errors were read in step TADGS01a; figures, search terms, lead forms, leads, the notification, conversions, results, our manager account and the account cap in step TADGS01b.
 
 ## 1. How to read this
 
@@ -271,6 +271,205 @@ What holds for every operation (pages: <https://developers.google.com/google-ads
 - Errors: `assetLinkError.FIELD_TYPE_INCOMPATIBLE_WITH_CAMPAIGN_TYPE`, `assetLinkError.CUSTOMER_NOT_VERIFIED`, `mutateError.RESOURCE_ALREADY_EXISTS`, `notAllowlistedError.CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE`.
 - Note: Google shows a lead form only with a bid strategy for conversions and with the lead form conversion among the campaign's goals. With `max_clicks` a linked form may never show.
 
+### readFigures
+
+- Page: https://developers.google.com/google-ads/api/docs/reporting/zero-metrics ; https://developers.google.com/google-ads/api/docs/reporting/segmentation ; https://developers.google.com/google-ads/api/docs/reporting/paging ; https://developers.google.com/google-ads/api/docs/query/date-ranges ; https://developers.google.com/google-ads/api/docs/reporting/criteria-metrics ; https://developers.google.com/google-ads/api/performance-max/reporting ; https://developers.google.com/google-ads/api/performance-max/asset-group-reporting ; https://developers.google.com/google-ads/api/docs/hotel-ads/reporting ; https://support.google.com/google-ads/answer/2544985 ; https://support.google.com/google-ads/answer/13321563
+- Read: 2026-12-22
+- Confirmed: yes (that one query may cover 100 days: partly, see Limits)
+- Request: `POST https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search`
+- Sent: `{ "query": …, "pageToken": … }`. Every level selects `segments.date`, `metrics.cost_micros`, `metrics.impressions`, `metrics.clicks`, `metrics.conversions`, `metrics.conversions_value` and has `WHERE segments.date BETWEEN '2026-12-01' AND '2026-12-21'` (both days count). No status filter. In addition, per level:
+  - account, `FROM customer`: `customer.id`.
+  - campaign, `FROM campaign`: `campaign.id`, `campaign.campaign_budget`, `campaign.advertising_channel_type`.
+  - ad group, `FROM ad_group`: `ad_group.id`; then `FROM asset_group`: `asset_group.id`.
+  - ad, `FROM ad_group_ad`: `ad_group.id`, `ad_group_ad.ad.id`; then `FROM asset_group`: `asset_group.id`.
+  - keyword, `FROM keyword_view`: `ad_group.id`, `ad_group_criterion.criterion_id`.
+- Answer: `results[].metrics` with `costMicros`, `impressions`, `clicks` (whole numbers as text), `conversions`, `conversionsValue`; `results[].segments.date` `2026-12-01`; the ids under `customer`, `campaign`, `adGroup`, `adGroupAd.ad`, `assetGroup`, `adGroupCriterion`. A selected metric that is zero is written, as `"costMicros": "0"` (OP20). The definition gives `conversions` and `conversionsValue` as numbers, but Google's samples show them as text (`"0.0"`): read both forms.
+- Limits: pages of 10,000 rows; `nextPageToken` is missing on the last one and lives about two hours; the query must stay the same. Daily figures go back 37 months. The definition has `queryError.DATE_RANGE_TOO_WIDE`, "a range smaller than 31 days. Applicable if the query is segmented by date", without naming the report; the pages about date ranges name only the 37 months. Days are days in the account's time zone. Cost, clicks and impressions are refreshed hourly.
+- Errors: `dateRangeError.REQUESTED_DATE_GRANULARITY_NOT_SUPPORTED` (older than 37 months), `queryError.DATE_RANGE_TOO_WIDE`, `queryError.DATE_RANGE_TOO_NARROW` (start after end), `queryError.REQUESTED_METRICS_FOR_MANAGER` (figures of a manager account), `requestError.EXPIRED_PAGE_TOKEN`, `requestError.INVALID_PAGE_TOKEN`.
+- Note: a day on which **all** selected metrics are zero has no row; that is a true zero. `ad_group` and `ad_group_ad` give nothing for Performance Max, hence the second query on `asset_group`. `keyword_view` holds only keywords with impressions, so the sum of the keywords can be lower than the ad group. `metrics.conversions` counts only conversions that are primary for a goal, on the day of the click and not of the conversion, and in fractions; so earlier days keep changing. Google also corrects costs later (invalid clicks). The spending guard must therefore read earlier days again.
+
+### readSearchTerms
+
+- Page: https://developers.google.com/google-ads/api/fields/v26/search_term_view ; https://developers.google.com/google-ads/api/docs/reporting/segmentation ; https://developers.google.com/google-ads/api/docs/reporting/zero-metrics ; https://developers.google.com/google-ads/api/performance-max/reporting ; https://support.google.com/google-ads/answer/2472708 ; https://support.google.com/google-ads/answer/2544985
+- Read: 2026-12-22
+- Confirmed: yes
+- Request: `POST https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search`
+- Sent: `SELECT search_term_view.search_term, campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, ad_group.id, metrics.cost_micros, metrics.clicks, metrics.conversions FROM search_term_view WHERE segments.date BETWEEN '2026-12-01' AND '2026-12-21'`, with `pageToken` for a following page. `segments.date` is not selected.
+- Answer: `results[].searchTermView.searchTerm`, `results[].campaign`, `results[].adGroup.id`, `results[].metrics`.
+- Limits: as readFigures. `search_term_view` has the campaign and the ad group as attributed resources.
+- Errors: as readFigures.
+- Note: a core date segment that stands only in `WHERE` does not split the report, so Google adds up over the days. The rows are split by ad group, so the same words can come once per ad group. **The list is never complete**: Google leaves out terms with too little activity for privacy, so the sum is below the campaign's cost. Terms of Performance Max are in another report, `campaign_search_term_view`, which has no ad group (section 6, C18). The terms of a day are ready 6 to 23 hours after it ends, depending on the time zone.
+
+### setAccountCap
+
+- Page: https://developers.google.com/google-ads/api/docs/billing/account-budgets ; https://developers.google.com/google-ads/api/docs/billing/overview
+- Read: 2026-12-22
+- Confirmed: yes
+- Request: the harmless read of Q41.606: `POST https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search`
+- Sent: `SELECT customer.id FROM customer LIMIT 1`
+- Answer: not looked at; `parse` always gives the refusal `needs_account_budget`.
+- Limits: none of its own.
+- Errors: none of its own.
+- Note: **why it cannot work:** an account has no field for a cap. Google limits an account only through an account budget. A change of one needs the budget's resource name, a new one needs the billing setup's, and the contract passes neither (only `moreMinor` and `spentMinor`). It also needs monthly invoicing and Google's approval, so `{ ok: true }` would promise something that is not yet in force. The real operations are `googleAds.readAccountBudget` and `googleAds.accountCapFor`.
+
+### listLeadForms
+
+- Page: https://developers.google.com/google-ads/api/fields/v26/asset ; https://developers.google.com/google-ads/api/rest/common/search
+- Read: 2026-12-22
+- Confirmed: yes
+- Request: `POST https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search`
+- Sent: `SELECT asset.id, asset.name FROM asset WHERE asset.type = 'LEAD_FORM' AND asset.id > 0 ORDER BY asset.id LIMIT 500`
+- Answer: `results[].asset` with `id` (text) and `name`.
+- Limits: 500 of ours a page; the next page asks for `asset.id >` the last one.
+- Errors: as listObjects.
+- Note: `asset.name` is optional at Google. Fall back to `asset.lead_form_asset.headline`, which can be selected too, or to an empty name; a missing name is no unreadable answer. An asset has no status and cannot be removed, so `active` is always true. Whether a form runs depends on its link to a campaign.
+
+### createLeadForm
+
+- Page: https://developers.google.com/google-ads/api/reference/rpc/v26/AssetService/MutateAssets ; https://raw.githubusercontent.com/googleapis/googleapis/master/google/ads/googleads/v26/common/asset_types.proto ; https://developers.google.com/google-ads/webhook/docs/overview ; https://developers.google.com/google-ads/webhook/docs/faq ; https://support.google.com/google-ads/answer/16726130 ; https://support.google.com/google-ads/answer/17051443 ; https://support.google.com/adspolicy/answer/9472930
+- Read: 2026-12-22
+- Confirmed: partly (all names and the required fields: yes; what `finalUrls` does on a lead form, most lengths, and whether `payloadSchemaVersion` is needed: no)
+- Request: `POST https://googleads.googleapis.com/v26/customers/1234567890/assets:mutate`
+- Sent: `operations[0].create` with `name`, `finalUrls` (the thank-you address) and `leadFormAsset`:
+  - required by Google: `businessName`, `callToActionType` `LEARN_MORE`, `callToActionDescription`, `headline`, `description`, `privacyPolicyUrl`.
+  - `fields[].inputType`: `FULL_NAME`, `EMAIL`, `PHONE_NUMBER`, `POSTAL_CODE`, `CITY`.
+  - `postSubmitCallToActionType` `VISIT_SITE` (the others are `DOWNLOAD`, `LEARN_MORE`, `SHOP_NOW`).
+  - with `notify`: `deliveryMethods[0].webhook` with `advertiserWebhookUrl` and `googleSecret`; without it no `deliveryMethods`.
+- Answer: `results[0].resourceName` `customers/1234567890/assets/666`; our id is the last number.
+- Limits: headline 30 and call line (`callToActionDescription`) 30 characters (Google Ads Help). At least one question. Only one webhook. Its address at most 2,048 characters. Through the API the questions of a form can later only be put in another order, not added or removed. No page gives the length of `businessName` (we cut to 25, the limit of a business name in ads) or of `description`.
+- Errors: `assetError.LEAD_FORM_MISSING_AGREEMENT` (nobody has accepted the lead form terms in this account), `assetError.LEAD_FORM_INVALID_FIELDS_COMBINATION`, `assetError.DUPLICATE_ASSET_NAME`, `stringLengthError.TOO_LONG`, `urlFieldError.INVALID_URL`, `notAllowlistedError.CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE`.
+- Note: the terms are accepted once per account, by hand, in Google's web interface. Google bars lead forms for sexual content, alcohol, gambling, health care and political content, and for firms that collect leads for others. Help lists no `City` among the questions, but the definition and the notification have `CITY`. `customQuestionFields` exists (five at most), but the contract has no text for a question, so `message` is refused. The notification's key goes in as `googleSecret` and comes back as `google_key`: treat the request body as secret, and never log it.
+
+### listLeads
+
+- Page: https://developers.google.com/google-ads/api/fields/v26/lead_form_submission_data ; https://developers.google.com/google-ads/api/reference/rpc/v26/LeadFormSubmissionData ; https://developers.google.com/google-ads/api/fields/v26/campaign ; https://developers.google.com/google-ads/api/docs/change-status ; https://developers.google.com/google-ads/api/docs/change-event ; https://support.google.com/google-ads/answer/12080108
+- Read: 2026-12-22
+- Confirmed: partly (all fields and that they can be combined: yes; the form of the time in `WHERE`: OP16)
+- Request: `POST https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search`
+- Sent: `SELECT lead_form_submission_data.id, lead_form_submission_data.asset, lead_form_submission_data.ad_group, lead_form_submission_data.ad_group_ad, lead_form_submission_data.gclid, lead_form_submission_data.submission_date_time, lead_form_submission_data.lead_form_submission_fields, lead_form_submission_data.custom_lead_form_submission_fields, campaign.id, campaign.campaign_budget, campaign.advertising_channel_type FROM lead_form_submission_data WHERE lead_form_submission_data.submission_date_time >= '2026-12-01'`, and for one form `AND lead_form_submission_data.asset = 'customers/1234567890/assets/666'`; `pageToken` for a following page.
+- Answer: `results[].leadFormSubmissionData` with `id` (text), `asset`, `adGroup` `customers/1234567890/adGroups/222`, `adGroupAd` `customers/1234567890/adGroupAds/222~444`, `gclid`, `submissionDateTime` `2026-12-01 12:32:45-08:00`, `leadFormSubmissionFields[]` with `fieldType` and `fieldValue`, `customLeadFormSubmissionFields[]` with `questionText` and `fieldValue`; and `results[].campaign`.
+- Limits: leads of the last 60 days; then they are gone. New ones are there "in near real time". A custom question has at most 300 characters, its answer at most 70.
+- Errors: as listObjects; `queryError.*` for a time in a wrong form.
+- Note: `adGroup`, `adGroupAd` and `gclid` have no presence in the proto file, so an empty one is left out: null. There is no field for the asset group and none for a test lead. The two lists of fields can be selected but not filtered. Google's page shows an offset in the time; when it is missing, read the time in the account's zone.
+
+### listConversions
+
+- Page: https://developers.google.com/google-ads/api/fields/v26/conversion_action ; https://developers.google.com/google-ads/api/docs/conversions/getting-started
+- Read: 2026-12-22
+- Confirmed: yes
+- Request: `POST https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search`
+- Sent: `SELECT conversion_action.id, conversion_action.name FROM conversion_action WHERE conversion_action.type = 'UPLOAD_CLICKS' AND conversion_action.status = 'ENABLED' AND conversion_action.owner_customer = 'customers/1234567890' AND conversion_action.id > 0 ORDER BY conversion_action.id LIMIT 500`
+- Answer: `results[].conversionAction` with `id` (text) and `name`.
+- Limits: `status` is `ENABLED`, `REMOVED` or `HIDDEN`.
+- Errors: as listObjects.
+- Note: without the condition on `owner_customer` the list also holds conversions of a manager account that tracks for this one, and results sent to them under this account are refused (section 6, C12).
+
+### createConversion
+
+- Page: https://developers.google.com/google-ads/api/docs/conversions/getting-started ; https://developers.google.com/google-ads/api/docs/conversions/troubleshooting ; https://developers.google.com/google-ads/api/docs/conversions/goals/overview ; https://developers.google.com/google-ads/api/docs/conversions/categories ; https://developers.google.com/google-ads/api/reference/rpc/v26/ConversionActionService/MutateConversionActions
+- Read: 2026-12-22
+- Confirmed: yes
+- Request: `POST https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate`
+- Sent: `mutateOperations[0].conversionActionOperation.create` with `name`, `type` `UPLOAD_CLICKS`, `status` `ENABLED`, `category` `QUALIFIED_LEAD` or `CONVERTED_LEAD`, `countingType` `ONE_PER_CLICK`, `clickThroughLookbackWindowDays` `"90"`, `primaryForGoal` true or false, `valueSettings.alwaysUseDefaultValue` false.
+- Answer: `mutateOperationResponses[0].conversionActionResult.resourceName` `customers/1234567890/conversionActions/888`; our id is the last number.
+- Limits: the window may be 1 to 90 days. The name must be unique. Without `countingType` Google takes `MANY_PER_CLICK`; without `primaryForGoal` it takes true, so false must be sent.
+- Errors: `conversionActionError.DUPLICATE_NAME`, `conversionActionError.CREATION_NOT_SUPPORTED`, `fieldError.IMMUTABLE_FIELD` (when `includeInConversionsMetric` is sent: never send it), `resourceCountLimitExceededError.*`.
+- Note: a new conversion takes no results for about six hours (section 6, C15). `primaryForGoal` in the definition is `optional`, so false is really sent; the remark there that it cannot be set when creating speaks of `V9`. Google makes a goal for a new category by itself, so a primary one can start to steer the bidding of all campaigns that use the account's goals. When another account tracks conversions for this one, Google wants the conversion made there; one operation cannot see that.
+
+### sendResults
+
+- Page: https://developers.google.com/data-manager/api/devguides/events/google-ads/offline/send-events ; https://developers.google.com/data-manager/api/reference/rest/v1/events/ingest ; https://developers.google.com/data-manager/api/reference/rest/v1/Destination ; https://developers.google.com/data-manager/api/devguides/concepts/destinations ; https://developers.google.com/data-manager/api/devguides/concepts/formatting ; https://developers.google.com/data-manager/api/devguides/concepts/understand-errors ; https://developers.google.com/data-manager/api/devguides/concepts/best-practices ; https://developers.google.com/data-manager/api/devguides/limits ; https://developers.google.com/data-manager/api/devguides/diagnostics ; https://developers.google.com/data-manager/api/devguides/events/google-ads/conversion-adjustments ; https://developers.google.com/data-manager/api/devguides/events/google-ads/offline/upgrade/field-mappings ; https://support.google.com/google-ads/answer/13321563 ; https://support.google.com/google-ads/answer/6386790
+- Read: 2026-12-22
+- Confirmed: yes (the time limits are from Google Ads pages, not from the Data Manager's)
+- Request: `POST https://datamanager.googleapis.com/v1/events:ingest`. Only `Authorization` and `Content-Type`: Data Manager ignores headers that name an account. The sign-in needs the scope `https://www.googleapis.com/auth/datamanager`.
+- Sent:
+  - `destinations[0]`: `operatingAccount` `{ "accountType": "GOOGLE_ADS", "accountId": "1234567890" }`, `loginAccount` in the same form (the manager, or the account itself), `productDestinationId` the bare number of the conversion.
+  - `encoding` `HEX`.
+  - `events[]`: `transactionId`, `eventTimestamp` `2026-12-01T10:15:00Z`, `eventSource` `WEB`, `conversionValue` (a number in units of the currency, not micros), `currency`, then `adIdentifiers.gclid`, `.gbraid` or `.wbraid`, or `userData.userIdentifiers[]` with one `emailAddress` or one `phoneNumber` each; `consent` with `adUserData` and `adPersonalization` `CONSENT_GRANTED`.
+- Answer: `{ "requestId": "…", "fieldWarnings": […] }`. 200 means accepted, not counted: events are worked on later. `fieldWarnings` has `field`, `description`, `reason`; it names fields that are not required and never means a refusal.
+- Limits: 2,000 events, 10 user identifiers an event and 10 destinations a request; 300 requests a minute and 100,000 a day for the whole Google Cloud project. Google keeps a click id for 90 days, and counts nothing whose click is older than the window of the conversion. `transactionId`: Help gives 64 characters for the id in a website tag; no Data Manager page gives a length.
+- Errors: section 4. All or nothing: one bad event and nothing is processed.
+- Note:
+  - **Hashing.** E-mail: all white space out, lower case; only for `gmail.com` and `googlemail.com` the dots and everything from `+` on out of the part before `@`. Phone: E.164 with `+`. SHA-256 of the UTF-8 bytes; upper or lower case of the hex does not matter. Google's examples: `john.smith@EXAMPLE.COM` gives `8e621e3d0368631d263d07a351fa8d34fba0d17c15fbcdec11a5f58008d022a0`, `+1 (800) 555-0199` gives `78724165620b8a76386cab242569ebc85dd2346f3f5ae88dc13bb57e31020b90`. The hash of an empty text passes Google's check: leave empty values out.
+  - **The same `transactionId` again** in the same conversion does not count twice: the value and currency are replaced, everything else stays. The same key may be used in another conversion. An event cannot be taken back, so `lost` cannot be sent.
+  - **A lead form's own id is no match key.** `adIdentifiers.leadId` exists and is accepted, but "attribution using these identifiers isn't available yet": an event with only that is never counted. So `platformLeadId` alone stays `no_match_key`.
+  - **Consent.** Without `consent` the account's own default setting in Google's interface counts. For the Google Ads API Google advises to send "denied" when it is unknown (<https://developers.google.com/google-ads/api/docs/conversions/troubleshooting>). The spec leaves it out: that claims nothing, but it is not the same as "denied".
+  - What became of the events can only be asked with `GET https://datamanager.googleapis.com/v1/requestStatus:retrieve?requestId=…`, 30 minutes later. The contract has no member for `requestId` or for this question.
+
+### manager.createAccount
+
+- Page: https://developers.google.com/google-ads/api/docs/account-management/create-account ; https://developers.google.com/google-ads/api/reference/rpc/v26/CustomerService/CreateCustomerClient ; https://developers.google.com/google-ads/api/docs/api-policy/access-levels
+- Read: 2026-12-22
+- Confirmed: yes
+- Request: `POST https://googleads.googleapis.com/v26/customers/9876543210:createCustomerClient`, with the header `login-customer-id: 9876543210`
+- Sent: `{ "customerClient": { "descriptiveName": "Example [abcdefghijkl]", "currencyCode": "EUR", "timeZone": "Europe/Paris" } }`
+- Answer: `{ "resourceName": "customers/1234567890" }`; the new account's id is the last number.
+- Limits: only for a manager account that has spent more than 1,000 USD and is in good standing. Not at the Explorer access level. Currency and time zone can never be changed.
+- Errors: `customerError.CREATION_DENIED_INELIGIBLE_MCC`, `customerError.CREATION_DENIED_FOR_POLICY_VIOLATION`, `managerLinkError.TOO_MANY_ACCOUNTS`, `managerLinkError.TOO_MANY_ACCOUNTS_AT_MANAGER` (section 6, C17), `managerLinkError.MAX_DEPTH_EXCEEDED`, `currencyCodeError.UNSUPPORTED`, `timeZoneError.INVALID_TIME_ZONE`, `authorizationError.CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`; the access level page still names `authorizationError.DEVELOPER_TOKEN_NOT_APPROVED` for the Explorer level.
+- Note: there is no field for address, website, trade or payment, and none against a repeated request. **A repeated request makes a second account.** After an answer that is not certain, look with `manager.findAccounts` first. `emailAddress` and `accessRole` (an invitation) are for approved customers only: never send them. A new account answers `CUSTOMER_NOT_FOUND` for about five minutes (getAccount).
+
+### manager.findAccounts
+
+- Page: https://developers.google.com/google-ads/api/fields/v26/customer_client ; https://developers.google.com/google-ads/api/docs/account-management/get-account-hierarchy ; https://developers.google.com/google-ads/api/docs/account-management/create-account
+- Read: 2026-12-22
+- Confirmed: yes
+- Request: `POST https://googleads.googleapis.com/v26/customers/9876543210/googleAds:search`, with the header `login-customer-id: 9876543210`
+- Sent: `SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.status, customer_client.manager, customer_client.level FROM customer_client WHERE customer_client.manager = FALSE AND customer_client.id > 0 ORDER BY customer_client.id LIMIT 500`; with a marker also `AND customer_client.descriptive_name LIKE '%[[]abcdefghijkl[]]%'`.
+- Answer: as the second kind of turn in listAccounts. `status`: `ENABLED`; `CANCELED` (an admin can open it again), `SUSPENDED` (only Google can), `CLOSED` (final; test accounts have it too).
+- Limits: all levels below the manager; `level` 1 is directly below it.
+- Errors: as listAccounts.
+- Note: `LIKE` ignores upper and lower case: compare the marker again. No page says how soon a new account is in this list; an empty answer right after creating is not proof that nothing was made, so ask again some minutes later before a second try.
+
+### manager.closeAccount
+
+- Page: https://developers.google.com/google-ads/api/fields/v26/customer ; https://developers.google.com/google-ads/api/docs/account-management/linking-manager-accounts ; https://support.google.com/google-ads/answer/2424604
+- Read: 2026-12-22
+- Confirmed: yes
+- Request: the harmless read of Q41.606 on the manager: `POST https://googleads.googleapis.com/v26/customers/9876543210/googleAds:search`
+- Sent: `SELECT customer.id FROM customer LIMIT 1`
+- Answer: not looked at; `parse` always gives the refusal `not_supported`.
+- Limits: none of its own.
+- Errors: none of its own.
+- Note: **why it cannot work:** `customer.status` is "Output only" in the definition, `customers:mutate` has no operation to remove, and no page describes closing through the API. Setting the link to `INACTIVE` (`customerManagerLinks:mutate`) only takes the account from under our manager: its campaigns would go on and we could no longer stop them. Closing is staff work in Google's web interface: Admin, Account settings, Account status, "Cancel my account", by a manager account that owns it. The ads then stop within 24 hours, what was spent is still owed, and an admin can open it again. **So pause the campaigns first.** Google cancels an account by itself after 15 months without spending.
+
+### leadHook
+
+- Page: https://developers.google.com/google-ads/webhook/docs/implementation ; https://developers.google.com/google-ads/webhook/docs/faq ; https://support.google.com/google-ads/answer/16729613 ; https://support.google.com/google-ads/answer/17051188
+- Read: 2026-12-22
+- Confirmed: partly (the members and their types: yes; how whole numbers are written in the JSON, and what `form_id` numbers: no)
+- Request: Google sends `POST` to the form's own address, with JSON. We send nothing.
+- Sent: by Google: `lead_id` (text), `form_id`, `campaign_id`, `adgroup_id`, `creative_id`, `asset_group_id` (whole numbers of 8 bytes), `gcl_id`, `google_key`, `api_version`, `is_test`, `lead_stage`, `lead_submit_time` `2026-12-01T12:30:00Z`, `lead_source` (`LEAD_FORM` or `CONVERSATIONAL_AGENT`), and `user_column_data[]` with `column_id` (such as `FULL_NAME`), `string_value` and sometimes `column_name`. Names are snake_case here.
+- Answer: ours: 200 with `{}`; 4XX for a notification that is wrong, 5XX when it may work later, each with a `message`.
+- Limits: the page gives none for the size. Our own limit is 262,144 bytes.
+- Errors: Google repeats after a 5XX, never after a 4XX. How often and how long is not said.
+- Note: there is no signature: the only proof is `google_key`, "a key configured by the advertiser with each form". A lead can come more than once: `lead_id` is unique over all forms. Unknown members must be ignored, because Google adds new ones. `is_test` missing means a real lead. `form_id` can be larger than a JavaScript number holds, so take it from the raw text, as a bare number or in quotes. Whoever wires this must not answer 4XX for a fault of ours: Google would not send the lead again, and only listLeads would still find it.
+
+### googleAds.accountCapFor
+
+- Page: https://developers.google.com/google-ads/api/docs/billing/account-budgets ; https://developers.google.com/google-ads/api/docs/billing/overview ; https://developers.google.com/google-ads/api/docs/best-practices/quotas ; https://developers.google.com/google-ads/api/docs/api-policy/access-levels ; https://developers.google.com/google-ads/api/reference/rpc/v26/AccountBudgetProposalService/MutateAccountBudgetProposal ; https://support.google.com/google-ads/answer/1704323
+- Read: 2026-12-22
+- Confirmed: yes (the JSON follows the definition; Google shows no REST sample)
+- Request: `POST https://googleads.googleapis.com/v26/customers/1234567890/accountBudgetProposals:mutate`
+- Sent: **one** `operation`, an object and not a list:
+  - with a budget: `{ "operation": { "updateMask": "proposedSpendingLimitMicros", "create": { "proposalType": "UPDATE", "accountBudget": "customers/1234567890/accountBudgets/999", "proposedSpendingLimitMicros": "150000000" } } }`. It is a `create` of a proposal, also for an update.
+  - without: `{ "operation": { "create": { "proposalType": "CREATE", "billingSetup": "customers/1234567890/billingSetups/555", "proposedName": "…", "proposedStartTimeType": "NOW", "proposedEndTimeType": "FOREVER", "proposedSpendingLimitMicros": "50000000" } } }`, never with `updateMask`.
+- Answer: `{ "result": { "resourceName": "customers/1234567890/accountBudgetProposals/123" } }`.
+- Limits: one operation a request; only with monthly invoicing; not at the Explorer level. Only one account budget can run at a time. Google reviews a proposal, usually within an hour. Google shows the credits it gives as adjustments on the budget (section 6, C14).
+- Errors: `accountBudgetProposalError.PENDING_UPDATE_PROPOSAL_EXISTS`, `.SPENDING_LIMIT_LOWER_THAN_ACCRUED_COST_NOT_ALLOWED`, `.UPDATE_IS_NO_OP`, `.OVERLAPS_EXISTING_BUDGET`, `.FIELD_MASK_NOT_ALLOWED`, `.REQUIRED_FIELD_MISSING`, `.BUDGET_NAME_REQUIRED`, `.INVALID_BILLING_SETUP`, `.CANCELED_BILLING_SETUP`, `.NOT_AUTHORIZED`, `.CANNOT_CREATE_BUDGET_THROUGH_API`, `.PURCHASE_ORDER_NUMBER_REQUIRED`, `.INVALID_MASTER_SERVICE_AGREEMENT`, `.MULTIPLE_BUDGETS_NOT_ALLOWED_FOR_UNAPPROVED_BILLING_SETUP`; `requestError.TOO_MANY_MUTATE_OPERATIONS`.
+- Note: 200 means proposed. Until it is approved the old limit holds. A new budget has its own amount served, so it counts from 0. Whoever uses it reads the budget again after the approval. Never send `proposedSpendingLimitType` `INFINITE`.
+
+### googleAds.readAccountBudget
+
+- Page: https://developers.google.com/google-ads/api/fields/v26/account_budget ; https://developers.google.com/google-ads/api/docs/billing/account-budgets ; https://raw.githubusercontent.com/googleapis/googleapis/master/google/ads/googleads/v26/resources/account_budget.proto
+- Read: 2026-12-22
+- Confirmed: partly (the fields: yes; the time zone of the stored times is said only for proposals)
+- Request: `POST https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search`
+- Sent: `SELECT account_budget.id, account_budget.status, account_budget.billing_setup, account_budget.approved_start_date_time, account_budget.proposed_start_date_time, account_budget.approved_end_date_time, account_budget.approved_end_time_type, account_budget.approved_spending_limit_micros, account_budget.approved_spending_limit_type, account_budget.adjusted_spending_limit_micros, account_budget.adjusted_spending_limit_type, account_budget.amount_served_micros, account_budget.pending_proposal.account_budget_proposal FROM account_budget WHERE account_budget.status = 'APPROVED'`
+- Answer: `results[].accountBudget` with the same names in camelCase: `id`, `billingSetup` `customers/1234567890/billingSetups/555`, `approvedStartDateTime` `2026-12-01 00:00:00`, `approvedEndDateTime` or `approvedEndTimeType` `FOREVER`, `approvedSpendingLimitMicros` or `approvedSpendingLimitType` `INFINITE`, the same pair for `adjusted…`, `amountServedMicros`, `pendingProposal.accountBudgetProposal`.
+- Limits: `status` is `PENDING`, `APPROVED` or `CANCELLED`. A budget whose time is over has no status of its own, so the running one is found by its times.
+- Errors: as listObjects.
+- Note: of each pair only one member is there. A limit with neither member is unreadable, never "no limit". `approvedStartDateTime` is always empty for budgets made before 2019: then `proposedStartDateTime` counts. `amountServedMicros` has no presence in the proto file, so a real 0 may be left out: missing is 0 here. That is safe for the cap only, because a value that is too low makes the proposed limit lower, or Google refuses it (`SPENDING_LIMIT_LOWER_THAN_ACCRUED_COST_NOT_ALLOWED`). Never use it as the account's cost: readFigures gives that. A new budget that still waits for approval has the status `PENDING` and is not in this answer; a second `CREATE` is then refused by Google.
+
 ## 4. Errors
 
 ### A Google Ads failure
@@ -387,6 +586,24 @@ Page: <https://developers.google.com/data-manager/api/devguides/concepts/underst
 - 403: `ErrorInfo.reason` is `SERVICE_DISABLED` when the interface is not switched on in the Google Cloud project.
 - `code` for a Data Manager error: the `reason` of the first field violation, otherwise the `reason` of the `ErrorInfo`.
 
+What the page's examples and the list of reasons add (the list: <https://raw.githubusercontent.com/googleapis/googleapis/master/google/ads/datamanager/v1/error.proto>):
+
+- `details[]` also holds a `google.rpc.RequestInfo` with `requestId`; some errors have `google.rpc.Help` and `google.rpc.LocalizedMessage`. Find each part by its `@type`, never by its place.
+- One answer can name many events, each with its own violation, and the same event more than once. How a field is written: OP13.
+- Google checks "in sequential layers, so fixing one error might reveal an error from a subsequent validation layer" (<https://developers.google.com/data-manager/api/devguides/concepts/best-practices>). A batch that was sent again without the bad event can fail again on another.
+- 429: a minute limit ends with `PerMinutePerProject`: wait and repeat, 1, 2, 4 seconds. A day limit ends with `PerDayPerProject`: it is open again at midnight Pacific time. The limits hold for the Google Cloud project, so for all our tenants together. No example has a waiting time.
+- `INVALID_ARGUMENT`, `NOT_FOUND`, `PERMISSION_DENIED`, `FAILED_PRECONDITION` and `UNAUTHENTICATED` stay until something is changed. `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `INTERNAL`, `UNKNOWN` and `ABORTED` may be repeated; the same `transactionId` keeps a repeat from counting twice.
+
+| Reason in `fieldViolations[].reason` | Meaning | What to do |
+| --- | --- | --- |
+| `REQUIRED_FIELD_MISSING`, `INVALID_FORMAT`, `INVALID_HEX_ENCODING`, `INVALID_SHA256_FORMAT`, `INVALID_CURRENCY_CODE`, `INVALID_NUMBER_FORMAT`, `FIELD_VALUE_TOO_LONG` | a value of ours is wrong | `invalid` |
+| `EVENT_TIME_INVALID` | the event is outside the allowed time | `invalid` |
+| `NO_IDENTIFIERS_PROVIDED` | no click id and no user data | `invalid` |
+| `INVALID_AD_IDENTIFIER_FOR_ACCOUNT` | the click belongs to another account | `invalid` |
+| `INVALID_CONVERSION_ACTION_ID`, `INVALID_CONVERSION_ACTION_TYPE`, `INVALID_DESTINATION`, `OPERATING_ACCOUNT_LOGIN_ACCOUNT_MISMATCH` | the destination is wrong: the whole answer | `invalid` |
+| `CONVERSION_ACTION_TOO_RECENTLY_CREATED` | the conversion is only a few hours old | section 6, C15 |
+| `TERMS_AND_CONDITIONS_NOT_SIGNED`, `DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED`, `DESTINATION_ACCOUNT_NOT_ENABLED_ENHANCED_CONVERSIONS_FOR_LEADS`, `DESTINATION_ACCOUNT_DATA_POLICY_PROHIBITS_ENHANCED_CONVERSIONS`, `NOT_ALLOWLISTED` | a person must act in the account | section 6, C16 |
+
 ### The codes of Q41.607
 
 "In v26" says whether the definition has the code. All were found.
@@ -494,6 +711,12 @@ Rules from <https://developers.google.com/google-ads/api/docs/targeting/targetin
 
 Safe reading: send the exclusions in the all-or-nothing request. A refusal means no campaign, never a campaign without the limit.
 
+### OP10 `accountType` and `product` in Data Manager
+
+**Confirmed: send `accountType` alone.** "Deprecated. Use `accountType` instead", and of `accountType`: "Required. The type of the account. For example, `GOOGLE_ADS`. Either `accountType` or the deprecated `product` is required. If both are set, the values must match" (<https://developers.google.com/data-manager/api/reference/rest/v1/accountTypes.accounts.partnerLinks>, `ProductAccount`; the same is said at <https://developers.google.com/data-manager/api/reference/rest/v1/Destination>). The definition marks `product` as deprecated, and all of Google's samples send `accountType` only.
+
+Do: `{ "accountType": "GOOGLE_ADS", "accountId": "1234567890" }`, digits without hyphens. Never send `product`. `loginAccount` may be left out when the sign-in is a user of the account itself; sending it with the same values is allowed (<https://developers.google.com/data-manager/api/devguides/concepts/destinations>). `linkedAccount` is only for data partners.
+
 ### OP11 Quotes and backslashes in GAQL
 
 **Confirmed.** <https://developers.google.com/google-ads/api/docs/query/grammar>: a text stands in single or double quotes; inside, a backslash starts an escape, and only `\\`, `\'`, `\"`, `\n`, `\r`, `\t` exist. A bare quote of the same kind, a bare backslash and a real line break are not allowed.
@@ -507,6 +730,20 @@ Do: always use single quotes; write `\` as `\\` and `'` as `\'`; refuse other co
 An absent value clears: "Attributes listed in the `updateMask` but not present in the request body are cleared on an object" (same page). A value of 0 does not clear (<https://developers.google.com/google-ads/api/docs/client-libs/java/field-masks>).
 
 A mask may not name a field that has fields of its own: `maximizeConversions` alone gives `fieldMaskError.FIELD_HAS_SUBFIELDS`. Naming `maximizeConversions.targetCpaMicros` without a value switches the campaign to that strategy with no target.
+
+### OP13 Which event a field violation names
+
+**Confirmed.** <https://developers.google.com/data-manager/api/devguides/concepts/understand-errors>: `field` is "the location of the field in the request, in snake case path syntax. If a path points to an item in a list, its index is shown in square brackets after the list's name". Google's samples:
+
+| `field` | Meaning |
+| --- | --- |
+| `events.events[0].user_data.user_identifiers[1]` | the first event, its second identifier |
+| `events.events[1].user_data.user_identifiers[2]` | the second event, its third identifier |
+| `destinations[0].login_account.account_id` | no event: the destination |
+
+So `events` stands twice before the index, the index counts from 0, and one answer can name several events. `destinations` stands once. The page does not say why, and no sample shows `events[0]` alone.
+
+Do: read the event's number with `^(?:events\.)?events\[(\d+)\]`, so both forms are read. A violation that names no event, or a number past the last event sent, belongs to the whole answer. Then no single result may be blamed, and none counts as sent. The number counts the events that were **sent**, not the results of the input: refused ones are not in it. `field` is only a path. `description` is Google's own text; it goes through the same cleaning as every message.
 
 ### OP14 `partialFailure` in one `googleAds:mutate`
 
@@ -530,6 +767,13 @@ Largest file: 5,120 KB on Performance Max; 5 MB on Demand Gen, where the help pa
 
 `type` is not needed: the definition marks `Asset.type` as output only, and Google's sample for text assets sends none (<https://developers.google.com/google-ads/api/performance-max/assets>). Google's six samples for images do send `type` `IMAGE`, so sending it is harmless too. `mimeType` is not needed: only one of the six sends it (<https://developers.google.com/google-ads/api/docs/assets/working-with-assets>). The base64 text goes into `imageAsset.data`.
 
+### OP16 The query on `lead_form_submission_data`
+
+- **`campaign.campaign_budget` and `campaign.advertising_channel_type`: confirmed, they can be selected with it.** The page of `lead_form_submission_data` lists `ad_group`, `ad_group_ad`, `asset`, `campaign` and `customer` as attributed resources, whose fields "can be selected along with this resource in your SELECT and WHERE clauses" (<https://developers.google.com/google-ads/api/fields/v26/lead_form_submission_data>). The page of `campaign` names `lead_form_submission_data` for both fields under "Selectable with" (<https://developers.google.com/google-ads/api/fields/v26/campaign>). So a lead gets the campaign's full id. Fields of the resource `campaign_budget` are not among them.
+- **`submission_date_time` in `WHERE`: partly confirmed.** It can be filtered and sorted, and its data type is `DATE`. No page shows a query with it. Google's samples compare two other fields of the same type with plain days: `change_event.change_date_time >= '2026-12-01'` (<https://developers.google.com/google-ads/api/docs/change-event>); for `change_status.last_change_date_time` the page speaks of a date "and optionally a time" (<https://developers.google.com/google-ads/api/docs/change-status>). Date ranges are read in the account's time zone, not in UTC (<https://developers.google.com/google-ads/api/docs/query/date-ranges>). Whether the offset that stands in the value may stand in the query is not said.
+
+Safe reading: compare with a **day**, `lead_form_submission_data.submission_date_time >= '2026-12-01'`: the day on which `from` falls in the account's time zone. No time and no offset. This can give leads of some hours before `from`, never too few; the caller knows a lead by its id. The same for the limit of 60 days.
+
 ### OP17 `upgradedTargeting: false`
 
 **Confirmed.** Definition: true, the default, allows place and language "at the ad group level as opposed to the standard campaign-level targeting"; it can only be set when the campaign is created. The table of criteria says the same of languages: "ad group level by default, or campaign level depending on `DemandGenCampaignSettings.upgraded_targeting`" (<https://developers.google.com/google-ads/api/docs/targeting/criteria>). Google Ads Help describes the switch "Enable campaign level location and language targeting" and says the level can never be mixed or changed later (<https://support.google.com/google-ads/answer/13695389>, <https://support.google.com/google-ads/answer/14509385>).
@@ -550,6 +794,24 @@ Do: always send false, and never `excludeDemographicExpansion`. The live check r
 
 Do: refuse with `keyword_not_supported`, in createCampaign and in addNegativeKeywords.
 
+### OP20 A metric that is zero
+
+**Confirmed: it stands in the row.** Google's REST samples show `"metrics": { "clicks": "0", "conversions": "0.0", "costMicros": "0", "impressions": "0", … }` (<https://developers.google.com/google-ads/api/docs/hotel-ads/reporting>) and `"metrics": { "impressions": "0" }` (<https://developers.google.com/google-ads/api/docs/reporting/segmentation>). It fits the proto file (<https://raw.githubusercontent.com/googleapis/googleapis/master/google/ads/googleads/v26/common/metrics.proto>): `cost_micros`, `clicks`, `impressions`, `conversions` and `conversions_value` are `optional`. Google also uses "omitted" for a value that it holds back, not for zero: metrics about reach "are omitted (unset) when reach data is suppressed" (<https://developers.google.com/google-ads/api/docs/reporting/zero-metrics>).
+
+What this means:
+
+- A row **without** `costMicros` is not a zero. It is unreadable, and the whole answer is class `unknown`. This rule stays, and now has a page.
+- A **row that is missing** is a zero: with `segments.date` selected, Google leaves out rows in which all selected metrics are zero (<https://developers.google.com/google-ads/api/docs/reporting/zero-metrics>).
+- `accountBudget.amountServedMicros` is no metric and not `optional`: missing is 0 there, only for the cap (googleAds.readAccountBudget).
+
+### OP21 `lead_id` of the notification and `id` of the query
+
+**Not confirmed.** Of `lead_id` Google says "Unique string which identifies a given lead … unique across all forms" (<https://developers.google.com/google-ads/webhook/docs/implementation>). Of `lead_form_submission_data.id` it says "ID of this lead form submission", also a text (<https://developers.google.com/google-ads/api/fields/v26/lead_form_submission_data>). Data Manager has `leadId`, "Google generated ID issued when user submits a lead form". Google Ads Help names `lead_id` against doubles for both ways at once (<https://support.google.com/google-ads/answer/17051188>), which speaks for one id. No page says that they are the same.
+
+Also not said: that `form_id` is the number of the lead form's asset, the one listLeadForms and listLeads give.
+
+Safe reading: a notification is only a bell. It says that something came in; the lead itself is always made from `listLeads`, under the id given there. If the ids are equal, the bell's id is found in that list. If they are not, the lead still comes in once, because nothing is ever made from the notification's id. An id that `listLeads` does not have (also every test lead) makes nothing. Look the form up by the address that was called and its key, too, not by `form_id` alone.
+
 ## 6. Corrections to the spec
 
 Each line wins over `autobuild/SPEC.md`.
@@ -565,6 +827,13 @@ Each line wins over `autobuild/SPEC.md`.
 - **C9 (Q41.607) HTTP 409.** Google maps `ALREADY_EXISTS` and `ABORTED` to 409, which the table does not name. Page: <https://developers.google.com/google-ads/api/docs/best-practices/understand-api-errors>. **Do:** a 409 without a code from the table is `conflict`; 499 is `transient`.
 - **C10 (Q41.613) The reason for refusing a radius on Demand Gen.** Google does offer a radius there, and only at campaign level, which is how we set places (<https://support.google.com/google-ads/answer/14509385>). No API page shows `proximity` on this kind. **Do:** keep the refusal `radius_not_supported`, but do not write that Google cannot do it; it may be opened after a live check.
 - **C11 (Q41.614) Images without a place.** An image of 16:9 has no field in either kind, and 9:16 has none in an asset group. Pages: OP15. **Do:** refuse these with `ad_not_complete` instead of leaving them out silently.
+- **C12 (Q41.623) Only the account's own conversions.** A list of conversions also holds those of a manager account that tracks for this one ("All conversion actions defined by the manager account used by the account for cross-account conversion tracking"). Data Manager wants as `operatingAccount` "the Google Ads account that owns the conversion action". Pages: <https://developers.google.com/google-ads/api/docs/conversions/getting-started>, <https://developers.google.com/data-manager/api/devguides/events/google-ads/offline/send-events>. **Do:** in `listConversions` add `conversion_action.owner_customer = 'customers/<account>'`. `sendResults` keeps `ctx.accountId` as `operatingAccount`.
+- **C13 (Q41.626) An `UPDATE` of an account budget needs `updateMask`.** "Note that you must also indicate the fields being updated in the operation's `update_mask` argument"; for any other type a mask is an error (`accountBudgetProposalError.FIELD_MASK_NOT_ALLOWED`). Page: <https://developers.google.com/google-ads/api/docs/billing/account-budgets>. **Do:** `operation.updateMask` `proposedSpendingLimitMicros` beside `create` for `UPDATE`; no mask for `CREATE`.
+- **C14 (Q41.626) Credits come on top of the limit we propose.** A proposal changes the approved limit. What holds is the adjusted limit, "the current spending limit in effect after any adjustments were applied to the approved amount", and the amount served "includes overdelivery costs, in which case a credit might be automatically applied to the budget". So with 100 served and 10 credited, a proposed limit of 100 + 50 lets the account spend 60 more, not 50. Pages: <https://developers.google.com/google-ads/api/docs/billing/account-budgets>, <https://developers.google.com/google-ads/api/fields/v26/account_budget>. That the credit stays on top after an `UPDATE` follows from these words; no page shows it with numbers. **Do:** `readAccountBudget` reads both limits. The credit is adjusted − approved limit, or 0 when that is negative. `limitMinor` = adjusted limit − credit, and `spentMinor` = amount served − credit, at least 0; count in micros and round last. Then `limitMinor − spentMinor` is what may still be spent (here 50), and `spentMinor + moreMinor` is the right limit to propose (90 + 50 = 140, with the credit 150). With `INFINITE`: `limitMinor` null, `spentMinor` the amount served; read the budget again after the approval, and propose again if more is left than was meant. If the reading is wrong, the cap is too low, never too high.
+- **C15 (Q41.607, Q41.624) A conversion that is too new.** Data Manager has the reason `CONVERSION_ACTION_TOO_RECENTLY_CREATED`; for the Google Ads API Google says "Wait at least 6 hours after the action is created before retrying". Pages: <https://raw.githubusercontent.com/googleapis/googleapis/master/google/ads/datamanager/v1/error.proto>, <https://developers.google.com/google-ads/api/docs/conversions/troubleshooting>. As a 400 it would be `invalid`, and the results would be lost for good. **Do:** in `sendResults` answer the whole request with class `rate`, `retryAfterMs` 21,600,000, outcome `not_applied`, whatever field the violation names.
+- **C16 (Q41.607, Q41.624) Terms that nobody has accepted.** The five reasons of the last row of the table in section 4 (terms not signed, not enabled, not allowed) are nothing that another value would repair. The page says that such an account must first accept the terms in Google's interface: <https://developers.google.com/google-ads/api/docs/conversions/upload-offline>. **Do:** class `permission` for these reasons, whatever the HTTP status. When the violation names an event, that result gets `permission` and the others `not_processed`, as with every named event.
+- **C17 (Q41.607) One more code for "too many accounts".** The page names `TOO_MANY_ACCOUNTS_AT_MANAGER` beside `TOO_MANY_ACCOUNTS`: <https://developers.google.com/google-ads/api/docs/account-management/create-account>. The table has only the second, so the first would be `invalid`. **Do:** in `manager.createAccount` give `managerLinkError.TOO_MANY_ACCOUNTS_AT_MANAGER` the class `quota`.
+- **C18 (Q41.619) No search terms of Performance Max.** They stand in `campaign_search_term_view`, which has no ad group, while the contract wants one. Pages: <https://developers.google.com/google-ads/api/performance-max/reporting>, <https://developers.google.com/google-ads/api/fields/v26/campaign_search_term_view>. **Do:** `readSearchTerms` stays as it is; `WIRE_NOTES` says that Performance Max is not in it, and that rare terms are missing.
 
 ## 7. Not confirmed
 
@@ -589,3 +858,17 @@ One line per shape a live check must confirm. Until then the safe reading above 
 - A lead form on a Performance Max campaign through `campaignAssets` (help page only).
 - That an interest without a Demand Gen availability is refused (findTargets).
 - `proximity` on Demand Gen and on Performance Max (OP2, C10); not needed while the wire refuses it.
+- Figures of up to 100 days in one query with `segments.date`: `queryError.DATE_RANGE_TOO_WIDE` exists without a word on where it applies (readFigures). If it comes, the caller asks for fewer than 31 days at once.
+- `lead_form_submission_data.submission_date_time >= '2026-12-01'` as a condition (OP16).
+- Whether `lead_id` equals `lead_form_submission_data.id`, and `form_id` the asset's number (OP21).
+- How the notification writes its whole numbers: bare or in quotes (leadHook).
+- What `finalUrls` does on a lead form asset, and that the button `VISIT_SITE` leads there (createLeadForm).
+- Whether `webhook.payloadSchemaVersion` is needed (createLeadForm); no page says so, and we do not send it. If Google refuses the form, nothing was made.
+- The longest `businessName` and `description` of a lead form (createLeadForm).
+- The longest `transactionId`: Help says 64 characters for a website tag; our own limit is 100 (sendResults).
+- The time limits of Data Manager: how old an event may be (`EVENT_TIME_INVALID`), and how long a new conversion must wait (C15).
+- That the reasons of C16 come with HTTP 400, and which field they name.
+- Whether an e-mail or phone alone is taken in an account that has not turned on enhanced conversions for leads, or stops the whole request (C16).
+- That a credit already on an account budget is added to a newly proposed limit (C14).
+- The time zone of `approvedStartDateTime` and `approvedEndDateTime` (googleAds.readAccountBudget); for proposals it is the account's.
+- How soon a new account is in `customer_client` (manager.findAccounts).
