@@ -58,15 +58,6 @@ const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1 << 28 });
 const base = () => git('merge-base', 'HEAD', 'origin/main').trim();
 const lines = (t) => t.split('\n').filter(Boolean);
-// A file outside the track passes only when it is, byte for byte, what the chain session's branch gave
-// this track in a merge (CHAIN_E "Decisions": a repair of a shared test that is not in main yet).
-const CHAIN = 'origin/claude/friendly-knuth-ssi1kl';
-const chainBase = () => { try { return git('merge-base', 'HEAD', CHAIN).trim(); } catch { return null; } };
-const fromChain = (f) => {
-  const c = chainBase();
-  if (!c || !existsSync(f)) return false;
-  try { return git('rev-parse', '--verify', '-q', `${c}:${f}`).trim() === git('hash-object', '--', f).trim(); } catch { return false; }
-};
 const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
 function scope(frozen) {
@@ -79,7 +70,7 @@ function scope(frozen) {
   ];
   const free = /^(packages\/ads-wire-microsoft|autobuild|docs)\/|^THIRD_PARTY\.md$/;
   const shared = ['tools/checks/layout.mjs', 'tools/checks/pins.mjs', '.dependency-cruiser.cjs', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
-  for (const f of new Set(files)) ok(free.test(f) || shared.includes(f) || fromChain(f), `${f} is outside this track`);
+  for (const f of new Set(files)) ok(free.test(f) || shared.includes(f), `${f} is outside this track`);
   if (!existsSync(`${PKG}/package.json`)) {
     for (const f of shared) ok(!files.includes(f), `${f} changed before the package exists`);
     return;

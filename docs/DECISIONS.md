@@ -5874,3 +5874,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADBS08: `readRows` and `MAX_LIST_BYTES` of `src/objects.ts` are exported and used by `readTargets`, so that the package has one reader for a list with partial errors.
 - TADBS08: `readTargets` also refuses a row that names another campaign, a radius that cannot be read and an excluded row of intent (`unreadable`); a row without `CampaignId` is read.
 - TADBS08: a fault beside anything but `null` in the list of ids has the outcome `unknown` in `setTargets` and `createPhone`, as in the creates of TADBS06.
+- TADB orchestrator (22 December 2026): the repair of `print.test.ts` is in `main` (pull request 112) and merged here, so the scope check of the plan is back as it was before the correction above.

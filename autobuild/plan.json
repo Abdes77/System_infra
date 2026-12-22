@@ -105,7 +105,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -162,7 +162,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -220,7 +220,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -305,7 +305,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -393,7 +393,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -488,7 +488,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -580,7 +580,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -673,7 +673,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -765,7 +765,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -859,7 +859,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -951,7 +951,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -1047,7 +1047,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -1143,7 +1143,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -1241,7 +1241,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -1357,7 +1357,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -1459,7 +1459,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
@@ -1581,7 +1581,7 @@
       ],
       "checks": [
         {
-          "cmd": "echo '03b1cc26a8d8eef12645d4b348ccf831868feddd6745e8af58a8c4311ba3e000  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
           "timeout_s": 30
         },
         {
