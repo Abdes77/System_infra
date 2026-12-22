@@ -15,7 +15,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-22T16:13:05.666Z",
+   "beat": "2026-12-22T16:13:08.975Z",
    "slots": 10,
    "read": 4
   }
@@ -195,6 +195,11 @@
    "chain": "a",
    "at": "2026-12-22T16:13:05.666Z",
    "session": "session_016VpDmmLwnyxet4GLjQL6Qy"
+  },
+  "TSCH2": {
+   "chain": "a",
+   "at": "2026-12-22T16:13:08.975Z",
+   "session": "session_016VpDmn71B6eCykWV8NqTL5"
   }
  },
  "holds": {},
