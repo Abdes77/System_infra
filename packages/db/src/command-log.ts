@@ -1,7 +1,8 @@
 // The repeat-safe helper (docs/design/part-03.md D6 and 4.3; docs/contracts/records.md §6.14): a
 // write that carries a `commandId` made by the client claims it in `tenant.command_log` inside
 // its own write transaction, so the same command sent twice is applied once. The log holds
-// identifiers only: who sent the command, the action, the object, and the ids of what it wrote.
+// identifiers only: who sent the command (a user, a staff member or an API key), the action, the
+// object, and the ids of what it wrote.
 // `commitChange` is not changed: the store calls `claimCommand` and `completeCommand` from its
 // `Change`, and the daily sweep deletes old rows through `commitChange` in batches.
 import {
@@ -60,6 +61,19 @@ function actorId(value: unknown, what: string): string | null {
   return value;
 }
 
+// The request id of a write of an API key starts with `apikey:<key id>:` (design part-09 2.9).
+const KEY_REQUEST = /^(apikey:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):/;
+
+/**
+ * Who the actor is when it is neither a user nor staff: `apikey:<key id>` for a write of an API
+ * key, else null (members, staff, workflows, jobs). Only an actor with a null user and staff id
+ * can be a key: a member who sends such a request id stays that member.
+ */
+export function commandPrincipal(actor: Actor): string | null {
+  if ((actor?.userId ?? null) !== null || (actor?.staffId ?? null) !== null) return null;
+  return KEY_REQUEST.exec(actor?.requestId ?? '')?.[1] ?? null;
+}
+
 function nonEmpty(value: unknown, what: string): string {
   if (typeof value !== 'string' || value === '') {
     throw new TypeError(`claimCommand: ${what} must be a non-empty string`);
@@ -70,16 +84,19 @@ function nonEmpty(value: unknown, what: string): string {
 // The second of two equal inserts at the same moment waits here on the first's key: once the
 // first commits it inserts nothing, and the read after it (a new statement) sees the row.
 const CLAIM = `insert into tenant.command_log
-  (tenant_id, command_id, actor_user_id, actor_staff_id, action, object_kind, object_id)
-  values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7)
+  (tenant_id, command_id, actor_user_id, actor_staff_id, action, object_kind, object_id,
+   actor_principal)
+  values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8)
   on conflict (tenant_id, command_id) do nothing
   returning 1 as claimed`;
 // Only whether the stored row is the same command leaves the database, and its result then.
 const SEEN = `select (actor_user_id is not distinct from $3::uuid
            and actor_staff_id is not distinct from $4::uuid
+           and actor_principal is not distinct from $8::text
            and action = $5 and object_kind = $6 and object_id = $7) as same,
          case when actor_user_id is not distinct from $3::uuid
            and actor_staff_id is not distinct from $4::uuid
+           and actor_principal is not distinct from $8::text
            and action = $5 and object_kind = $6 and object_id = $7 then result end as result
     from tenant.command_log
    where tenant_id = $1::uuid and command_id = $2::uuid`;
@@ -88,9 +105,9 @@ const COMPLETE = `update tenant.command_log set result = $3::jsonb
 
 /**
  * Claims `commandId` in the caller's write transaction. A new id: `{ replay: false }`, and the
- * claim commits or rolls back with the write. The id of the same user (or staff id), action,
- * object kind and object id seen before: `{ replay: true, result }`. An id used before for
- * anything else: `ValidationError` `{ path: 'commandId', code: 'key_reused' }`, with nothing of
+ * claim commits or rolls back with the write. The id of the same user (or staff id, or API key),
+ * action, object kind and object id seen before: `{ replay: true, result }`. An id used before
+ * for anything else: `ValidationError` `{ path: 'commandId', code: 'key_reused' }`, with nothing of
  * the earlier command in it.
  */
 export async function claimCommand(tx: TenantWriteTx, claim: CommandClaim): Promise<ClaimResult> {
@@ -103,6 +120,7 @@ export async function claimCommand(tx: TenantWriteTx, claim: CommandClaim): Prom
     nonEmpty(claim.action, 'the action'),
     nonEmpty(claim.object?.kind, 'the object kind'),
     nonEmpty(claim.object?.id, 'the object id'),
+    commandPrincipal(claim.actor),
   ];
   // A row swept between the two statements is claimed again on the next turn.
   for (let turn = 0; turn < 3; turn++) {

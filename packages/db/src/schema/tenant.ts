@@ -960,6 +960,8 @@ export const commandLog = tenantSchema.table(
     objectId: text('object_id').notNull(),
     result: jsonb('result'),
     createdAt: at('created_at').notNull().defaultNow(),
+    /** `apikey:<key id>` for a command of an API key, else null (migration 0902). */
+    actorPrincipal: text('actor_principal'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.commandId] }),
