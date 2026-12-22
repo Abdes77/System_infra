@@ -6,7 +6,12 @@ const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}]
 
 // Built from strings: the language level of the project has no literal for the flag `v`, which
 // `RGI_Emoji` (the emoji Unicode recommends, joined ones included) needs.
-const EMOJI = '\\p{Extended_Pictographic}\\uFE0E|\\p{RGI_Emoji}';
+const EMOJI = [
+  '\\p{Extended_Pictographic}\\uFE0E',
+  // Keyboards also write U+FE0F after an emoji that needs none (a star, a coffee cup).
+  '[\\p{Emoji_Presentation}&&\\p{Extended_Pictographic}]\\uFE0F(?!\\u200D)',
+  '\\p{RGI_Emoji}',
+].join('|');
 const EMOJI_INSIDE = new RegExp(EMOJI, 'gv');
 const EMOJI_WHOLE = new RegExp(`^(?:${EMOJI})$`, 'v');
 

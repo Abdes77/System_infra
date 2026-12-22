@@ -290,6 +290,8 @@ describe('control_character', () => {
     ['a heart', '\u2764\ufe0f'],
     ['a heart on fire', '\u2764\ufe0f\u200d\u{1f525}'],
     ['a heart on fire without its selector', '\u2764\u200d\u{1f525}'],
+    ['a star with a selector it does not need', '\u2b50\ufe0f'],
+    ['a thumb with a selector it does not need', '\u{1f44d}\ufe0f'],
     ['a telephone as text', '\u260e\ufe0e'],
     ['a keycap', '1\ufe0f\u20e3'],
     ['a flag', '\u{1f1ea}\u{1f1f8}'],
@@ -306,6 +308,16 @@ describe('control_character', () => {
     ['a joiner after a joined emoji', '\u{1f468}\u200d\u{1f467}\u200d', [[5, '200D']]],
     ['a joiner between emoji that do not join', '\u{1f600}\u200d\u{1f34e}', [[2, '200D']]],
     ['a second selector', '\u2764\ufe0f\ufe0f', [[2, 'FE0F']]],
+    ['a second selector on a star', '\u2b50\ufe0f\ufe0f', [[2, 'FE0F']]],
+    [
+      'a joiner after a star and its selector',
+      '\u2b50\ufe0f\u200d',
+      [
+        [1, 'FE0F'],
+        [2, '200D'],
+      ],
+    ],
+    ['a selector on half a flag', '\u{1f1ea}\ufe0f', [[2, 'FE0F']]],
     ['a joiner before an emoji', '\u200d\u2764\ufe0f', [[0, '200D']]],
   ] as [string, string, [number, string][]][])('finds %s', (_name, businessName, expected) => {
     expect(search({ businessName })).toEqual(
