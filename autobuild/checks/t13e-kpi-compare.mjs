@@ -6,9 +6,10 @@
 //   K3 (list p95) <= start x 1.2 and passing; a K3 reading without a ready record index is
 //   "not measured" (value null, autobuild/CHAIN.md) and counts as no reading, never as worse.
 // A KPI that passed at the start must pass now.
-// K3 and K5 are times, so their start value is main's median measured on the machine that runs this
-// acceptance (autobuild/checks/t13e-start-here.json, valid only for this merge base), not the
-// reading another machine committed; the tolerances are the same (docs/DECISIONS.md, T13ES08a).
+// K3, K5 and the navigation time of K6 are times: both sides come from t13e-kpi-pairs.mjs, which
+// has just measured main and this branch in turn on this machine (medians), not from a reading
+// another machine committed. The tolerances are the same (docs/DECISIONS.md, T13ES08a), and the
+// absolute targets are still judged on this tree's own readings in autobuild/kpi.json.
 import { readFileSync } from 'node:fs';
 import { git, mergeBase } from './t13e-lib.mjs';
 
@@ -16,10 +17,19 @@ const base = mergeBase();
 const start = JSON.parse(git(['show', `${base}:autobuild/kpi.json`]));
 const now = JSON.parse(readFileSync('autobuild/kpi.json', 'utf8'));
 const bad = [];
-const here = JSON.parse(readFileSync('autobuild/checks/t13e-start-here.json', 'utf8'));
-if (here.main === base) {
-  for (const id of ['K3', 'K5']) start[id] = { ...start[id], value: here[id].value };
-} else console.log(`t13e-start-here.json is for main ${here.main}, not ${base}: the committed start readings are used`);
+const pairs = JSON.parse(readFileSync('autobuild/reports/T13ES08a.kpi-pairs.json', 'utf8'));
+const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+if (pairs.commit.base !== base || pairs.commit.branch !== git(['rev-parse', 'HEAD']).trim() || pairs.machine !== boot || !(pairs.rounds >= 3)) {
+  console.error('T13ES08a.kpi-pairs.json is not of this main, this commit and this machine: run node autobuild/checks/t13e-kpi-pairs.mjs');
+  process.exit(1);
+}
+for (const id of ['K3', 'K5']) {
+  if (now[id]?.value === null) continue;
+  start[id] = { ...start[id], value: pairs.kpis[id].base };
+  now[id] = { ...now[id], value: pairs.kpis[id].branch };
+}
+start.K6 = { ...start.K6, value: { ...start.K6.value, navP95Ms: pairs.kpis.K6.base } };
+now.K6 = { ...now.K6, value: { ...now.K6.value, navP95Ms: pairs.kpis.K6.branch } };
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 function compare(id, test) {
   const a = start[id];
