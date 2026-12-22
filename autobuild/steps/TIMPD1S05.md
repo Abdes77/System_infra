@@ -39,7 +39,8 @@ Write the examination into the report under `Examined:`, one line per item with 
 3. Two people as one: a row whose record is also a candidate of an undecided row (C4), a web address with a query (C7.12), shared addresses, a key held by a taken and a free record (correction 2: `several_records` with the free one, in the first
    field and in a later one), one key in two rows of which one is undecided, holders that are taken, one record reached by two
    fields, `www.`, ports, upper case in a path, Turkish and Arabic letters, text that is only spaces or marks, hidden characters, a phone
-   number with an extension, keys of different fields that are equal.
+   number with an extension, a web address whose person stands after `#`, keys of different fields that are equal. And the growth of
+   `matchRows` when thousands of rows and records share one or two keys: time and memory must not grow with the square.
 4. The gate: each number and share against D13 and correction 1 at its edge, per object and for the sum; a run it should stop and does not (many small objects; an object without
    links); numbers that are not whole or are negative.
 5. The comparison: a row counted twice, not at all, or not in the first group that fits (correction 3); a sum that agrees by rounding; a currency missing on one side.
