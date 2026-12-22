@@ -376,8 +376,9 @@ describe('platform.api_key_hours and its functions, as erp_client', () => {
   it('keeps at most five addresses per row, each once and cut to 64 characters', async () => {
     const t = await createTestTenant();
     const key = newId();
+    const hour = hourAgo(); // read once: the UTC hour may turn between two adds
     const add = (address: string | null) =>
-      pa().api_key_usage_add(t.tenantId, key, hourAgo(), 1, 0, address);
+      pa().api_key_usage_add(t.tenantId, key, hour, 1, 0, address);
     const long = 'x'.repeat(64);
     await add(null);
     await add(`${long}-first`);
@@ -446,11 +447,12 @@ describe('platform.api_key_hours and its functions, as erp_client', () => {
   it('of answers no row of another tenant', async () => {
     const [a, b] = [await createTestTenant(), await createTestTenant()];
     const key = newId();
-    await pa().api_key_usage_add(a.tenantId, key, hourAgo(), 1, 0, 'of-a');
-    await pa().api_key_usage_add(b.tenantId, key, hourAgo(), 9, 9, 'of-b');
-    await pa().api_key_usage_add(b.tenantId, newId(), hourAgo(), 3, 0, 'of-b');
+    const hour = hourAgo();
+    await pa().api_key_usage_add(a.tenantId, key, hour, 1, 0, 'of-a');
+    await pa().api_key_usage_add(b.tenantId, key, hour, 9, 9, 'of-b');
+    await pa().api_key_usage_add(b.tenantId, newId(), hour, 3, 0, 'of-b');
     expect(await all(a.tenantId)).toEqual([
-      { keyId: key, hour: hourAgo(), calls: 1, errors: 0, addresses: ['of-a'] },
+      { keyId: key, hour, calls: 1, errors: 0, addresses: ['of-a'] },
     ]);
     expect(await all(b.tenantId)).toHaveLength(2);
     expect(await all(newTenantId())).toEqual([]);
@@ -482,11 +484,12 @@ describe('platform.api_key_hours and its functions, as erp_client', () => {
     const key = newId();
     const old = hourAgo(100 * 24 + 1);
     const young = hourAgo(100 * 24 - 2);
+    const current = hourAgo();
     for (const tenant of [a, b]) {
       await seed(tenant.tenantId, key, old);
       await seed(tenant.tenantId, key, hourAgo(101 * 24));
       await seed(tenant.tenantId, key, young);
-      await seed(tenant.tenantId, key, hourAgo());
+      await seed(tenant.tenantId, key, current);
     }
     const ofB = await rowsOf(b.tenantId);
     expect(await pa().api_key_usage_prune(a.tenantId)).toBe(2);
@@ -494,7 +497,7 @@ describe('platform.api_key_hours and its functions, as erp_client', () => {
       `select hour from platform.api_key_hours where tenant_id = $1::uuid order by hour`,
       [a.tenantId],
     );
-    expect(left.map((r) => r.hour)).toEqual([young, hourAgo()]);
+    expect(left.map((r) => r.hour)).toEqual([young, current]);
     expect(await rowsOf(b.tenantId)).toEqual(ofB);
     expect(await pa().api_key_usage_prune(a.tenantId)).toBe(0);
     expect(await pa().api_key_usage_prune(newTenantId())).toBe(0);

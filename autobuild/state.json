@@ -4,23 +4,18 @@
   "started_at": "2026-12-21T23:14:01Z",
   "runner": "01LiNex31z7EWD94BdNFubvC",
   "lean": true,
-  "current": {
-    "id": "T09AS01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "0a76f75018602f383e4da6158edef2bd2191761f",
-    "issued": false,
-    "issued_at": "2026-12-22T01:36:36Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T09AS01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "flaky_checks": [
         "pnpm kpi:k1 --gate"
-      ]
+      ],
+      "done_at": "2026-12-22T03:16:32Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T09AS02": {
       "status": "todo",
@@ -102,13 +97,5 @@
     "T09AS16"
   ],
   "watchdog": "trig_01VFAmtKCw3vZYWdR5QVkVyb",
-  "runner_started_at": "2026-12-21T23:14:04Z",
-  "last_failure": {
-    "id": "T09AS01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for l in 'CF-8:'; do grep -qF \"$l\" autobuild/reports/T09AS01.md || { echo \"report lacks $l\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nreport lacks CF-8:",
-    "log": "autobuild/logs/T09AS01.build.1.log",
-    "at": "2026-12-22T01:36:36Z"
-  }
+  "runner_started_at": "2026-12-21T23:14:04Z"
 }
