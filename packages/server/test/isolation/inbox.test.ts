@@ -2430,8 +2430,21 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
   it("TINB2 attack 17: a widget visitor's lead joined with other channels' conversations still lists only the session's own conversation", async () => {
     const { a } = w;
     const email = `k1-joined.${run}@${a.sentinel}.example.test`;
-    // The same person writes in the widget giving the email, then on the test channel with it: the
-    // other channel's conversation is the lead's newest.
+    // The person writes on the test channel, which proves their email, then in the widget giving it,
+    // then on the test channel again: one lead, whose newest conversation is the other channel's.
+    // (Until the TINB2 review repair F-1 the widget came first; a typed key makes no such lead.)
+    const onTest = (text: string) =>
+      stageInbound(
+        a.db,
+        { id: a.ids.inboxChannelId, kind: 'test' },
+        {
+          ...testMessage({ from: `k1-joined-${run}`, email, text }),
+          externalAccountId: account(a),
+        },
+        { requestId: 'k1-inbox' },
+      );
+    await onTest(`K1 on the test channel first ${run}`);
+    await runInbox(a.ids.tenantId);
     const token = await widgetSession(meta.aKey, meta.aSite, { name: 'K1 joined', email });
     const say = async (text: string) => {
       const posted = await postMessages(app, APP_HOST, token, { text }, { origin: meta.aSite });
@@ -2440,19 +2453,7 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
     };
     const widgetMessageId = await say(`K1 in the widget ${run}`);
     await runInbox(a.ids.tenantId);
-    const staged = await stageInbound(
-      a.db,
-      { id: a.ids.inboxChannelId, kind: 'test' },
-      {
-        ...testMessage({
-          from: `k1-joined-${run}`,
-          email,
-          text: `K1 on the test channel ${run}`,
-        }),
-        externalAccountId: account(a),
-      },
-      { requestId: 'k1-inbox' },
-    );
+    const staged = await onTest(`K1 on the test channel ${run}`);
     await runInbox(a.ids.tenantId);
 
     // One lead holds both conversations.
