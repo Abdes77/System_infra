@@ -75,6 +75,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_approvals: { restore: 'restore' },
   workflow_approval_assignees: { restore: 'restore' },
   workflow_schedules: { restore: 'restore' },
+  // T09F: a scheduled import names record types and fields of the restored configuration, like
+  // `workflow_schedules`; after a restore `importSchedules.arm` (T09FS08) arms it from now.
+  import_schedules: { restore: 'restore' },
   // T07D: the state of each stored computed field and the record each source row of a stored
   // rollup last counted for, derived from the configuration and the records they go back with
   // (as `record_index_fields`); the republished configuration's `config.published` starts

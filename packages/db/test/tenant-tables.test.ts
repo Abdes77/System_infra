@@ -93,6 +93,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
   // merge of main (T05)").
+  // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   it('keeps the change log and the feed epoch, 38 keep in all (T06A, T11A, T19A, T20A, T05)', () => {
@@ -100,8 +101,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(38);
   });
 
-  it('has 50 restore, 36 keep, two counters, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(50);
+  it('has 51 restore, 36 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(51);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(36);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
@@ -111,6 +112,7 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
     expect(TENANT_TABLES.imports?.restore).toBe('restore');
     expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
+    expect(TENANT_TABLES.import_schedules?.restore).toBe('restore');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);

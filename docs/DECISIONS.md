@@ -5344,3 +5344,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - T09FS04: the state of a data source the user is not given and of a runtime without data sources is one object, `DATA_SOURCE_UNAVAILABLE` of `@erp/blocks`, used by the hook and by the runtime, instead of two copies.
 - T09FS04: `BlockRuntime.dataSources` goes away with the feature `datasources.core`, as the brief says, so `useDataSourceRows` then calls no query hook; a block that uses it names that feature, and the block boundary unmounts it before that render.
 - T09FS04: after a failed refetch the state has status `error` and keeps the rows of the last good answer, as `useRecords` does; a change of the member's rights still empties the cache (`clearClient`).
+- T09FS05: `importSchedules` of `schema/tenant.ts` names the eight checks of 0950, not only the columns: `packages/db/test/tenant/base-tables.test.ts` compares columns, key and check names of every Drizzle table with the real one.
+- T09FS05: no list of all tables outside the files of the brief needed `import_schedules`; its row factory in `tenant-rows.ts` is what the frozen isolation test, K1 and the restore tests read.
