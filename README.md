@@ -53,6 +53,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T15:32Z, orders read 3 of 5; 10 places
 - e: last heard from 2026-12-22T15:51Z, orders read 3 of 5; 10 places
 
+## Held by the owner
+
+- TINT: order 5
+- TINT2: order 5
+
 ## Part numbers given out
 
 - 39: Lead finding (design in pull request 50)
