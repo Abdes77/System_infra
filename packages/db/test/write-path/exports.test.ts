@@ -259,6 +259,11 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
+        // TS6BS02: `create database` and `drop database` as the local superuser, refused off
+        // localhost; and two catalog reads on the owner URL an operator gives. Owner code only (not
+        // exported from the entry), no tenant data.
+        'hosts/local.ts',
+        'hosts/postgres.ts',
         // TS6BS01: the login roles of a new database, made on the host's owner connection; owner
         // code only (not exported from the entry), no tenant data.
         'hosts/roles.ts',
