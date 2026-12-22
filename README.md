@@ -32,6 +32,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 5. Pull request 121, The owner's plan of 22 December 2026 (documents and catalog, no code), chain owner. Deploy: nothing
 6. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
 7. Pull request 123, part 46, the assistant: design and specs (documents only); after 121, chain a. Deploy: nothing
+8. Pull request 124, TADG, chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -98,7 +99,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 18; 10 places
 - c: last heard from 2026-12-22T21:25Z, orders read 17 of 18; 14 places
 - d: last heard from 2026-12-22T21:33Z, orders read 17 of 18; 14 places
-- e: last heard from 2026-12-22T21:44Z, orders read 18 of 18; 14 places
+- e: last heard from 2026-12-22T21:45Z, orders read 18 of 18; 14 places
 
 ## Held by the owner
 
