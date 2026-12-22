@@ -1102,13 +1102,13 @@
       "skip_verify": true
     },
     {
-      "id": "T11FS14",
-      "title": "pnpm rehearse:archive: archive and drop of one month for 1,000 tenants under load (KL5)",
+      "id": "T11FS14a",
+      "title": "Repair the lock order of the archive drop; pnpm rehearse:archive meets KL5 (1,000 tenants under load)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Extending the long rehearsal tool with seeding, an owner drop under load and an honest save-wait measurement needs judgment, so opus at high; product code is protected (a defect ends BLOCKED for a reviewed step) and the rehearsal itself is the check, so no review, as the spec chose for the measurements. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
+      "why": "Rescue of T11FS14, which built the rehearsal and found that a staff audit read arriving during the count makes the owner's drop give up. The parked rehearsal is applied and the drop counts under a savepoint, so it asks for the parent without holding the part exclusively. An owner run that drops tenant data and switches forced security off: opus at high with an independent opus-high review (Fable owed). The gate reads the builder's own pnpm verify result (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS09",
         "T11FS13"
@@ -1126,6 +1126,14 @@
           "timeout_s": 60
         },
         {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test packages/db/test/lifecycle packages/db/test/dated packages/db/test/write-path/exports.test.ts",
+          "timeout_s": 1200
+        },
+        {
           "cmd": "pnpm test tools/rehearse",
           "timeout_s": 900
         },
@@ -1136,7 +1144,11 @@
         {
           "cmd": "pnpm rehearse:logs",
           "timeout_s": 400
-        }
+        },
+        "pnpm check:log-tables && pnpm check:db-access",
+        "bash -c '! grep -q dropArchivedPart packages/db/src/index.ts'",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_t11f_%'\\\");if(n!=='0'){console.error(n+' scratch databases erp_t11f_* left');process.exit(1)}})\"",
+        "grep -q 'Fable owed:.*T11FS14a' autobuild/reports/T11FS14a.md && grep -q '^- T11FS14a:' docs/DECISIONS.md"
       ],
       "protect": [
         ".github",
@@ -1166,11 +1178,19 @@
         "packages/db/migrations",
         "tools/accept",
         "tools/kpi",
-        "packages",
         "apps",
-        "templates"
+        "templates",
+        "packages/server-admin/src",
+        "packages/server",
+        "packages/records",
+        "packages/blocks",
+        "packages/permissions",
+        "packages/ui"
       ],
-      "review": null,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
       "skip_verify": true
     },
     {
@@ -1185,7 +1205,7 @@
         "T11FS05",
         "T11FS07",
         "T11FS13",
-        "T11FS14"
+        "T11FS14a"
       ],
       "covers": [
         "Q11.89"
@@ -1428,7 +1448,7 @@
         "bash -c 'bad=$(git diff -U0 HEAD -- docs \":!docs/contracts\" \":!docs/acceptance\" \":!docs/KPI_LOG.md\" | grep -E \"^-[^-]\" | head -5); [ -z \"$bad\" ] || { echo \"lines removed or changed in docs/:\"; echo \"$bad\"; exit 1; }'",
         "bash -c 'for w in tenant_operations purge_tenant_batch runLifecycleTick opsStore RETAINED_ON_DELETION finishArchiveRuns rehearse:archive; do grep -q \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done'",
         "grep -q 'OPS_S3_BUCKET' docs/HUMAN_TODO.md && grep -q '^## Keep a table after deletion' docs/HOWTO.md && grep -q '^## Final build, track T11F' docs/BUILD_REPORT.md && grep -qi 'archive run' docs/RUNBOOK.md",
-        "bash -c 'for s in T11FS01 T11FS02 T11FS05 T11FS08 T11FS09 T11FS10; do grep -q \"FABLE_OWED:.*$s\" autobuild/reports/T11FS17.md || { echo \"no FABLE_OWED line for $s\"; exit 1; }; done'",
+        "bash -c 'for s in T11FS01 T11FS02 T11FS05 T11FS08 T11FS09 T11FS10 T11FS14a; do grep -q \"FABLE_OWED:.*$s\" autobuild/reports/T11FS17.md || { echo \"no FABLE_OWED line for $s\"; exit 1; }; done'",
         "grep -q '^- T11FS17:' docs/DECISIONS.md"
       ],
       "protect": [

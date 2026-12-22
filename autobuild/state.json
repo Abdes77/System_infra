@@ -109,7 +109,8 @@
     },
     "T11FS14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T11FS15a": {
       "status": "todo",
@@ -136,6 +137,11 @@
       "model": "sonnet",
       "effort": "high",
       "review": "applied"
+    },
+    "T11FS14a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -152,12 +158,20 @@
     "T11FS11",
     "T11FS12",
     "T11FS13",
-    "T11FS14",
+    "T11FS14a",
     "T11FS15a",
     "T11FS15b",
     "T11FS16",
     "T11FS17"
   ],
   "watchdog": "trig_01C3K8z5caNTwsKi43WA9EbP",
-  "runner_started_at": "2026-12-19T02:23:00Z"
+  "runner_started_at": "2026-12-19T02:23:00Z",
+  "last_failure": {
+    "id": "T11FS14",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS14.md) says:\nT11FS14 · `pnpm rehearse:archive`: archive and drop of one month for 1,000 tenants under load (KL5).\n\nThe rehearsal is built and works. It found a product defect: a staff read of the audit log that waits\nfor the drop makes the drop give up. So KL5 is met in some runs and missed in others (3 met, 2 missed\nof the 5 full runs with the final setup). The brief forbids fixing product code here.\n\n## Findings:\n\n**An audit read that arrives while the old month is counted makes the owner's drop roll back.**\n\n- Where: `packages/db/src/dated-parts.ts`, `dropArchivedPartOnce` (called through `finishArchiveRuns`,\n  `packages/db/src/archive-drop.ts`).\n- What: the drop locks the part (`access exclusive`), counts it, and only then asks for the lock of\n  the parent `tenant.audit_log_v2`, for at most 150 ms. `audit.list` locks in the other order: the\n  parent first (`access share`), then every part. A read that arrives during the count therefore\n  holds the parent and waits for the part, while the drop holds the part and waits for the parent.\n  The drop's 150 ms run out and it rolls back. After three such tries, a second apart, the run stays\n  `copied`: `database main: archive tenant_time.audit_log_v",
+    "log": null,
+    "at": "2026-12-22T14:39:16Z"
+  }
 }
