@@ -179,7 +179,7 @@ check-in it created itself).
 | T16V | session_01Mqro95WG6mK6Q29cgAFhbb | none: merged 21 December 2026, check-in deleted |
 | T15J | session_01Mqro971MqhCLrdtRk62Cnb | none: merged 21 December 2026, check-ins deleted |
 | T15P | session_01Mqro951rogCHmjbbaViqK8 | none (its own, :43) |
-| T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
+| T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | none: merged 22 December 2026 (trig_0116zngr1CudUvkVxwhS4uD5 is switched off) |
 | T14C | session_01Mqro95bMwMqaJbJQehBHb5 | none: merged (trig_01CfdgafYbUA8FXHX8U1C4dD is switched off) |
 | T15V | session_01Mqro967382VoTuHUdQwP4f | none: merged (trig_01UoAJp5fHWcpAzwWCuLzKPE is switched off; its deletion was refused to the chain session on 21 December) |
 | T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none: merged 22 December 2026 (its own check-in is its own to remove) |
@@ -575,5 +575,16 @@ check-in it created itself).
   (`session_01Mqro96gx4iy36NNcdA9h5s`, country packs in a workspace) are started from commit
   88abd6c8 of this branch, which holds main 1c2cd8e5 and T14E's head 310c020e. Running: T14E
   (pull request 108), T14F, T14K, test repairs 3.
+- 22 December 2026, 04:45 UTC: pull request 108 (T14E, head 310c020e) was green in `verify`
+  and `e2e`. Main had moved once during the checks, by pull request 98 (the plan of part 40:
+  `autobuild/specs`, `docs/design`, three shared documents, `autobuild/CHAIN_D.md`; no code,
+  none of the packages named in the rule for a moving main, no frozen file). The trial merge
+  had no conflict (tree 1c3a03b2); on it typecheck, lint, check, the two `--reviewed` checks
+  and 1,494 tests of `packages/api-contract`, `packages/config` and `tools/test` exit 0 here.
+  Merged into main as 453109cf, whose tree is that tree. T14E is answered "done"; its check-in
+  `trig_0116zngr1CudUvkVxwhS4uD5` is switched off. For the owner after this release:
+  `pnpm db:online` once (step `1415_money_default_entity`, `docs/HUMAN_TODO.md` 6.7). Running:
+  T14F, T14K, test repairs 3 (cause measured: the snapshot compared rows without an order;
+  repair pushed and reviewed, its full verify running).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
