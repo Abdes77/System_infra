@@ -1168,7 +1168,6 @@
         "packages/records/src",
         "apps",
         "e2e",
-        "docs/ARCHITECTURE.md",
         "docs/BUILD_REPORT.md",
         "docs/HOWTO.md",
         "docs/THREAT_MODEL.md",
