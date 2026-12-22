@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:16:21Z",
   "runner": "01LiNex2pyKuECfmqtrWKvp9",
   "lean": true,
-  "current": {
-    "id": "TADGS16b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "183ba49f83ddc8cb66e11fe56a2cbcb02a7260f6",
-    "issued": false,
-    "issued_at": "2026-12-22T20:20:36Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADGS01a": {
       "status": "done",
@@ -192,8 +183,12 @@
       "review": "none"
     },
     "TADGS16b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T20:31:37Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TADGS15c": {
       "status": "done",
@@ -231,13 +226,5 @@
     "TADGS16b"
   ],
   "watchdog": "trig_015x9AHkPNc2cKdQ4qLAbTwZ",
-  "runner_started_at": "2026-12-22T00:16:24Z",
-  "last_failure": {
-    "id": "TADGS16b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for w in KAD14 K6 K1 K2 'pnpm verify' 'pnpm kpi:k6 --gate' 'Not verified' TADGS01a TADGS16b; do awk '/^## Final build, track TADG$/{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"BUILD_REPORT section lacks $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nBUILD_REPORT section lacks pnpm kpi:k6 --gate",
-    "log": "autobuild/logs/TADGS16b.build.1.log",
-    "at": "2026-12-22T20:20:36Z"
-  }
+  "runner_started_at": "2026-12-22T00:16:24Z"
 }

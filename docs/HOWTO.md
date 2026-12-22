@@ -1599,17 +1599,20 @@ The package is `packages/ads-wire-google` (what it does: `docs/ARCHITECTURE.md`,
    code or a field, and add it to `docs/research/advertising-wire-google.md`.
 2. **Definitions.** Download the two definition documents, the first with the new version in its address
    (`https://googleads.googleapis.com/$discovery/rest?version=v<n>` and
-   `https://datamanager.googleapis.com/$discovery/rest?version=v1`) into `.tmp/`, and run
+   `https://datamanager.googleapis.com/$discovery/rest?version=v1`) into `.tmp/`. The script takes only `v26`: in
+   `test/extract-fields.mjs` change `googleads:v26` and `GoogleAdsGoogleadsV26` to the new version first. Then run
    `node packages/ads-wire-google/test/extract-fields.mjs <ads.json> <datamanager.json>`, then
    `pnpm exec biome check --write packages/ads-wire-google/test/fixtures/v26-fields.json` (the file keeps its name).
 3. **Constants.** `API_VERSION` in `src/request.ts` (`wire.apiVersion` in `src/index.ts` is that constant) and
    `apiVersionSunset` in `src/index.ts`: the first day of the month Google names.
 4. **Addresses in the tests.** Change `/v26/` in `test/fields.ts` and in the fixtures, and the `v26` that other
    test files name themselves (error types, addresses; `test/account-of.test.ts` also has `v25` as "another version").
+   `test/conformance.test.ts` also expects the end day, `apiVersionSunset`.
 5. **Run** `pnpm test packages/ads-wire-google`. An unknown name shows a field or value that is gone or renamed.
    The extract holds names only, so a changed meaning does not show there: step 1 is for that.
 6. **Fixtures.** Read the pages of the changed operations again. For every shape that changed, write the fixture
    from the new page first, see it fail, then change the code. Set `read` (and `page`, `confirmed`) in the
-   fixtures, and page, day and note in `src/notes.ts`. No fixture is deleted.
+   fixtures, and page, day and note in `src/notes.ts`. The day stands there once for all notes, in `open`: a note
+   whose fixtures were all read again needs a day of its own. No fixture is deleted.
 7. **Live check.** Run `node tools/ads/live-google.mjs` when it exists (TADG2 builds it), see `docs/HUMAN_TODO.md`,
    TADG-1. Then `pnpm verify`, and add a line to `docs/DECISIONS.md`.
