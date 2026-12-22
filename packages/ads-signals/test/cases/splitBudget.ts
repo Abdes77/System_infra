@@ -416,6 +416,24 @@ export const CASES: Case[] = [
       ['c', 900],
     ],
   ),
+  // 50 to 31 to 19: c is held at 0.3 first; then b has 0.7 × 31 / 81 = 0.267… and is held there too.
+  gives(
+    'a floor of 0.3 holds a second item once it holds the first',
+    [
+      [
+        item('a', 1000, 0, 5000, [100, 50, 0, 1000]),
+        item('b', 1000, 0, 5000, [100, 31, 0, 1000]),
+        item('c', 1000, 0, 5000, [100, 19, 0, 1000]),
+      ],
+      1000,
+      { ...FULL, weight: 0, floor: 0.3 },
+    ],
+    [
+      ['a', 400],
+      ['b', 300],
+      ['c', 300],
+    ],
+  ),
   gives(
     'the floor is 1 / 25 for 25 items, so all are equal',
     [
@@ -454,6 +472,15 @@ export const CASES: Case[] = [
   gives(
     'leads without clicks have the score 0 too',
     [[a(), b({ clicks: 0 })], 2000, FULL],
+    [
+      ['a', 1900],
+      ['b', 100],
+    ],
+  ),
+  // The rate of b, 8 / 5e-324, is infinite as a double; its score is 0 all the same.
+  gives(
+    'leads without clicks have the score 0 with the smallest weight there is',
+    [[a(), b({ clicks: 0 })], 2000, { ...FULL, weight: 5e-324 }],
     [
       ['a', 1900],
       ['b', 100],
@@ -712,6 +739,16 @@ export const CASES: Case[] = [
       ['a', 2000],
       ['b', 212],
       ['c', 788],
+    ],
+  ),
+  // 333.33…, 33.33… and 633.33…: as doubles the rest of b is the largest, rounded they are equal.
+  gives(
+    'rests are equal once rounded, and the smaller id gets the unit',
+    [[plain('a', 1000), plain('b', 100), plain('c', 1900)], 1000, FULL],
+    [
+      ['a', 334],
+      ['b', 33],
+      ['c', 633],
     ],
   ),
   gives(
