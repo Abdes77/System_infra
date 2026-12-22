@@ -3,6 +3,7 @@
 // lines are a table, or which one is the header, they stay lines.
 import { Collector } from './collect.ts';
 import { decodeText } from './kind.ts';
+import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import { MAX_CELLS, MAX_COLUMNS, MAX_ITEMS } from './process/protocol.ts';
 import type { ReadContext } from './reader.ts';
@@ -33,7 +34,20 @@ export async function readText({ bytes, limits, resume, emit }: ReadContext): Pr
   const { text, guessed } = decodeText(bytes);
   const collect = new Collector({ emit, limits, resume });
   if (guessed) collect.notice({ code: 'encoding_guessed', page, detail: guessed });
+  if (!(await giveText(text, collect, limits))) return { code: 'empty' };
+  await collect.send();
+  await emit.page({ page, kind: 'text', width: 0, height: 0 }, null);
+}
 
+/**
+ * Gives the lines, tables and notices of `text`, a document or a piece of one, to `collect`; the
+ * last of them wait there for a `send`. False when every line is blank.
+ */
+export async function giveText(
+  text: string,
+  collect: Collector,
+  { maxChars }: Pick<DocLimits, 'maxChars'>,
+): Promise<boolean> {
   // A block is lines with no blank one between them. One that is longer than all that a document may
   // give is not gathered to its end: the document is cut there. Separators are no characters of the
   // document, and a row in a frame has more of them than cells, at most three for two.
@@ -55,17 +69,15 @@ export async function readText({ bytes, limits, resume, emit }: ReadContext): Pr
     }
     block.push(line);
     chars += line.length;
-    if (block.length > MAX_ITEMS + MAX_CELLS || chars > limits.maxChars + 2 * MAX_CELLS) {
+    if (block.length > MAX_ITEMS + MAX_CELLS || chars > maxChars + 2 * MAX_CELLS) {
       await readBlock(block, collect);
       collect.leaveOut(page, 0);
       block = [];
       chars = 0;
     }
   }
-  if (!any) return { code: 'empty' };
-  await readBlock(block, collect);
-  await collect.send();
-  await emit.page({ page, kind: 'text', width: 0, height: 0 }, null);
+  if (any) await readBlock(block, collect);
+  return any;
 }
 
 /** The lines of `text`, which end in CR LF, LF or CR. */

@@ -1,5 +1,6 @@
 // What the reading process runs for a document: its kind from its bytes, then the reader of that
 // kind. Nothing outside of the reading process may call it, so src/index.ts does not export it.
+import { readEmail } from './email.ts';
 import { readHtml } from './html.ts';
 import { kindOf } from './kind.ts';
 import type { Emit, Outcome } from './process/entry.ts';
@@ -12,6 +13,7 @@ import type { DocFormat } from './types.ts';
 const READERS: Partial<Record<DocFormat, Reader>> = {
   text: readText,
   html: readHtml,
+  eml: readEmail,
 };
 
 export async function readHere(input: ReadTaskInput, emit: Emit): Promise<Outcome> {
