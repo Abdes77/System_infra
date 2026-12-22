@@ -1,0 +1,480 @@
+[
+  {
+    "id": "repeated_punctuation.florist.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Birthday flowers!!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation",
+    "note": "Google names \"flowers!!\""
+  },
+  {
+    "id": "repeated_punctuation.bakery.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Warm bread and cakes, baked in the shop this morning!!!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.plumbing.bad.03",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Leaky tap?? Call a plumber",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.roofing.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Did the storm move your shingles??? We climb up and look.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.gym.bad.05",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "New classes start on Monday?! Come and meet the coaches.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation",
+    "note": "Microsoft: no two signs in a row"
+  },
+  {
+    "id": "repeated_punctuation.salon.bad.06",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Color, cuts,, and updos",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.pet_care.bad.07",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Your dog had the longest walk today!!!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.moving.bad.08",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Boxes everywhere...... We pack them for you.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.accounting.bad.09",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Payroll again??? Let us do it for you",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.photography.bad.10",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Family portraits in the park,,, by the lake,,, or at your home.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.cleaning.bad.11",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Dust on every shelf?? Our crew cleans the whole office at night",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.law.bad.12",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Harbor & Pine Law!!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation",
+    "note": "The business name is checked on every platform"
+  },
+  {
+    "id": "repeated_punctuation.coffee.bad.13",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Coffee.. cake.. and a quiet corner",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.restaurant.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "¡¡Ven a comer con nosotros!! Tenemos mole, tamales y agua fresca.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.auto_repair.bad.15",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "¿¿Frenos que rechinan??",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.dental.bad.16",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¿Te toca limpieza dental??? Pide tu cita hoy.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation"
+  },
+  {
+    "id": "repeated_punctuation.florist.bad.17",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "businessName",
+    "line": "Flores Lucía!!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "repeated_punctuation",
+    "note": "The business name comes from outside and is no way out"
+  },
+  {
+    "id": "repeated_punctuation.tailor.near.18",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We hem trousers, dresses, coats, etc., and we open late.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A full stop and a comma stand together correctly"
+  },
+  {
+    "id": "repeated_punctuation.law.near.19",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Wills, trusts and estates (by appointment).",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A bracket and a full stop stand together correctly"
+  },
+  {
+    "id": "repeated_punctuation.tutoring.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "C++ lessons after school",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "C++ is the name of a programming language"
+  },
+  {
+    "id": "repeated_punctuation.real_estate.near.21",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Homes near St. Paul's, the park and the station. Ask Dr. Lee's old neighbors.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Abbreviations and an apostrophe"
+  },
+  {
+    "id": "repeated_punctuation.bakery.near.22",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Bread, rolls, pies & cakes, from an oven that never cools down",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Different signs, none repeated"
+  },
+  {
+    "id": "repeated_punctuation.coffee.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Lane & Co. Coffee",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A sign and a full stop that belong to the name"
+  },
+  {
+    "id": "repeated_punctuation.moving.near.24",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¿Te mudas? ¿A otra ciudad? Te ayudamos con las cajas.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Two questions side by side, each with its own signs"
+  },
+  {
+    "id": "repeated_punctuation.restaurant.near.25",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¿Hambre? ¡Ven! Hoy hay mole.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A closing and an opening sign follow one another"
+  },
+  {
+    "id": "repeated_punctuation.travel.near.26",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Boletos, hoteles, visas, etc., con ayuda en español.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A full stop and a comma stand together correctly"
+  },
+  {
+    "id": "repeated_punctuation.florist.good.27",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Birthday flowers, hand tied",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "repeated_punctuation.plumbing.good.28",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Leaky tap? Call a plumber",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "repeated_punctuation.accounting.good.29",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Payroll again? Let us do it for you. We send the pay slips and file the forms.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "repeated_punctuation.dental.good.30",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¿Te toca limpieza dental? Pide tu cita hoy.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "repeated_punctuation.pet_care.good.31",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Your dog will sleep well after this walk.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

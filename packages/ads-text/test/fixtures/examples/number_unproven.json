@@ -1,0 +1,557 @@
+[
+  {
+    "id": "number_unproven.roofing.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Over 500 roofs repaired",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.plumbing.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Plumbers on call 24/7",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.law.bad.03",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Family lawyers with 20 years of experience in custody cases.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.moving.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Hundreds of families moved with us last summer.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.dental.bad.05",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Thousands of happy patients can not be wrong.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.gym.bad.06",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Open 7 days a week, from sunrise until late.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.hvac.bad.07",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Serving the valley since 1998 with our own technicians.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.real_estate.bad.08",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our agents close a sale every nine days.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven",
+    "note": "A number in words"
+  },
+  {
+    "id": "number_unproven.coffee.bad.09",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Rated 4.9 by the people who drink here.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.accounting.bad.10",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Bookkeeping that saves small shops ten hours of work each month",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.cleaning.bad.11",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "A 5-star cleaning team",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.staffing.bad.12",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "98% of our drivers stay for a year",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.tutoring.bad.13",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Dozens of students passed their exams with our tutors.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.electrician.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "In business since 1989, with a master electrician on call.",
+    "facts": {
+      "proven": ["since 1998"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven",
+    "note": "The proven year is another one"
+  },
+  {
+    "id": "number_unproven.auto_repair.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Más de 30 años en el barrio",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.restaurant.bad.16",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Cientos de clientes prueban nuestro mole cada semana.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.landscaping.bad.17",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Veinte años cuidando jardines en el valle.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.insurance.bad.18",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Atendemos a miles de familias en todo el condado.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.pet_care.bad.19",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Abierto los 365 días del año para tu mascota.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "number_unproven"
+  },
+  {
+    "id": "number_unproven.plumbing.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "1st Street Plumbing at home",
+    "facts": {
+      "proven": [],
+      "brands": ["1st Street Plumbing"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The digit is part of the own brand"
+  },
+  {
+    "id": "number_unproven.roofing.near.21",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Roof repairs since 1998, by the same family.",
+    "facts": {
+      "proven": ["since 1998"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The year is proven word for word"
+  },
+  {
+    "id": "number_unproven.law.near.22",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Get a second opinion on your contract before you sign.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"second\" is part of a fixed phrase"
+  },
+  {
+    "id": "number_unproven.moving.near.23",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Moving freight, pianos and artwork across the state.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"eight\" stands inside freight"
+  },
+  {
+    "id": "number_unproven.pet_care.near.24",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Canine massage and grooming in a calm room.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"nine\" stands inside canine"
+  },
+  {
+    "id": "number_unproven.flooring.near.25",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Stone and cork for your attic",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"one\" stands inside Stone"
+  },
+  {
+    "id": "number_unproven.tutoring.near.26",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Learn to write often and well",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"ten\" stands inside often"
+  },
+  {
+    "id": "number_unproven.gym.near.27",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "24-hour gym on Mill Road",
+    "facts": {
+      "proven": ["24-hour gym"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The number is proven word for word"
+  },
+  {
+    "id": "number_unproven.plumbing.near.28",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "24 Hour Drains",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A legal name may hold a number"
+  },
+  {
+    "id": "number_unproven.restaurant.near.29",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Todos los domingos hay barbacoa y café de olla.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"dos\" stands inside Todos"
+  },
+  {
+    "id": "number_unproven.florist.near.30",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Mil gracias a quienes nos visitan. Hay rosas y girasoles.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Mil gracias\" is a way to say thank you"
+  },
+  {
+    "id": "number_unproven.auto_repair.near.31",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Taller familiar desde 1987, con mecánicos del barrio.",
+    "facts": {
+      "proven": ["desde 1987"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The year is proven word for word"
+  },
+  {
+    "id": "number_unproven.bakery.near.32",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Pan de centeno y de trigo, hecho a mano cada día.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"cent\" stands inside centeno"
+  },
+  {
+    "id": "number_unproven.dental.good.33",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Meet the dentist, see the rooms and ask your questions.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "number_unproven.staffing.good.34",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Drivers who know the valley",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "number_unproven.landscaping.good.35",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Cuidamos jardines en el valle, del césped a los árboles.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "number_unproven.real_estate.good.36",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our agents live in the streets where they sell.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

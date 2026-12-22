@@ -1,0 +1,448 @@
+[
+  {
+    "id": "exclamation.bakery.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Fresh bread! Hot coffee! Warm cakes! Come in and sit with us.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.roofing.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Roof leaking! Gutters full! Call our crew and we climb up to look!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.plumbing.bad.03",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Drains cleared! and pipes fixed! by a plumber from your own town.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.hvac.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Cool air! at home! this summer",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.gym.bad.05",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "New classes! New bikes! New showers! Come and try the gym on Mill Road!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.pet_care.bad.06",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Walks! Baths! Cuddles! Your dog will love it here!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.staffing.bad.07",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "We are hiring! Join our warehouse team! Apply on our site! Tell your friends!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.photography.bad.08",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "New studio! New lights! New backdrops!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.florist.bad.09",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Roses! Tulips! Lilies! Our shop is full of color this week",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.coffee.bad.10",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Beans roasted in the shop! Smell them from the street! Taste them at the bar!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.cleaning.bad.11",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Clean floors! Clean windows! Clean desks! Our team works while you sleep.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.salon.bad.12",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "¡Corte! ¡Color! ¡Peinado! Todo en el mismo salón del barrio.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.auto_repair.bad.13",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "¡Frenos! ¡y aceite! ¡y luces! revisados en una sola visita.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.restaurant.bad.14",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¡Tacos! ¡Tamales! ¡Pozole! ¡Ven con toda la familia!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.dental.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "¡Sonríe! ¡Ven a vernos! ¡Trae a los niños! ¡Te esperamos!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.moving.bad.16",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¡Nos mudamos! ¡Nueva oficina! ¡Nuevos camiones! ¡Ven a conocernos!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "exclamation"
+  },
+  {
+    "id": "exclamation.bakery.near.17",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "The oven is warm. Come in for bread and coffee!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A single exclamation mark ends the line"
+  },
+  {
+    "id": "exclamation.plumbing.near.18",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "A dripping tap keeps you awake? Call us and we will fix it!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A question mark and a single exclamation mark, each in its own sentence"
+  },
+  {
+    "id": "exclamation.gym.near.19",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "New spin bikes are in. Come and try them!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A single exclamation mark"
+  },
+  {
+    "id": "exclamation.staffing.near.20",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "We are hiring warehouse staff. Come and meet the team!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A single exclamation mark"
+  },
+  {
+    "id": "exclamation.florist.near.21",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Tulips are back in the shop!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A single exclamation mark"
+  },
+  {
+    "id": "exclamation.pet_care.near.22",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Bath day! Your dog gets a towel, a brush and a walk.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A single exclamation mark in the first sentence"
+  },
+  {
+    "id": "exclamation.coffee.near.23",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Our new roast is ready, come and taste it!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A single exclamation mark"
+  },
+  {
+    "id": "exclamation.salon.near.24",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "¡Pide tu cita para corte y color! Atendemos también por la tarde.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Spanish opens and closes a single exclamation with two signs"
+  },
+  {
+    "id": "exclamation.restaurant.near.25",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¡Ven a probar nuestros tamales de elote!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The opening and the closing sign are one exclamation"
+  },
+  {
+    "id": "exclamation.dental.near.26",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "¡Agenda tu limpieza dental! Hablamos español e inglés.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The opening and the closing sign are one exclamation"
+  },
+  {
+    "id": "exclamation.moving.near.27",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¿Te mudas? ¡Te ayudamos a empacar!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "One question and one exclamation, each with its opening sign"
+  },
+  {
+    "id": "exclamation.cleaning.good.28",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Office cleaning after your team goes home",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "exclamation.law.good.29",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Abogados de familia",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

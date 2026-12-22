@@ -1,0 +1,497 @@
+[
+  {
+    "id": "capitals.bakery.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "FRESH BREAD EVERY MORNING",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.roofing.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We fix your ROOF before the rain comes in.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.florist.bad.03",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Hand-tied FLOWERS in town",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.furniture.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "BIG SALE on oak tables",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.plumbing.bad.05",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Water on the floor? CALL US TODAY and a plumber comes to your house.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.jewelry.bad.06",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "FlOwEr RiNgS made by hand",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals",
+    "note": "Google names \"FlOwErS\" as gimmicky capitals"
+  },
+  {
+    "id": "capitals.salon.bad.07",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "AmAziNG color and cuts",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals",
+    "note": "Microsoft names \"AmAzinG\""
+  },
+  {
+    "id": "capitals.florist.bad.08",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "F.L.O.W.E.R.S for birthdays, weddings and quiet Sundays",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals",
+    "note": "Google names \"F.L.O.W.E.R.S\""
+  },
+  {
+    "id": "capitals.gym.bad.09",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "STOP scrolling and come to our boxing class on Mill Road.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.moving.bad.10",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "We pack EVERYTHING and carry it to your new home.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.accounting.bad.11",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "ATTENTION restaurant owners, let us do your payroll",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.staffing.bad.12",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our client is HIRING drivers for morning routes in the valley.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.cleaning.bad.13",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Spotless kitchens, REALLY spotless",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.hvac.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "HVAC repair by a crew that ANSWERS the phone on Sundays too.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals",
+    "note": "HVAC is a common abbreviation, ANSWERS is not"
+  },
+  {
+    "id": "capitals.restaurant.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "TACOS AL PASTOR EN EL CENTRO",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.auto_repair.bad.16",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Revisamos tus frenos MAÑANA mismo en el taller.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.landscaping.bad.17",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Tu JARDÍN merece sombra, flores y un buen riego.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.painting.bad.18",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "OFERTAS en pintura de casas",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "capitals"
+  },
+  {
+    "id": "capitals.hvac.near.19",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "HVAC repair and tune-ups",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "HVAC is the usual name of the trade"
+  },
+  {
+    "id": "capitals.plumbing.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Pipe burst? Call us ASAP and we will talk you through the shut-off valve.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Google allows a common abbreviation such as ASAP"
+  },
+  {
+    "id": "capitals.safety.near.21",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "OSHA training for construction crews",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "OSHA is the usual short name of a public authority"
+  },
+  {
+    "id": "capitals.optician.near.22",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Eye exams before LASIK",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "LASIK is the usual name of the procedure"
+  },
+  {
+    "id": "capitals.roofing.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "KORVANA Roofing, repairs too",
+    "facts": {
+      "proven": [],
+      "brands": ["KORVANA Roofing"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The own brand is written in capitals"
+  },
+  {
+    "id": "capitals.cleaning.near.24",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Our vacuums have HEPA filters, which hold back fine dust.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "HEPA is the usual name of the filter"
+  },
+  {
+    "id": "capitals.auto_repair.near.25",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Tires for SUVs and trucks",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "SUVs has three capitals"
+  },
+  {
+    "id": "capitals.electrician.near.26",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "New LED lights for your porch",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "LED has three capitals"
+  },
+  {
+    "id": "capitals.dental.near.27",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Implantes DENTILUNA en Mesa",
+    "facts": {
+      "proven": [],
+      "brands": ["DENTILUNA"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The own brand is written in capitals"
+  },
+  {
+    "id": "capitals.travel.near.28",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Viajes en grupo a la playa. Te ayudamos con el pasaporte de EE. UU.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "EE. UU. is the correct abbreviation of the United States"
+  },
+  {
+    "id": "capitals.flooring.near.29",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Vinyl, PVC and Oak Floors",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "PVC has three capitals; capitals at the start of words are normal"
+  },
+  {
+    "id": "capitals.bakery.good.30",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Fresh Bread From Our Oven",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "capitals.landscaping.good.31",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Tu jardín merece sombra, flores y un buen riego.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "capitals.law.good.32",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Contract Review for Small Shops",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

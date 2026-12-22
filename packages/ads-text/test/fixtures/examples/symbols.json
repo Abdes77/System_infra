@@ -1,0 +1,529 @@
+[
+  {
+    "id": "symbols.florist.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Fresh fl@wers for Mom",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols",
+    "note": "Google names \"fl@wers\""
+  },
+  {
+    "id": "symbols.florist.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Hand-tied f1owers for birthdays and weddings.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols",
+    "note": "Google names \"f1owers\""
+  },
+  {
+    "id": "symbols.roofing.bad.03",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "• Repairs • Gutters • Skylights",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.bakery.bad.04",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "*Fresh bread* from our oven",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.plumbing.bad.05",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "→ Clear drains → Dry floors",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.cleaning.bad.06",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "★ Homes ★ Offices ★ Move-outs ★",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.gym.bad.07",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "~~ New boxing classes ~~",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.salon.bad.08",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "H@ir, n@ils and l@shes in the same place.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.jewelry.bad.09",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "»»» Rings made by hand «««",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.accounting.bad.10",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "✓ Payroll ✓ Tax filing ✓ Bookkeeping",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.photography.bad.11",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "◆ Studio portraits ◆ Family albums ◆ Prints ◆",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.coffee.bad.12",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "𝗙𝗿𝗲𝘀𝗵 𝗯𝗲𝗮𝗻𝘀 every week",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols",
+    "note": "Mathematical letters used as bold type"
+  },
+  {
+    "id": "symbols.bakery.bad.13",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "ᶠʳᵉˢʰ ᵇʳᵉᵃᵈ every day",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols",
+    "note": "Google names superscript letters"
+  },
+  {
+    "id": "symbols.hvac.bad.14",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "★ Polar Air ★",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols",
+    "note": "Decoration in a business name, on every platform"
+  },
+  {
+    "id": "symbols.landscaping.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "=Green Yard=",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols",
+    "note": "Decoration in a business name"
+  },
+  {
+    "id": "symbols.painting.bad.16",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "P1ntura para tu c@sa",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.auto_repair.bad.17",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "→→ Frenos →→ Aceite →→ Llantas",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.restaurant.bad.18",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "• Tacos • Tamales • Pozole • Agua fresca",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.moving.bad.19",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "__--Mudanzas en tu ciudad--__",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "symbols"
+  },
+  {
+    "id": "symbols.hvac.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "A/C repair at home",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A/C is the usual spelling"
+  },
+  {
+    "id": "symbols.cleaning.near.21",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Wash & fold laundry",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "An ampersand between words"
+  },
+  {
+    "id": "symbols.restaurant.near.22",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Joe's A&B Co.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The signs belong to the name"
+  },
+  {
+    "id": "symbols.travel.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "A 5* hotel by the lake, with breakfast on the terrace.",
+    "facts": {
+      "proven": ["5* hotel"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Google allows the asterisk of a star rating"
+  },
+  {
+    "id": "symbols.tutoring.near.24",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "C# lessons in the evening",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "C# is the name of a programming language"
+  },
+  {
+    "id": "symbols.flooring.near.25",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Meet Cedar Loft® flooring for quiet offices",
+    "facts": {
+      "proven": [],
+      "brands": ["Cedar Loft"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The sign of a registered trademark"
+  },
+  {
+    "id": "symbols.accounting.near.26",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Bring your payroll questions to our Q&A on Tuesday (coffee is on the table).",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Q&A and a pair of brackets"
+  },
+  {
+    "id": "symbols.moving.near.27",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Evening moves* in the valley. *Conditions apply.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Google allows the asterisk for conditions"
+  },
+  {
+    "id": "symbols.law.near.28",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Wills and trusts; divorce and custody - ask for a first talk with a lawyer.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A semicolon and a dash between clauses"
+  },
+  {
+    "id": "symbols.bakery.near.29",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Pan de ajo y queso, jalapeños rellenos y café con piloncillo.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Spanish letters with marks"
+  },
+  {
+    "id": "symbols.electrician.near.30",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Luz y/o contactos nuevos",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "y/o is a usual spelling"
+  },
+  {
+    "id": "symbols.jewelry.good.31",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Rings made by hand in a small workshop.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "symbols.gym.good.32",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "New boxing classes",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "symbols.landscaping.good.33",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Green Yard",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "symbols.painting.good.34",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Pintura para tu casa",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

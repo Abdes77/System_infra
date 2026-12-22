@@ -1,0 +1,482 @@
+[
+  {
+    "id": "emoji.florist.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Birthday flowers 🌷",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.bakery.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Warm bread 🍞 and strong coffee ☕ on the corner of Mill Road.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.pet_care.bad.03",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Long walks for happy dogs 🐶 in the park by the river",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.gym.bad.04",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "💪 New boxing classes",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.roofing.bad.05",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "We fix roofs 🏠",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.dental.bad.06",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "A gentle cleaning and a bright smile 😁 for the whole family.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.bakery.bad.07",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Bread, cakes and a warm shop :-) Come and say hello.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji",
+    "note": "Microsoft does not allow emoticons"
+  },
+  {
+    "id": "emoji.restaurant.bad.08",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Noodle soup night is back 🍜 bring your friends",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.salon.bad.09",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "New hair, who dis? 💇‍♀️",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji",
+    "note": "An emoji joined from several characters"
+  },
+  {
+    "id": "emoji.travel.bad.10",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Beach trips from Miami 🇺🇸 with bilingual guides",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji",
+    "note": "A flag is an emoji of two characters"
+  },
+  {
+    "id": "emoji.staffing.bad.11",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "🎉🎉🎉🎉🎉🎉 We are hiring drivers 🚚🚚🚚🚚🚚🚚 Apply today.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji",
+    "note": "LinkedIn allows at most ten emoji"
+  },
+  {
+    "id": "emoji.photography.bad.12",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "📸 Portraits 📸 Teams 📸 Events 📸 Products 📸 Homes 📸 Food 📸 Fashion 📸 Sports 📸 Music 📸 Art 📸 Travel",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji",
+    "note": "Eleven emoji, LinkedIn allows ten"
+  },
+  {
+    "id": "emoji.landscaping.bad.13",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Green Yard 🌳",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji",
+    "note": "No emoji in a business name, on Meta either"
+  },
+  {
+    "id": "emoji.cleaning.bad.14",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Bright Desk ✨",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji",
+    "note": "No emoji in a business name, on LinkedIn either"
+  },
+  {
+    "id": "emoji.restaurant.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Tacos al pastor 🌮",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.florist.bad.16",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Ramos para mamá ❤️ hechos a mano en la tienda.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.auto_repair.bad.17",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Tu auto listo para el viaje 🚗",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.coffee.bad.18",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Café de olla ☕ y pan dulce toda la tarde.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "emoji"
+  },
+  {
+    "id": "emoji.pet_care.near.19",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Bath day for Biscuit 🐶 and a long nap after it.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Meta has no rule against an emoji"
+  },
+  {
+    "id": "emoji.restaurant.near.20",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Hoy hay mole con arroz 🍚 y agua de jamaica.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Meta has no rule against an emoji"
+  },
+  {
+    "id": "emoji.staffing.near.21",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "We are hiring drivers for morning routes 🚚 Apply today.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "LinkedIn allows up to ten emoji in the text"
+  },
+  {
+    "id": "emoji.photography.near.22",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Retratos de equipo en tu oficina 📸 con luz natural 🌤️",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "LinkedIn allows up to ten emoji in the text"
+  },
+  {
+    "id": "emoji.flooring.near.23",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Cedar Loft™ planks, laid without glue.",
+    "facts": {
+      "proven": [],
+      "brands": ["Cedar Loft"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The trademark sign is no emoji"
+  },
+  {
+    "id": "emoji.bakery.near.24",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Bread, cakes; coffee: all in the same warm shop (ask for a stool).",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Ordinary punctuation is no emoticon"
+  },
+  {
+    "id": "emoji.florist.near.25",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Heart-shaped bouquets",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The word for the sign, not the sign"
+  },
+  {
+    "id": "emoji.gym.near.26",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Smile, it is leg day",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The word for the sign, not the sign"
+  },
+  {
+    "id": "emoji.roofing.good.27",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "We fix roofs and gutters",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "emoji.dental.good.28",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "A gentle cleaning for the whole family.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "emoji.travel.good.29",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Beach trips from Miami with bilingual guides",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "emoji.coffee.good.30",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Café de olla y pan dulce toda la tarde.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "emoji.auto_repair.good.31",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Tu auto listo para el viaje",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

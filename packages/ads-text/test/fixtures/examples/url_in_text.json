@@ -1,0 +1,511 @@
+[
+  {
+    "id": "url_in_text.bakery.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Order at example.com",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.roofing.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "See photos of our roofs at www.example.com before you call.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.real_estate.bad.03",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Browse homes at https://example.com/homes and ask for a tour.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.tutoring.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Lessons at example.org",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.florist.bad.05",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Bouquets, plants and pots. Everything is on flowers.example.net today.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.travel.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Trips to the coast: example.com/coast",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.gym.bad.07",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Class times are on www.example.org, see you on the mat.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.staffing.bad.08",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Send your resume through jobs.example.com and we will read it.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.accounting.bad.09",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Payroll and tax filing for small shops, read more on Example.Com",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.photography.bad.10",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Family portraits in the park. Pick a day on example.com.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.law.bad.11",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Questions about your lease? Write to office@example.com and we answer.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text",
+    "note": "An e-mail address holds a web address"
+  },
+  {
+    "id": "url_in_text.coffee.bad.12",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Beans by mail, find us at example dot com",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text",
+    "note": "An address spelled out to pass a filter"
+  },
+  {
+    "id": "url_in_text.storage.bad.13",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Lockers and boxes. Prices are on example . com for each size.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text",
+    "note": "Spaces around the dot do not change what it is"
+  },
+  {
+    "id": "url_in_text.cleaning.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Book your cleaning on example.com in a few taps.",
+    "facts": {
+      "proven": ["on example.com"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text",
+    "note": "A proven address is still an address"
+  },
+  {
+    "id": "url_in_text.plumbing.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "RioPlumbing.example.com",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text",
+    "note": "The business name is no way out for an address"
+  },
+  {
+    "id": "url_in_text.moving.bad.16",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "www.example.net Movers",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.restaurant.bad.17",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Mira el menú en www.example.com y ven a comer con nosotros.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.dental.bad.18",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Citas en example.com",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.auto_repair.bad.19",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Pide tu cita en taller.example.net y trae tu auto.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.salon.bad.20",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Escribe a citas@example.org para reservar corte y color.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "url_in_text"
+  },
+  {
+    "id": "url_in_text.bakery.near.21",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Order online, pick up today",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It speaks of ordering online and gives no address"
+  },
+  {
+    "id": "url_in_text.tutoring.near.22",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Learn Node.js after school",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Node.js is the name of a tool, not an address"
+  },
+  {
+    "id": "url_in_text.dental.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Ask for Dr. Kim or Dr. Osei. We are on Main St. by the park.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Full stops of abbreviations"
+  },
+  {
+    "id": "url_in_text.real_estate.near.24",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Homes in St. Louis, near schools and the river. Ask for a tour.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A full stop inside the name of a town"
+  },
+  {
+    "id": "url_in_text.law.near.25",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Pine & Ray P.C.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A company form with full stops"
+  },
+  {
+    "id": "url_in_text.staffing.near.26",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Send your resume on our website and we will read it.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It names the website without an address"
+  },
+  {
+    "id": "url_in_text.restaurant.near.27",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "El menú está en nuestra página web. Ven a comer con nosotros.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It names the website without an address"
+  },
+  {
+    "id": "url_in_text.optician.near.28",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Pregunta por la Dra. Vega. Abrimos de lun. a vie. y también el sáb.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Full stops of abbreviations"
+  },
+  {
+    "id": "url_in_text.salon.near.29",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Escríbenos para reservar corte y color. El Sr. Paz te atiende.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Full stops of abbreviations"
+  },
+  {
+    "id": "url_in_text.florist.good.30",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Bouquets, plants and pots. Everything is in the shop today.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "url_in_text.photography.good.31",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Family portraits in the park. Pick a day that suits you.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "url_in_text.gym.good.32",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Class times are on the door, see you on the mat.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "url_in_text.auto_repair.good.33",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Pide tu cita y trae tu auto al taller.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]
