@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-22T02:36:27Z",
+  "runner": "01Mqro96dedLaF48wnGLTUrT",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIMPCBS01",
+    "TIMPCBS02",
+    "TIMPCBS02b",
+    "TIMPCBS03",
+    "TIMPCBS04",
+    "TIMPCBS05",
+    "TIMPCBS06"
+  ],
+  "watchdog": null
+}
