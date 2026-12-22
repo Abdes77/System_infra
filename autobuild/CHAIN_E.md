@@ -226,6 +226,9 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   board commands; tell each paused track to merge `main` and go on from its open step; land
   116, then 117, through the lane (each merges `main` again once it is at the head); start TADS
   when TADK and TADH are in `main`.
+- 22 December 2026, 17:25 UTC: all ten track sessions confirmed the pause with their work
+  pushed; the heads and the first act of each on resume are in `autobuild/PAUSE_BRIEF_E.md`.
+  The owner's pause is order 7 on the board (to all chains, read by chain E).
 
 ## Where chain E is
 
@@ -235,7 +238,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADN | Signals (`@erp/ads-signals`) | merged only | **merged** on 22 December 2026, 09:48 UTC (pull request 111, merge commit `b72034c5`; `verify` green after its one re-run, `e2e` green) |
 | TADW | Ad text | nothing | **paused** 22 December 2026, 16:50 UTC; 18 of 24 steps closed, step TADWS10a open, head `95f90272` at the pause order; `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
 | TADH | The door | nothing | **paused** 22 December 2026, 16:50 UTC; 13 of 21 steps closed, head `64b52686` at the pause order; `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
-| TADY | The money | nothing | **paused** 22 December 2026, 16:50 UTC; 9 of 25 steps closed, step TADYS07b open, head `4369b2bc` at the pause order; `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
+| TADY | The money | nothing | **paused** 22 December 2026; 10 of 25 steps closed, TADYS08 open and not begun, head `66478de2` (confirmed 17:25 UTC); `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
 | TADG | Wire: Google Ads | merged only | **paused** 22 December 2026, 16:50 UTC; 21 of 23 steps closed, head `4ba06aed` at the pause order; `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
 | TADF | Wire: Meta (`@erp/ads-wire-meta`) | merged only | **merged** on 22 December 2026, 15:05 UTC (pull request 114, merge commit `6befe96f`; `verify` and `e2e` green on the first run); Meta was never called, live checks `docs/HUMAN_TODO.md` TADF-1 and TADF-2 |
 | TADB | Wire: Microsoft Advertising | merged only | **paused** 22 December 2026, 16:50 UTC; 15 of 17 planned steps closed (the plan counts 23 with the replaced ids), head `bff3b13d` at the pause order; `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
