@@ -375,6 +375,14 @@ export const GATE_CASES: readonly GateCase[] = [
     answer: stop('many_cleared'),
   },
   {
+    name: 'a small object with 51 of 400 values emptied beside a large healthy one, stops',
+    objects: [
+      people({ links: 100_000, updates: 100, values: 10_000, rows: 100_000 }),
+      organisations(emptied(51, 400)),
+    ],
+    answer: stop('many_cleared'),
+  },
+  {
     name: 'a small object with 9 of 9 values emptied beside a large healthy one, goes',
     objects: [
       people({ links: 100_000, updates: 100, values: 10_000, rows: 100_000 }),

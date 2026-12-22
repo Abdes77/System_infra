@@ -467,6 +467,19 @@ export const SUM_CASES: readonly CompareCase[] = [
     false,
   ),
   {
+    name: 'a row in no group with an amount: unexplained, and in the sum of the source alone',
+    read: 2,
+    rows: [money(pair(eur(100), eur(100))), row('none', { money: [pair(eur(40), eur(40), true)] })],
+    moneyFieldIds: ['total'],
+    answer: answer({
+      read: 2,
+      linked: 1,
+      unexplained: 1,
+      money: [field('total', 0, sum('EUR', 140, 100, 100))],
+      agrees: false,
+    }),
+  },
+  {
     name: 'equal sums do not make up for an unexplained row',
     read: 2,
     rows: [money(pair(eur(100), eur(100)))],
