@@ -44,6 +44,10 @@ the next person can raise Google's version, and the owner sees what is left to d
 - `pg_ctlcluster 16 main start`, then the plan checks of the documents, `node tools/verify.mjs --only lint` and `node tools/verify.mjs --only check`.
 - No full `pnpm verify`: this step changes documents only.
 
+## From earlier reviews
+
+- `TADG-1` in `docs/HUMAN_TODO.md` also names OP3: whether Google accepts the second operation of `setBudget`. The research document and the brief of TADGS10 disagree on what to send if it does not (see `autobuild/reports/TADGS10.review.md`): name both readings, so that TADG2 decides with the live answer.
+
 ## Done when
 
 - Every section above stands, once, with names that exist in the code (`git grep` each)
