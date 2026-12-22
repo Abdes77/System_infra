@@ -113,6 +113,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
 | e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
+| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A): the save is not slower on the dated logs (p95 11.6 ms against 12.1 ms on the old table); reading of `docs/acceptance/suites.json` |
+| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the dated-log slow tests: 4 files, 19 tests (track T11A) |
+| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the dated-log suite: 11 files, 83 tests (track T11A) |
 | findings:schema | `node tools/checks/findings.mjs --schema` | pass | 0 | findings, their lock file and the threat model agree |
 | findings:closed:S089 | `node tools/checks/findings.mjs --closed S089` | pass | 0 | every finding of S089 is closed by its test |
 | findings:closed:S090 | `node tools/checks/findings.mjs --closed S090` | pass | 0 | every finding of S090 is closed by its test |
@@ -4289,3 +4292,34 @@ Readings at closing (21 December 2026, `main` with T06B merged into the track):
   create, preview report, start, pause, resume, cancel, rollback) and the change sets pages (create,
   preview, apply, then start a rollout). They call `rollouts.*`, `changeSets.*`, `templates.list`
   and `templates.versions`.
+
+## Final build, track T14E
+
+Track T14E built legal entities, the default entity, enabled currencies, manual exchange rates, the rate source for later parts and totals converted to one currency (section "Legal entities, currencies and rates (track T14E)" of `docs/ARCHITECTURE.md`; runbook section "Legal entities and the default entity (track T14E)"; how-to "Read an exchange rate or a legal entity"). Three tenant tables (`1410` to `1412`), online step `1415_money_default_entity`, twelve procedures, the feature keys `money.entities` and `money.currencies` (off) and the limit key `money.entities`.
+
+**Acceptance.** The acceptance step was blocked: `node tools/accept/run.mjs --check` named five suites of other tracks (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`, `kpi:ai`) that have no entry in `docs/acceptance/suites.json`, which `main` does not record either (`docs/HUMAN_TODO.md`, last line of the track's entries). Every suite of this track passed: 13 suites, K1 to K7, `test:e2e` 190, `test:a11y` 29; `pnpm verify` exit 0 in 1226 s (40640 tests passed, 43 skipped), run outside `accept:run`. K6's shell is 318.65 kB: 11.04 kB over main's reading at the start of T14E (307.61 kB), of which 1.29 kB is step T14ES11 and the rest was already on the branch before it (`docs/DECISIONS.md`, `T14ES11: K6`); at closing it is 1.40 kB over current main (317.25 kB at 70e8fbfcd, unchanged at 94e5a6a5); the 350 kB target is met.
+
+| KPI | Start (main e12dcc395) | End (T14ES13b) | Verdict |
+| --- | --- | --- | --- |
+| KE1 converted totals exact | none | `pnpm test packages/server/test/money/convert-totals.test.ts` passes (with part-14: 2 files, 41 tests) | pass |
+| K1 isolation | 0 leaks, 1956 cases; tables 84/84, procedures 180/180, jobs 43/43 | 0 leaks, 2361 cases; tables 94/94, procedures 216/216, jobs 46/46 | pass |
+| K2 permissions | 12945 of 12945 | 13003 of 13003 | pass |
+| K3 speed | list p95 47.7 ms, grouped 487.4 ms | list p95 54.4 ms, grouped 671.4 ms, index ready | pass |
+| K4 upgrade | 0 failed of 5113 | 0 failed of 5106; jobs 0 lost, 0 twice; step 1415 under load | pass |
+| K5 signup | 5.87 s, provisioning 3.23 s | 6.97 s, provisioning 1.44 s | pass |
+| K6 feel | shell 307.61 kB, navigation p95 63.2 ms (main at the start of T14E); shell 317.25 kB (main at 70e8fbfcd, unchanged at 94e5a6a5) | shell 318.65 kB (+11.04 kB over main at the start of T14E, +1.40 kB over main at 70e8fbfcd; over the 1.0 kB gate, explained above), navigation p95 68.4 ms | pass |
+| K7 saved configuration | 69 of 69 | 69 of 69 | pass |
+| KA browser suite | 184 passed | 190 passed, 0 failed, 0 flaky, 0 skipped | pass |
+| KB accessibility | 29 passed | 29 passed, 0 failed | pass |
+
+The end readings are quoted from `autobuild/reports/T14ES13b.md` and `autobuild/failed/T14ES13b.patch`. Because the acceptance step was blocked, they were never recorded: `autobuild/kpi.json`, `docs/KPI_LOG.md` and `docs/acceptance/suites.json` still hold the readings they had before T14ES13b, and the result cells of this report follow those files.
+
+**Steps built.** T14ES01 (tables, tenancy §1.4), T14ES02 (`@erp/records/entities`), T14ES03 (online step `1415`), T14ES04 (entity changes), T14ES05 (`money.context`, `money.entities.*`), T14ES06 (currencies and manual rates), T14ES07 and T14ES07a (the rate source and the reference-rate cache), T14ES08 (`money.rates.table`), T14ES09 (store option `moneyCounts`, records §6.7), T14ES10 (`convert` in `records.totals`), T14ES11 (client data: `useMoney`, queries, `convert` in `useTotals`, `minorDigits`), T14ES12 (limits and tenant-checks of the source), T14ES13, T14ES13a (the upgrade rehearsal repair for K4) and T14ES13b (acceptance), T14ES14a (these documents).
+
+**Frozen clauses changed** (record lines in `docs/DECISIONS.md`): `docs/contracts/tenancy.md` §1.4 (`tenant.legal_entities` without `DELETE`; review `autobuild/reports/T14ES01.review.md`) and `docs/contracts/records.md` §6.7 (`moneyCounts`; review `autobuild/reports/T14ES09.review.md`).
+
+**Independent reviews** were done on Opus at `high` instead of Fable (owner, 9 December 2026): `autobuild/reports/T14ES*.review.md` for T14ES01 to T14ES12 and T14ES13a.
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the money input's currency select and converted amount (old T14ES10), the `convertMoney` setting of the blocks and `docs/BLOCKS.md` (old T14ES11), the Company page `/settings/company` (old T14ES12) and the Currencies page `/settings/currencies` (old T14ES13). Until they exist the procedures are called directly.
+
+Not verified: the five suites of other tracks named above were not run or recorded here; the live ECB check (`FX_SOURCE=ecb pnpm test:live fx`) needs the network of the hosting region (`docs/HUMAN_TODO.md` item 9.14).

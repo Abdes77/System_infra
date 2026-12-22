@@ -33,6 +33,8 @@ export const totalsKey = (tenantId: string, q: TotalsQuery) =>
       // Only a two-level total carries `thenBy`, so a one-level total keeps the key it had.
       ...(q.thenBy ? { thenBy: q.thenBy } : {}),
       measures: q.measures,
+      // Only a converted total carries `convert`, so a total without it keeps the key it had.
+      ...(q.convert ? { convert: q.convert } : {}),
     },
   ] as const;
 
@@ -97,3 +99,13 @@ export const plansKey = (tenantId: string, configVersion: number) =>
 
 export const computedKey = (tenantId: string, typeId: string, ids: readonly string[]) =>
   [...formulasKey(tenantId), 'computed', typeId, [...new Set(ids)].sort()] as const;
+
+// Money (`money.context`, `money.rates.table`): `['money', tenantId, ...]`. Not under `records`, so
+// the device copy never stores them; one prefix reaches both, for the invalidation by a `money.*`
+// change.
+export const moneyKey = (tenantId: string) => ['money', tenantId] as const;
+
+export const moneyContextKey = (tenantId: string) => [...moneyKey(tenantId), 'context'] as const;
+
+export const moneyRatesKey = (tenantId: string) =>
+  [...moneyKey(tenantId), 'rates', 'table'] as const;

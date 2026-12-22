@@ -1646,3 +1646,23 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | manual | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | manual | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | manual | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-09 | T14ES01 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T14ES01 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T14ES01 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T14ES03 | K5 | signup 6.75 s; provisioning 0.95 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | T14ES03 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T14ES03 | K5 | signup 5.45 s; provisioning 0.92 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | T14ES03 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T14ES03 | K5 | signup 4.7 s; provisioning 0.83 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | T14ES03 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-21 | T14ES11 | K6 | navigation p95 65.2 ms; shell 318.65 kB gzip | target met; visited p95 65.2 ms, hovered p95 34.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T14ES11 | K6 | navigation p95 92.3 ms; shell 318.65 kB gzip | target met; visited p95 92.3 ms, hovered p95 45 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T14ES11 | K6 | navigation p95 86.3 ms; shell 318.65 kB gzip | target met; visited p95 86.3 ms, hovered p95 67.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T14ES13a | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 36 ms, p95 4932 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-21 | T14ES13a | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 40 ms, p95 1942 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-21 | T14ES13a | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 31 ms, p95 1788 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-21 | T14ES13a | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 73 ms, p95 3249 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-21 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1955 ms, p95 5021 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-21 | S066 | K5 | signup 6.36 s; provisioning 1.35 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-21 | S081 | K6 | navigation p95 78.6 ms; shell 318.65 kB gzip | target met; visited p95 78.6 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | manual | K3 | list p95 34.1 ms; total 495.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
