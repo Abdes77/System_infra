@@ -2194,6 +2194,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
+| `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `limits` (grant `manageMembers`) | `status` |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
@@ -6721,6 +6722,8 @@ host. The address is derived, never stored. `portalDomainProblem()` (production 
 value that is not a hostname, equals or lies under `APP_DOMAIN` without lying under the tenant domain,
 or has `APP_DOMAIN` or the tenant domain under it. Custom portal domains are T20E.
 
+Custom portal domains, a tenant's own hostname for its portal, are described in "Custom portal domains (track T20E)" below.
+
 **The gate** (`portalStateStage`, `portal/state.ts`). Unknown host, tenant not `active`, no feature
 `portal`, no `portal_settings` row or not enabled: `404 NOT_FOUND` on every route, sign-in included.
 Billing stage `shut`: `402 TENANT_LOCKED` on every route except `GET /api/portal/bootstrap`, which
@@ -6778,6 +6781,81 @@ Neither logs an address or a code (`withoutSecrets`). Locally both land in the f
 **What T20B to T20E add.** T20B: portal roles, permissions and the hash of design 2.13 in
 `permissionsVersion`; T20C: records and actions for portal users; T20D: public links (`session-or-link`);
 T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
+
+## Custom portal domains (track T20E)
+
+Facts from the code, the step reports and the T20ES DECISIONS lines (design: `docs/design/part-20.md`
+sections 2.23, 3.3 and 4; where they differ the code wins). A tenant with the feature `portal.domains`
+reaches its portal on a hostname of its own, besides the default `<workspace>.<PORTAL_DOMAIN>`. The
+page for it is deferred (`autobuild/UI_DEFERRED.md`, row T20E); the procedures work.
+
+**Table and functions.** Migration `packages/db/migrations/platform/2002_portal_domains.sql` adds
+`platform.portal_domains` (hostname is the primary key; tenant, DNS record, state, requested, checked and
+failing-since times) and six definer functions `platform_api.portal_domain_resolve`, `_request`,
+`_activate`, `_check_record`, `_deactivate` and `_due`, each with a fixed `search_path` ending in `pg_temp`,
+qualified types, granted by name to both app roles (lines in the frozen `client-role.allow.json`). It also
+re-creates `domain_request` (same signature) so that a hostname held by either table is `HOSTNAME_TAKEN`.
+**One hostname, one table:** `domain_request` and `portal_domain_request` take the same transaction lock
+(`pg_advisory_xact_lock(hashtextextended('platform.hostname:' || hostname, 0))`) before they read either
+table, so two requests for one name cannot both commit; migration `2003_portal_domains_provision_lock.sql`
+(T20ES04) makes `provision_tenant` take that lock and refuse a portal name (`SUBDOMAIN_TAKEN`); since the
+merge of main, `2004_portal_domains_provision_merge.sql` holds the one current body (T06B's trial rules of
+`0643` plus that lock), so the order the migrator applied 0643 and 2003 in does not matter. A name at or
+under the parent of any tenant's subdomain row is `RESERVED_HOSTNAME` (compared without LIKE); the procedures
+also refuse names at or under `APP_DOMAIN`, `TENANT_DOMAIN` and `PORTAL_DOMAIN` before the platform is asked.
+The name `portal` is a reserved subdomain. Error codes are the code's (`HOSTNAME_TAKEN`, `INVALID_HOSTNAME`,
+`RESERVED_HOSTNAME`, `TOO_MANY_DOMAINS`, `DOMAIN_NOT_FOUND`).
+
+**The custom path of `resolvePortalHost`.** A host without a portal label is looked up with
+`portal_domain_resolve` (active names of active or closed tenants only; the preview name is never read on it).
+Without a database call it refuses a name that is no hostname, lies at or under the portal, tenant or app
+domain, or is a platform host. Found rows are cached 30 s **per process** (`portalDomainResolver`, a
+`ttlCache` of `RUNTIME_TTL_MS`; a null is never cached). `dropPortalDomain(hostname)` forgets a name in the
+process that removes it; other processes keep it at most 30 s, during which every old cookie of the name is
+refused because its session rows are already gone. `portalStateStage` answers 404 on every route of a custom
+name when the tenant's features lack `portal.domains`.
+
+**Host-bound session** (tenancy §6.7). `readPortalSession(db, token, host?)` adds `and s.host = $3`; the
+request path, the sign-out route and the test sign-in pass `sessionHostOf(url)`, the form the row was written
+with, so a cookie of the default host is refused on a custom name and the reverse.
+
+**The hosting project.** The portal's names live on their own hosting project, `HOSTING_PORTAL_PROJECT_ID`
+(never a fallback to `HOSTING_PROJECT_ID`); the adapter (`adapters/hosting.ts`) takes a project argument.
+The hosting mock keeps one set of names per project and refuses a name the other holds (the provider's 409,
+`HostingConflictError`). The unavailable rule: the portal project is unavailable while the variable is unset
+(blank counts as unset) and production applies or `HOSTING_API_TOKEN` is set; every call then throws
+`HostingUnavailableError`, `portalDomains.request` and `.verify` answer `NOT_FOUND`, `.list` shows pending
+rows with `record: null`, and the job records nothing.
+
+**Procedures.** `portalDomains.list`, `.request`, `.verify` and `.remove` (`packages/server/src/procedures/portal-domains.ts`),
+feature `portal.domains` (new key, starts off), grant `customize`. The workspace's and the portal's names share
+one implementation, `packages/server/src/custom-domains.ts`, driven by a `DomainSurface` (`WORKSPACE_DOMAINS`,
+`PORTAL_DOMAINS`). Audit actions `portal.domain.request`, `.activate`, `.removed`, `.expire`, `.warn`,
+`.deactivate` (object kind `portal_domain`).
+
+**Sessions end with the name.** Removal (platform row first, drop from this process's cache, then one
+`commitChange` `portal.domain.removed` deleting the tenant's `portal_sessions` with `host` = the name), expiry
+and the 48-hour deactivation (`endPortalSessions`, reason `expired` or `deactivated`) all end them; every
+activation deletes the sessions left on the name in its own `commitChange` (detail `sessionsEnded`).
+
+**The job.** `domain-recheck` has a portal path beside the workspace path (`DomainJobPath`), run after it with
+its own count of 5 names per call. Only tenants whose runtime features hold `portal.domains` are asked for
+`portal_domain_due`; a tenant without the key keeps its rows untouched until it has the key again. Rules as
+for workspaces: a pending name expires after 7 days, an active name is checked hourly, a failure of 60 minutes
+or more is warned, 48 hours of failing deactivates it; an error of the hosting records nothing. The warnings
+reuse the topics `domains.expired`, `domains.failing`, `domains.deactivated` with `scope: 'portal'` and the
+same three outbox handlers; the email says "portal address" (`portalDomain*` texts of `en.json`). A handler
+throws on any other scope.
+
+**Tenant deletion and export.** The export lists `platform/portal_domains.jsonl` (`PLATFORM_TABLES`);
+deletion removes the tenant's rows before `platform.tenants`; a restore keeps the table (`RESTORE_OUTSIDE`,
+as `tenant_domains`: DNS and hosting are outside facts).
+
+**Isolation.** `packages/server/test/isolation/portal-domains.test.ts` (K1) covers B against A's names, the
+six functions as `erp_client`, host-bound sessions, session removal, the reserved name and the provisioning
+race; the threat model rows PD-1 to PD-9 (`docs/THREAT_MODEL.md`) name the residual risks, among them the
+per-process cache (PD-6).
+
 ## CRM depth: quotes and interactions (track T10D)
 
 Track T10D added three record types, their role rules and one print template to the CRM template
