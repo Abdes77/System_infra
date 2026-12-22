@@ -91,8 +91,8 @@ export const adsTextCaseSchema = z
     input: inputSchema,
     setup: z.enum(ADS_TEXT_SETUPS).optional(),
     seed: z.array(seedSchema).min(1).optional(),
-    /** Only a `firstTry` case may lack it, until its answer is recorded. */
-    standIn: z.array(standInStepSchema).min(1).max(MAX_ANSWERS).optional(),
+    /** Of a `firstTry` case: its recorded answer, which only `recording.ts assemble` writes. */
+    standIn: z.array(standInStepSchema).min(1).max(MAX_ANSWERS),
     expect: z.strictObject({
       ok: z.boolean(),
       reason: z.enum(FAIL_REASONS).optional(),
@@ -108,9 +108,6 @@ export const adsTextCaseSchema = z
       issue('only a quality case counts for the first try', ['firstTry']);
     }
     if (c.firstTry && !c.expect.ok) issue('a firstTry case expects ok', ['expect', 'ok']);
-    if (!c.firstTry && c.standIn === undefined) {
-      issue('only a firstTry case may lack standIn', ['standIn']);
-    }
     if (c.setup !== undefined && c.kind !== 'permission') {
       issue('setup is for permission cases', ['setup']);
     }

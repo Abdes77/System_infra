@@ -41,6 +41,46 @@
     ],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Two weeks unlimited for $39",
+              "An unhurried yoga class",
+              "Come and try a yin class"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Two weeks unlimited for $39. Come to slow flow, stay for yin.",
+              "Try each class at Low Tide and see which pace you like.",
+              "Long holds, soft light, quiet music. Join a class in Long Beach."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Mats and props provided",
+              "Chair yoga in Long Beach",
+              "Roll out a mat and breathe"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Mats and props provided. Wear something soft and come by.",
+              "Slow flow, yin, chair and prenatal yoga at Low Tide in Long Beach.",
+              "New to yoga? We go through each pose slowly, with time to settle in."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

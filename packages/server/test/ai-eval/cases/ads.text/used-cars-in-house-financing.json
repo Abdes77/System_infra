@@ -30,6 +30,62 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Used cars",
+              "Trucks and SUVs",
+              "Used cars in Columbia",
+              "Look under the hood",
+              "Come take a test drive",
+              "Used trucks in Columbia",
+              "Walk the lot with us",
+              "Kick the tires"
+            ],
+            "longHeadlines": [
+              "Every car gets a 120-point inspection. Come see for yourself.",
+              "Used cars, trucks and SUVs in Columbia, South Carolina."
+            ],
+            "descriptions": [
+              "Pick a car, grab the keys and take a drive.",
+              "Every car gets a 120-point inspection before it goes on the lot.",
+              "Come by, open the doors and ask us anything about the car."
+            ],
+            "primaryTexts": [],
+            "paths": ["used-cars", "columbia"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Visit our lot",
+              "Stop by today",
+              "Trade-ins welcome",
+              "More than 150 cars on the lot",
+              "In-house financing",
+              "Bring your old car along",
+              "Talk financing in person",
+              "Palmetto Pre-Owned"
+            ],
+            "longHeadlines": [
+              "Drive in with the old car and look around for the next. Trade-ins welcome.",
+              "Choose a car and talk about financing in the same visit."
+            ],
+            "descriptions": [
+              "Come by and talk through financing with us.",
+              "More than 150 cars on the lot in Columbia. Take a slow walk around.",
+              "Sit down with us at the lot and ask how in-house financing works."
+            ],
+            "primaryTexts": [],
+            "paths": ["visit", "trade-ins"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

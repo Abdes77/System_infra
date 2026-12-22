@@ -26,6 +26,34 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Evening cleaning jobs in Milwaukee"],
+            "longHeadlines": [],
+            "descriptions": ["$18.50 an hour. Apply with Corbel Building Services."],
+            "primaryTexts": [
+              "We are hiring evening cleaners for offices, clinics and schools. Paid training. Send us your application and we will tell you about the shifts."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Shift supervisor wanted for night cleaning"],
+            "longHeadlines": [],
+            "descriptions": ["Plan the work, support the crew and check the finished rooms."],
+            "primaryTexts": [
+              "Corbel is looking for a shift supervisor in Milwaukee. Health insurance after 60 days. Ask us about the role and how to apply."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

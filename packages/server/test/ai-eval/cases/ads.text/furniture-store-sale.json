@@ -30,6 +30,66 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Shop sofas",
+              "Dining tables",
+              "Sofas and sectionals",
+              "Bedroom sets and rugs",
+              "We haul the old sofa away",
+              "Larkspur Home Furniture",
+              "Pick a sofa you can sink into",
+              "Sofas by Ansley & Finch"
+            ],
+            "longHeadlines": [
+              "Sofas, sectionals and rugs to make the living room feel like home",
+              "Order your new sofa and we handle delivery in the metro area",
+              "Free delivery on orders over $999 at Larkspur Home Furniture"
+            ],
+            "descriptions": [
+              "Free delivery on orders over $999.",
+              "We haul the old sofa away when the new sofa comes in.",
+              "Choose the fabric, the shape and the size, then order your sofa.",
+              "Bedroom sets, dining tables and rugs, ready to look at and order."
+            ],
+            "primaryTexts": [],
+            "paths": ["sofas", "furniture"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Come sit down",
+              "Visit Larkspur",
+              "Overland Park showroom",
+              "Try the sofas in person",
+              "Furniture for every room",
+              "Find your dining table",
+              "See rugs up close",
+              "Bring your room sizes"
+            ],
+            "longHeadlines": [
+              "Walk through our Overland Park showroom and try every sofa you like",
+              "Showroom open seven days a week for sofas, beds, tables and rugs",
+              "See how a sectional, a rug and a table look together before you buy"
+            ],
+            "descriptions": [
+              "Showroom open seven days a week.",
+              "Sit, stretch out and compare fabrics in Overland Park, Kansas.",
+              "Bring your room sizes and we help you find furniture that fits.",
+              "Take your time with sofas, bedroom sets and dining tables, then order in the showroom."
+            ],
+            "primaryTexts": [],
+            "paths": ["showroom", "sectionals"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

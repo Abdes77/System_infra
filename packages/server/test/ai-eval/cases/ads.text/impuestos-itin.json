@@ -37,6 +37,56 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Preparación de impuestos",
+              "Taxes en español",
+              "Impuestos personales",
+              "Impuestos de negocio",
+              "Visítanos en Charlotte",
+              "Oficina Monteagudo",
+              "Trae tus documentos",
+              "Resuelve tus dudas aquí"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Declaración personal desde $75. Ven a nuestra oficina en Charlotte.",
+              "Preparamos impuestos personales y de negocio, y te explicamos cada paso.",
+              "Abierto los domingos de enero a abril. Pasa con tus papeles."
+            ],
+            "primaryTexts": [],
+            "paths": ["impuestos", "charlotte"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Notaría en Charlotte",
+              "Apostillas y traducciones",
+              "Traducción de documentos",
+              "Trámites en español",
+              "Ven con tus papeles",
+              "Servicios Monteagudo",
+              "Te atendemos en persona",
+              "Notaría y apostillas"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Agentes autorizados por el IRS para tramitar el ITIN. Visita la oficina.",
+              "Notaría, apostillas y traducciones en una misma oficina de Charlotte.",
+              "Trae el documento, dinos para qué lo necesitas y te orientamos en español."
+            ],
+            "primaryTexts": [],
+            "paths": ["notaria", "trámites"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

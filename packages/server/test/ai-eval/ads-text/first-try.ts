@@ -74,6 +74,9 @@ export function firstTry(
   return { passed: issues.every(({ severity }) => severity !== 'error'), issues };
 }
 
+/** A case as a recorded round has it: `standIn` is missing where the round holds no answer. */
+export type RoundCase = Omit<AdsTextCase, 'standIn'> & Partial<Pick<AdsTextCase, 'standIn'>>;
+
 export interface FirstTryReading {
   passed: number;
   /** The `firstTry` cases without a recorded answer; none of them passes. */
@@ -82,7 +85,7 @@ export interface FirstTryReading {
 }
 
 /** Judges the recorded answer of every `firstTry` case. */
-export function readFirstTry(cases: readonly AdsTextCase[] = loadAdsTextCases()): FirstTryReading {
+export function readFirstTry(cases: readonly RoundCase[] = loadAdsTextCases()): FirstTryReading {
   const unanswered: string[] = [];
   const results: FirstTryReading['results'] = [];
   for (const c of cases.filter(({ firstTry }) => firstTry)) {
@@ -98,7 +101,7 @@ export function casesOfRound(
   round: number,
   cases: readonly AdsTextCase[] = loadAdsTextCases(),
   recorded: string = RECORDING_FOLDERS.recorded,
-): AdsTextCase[] {
+): RoundCase[] {
   const numbers = new Map(readManifest(round, recorded).requests.map((r) => [r.id, r.number]));
   return cases.map(({ standIn, ...c }) => {
     if (!c.firstTry) return { ...c, standIn };

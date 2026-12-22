@@ -73,6 +73,86 @@
     ],
     "variants": 3
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Plan your patio",
+              "Drawn, then dug",
+              "Free design consultation",
+              "A drawing before a shovel",
+              "Patio design in Boise",
+              "Walk the yard on paper",
+              "Pavers laid to a plan",
+              "Stonewick Landscapes"
+            ],
+            "longHeadlines": [
+              "Look over the drawing, move a wall, then let the digging begin",
+              "A patio starts at the table, with a pencil and your ideas"
+            ],
+            "descriptions": [
+              "Free design consultation in Boise and Meridian.",
+              "We measure the yard, draw the patio and go over it with you.",
+              "Change the drawing as you like. Stone is laid once the plan feels right."
+            ],
+            "primaryTexts": [],
+            "paths": ["design", "pavers"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Meet the crew",
+              "Set by hand",
+              "Crews who know the plan",
+              "Retaining walls in Meridian",
+              "Clean edges, level stone",
+              "Work we sign our name to",
+              "Good base, good patio",
+              "Ask how we build"
+            ],
+            "longHeadlines": [
+              "Crews on staff, no subcontractors, from the base layer to the planting",
+              "The careful part of a patio lies under the stone, and we take our time with it"
+            ],
+            "descriptions": [
+              "Crews on staff, no subcontractors.",
+              "3-year warranty on hardscapes. Ask us about a wall or a patio.",
+              "The people who set your pavers work for Stonewick and know the drawing."
+            ],
+            "primaryTexts": [],
+            "paths": ["our-work", "walls"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Evenings outside",
+              "Light the path",
+              "Outdoor lighting in Boise",
+              "Plants along the patio",
+              "Shade, stone and soft light",
+              "A place for the long table",
+              "Plan an outdoor room",
+              "Talk to a designer"
+            ],
+            "longHeadlines": [
+              "A patio, a few trees and warm light for summer evenings in Idaho",
+              "Plan the seating, the planting and the lighting together in a single drawing"
+            ],
+            "descriptions": [
+              "Tell us where the evening sun falls.",
+              "Paver patios with planting and lighting, planned as a whole.",
+              "Send us a photo of the yard and book a talk with our design team."
+            ],
+            "primaryTexts": [],
+            "paths": ["lighting", "planting"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

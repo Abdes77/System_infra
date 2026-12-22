@@ -26,6 +26,50 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Hello, sparkling kitchen!",
+              "Weekly house cleaning",
+              "We bring all supplies"
+            ],
+            "longHeadlines": [],
+            "descriptions": ["Serving Franklin, TN", "Ask us for a price", "Weekly or bi-weekly"],
+            "primaryTexts": [
+              "Crumbs, dust bunnies and sticky counters, meet Dust & Daisies. Send us a message and ask about a weekly clean.",
+              "We bring all supplies, plus a good mood. You just open the door and pick the rooms.",
+              "Happy floors, shiny sinks and a fresh start to the week in Franklin, Brentwood and Nolensville."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Time for a deep clean?",
+              "Background-checked cleaners",
+              "Fresh rooms, happy home"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Baseboards included? Ask",
+              "Message us to book",
+              "Brentwood and Nolensville"
+            ],
+            "primaryTexts": [
+              "Background-checked cleaners with a soft spot for dusty corners. Message us to plan a deep clean!",
+              "Ovens, tubs, baseboards and that shelf behind the door. Tell us what needs some love and we talk it through.",
+              "A deep clean now, then a regular visit if you like it. Dust & Daisies is a message away."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

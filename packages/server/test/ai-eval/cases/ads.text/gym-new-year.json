@@ -58,6 +58,66 @@
     ],
     "variants": 3
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["New here? Good. Walk in", "We show you the ropes", "Ask for a tour"],
+            "longHeadlines": [],
+            "descriptions": [
+              "Meet a coach in Wichita",
+              "Questions are welcome",
+              "Send us a message"
+            ],
+            "primaryTexts": [
+              "Not sure which way to hold the bar? That is our job. Message us and a coach walks you through the room before you touch a weight.",
+              "The rack looks serious. The people around it say hello. Ask us for a visit and see the gym at your own pace.",
+              "Coaches with a degree in exercise science. They will correct your squat, kindly and often."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Groups of 6 or fewer", "The bar is waiting", "Your coach will notice"],
+            "longHeadlines": [],
+            "descriptions": [
+              "Strength training",
+              "Book an intro session",
+              "Ironwake Fitness, Wichita"
+            ],
+            "primaryTexts": [
+              "Groups of 6 or fewer. Skip a rep and the coach sees it. Do it right and the coach sees that too.",
+              "Warm up, lift, rack your weights. Plain strength training with a coach in the room. Book a session with us.",
+              "We are strict about form and relaxed about everything else. Ask us which group has a spot."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "6-week challenge for $199",
+              "Show up. We do the plan",
+              "Lift, eat, repeat"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Ask about the next start",
+              "Training plus nutrition",
+              "Sign up with a coach"
+            ],
+            "primaryTexts": [
+              "6-week challenge for $199. You bring the shoes, we bring the plan and the honest feedback. Message us to join.",
+              "Strength sessions, open gym and nutrition coaching under one roof in Wichita. Ask us how the challenge works.",
+              "Excuses can wait in the car. Come in, train with a coach and learn the lifts properly."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

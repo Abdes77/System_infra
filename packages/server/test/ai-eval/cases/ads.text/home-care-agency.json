@@ -38,6 +38,56 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "In-home care in Sarasota",
+              "Help with meals and rides",
+              "Kind care at home",
+              "Dementia care at home",
+              "Overnight caregivers",
+              "Home care in Venice, FL",
+              "Call Gracewell at Home",
+              "Good company, gentle help"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "In-home assessment by a nurse at no charge. Call to choose a day.",
+              "Help with bathing, meals, rides and medication reminders, given with patience.",
+              "Non-medical care at home in Sarasota and Venice, by day or overnight."
+            ],
+            "primaryTexts": [],
+            "paths": ["home-care", "sarasota"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Meet our caregivers",
+              "Talk with us about care",
+              "Caregivers for home visits",
+              "State license 0000555",
+              "Patient, steady home care",
+              "Care at home after surgery",
+              "Ask about overnight stays",
+              "Start with a phone call"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Caregivers are employees, not contractors. Call and ask how we work.",
+              "Tell us what a normal day looks like, and we plan the care around it.",
+              "A calm talk about home care, from daily visits to overnight stays."
+            ],
+            "primaryTexts": [],
+            "paths": ["caregivers", "call-us"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

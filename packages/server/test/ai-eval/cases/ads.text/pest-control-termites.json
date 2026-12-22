@@ -38,6 +38,77 @@
     "earlier": [],
     "variants": 3
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Termite inspection",
+              "Same day termite letters",
+              "Termite letter for closing",
+              "Buying a house?",
+              "Termites in the walls?",
+              "Book an inspection",
+              "Sandhill Pest Co.",
+              "Termite help in Las Cruces"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Same day termite letters in Las Cruces. Tell us the address and date.",
+              "We inspect the house, write the letter and explain what we found.",
+              "Need a termite inspection before closing? Send us a message."
+            ],
+            "primaryTexts": [],
+            "paths": ["termites", "las-cruces"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Exterminator in Las Cruces",
+              "Roach exterminator",
+              "Scorpion control",
+              "Ants in the kitchen?",
+              "Rodents in the garage?",
+              "Quarterly pest plan",
+              "No contracts",
+              "Ask about a treatment"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Roaches, ants, scorpions and rodents. Tell us what you are seeing.",
+              "No contracts. Book a single treatment or ask about our quarterly plan.",
+              "Pest control for houses and rentals in Las Cruces."
+            ],
+            "primaryTexts": [],
+            "paths": ["pest-control", "roaches"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Locally owned since 2006",
+              "Pest control in Las Cruces",
+              "Tell us what you saw",
+              "Request a visit",
+              "Practical pest control",
+              "Local pest control",
+              "Scorpions by the door?",
+              "Talk to Sandhill"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Locally owned since 2006. We know the pests of southern New Mexico.",
+              "Describe the problem and we will suggest a treatment and a date.",
+              "From ants to termites, we look first and then explain the next step."
+            ],
+            "primaryTexts": [],
+            "paths": ["pests", "book"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

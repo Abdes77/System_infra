@@ -26,6 +26,46 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "First class is free",
+              "Ballet, tap, jazz and hip hop",
+              "Dance classes in Naperville"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "First class is free at Silver Lark. Pick a style and come dance with us!",
+              "From pliés to hip hop grooves, there is a class to try. Send us a message.",
+              "Creative movement is all about music, play and big happy leaps."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Recital every June",
+              "Sprung floors in every studio",
+              "Step into Silver Lark"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Costumes, lights, applause. Recital every June at Silver Lark.",
+              "Sprung floors in every studio, and plenty of room to twirl.",
+              "Ask about class times in Naperville and book a spot at the barre."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

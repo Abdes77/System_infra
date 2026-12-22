@@ -26,6 +26,38 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Walk-ins on Friday the 13th. The black cat has been informed.",
+              "Flash tattoos from $60. Bats, moths, the usual company.",
+              "An unlucky date, a steady needle. Come by Hollow Moth in Richmond."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Blackwork, fine line, cover-ups. The moth on the door is only watching.",
+              "We draw it, you wear it. Custom tattoos in Richmond, Virginia.",
+              "That old tattoo can go into the shadows. Visit Hollow Moth about a cover-up."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

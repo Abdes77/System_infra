@@ -58,6 +58,50 @@
     ],
     "variants": 3
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Night Train has no driver, and yet it is right on time. Book a seat.",
+              "Only 31% of teams make it out of Night Train. Get your tickets.",
+              "The dining car serves clues. Bring an appetite and book Night Train."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Private games for 2 to 8 players. The suspicious looks are included.",
+              "That one friend who reads the manual? Tonight they get a locked room.",
+              "Pick your crew, pick a room, pick a lock. Book at Lantern & Lock."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "The vault smells of cinnamon. Book the Bakery Heist and look into it.",
+              "A trail of crumbs, a locked door, a very nervous baker. Care to play?",
+              "Grand Rapids has a secret, and it is covered in flour. Book a game."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

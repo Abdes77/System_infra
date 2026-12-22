@@ -26,6 +26,62 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Pan dulce",
+              "Bolillos",
+              "Panadería en Pilsen",
+              "Conchas y café en casa",
+              "Pasteles para bodas",
+              "Pan recién horneado",
+              "Ven por tu pan dulce",
+              "La Espiga Morena"
+            ],
+            "longHeadlines": [
+              "Pan hecho a mano todos los días en el corazón de Pilsen.",
+              "Ven por pan dulce y bolillos a La Espiga Morena."
+            ],
+            "descriptions": [
+              "Bolillos para la mesa y pan dulce para el café.",
+              "Abierto desde las 5 de la mañana. Te esperamos.",
+              "Amasamos y horneamos aquí mismo, desde la madrugada."
+            ],
+            "primaryTexts": [],
+            "paths": ["pan-dulce", "pilsen"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Pasteles",
+              "Tu panadería",
+              "Pasteles para bautizos",
+              "Un pastel para la boda",
+              "Visítanos en Pilsen",
+              "Pan y pasteles en Chicago",
+              "Encarga tu pastel",
+              "Pasa a saludarnos"
+            ],
+            "longHeadlines": [
+              "Cuéntanos de tu fiesta y preparamos el pastel con cariño.",
+              "Una panadería de barrio en Pilsen, con olor a pan calientito."
+            ],
+            "descriptions": [
+              "Pasa por la panadería y elige tu pastel.",
+              "Pan hecho a mano todos los días. Ven a probarlo.",
+              "Pasteles para bautizos, bodas y otras fiestas, hechos aquí en Pilsen."
+            ],
+            "primaryTexts": [],
+            "paths": ["pasteles", "chicago"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

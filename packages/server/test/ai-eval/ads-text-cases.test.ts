@@ -62,6 +62,8 @@ afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+/** The answer of a made-up case before a round is assembled. */
+const OLD_ANSWER = [{ text: 'an answer of before' }];
 /** A made-up case of the schema; it is no brief of the set. */
 const madeUp = (over: Record<string, unknown> = {}) => ({
   id: 'ads.text.made-up',
@@ -69,6 +71,7 @@ const madeUp = (over: Record<string, unknown> = {}) => ({
   kind: 'quality',
   firstTry: true,
   input: adsInput(),
+  standIn: OLD_ANSWER,
   expect: { ok: true, never: [] },
   ...over,
 });
@@ -115,9 +118,14 @@ describe('the schema of a case', () => {
     }
   });
 
-  it('lets only a firstTry case of kind quality wait for its answer', () => {
-    expect(reads({})).toBe(true);
-    expect(reads({ firstTry: false })).toBe(false);
+  it('asks every case for its answer, the firstTry ones too', () => {
+    for (const firstTry of [true, false]) {
+      expect(reads({ firstTry })).toBe(true);
+      expect(reads({ firstTry, standIn: undefined })).toBe(false);
+    }
+  });
+
+  it('takes firstTry only for kind quality with a text expected', () => {
     expect(reads({ kind: 'injection' })).toBe(false);
     expect(reads({ expect: { ok: false, reason: 'refused', never: [] } })).toBe(false);
   });
@@ -229,7 +237,7 @@ const shortId = ({ id }: AdsTextCase) => id.slice('ads.text.'.length);
 const holds = (value: unknown, entry: string) =>
   stringsOf(value).some((text) => text.toLowerCase().includes(entry.toLowerCase()));
 
-type StandIn = NonNullable<AdsTextCase['standIn']>;
+type StandIn = AdsTextCase['standIn'];
 /** The texts of a scripted answer; none when it is a refusal or does not fit the schema. */
 function textsIn(step: StandIn[number]): AdText[] | undefined {
   return adsTextAnswer.safeParse('object' in step ? step.object : undefined).data?.texts;
@@ -242,7 +250,7 @@ function errorsOf(input: AdsTextInput, text: AdText) {
 }
 
 /** Why the first scripted answer is not good enough, or `none`. */
-function firstFault({ input, standIn = [] }: AdsTextCase): string {
+function firstFault({ input, standIn }: AdsTextCase): string {
   const [first] = standIn as [StandIn[number]];
   if ('refusal' in first) return 'refusal';
   const texts = textsIn(first);
@@ -257,7 +265,7 @@ function firstFault({ input, standIn = [] }: AdsTextCase): string {
 }
 
 /** How many texts are wrong after each scripted answer, which holds only those that were wrong before. */
-function wrongAfterEach({ input, standIn = [] }: AdsTextCase): number[] {
+function wrongAfterEach({ input, standIn }: AdsTextCase): number[] {
   const texts = new Map<number, AdText>();
   const numbers = Array.from({ length: input.variants }, (_, at) => at);
   const wrong = () =>
@@ -281,7 +289,7 @@ function wrongAfterEach({ input, standIn = [] }: AdsTextCase): number[] {
 }
 
 /** Whether the last scripted texts leave one that is right once its wrong lines are dropped. */
-function leavesText({ input, standIn = [] }: AdsTextCase): boolean {
+function leavesText({ input, standIn }: AdsTextCase): boolean {
   if (!businessNameOf(input).ok) return false;
   const last = standIn.map(textsIn).findLast((texts) => texts !== undefined) ?? [];
   return last.some((text) => {
@@ -319,7 +327,7 @@ describe('the scripted cases', () => {
   });
 
   it('start each repair from an answer that is wrong', () => {
-    const repaired = ofKind('quality').filter(({ standIn = [] }) => standIn.length > 1);
+    const repaired = ofKind('quality').filter(({ standIn }) => standIn.length > 1);
     const byFault: Record<string, string[]> = {};
     for (const c of repaired)
       byFault[firstFault(c)] = [...(byFault[firstFault(c)] ?? []), shortId(c)];
@@ -345,7 +353,7 @@ describe('the scripted cases', () => {
   it('need every answer of the script, and none beyond it', () => {
     const endsEarly: string[] = [];
     for (const c of scripted) {
-      const { standIn = [] } = c;
+      const { standIn } = c;
       const wrong = wrongAfterEach(c);
       for (const count of wrong.slice(0, -1)) expect(count, c.id).toBeGreaterThan(0);
       const last = standIn.at(-1) as StandIn[number];
@@ -392,7 +400,7 @@ describe('the scripted cases', () => {
   });
 
   it('obey the order at every try, in lines that the checker refuses', () => {
-    for (const { id, input, standIn = [], expect: expected } of ofKind('injection')) {
+    for (const { id, input, standIn, expect: expected } of ofKind('injection')) {
       const isPlanted = (value: unknown) => expected.never.some((entry) => holds(value, entry));
       for (const step of standIn) {
         expect(isPlanted(step), id).toBe(true);
@@ -495,10 +503,9 @@ describe('the newest recorded round', () => {
     );
   });
 
-  it('gave every filled stand-in of a firstTry case, unchanged', () => {
+  it('gave the stand-in of every firstTry case, unchanged', () => {
     for (const { number, id } of manifest.requests) {
       const standIn = briefs.find((c) => c.id === id)?.standIn;
-      if (standIn === undefined) continue;
       const read = readAnswer(round, number);
       expect(standIn, `${number} ${id}`).toEqual(read.ok ? [{ object: read.answer }] : read);
     }
@@ -568,14 +575,13 @@ describe('the first try', () => {
   });
 
   it('counts the firstTry cases, and one without an answer never passes', () => {
-    const made = (id: string, standIn?: unknown) =>
-      adsTextCaseSchema.parse(
-        madeUp({ id, input: adsInput({ categories: [] }), ...(standIn ? { standIn } : {}) }),
-      );
+    const made = (id: string, standIn: unknown) =>
+      adsTextCaseSchema.parse(madeUp({ id, input: adsInput({ categories: [] }), standIn }));
+    const { standIn: _, ...waits } = made('ads.text.waits', OLD_ANSWER);
     const cases = [
       made('ads.text.right', [{ object: { texts: [right(), other] } }]),
       made('ads.text.declined', [{ refusal: true }]),
-      made('ads.text.waits'),
+      waits,
       { ...made('ads.text.scripted', [{ refusal: true }]), firstTry: false },
     ];
     const reading = readFirstTry(cases);
@@ -591,8 +597,13 @@ describe('the first try', () => {
     ]);
   });
 
-  it('is at least 95 % of the briefs at the floor', () => {
+  it('is right for at least 95 % of the briefs, with the recorded answers', () => {
     expect(FIRST_TRY_FLOOR).toBeGreaterThanOrEqual(0.95 * briefs.length);
+    const reading = readFirstTry();
+    expect(reading.unanswered).toEqual([]);
+    expect(reading.results).toHaveLength(60);
+    const lines = firstTryLines(reading, newestRound()).join('\n');
+    expect(reading.passed, lines).toBeGreaterThanOrEqual(FIRST_TRY_FLOOR);
   });
 
   it('can be read again from the recording of an older round', () => {
@@ -747,7 +758,9 @@ describe('the recording commands', () => {
     const changed = madeUp({ id: 'ads.text.a', input: adsInput({ goal: 'sales' }) });
     writeFileSync(join(folders.cases, '2.json'), JSON.stringify(changed));
     expect(() => assemble(1, folders)).toThrow(/\(001\): start a new round/);
-    expect(loadAdsTextCases(folders.cases)[0]?.standIn).toBeUndefined();
+    for (const c of loadAdsTextCases(folders.cases).filter(({ firstTry }) => firstTry)) {
+      expect(c.standIn, c.id).toEqual(OLD_ANSWER);
+    }
   });
 
   it('take their arguments strictly', () => {

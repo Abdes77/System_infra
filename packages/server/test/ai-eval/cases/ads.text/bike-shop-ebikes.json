@@ -30,6 +30,86 @@
     "earlier": [],
     "variants": 3
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Test rides every Saturday",
+              "Try an e-bike",
+              "E-bikes in Burlington",
+              "Velorne and Kestrano",
+              "Meet your next bike",
+              "Hop on, ride off",
+              "Spokesmith Cycles",
+              "Come ride"
+            ],
+            "longHeadlines": [
+              "Test rides every Saturday at Spokesmith Cycles in Burlington",
+              "Feel the motor kick in, then try not to grin all the way around the block"
+            ],
+            "descriptions": [
+              "Test rides every Saturday. Bring curiosity and closed shoes.",
+              "Hills are just physics. Come try an e-bike and see the math change.",
+              "Ask us about motors, gears and batteries. We love those questions."
+            ],
+            "primaryTexts": [],
+            "paths": ["e-bikes", "test-ride"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Repairs while you wait",
+              "Bike repair",
+              "Bike shop in Burlington",
+              "Squeaky chain? Come by",
+              "New bikes and kids bikes",
+              "Wheels, chains, brakes",
+              "Gear nerds at work",
+              "Fresh cables"
+            ],
+            "longHeadlines": [
+              "Free first tune-up with every new bike from Spokesmith Cycles",
+              "Bring in the bike that clicks, creaks or grinds, and we repair it while you wait"
+            ],
+            "descriptions": [
+              "Free first tune-up with every new bike. Come pick yours out.",
+              "We hear a creak and start guessing the bearing. Stop by the shop.",
+              "Repairs while you wait, with bike talk included. Find us in Burlington."
+            ],
+            "primaryTexts": [],
+            "paths": ["repairs", "bikes"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Rentals from $40 a day",
+              "Rent a bike",
+              "See Vermont by bike",
+              "Burlington bike rentals",
+              "Pick a bike and explore",
+              "A day out on wheels",
+              "Swing by Spokesmith",
+              "Roll with us"
+            ],
+            "longHeadlines": [
+              "Rentals from $40 a day, right here in Burlington, Vermont",
+              "Pick up a rental bike, adjust the saddle and go find some good Vermont roads"
+            ],
+            "descriptions": [
+              "Rentals from $40 a day at Spokesmith Cycles in Burlington.",
+              "We set the saddle height, check the tires and send you rolling.",
+              "Wander in, nerd out about bikes, ride away on a rental."
+            ],
+            "primaryTexts": [],
+            "paths": ["rentals", "burlington"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

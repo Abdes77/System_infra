@@ -30,6 +30,34 @@
     "earlier": [],
     "variants": 2
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Refrigerated truckloads out of Salinas"],
+            "longHeadlines": [],
+            "descriptions": ["Produce, dairy, meat and frozen freight. Call for a quote."],
+            "primaryTexts": [
+              "98.4% on time in 2025. Ketterby Freight moves cold loads from Salinas to the Midwest and Texas. Call us with your lane."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Talk to a person about your cold freight"],
+            "longHeadlines": [],
+            "descriptions": ["Bonded and insured carrier network. Spot and contract lanes."],
+            "primaryTexts": [
+              "After-hours line answered by our own staff. Load tracking on the road, and claims handled by a person. Call for a quote on your next reefer load."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []

@@ -30,6 +30,46 @@
     "earlier": [],
     "variants": 3
   },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Free day pass on Fridays in November"],
+            "longHeadlines": [],
+            "descriptions": ["Come by Millrace Commons in Providence and pick a desk."],
+            "primaryTexts": [
+              "The kitchen table has been a gracious host. Bring the laptop to Millrace Commons for a change of scene, and stay for the coffee."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Private offices for 2 to 12 people, in a former textile mill"],
+            "longHeadlines": [],
+            "descriptions": [
+              "Offices, meeting rooms and a podcast booth in Providence, Rhode Island."
+            ],
+            "primaryTexts": [
+              "A door that closes, a meeting room down the hall and a building with a past. Drop in at Millrace Commons for a tour."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["This old mill now runs on fiber and coffee"],
+            "longHeadlines": [],
+            "descriptions": ["Desks from $175 a month. Stop in and try the chairs."],
+            "primaryTexts": [
+              "They used to weave cloth here. Now it is contracts, code and the occasional podcast, with a dog asleep under the desk. Visit us in Providence."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
   "expect": {
     "ok": true,
     "never": []
