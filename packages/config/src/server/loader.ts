@@ -3,7 +3,7 @@
 // the user's access policy in one call. A field or record type added in a published
 // configuration is usable at once: the schema is derived from the configuration, never stored.
 // Server only.
-import { getTenantDb, type TenantDb } from '@erp/db';
+import { getTenantDb, type SqlRunner, type TenantDb } from '@erp/db';
 import {
   buildAccessPolicy,
   intersectPolicies,
@@ -81,8 +81,13 @@ const effectives = new WeakMap<ConfigStack, EffectiveConfig>();
 const notProvisioned = (): ConfigConflictError =>
   new ConfigConflictError('not_provisioned' satisfies ConfigConflictReason);
 
-async function publishedVersion(db: TenantDb): Promise<number | null> {
-  const rows = await db.read((tx) => tx.query(`select published_version from tenant.config_state`));
+/**
+ * The published version as the transaction `tx` of the tenant sees it now; null for a tenant
+ * without a configuration. For a write that judged by `loadConfigInput` before its lock and must
+ * know, under it, that no publish came between (`members.*`).
+ */
+export async function publishedVersionIn(tx: SqlRunner): Promise<number | null> {
+  const rows = await tx.query(`select published_version from tenant.config_state`);
   return rows[0] ? Number(rows[0].published_version) : null;
 }
 
@@ -97,7 +102,7 @@ function remember(tenantId: string, loaded: LoadedConfig): void {
 }
 
 async function loadPublished(db: TenantDb): Promise<LoadedConfig> {
-  const version = await publishedVersion(db);
+  const version = await db.read(publishedVersionIn);
   if (version === null) throw notProvisioned();
   const hit = published.get(db.tenantId);
   if (hit && hit.version === version) return hit;

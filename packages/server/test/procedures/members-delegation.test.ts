@@ -4,11 +4,12 @@
 // would leave no member holding `manageMembers` (`last_admin`), decided under the per-tenant lock
 // of `setUserRoles`. One tenant, its members made once; the tests run in order and each says the
 // state it starts from.
-import type { ConfigObject } from '@erp/config';
+import { type ConfigObject, type DraftOp, effectiveConfig } from '@erp/config';
+import { applyDraftOps, getDraft, loadConfigInput, publish, rolesOf } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, getUserRoleIds, setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listTenantMembers } from '../../src/auth/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
@@ -70,7 +71,16 @@ const role = (id: string, key: string, body: Record<string, unknown>): ConfigObj
 const LESSER = '0190f300-0000-7000-8000-00000000d501';
 /** Reads deals: covered by the lesser admin. */
 const READER = '0190f300-0000-7000-8000-00000000d502';
+/** Manages members and nothing else: covered by the lesser admin. */
+const SECOND = '0190f300-0000-7000-8000-00000000d503';
+/** Publishes, and covers what `x_lesser` reads; `customize` does not imply `manageMembers`. */
+const PUBLISHER = '0190f300-0000-7000-8000-00000000d504';
 const extra = [
+  role(SECOND, 'x_second', { grants: { manageMembers: true }, rules: {} }),
+  role(PUBLISHER, 'x_publisher', {
+    grants: { customize: true },
+    rules: { [DEAL]: { read: { allow: true } } },
+  }),
   role(LESSER, 'x_lesser', {
     grants: { manageMembers: true },
     rules: { [DEAL]: { read: { allow: true } } },
@@ -278,6 +288,160 @@ describe('last_admin: a workspace keeps a member who can manage members', () => 
       [owner],
     );
     await assign(ghost, []);
+  });
+});
+
+/** How many transactions wait for the role-assignment lock of this tenant that `c` holds. */
+const WAITING = `select count(*)::int as n from pg_locks w join pg_locks h
+  on h.locktype = 'advisory' and h.granted and h.pid = pg_backend_pid()
+  and (w.database, w.classid, w.objid, w.objsubid) = (h.database, h.classid, h.objid, h.objsubid)
+  where w.locktype = 'advisory' and not w.granted`;
+
+/**
+ * Runs the calls so that they get the role-assignment lock in the order given: the test holds the
+ * lock while each comes to wait for it, so every read a call makes before the lock is made before
+ * the first of them writes anything (PostgreSQL grants the waiters in their order).
+ */
+async function inLockOrder<T extends (() => ReturnType<typeof call>)[]>(...calls: T) {
+  return withConn('admin', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`, [
+      ws.tenantId,
+    ]);
+    const running: ReturnType<typeof call>[] = [];
+    for (const run of calls) {
+      running.push(run());
+      await vi.waitFor(
+        async () => {
+          const [row] = await c.query<{ n: number }>(WAITING);
+          expect(Number(row?.n)).toBe(running.length);
+        },
+        { timeout: 10_000, interval: 20 },
+      );
+    }
+    await c.query('rollback');
+    return Promise.all(running);
+  });
+}
+
+describe('what a role write judges is read under the lock', () => {
+  // `lesser` holds x_lesser, `second` x_second: the two members who manage members. `publisher`
+  // drafts x_lesser without that grant.
+  const second = () => ws.members.sales;
+  const publisher = () => ws.members.viewer;
+  const target = () => ws.mover;
+  const managing = async () => {
+    const held = await Promise.all([lesser, second()].map((m) => getUserRoleIds(ws.db, m.userId)));
+    const loaded = await loadConfigInput(ws.tenantId);
+    const effective = effectiveConfig({ layers: loaded.layers, doc: loaded.doc });
+    const grants = rolesOf(effective, held.flat()).filter((r) => r.grants.manageMembers === true);
+    return grants.map((r) => r.id).sort();
+  };
+  const body = (manageMembers: boolean) => ({
+    name: { en: 'x_lesser' },
+    grants: { manageMembers },
+    rules: { [DEAL]: { read: { allow: true } } },
+  });
+  async function draftWith(manageMembers: boolean) {
+    const before = await getDraft(ws.db);
+    const op = { op: 'update', id: LESSER, body: body(manageMembers) } as unknown as DraftOp;
+    const view = await applyDraftOps(ws.db, seedActor, {
+      expectedRev: before?.rev ?? 0,
+      ops: [op],
+    });
+    return { baseVersion: view.baseVersion, expectedRev: view.rev };
+  }
+  const demoteSecond = () =>
+    call(lesser, 'members.setRoles', { userId: second().userId, roleIds: [READER] });
+  const outcome = (res: Awaited<ReturnType<typeof call>>) => [res.status, issuesOf(res)];
+
+  beforeEach(async () => {
+    await assign(owner, [VIEWER]);
+    await assign(lesser, [LESSER]);
+    await assign(second(), [SECOND]);
+    await assign(publisher(), [PUBLISHER]);
+    await assign(target(), [READER]);
+  });
+  afterEach(async () => {
+    const live = await getDraft(ws.db);
+    const lesserRole = live?.doc.objects.find((o) => o.id === LESSER)?.body as
+      | { grants: { manageMembers: boolean } }
+      | undefined;
+    if (!live?.open && lesserRole?.grants.manageMembers) return;
+    await publish(ws.db, seedActor, await draftWith(true));
+  });
+
+  it('a publish takes manageMembers from the one role first: setRoles is refused last_admin', async () => {
+    const input = await draftWith(false);
+    const [published, demoted] = await inLockOrder(
+      () => call(publisher(), 'builder.publish', input),
+      demoteSecond,
+    );
+    expect([outcome(published), outcome(demoted)]).toEqual([
+      [200, undefined],
+      [422, [{ path: 'roleIds', code: 'last_admin' }]],
+    ]);
+    expect(await managing()).toEqual([SECOND]);
+  });
+
+  it('the same with remove: last_admin, and the member stays with their role', async () => {
+    const input = await draftWith(false);
+    const [published, removed] = await inLockOrder(
+      () => call(publisher(), 'builder.publish', input),
+      () => call(lesser, 'members.remove', { userId: second().userId }),
+    );
+    expect([outcome(published), outcome(removed)]).toEqual([
+      [200, undefined],
+      [422, [{ path: 'userId', code: 'last_admin' }]],
+    ]);
+    expect(await managing()).toEqual([SECOND]);
+    expect(await memberIds()).toContain(second().userId);
+  });
+
+  it('the role write comes first: the publish is refused last_admin', async () => {
+    const input = await draftWith(false);
+    const [demoted, published] = await inLockOrder(demoteSecond, () =>
+      call(publisher(), 'builder.publish', input),
+    );
+    expect([outcome(demoted), outcome(published)]).toEqual([
+      [200, undefined],
+      [422, [{ path: `objects.${LESSER}`, code: 'last_admin' }]],
+    ]);
+    expect(await managing()).toEqual([LESSER]);
+  });
+
+  it('a role given to the target meanwhile is not taken away unjudged', async () => {
+    await assign(owner, [ADMIN]);
+    for (const [path, input] of [
+      ['members.setRoles', { userId: target().userId, roleIds: [] }],
+      ['members.remove', { userId: target().userId }],
+    ] as const) {
+      await assign(target(), [READER]);
+      const [given, taken] = await inLockOrder(
+        () =>
+          call(owner, 'members.setRoles', { userId: target().userId, roleIds: [READER, ADMIN] }),
+        () => call(lesser, path, input),
+      );
+      expect([outcome(given), outcome(taken)], path).toEqual([
+        [200, undefined],
+        [422, exceeds(ADMIN)],
+      ]);
+      expect(await held(target())).toEqual([ADMIN, READER].sort());
+    }
+  });
+
+  it('an actor whose own role was taken meanwhile hands out nothing', async () => {
+    await assign(owner, [ADMIN]);
+    const [taken, given] = await inLockOrder(
+      () => call(owner, 'members.setRoles', { userId: lesser.userId, roleIds: [] }),
+      () =>
+        call(lesser, 'members.setRoles', { userId: target().userId, roleIds: [READER, SECOND] }),
+    );
+    expect([outcome(taken), outcome(given)]).toEqual([
+      [200, undefined],
+      [422, exceeds(SECOND)],
+    ]);
+    expect(await held(target())).toEqual([READER]);
   });
 });
 

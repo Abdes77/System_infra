@@ -2,7 +2,7 @@
 // grant `manageMembers` (checked by the request path before a handler runs). Members and
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
 import { effectiveConfig } from '@erp/config';
-import { loadConfigInput, rolesOf, toSchemaView } from '@erp/config/server';
+import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { covers, grantsOf, type RoleDef, rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
@@ -81,16 +81,22 @@ const seatLimitOf = (t: TenantContext): number | null => t.limits.seats ?? null;
 
 /**
  * The delegation rule as the request path reads it (design part 12, 2.13): the live roles of the
- * tenant's **published** configuration (never a preview or a draft), expanded, and the roles the
- * member of the request holds there, read from the database now (a support session is its member).
+ * tenant's **published** configuration (never a preview or a draft), expanded. The actor is the
+ * member of the request (a support session is its member).
  */
 interface Delegation {
-  /** The live role of the published configuration with this id, expanded; undefined: none. */
-  live(roleId: string): RoleDef | undefined;
+  /** The published version the roles are of. */
+  version: number;
   /** The live roles whose grants hold `manageMembers` (`customize` does not imply it). */
   managers: string[];
-  /** One `exceeds_own_rights` issue (`roleIds.<id>`) per role the actor does not cover. */
-  uncovered(roleIds: readonly string[], options?: { allowGone?: boolean }): ValidationIssue[];
+  /**
+   * One `exceeds_own_rights` issue (`roleIds.<id>`) per role added or removed that the holder of
+   * `actorRoleIds` does not cover, by path.
+   */
+  uncovered(
+    actorRoleIds: readonly string[],
+    change: { before: readonly string[]; after: readonly string[] },
+  ): ValidationIssue[];
 }
 
 async function delegationOf(t: TenantContext): Promise<Delegation> {
@@ -103,21 +109,21 @@ async function delegationOf(t: TenantContext): Promise<Delegation> {
   };
   const liveIds = effective.objects.filter((o) => o.kind === 'role').map((o) => o.id);
   const roles = new Map(rolesOf(effective, liveIds, schemaOf).map((r) => [r.id, r]));
-  const actorRoles = rolesOf(effective, await getUserRoleIds(t.db, t.user.id), schemaOf);
-  const live = (roleId: string) => roles.get(roleId);
   return {
-    live,
+    version: loaded.version,
     managers: [...roles.values()].filter((r) => grantsOf([r]).manageMembers).map((r) => r.id),
-    uncovered(roleIds, options = {}) {
-      return [...new Set(roleIds)]
+    uncovered(actorRoleIds, { before, after }) {
+      const actorRoles = actorRoleIds.flatMap((id) => roles.get(id) ?? []);
+      const covered = (id: string, isGone: boolean): boolean => {
+        const role = roles.get(id);
+        // A role that is no longer live gives nothing: taking it away needs no rights; handing
+        // it out is refused (fail closed; the known-role check normally refused it already).
+        return role === undefined ? isGone : covers(actorRoles, role).ok;
+      };
+      const added = after.filter((id) => !before.includes(id) && !covered(id, false));
+      const removed = before.filter((id) => !after.includes(id) && !covered(id, true));
+      return [...new Set([...added, ...removed])]
         .sort()
-        .filter((id) => {
-          const role = live(id);
-          // A role that is no longer live gives nothing: taking it away needs no rights; handing
-          // it out is refused (fail closed; the known-role check normally refused it already).
-          if (role === undefined) return !options.allowGone;
-          return !covers(actorRoles, role).ok;
-        })
         .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
     },
   };
@@ -126,6 +132,52 @@ async function delegationOf(t: TenantContext): Promise<Delegation> {
 /** The user ids of the tenant's current members, read just before a role write (`last_admin`). */
 async function memberIdsOf(t: TenantContext): Promise<string[]> {
   return (await listMembers(t.headers, t.tenant.id, t.auth)).map((m) => m.userId);
+}
+
+/** A publish came between the reads of a role write and its lock. */
+class ConfigMoved extends Error {}
+/** How often a role write starts again because of that before it gives up. */
+const PUBLISH_TRIES = 5;
+
+/**
+ * Gives a member these roles as the member of the request, judged under the per-tenant lock of
+ * role assignments (permissions.md §7.3), which a publish that takes `manageMembers` from a role
+ * takes as well: the roles they hold, the roles the actor holds and the published version are read
+ * there, so no assignment and no such publish falls between the judgment and the write. The
+ * configuration itself is loaded before the lock (nothing waits for a second connection while it
+ * is held) and loaded anew when its version is no longer the published one. Refused: a role
+ * added or removed that the actor does not cover, and `last_admin`. Answers the roles replaced and
+ * the roles held now.
+ */
+async function assignRoles(
+  t: TenantContext,
+  userId: string,
+  roleIds: readonly string[],
+): Promise<{ before: readonly string[]; after: string[] }> {
+  for (let attempt = 1; attempt <= PUBLISH_TRIES; attempt += 1) {
+    const delegation = await delegationOf(t);
+    const memberIds = await memberIdsOf(t);
+    let before: readonly string[] = [];
+    try {
+      const after = await setUserRoles(t.db, t.actor, userId, roleIds, {
+        max: rolesPerUserLimit(t.limits),
+        memberIds,
+        decide: async (change) => {
+          if ((await publishedVersionIn(change.tx)) !== delegation.version) throw new ConfigMoved();
+          before = change.before;
+          const actorRoleIds = await change.roleIdsOf(t.user.id);
+          return {
+            keepHeld: delegation.managers,
+            issues: delegation.uncovered(actorRoleIds, { before, after: roleIds }),
+          };
+        },
+      });
+      return { before, after };
+    } catch (error) {
+      if (!(error instanceof ConfigMoved)) throw error;
+    }
+  }
+  throw new Error('members: the configuration kept changing while roles were written');
 }
 
 /**
@@ -182,7 +234,10 @@ export const members = {
       const t = tenantContext(context);
       const roleIds = checkRoles(t, input.roleIds, errors);
       // The acceptance (`afterAcceptInvitation`) assigns these roles as checked here.
-      const exceeds = (await delegationOf(t)).uncovered(roleIds);
+      const exceeds = (await delegationOf(t)).uncovered(await getUserRoleIds(t.db, t.user.id), {
+        before: [],
+        after: roleIds,
+      });
       if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
       const limit = seatLimitOf(t);
       if (limit !== null) {
@@ -224,29 +279,22 @@ export const members = {
         return leftBehind(t, input.userId, errors);
       }
       // Removing a member takes all their roles: each live one must be covered (design 2.13).
-      const delegation = await delegationOf(t);
-      const held = await getUserRoleIds(t.db, input.userId);
-      const exceeds = delegation.uncovered(held, { allowGone: true });
-      if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
-      // The roles go first, under the lock, so `last_admin` is decided there: a refused removal
-      // changes nothing, and a removal that fails after this leaves a member without roles
-      // (asking again finishes it), never a non-member holding roles.
-      if (held.length > 0) {
-        try {
-          await setUserRoles(t.db, t.actor, input.userId, [], {
-            keepHeld: delegation.managers,
-            memberIds: await memberIdsOf(t),
-          });
-        } catch (error) {
-          // `last_admin` names the member being removed, the one input of `remove`.
-          if (error instanceof ValidationError) {
-            const issues = error.issues.map((i) =>
-              i.code === 'last_admin' ? { ...i, path: 'userId' } : i,
-            );
-            throw errors.VALIDATION({ data: { issues } });
-          }
-          throw error;
+      // The roles go first, under the lock, so that and `last_admin` are decided there: a refused
+      // removal changes nothing, and a removal that fails after this leaves a member without
+      // roles (asking again finishes it), never a non-member holding roles. A member without
+      // roles goes the same way: only under the lock is it known that they hold none.
+      let held: readonly string[];
+      try {
+        held = (await assignRoles(t, input.userId, [])).before;
+      } catch (error) {
+        // `last_admin` names the member being removed, the one input of `remove`.
+        if (error instanceof ValidationError) {
+          const issues = error.issues.map((i) =>
+            i.code === 'last_admin' ? { ...i, path: 'userId' } : i,
+          );
+          throw errors.VALIDATION({ data: { issues } });
         }
+        throw error;
       }
       let removed: boolean;
       try {
@@ -281,22 +329,8 @@ export const members = {
         throw errors.NOT_FOUND();
       }
       // Every role added and every role removed must be covered by the actor (design 2.13).
-      const delegation = await delegationOf(t);
-      const held = await getUserRoleIds(t.db, input.userId);
-      const exceeds = [
-        ...delegation.uncovered(wanted.filter((id) => !held.includes(id))),
-        ...delegation.uncovered(
-          held.filter((id) => !wanted.includes(id)),
-          { allowGone: true },
-        ),
-      ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-      if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
-      const roleIds = await setUserRoles(t.db, t.actor, input.userId, input.roleIds, {
-        max: rolesPerUserLimit(t.limits),
-        keepHeld: delegation.managers,
-        memberIds: await memberIdsOf(t),
-      });
-      return { userId: input.userId, roleIds };
+      const { after } = await assignRoles(t, input.userId, wanted);
+      return { userId: input.userId, roleIds: after };
     }),
   ),
 };

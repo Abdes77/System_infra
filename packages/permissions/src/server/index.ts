@@ -6,6 +6,7 @@ import {
   type TenantDb,
   type TenantWriteTx,
   ValidationError,
+  type ValidationIssue,
 } from '@erp/db';
 import { ROLE_CACHE_MAX_ENTRIES, ROLE_CACHE_TTL_MS } from '../contract.ts';
 import type { RoleCache, RoleCacheOptions } from './contract.ts';
@@ -15,17 +16,23 @@ export type { RoleCache, RoleCacheOptions } from './contract.ts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ascending = (ids: Iterable<string>): string[] => [...new Set(ids)].sort();
 
+type RoleTx = Pick<TenantWriteTx, 'query' | 'tenantId'>;
+
+/** The role ids a user holds, read in the transaction `tx`: §7.2's answer. */
+async function roleIdsIn(tx: RoleTx, userId: string): Promise<string[]> {
+  if (!UUID.test(userId)) return [];
+  const rows = await tx.query<{ role_id: string }>(
+    `select role_id::text as role_id from tenant.user_roles
+     where tenant_id = $1::uuid and user_id = $2::uuid order by role_id`,
+    [tx.tenantId, userId],
+  );
+  return ascending(rows.map((r) => r.role_id));
+}
+
 /** permissions.md §7.2. */
 export async function getUserRoleIds(db: TenantDb, userId: string): Promise<string[]> {
   if (!UUID.test(userId)) return [];
-  const rows = await db.read((tx) =>
-    tx.query<{ role_id: string }>(
-      `select role_id::text as role_id from tenant.user_roles
-       where tenant_id = $1::uuid and user_id = $2::uuid order by role_id`,
-      [tx.tenantId, userId],
-    ),
-  );
-  return ascending(rows.map((r) => r.role_id));
+  return db.read((tx) => roleIdsIn(tx, userId));
 }
 
 /**
@@ -33,9 +40,7 @@ export async function getUserRoleIds(db: TenantDb, userId: string): Promise<stri
  * first in its transaction, so two changes of one tenant's assignments never interleave and the
  * `last_admin` count of the second sees what the first committed. Held until the transaction ends.
  */
-export async function lockRoleAssignments(
-  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
-): Promise<void> {
+export async function lockRoleAssignments(tx: RoleTx): Promise<void> {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`, [
     tx.tenantId,
   ]);
@@ -46,7 +51,7 @@ export async function lockRoleAssignments(
  * `tenant.user_roles` of the transaction's tenant. Ids that are no lower-case UUID name nobody.
  */
 export async function membersHolding(
-  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  tx: RoleTx,
   roleIds: readonly string[],
   memberIds: readonly string[],
 ): Promise<number> {
@@ -61,15 +66,36 @@ export async function membersHolding(
   return Number(row?.n ?? 0);
 }
 
+/** What `decide` is given: the state under the role-assignment lock, before the write. */
+export interface RoleChange {
+  /** The write's transaction, which holds the lock. */
+  tx: RoleTx;
+  /** The role ids the user holds now, ascending. */
+  before: readonly string[];
+  /** The role ids any user of the tenant holds now, ascending, read in `tx`. */
+  roleIdsOf(userId: string): Promise<string[]>;
+}
+
+/** What `decide` answers. */
+export interface RoleDecision {
+  /**
+   * Roles of which some member of `memberIds` must still hold one after the change when one held
+   * one before it (`last_admin`); the caller gives the live roles that grant `manageMembers`.
+   */
+  keepHeld: readonly string[];
+  /** Why the caller refuses the change; none: it does not. */
+  issues: readonly ValidationIssue[];
+}
+
 /** The options of `setUserRoles` (permissions.md §7.3). */
 export interface SetUserRolesOptions {
   /** More different role ids are refused (`out_of_range`). */
   max?: number;
   /**
-   * Roles of which some member of `memberIds` must still hold one after the change when one held
-   * one before it (`last_admin`); the caller passes the live roles that grant `manageMembers`.
+   * Called once under the lock, before anything is written, so what it reads there is what the
+   * write replaces. What it throws refuses the change.
    */
-  keepHeld?: readonly string[];
+  decide?: (change: RoleChange) => Promise<RoleDecision>;
   /** The tenant's current members, read just before the write; others never count. */
   memberIds?: readonly string[];
 }
@@ -100,26 +126,27 @@ export async function setUserRoles(
     },
     apply: async (tx) => {
       await lockRoleAssignments(tx);
-      const rows = await tx.query<{ role_id: string }>(
-        `select role_id::text as role_id from tenant.user_roles
-         where tenant_id = $1::uuid and user_id = $2::uuid`,
-        [tx.tenantId, userId],
-      );
-      const before = ascending(rows.map((r) => r.role_id));
-      if (options.keepHeld !== undefined) {
+      const before = await roleIdsIn(tx, userId);
+      if (options.decide !== undefined) {
+        const { keepHeld, issues } = await options.decide({
+          tx,
+          before,
+          roleIdsOf: (id) => roleIdsIn(tx, id),
+        });
         // The last holder: no other member holds a kept role, and this user, a member, held one
         // before and holds none after. Decided under the lock, before anything is written.
-        const keep = new Set(options.keepHeld);
+        const keep = new Set(keepHeld);
         const members = options.memberIds ?? [];
         const isMember = members.includes(userId);
         const heldBefore = isMember && before.some((id) => keep.has(id));
         const heldAfter = isMember && after.some((id) => keep.has(id));
         if (heldBefore && !heldAfter) {
           const others = members.filter((id) => id !== userId);
-          if ((await membersHolding(tx, options.keepHeld, others)) === 0) {
+          if ((await membersHolding(tx, keepHeld, others)) === 0) {
             throw new ValidationError([{ path: 'roleIds', code: 'last_admin' }]);
           }
         }
+        if (issues.length > 0) throw new ValidationError([...issues]);
       }
       await tx.query(
         `delete from tenant.user_roles where tenant_id = $1::uuid and user_id = $2::uuid`,

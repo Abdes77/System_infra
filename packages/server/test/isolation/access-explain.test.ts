@@ -2,7 +2,8 @@
 // for a record of B is not found, exactly as for ids that name nothing; for the member of both
 // tenants each tenant explains its own roles, attributes and records; and a tag rule of a role of A
 // never changes what B's schema hides, although both tenants have the role, the field and its tag
-// under the same ids. Each case has a control that the same call works with A's own ids.
+// under the same ids. A condition of a role of A that names a record of B says nothing of that record,
+// and no preview header changes any of it (T12DS09). Each case has a control that the same call works with A's own ids.
 import './faults.ts';
 import {
   applyDraftOps,
@@ -143,6 +144,73 @@ describe('access.explain across tenants', () => {
       expect(e.record?.visible).toBe(true);
       expect(leaksOf(e, t === w.a ? w.b : w.a)).toEqual([]);
     }
+    await expectBUnchanged();
+  });
+
+  it('tenant procedure access.explain: an id of B in a condition of A is a null value, and no preview finds B', async () => {
+    const byIds = newId();
+    const draft = await getDraft(w.a.db);
+    const object = {
+      id: byIds,
+      kind: 'role',
+      key: 'x_by_ids',
+      body: {
+        name: en('By ids'),
+        grants: {},
+        rules: {
+          [w.shared.sharedTypeId]: {
+            read: {
+              allow: true,
+              when: {
+                v: 1,
+                root: {
+                  op: 'in',
+                  left: { field: 'id' },
+                  right: [{ value: w.b.ids.recordId }, { value: w.a.ids.recordId }],
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    const view = await applyDraftOps(w.a.db, actor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [{ op: 'add', object }] as never,
+    });
+    await publish(w.a.db, actor, { baseVersion: view.baseVersion, expectedRev: view.rev });
+    await setUserRoles(w.a.db, actor, w.dual.userId, [byIds]);
+    resetLoaderCaches();
+    const ask = (input: Record<string, unknown>, preview?: string) =>
+      callAs(
+        app,
+        {
+          host: w.a.ids.host,
+          cookie: w.a.owner.cookie,
+          ...(preview ? { headers: { 'x-config-preview': preview } } : {}),
+        },
+        'access.explain',
+        { typeId: w.shared.sharedTypeId, ...input },
+      );
+    for (const preview of [undefined, '1', 'live']) {
+      const res = await ask({ userId: w.dual.userId, recordId: w.a.ids.recordId }, preview);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const e = res.data as AccessExplanation;
+      const read = e.roles[0]?.actions.find((a) => a.action === 'read');
+      expect(read?.conditions.map((c) => c.values)).toEqual([
+        [{ value: null }, { value: w.a.ids.recordId }],
+      ]);
+      expect(read?.holds).toBe(true);
+      expect(leaksOf(e, w.b)).toEqual([]);
+      for (const input of [
+        { userId: w.dual.userId, recordId: w.b.ids.recordId },
+        { userId: w.b.ids.memberId, recordId: w.a.ids.recordId },
+      ]) {
+        expect((await ask(input, preview)).status).toBe(404);
+      }
+    }
+    await setUserRoles(w.a.db, actor, w.dual.userId, [ROLE]);
+    resetLoaderCaches();
     await expectBUnchanged();
   });
 

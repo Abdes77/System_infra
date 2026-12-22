@@ -51,6 +51,7 @@ import { permissionsVersion } from '../context.ts';
 import { cleanFileName } from '../files/detect.ts';
 import { PRINT_RENDER_JOB } from '../jobs/print-render.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { exportAccess } from '../print/access.ts';
 import { buildPrint } from '../print/build.ts';
 import { emailOf } from '../print/email.ts';
 import { PrintRenderError } from '../print/load.ts';
@@ -381,8 +382,12 @@ export const print = {
       const record = await readable(ctx.store, typeId, input.recordId);
       if (!record) throw new NotFoundError('unknown record');
       // A server PDF is an export (design part 12, 2.14): a record the caller reads but may not
-      // export is `FORBIDDEN`. The job builds the document under the caller's export rules.
-      if (!(await ctx.store.allows(typeId, 'export', record.id))) throw new ForbiddenError();
+      // export is `FORBIDDEN`. Asked of the store the job builds the document with, whose rule
+      // also refuses links beside another condition (`actionPolicy`, permissions.md §2.13): the
+      // job would find no record there.
+      if ((await exportAccess(db, ctx, actor).store.get(typeId, record.id)) === null) {
+        throw new ForbiddenError();
+      }
       if (pdfRendererMode() === null || objectStore() === null) {
         throw refuse('pageId', 'print_unavailable');
       }

@@ -29,6 +29,7 @@ export {
   loadConfigInput,
   loaderStats,
   loadTheme,
+  publishedVersionIn,
   resetLoaderCaches,
   roleExpansionStats,
   rolesOf,
