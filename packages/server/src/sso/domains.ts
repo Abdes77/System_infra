@@ -143,8 +143,9 @@ export function listDomains(db: TenantDb): Promise<SsoDomain[]> {
   );
 }
 
-/** One domain of the tenant, or null. */
-export function findDomain(db: TenantDb, domain: string): Promise<SsoDomain | null> {
+/** One domain of the tenant, or null. No row holds a name that is no hostname: it is not looked up. */
+export async function findDomain(db: TenantDb, domain: string): Promise<SsoDomain | null> {
+  if (!isHostname(domain)) return null;
   return db.read(async (tx) => {
     const [row] = await tx.query<Row>(
       `select ${COLUMNS} from tenant.sso_domains where tenant_id = $1::uuid and domain = $2`,
@@ -167,15 +168,19 @@ export function verifiedDomains(db: TenantDb): Promise<string[]> {
   );
 }
 
-/** The domain of an address: the part after the last `@`, lower case; null without one. */
+/**
+ * The domain of an address: the part after the last `@`, lower case, exactly as the SQL of
+ * `signin_sessions_sso_required` reads it (nothing is trimmed). Null when that part is not a
+ * hostname in plain ASCII: `toLowerCase` turns the Kelvin sign into a `k`, so a look-alike must
+ * be refused before it is lowered.
+ */
 export function domainOfAddress(email: string): string | null {
   const at = email.lastIndexOf('@');
   if (at < 0) return null;
-  const domain = email
-    .slice(at + 1)
-    .trim()
-    .toLowerCase();
-  return domain === '' ? null : domain;
+  const part = email.slice(at + 1);
+  if (!/^[A-Za-z0-9.-]+$/.test(part)) return null;
+  const domain = part.toLowerCase();
+  return isHostname(domain) ? domain : null;
 }
 
 /** True when the address belongs to a verified domain of the tenant. */
@@ -296,6 +301,9 @@ export async function removeDomain(db: TenantDb, actor: Actor, domain: string): 
   }
 }
 
+/** Thrown inside `foundChange` when none of the rows is there any more: nothing is written. */
+export class NothingFound extends Error {}
+
 /** A domain whose record was found, with the token the lookup was for. */
 export interface FoundRecord {
   domain: string;
@@ -305,8 +313,9 @@ export interface FoundRecord {
 /**
  * The change for "the record of these domains was found now": `last_checked_at = now()` and, for a
  * domain not verified yet, `verified_at = now()` (`sso.domain.verify`). A row whose token is no
- * longer the one looked up (removed and added again meanwhile) is left as it is. The job runs it
- * through `ctx.commit`, the procedure through `commitChange`.
+ * longer the one looked up (removed and added again meanwhile) is left as it is; when that is so
+ * for every one it throws `NothingFound`, so no audit row says a domain was verified that was not.
+ * The job runs it through `ctx.commit`, the procedure through `commitChange`.
  */
 export function foundChange(
   tenantId: string,
@@ -329,6 +338,7 @@ export function foundChange(
         returning d.domain`,
         [tx.tenantId, found.map((f) => f.domain), found.map((f) => f.token)],
       );
+      if (rows.length === 0) throw new NothingFound();
       return { domains: rows.map((r) => r.domain) };
     },
     audit: (result) => result,
@@ -372,7 +382,16 @@ export function unverifyChange(
   };
 }
 
-/** Sets `last_checked_at` (and `verified_at` when it was null) of the domain found now. */
-export async function markFound(db: TenantDb, actor: Actor, found: FoundRecord): Promise<void> {
-  await commitChange(db, foundChange(db.tenantId, actor, [found]));
+/**
+ * Sets `last_checked_at` (and `verified_at` when it was null) of the domain found now; false when
+ * the row looked up is gone or has another token (nothing is written then).
+ */
+export async function markFound(db: TenantDb, actor: Actor, found: FoundRecord): Promise<boolean> {
+  try {
+    await commitChange(db, foundChange(db.tenantId, actor, [found]));
+    return true;
+  } catch (error) {
+    if (error instanceof NothingFound) return false;
+    throw error;
+  }
 }

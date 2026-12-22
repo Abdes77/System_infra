@@ -6,9 +6,10 @@
 import { commitChange, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { type JobContext, jobByName } from '@erp/jobs';
+import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
+import { tenantDomain } from '../../src/domain.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import {
   SSO_DOMAINS_RECHECK_JOB,
@@ -91,6 +92,11 @@ const domainName = (label = 'corp') => `${unique(label)}.example.com`;
 const rowsOfTenant = (w: Workspace) =>
   sql(w, 'select * from tenant.sso_domains where tenant_id = $1::uuid order by domain', [
     w.tenantId,
+  ]);
+const dropRow = (w: Workspace, domain: string) =>
+  sql(w, 'delete from tenant.sso_domains where tenant_id = $1::uuid and domain = $2', [
+    w.tenantId,
+    domain,
   ]);
 const auditActions = async (w: Workspace, domain: string) =>
   (
@@ -178,8 +184,9 @@ describe('the rules', () => {
   });
 
   it('refuses the platform domains through the procedure, with the real settings', async () => {
-    const own = (process.env.TENANT_DOMAIN || process.env.APP_DOMAIN || '').trim();
-    if (own === '') return;
+    // The domain the workspaces of this run live under: a's host without its own label.
+    const own = a.host.slice(a.host.indexOf('.') + 1);
+    expect(tenantDomain()).toBe(own);
     for (const name of [`corp.${own}`, `${own}.`.toUpperCase()]) {
       const r = await add(a, name);
       expect(r.status, name).toBe(422);
@@ -222,6 +229,11 @@ describe('the rules', () => {
       const r = await add(a, domainName('over'));
       expect(r.status).toBe(422);
       expect(issues(r)).toEqual(['domain:too_many_domains']);
+      expect(await rowsOfTenant(a)).toHaveLength(MAX_SSO_DOMAINS);
+      // Adds at the same time cannot pass the limit together.
+      await dropRow(a, names[0] as string);
+      const racing = await Promise.all([1, 2, 3].map((i) => add(a, domainName(`race${i}`))));
+      expect(racing.map((x) => x.status).sort()).toEqual([200, 422, 422]);
       expect(await rowsOfTenant(a)).toHaveLength(MAX_SSO_DOMAINS);
     } finally {
       await sql(a, 'delete from tenant.sso_domains where tenant_id = $1::uuid', [a.tenantId]);
@@ -340,7 +352,11 @@ describe('add, check, remove', () => {
     expect((await check(a, d)).status).toBe(404);
     expect((await check(a, domainName('never'))).status).toBe(404);
     expect((await remove(a, domainName('never'))).status).toBe(404);
-    expect((await check(a, 'not a domain')).status).toBe(404);
+    // A name no row can hold, the NUL character PostgreSQL refuses included, is no server error.
+    for (const bad of ['not a domain', 'a\u0000b.example.com', '']) {
+      expect((await check(a, bad)).status, JSON.stringify(bad)).toBe(404);
+      expect((await remove(a, bad)).status, JSON.stringify(bad)).toBe(404);
+    }
   });
 });
 
@@ -488,6 +504,11 @@ describe('the store', () => {
     expect(await isVerifiedAddress(db, `ann@${ok}@evil.example.com`)).toBe(false);
     expect(await isVerifiedAddress(db, 'ann')).toBe(false);
     expect(await isVerifiedAddress(db, 'ann@')).toBe(false);
+    // As the SQL reads it: nothing is trimmed, and a look-alike that only lower case turns into
+    // the domain (the Kelvin sign for the k of "ok") is another address.
+    for (const part of [`${ok} `, ` ${ok}`, `${ok}\n`, ok.replace('k', '\u212a'), `${ok}\u0000`]) {
+      expect(await isVerifiedAddress(db, `ann@${part}`), JSON.stringify(part)).toBe(false);
+    }
     await remove(a, ok);
     await remove(a, open);
   });
@@ -538,6 +559,9 @@ describe('the daily recheck sso.domains.recheck', () => {
       queue: 'automation',
       feature: 'core',
     });
+    expect(registeredSchedules().filter((x) => x.job === job)).toEqual([
+      { name: SSO_DOMAINS_RECHECK_JOB, job, everySeconds: 86_400 },
+    ]);
   });
 
   it('keeps a domain found, unverifies one failing 7 days and mails once, leaves one failing 6 days', async () => {
@@ -620,9 +644,24 @@ describe('the daily recheck sso.domains.recheck', () => {
         `update tenant.sso_domains set token = 'new' where tenant_id = $1::uuid and domain = $2`,
         [a.tenantId, pending],
       );
-    await check(a, pending);
+    const raced = await check(a, pending);
+    expect(raced.data).toEqual({ domain: pending, verifiedAt: null, found: false });
     expect((await rowOf(a, pending))?.verified_at).toBeNull();
+    // Nothing was verified, so the audit log does not say so.
+    expect(await auditActions(a, pending)).toEqual(['sso.domain.add']);
+
+    // A domain removed during its check is gone, for the person and for the recheck.
+    const gone = await verified(a, 'gone', 1);
+    dns[`_vanyre-verify.${gone.domain}`] = [[gone.token]];
+    duringLookup = () => dropRow(a, gone.domain);
+    expect((await check(a, gone.domain)).status).toBe(404);
+    duringLookup = null;
+    const later = await verified(a, 'gone-later', 1);
     await remove(a, checked.domain);
+    dns = { [`_vanyre-verify.${later.domain}`]: [[later.token]] };
+    duringLookup = () => dropRow(a, later.domain);
+    await ssoDomainsRecheckRun(ctxOf(a));
+    expect(await auditActions(a, later.domain)).toEqual(['sso.domain.add']);
     await remove(a, pending);
   });
 

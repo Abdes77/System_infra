@@ -16,6 +16,7 @@ import { ssoDomainUnverifiedMessage } from '../emails/index.ts';
 import {
   foundChange,
   listDomains,
+  NothingFound,
   NothingToUnverify,
   recordFound,
   recordName,
@@ -55,7 +56,14 @@ export async function ssoDomainsRecheckRun(
     return (l.d.lastCheckedAt ?? (l.d.verifiedAt as Date)) <= cutoff;
   });
 
-  if (found.length > 0) await ctx.commit(foundChange(ctx.tenantId, ctx.actor, found));
+  if (found.length > 0) {
+    try {
+      await ctx.commit(foundChange(ctx.tenantId, ctx.actor, found));
+    } catch (error) {
+      // Every one of them was removed meanwhile.
+      if (!(error instanceof NothingFound)) throw error;
+    }
+  }
   const unverified: string[] = [];
   for (const { d } of lost) {
     try {
@@ -68,8 +76,9 @@ export async function ssoDomainsRecheckRun(
   }
   if (unverified.length === 0) return;
 
-  // The admins are told once per domain; a failed mail is thrown after every one was tried, and
-  // the idempotency key keeps a retried run from mailing twice.
+  // The admins are told once per domain; a failed mail is thrown after every one was tried, so the
+  // failure is reported. A retried run finds the domain unverified already and does not mail again
+  // (docs/DECISIONS.md, T12ES05).
   const [admins, info] = await Promise.all([
     tenantAdmins(ctx.tenantId),
     platformApi().email_tenant_info(ctx.tenantId),

@@ -61,11 +61,12 @@ export const signinCompany = {
       const domain = normaliseDomain(input.domain);
       const row = await findDomain(t.db, domain);
       if (!row) throw (errors as Raise).NOT_FOUND?.();
-      const found = await recordFound(row.domain, row.token);
-      if (!found) return { domain, verifiedAt: row.verifiedAt?.toISOString() ?? null, found };
-      await markFound(t.db, t.actor, row);
+      // A row removed, or removed and added again, during the lookup is not the one found.
+      const found =
+        (await recordFound(row.domain, row.token)) && (await markFound(t.db, t.actor, row));
       const after = await findDomain(t.db, domain);
-      return { domain, verifiedAt: after?.verifiedAt?.toISOString() ?? null, found };
+      if (!after) throw (errors as Raise).NOT_FOUND?.();
+      return { domain, verifiedAt: after.verifiedAt?.toISOString() ?? null, found };
     }),
   ),
 

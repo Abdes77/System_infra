@@ -272,6 +272,7 @@ code).
 | T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
 | T12E | T12ES03 | independent review of migrations 1204/1210, the four sign-in definer functions and the frozen allow-list and tenancy §1.3 change, done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | T12ES04 | independent review of the OIDC client secret sealing (reuse of the part-8 secret box) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
+| T12E | T12ES05 | independent review of verified domains and the recheck schedule (sign-in) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 
 ## T05
 
