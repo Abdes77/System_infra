@@ -1730,3 +1730,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
 | 2026-12-22 | TADBS14b | KAD14 | 31 of 31 operations, 9 confirmed on the page | target met |
 | 2026-12-22 | TADBS14b | KAD14-plain | 0 plain e-mail or phone in 560 built requests | target met |
+| 2026-12-22 | TADBS14b | K6 | navigation p95 66.9 ms; shell 319.71 kB gzip | target met; visited p95 66.9 ms, hovered p95 36.3 ms; browser test e2e/perf/navigation.spec.ts |
