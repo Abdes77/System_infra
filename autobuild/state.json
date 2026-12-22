@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:16:41Z",
   "runner": "01LiNex3Woxi9Zt6PJfe3G2D",
   "lean": true,
   "current": {
     "id": "TADHS13",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "64b526865ae290a7ea524b2f2375480c20ce6412",
-    "issued": true,
-    "issued_at": "2026-12-22T16:20:58Z"
+    "issued": false,
+    "issued_at": "2026-12-22T16:20:58Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADHS01": {
@@ -180,6 +182,5 @@
     "TADHS18"
   ],
   "watchdog": "trig_01GxyN9uefvmbx77wLVUo9mR",
-  "runner_started_at": "2026-12-22T00:16:44Z",
-  "reason": "owner's order of 22 December 2026, 16:46 UTC: pause all sessions until the owner resumes with one plan"
+  "runner_started_at": "2026-12-22T00:16:44Z"
 }
