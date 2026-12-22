@@ -23,6 +23,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import type { JobContext } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { decodeCursor, encodeCursor } from '../email/log.ts';
 import {
@@ -351,6 +352,59 @@ export async function removeConversation(
       { topic: 'ai.conversation_removed', payload: { conversationId: r.id, userId: actor.userId } },
     ],
   });
+}
+
+/** The most conversations one run of `ai.conversations.expire` deletes (§2.26). */
+export const EXPIRE_BATCH = 500;
+
+/**
+ * Deletes at most `EXPIRE_BATCH` conversations of the run's tenant whose `expires_at` is before
+ * `now`, the longest expired first, with their messages (the foreign key cascades), in one
+ * `ctx.commit` with the job's actor: audit `ai.conversations_expire` and the event
+ * `ai.conversations_expired`, the count only. A conversation another transaction holds (a question
+ * being added moves its `expires_at`) is passed over. Nothing is written when none has expired.
+ * Returns the number deleted.
+ */
+export async function expireConversations(
+  ctx: Pick<JobContext, 'tenantId' | 'db' | 'actor' | 'commit'>,
+  now: Date,
+): Promise<number> {
+  const at = now.toISOString();
+  const [due] = await ctx.db.read((tx) =>
+    tx.query(
+      `select 1 as due from tenant.ai_conversations
+        where tenant_id = $1::uuid and expires_at < $2::timestamptz
+        limit 1`,
+      [tx.tenantId, at],
+    ),
+  );
+  if (!due) return 0;
+  const { count } = await ctx.commit<{ count: number }>({
+    actor: ctx.actor,
+    action: 'ai.conversations_expire',
+    object: { kind: 'ai_conversation', id: ctx.tenantId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await tx.query(
+        `with due as materialized (
+           select id from tenant.ai_conversations
+            where tenant_id = $1::uuid and expires_at < $2::timestamptz
+            order by expires_at
+            limit $3
+              for update skip locked
+         )
+         delete from tenant.ai_conversations c using due
+          where c.tenant_id = $1::uuid and c.id = due.id
+          returning 1 as deleted`,
+        [tx.tenantId, at, EXPIRE_BATCH],
+      );
+      return { count: rows.length };
+    },
+    audit: (r) => ({ count: r.count }),
+    events: (r) => [{ topic: 'ai.conversations_expired', payload: { count: r.count } }],
+  });
+  return count;
 }
 
 /** A stored message of a conversation, as `ai.conversationGet` and the history read it. */
