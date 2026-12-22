@@ -1,0 +1,33 @@
+{
+  "name": "@erp/intake-files",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "chardet": "catalog:",
+    "csv-parse": "catalog:",
+    "fflate": "catalog:",
+    "file-type": "catalog:",
+    "iconv-lite": "catalog:",
+    "papaparse": "catalog:",
+    "read-excel-file": "catalog:",
+    "saxen": "catalog:",
+    "vcf": "catalog:",
+    "yauzl": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/papaparse": "catalog:",
+    "@types/vcf": "catalog:",
+    "@types/yauzl": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

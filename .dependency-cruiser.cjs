@@ -22,6 +22,7 @@ const folders = [
   'packages/formula',
   'packages/i18n',
   'packages/intake',
+  'packages/intake-files',
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
@@ -78,6 +79,9 @@ const allowed = {
   'packages/script-sandbox': [],
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
+  // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
+  // import it.
+  'packages/intake-files': [],
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],
@@ -219,6 +223,7 @@ const serverOnly = [
   'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
+  'packages/intake-files',
 ];
 for (const f of folders) {
   if (f === 'apps/client') {
@@ -251,6 +256,8 @@ for (const f of folders) {
   if (f === 'packages/stock') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
   if (f === 'packages/intake') continue;
+  // @erp/intake-files imports no workspace package either (part 40, 14.2).
+  if (f === 'packages/intake-files') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
