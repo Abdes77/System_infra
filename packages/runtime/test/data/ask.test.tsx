@@ -2,9 +2,11 @@
 // `ai.chat`, it calls `ai.ask` and turns the daily limit into a code of its own. With
 // `ai.history` as well (step T13DS08) it also works on the user's stored conversations.
 import { type AskPart, type AskRunner, useAsk } from '@erp/blocks';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { RuntimeApi } from '../../src/index.ts';
-import { FakeApiError, fakeApi, type Mounted, meOf, mountRuntime } from './helpers.tsx';
+import { createRuntimeQueryClient, type RuntimeApi, RuntimeDataProvider } from '../../src/index.ts';
+import { FakeApiError, fakeApi, flush, type Mounted, meOf, mountRuntime } from './helpers.tsx';
 
 let mounted: Mounted | undefined;
 let runner: AskRunner | null | undefined;
@@ -201,13 +203,48 @@ describe('useAsk and stored conversations', () => {
     });
   });
 
+  it('keeps one runner across renders when the client makes new procedures per read', async () => {
+    // An oRPC client answers each property read with a new proxy.
+    const fake = fakeApi();
+    fake.me.mockResolvedValue({ ...meOf(), features: HISTORY });
+    const api = new Proxy(fake.api, {
+      get: (target, key, receiver) =>
+        key === 'ai' ? historyApi() : Reflect.get(target, key, receiver),
+    });
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const client = createRuntimeQueryClient();
+    mounted = { client, unmount: () => act(async () => root.unmount()) };
+    const draw = (n: number) =>
+      act(async () =>
+        root.render(
+          <RuntimeDataProvider api={api} queryClient={client}>
+            <Probe />
+            <span>{n}</span>
+          </RuntimeDataProvider>,
+        ),
+      );
+    await draw(1);
+    await flush();
+    const first = runner;
+    expect(membersOf(first)).toEqual(['ask', ...MEMBERS].sort());
+    await draw(2);
+    await flush();
+    expect(host.textContent).toBe('2');
+    expect(runner).toBe(first);
+  });
+
   it('declares the parts as the API contract does', () => {
     type Converse = NonNullable<NonNullable<RuntimeApi['ai']>['converse']>;
     type AnswerPart = Awaited<ReturnType<Converse>>['message']['parts'][number];
     expectTypeOf<AskPart>().toExtend<AnswerPart>();
     expectTypeOf<AnswerPart>().toExtend<AskPart>();
     // Assignability does not see an optional key that only one side has.
+    type Keys<P> = P extends { kind: infer K } ? [K, keyof P] : never;
+    expectTypeOf<Keys<AskPart>>().toEqualTypeOf<Keys<AnswerPart>>();
     type Query<P> = Extract<P, { kind: 'chart' }> extends { query: infer Q } ? Q : never;
     expectTypeOf<keyof Query<AskPart>>().toEqualTypeOf<keyof Query<AnswerPart>>();
+    type QueryScope<P> = Query<P> extends { scope?: infer S } ? NonNullable<S> : never;
+    expectTypeOf<keyof QueryScope<AskPart>>().toEqualTypeOf<keyof QueryScope<AnswerPart>>();
   });
 });
