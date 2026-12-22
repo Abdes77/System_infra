@@ -33,7 +33,7 @@
    "part": 46,
    "name": "A screen made of existing blocks: described, checked for the person, trimmed, drawn",
    "needs": [],
-   "steps_estimate": 9,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tas10",
    "priority": 3
   },

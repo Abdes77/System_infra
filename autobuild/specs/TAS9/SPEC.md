@@ -24,7 +24,7 @@ Before writing a piece that is not special to this product, look for an installe
 
 - **Q46.160 Table and key.** Tenant `4630` as design section 3; feature `assistant.files`, off.
 - **Q46.161 Procedures.** Group `assistantFiles`, feature `assistant.files`: `add({ fileId }) → { state, kind, code? }`, `get({ fileId }) → { name, state, kind, pages, code?, notices }`, `remove({ fileId })`. Only the caller's own upload that no record holds; anything else `NOT_FOUND`. `add` waits for the scan: `waiting` until `clean`; `infected` or
-  `failed` is `file_blocked`. At most 20 files a user at a time (`too_many`). Rows are removed after 24 hours by `assistantFiles.sweep` (daily, repeatable).
+  `failed` is `file_blocked`. At most 20 files a user at a time (`too_many`). Rows are removed after 24 hours by `assistantFiles.sweep` (daily, repeatable). Rows in `assistant/rules/assistantFiles.ts` (all `never`) when TAS8 is in `main`; otherwise TAS8 adds them when it merges `main`.
 - **Q46.162 The readers.** `registerFileReader`, `FileReader`, `FileContent` of design 4.5. One reader per kind; a kind without a reader is `kind_not_readable`. Reading happens once, in `get` or `add`, at most 8 seconds, outside any transaction; two at once store one result.
 - **Q46.163 Pictures.** JPEG and PNG. Kind and size are read from the header without decoding; longest side at most 2,576, at most 3,750,000 bytes, else `picture_too_large`. JPEG: only the parts needed to show the picture are copied (all APPn but APP0 and APP2, and comments, are cut); PNG: only `IHDR`, `PLTE`, `tRNS`, `gAMA`, `sRGB`, `iCCP`, `pHYs`, `IDAT`, `IEND`. Bytes after the end are cut. A picture turned by its hidden mark is refused as
   `picture_turned` (the browser side turns it before upload). GIF and WebP: `picture_kind` (the browser side makes JPEG of them).
@@ -51,7 +51,7 @@ Nothing: no screen, the key is off.
 
 ## Independent review
 
-Step S07, Opus at high effort. Access to attachments goes through the existing function of the record store; no right changes, so no Fable step.
+Step S07, on Fable at high effort: `attachmentForModel` is a new way to the bytes of attachments.
 
 ## Frozen clauses changed
 
@@ -82,11 +82,11 @@ the database or on concurrency; every review by an agent that did not see the wo
 | --- | --- | --- | --- | --- | --- | --- |
 | TAS9S01 | Table and key | build | `4630`, factory, grants, feature. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q46.160 |
 | TAS9S02 | Pictures | build | Header, limits, cutting, hostile files. `pnpm test packages/server/test/assistant-files` | opus, high | opus, high | Q46.163 |
-| TAS9S03 | Readers, text, CSV | build | Registry, lines, `neutral` moved with its behaviour unchanged. The same suite, `pnpm test packages/server/test/knowledge` | opus, high | opus, high | Q46.162, Q46.164 |
+| TAS9S03 | Readers, text, CSV | build | Registry, lines, the word `export` before `neutral` if it is missing (nothing is moved). The same suite | opus, high | opus, high | Q46.162, Q46.164 |
 | TAS9S04 | Procedures and sweep | build | Q46.161; the job killed and run twice; isolation inputs. The suite, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q46.161 |
 | TAS9S05 | For the model | build | `fileForModel`, `attachmentForModel` with the caller's store. The suite | opus, high | opus, high | Q46.165 |
 | TAS9S06 | The browser side | build | `prepareFile`, `sendFile` with a fake canvas; one browser test that a turned photo comes out upright and without its place. `pnpm test packages/runtime`, `pnpm test:e2e` | sonnet, medium | opus, high | Q46.166 |
-| TAS9S07 | Harden | harden | A read as the sender of a hostile file and as a colleague; findings repaired. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q46.167 |
+| TAS9S07 | Independent review | review | `attachmentForModel` and who reaches which file; a read as the sender of a hostile file and as a colleague; findings repaired, each with a case. `node tools/checks/findings.mjs --closed TAS9S07`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | **fable, high** | Q46.167 |
 | TAS9S08 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1,kpi:k2,kpi:k4 --strict` | sonnet, medium | none | all |
 | TAS9S09 | Documents | docs | Q46.168 | sonnet, medium | sonnet, medium | Q46.168 |
 

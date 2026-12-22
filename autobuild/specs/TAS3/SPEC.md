@@ -20,7 +20,7 @@ Before writing a piece that is not special to this product, look for an installe
 - `apps/client/vercel.json` sends `Permissions-Policy: camera=(), microphone=(), geolocation=()` and a `default-src 'self'` without `media-src`: today the browser gives no microphone and plays no sound made in the page. Pinned by
   `packages/server/test/security/F-07-headers.test.ts` and the fixtures of `tools/checks/deploy-config.mjs`.
 - The provider: Azure Speech. From its documentation (read 22 December 2026): `POST https://<resource or region>.../speechtotext/transcriptions:transcribe?api-version=2025-10-15`, a form with `audio` and `definition` (`locales`, `phraseList`), key in `Ocp-Apim-Subscription-Key`; takes WebM, OGG, MP3, WAV, FLAC, AAC. Regions with it in the EU: `swedencentral`, `westeurope`, `northeurope`, `francecentral`, `germanywestcentral`, `italynorth`. Text to
-  speech takes SSML and answers MP3. **Read the documentation again before writing**; where it differs, it is right.
+  speech takes SSML and answers MP3. Neither fast transcription nor real-time synthesis stores anything after the answer. Checked and open facts, with sources: table in design D11; the ones marked "to check in TAS3" are step S01's. Where the documentation differs, it is right.
 
 ## Requirements
 
@@ -30,23 +30,23 @@ Before writing a piece that is not special to this product, look for an installe
 - **Q46.72 `voice.transcribe`** (design 4.4). Kind of sound found from the bytes: `audio/webm`, `audio/ogg`, `audio/mp4`, `audio/mpeg`, `audio/wav`; at most 120 seconds and 1.5 MB. `VALIDATION`: `sound_kind`, `sound_long`, `sound_empty`, `voice_language`, `voice_day`. Locale from `lang`, else the
   user's app language, else English. Names help recognition: at most 50 labels of the record types and the workspace's name as phrases; no record data.
 - **Q46.73 `voice.speak`** (design 4.4). The text is escaped into SSML, never taken as SSML. One voice per language in `voices.ts` (English, Swedish, German, French, Spanish, Arabic first), named from the vendor's list; a language without a voice is `voice_language`.
-- **Q46.74 Who.** Feature `assistant.voice`; effect `spend`; refused in a support session and preview; `assistantMode() === 'off'` refuses when TAS8 is in `main` (else TAS1 adds that line).
-- **Q46.75 Limit and usage.** Limit key `voice.user_day_seconds` (default 1,800, heard and spoken seconds together; spoken seconds are counted as characters / 15). The day's sum per user is kept in the shared counters by adding seconds (extend `countDailyKey` by an amount, its present callers unchanged). Metrics
-  `voice_in_seconds`, `voice_out_characters`, `voice_requests`.
+- **Q46.74 Who.** Feature `assistant.voice`; effect `spend`; refused in a support session and preview. The stop for all is added by TAS1. Rows in `assistant/rules/voice.ts` (all `never`) when TAS8 is in `main`; otherwise TAS8 adds them when it merges `main`.
+- **Q46.75 Limits and usage.** Limit key `voice.user_day_seconds` (default 1,800, heard and spoken seconds together; spoken seconds are counted as characters / 15). The day's sum per user is kept in the shared counters by adding seconds (extend `countDailyKey` by an amount, its present callers unchanged). Metrics
+  `voice_in_seconds`, `voice_out_characters`, `voice_requests`, and `voice_seconds` (both ways). Quota `voice.seconds_month` over `voice_seconds` (`docs/HOWTO.md` "Add a quota"): `defineQuota`, `meta.quota` on both procedures, `QUOTA_SITES`; the plan gives its value (part 42), none means no quota.
 - **Q46.76 Nothing is kept** by default: no sound and no transcript in a table, a log, an error or a trace; proven by a test with a marker.
 - **Q46.77 Keeping, if the tenant wants.** Setting `voice.keepRecordings` of module `assistant` (off). On: after a successful transcription the sound is stored (kind `voice_recording`, already checked) with a row of `tenant.voice_recordings`; removed after 30 days by the job `voice.recordings.sweep`, which can be killed and run twice. Only the
   speaker lists and removes them. The answer of `transcribe` says `kept: true`.
 - **Q46.78 The browser may listen and play.** `apps/client/vercel.json`: `microphone=(self)`, `media-src 'self' blob:`; admin and portal unchanged; the header test and the deploy check follow. A `packages/runtime/src/assistant/recorder.ts` without any look: `startRecording()`, `stop() → { bytes, contentType, seconds }`, using `MediaRecorder`, WebM/Opus or MP4, 32 kbit/s, microphone released at once at stop,
   leaving the page or 120 s; loaded only when used.
 - **Q46.79 Isolation.** Case inputs for the four procedures and the job; attack case 4 of design 5.2.
-- **Q46.80 Live and documents.** `packages/server/test/live/speech.live.test.ts` (30 recordings of made-up sentences in English, Swedish, German, made by the provider's own voices and by one free data set with an allowed licence if one is found; KAS13), runs only with a key. `docs/HUMAN_TODO.md`: the lines of design section 11, point 9 (TAS3).
+- **Q46.80 Live and documents.** `packages/server/test/live/speech.live.test.ts` (40 recordings of people, 10 each in English, Swedish, German and Arabic, from a data set whose licence `CLAUDE.md` allows or that is in the public domain; its name and licence in `THIRD_PARTY.md`. The provider's own voices are not used: they do not measure people. Without such a data set for a language its figure is "not measured"; KAS13), runs only with a key. `docs/HUMAN_TODO.md`: the lines of design section 11, point 9 (TAS3).
   `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Replace the voice provider"), `docs/SETTINGS.md`, `docs/plan/COSTS.md` (price, once read), `docs/DECISIONS.md`.
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KAS13 voice | live: ≤ 12 % words wrong; not live: marked so. Our own share ≤ 200 ms at p95 with the stand-in | `pnpm test:live speech`; `pnpm test packages/server/test/voice` |
+| KAS13 voice | live: ≤ 12 % words wrong per language; not live: marked so. Our own share ≤ 200 ms at p95 with the stand-in | `pnpm test:live speech`; `pnpm test packages/server/test/voice` |
 | Nothing kept | 0 markers found in tables, logs, errors | `pnpm test packages/server/test/voice` |
 | K5 size of the start of the app | unchanged | `pnpm kpi:k5` |
 | K1 isolation | 0 leaks, every new table, procedure and job covered | `pnpm kpi:k1 --gate` |
@@ -73,7 +73,7 @@ Live two-way speech; wake words; recognising who speaks; voice for the portal; c
 
 - Azure Speech, region Sweden Central; Deepgram (`api.eu.deepgram.com`) is the runner-up and would be a second file behind the same interface (design D11).
 - 120 seconds per recording; one request, no streaming (design D12).
-- Until the contract says that no sound is kept by the provider, the feature stays in no plan (line in `docs/HUMAN_TODO.md`).
+- Prices are written to `docs/plan/COSTS.md` when an account exists; until then the feature stays in no plan.
 
 ## Screens for later
 

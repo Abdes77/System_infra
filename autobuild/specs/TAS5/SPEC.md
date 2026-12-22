@@ -22,15 +22,15 @@ Before writing a piece that is not special to this product, look for an installe
 ## Requirements
 
 - **Q46.100 Table and key.** Tenant `4640`; `assistant.share`, off; group `screens` gains `share`, `sharedGet`, `sharedList`, `sharedRevoke` (design 4.6).
-- **Q46.101 Sharing.** `screens.share` checks the screen for the sender (`checkScreen`), so nothing the sender may not see is stored; only ids of the tenant's published configuration pass, so personal fields fall out. A repeated `commandId` answers the first share. At most 50 a user a day (`share_day`), 5 addresses each.
-- **Q46.102 The live link.** `sharedGet({ id })`: any member of the workspace signed in; not expired, not revoked, the owner still a member; else `NOT_FOUND`. The answer is `trimScreen(…, { dropText: true })` for the viewer, the number of parts missing, the title and the owner's name. No value of a record, ever. Nothing left: `removed` and an empty screen.
+- **Q46.101 Sharing.** `screens.share` checks the screen for the sender (`checkScreen`), so nothing the sender may not see is stored; only ids of the tenant's published configuration pass, so personal fields fall out. `title` is what the sender types in the share form (at most 120 characters, default the catalog text "Shared screen"); the screen's own title is not taken over, and the assistant leaves `title` empty. A repeated `commandId` answers the first share. At most 50 a user a day (`share_day`), 5 addresses each.
+- **Q46.102 The live link.** `sharedGet({ id })`: any member of the workspace signed in; not expired, not revoked, the owner still a member; else `NOT_FOUND`. For anybody but the owner the answer is `trimScreen(…, { dropText: true })` (no text of the screen, no block sorted or filtered by something hidden, no typed filter value), the number of parts missing, the typed title and the owner's name. No value of a record, ever. Nothing left: `removed` and an empty screen.
 - **Q46.103 The path** `/shared/<id>` in the client app: signed in as everywhere, draws `AnswerScreen`, says how many parts this person may not see. Not signed in: the normal sign-in, then the page. Outside the workspace nothing is shown.
 - **Q46.104 The fixed copy.** `mayExport(ctx)` (tenant has `records.csv` or `reports.export`), else `share_no_export`. Job `screens.share.send`: access of the sender as of now; `permissionsVersion` differs from the one at the request: nothing sent, state `rights_changed`, the sender is notified. The screen becomes a report page in memory (`figure` and `chart` and `list` to their report blocks, `board`, `calendar` and `detail` to a list, `text` as text; a block without a counterpart is named in the copy); the PDF is attached; no copy is kept.
 - **Q46.105 The mail.** Catalog texts in the sender's language: who shares, the title, the note as plain text, the link or the PDF. A member's address goes as `member`, any other as `external`. A link to an outside address says that only users of the workspace can open it.
 - **Q46.106 Once each.** One send per address with `idempotencyKey` `screen-share:<id>:<n>`; the job killed at any point and run twice sends each once; state per address in the row. Addresses in the row are emptied 30 days after sending by `screens.share.expire` (daily), which also removes expired shares.
 - **Q46.107 Audit.** `screen.share`: id, kind, record types, number of addresses, their domains and hashes (as the e-mail log), never the title's or note's text; `screen.share_open` once a day per viewer; `screen.share_revoke`.
 - **Q46.108 The assistant may offer it**, class `always`: rows in `assistant/rules/screens.ts` when TAS8 is in `main` (its check asks for them; if it comes later, TAS8 adds them). The address on the card is written out in full.
-- **Q46.109 Clause 5.7** of `docs/contracts/permissions.md`, wording in design section 6. Isolation inputs, attack cases 4, 12, 13. Documents: `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Add another way to share"), `docs/THREAT_MODEL.md`, `docs/DECISIONS.md`.
+- **Q46.109 Clause 5.7** of `docs/contracts/permissions.md`, wording in design section 6. Isolation inputs, attack cases 4, 12, 13, 18. Documents: `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Add another way to share"), `docs/THREAT_MODEL.md`, `docs/DECISIONS.md`.
 
 ## KPIs of this track
 
@@ -61,7 +61,7 @@ Links that open without the app; sharing by chat or telephone; sharing the assis
 
 ## Decisions taken by default
 
-- A live link carries no text blocks: they may repeat what only the sender may see (design D15).
+- A live link carries no text of the screen, captions and typed filter values included: they may repeat what only the sender may see (design D15). A list filtered by an amount or a typed text is therefore missing for others; the fixed copy has it.
 - 90 days, can be taken back at once; a link stops when its owner leaves the workspace.
 - A copy cannot be called back once sent; the card says so.
 
