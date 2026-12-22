@@ -92,8 +92,12 @@
       "review": "applied"
     },
     "T09FS10": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:58:10Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T09FS11": {
       "status": "todo",

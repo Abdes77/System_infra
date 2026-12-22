@@ -58,7 +58,7 @@
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 120
+      "timeout": 70
     },
     {
       "id": "rehearse:recovery",
@@ -188,6 +188,12 @@
       "command": "node tools/checks/e2e-gate.mjs --reviewed",
       "step": "P00S07",
       "timeout": 30
+    },
+    {
+      "id": "data-sources:safety",
+      "command": "pnpm test packages/server/test/import-schedules/once.test.ts packages/server/test/datasources/leak.test.ts packages/server/test/import-schedules/leak.test.ts",
+      "step": "T09FS10",
+      "timeout": 50
     },
     {
       "id": "egress:attacks",
