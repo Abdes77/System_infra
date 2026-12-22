@@ -2,6 +2,7 @@
 import { KEY_PATTERN, type LocalizedText, parseConfigDoc } from '@erp/config';
 import { describe, expect, it } from 'vitest';
 import { planOptions, wantedField, wantedOptions } from '../../src/intake-setup/fields.ts';
+import { proposeSetup, reviseSetup } from '../../src/intake-setup/match.ts';
 import {
   cleanLabel,
   itemLabel,
@@ -12,7 +13,8 @@ import {
   objectKey,
   wishKeys,
 } from '../../src/intake-setup/names.ts';
-import { ids, SMALL, SMALL_IDS, wishes } from './support.ts';
+import type { Wishes, WishField } from '../../src/intake-setup/types.ts';
+import { EMPTY, ids, liveOf, SMALL, SMALL_IDS, wishes } from './support.ts';
 
 const MEMBERS = ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'prototype'];
 const HOSTILE = [
@@ -162,5 +164,113 @@ describe('hostile: options', () => {
     expect(Object.keys(optionIds)).toHaveLength(HOSTILE.length);
     expect(new Set(added.map((a) => labelKey(a.label))).size).toBe(added.length);
     for (const a of added) expect(a.label).not.toBe('');
+  });
+});
+
+describe('hostile: matching', () => {
+  const live = liveOf(SMALL, EMPTY);
+  const run = (part: Partial<Wishes>, objects = live) =>
+    proposeSetup(wishes(part), objects, { types: {} }, ids());
+  const text = (key: string, more: Partial<WishField> = {}): WishField => ({
+    key,
+    owner: { newType: 't' },
+    label: key,
+    type: 'text',
+    ...more,
+  });
+
+  it('leaves out what belongs to nothing, and makes text of a reference to nothing', () => {
+    const nowhere = ids(0xb000)();
+    const fields = [
+      text('a', { owner: { newType: '__proto__' } }),
+      text('b', { owner: { typeId: nowhere } }),
+      text('c', { owner: { typeId: SMALL_IDS.name } }),
+      text('d', { owner: { typeId: 'constructor' }, type: 'choice', options: [] }),
+      text('e', {
+        owner: { typeId: SMALL_IDS.thing },
+        type: 'reference',
+        target: { typeId: nowhere },
+      }),
+      text('f', {
+        owner: { typeId: SMALL_IDS.thing },
+        type: 'multiReference',
+        target: { newType: 'x' },
+      }),
+      text('g', { owner: { typeId: SMALL_IDS.thing }, type: 'reference' }),
+    ];
+    const options = [
+      { key: 'o', typeId: SMALL_IDS.thing, fieldId: nowhere, options: [] },
+      { key: 'p', typeId: nowhere, fieldId: SMALL_IDS.state, options: [] },
+      { key: 'q', typeId: SMALL_IDS.thing, fieldId: SMALL_IDS.name, options: [] },
+    ];
+    const items = run({ fields, options });
+    expect(items.map((i) => i.choice).join(' ')).toBe(
+      'leave leave leave leave create create create leave leave leave',
+    );
+    expect(items.map((i) => i.parent)).toEqual(items.map(() => undefined));
+    for (const i of items.slice(4, 7)) {
+      expect(i).toMatchObject({ detail: 'text', notes: ['became_text'] });
+    }
+  });
+
+  it('takes every hostile text as a label and a key, and maps to nothing by accident', () => {
+    const types = HOSTILE.map((label, i) => ({ key: `${label}${i}`, label, pluralLabel: label }));
+    const fields = HOSTILE.map((label) =>
+      text(label, {
+        label,
+        owner: { typeId: SMALL_IDS.thing },
+        type: 'choice',
+        options: HOSTILE.map((l, n) => ({ key: l, label: l, order: n })),
+      }),
+    );
+    const w = { types, fields, language: '__proto__', look: { appName: 'x'.repeat(10_000) } };
+    const items = run(w);
+    expect(items).toHaveLength(2 * HOSTILE.length + 1);
+    expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
+    for (const i of items) {
+      expect(i.label).not.toBe('');
+      expect(i.label.length).toBeLessThanOrEqual(200);
+      expect(i.detail.length).toBeLessThanOrEqual(200);
+      if (i.kind === 'field') expect(i.choice).toBe('create');
+    }
+    expect(items.at(-1)?.label).toBe('x'.repeat(60));
+    const chosen = new Set(items.map((i) => i.key));
+    const again = reviseSetup(items, wishes(w), live, { types: {} }, () => '', chosen);
+    expect(again).toEqual(items);
+  });
+
+  it('matches 5,000 fields of one type, with different labels and with equal ones', () => {
+    const count = 5_000;
+    const types = [{ key: 't', label: 'Boat', pluralLabel: '' }];
+    for (const label of [(i: number) => `Field ${i}`, () => 'Field']) {
+      const fields = Array.from({ length: count }, (_, i) => text(`f${i}`, { label: label(i) }));
+      const items = run({ types, fields });
+      expect(items.filter((i) => i.kind === 'field' && i.choice === 'create')).toHaveLength(count);
+
+      const typeId = items[0]?.objectId as string;
+      const objects = [
+        ...live,
+        {
+          id: typeId,
+          kind: 'record_type' as const,
+          key: 'x_boat',
+          rev: 1,
+          body: { name: { en: 'Boat' }, pluralName: { en: 'Boat' }, storage: 'json' as const },
+        },
+        ...items.slice(1).map((item, i) => ({
+          id: item.objectId,
+          kind: 'field' as const,
+          key: `x_f${i}`,
+          rev: 1,
+          body: { typeId, type: 'text' as const, name: { en: item.label }, order: i },
+        })),
+      ];
+      const second = run({ types, fields }, objects);
+      // Every field once, each its own.
+      expect(second.slice(1).map((i) => i.mapTo)).toEqual(items.slice(1).map((i) => i.objectId));
+      const chosen = new Set(second.map((i) => i.key));
+      const w = wishes({ types, fields });
+      expect(reviseSetup(second, w, objects, { types: {} }, () => '', chosen)).toEqual(second);
+    }
   });
 });

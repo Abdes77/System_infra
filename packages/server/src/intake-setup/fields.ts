@@ -101,6 +101,11 @@ const WIDER: Partial<Record<FieldTypeKey, FieldTypeKey>> = {
   url: 'longText',
 };
 
+/** The wider type a wished type also fits, if there is one. */
+export function widerType(type: FieldTypeKey): FieldTypeKey | undefined {
+  return WIDER[type];
+}
+
 /** Existing options by `labelKey`, in every language; the first option with a label has it. */
 function byLabelKey(existing: readonly FieldOption[]): Map<string, string> {
   const ids = new Map<string, string>();
@@ -113,8 +118,31 @@ function byLabelKey(existing: readonly FieldOption[]): Map<string, string> {
   return ids;
 }
 
-/** Whether an existing field can take the values of a wished one. */
-export function fitsField(wanted: WantedField, field: FieldBody): boolean {
+/** The options of one field as `fitsField` counts them; a caller may count more ones in. */
+export interface OptionLabels {
+  count: number;
+  /** The `labelKey` of every label. */
+  labels: Set<string>;
+}
+
+export function optionLabels(existing: readonly FieldOption[]): OptionLabels {
+  return { count: existing.length, labels: new Set(byLabelKey(existing).keys()) };
+}
+
+/**
+ * Whether a field with the options `have` can take the wished ones: it has them all, or there are at
+ * most 200 together.
+ */
+export function hasRoom(wished: readonly WantedOption[], have: OptionLabels): boolean {
+  let room = OPTIONS_MAX - have.count;
+  for (const o of wished) {
+    if (!have.labels.has(labelKey(o.label)) && --room < 0) return false;
+  }
+  return true;
+}
+
+/** Whether an existing field, with the options `have`, can take the values of a wished one. */
+export function fitsField(wanted: WantedField, field: FieldBody, have?: OptionLabels): boolean {
   if (field.typeId !== wanted.typeId) return false;
   if (field.computed !== undefined || field.autoNumber !== undefined) return false;
   if (field.type !== wanted.type) return WIDER[wanted.type] === field.type;
@@ -123,12 +151,8 @@ export function fitsField(wanted: WantedField, field: FieldBody): boolean {
     case 'multiReference':
       return field.targetTypeId === wanted.targetTypeId;
     case 'choice':
-    case 'multiChoice': {
-      const existing = field.options ?? [];
-      const have = byLabelKey(existing);
-      const missing = wanted.options.filter((o) => !have.has(labelKey(o.label))).length;
-      return existing.length + missing <= OPTIONS_MAX;
-    }
+    case 'multiChoice':
+      return hasRoom(wanted.options, have ?? optionLabels(field.options ?? []));
     default:
       return true;
   }
@@ -145,12 +169,13 @@ export interface OptionPlan {
 
 /**
  * Finds the option of every wished one: by label in any language, then the one `pick` names, else a
- * new one. An id of `pick` that is no existing option counts as none.
+ * new one. An id of `pick` that is no existing option counts as none. `newId` is told for which
+ * option it is asked, so a caller can give an id the option had before.
  */
 export function planOptions(
   wished: readonly (WishOption | WantedOption)[],
   existing: readonly FieldOption[],
-  newId: () => string,
+  newId: (option: WantedOption) => string,
   pick?: (option: WantedOption) => string | undefined,
 ): OptionPlan {
   const have = byLabelKey(existing);
@@ -165,7 +190,7 @@ export function planOptions(
     if (byLabel !== undefined) met.add(byLabel);
     let id = byLabel ?? pick?.(option);
     if (id === undefined || !known.has(id)) {
-      id = newId();
+      id = newId(option);
       added.push({ id, label: option.label });
     }
     for (const key of option.keys) pairs.push([key, id]);

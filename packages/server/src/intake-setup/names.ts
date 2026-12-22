@@ -89,12 +89,33 @@ export function nameKey(text: string): string {
  * Whether a key is the key of this label. Only for a label of which a key loses nothing: not one
  * with a letter `slug` drops, nor one whose end it cuts. It does not know what the object with the
  * key is called: `x_sms` can be the key of "Телефон (SMS)", and `x_field` that of any name without
- * a Latin letter.
+ * a Latin letter; `keyIsName` tells.
  */
 export function keyMatches(label: string, key: string): boolean {
   const name = nameKey(label);
-  const short = key.startsWith(TENANT_KEY_PREFIX) ? key.slice(TENANT_KEY_PREFIX.length) : key;
-  return /^[a-z0-9_]+$/.test(name) && name === nameKey(short);
+  return keyKeeps(name) && name === keyName(key);
+}
+
+/** Whether a key keeps all letters of a name, given as `nameKey`. */
+export function keyKeeps(name: string): boolean {
+  return /^[a-z0-9_]+$/.test(name);
+}
+
+/** The name a key stands for, as `keyMatches` compares it. */
+export function keyName(key: string): string {
+  return nameKey(key.startsWith(TENANT_KEY_PREFIX) ? key.slice(TENANT_KEY_PREFIX.length) : key);
+}
+
+/**
+ * Whether the key of an existing object may stand for its name. `names` are the `nameKey`s of its
+ * labels. The key of a workspace's own object was made from a label: when `slug` drops letters of
+ * one, the key can be a mere rest ("Телефон (SMS)" has `x_sms`, "Телефон" `x_field`). The key of a
+ * template object was chosen by its author and stands for it whatever its translations are.
+ */
+export function keyIsName(key: string, names: Iterable<string>): boolean {
+  if (!key.startsWith(TENANT_KEY_PREFIX)) return true;
+  for (const name of names) if (!keyKeeps(name)) return false;
+  return true;
 }
 
 /** How two options are compared: signs count, "C" and "C++" are two. */
