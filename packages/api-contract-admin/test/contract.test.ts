@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation and design', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design and lifecycle', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
@@ -31,6 +31,7 @@ describe('staff contract', () => {
         'fleet',
         'isolation',
         'jobs',
+        'lifecycle',
         'overrides',
         'plans',
         'recordStorage',
@@ -324,5 +325,38 @@ describe('the fleet groups (T11DS04)', () => {
       expect(list.safeParse({ limit: 101 }).success).toBe(false);
       expect(list.safeParse({ limit: 1.5 }).success).toBe(false);
     }
+  });
+});
+
+describe('the lifecycle group (T11FS06)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+
+  it('has retention (tenants.read) and setRetention (tenants.write) of design part 11, 4.6', () => {
+    expect(procedurePaths(adminContract)).toEqual(
+      expect.arrayContaining(['lifecycle.retention', 'lifecycle.setRetention']),
+    );
+    expect(meta('lifecycle.retention')).toEqual({
+      feature: 'admin.core',
+      permission: 'tenants.read',
+    });
+    expect(meta('lifecycle.setRetention')).toEqual({
+      feature: 'admin.core',
+      permission: 'tenants.write',
+    });
+  });
+
+  it('setRetention takes a tenant, a reason and the two optional numbers', () => {
+    const input = inputOf(adminContract.lifecycle.setRetention);
+    expect(input.safeParse({ tenantId: 't', reason: 'asked' }).success).toBe(true);
+    expect(
+      input.safeParse({ tenantId: 't', reason: 'r', closedKeepDays: 45, auditKeepYears: 10 })
+        .success,
+    ).toBe(true);
+    expect(input.safeParse({ tenantId: 't' }).success).toBe(false);
+    expect(input.safeParse({ tenantId: 't', reason: 'r', closedKeepDays: 1.5 }).success).toBe(
+      false,
+    );
+    expect(inputOf(adminContract.lifecycle.retention).safeParse({}).success).toBe(false);
   });
 });

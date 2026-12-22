@@ -7,7 +7,10 @@
 // (a budget that ended, a process that died, a throw):
 //   check    the tenant row is gone and a certificate exists: `done`; not `closed`: `cancelled`
 //            `not_closed`; an open restore run: `failed` `restore_open`; an export of the tenant
-//            `running`: wait a minute (`queued` again); then its Stripe subscriptions are
+//            `running`: wait a minute (`queued` again); an automatic deletion (T11FS06) made
+//            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent (and
+//            `progress.notice` does not say why none can be) or went less than 7 days ago: wait
+//            (`notice.ts`); then its Stripe subscriptions are
 //            cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
 //            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
 //   retain   every audit row of the tenant (both tables, a twin once: `AUDIT_LOG_SOURCE`) older
@@ -240,6 +243,15 @@ export const RETAIN_LAG_MS = 60_000;
 export const DELETE_EXPORT_WAIT_MS = 60_000;
 /** The years the audit log is kept when the tenant has no retention row (owner B4). */
 export const DEFAULT_AUDIT_KEEP_YEARS = 7;
+/** The least time between the notice of an automatic deletion and the deletion (T11FS06). */
+export const NOTICE_LEAD_DAYS = 7;
+export const NOTICE_LEAD_MS = NOTICE_LEAD_DAYS * 86_400_000;
+/** The `reason` of the automatic deletion (`requested_by` null), created by `lifecycle/auto.ts`. */
+export const AUTOMATIC_REASON = 'automatic';
+/** `progress.notice` of an automatic deletion whose tenant has nobody to tell (`notice.ts`). */
+export const NO_BILLING_USER = 'no_billing_user';
+/** How long the check of an automatic deletion waits for its notice before it looks again. */
+export const NOTICE_WAIT_MS = 3_600_000;
 
 /** The two audit tables, unqualified: purged last, after the retain tail. */
 const AUDIT_TABLE_NAMES: readonly string[] = AUDIT_TABLES.map((t) => t.slice('tenant.'.length));
@@ -284,6 +296,8 @@ interface DeleteCursor {
   rows: Record<string, number>;
   /** The subscription Stripe did not cancel (a failed check). */
   stripeSubscriptionId?: string;
+  /** Why an automatic deletion went without a notice (`progress.notice`, T11FS06). */
+  notice?: string;
 }
 
 const PHASES: readonly DeletePhase[] = ['check', 'retain', 'objects', 'purge', 'platform'];
@@ -303,6 +317,7 @@ function cursorOf(raw: Record<string, unknown>): DeleteCursor {
     purge: c.purge ?? null,
     rows: c.rows ?? {},
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
+    ...(typeof c.notice === 'string' ? { notice: c.notice } : {}),
   };
 }
 
@@ -323,6 +338,7 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
     tablesDone: c.purge?.index ?? 0,
     tables: c.purge?.tables.length ?? 0,
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
+    ...(c.notice ? { notice: c.notice } : {}),
   };
 }
 
@@ -366,6 +382,38 @@ async function exportRunning(tenantId: string): Promise<boolean> {
     [tenantId],
   );
   return row !== undefined;
+}
+
+/** An operation the hourly part created (`lifecycle/auto.ts`), not one staff asked for or took over. */
+const isAutomatic = (operation: Operation): boolean =>
+  operation.requestedBy === null && operation.reason === AUTOMATIC_REASON;
+
+/**
+ * Whether an automatic deletion may go on (design 2.12, T11FS06): `reclosed` when it was made for
+ * an earlier closing (the tenant was reopened and closed again since); a time to wait for when its
+ * notice was not sent yet (the hourly part tries each hour) or was sent less than
+ * NOTICE_LEAD_DAYS ago; else null, or the code of why no notice could be sent.
+ */
+async function noticeState(
+  operation: Operation,
+  closedAt: string | null,
+  now: Date,
+): Promise<'reclosed' | Date | string | null> {
+  if (closedAt !== null && Date.parse(operation.createdAt) < Date.parse(closedAt)) {
+    return 'reclosed';
+  }
+  const [row] = await authDb('admin').query<{ sent: string | null; notice: string | null }>(
+    `select to_char(notice_sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as sent,
+            progress->>'notice' as notice
+       from platform.tenant_operations where id = $1::uuid`,
+    [operation.id],
+  );
+  if (row?.sent) {
+    const due = Date.parse(row.sent) + NOTICE_LEAD_MS;
+    return due > now.getTime() ? new Date(due) : null;
+  }
+  if (row?.notice) return row.notice;
+  return new Date(now.getTime() + NOTICE_WAIT_MS);
 }
 
 type CertificateRow = { rows: Record<string, number>; files_removed: string; retained: unknown };
@@ -501,6 +549,12 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             };
           }
           if (tenant.status !== 'closed') return { cancelled: 'not_closed' };
+          if (isAutomatic(operation)) {
+            const notice = await noticeState(operation, tenant.closed_at, ctx.now);
+            if (notice === 'reclosed') return { cancelled: 'not_closed' };
+            if (notice instanceof Date) return { wait: notice };
+            if (notice !== null) c.notice = notice;
+          }
           if (await hasOpenRestoreRun(tenantId)) return { failed: 'restore_open' };
           if (await exportRunning(tenantId)) {
             return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };

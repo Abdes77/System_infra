@@ -200,6 +200,8 @@ describe('no record data in a staff answer', () => {
       'jobs.failures': { tenantId },
       'jobs.retry': { id: newId() },
       'jobs.discard': { id: newId() },
+      'lifecycle.retention': { tenantId },
+      'lifecycle.setRetention': { tenantId, reason: 'sentinel test' },
       // Month 2014-01 has no figure, so no credits write succeeds here.
       'credits.months': {},
       'credits.month': { month: '2014-01' },

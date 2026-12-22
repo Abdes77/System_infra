@@ -1393,6 +1393,62 @@ const design = {
     .output(platformDesignSchema),
 };
 
+// Operations on one tenant and its retention settings (track T11F, docs/design/part-11.md 2.12,
+// 2.17 and 4.6). T11FS06 adds `retention` and `setRetention`; T11FS10 completes the group.
+export const operationKindSchema = z.enum(['delete', 'export']);
+export const operationStateSchema = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
+
+/** A deletion or an export of one tenant (`platform.tenant_operations`); times in ISO UTC. */
+export const operationSchema = z.object({
+  id: z.string(),
+  tenantId: z.string(),
+  kind: operationKindSchema,
+  state: operationStateSchema,
+  /** The staff member who asked; null for the automatic deletion. */
+  requestedBy: z.string().nullable(),
+  reason: z.string().nullable(),
+  notBefore: z.string(),
+  /** Counts and codes only. */
+  progress: z.record(z.string(), z.unknown()),
+  result: z.record(z.string(), z.unknown()).nullable(),
+  errorCode: z.string().nullable(),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+export type OperationEntry = z.infer<typeof operationSchema>;
+
+/** A tenant's retention settings and its pending deletion. */
+export const retentionSchema = z.object({
+  /** Days a closed tenant is kept before it is deleted (at least 30). */
+  closedKeepDays: z.number().int(),
+  /** Years the audit log is kept after the deletion (at least 7). */
+  auditKeepYears: z.number().int(),
+  /** When a closed tenant is deleted (`closed_at` plus `closedKeepDays`); null unless closed. */
+  deleteAt: z.string().nullable(),
+  /** The open (`queued` or `running`) deletion of the tenant. */
+  pending: operationSchema.nullable(),
+});
+export type Retention = z.infer<typeof retentionSchema>;
+
+const lifecycle = {
+  retention: adminProcedure('tenants.read').input(tenantId).output(retentionSchema),
+  /**
+   * Lengthens a tenant's retention on its request: `closedKeepDays` at least 30, `auditKeepYears`
+   * at least 7 and a `reason` of 1 to 500 characters, else `VALIDATION`. One staff audit row.
+   */
+  setRetention: adminProcedure('tenants.write')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        closedKeepDays: z.number().int().optional(),
+        auditKeepYears: z.number().int().optional(),
+        reason: z.string(),
+      }),
+    )
+    .output(retentionSchema),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -1419,5 +1475,6 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  lifecycle,
 };
 export type AdminContract = typeof adminContract;

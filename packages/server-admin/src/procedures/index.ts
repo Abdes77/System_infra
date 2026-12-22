@@ -31,6 +31,7 @@ import {
   isolationRun,
 } from './fleet.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
+import { lifecycleRetention, lifecycleSetRetention } from './lifecycle.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -198,6 +199,7 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  lifecycle: { retention: lifecycleRetention, setRetention: lifecycleSetRetention },
 };
 
 type Implementer = {

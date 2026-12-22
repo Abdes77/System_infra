@@ -276,7 +276,13 @@ describe('the cron route of the admin API', () => {
       ).then((rows) => rows.map((r) => r.id));
     const drainsBefore = await drainRows();
     const reader = vi.fn(async () => owner);
-    const app = createAdminApp({ getStaffSession: reader, cronDrainSeams, fleetTick: false });
+    const app = createAdminApp({
+      getStaffSession: reader,
+      cronDrainSeams,
+      fleetTick: false,
+      // The real lifecycle tick would run its hourly parts on the shared database (T11FS06).
+      lifecycleTick: false,
+    });
     const refused = async (request: Request) => {
       const res = await app.fetch(request);
       expect(res.status, `${request.method} ${[...request.headers.keys()].join(',')}`).toBe(401);

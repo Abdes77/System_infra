@@ -358,7 +358,7 @@ describe('the admin cron route', () => {
     vi.stubEnv('CRON_SECRET', SECRET);
     const tick = vi.fn(async (_budgetMs: number) => SUMMARY);
     const started = Date.now();
-    const res = await call(createAdminApp({ fleetTick: tick }));
+    const res = await call(createAdminApp({ fleetTick: tick, lifecycleTick: false }));
     const spent = Date.now() - started;
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: SUMMARY });
@@ -371,11 +371,13 @@ describe('the admin cron route', () => {
   it('with the seam false no tick runs and fleet is null; a failed tick answers null too', async () => {
     vi.stubEnv('CRON_SECRET', SECRET);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const off = await call(createAdminApp({ fleetTick: false }));
+    const off = await call(createAdminApp({ fleetTick: false, lifecycleTick: false }));
     expect(await off.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: null });
     const failing = await call(
       createAdminApp({
         reportError: () => {},
+        // The real lifecycle tick would run its hourly parts on the shared database (T11FS06).
+        lifecycleTick: false,
         fleetTick: async () => {
           throw new Error('boom');
         },
