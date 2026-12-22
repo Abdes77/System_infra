@@ -24,6 +24,8 @@ export {
   type DraftSource,
   type DraftState,
   limitsOf,
+  type Proposal,
+  type ProposeRequest,
   type TenantSourceOptions,
   tenantSource,
   type VersionEntry,

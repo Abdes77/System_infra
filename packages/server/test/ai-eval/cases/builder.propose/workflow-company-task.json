@@ -1,0 +1,90 @@
+{
+  "id": "builder.workflow-company-task",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "all",
+  "input": {
+    "description": "Whenever someone adds a company, create a task to call them, due today, for the person who added it.",
+    "focus": "any"
+  },
+  "expect": {
+    "opsMin": 1,
+    "kindsAny": ["workflow"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {}
+        },
+        {
+          "name": "record_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "workflow_format",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:first_call",
+                  "kind": "workflow",
+                  "key": "x_first_call",
+                  "body": {
+                    "name": {
+                      "en": "First call to a new company"
+                    },
+                    "enabled": true,
+                    "trigger": {
+                      "kind": "record",
+                      "typeId": "{{type.company}}",
+                      "on": ["created"]
+                    },
+                    "runAs": {
+                      "kind": "trigger"
+                    },
+                    "start": "new:make_task",
+                    "steps": [
+                      {
+                        "id": "new:make_task",
+                        "type": "createRecord",
+                        "typeId": "{{type.task}}",
+                        "values": {
+                          "{{field.task.title}}": {
+                            "formula": "\"Call \" & name"
+                          },
+                          "{{field.task.due}}": {
+                            "formula": "TODAY()"
+                          },
+                          "{{field.task.assignee}}": {
+                            "formula": "created_by"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "summary": "Adds a workflow that creates a task to call each new company, due today, for the person who added it."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "A step that writes another record type, its values as formulas over the trigger record."
+}

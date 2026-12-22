@@ -158,10 +158,13 @@ export const REDACTED = '[redacted]';
 
 /**
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
- * per procedure: a preset value of module settings may hold anything a setting declares.
+ * per procedure: a preset value of module settings may hold anything a setting declares, a request
+ * to the builder help anything a person writes.
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
+  // What a person asks the model is never kept (design part 13, T13E).
+  'templates.aiPropose': ['description'],
 };
 
 /**

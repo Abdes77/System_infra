@@ -205,6 +205,19 @@ export async function getTemplateDraft(
   return draftOf(templateId, await stateOf(conn, templateId, false));
 }
 
+/**
+ * The draft as `getTemplateDraft` gives it, with the document `saveTemplateDraft` applies
+ * operations on as `base` (the newest published version, or the empty document): what a proposal
+ * of the builder help is judged against.
+ */
+export async function getTemplateDraftWithBase(
+  conn: SqlRunner,
+  templateId: string,
+): Promise<{ draft: TemplateDraft; base: ConfigDoc }> {
+  const state = await stateOf(conn, templateId, false);
+  return { draft: draftOf(templateId, state), base: state.base };
+}
+
 /** configuration.md §9.4: applies draft operations to the template's one draft. */
 export async function saveTemplateDraft(
   conn: SqlRunner,

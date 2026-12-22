@@ -1,0 +1,144 @@
+{
+  "id": "builder.data-project-type",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "data",
+  "input": {
+    "description": "We also run projects. Add a record type Project with a name, a status (planned, running, done), a start date and a budget.",
+    "focus": "data"
+  },
+  "expect": {
+    "opsMin": 5,
+    "kindsAny": ["record_type"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {}
+        },
+        {
+          "name": "record_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:project",
+                  "kind": "record_type",
+                  "key": "x_project",
+                  "body": {
+                    "name": {
+                      "en": "Project"
+                    },
+                    "pluralName": {
+                      "en": "Projects"
+                    },
+                    "storage": "json",
+                    "labelFieldId": "new:project_name"
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:project_name",
+                  "kind": "field",
+                  "key": "x_project_name",
+                  "body": {
+                    "typeId": "new:project",
+                    "type": "text",
+                    "name": {
+                      "en": "Name"
+                    },
+                    "order": 10,
+                    "required": true
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:project_status",
+                  "kind": "field",
+                  "key": "x_project_status",
+                  "body": {
+                    "typeId": "new:project",
+                    "type": "choice",
+                    "name": {
+                      "en": "Status"
+                    },
+                    "order": 20,
+                    "options": [
+                      {
+                        "id": "planned",
+                        "label": {
+                          "en": "Planned"
+                        }
+                      },
+                      {
+                        "id": "running",
+                        "label": {
+                          "en": "Running"
+                        }
+                      },
+                      {
+                        "id": "done",
+                        "label": {
+                          "en": "Done"
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:project_start",
+                  "kind": "field",
+                  "key": "x_project_start",
+                  "body": {
+                    "typeId": "new:project",
+                    "type": "date",
+                    "name": {
+                      "en": "Start date"
+                    },
+                    "order": 30
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:project_budget",
+                  "kind": "field",
+                  "key": "x_project_budget",
+                  "body": {
+                    "typeId": "new:project",
+                    "type": "money",
+                    "name": {
+                      "en": "Budget"
+                    },
+                    "order": 40
+                  }
+                }
+              }
+            ],
+            "summary": "Adds the record type Project with name, status, start date and budget."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "A record type with its label field: the type and its fields name each other by placeholder."
+}

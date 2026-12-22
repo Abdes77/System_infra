@@ -1,0 +1,102 @@
+{
+  "id": "builder.page-task-form",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "all",
+  "input": {
+    "description": "Create a page where people can quickly enter a new task: title, due date, priority and who does it. Add it to the menu as New task.",
+    "focus": "any"
+  },
+  "expect": {
+    "opsMin": 2,
+    "kindsAny": ["page"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {}
+        },
+        {
+          "name": "record_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "block_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:quick_task",
+                  "kind": "page",
+                  "key": "x_quick_task",
+                  "body": {
+                    "title": {
+                      "en": "New task"
+                    },
+                    "params": [],
+                    "vars": [],
+                    "root": {
+                      "id": "new:quick_task_form",
+                      "type": "form",
+                      "v": 1,
+                      "settings": {
+                        "typeId": "{{type.task}}",
+                        "mode": "create",
+                        "sections": [
+                          {
+                            "title": {
+                              "en": "Task"
+                            },
+                            "fields": [
+                              "{{field.task.title}}",
+                              "{{field.task.due}}",
+                              "{{field.task.priority}}",
+                              "{{field.task.assignee}}"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:nav_quick_task",
+                  "kind": "nav_item",
+                  "key": "x_nav_quick_task",
+                  "body": {
+                    "label": {
+                      "en": "New task"
+                    },
+                    "order": 35,
+                    "icon": "plus",
+                    "pageId": "new:quick_task"
+                  }
+                }
+              }
+            ],
+            "summary": "Adds a page with a form for a new task and the menu item New task."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "A form page for new records, read in two steps before the proposal."
+}

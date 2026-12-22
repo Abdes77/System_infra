@@ -224,3 +224,7 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-18 13:10 UTC: TSCH PR 69 ready, merge request sent. Finding-id rule added to CHAIN.md.
 - 2026-12-18 13:12 UTC: TSCH merged (3ef3e066, PR 69). Worker tenant-claim check sent to TS10A as MUST.
 - 2026-12-18 15:20 UTC: merge lock set for T10B (until 17:18 UTC); other merge requests held.
+- 2026-12-18 16:35 UTC: T10B merged (51dc3a2d, PR 62). Merge lock to TKNW until 19:33 UTC.
+- 2026-12-18 17:32 UTC: TKNW merged (1159e0a3, PR 66). Lock to TINB3 until 20:30 UTC.
+- 2026-12-18 18:45 UTC: TINB3 merged (a9432d0e, PR 68). Lock released.
+- 2026-12-18 18:47 UTC: started TINB4, TSCH2, TKNW2 (TINB3 merged).

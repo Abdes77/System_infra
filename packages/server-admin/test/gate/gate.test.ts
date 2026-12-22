@@ -201,6 +201,7 @@ describe('the gate', () => {
       'staffUsers.setDisabled',
       'staffUsers.setRole',
       'support.start',
+      'templates.aiPropose',
       'templates.create',
       'templates.draftApply',
       'templates.draftGet',
