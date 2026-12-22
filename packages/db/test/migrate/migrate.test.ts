@@ -149,6 +149,40 @@ describe('db:migrate', () => {
     expect(idx.map((r) => r.indexname)).toContain('t_a');
   });
 
+  it('builds an index again that a lock timeout left invalid, instead of recording it (T09FS05)', async () => {
+    const s = make();
+    await s.sql.unsafe(`create schema ${s.schema}; create table ${s.schema}.t (a text)`).simple();
+    s.write(
+      'tenant',
+      '0001_index.sql',
+      '-- erp:no-transaction\ncreate index concurrently if not exists t_a on $S.t (a);\n',
+    );
+    const indexes = async () =>
+      (
+        await s.sql.unsafe(
+          `select x.relname as name, i.indisvalid as valid from pg_index i
+             join pg_class x on x.oid = i.indexrelid
+            where i.indrelid = '${s.schema}.t'::regclass`,
+        )
+      ).map((r) => ({ name: r.name, valid: r.valid }));
+    const recorded = async () =>
+      (await s.sql.unsafe(`select name from ${s.meta}.schema_migrations`)).map((r) => r.name);
+    // The build waits for the writers of the table; one that stays ends every attempt.
+    const lock = await holdTableLock(`${s.schema}.t`, 'row exclusive');
+    try {
+      await expect(
+        migrate({ ...options(s), lockTimeoutMs: 100, retries: 2, retryPauseMs: 10 }),
+      ).rejects.toMatchObject({ code: '55P03' });
+    } finally {
+      await lock.release();
+    }
+    expect(await recorded()).toEqual([]);
+    expect(await indexes()).toEqual([{ name: 't_a', valid: false }]);
+    const again = await migrate(options(s));
+    expect(again.applied.map((a) => a.name)).toEqual(['0001_index.sql']);
+    expect(await indexes()).toEqual([{ name: 't_a', valid: true }]);
+  });
+
   it('rejects a no-transaction file with two statements', async () => {
     const s = make();
     s.write('platform', '0001_two.sql', '-- erp:no-transaction\nselect 1; select 2;');

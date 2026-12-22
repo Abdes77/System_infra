@@ -132,6 +132,12 @@ interface MigrationFile {
 const fileName = /^\d{4}_[a-z0-9_]+\.sql$/;
 const noTransactionMarker = /^\s*-- erp:no-transaction\s*$/m;
 
+const withoutComments = (sql: string): string =>
+  sql
+    .replace(/--[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .trim();
+
 export function readMigrationFiles(dir: string, kind: MigrationKind): MigrationFile[] {
   let names: string[];
   try {
@@ -153,10 +159,7 @@ export function readMigrationFile(path: string, kind: MigrationKind): MigrationF
   const sql = readFileSync(path, 'utf8');
   const noTransaction = noTransactionMarker.test(sql.split('\n').slice(0, 5).join('\n'));
   if (noTransaction) {
-    const code = sql
-      .replace(/--[^\n]*/g, '')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .trim();
+    const code = withoutComments(sql);
     if (code.replace(/;\s*$/, '').includes(';')) {
       throw new Error(`migration ${kind}/${name}: a no-transaction file holds one statement`);
     }
@@ -214,6 +217,28 @@ interface Settings {
   log: (line: string) => void;
 }
 
+const concurrentIndex =
+  /^\s*create\s+(?:unique\s+)?index\s+concurrently\s+if\s+not\s+exists\s+"?([^\s"]+)"?\s+on\s+([^\s(]+)/i;
+
+/**
+ * A concurrent index build that was stopped (a lock timeout, a lost connection) leaves an invalid
+ * index behind, and `if not exists` would then skip it: the file would be recorded without an
+ * index any query uses. So the invalid one is dropped before the file runs.
+ */
+async function dropInvalidIndex(sql: postgres.Sql, file: MigrationFile): Promise<void> {
+  const [, index, table] = concurrentIndex.exec(withoutComments(file.sql)) ?? [];
+  if (!index || !table) return;
+  const [invalid] = await sql.unsafe(
+    `select pg_catalog.format('%I.%I', n.nspname, x.relname) as name
+       from pg_catalog.pg_index i
+       join pg_catalog.pg_class x on x.oid = i.indexrelid
+       join pg_catalog.pg_namespace n on n.oid = x.relnamespace
+      where i.indrelid = pg_catalog.to_regclass($1) and x.relname = $2 and not i.indisvalid`,
+    [table, index],
+  );
+  if (invalid) await sql.unsafe(`drop index concurrently if exists ${invalid.name}`).simple();
+}
+
 async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): Promise<void> {
   const record = `insert into ${quoteIdent(s.schema)}.schema_migrations (kind, name, checksum)
     values ($1, $2, $3)`;
@@ -221,6 +246,7 @@ async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): P
   if (file.noTransaction) {
     await sql.unsafe(`set lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
     try {
+      await dropInvalidIndex(sql, file);
       await sql.unsafe(file.sql).simple();
     } finally {
       await sql.unsafe('reset lock_timeout').simple();
