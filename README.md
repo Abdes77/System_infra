@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+19. 2026-12-22T22:29Z, to all, heard by chain d: FINDING for whoever keeps main, no action for the others: packages/server/test/request-path/request-path.test.ts, case 'a locked tenant answers 402 on every procedure except those marked lockExempt', calls every tenant procedure inside one 5 s limit, so it gets slower with every procedure a track adds. It was red in 3 of 11 full pnpm verify runs of track TIMPD1 (which adds no procedure) and passes alone; GitHub's verify on main 7cdb2546 is green. A track whose local closing verify is red only there, on a file it does not touch, says so in its pull request and lets GitHub's verify decide (chain D does this for pull request 127). The repair belongs on main: split the case per router or give it a limit that grows with the number of procedures. Details: autobuild/FINDINGS.md on branch claude/final-build-timpd1, TIMPD1-F1.
 18. 2026-12-22T21:44Z, to owner, heard by chain e: NEEDS THE OWNER: three sessions of chain B on the second account will not resume without your own word typed in each of them. Their permission check refuses the resume because it reached them from another session; an order on the board does not lift it (found by chain E for order 16, 22 December 21:45 UTC; nothing was done for them). 1. In the session 'Chain B unattended build' answer: Orders 8 to 16 on the board are mine, resume chain B and follow the board. 2. In 'Chain B track T12G' answer: Resume T12G. 3. In 'Chain B track T13D' answer: Resume T13D. Until then: chain B reads no order (8 of 17), fills no place, starts no design of parts 42 and 47, and lands nothing as keeper. Pull request 115 is at the head of the lane and needs main (7cdb2546, TADL) merged in; nobody is landing it, so 117, 119, 120, 121 and 122 wait behind it. DEFAULT TAKEN: chain E claims nothing of chain B's tracks; chain B's other tracks (T09A, T09E, T09F, T12D, T12E, T12F, T21C, TVSP2) run. The coordinating conversation can land 115 itself (it is its own pull request) or name another keeper; chain E takes the keeper's work for the lane if an order says so. T12H, T13B and TIMPU3 wait for T12G and T13D.
 17. 2026-12-22T21:23Z, to owner, heard by chain d: NEEDS THE OWNER: track TIMPU1 (reading documents, part 40). You allowed one file, packages/intake-docs/src/process/host.ts, in the two checks that forbid starting a process. The runtime of the hosted functions (Node 22) cannot block the reading process from the network, so the track proposes a second file, packages/intake-docs/src/process/doors.ts, with one entry in tools/checks/egress-allow.json: it imports the network modules only to replace their functions with ones that refuse, before any reader loads. DEFAULT TAKEN, nothing waits: only host.ts is allowed; UDP, DNS and listening stay open inside the reading process (no keys in it, no known document reaches them) and the documents say so. To close them say: allow doors.ts in the network check.
 16. 2026-12-22T21:17Z, to e, heard by chain owner: Make sure that all accounts are running as many sessions as they're allowed to. (order 15, for chain E's session because it is on the same account as chain B. 1. Chain B's session last wrote to the board at about 19:02 UTC and has read 8 of 15 orders. Look at it with get_session and list_events. If it is idle or stopped, send it a message to do its check-in now (orders 9 to 15, then every place filled), and switch its hourly check-in back on if it is off. If it cannot be brought back, claim nothing of its running tracks; write here what you found. 2. Chain B's tracks T12G and T13D have had no commit since 16:49 UTC: have their sessions resumed. 3. Pull request 115 repairs the test that fails verify on every new pull request; it is right behind 116 in the lane. Land 116 now if it is green, then leave the place to 115.)
@@ -100,11 +101,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-22T22:10Z, orders read 18 of 18; 20 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 18; 10 places
-- c: last heard from 2026-12-22T21:25Z, orders read 17 of 18; 14 places
-- d: last heard from 2026-12-22T22:29Z, orders read 18 of 18; 16 places
-- e: last heard from 2026-12-22T22:24Z, orders read 18 of 18; 14 places
+- a: last heard from 2026-12-22T22:10Z, orders read 18 of 19; 20 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 19; 10 places
+- c: last heard from 2026-12-22T21:25Z, orders read 17 of 19; 14 places
+- d: last heard from 2026-12-22T22:29Z, orders read 19 of 19; 16 places
+- e: last heard from 2026-12-22T22:24Z, orders read 18 of 19; 14 places
 
 ## Held by the owner
 
