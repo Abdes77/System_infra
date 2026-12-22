@@ -1128,11 +1128,13 @@ specs read.
     In a model the earlier rules were passed in 11,157 (Meta) and 6,452 (TikTok) of 20,000
     histories, the corrected ones in none. Sections 4.2 and 4.6 are overtaken by the kernel's spec
     here too (point 20). What follows for the server (TADS, TADP): Google's budgets are planned
-    below `largestDaily` (about 89 % with even spending), because the routine move of the end day
+    below `largestDaily` (about 89 % when the month's spending was even, about 62 % after early spending; the kernel exports `largestMovableDaily({ ..., moveBy })`, the largest budget whose end day can still be moved up to that day of the month whatever was spent before, and the server plans with it), because the routine move of the end day
     of 4.5 is otherwise refused; end days are moved as rarely as possible, best on the 1st of the
     month; and `since` is written only with the kernel's `itemAfter`.
+    At Google the guard can also refuse a **nearer** end day of a new plan version, because the
+    move starts the month anew: the server then pauses the campaign on the plan's last day.
 22. **A second change of the kernel's contract, decided by the chain session on 22 December 2026**
-    (asked by TADK at its step 7): `LiveObject` gains `platform: Platform`. Without it, a plan
+    (asked by TADK at its step 7): `LiveObject` gains `platform: AdsPlatform`. Without it, a plan
     version that drops the last campaign of an account leaves `planChanges` unable to plan the
     pause (it could only answer `account_unknown`), and the campaign would spend until its end
     day unless the caller remembered to pause it. With it the kernel plans the pause itself. The
@@ -1882,7 +1884,7 @@ caution. Microsoft's Performance Max is left out of the first version.
 
 ```ts
 export interface LiveObject {
-  id: string; accountId: string; platform: Platform; kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form';
+  id: string; accountId: string; platform: AdsPlatform; kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form';
   externalId: string; parentId: string | null;
   /** Made by the automation. */
   ours: boolean; marker: string | null;
