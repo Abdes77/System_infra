@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adspixels",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows the request with a name only. The kind is not sent: one dataset takes every kind of result. That a dataset made here takes the events of leads is not confirmed: Meta has a path of its own for these, open to a list of apps only.",
+  "input": {
+    "name": "Example results",
+    "kind": "won"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adspixels?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Example results"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

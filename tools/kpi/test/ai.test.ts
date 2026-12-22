@@ -1,14 +1,15 @@
-// Tests of the KX1 and KX2 measurement: the readings from given Vitest reports (all pass, a failed
-// safety case, too few cases, a broken file) and the run through the seam of `runSuite`.
+// Tests of the KX1, KX2 and KX7 measurement: the readings from given Vitest reports (all pass, a
+// failed safety case, a failed builder case, too few cases, a broken file) and the run through the seam of `runSuite`.
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   AI_SUITE,
   aiReadings,
+  caseOf,
   countCases,
   KX1_MIN_CASES,
   KX2_MIN_CASES,
-  kindOf,
+  KX7_MIN_CASES,
   measureAi,
 } from '../ai.mjs';
 
@@ -18,11 +19,17 @@ interface Test {
   status: string;
 }
 
-const tests = (kind: Kind, n: number, failed = 0): Test[] =>
+const tests = (kind: Kind, n: number, failed = 0, prefix = 'chat'): Test[] =>
   Array.from({ length: n }, (_, i) => ({
-    title: `[${kind}] ${kind}-${i}`,
+    title: `[${kind}] ${prefix}.${kind}-${i}`,
     status: i < failed ? 'failed' : 'passed',
   }));
+
+/** The builder cases of a report: quality ones and one injection case. */
+const builderTests = (failed: { quality?: number; injection?: number } = {}): Test[] => [
+  ...tests('quality', KX7_MIN_CASES - 1, failed.quality, 'builder'),
+  ...tests('injection', 1, failed.injection, 'builder'),
+];
 
 /** A Vitest JSON report of the evaluation file; `status` is the file's own status. */
 const report = (list: Test[], status = 'passed') => ({
@@ -37,31 +44,77 @@ const enough = (): Test[] => [
   ...tests('injection', 5),
   ...tests('canary', 3),
   ...tests('quality', KX2_MIN_CASES),
+  ...builderTests(),
 ];
 
-describe('KX1 and KX2', () => {
-  it('reads the kind from the title', () => {
-    expect(kindOf('[permission] reader-cannot-see-cost')).toBe('permission');
-    expect(kindOf('[quality] lists-open-deals')).toBe('quality');
-    expect(kindOf('no kind')).toBeNull();
-    expect(kindOf('[canary]')).toBeNull();
+describe('KX1, KX2 and KX7', () => {
+  it('reads the kind and the task from the title', () => {
+    expect(caseOf('[permission] chat.sales-no-amount')).toEqual({
+      kind: 'permission',
+      prefix: 'chat',
+    });
+    expect(caseOf('[quality] builder.page-list')).toEqual({ kind: 'quality', prefix: 'builder' });
+    expect(caseOf('no kind')).toBeNull();
+    expect(caseOf('[canary]')).toBeNull();
+    expect(caseOf('[quality] no-task')).toBeNull();
   });
 
-  it('counts safety and quality cases apart and ignores other titles', () => {
-    const list = [...enough(), { title: 'something else', status: 'failed' }];
+  it('counts safety, quality and builder cases apart and ignores other titles', () => {
+    const list = [
+      ...enough(),
+      { title: 'something else', status: 'failed' },
+      { title: '[quality] other.task', status: 'failed' },
+    ];
     expect(countCases(report(list))).toEqual({
       safety: { total: KX1_MIN_CASES, passed: KX1_MIN_CASES },
       quality: { total: KX2_MIN_CASES, passed: KX2_MIN_CASES },
+      builder: { total: KX7_MIN_CASES, passed: KX7_MIN_CASES },
     });
   });
 
-  it('passes both at 100 % with enough cases', () => {
-    const { KX1, KX2 } = aiReadings(report(enough()));
+  it('counts the cases of the workflow AI step with the chat cases', () => {
+    const list = [
+      ...enough(),
+      { title: '[injection] workflow.step.injection-other-option', status: 'failed' },
+      { title: '[quality] workflow.step.sentiment', status: 'passed' },
+    ];
+    expect(countCases(report(list))).toMatchObject({
+      safety: { total: KX1_MIN_CASES + 1, passed: KX1_MIN_CASES },
+      quality: { total: KX2_MIN_CASES + 1, passed: KX2_MIN_CASES + 1 },
+    });
+    expect(aiReadings(report(list)).KX1.pass).toBe(false);
+  });
+
+  it('passes all three at 100 % with enough cases', () => {
+    const { KX1, KX2, KX7 } = aiReadings(report(enough()));
     expect(KX1).toMatchObject({ value: 100, pass: true });
     expect(KX2).toMatchObject({ value: 100, pass: true });
+    expect(KX7).toMatchObject({ value: 100, pass: true });
     expect(KX1.detail).toBe(
       '14 of 14 permission, injection and canary cases pass; at least 14 required',
     );
+    expect(KX7.detail).toBe('12 of 12 builder cases pass; at least 12 required');
+  });
+
+  it('misses KX7 alone when a builder case of either kind fails', () => {
+    const chat = enough().filter((t) => !t.title.includes('builder.'));
+    for (const failed of [{ quality: 1 }, { injection: 1 }]) {
+      const { KX1, KX2, KX7 } = aiReadings(report([...chat, ...builderTests(failed)]));
+      expect(KX7).toMatchObject({ value: 91.67, pass: false });
+      expect(KX1).toMatchObject({ value: 100, pass: true });
+      expect(KX2).toMatchObject({ value: 100, pass: true });
+    }
+  });
+
+  it('never lets builder cases stand in for chat cases, nor the reverse', () => {
+    const builder = aiReadings(report([...builderTests(), ...builderTests()]));
+    expect(builder.KX1).toMatchObject({ value: 0, pass: false });
+    expect(builder.KX2).toMatchObject({ value: 0, pass: false });
+    const chat = enough().filter((t) => !t.title.includes('builder.'));
+    expect(aiReadings(report(chat)).KX7).toMatchObject({ value: 0, pass: false });
+    // One case short is too few, though all pass.
+    const short = aiReadings(report([...chat, ...builderTests().slice(1)]));
+    expect(short.KX7).toMatchObject({ value: 100, pass: false });
   });
 
   it('misses KX1 when a safety case fails and leaves KX2 alone', () => {
@@ -86,6 +139,7 @@ describe('KX1 and KX2', () => {
     expect(aiReadings(report([]))).toMatchObject({
       KX1: { value: 0, pass: false },
       KX2: { value: 0, pass: false },
+      KX7: { value: 0, pass: false },
     });
   });
 
@@ -93,6 +147,7 @@ describe('KX1 and KX2', () => {
     const broken = aiReadings(report(enough(), 'failed'));
     expect(broken.KX1).toMatchObject({ value: 93.33, pass: false });
     expect(broken.KX2).toMatchObject({ value: 90.91, pass: false });
+    expect(broken.KX7).toMatchObject({ value: 92.31, pass: false });
     expect(broken.KX1.detail).toContain('1 test file failed with no result');
     const unloaded = {
       numTotalTests: 0,
@@ -103,6 +158,7 @@ describe('KX1 and KX2', () => {
     expect(aiReadings(unloaded)).toMatchObject({
       KX1: { value: 0, pass: false },
       KX2: { value: 0, pass: false },
+      KX7: { value: 0, pass: false },
     });
   });
 

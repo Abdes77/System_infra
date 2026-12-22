@@ -1,0 +1,29 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adimages",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: name. The page's list of fields has only bytes and copy_from; the page on ad images says that a file name must have an ending. That the body may be JSON is not shown for this request either. The bytes are the start of a JPEG in standard base64, with + and / and the filling.",
+  "input": {
+    "url": null,
+    "uploadUrl": null,
+    "name": "spring.jpg",
+    "mime": "image/jpeg",
+    "bytes": {
+      "$bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD+w=="
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adimages?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "spring.jpg",
+      "bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD+w=="
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"],
+    "maxRequestBytes": 6291456
+  }
+}

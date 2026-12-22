@@ -1,0 +1,53 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/insights",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The ad set's id, reported as our level ad_group. Only the row is on the page; the request for this level is not confirmed (the name of its filter).",
+  "input": {
+    "level": "ad_group",
+    "from": "2026-12-01",
+    "to": "2026-12-07",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "account_id": "1001",
+          "campaign_id": "4001",
+          "adset_id": "5001",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "spend": "12.34",
+          "impressions": "1000",
+          "inline_link_clicks": "25"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "day": "2026-12-01",
+        "level": "ad_group",
+        "id": "5001",
+        "spendMinor": 1234,
+        "impressions": 1000,
+        "clicks": 25,
+        "leads": 0,
+        "valueMinor": 0
+      }
+    ],
+    "nextCursor": null
+  }
+}

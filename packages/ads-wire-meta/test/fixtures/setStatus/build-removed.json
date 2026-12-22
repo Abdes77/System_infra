@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/manage-campaigns",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "removed is ARCHIVED, never DELETED: the figures of an archived object stay readable. An account may hold 100,000 archived campaigns.",
+  "input": {
+    "kind": "campaign",
+    "id": "4001",
+    "parentId": null,
+    "status": "removed"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/4001?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "status": "ARCHIVED"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

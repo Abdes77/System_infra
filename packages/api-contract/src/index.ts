@@ -9,6 +9,12 @@ export {
   isFeatureKey,
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
+export {
+  AI_BUILDER_DESCRIPTION_MAX,
+  AI_BUILDER_OPS_MAX,
+  type AiBuilderProposal,
+  aiBuilderProposalSchema,
+} from './contract/ai-builder.ts';
 export { FEED_CURSOR_MAX } from './contract/changes.ts';
 export {
   COMMENT_BODY_MAX,

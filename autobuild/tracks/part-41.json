@@ -1,0 +1,268 @@
+{
+ "about": "The tracks of part 41, advertising (docs/design/part-41.md), built by chain E. Same fields as autobuild/tracks.json (id, part, name, needs, steps_estimate, branch, priority); 'owner_answer' names an answer of the owner that the track waits for. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TADK",
+   "part": 41,
+   "name": "Kernel and spending guard",
+   "needs": [],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tadk",
+   "priority": 3
+  },
+  {
+   "id": "TADN",
+   "part": 41,
+   "name": "Signals",
+   "needs": [],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tadn",
+   "priority": 3
+  },
+  {
+   "id": "TADW",
+   "part": 41,
+   "name": "Ad text: rules, checker, AI task",
+   "needs": [],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tadw",
+   "priority": 3
+  },
+  {
+   "id": "TADH",
+   "part": 41,
+   "name": "The door: sign-in, manager credentials, transport, pacing",
+   "needs": [],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tadh",
+   "priority": 3
+  },
+  {
+   "id": "TADY",
+   "part": 41,
+   "name": "The money: ledger, charges, renewals, refunds",
+   "needs": [],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tady",
+   "priority": 3
+  },
+  {
+   "id": "TADG",
+   "part": 41,
+   "name": "Wire: Google Ads",
+   "needs": [],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tadg",
+   "priority": 3
+  },
+  {
+   "id": "TADF",
+   "part": 41,
+   "name": "Wire: Meta",
+   "needs": [],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tadf",
+   "priority": 3
+  },
+  {
+   "id": "TADB",
+   "part": 41,
+   "name": "Wire: Microsoft Advertising",
+   "needs": [],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tadb",
+   "priority": 3
+  },
+  {
+   "id": "TADT",
+   "part": 41,
+   "name": "Wire: TikTok",
+   "needs": [],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tadt",
+   "priority": 3
+  },
+  {
+   "id": "TADL",
+   "part": 41,
+   "name": "Wire: LinkedIn",
+   "needs": [],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tadl",
+   "priority": 3
+  },
+  {
+   "id": "TADS",
+   "part": 41,
+   "name": "Server core",
+   "needs": [
+    "TADK",
+    "TADH"
+   ],
+   "steps_estimate": 26,
+   "branch": "claude/final-build-tads",
+   "priority": 3
+  },
+  {
+   "id": "TADM",
+   "part": 41,
+   "name": "Managed accounts",
+   "needs": [
+    "TADS"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tadm",
+   "priority": 3
+  },
+  {
+   "id": "TADP",
+   "part": 41,
+   "name": "Policies",
+   "needs": [
+    "TADN",
+    "TADS"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tadp",
+   "priority": 3
+  },
+  {
+   "id": "TADA",
+   "part": 41,
+   "name": "Planner",
+   "needs": [
+    "TADW",
+    "TADS"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tada",
+   "priority": 3
+  },
+  {
+   "id": "TADG2",
+   "part": 41,
+   "name": "Binding: Google Ads",
+   "needs": [
+    "TADM",
+    "TADG"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tadg2",
+   "priority": 3
+  },
+  {
+   "id": "TADF2",
+   "part": 41,
+   "name": "Binding: Meta",
+   "needs": [
+    "TADM",
+    "TADF"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tadf2",
+   "priority": 3
+  },
+  {
+   "id": "TADB2",
+   "part": 41,
+   "name": "Binding: Microsoft Advertising",
+   "needs": [
+    "TADM",
+    "TADB"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tadb2",
+   "priority": 3
+  },
+  {
+   "id": "TADT2",
+   "part": 41,
+   "name": "Binding: TikTok",
+   "needs": [
+    "TADM",
+    "TADT"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tadt2",
+   "priority": 3
+  },
+  {
+   "id": "TADL2",
+   "part": 41,
+   "name": "Binding: LinkedIn",
+   "needs": [
+    "TADM",
+    "TADL"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tadl2",
+   "priority": 3
+  },
+  {
+   "id": "TADI",
+   "part": 41,
+   "name": "Leads in",
+   "needs": [
+    "TADS"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tadi",
+   "priority": 3
+  },
+  {
+   "id": "TADC",
+   "part": 41,
+   "name": "Results out",
+   "needs": [
+    "TADI"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tadc",
+   "priority": 3
+  },
+  {
+   "id": "TADX",
+   "part": 41,
+   "name": "Text tests and learning",
+   "needs": [
+    "TADP",
+    "TADC"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tadx",
+   "priority": 3
+  },
+  {
+   "id": "TADO",
+   "part": 41,
+   "name": "Staff overview",
+   "needs": [
+    "TADM"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tado",
+   "priority": 3
+  },
+  {
+   "id": "TADV",
+   "part": 41,
+   "name": "Workflow trigger, public report, meters",
+   "needs": [
+    "TADS"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tadv",
+   "priority": 3
+  },
+  {
+   "id": "TADZ",
+   "part": 41,
+   "name": "Wire: Amazon Ads",
+   "needs": [],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tadz",
+   "priority": 3,
+   "owner_answer": "question C14 (docs/OPEN_QUESTIONS.md)"
+  }
+ ]
+}

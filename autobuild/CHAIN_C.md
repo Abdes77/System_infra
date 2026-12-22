@@ -1,5 +1,11 @@
 # Chain C
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 A third Claude account runs "chain C" (started 20 December 2026). It builds accounting tracks that
 no chain owns: chain A's scope leaves accounting out (`autobuild/CHAIN.md`, "Scope from 17 December
 2026"), and chain B runs only the tracks listed in its `autobuild/CHAIN_B.md`. The owner paused
