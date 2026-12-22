@@ -313,7 +313,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   lane; TADT asked to merge `main` `7cdb2546`, with which pull request 117 conflicts.
 - 22 December 2026, 22:25 UTC: **the design of part 44 passed its Fable review** ("cut into
   tracks: yes" at the third look; record in `autobuild/specs/part-44/DESIGN_REVIEW.md`) and is
-  **pull request 126** (`claude/design-part-44`, head `80e085d9`, 7 tracks, 89 steps), in the
+  **pull request 126** (`claude/design-part-44`, head `02cfc7c3`, 7 tracks, 89 steps), in the
   lane behind pull request 121 on which it is built. Its hold on the board is lifted when it is
   in `main`; only TSI0 can start then.
 - 22 December 2026: the five specs that part 41 still lacked are written and in these records:
