@@ -827,7 +827,7 @@
         "T11D"
       ],
       "steps_estimate": 8,
-      "state": "closing",
+      "state": "merged",
       "branch": "claude/final-build-t11e",
       "session": "session_01LiNex2vcemNeQgbWdXfpik",
       "pr": null,
@@ -835,7 +835,8 @@
       "order_before_9dec": 4,
       "prev_state": "prepared",
       "owner": "chain-b",
-      "started": "2026-12-18T15:55Z"
+      "started": "2026-12-18T15:55Z",
+      "merged_as": "804c5c84"
     },
     {
       "id": "T11F",
@@ -2030,7 +2031,7 @@
         "T01A"
       ],
       "steps_estimate": 6,
-      "state": "closing",
+      "state": "running",
       "branch": "claude/final-build-t20e",
       "session": "session_01LiNex2ctZ7JDHaHoboN3uX",
       "pr": null,

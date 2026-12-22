@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-22 00:59: T11E merged (PR #102, 804c5c84). New chain B gate rule: GitHub CI (verify job = install, db:setup, migrate, pnpm verify, frozen --reviewed, e2e-gate --reviewed; e2e job = pnpm test:e2e, on a fresh runner) green on the exact head that contains the current main counts as rule b's clean copy. It runs the same steps as gate.sh, and in parallel for every PR instead of one at a time. gate.sh stays the fallback when CI fails only in a known outside test. My T20E gate was stopped (stale). T20E merges main itself: suites.json would be 16,260 > 16,200, and it wins 60 s back by measured timings, with no cap raised.
+
 - 2026-12-22 00:33: T11E (PR #102, ae34fbfa) and T20E (gate running on 4cd2fb9c) are ready, marked closing. T11E passed the static checks (rollout tables are platform tables; removed expects replaced by stricter ones). One place was free, so T09F started (session_01LiNex2PAoAGgfwGQ73Rj2f), with two new prompt lines: every test grants its own feature keys, and the PR's GitHub verify is checked before "ready to merge".
 
 - 2026-12-22 00:21: PR #103 (T06C test-setup fix for the red main) merged as 4c7e7e79 after a clean-copy pass (verify 1,382 s, e2e 2,070 s, checks ok). Its GitHub verify failed only in oauth.test.ts TOAU 1 and 4, an outside flake: merged without waiting, because main was red and this fixes it; the failed job is re-run once. Main merged into T20E (docs/DECISIONS.md only, both sides kept) as 4cd2fb9c; T20E gate started.
