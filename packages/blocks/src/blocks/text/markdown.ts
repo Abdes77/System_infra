@@ -36,24 +36,54 @@ export const isSafeHref = (href: string): boolean => SAFE_HREF.test(href);
 const TOKEN = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
 
 // Answer mode: bold, and emphasis whose underscores do not stand inside a word (snake_case stays).
+// A marker with a space on its inner side is none (`2 ** 3 ** 4`, an address ending in `**`).
 // No content class reaches past the next marker of its kind, so a failed try stays short.
 const ANSWER_TOKEN =
-  /\*\*([^*]+)\*\*|(?<![\p{L}\p{N}_])_(?![\s_])([^_]*)(?<!\s)_(?![\p{L}\p{N}_])/gu;
+  /\*\*(?!\s)([^*]+)(?<!\s)\*\*|(?<![\p{L}\p{N}_])_(?![\s_])([^_]*)(?<!\s)_(?![\p{L}\p{N}_])/gu;
 
-// Answer mode: what stays as written, markers and all: a code span, a link or image with its
-// target, and a web address from its `//`, `data:`, `mailto:`, `javascript:` or `www.` on.
-const LITERAL = /`[^`]*`|\[[^[\]]*\]\(\S*|(?:\/\/|\b(?:data|mailto|javascript):|\bwww\.)\S*/gi;
+// Answer mode: what stays as written, markers and all: a code span, a link or image (here up to its
+// target, which `targetEnd` reads), and a web address from its `//`, `data:`, `mailto:`,
+// `javascript:` or `www.` on.
+const LITERAL = /`+[^`]*`+|\[[^[\]]*\]\(|(?:\/\/|\b(?:data|mailto|javascript):|\bwww\.)\S*/gi;
 /** What may close a span right after an address: markers and the punctuation around them. */
 const AFTER_ADDRESS = '*_.,;:!?)]}>"\'';
 
+/** Where a link target that starts at `from` ends: after its closing bracket, or at a space. */
+function targetEnd(source: string, from: number): { end: number; closed: boolean } {
+  let depth = 1;
+  let end = from;
+  while (end < source.length && !/\s/.test(source[end] as string)) {
+    if (source[end] === '(') depth += 1;
+    else if (source[end] === ')') depth -= 1;
+    end += 1;
+    if (depth === 0) return { end, closed: true };
+  }
+  return { end, closed: false };
+}
+
 /** The line with the markers of its literal parts hidden; every position keeps its place. */
 function hideLiterals(source: string): string {
-  return source.replace(LITERAL, (found) => {
+  let shape = '';
+  let at = 0;
+  while (at < source.length) {
+    LITERAL.lastIndex = at;
+    const m = LITERAL.exec(source);
+    if (!m) break;
+    const link = m[0].startsWith('[');
+    const { end, closed } = link
+      ? targetEnd(source, LITERAL.lastIndex)
+      : { end: LITERAL.lastIndex, closed: m[0].startsWith('`') };
+    let hidden = end;
     // A loop, not `[...]+$`: that expression takes quadratic time on a long run of markers.
-    let end = found.length;
-    while (end > 0 && AFTER_ADDRESS.includes(found[end - 1] as string)) end -= 1;
-    return found.slice(0, end).replace(/[*_]/g, 'x') + found.slice(end);
-  });
+    if (!closed) {
+      while (hidden > m.index && AFTER_ADDRESS.includes(source[hidden - 1] as string)) hidden -= 1;
+    }
+    shape += source.slice(at, m.index);
+    shape += source.slice(m.index, hidden).replace(/[*_]/g, 'x');
+    shape += source.slice(hidden, end);
+    at = end;
+  }
+  return shape + source.slice(at);
 }
 
 type TextSpan = { kind: 'text'; text: string };

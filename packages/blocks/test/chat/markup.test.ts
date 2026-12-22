@@ -101,7 +101,13 @@ describe('answer text: what is kept', () => {
   });
 
   it('keeps underscores inside words and single asterisks as written', () => {
-    for (const source of ['field_one_two and SKU_1_', '2 * 3 * 4', '*not emphasis*', '_ a _']) {
+    for (const source of [
+      'field_one_two and SKU_1_',
+      '2 * 3 * 4',
+      '*not emphasis*',
+      '_ a _',
+      '2 ** 3 ** 4',
+    ]) {
       expect(line(source)).toEqual([text(source)]);
     }
   });
@@ -122,6 +128,7 @@ describe('answer text: hostile input stays text', () => {
     ['an anchor element', '<a href="https://evil.example/_a_">go</a>'],
     ['entities', '&lt;img src=x&gt; &#60;script&#62;'],
     ['a code span', '`**not bold** <b> _x_`'],
+    ['a code span between double backticks', '``a _b_ **c** ``'],
     ['unclosed markers', '**bold and _emphasis and `code and [a]( and ![b'],
   ])('%s', (_name, source) => {
     const blocks = parseAnswerText(source);
@@ -137,6 +144,21 @@ describe('answer text: hostile input stays text', () => {
     expect(line('_see www.evil.example_')).toEqual([italic(text('see www.evil.example'))]);
     expect(line('**[a](https://evil.example)**')).toEqual([
       bold(text('[a](https://evil.example)')),
+    ]);
+  });
+
+  it('keeps the markers of a link target whole when a span stands around or after it', () => {
+    const link = '[a](https://evil.example/_c_(_d_)/**e**)';
+    expect(line(`_see ${link} now_`)).toEqual([italic(text(`see ${link} now`))]);
+    expect(line(`**see ${link} now**`)).toEqual([bold(text(`see ${link} now`))]);
+    expect(line(`${link} and **b**`)).toEqual([text(`${link} and `), bold(text('b'))]);
+    expect(line(`${link}${link} _b_`)).toEqual([text(`${link}${link} `), italic(text('b'))]);
+  });
+
+  it('does not open a span with the markers an address ends in', () => {
+    expect(line('https://evil.example/a** and **b**')).toEqual([
+      text('https://evil.example/a** and '),
+      bold(text('b')),
     ]);
   });
 
@@ -192,6 +214,8 @@ describe('answer text: linear time', () => {
     ['openings of emphasis', (n: number) => fill(' _a', n)],
     ['opening brackets', (n: number) => fill('[', n)],
     ['links without an end', (n: number) => fill('[a](', n)],
+    ['whole links in one run', (n: number) => fill('[a](b)', n)],
+    ['link targets of opening brackets', (n: number) => `[a]${fill('(', n)}`],
     ['hashes', (n: number) => fill('#', n)],
     ['heading lines', (n: number) => fill('# a\n', n)],
     ['backticks', (n: number) => fill('`', n)],
@@ -208,6 +232,9 @@ describe('answer text: linear time', () => {
     // decide, not the parser; a quadratic parser takes far longer than 8 ms here.
     expect(long).toBeLessThanOrEqual(4 * Math.max(short, 2));
     expect(long).toBeLessThan(2_000);
+    // Quadratic growth is also about four times per doubling, so the bound above alone can miss it.
+    // Eight times the text: 8 times the time when linear, 64 times when quadratic.
+    expect(timeOf(build(64_000))).toBeLessThanOrEqual(24 * Math.max(short, 2));
   });
 });
 
