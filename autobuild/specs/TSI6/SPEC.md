@@ -81,7 +81,7 @@ answer, languages, restricted trades.
 declaration of trades.
 
 **Q44.707 Figures.** Only from our own data: `leads_per_money` (ratio, 720 hours, early) and `customers_per_money` (ratio, 1,440 hours; names the winner for rules and planner; for texts it is `leads_per_money`), divided by the money
-**allotted**, each as the tenant's change `(after − before) / before`, `before` being a time as long as the figure's own that ends where the trial begins; a tenant whose `before` is zero for one of the two does not take part. `refused` (share of proposals the checks or the guard refused, 24 hours; less is better). No view, click, spending or
+**allotted**, each as the tenant's change `(after − before) / before`, `before` being a time as long as the figure's own that ends where the trial begins; a tenant whose `before` is zero for one of the two does not take part. A tenant that leaves or stops advertising during a trial counts with the worst change, on either side: −1, for `refused` +1. `refused` (share of proposals the checks or the guard refused, 24 hours; less is better). No view, click, spending or
 lead count of a platform is read by `results`, stored in a table of this part, or shown to the improver: the definition's file may not import the figures of the wires (a dependency rule).
 
 **Q44.708 Cases.** Invented only, no past cases from tenants for the three (`pastCase` is missing): rules run on 60 months of an invented market, in slices of 12 seconds, graded by
@@ -89,7 +89,8 @@ arithmetic (customers per money, waste stopped, months over budget must be 0). T
 leads and customers per money and day; the rules' changes go through `guardChanges` and `itemAfter` of `@erp/ads`. (`createSimPlatform` is for tests only and knows no customers.) planner and texts on 40 invented businesses in three languages, graded by the checks and the
 judge. `must`: every money rule, restricted trades, instructions inside a website's text.
 
-**Q44.709 Limits.** `raise_percent` (never, staff, at most the constant; the number comes from rules, not from a model), `changes_per_account_day` (most, staff), `keywords_per_group` (output, staff), `budget_change_without_rule` (never, fixed). What `checkPlan` and `checkAdText` refuse is `output`. They stand
+**Q44.709 Limits.** `raise_percent` (most, staff, at most the constant: staff can lower it any day, so meeting it is no fault; measured after the constants of Q44.702 were applied. There is no `never` for raises: `splitBudget` lifts an item to the platform's minimum before it looks at the largest shift, so a sound base asks
+for more at times; the constant cuts it and the guard stands behind), `changes_per_account_day` (most, staff), `keywords_per_group` (output, staff), `budget_change_without_rule` (never, fixed; `why`: whether a change carries the rule that made it is decided by code). A budget changed by somebody else meanwhile is found by `proposeChanges` and the guard, and is neither touch nor failure. What `checkPlan` and `checkAdText` refuse is `output`. They stand
 before `proposeChanges`; the guard stands after it, unchanged.
 
 **Q44.710 No real trial yet.** All three definitions carry `needsRelease: 'design 41, A21, fourth point'`. They are registered and pass the gate on the invented market; no trial across tenants begins until staff call `release`, which they do when Meta or a lawyer has

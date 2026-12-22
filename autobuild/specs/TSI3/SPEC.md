@@ -59,33 +59,34 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
 `automation_draw` and `automation_problem`, and `automation_state` extended by the open trial and the database's time.
 
 **Q44.402 Beginning.** The tick begins a trial for the oldest `ready` version when: no trial of that automation is open, `calm_until` is
-past, nothing is frozen, the version in use touched no `never` limit in the 28 days before, an automation with `needsRelease` is released, `stageMost` is not null, and for the unit `tenant` at least 134 tenants take part whose `before` is not zero for the early figure and for the winner's. A trial that cannot begin leaves an event with the reason, once. It fixes `means` from the
-version in use **before anything is drawn**: for the early figure and the winner's at least 30 units finished in the last 28 days (or in the figure's own time, if longer); for a grade it has 60 finished units of the version in use graded first. Without them the trial does not begin
+past, nothing is frozen, no version in use touched a `never` limit in the 28 days before (counted from the newest version from code), an automation with `needsRelease` is released, `stageMost` is not null, and for the unit `tenant` at least 134 tenants take part whose `before` is not zero for the early figure and for the winner's. A trial that cannot begin leaves an event with the reason, once, and the reason in `automations.obstacle`; the tick looks once a day for every automation, also without a `ready` version, and clears it when it is gone. It fixes `means` from the
+automation's units **before anything is drawn**, whichever version in use ran them: for the early figure and the winner's at least 30 units finished in the last 28 days (or in the figure's own time, if longer); for a grade it has 60 finished units graded first. Without them the trial does not begin
 (`no_mean_yet`). Another figure without 30 units (drafts accepted, where all replies are automatic) is left out of this trial. The first `ready` version held back by a named obstacle for 30 days becomes `waits_for_staff`, and `ready` again when the obstacle is gone; waiting behind another trial does not count; whatever
 `waits_for_staff` ends after 90 days as `undecided` (design 5.5). For tenants as units it writes the order (`tenantOrder`) and their number. Then it makes the test of part 43 and sets stage 1. Killed in between: the
 next tick finds the trial without a test and makes it (the test's own key is the trial's id).
 
 **Q44.403 Giving out.** A unit that has a row of the open trial keeps its arm: the tenant's row decides, no other place. A new unit: `drawOpen`; when open, the arm from part 43 with the present share; then
-`automation_draw(trial, arm)`, which locks the trial's row, refuses when the stage changed or the most is reached, and counts. **Refused or not open: the old version, no arm, not counted, for either arm.** The
-new unit that reaches the most closes the draw for both arms in the same moment. The row keeps trial, arm, stage and share of that moment. For tenants as units nothing is drawn: the arm is the tenant's place against `tenantsOnNew(stage)`; a tenant that moves gets a new row with the arm `new`, and from then on only that one is used. A process killed between the draw and the row draws again later.
+`automation_draw(trial, arm)`, which locks the automation's row shared and then the trial's row, refuses when the stage changed, the most is reached or the draw was closed, and counts. **Lock order everywhere: automation, then trial.** For a grade as early figure the tick closes the draw of stage 1 when the tenants' totals report 60 `pairs`, for both arms at once; the most is 360. Closed is written (`draw_closed_at`) and opens again only with the next stage. **Refused or not open: the old version, no arm, not counted, for either arm.** The
+new unit that reaches the most closes the draw for both arms in the same moment. The row keeps trial, arm, stage and share of that moment. For tenants as units nothing is drawn: the arm is the tenant's place against `tenantsOnNew(stage)`; a tenant that moves gets a new row with the arm `new`, and from then on only that one is used. A tenant that leaves, stops the automation or switches trials off counts with the worst change for the version it had, at the end of the stage in which it left, and has no arm afterwards. A process killed between the draw and the row draws again later.
 
 **Q44.404 Alive.** Each tick that has read fresh totals sets `watched_until` to 15 minutes ahead. It does this last. A tick
 that failed anywhere does not. It does not either when counted units in the totals are fewer than the draws older than one hour by more than 10 % and by at least 10 (`totals_missing`, a warning; a few draws lost by kills do not stop a trial): what is not seen is not given out. The part stands before `health` in the fleet
 tick and has 2 seconds of its own.
 
-**Q44.405 The way back, at once.** `automation_problem` runs in one transaction on the platform: writes the problem with stage, share and whether the unit was counted, locks the row of the
-automation, counts **different units** (design 5.4), and decides with whole numbers only: a touch; the table `automation_split_least` for the present stage, counted units only; `burst_least` for the version in use, from the first day of stage 4. If the
+**Q44.405 The way back, at once.** `automation_problem` runs in one transaction on the platform: locks the row of the
+automation, then that of an open trial, writes the problem with stage, share and whether the unit was counted, counts **different units** (design 5.4), and decides with whole numbers only: a touch; the table `automation_split_least` for the present stage, counted units only; `burst_least` for the version in use, from the first day of stage 4. If the
 version has to go: the trial is `returned`; or, in use, `in_use`
 becomes the last version that was in use and was not returned, else the base, and **any** open trial of the automation ends (in stages 1 to 3 its candidate is `ready` again); the version is `returned`; `rev` goes up; an
 event. It answers `returned: true`. Repeating it changes nothing. The base stays, whatever is reported: alert
-`automation_base_failing` (critical) when it bursts or touches a `never`. The tick writes `burst_least = max(10, 5 · usual)` once a day.
+`automation_base_failing` (critical) when it bursts or touches a `never`. The tick writes `burst_least` once a day with the package's `burstLeast`: 3 times the highest number of different failing units in any 10 minutes of the last 7 days (from `automation_problems`, kept 15 days: the 7 latest days without any burst, also one that sent nothing back; when at least 4 of the last 7 calendar days had one, no day is left out, asked afresh each day), at least 10, null
+while the automation has run for less than 7 calendar days. **Burst and `highest` leave out, in each 10 minutes, the tenant with the most failing units**, unless only one tenant used the automation in the last 7 days (`burst_all`, set once a day). **A burst of the version that a burst put in use** (`burst_put_in_use`, within 96 hours of `burst_last_at`, which each burst renews) sends nothing back: alert `automation_fails_elsewhere` (critical).
 
 **Q44.406 The way back, by figures.** The tick reads the totals of days that changed since it last looked (each group at
 most every 5 minutes), calls `shouldReturn` with all counts and figures, and goes the same way. This is the second line: it also sends back what `automation_problem` should have (its call failed, or more
 than 200 failing units of the old version).
 
 **Q44.407 After it.** The test of part 43 is stopped (again by the next tick if that fails). Units on the returned version get the
-other version with their next run. What waits in a queue asks `stillInForce` before it leaves. `calm_until`: 24 hours; the
+other version with their next run. What waits in a queue asks `stillInForce` before it leaves (state not readable: the job is tried again; 5 minutes after the first try it is sent). `calm_until`: 24 hours; the
 second return in 7 days: 14 days.
 
 **Q44.413 The version in use changes under a trial.** New code, `putBack` or a return during stages 1 to 3: the trial ends as `restarted`, its test is stopped, the candidate is `ready` again and begins anew with new means.
@@ -94,11 +95,11 @@ second return in 7 days: 14 days.
 one transaction, through the function registered with part 43, so that its record and its undo are complete.
 
 **Q44.409 Grading while it runs.** Tenant job `automations.grade`: in stage 1 at most 50 pairs a day over all
-tenants, later 10. **A pair is one unit of each arm that began in the same tenant, on the same day and in the same stage**, so one job of one tenant sees both; at most 5 pairs per tenant and day; before a trial the same job grades 60 finished units of the version in use for the mean; only whole pairs are written, with the share 0.5; a unit that cannot be graded any more is replaced by another of that day; graded inside the tenant with its own route, by the judge of TSI2, without telling it the version. Only the
+tenants, later 10. **A pair is one unit of each arm that began in the same tenant, on the same day and in the same stage**, so one job of one tenant sees both; at most 5 pairs per tenant and day, the units chosen by the smallest hash of trial and unit, not by the job's order; for the mean before a trial, which a `ready` version asks for, the same job grades 60 finished units, whichever version ran them; only whole pairs are written, with the share 0.5; a unit that cannot be graded any more is replaced by another of that day; graded inside the tenant with its own route, by the judge of TSI2, without telling it the version. Only the
 grade is kept. It is one of the at most four figures and for most automations the early one. Paid through `paidCall`; at the ceiling no grades come and the trial stays at its share.
 
 **Q44.410 Telling staff.** Rules `automation_replaced`, `automation_returned`, `automation_waits` (warnings; open for 7 days after
-the event), `automation_watch_silent` and `automation_base_failing` (critical). Each names the automation, the two
+the event), `automation_watch_silent`, `automation_fails_elsewhere` and `automation_base_failing` (critical). Each names the automation, the two
 numbers and the cause. Nothing waits for an answer.
 
 **Q44.411 Staff.** `trials`, `trial`, `apply`, `stopTrial`, `release` of design 7.3. `release` needs a reason and is for automations that name one in `needsRelease`. `apply` takes a version that `waits_for_staff` or is `ready`, with a reason; stage 4 follows as always. `stopTrial` also ends a version that waits. A staff version
@@ -111,8 +112,8 @@ in a test with a clock that is moved on.
 
 | KPI | Target | How |
 | --- | --- | --- |
-| KSI 3 the eight rules of design 5.7 with database, two workers, two ticks at once, killed processes | 0 broken, 0 counted twice or lost in 1,000 histories, both versions slipping on 2 % of units; equal versions sent back in ≤ 5 % of them; each of 8 planted faults found | `node tools/kpi/automations-server.mjs --only KSI3 --gate` |
-| KSI 4 the time to go back | touch, failures, burst ≤ 1 s, for all of 5,000 tenants; figure ≤ 5 min after the totals and ≤ 90 min after the unit is finished; 0 acts begun later than 20 s after | `… --only KSI4 --gate` |
+| KSI 3 the eight rules of design 5.7 with database, two workers, two ticks at once, killed processes | 0 broken, 0 counted twice or lost in 1,000 histories, both versions slipping on 2 % of units, traffic with working hours and a peak, customers who say stop and persons who take over during runs; equal versions sent back in ≤ 5 % of them, a version in use sent back by a burst in ≤ 1 %, no touch from a stop or a take-over; each of 8 planted faults found | `node tools/kpi/automations-server.mjs --only KSI3 --gate` |
+| KSI 4 the time to go back | touch, failures, burst ≤ 1 s, for all of 5,000 tenants; figure ≤ 5 min after the totals and ≤ 90 min after the unit is finished; 0 acts begun later than 20 s after by processes that can read the state, 5 min by others | `… --only KSI4 --gate` |
 | KSI 5 a tick with 5,000 tenants, 10 trials, 60 days | ≤ 2 s; picking p95 ≤ 10 ms | `… --only KSI5 --gate` |
 | KSI 6 normal pages while trials run and 500 failures a minute are reported (4 platform connections per process) | p95 ≤ 1.05 ×; 0 queries added | `… --only KSI6 --gate` |
 | KSI 11 switches with trials open | 0 of 1,000 | `… --only KSI11 --gate` |

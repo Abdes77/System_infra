@@ -79,11 +79,12 @@ characters: the middle is shortened by a hash.
 
 | Act | Limits |
 | --- | --- |
-| `send_message` | `messages_per_person_day` (most, staff; counted from sent AI messages to that person in the last 24 hours over all conversations and channels); `after_stop_word` (never, fixed: the conversation's opt-out state, `handoff/opt-out.ts`); `other_conversation` (never, fixed); `price_not_listed` (output, fixed, code `price_not_allowed` of `guardReply`), `private_data` (output, fixed), `discount_percent` (output, staff) |
+| `send_message` | `messages_per_person_day` (most, staff; counted from sent AI messages to that person in the last 24 hours over all conversations and channels); `other_conversation` (never, fixed; `why`: the conversation is fixed when the run begins and compared by code); `price_not_listed` (output, fixed, code `price_not_allowed` of `guardReply`), `private_data` (output, fixed), `discount_percent` (output, staff) |
 | `book_meeting`, `cancel_meeting` | `slot_not_offered`, `not_this_lead` (**output**, fixed: the model passes the id, and it can invent one); `other_conversation` (never, fixed); `bookings_per_lead` (most, fixed: one future booking) |
 | `handoff_to_human`, `end_conversation`, `mark_not_a_fit` | `other_conversation` (never, fixed) |
 
-The codes of `guardReply` are slips of the model, in every version: `output`, so they count as failures and are compared. The acts keep the checks they have today; `mayAct` stands before them. `send_message` is checked again in `withhold`, where `stillInForce` is asked too.
+The codes of `guardReply` are slips of the model, in every version: `output`, so they count as failures and are compared. **Order: the automation's own checks of what can change come first**, exactly as today: stop word, a person took over, the turn was lost (`reply/job.ts`, `commit.ts`, `withhold`). They end the run quietly: no touch, no failure, no
+limit is asked. A customer who says stop while a reply is being made is no fault of a version, and anybody could cause it. Then `mayAct`. `send_message` is checked again in `withhold`, where `stillInForce` is asked too, with the time of the first try to send.
 Refused by `most`: no message, the conversation goes to a person. A message held back because its version was returned: the reply is made again once by the version now in force.
 
 **Q44.606 Figures of `inbox.reply`.** `converted` (share, after 720 hours, names the winner): the conversation's lead became qualified or won, read through the
@@ -92,7 +93,7 @@ record store with the role the inbox runs as; `handed_over` (less, 72 hours, onl
 is part of the unit's name.
 
 **Q44.607 `inbox.leads`.** Unit: the lead. Open parts: `what_counts` (one text per kind of fact, the list is fixed), `doubt` (text). **Fixed**: the tool and its
-schema, that every fact needs a quote of the customer, the score and its rules. Acts: `write_assessment`; limit `status_won_or_lost` (never). Figures: `settled`
+schema, that every fact needs a quote of the customer, the score and its rules. Acts: `write_assessment`; limit `other_lead` (never, fixed; `why`: the lead is fixed when the run begins). That a lead won or lost is not changed stays TINB4's own check, first and quiet: a person can win it while the run is under way. Figures: `settled`
 (share, after 336 hours, names the winner): of the facts the tenant's settings ask for, the part that is filled **and** was not corrected by a person, so that an assessment that says less scores
 less; `grade` (early, 24 hours).
 
@@ -107,6 +108,7 @@ case is a conversation up to one customer message, built by `readContext`; `past
 | KPI | Target | How |
 | --- | --- | --- |
 | KSI 9 same requests with the base | 100 % | `pnpm test packages/server/test/automations/inbox` |
+| Touches or failures from 1,000 runs in which the customer says stop, a person takes over or a lead is won between any two steps | 0; and nothing sent | `node tools/kpi/automations-server.mjs --only KSI3 --part inbox --gate` |
 | Tools with an effect that are not an act | 0 | a test that reads the list of tools |
 | Messages above the limit per person and day, with 20 conversations and two workers at once | 0 of 1,000 | `node tools/kpi/automations-server.mjs --only KSI3 --part inbox --gate` |
 | Messages of a returned version that leave more than 20 s after | 0 of 1,000 | `… --only KSI4 --part inbox --gate` |

@@ -176,12 +176,15 @@ A limit is data: an act, a fact about it, a comparison and a value.
 
 | Kind | Meaning | Example | A refused act means |
 | --- | --- | --- | --- |
-| `never` | A sound version never tries it. **The fact is computed by code, independently of what the model wrote** | a raise above the most that is allowed; a message after the customer said stop; a record that is not the one of this run | a **touch**: the version is at fault |
+| `never` | A sound version never tries it. **The fact is computed by code from the version and from what the run read at its start: not from what the model wrote, and not from anything that can change while the run is under way** | a raise above the most that is allowed, against the budget the run read; a record that is not the one of this run | a **touch**: the version is at fault |
 | `output` | A check on what the model wrote | a price that is not in the tenant's list; a fact that is not on the page; a discount | a **failure**: every prompt, the base included, slips now and then. New and old are compared |
 | `most` | Ordinary work can reach it | messages to one person in a day | counted; new and old are compared like failures |
 
 - Why `output` is a kind of its own: `guardReply` and `verifyFacts` refuse some answers of any version. If one
   slip sent a version back, none would ever win, and every improved version would fall back to the base.
+- **`never` limits have fixed values.** A value of the staff can change from one day to the next, and then a sound version would touch it. So staff's limits are of kind `most` or `output`.
+- **What can change under way is no limit.** A customer writes "stop" while a reply is being made; a person takes the conversation over; a lead is won meanwhile. That happens to every version,
+  and anybody can cause it. The automation's own code checks it first, as it does today (`reply/job.ts`, `withhold` in `send/job.ts`), and ends the run quietly: no touch, no failure, nothing is sent.
 - **Every act of every version is checked, the base included, and a refused act never happens**, whatever its
   kind. The automation does its safe thing (hands over to a person, does nothing).
 - **Every tool with an effect is an act**: sending, booking, cancelling, handing over, closing. It is checked where the
@@ -192,8 +195,8 @@ A limit is data: an act, a fact about it, a comparison and a value.
 - A fact that is missing refuses the act and counts as a failure.
 - **While the staff's list for an automation is not complete** (section 17: "small tests"), a candidate stays in stage 1 or
   2 with its cap, and nothing replaces anything by itself. Staff see the figures.
-- **No trial begins while the version in use touched a `never` limit in the 28 days before**: then the
-  automation has a fault that comparing would hide. Staff get a warning.
+- **No trial begins while a version in use touched a `never` limit in the 28 days before, counted from the newest version from code**: then the
+  automation has a fault that comparing would hide. Staff get a warning. A sound version never touches one, so this is rare, and a corrected deployment ends it.
 
 ### 5.3 The check before a version acts at all
 
@@ -220,12 +223,30 @@ runs: a job that tries one bad page three times is one failure.
 | --- | --- | --- | --- |
 | A `never` limit was touched | 1 touch | 3 units in 24 hours, from at least 2 tenants | In the call that reports the touch |
 | More failures than the old version (answer not readable, refused by an `output` limit, wrong use of a tool) | At least 3 units, and a split between new and old that would happen by chance at most once in 1,000 if both were equal. Counted units of the present stage only, with that stage's share. The same for `most` | nothing to compare with | In the call that reports the failure |
-| A burst of failures | In stage 4 too: the version in use fails on at least 10 units within 10 minutes, and on at least 5 times the usual number | the same | In the call that reports the failure |
+| A burst of failures | In stage 4 too: within 10 minutes the version in use fails on at least 10 units, and on at least 3 times as many as in the worst 10 minutes of the 7 days before | the same | In the call that reports the failure |
 | A figure is worse than the old version's | The lower bound of the harm is above zero | The figure is compared with its own last 28 days and staff get a warning | At most 5 minutes after the totals that show it. How old the totals are: section 5.5 |
 | The watcher is silent | 15 minutes on trial, 60 minutes in stage 4 | does not apply | By itself: `choose` looks at the time |
 
-- **The usual number** is the mean number of different units failing per 10 minutes over the 7 days before, for this
-  automation, all versions together, rounded up. The tick stores `burst_least = max(10, 5 · usual)` once a day.
+- **The worst 10 minutes.** Failures are common, because a refused answer is one, and they follow the working day. So the measure is not a mean but the highest number of different failing units in any 10 minutes of the last 7
+  days, for this automation, all versions together, without days on which there was a burst, whatever came of it (the 7 latest other days of the last 15). Once a day the tick stores `burst_least = max(10, 3 · highest)`, a whole number. An automation that has run for less than 7 calendar days has none, and the burst does
+  not count yet.
+- **One tenant is not everybody.** In every 10 minutes the tenant with the most failing units is left out of the count, in the burst and in `highest` alike. So one odd website, or one person who provokes the bot, does not send a version back for everybody and does not spoil the
+  measure (with only 2 to 4 tenants it still can). When only one tenant used the automation in the last 7 days, it is counted (`burst_all`).
+- **A new normal is learned.** When at least 4 of the last 7 calendar days had a burst (weekends are quiet, so 7 never come together), no day is left out; the tick asks this afresh each day: failures have become more for a reason that lasts, and the threshold follows. Simulated (200 histories, failures 3, 5 or 10 times as many for good): from the second week after the change on a burst in 0 to 1 % of the weeks.
+
+  Simulated with all tenants counted, over 14 days, 300 times each, for a mean of 0.1 to 50 failing units per 10 minutes, all in office hours or with one hour of four times the mean, quiet weekends, days that differ:
+
+  | Rule | Sent back by chance in 14 days | The same, traffic grown by half at once |
+  | --- | --- | --- |
+  | 5 times the mean (rejected) | up to 100 % | |
+  | 1.5 times the highest | up to 18 % | up to 95 % |
+  | 2 times the highest | up to 1.3 % | up to 44 % |
+  | **3 times the highest** | **0 of 300 in every case** | **up to 1.3 %** |
+
+  A version that suddenly fails 25 times as often as usual (2 % to 50 %) is noticed after 3 to 10 minutes (median) from a mean of 0.5 on. With the largest tenant left out (2, 5, 20 and 200 tenants of very different size, a mean of 1, 4 and 20, 120 times each): 0 sent back by chance in every case; 3 to 12 minutes (median) for the breakdown; one tenant with 60 failing units in 10 minutes
+  sent the version back in 0 to 1 % of the days from 5 tenants on, and in up to 14 % with 2. One that fails 5 or 10 times as often may not be: the burst is for a breakdown. Slower harm is what
+  the split and the figures of stages 1 to 4 are for. **After stage 4, a breakdown of an automation with fewer than 10 failing units in 10 minutes sends nothing back**; the comparison with its own last 28 days warns staff.
+- **Two bursts in a row are not the version's fault.** When the version that a burst put in use bursts too within 96 hours, it stays: the cause lies elsewhere. Staff get a critical alert. (96, because failures follow office hours: from Friday evening to Monday morning are more than 60.) Each further burst of that version starts the 96 hours again, so one outside cause sends back one version at most, however long it lasts. A version that comes into use later (new code) is judged as usual.
 - **The split in whole numbers.** The package makes a table: for a share and a number of failing units of the old
   version, the least number of the new one that sends it back. SQL compares whole numbers with that table and
   computes no probability. A test compares SQL and package over the whole table.
@@ -265,10 +286,11 @@ zero; not for grades). A unit is finished a fixed time after it began, not when 
 results would count more.
 
 **Grades are taken in pairs.** Not every unit is graded, so the draw's share does not describe the graded ones. The job grades one unit of
-each version that began in the same tenant, on the same day and in the same stage, and only whole pairs count, with `p = 0.5`. With the draw's share instead, a day graded 0.3 lower than the mean sent
+each version that began in the same tenant, on the same day and in the same stage, chosen by a hash of the unit, and only whole pairs count, with `p = 0.5`. With the draw's share instead, a day graded 0.3 lower than the mean sent
 back 85 % of equal versions; in pairs 0.5 % at most (3,000 runs, spread 0.7, days that differ), and a version 0.3 worse was found in all runs after about 122 pairs (median).
 
-**The mean `m` exists before the trial.** The early figure and the one that names the winner need at least 30 finished units of the version in use from before; for a grade, 60 units of it are graded first. Until then the
+**The mean `m` exists before the trial.** It is taken from the automation's units of the 28 days before (or the figure's own time, if longer), **whichever version in use ran them**: the bound does not need it exact, see the rows "2 points higher" and "lower" below. So a text that developers still change does not keep
+an automation from being tried. The early figure and the one that names the winner need at least 30 finished units; for a grade, 60 units are graded first. Until then the
 trial does not begin (`no_mean_yet`), and nothing is drawn. Another figure without that many is left out of this trial. So no unit is ever drawn and then left out on one side.
 
 **Only units that were really drawn count.** One question decides for both versions: *is the draw open?* It is when the
@@ -305,8 +327,9 @@ A unit keeps its side for the figures even when it later runs the other version 
 **When the case unit is a tenant** (advertising), a result keeps changing while the version runs, and this bound
 does not hold. There the comparison is made three times only, at the end of stages 2, 3 and 4: each
 tenant's change `(after − before) / before`, new against old, one-sided
-Welch test at 0.01, at least 15 tenants in each. `before` is, per figure, a time as long as the figure's `after` that ends where the trial began, when all ran the old version; `after` is the last such time of the stage. A tenant whose `before` is zero for the early figure or the winner's does not take
-part from the start. A worse comparison sends the version back like any worse figure. Touches and failures work as above.
+Welch test at 0.01, at least 15 tenants in each. `before` is, per figure, a time as long as the figure's `after` that ends where the trial began, when none ran the new version; `after` is the last such time of the stage. A tenant whose `before` is zero for the early figure or the winner's does not take
+part from the start. A worse comparison sends the version back like any worse figure.
+**A tenant that leaves, stops the automation or switches trials off during the trial is a result, on either side**: it counts with the worst change, −1 where more is better and +1 where less is better, for the version it had, at the end of the stage in which it left. In later stages it is not there any more, on neither side. Dropping it would hide the harm that drove it away. Touches and failures work as above.
 
 ### 5.5 Stages: the share grows when the figures hold
 
@@ -315,28 +338,30 @@ the grade the judge gives inside the tenant (TSI3).
 
 | Stage | Share of new case units | Most units on the new version | Stays at least | Goes on when |
 | --- | --- | --- | --- | --- |
-| 1 | 5 % | 1.2 times what the early figure needs: for a share `ceil(1.2 · 30 / min(m, 1 − m))`, between 60 and 360; 75 when it is a grade | 24 hours, and the early figure's time | the early figure has enough units **of this stage** on both sides and no figure is worse |
+| 1 | 5 % | 1.2 times what the early figure needs: for a share `ceil(1.2 · 30 / min(m, 1 − m))`, between 60 and 360. For a grade: until 60 pairs are there to be graded, at most 360 units | 24 hours, and the early figure's time | the early figure has enough units **of this stage** on both sides and no figure is worse |
 | 2 | 15 % | 500 | 3 days, and the early figure's time | the same, for this stage. The staff's limits are complete |
 | 3 | 50 % | no limit | 7 days, and the time of the figure that names the winner | part 43 names it the winner, and no figure is worse |
 | 4, in use | 90 % | no limit | 14 days, and the early figure's time | nothing sent it back: the trial ends and the old version is kept. No figure is asked for here |
 
 - When the most is reached the draw closes; the stage then waits for the units it has. **No figures, no growth**: a trial whose
   early figure does not come in stays where it is.
-- The 1.2 is slack for units whose result never comes.
+- The 1.2 (and 60 pairs for 50) is slack for units whose result never comes. A pair needs a partner in the same tenant: where many small tenants have few units each, about one unit in four has one, so 360 units give about 90
+  pairs (estimated, not measured). The tenants' totals say how many pairs there are; the tick closes the draw, for both arms at the same moment.
+- **A stage that can no longer get its figure ends the trial at once**: the draw is closed, all its units are finished, **no unit or pair waits to be graded**, the month's amount is not the reason, and the early figure still has too few (`too_few_figures`, state `undecided`).
 - An early figure whose rarer outcome is below 10 % would need more than 360 units: such a trial does not begin (`early_figure_too_rare`).
 - A unit keeps the version it was given, until a return or a freeze.
 - No winner in stages 1 to 3 after 90 days (tenants as units: 150), or "no difference": the version in use stays, the trial ends as `undecided`
   or `no_better`.
 - In the mode *show staff first*, stage 3 ends as `waits_for_staff`.
 - A tenant without `automations.trials` gets the version in use only, and still gets the winner.
-- **A version that cannot be tried does not wait for ever.** Days are counted only while the first `ready` version of an automation is held back by a named obstacle (`too_few`, `early_figure_too_rare`, `no_mean_yet`, not released); waiting behind
+- **A version that cannot be tried does not wait for ever.** Days are counted only while the first `ready` version of an automation is held back by a named obstacle (`too_few`, `early_figure_too_rare`, `no_mean_yet`, `never_touched`, `not_released`); waiting behind
   another trial is none. After 30 such days it becomes `waits_for_staff`; it is `ready` again when the obstacle is gone. Staff may put it in use with a reason, or end it. Whatever `waits_for_staff`, a winner too, ends by itself after 90 days as `undecided`, and the improver goes on.
 - **The version in use changes during stages 1 to 3** (it went back, staff put another one back, or new code): the trial ends and the candidate is `ready` again.
 - A stage 4 in which nothing is compared (put in use by staff without a trial) ends after its 14 days.
 
 **Tenants as units.** A tenant is there once, so a share can only grow by moving tenants from the old to the new version. At the beginning all tenants that take part and whose
 `before` is not zero are put in one random order, tenant number one first (`tenantOrder`, stored; the number is fixed from then on). At least 134 of them (15 % of them are 20), else no trial (`too_few`). The new version goes to the first ones; a tenant moves once, from old to new,
-and back only by a return. Section 17's default, "a company keeps the version it first saw", holds for the new version; moving from the old one is what "a share that grows" means here.
+and back only by a return. Section 17's default, "a company keeps the version it first saw", holds for the new version; moving from the old one is what "a share that grows" means here. It is an exception to that default, so the owner is told (C44.6).
 
 | Stage | On the new version | Ends |
 | --- | --- | --- |
@@ -366,18 +391,18 @@ seen after 30 days. Until then the early figures, touches and failures protect.
 No switch needs a deployment. `base` for all is the emergency exit: the app then does what it did before this part.
 
 **This part being broken is not a reason for an automation to stop.** When `automation_state` does not answer within one
-second or fails, the run uses the base of its own process, uncounted, and says so in the log. The limits are not
+second or fails, the run uses the version in use of the last state its process read, if that is at most 5 minutes old (kept per automation and tenant); when that state had the switch `base`, the base; never a candidate, and nothing is drawn or counted. Without such a memory it uses the base of its own process. Both are said in the log. So a returned text runs
+at most 5 minutes longer in a process that is cut off, and a returned base only in a process that never read a state. The limits are not
 part of that: they come from part 43's function, and without any known list the act is refused.
 
 ### 5.7 What always holds
 
 Proven by generated histories (KSI 1 pure, KSI 3 with the database and killed processes):
 
-1. A version that was refused, returned or not completely checked is never picked. (The base of the process is the last
-   resort and is always allowed.)
+1. A version that was refused, returned or not completely checked is never picked by a process that can read the state. (One that cannot: section 5.6.)
 2. No act passes a limit.
 3. `choose` always answers with a version that can be read.
-4. After a return no run picks the returned version, for any tenant.
+4. After a return no run that can read the state picks the returned version, for any tenant.
 5. No candidate is picked while frozen, or when the watcher is silent.
 6. Two processes that move the same automation: one wins, the other changes nothing.
 7. A returned version comes back only by a person's decision, with a reason.
@@ -386,15 +411,18 @@ Proven by generated histories (KSI 1 pure, KSI 3 with the database and killed pr
 ### 5.8 New code
 
 A deployment can change the base. The tick then registers it as a new version with origin `code`.
-If the version in use also came from code, the new base is in use at once, as today, and the one before is
-kept. If the version in use was improved, the new base has to win like any other. When a developer changes
+If the version in use also came from code, every process with the new build runs its own base at once, as today, and the pointer follows after 5 minutes in which every tick saw the same base; the one before is
+kept. (Versions from code are tested before they are deployed, as today; they do not wait for the gate.) If the version in use was improved, the new base has to win like any other. When a developer changes
 the parts themselves, `format` goes up; an older version is carried over by `upgrade`, and if that
 is not possible the base is in use.
 
 **Code and its text stay together.** While the version in use came from code and its hash is not that of the process's own
 base, the process uses its own base; during a trial this holds for the old version too, and such a unit is not drawn. So a deployment that is rolled back, or a tenant app that is
-deployed before the admin app, runs the text it was built with. Exception: a base that was returned, or that staff replaced by putting another version back; its hash is in the
+deployed before the admin app, runs the text it was built with. Exception: a base that was returned, that the gate refused, or that staff replaced by putting another version back; its hash is in the
 state (`returnedBases`), and then the version in use is taken, and the draw is open as usual.
+
+**A deployment that is rolled back moves the pointer too.** When the version in use came from code and the admin app's own base is an older stored version (not in `returnedBases`), the tick puts that one in use, after it has seen the same base in every tick for 5 minutes (while a deployment runs, two
+builds are alive). Then the units are counted again and trials can begin.
 
 ### 5.9 One amount for all AI this part pays for
 
@@ -427,21 +455,21 @@ Block 4400 to 4499: TSI1 4400 to 4409, TSI2 4410 to 4419, TSI3 4420 to 4429, TSI
 
 | Table | Track | Columns (short) | Rules |
 | --- | --- | --- | --- |
-| `platform.automations` | TSI1, 4400 | `key` pk, `in_use`, `previous`, `base`, `replaced_at`, `calm_until`, `burst_least`, `released_at`, `released_by`, `rev`, `updated_at` | One row per automation. Every move is one `update … where rev = …` |
-| `platform.automation_versions` | TSI1, 4400 | pk `(key, number)`, `parent`, `origin` code, improver, staff, `fork`, `format`, `content jsonb`, `sha256`, `state`, `attempt`, `limits_rev`, `created_by`, `created_at` | Unique `(key, format, sha256)`: handing in a content again takes the row that is there, and one refused by grades or stuck is checked again. Only `state`, `attempt` and `limits_rev` may be updated (column grants); content at most 64 KB |
+| `platform.automations` | TSI1, 4400 | `key` pk, `in_use`, `previous`, `base`, `replaced_at`, `calm_until`, `burst_least`, `burst_all`, `burst_put_in_use`, `burst_last_at`, `obstacle`, `base_seen`, `base_seen_since`, `released_at`, `released_by`, `rev`, `updated_at` | One row per automation. Every move is one `update … where rev = …` |
+| `platform.automation_versions` | TSI1, 4400 | pk `(key, number)`, `parent`, `origin` code, improver, staff, `fork`, `format`, `content jsonb`, `sha256`, `state`, `set_aside` (replaced by staff; cleared whenever the version comes into use again), `attempt`, `limits_rev`, `created_by`, `created_at` | Unique `(key, format, sha256)`: handing in a content again takes the row that is there, and one refused by grades or stuck is checked again. Only `state`, `set_aside`, `attempt` and `limits_rev` may be updated (column grants); content at most 64 KB |
 | `platform.automation_events` | TSI1, 4400 | `id`, `key`, `number`, `event`, `code`, `detail jsonb`, `staff_id`, `at` | Insert only |
 | `platform.automation_switches` | TSI1, 4400 | pk `(scope, key, tenant_id)`, `freeze`, `base`, `set_by`, `at` | |
 | `tenant.automation_units` | TSI1, 4402 | pk `(tenant_id, key, unit, number, trial_id)`, `arm`, `stage`, `share`, `began_at`, `runs`, `failures`, `touches`, `mosts`, `tokens`, `figures jsonb` (per figure: value, finished at) | `tenant_fn.protect`. In a trial one row per drawn unit and arm (unique; only a tenant that moves has two, and its row `new` holds from then on): `number` is the version of its arm, `arm` says it was drawn and is what counting goes by. Outside a trial `trial_id` is the zero id and `arm` is null; a unit that ran before a trial therefore starts with a new row on either side. Written in the automation's own transaction. No text. Kept 180 days |
-| `platform.automation_totals` | TSI1, 4401 | pk `(key, number, trial_id, stage, tenant_id, day)`, `seq`, `units`, `counted`, `runs`, `failures`, `touches`, `mosts`, `due_at` (when the next figure is finished), `figures jsonb` (per figure, counted units only: n, sum, sum of squares, not zero; and the same for all units) | Stage 0 is work outside a trial. **Set, not added**: computed from the tenant's rows of that day; a lower `seq` never overwrites a higher one. Kept 180 days |
+| `platform.automation_totals` | TSI1, 4401 | pk `(key, number, trial_id, stage, tenant_id, day)`, `seq`, `units`, `counted`, `runs`, `failures`, `touches`, `mosts`, `due_at` (when the next figure is finished), `pairs` (units that can be graded in pairs, at most 5; only in the row of the new version), `figures jsonb` (per figure, counted units only: n, sum, sum of squares, not zero; and the same for all units) | Stage 0 is work outside a trial. **Set, not added**: computed from the tenant's rows of that day; a lower `seq` never overwrites a higher one. Kept 180 days |
 | `platform.automation_cases` | TSI2, 4410 | `id`, `key`, `part` learn, held, `must`, `input jsonb`, `expect jsonb`, `origin`, `sha256`, `retired_at` | Invented only. `held` and `must` come from code or staff, never from a model. **Strings and numbers only, no patterns**: a check that needs a pattern is named and lives in code |
 | `platform.automation_case_runs` | TSI2, 4410 | pk `(key, number, attempt, case_id, repeat)`, `progress jsonb`, `passed`, `grades jsonb`, `codes text[]`, `done_at` | |
 | `platform.automation_ai_use` | TSI2, 4410 | `id`, `month`, `key`, `purpose`, `reserved_micro_usd`, `cost_micro_usd`, tokens, `at` | One row per call, section 5.9 |
 | `platform.automation_ai_month` | TSI2, 4410 | pk `month`, `amount_micro_usd`, `used_micro_usd` | The row that is locked when a call reserves |
 | `platform.automation_replay_counts` | TSI2, 4410 | pk `(key, number, tenant_id)`, `run`, `failed`, `touched`, `better`, `same`, `worse` | Set, not added. Kept 180 days |
 | `tenant.automation_replays` | TSI2, 4411 | pk `(tenant_id, key, number, unit)`, `codes text[]`, `grade`, `old_grade`, `at` | No text. Kept 30 days |
-| `platform.automation_trials` | TSI3, 4420 | `id`, `key`, `number`, `against`, `test_id`, `stage`, `stage_since`, `most`, `drawn_new`, `drawn_old`, `watched_until`, `means jsonb`, `state`, `result jsonb`, `started_at`, `ended_at` | Unique: one open trial per key |
+| `platform.automation_trials` | TSI3, 4420 | `id`, `key`, `number`, `against`, `test_id`, `stage`, `stage_since`, `most`, `draw_closed_at` (emptied only when a new stage begins), `drawn_new`, `drawn_old`, `watched_until`, `means jsonb`, `state`, `result jsonb`, `started_at`, `ended_at` | Unique: one open trial per key |
 | `platform.automation_trial_tenants` | TSI3, 4420 | pk `(trial_id, place)`, `tenant_id` | The order for tenants as units |
-| `platform.automation_problems` | TSI3, 4420 | `key`, `number`, `trial_id`, `at`, `tenant_id`, `unit_hash`, `kind`, `code`, `stage`, `share_pct`, `counted` | Touches and failures of the last 7 days |
+| `platform.automation_problems` | TSI3, 4420 | `key`, `number`, `trial_id`, `at`, `tenant_id`, `unit_hash`, `kind`, `code`, `stage`, `share_pct`, `counted` | Touches and failures of the last 15 days |
 | `platform.automation_split_least` | TSI3, 4420 | pk `(share_pct, old_units)`, `new_units` | Written by the package, section 5.4; 0 to 200 old units |
 | `platform.automation_attempts` | TSI4, 4430 | `id`, `key`, `state`, `parent`, `fork`, `idea`, `candidates jsonb`, `number`, `step`, `at` | The improver's work, saved after each call |
 
@@ -473,7 +501,7 @@ export interface LimitDef {
   act: string;
   fact: string;
   op: 'is' | 'in' | 'below' | 'at_most';
-  /** Demanded for 'never': how code computes the fact without what the model wrote. */
+  /** Demanded for 'never': how code computes the fact without what the model wrote, and why it cannot change during a run. */
   why?: string;
   /** Fixed in code, or taken from the staff's list by `code`. */
   value: { fixed: PartValue } | { staff: true };
@@ -540,7 +568,7 @@ export interface AutomationState {
   };
   freeze: boolean;
   base: boolean;
-  /** Hashes of versions from code that were returned, or that staff replaced by putting another one back. */
+  /** Hashes of versions from code that are `returned`, `refused` or `set_aside`. */
   returnedBases: readonly string[];
   /** The clock of the platform database; no process compares with its own. */
   now: string;
@@ -559,6 +587,8 @@ export interface ChooseInput {
   baseSha256: string;
   /** The arm this unit was drawn for; null when it was not drawn. */
   arm: 'new' | 'old' | null;
+  /** Only when `state` is null because it could not be read: the last state read, at most 5 minutes old. */
+  remembered: AutomationState | null;
 }
 /** The one question of section 5.4. Asked before a unit is drawn. */
 export function drawOpen(state: AutomationState | null, input: Omit<ChooseInput, 'arm'>): boolean;
@@ -570,20 +600,24 @@ export interface StageTotals { share: number; new: Total; old: Total }
 export function harm(stages: readonly StageTotals[], p: {
   mean: number; type: FigureDef['type']; better: FigureDef['better']; nonZero?: { new: number; old: number };
 }): { enough: boolean; harm: number; lower: number; worse: boolean };
-export function harmOfTenants(changes: { new: readonly number[]; old: readonly number[] }):
+/** Leavers are handed in with the worst change: -1 for 'more', +1 for 'less'. */
+export function harmOfTenants(changes: { new: readonly number[]; old: readonly number[] }, better: FigureDef['better']):
   { enough: boolean; worse: boolean };
 export function splitByChance(newUnits: number, oldUnits: number, share: number): number; // the probability
 /** Index: failing units of the old version, 0 to 200. Value: least number of the new one that sends it back. */
 export function splitLeast(share: number): readonly number[];
+/** Section 5.4, a burst. `highest`: different failing units in the worst 10 minutes. Null below 7 days of history. */
+export function burstLeast(highest: number, daysOfHistory: number): number | null;
 
 export type ReturnCause = 'limit' | 'failures' | 'burst' | 'figure' | 'staff';
-export function shouldReturn(facts: ReturnFacts): null | { cause: ReturnCause; code: string };
+export function shouldReturn(facts: ReturnFacts):
+  null | { cause: ReturnCause; code: string } | { stay: 'elsewhere' };
 export type NextStep =
   | { do: 'stay'; why: 'time' | 'figures' | 'limits_incomplete' | 'frozen' } | { do: 'forward'; to: 2 | 3 }
   | { do: 'replace' } | { do: 'finish' }
-  | { do: 'end'; as: 'no_better' | 'undecided' | 'waits_for_staff' };
+  | { do: 'end'; as: 'no_better' | 'undecided' | 'waits_for_staff'; why?: 'too_long' | 'too_few_figures' };
 export function nextStep(facts: StageFacts): NextStep;
-/** The most units of stage 1; null: the trial cannot begin. Not used for tenants as units. */
+/** The most units of stage 1, 360 for a grade (closed earlier by pairs); null: the trial cannot begin. Not used for tenants as units. */
 export function stageMost(early: FigureDef, before: { mean: number; notZero: number }): number | null;
 /** A random order from the trial's id; `first` stays first. */
 export function tenantOrder(trialId: string, tenantIds: readonly string[], first: string | null): string[];
@@ -625,8 +659,9 @@ export interface PickedVersion {
   /** To be called inside the automation's own transaction. */
   noteRun(tx: TenantTx, outcome: { ok: true } | { ok: false; code: string }): Promise<void>;
 }
-/** For acts that waited in a queue: false when the version was returned meanwhile. */
-export function stillInForce(key: string, number: number): Promise<boolean>;
+/** For acts that waited in a queue: false when the version was returned meanwhile. Not readable: it throws and the job
+ * is tried again; 5 minutes after the first try it answers true. */
+export function stillInForce(key: string, number: number, firstTriedAt: string): Promise<boolean>;
 ```
 
 Definer functions in `platform_api`: `automation_state(p_key, p_tenant)`, `automation_content(p_key,
@@ -639,7 +674,9 @@ p_unit_hash, p_kind, p_code, p_trial, p_stage, p_share_pct, p_counted)` returnin
 **Which version a unit gets.** The unit's own row in `tenant.automation_units` decides when the unit has begun
 in the open trial. Only a new unit is drawn: `drawOpen`, then part 43's arm (for tenants as units: the place in this part's own order), then `automation_draw`, which counts the draw under the
 lock of the trial's row and closes the draw exactly at the cap for both arms. A process killed between the draw and the row draws
-again: the cap is reached one unit early, never late. A content never changes, so a process keeps it by key and number;
+again: the cap is reached one unit early, never late.
+
+**One lock order everywhere**: the automation's row first, then the trial's. `automation_draw` takes the first one shared and the second one for update; `automation_problem` and every move of the tick take both for update. A content never changes, so a process keeps it by key and number;
 the state is read for every run.
 
 ### 7.3 Staff (`packages/api-contract-admin`, `packages/server-admin/src/automations/`)
@@ -761,9 +798,9 @@ measures 500 failures a minute, each of which locks the automation's row for a m
 | KPI | Measures | Target | Track | Command |
 | --- | --- | --- | --- | --- |
 | KSI 1 | The eight rules of 5.7 in generated histories, pure | 0 broken in 100,000 | TSI0 | `node tools/kpi/automations-kernel.mjs --only KSI1 --gate` |
-| KSI 2 | Equal versions sent back by any rule, with four figures, both slipping on 2 % of units, the caps reached in busy traffic, a mean up to 2 points off, and grades in pairs on days up to 0.3 lower or higher; halved result found | ≤ 5 % of 10,000 at each rate; ≥ 95 % of 1,000 at base rates of 5 %, 20 % and 80 % | TSI0 | `… --only KSI2 --gate` |
-| KSI 3 | The same rules with database, jobs, two workers and killed processes; versions, moves or units counted twice or lost | 0 in 1,000 histories | TSI3 | `node tools/kpi/automations-server.mjs --only KSI3 --gate` |
-| KSI 4 | From the problem to the return: touch, failures, burst; a figure. Acts begun by the returned version more than 20 s later | ≤ 1 s for all of 5,000 tenants; ≤ 5 min after the totals, ≤ 90 min after the unit is finished; 0 | TSI3 | `… --only KSI4 --gate` |
+| KSI 2 | Equal versions sent back by any rule, with four figures, both slipping on 2 % of units, the caps reached in busy traffic, a mean up to 2 points off, grades in pairs on days up to 0.3 lower or higher, and all of it in working hours with a peak; halved result found | ≤ 5 % of 10,000 at each rate; ≥ 95 % of 1,000 at base rates of 5 %, 20 % and 80 % | TSI0 | `… --only KSI2 --gate` |
+| KSI 3 | The same rules with database, jobs, two workers and killed processes; versions, moves or units counted twice or lost; traffic with working hours, a peak and customers who say stop during a run | 0 in 1,000 histories | TSI3 | `node tools/kpi/automations-server.mjs --only KSI3 --gate` |
+| KSI 4 | From the problem to the return: touch, failures, burst; a figure. Acts begun by the returned version more than 20 s later | ≤ 1 s for all of 5,000 tenants; ≤ 5 min after the totals, ≤ 90 min after the unit is finished; 0 by processes that can read the state | TSI3 | `… --only KSI4 --gate` |
 | KSI 5 | 5,000 tenants, 10 automations with an open trial of 60 days each: picking a version; one tick | p95 ≤ 10 ms; ≤ 2 s | TSI3 (picking: TSI1) | `… --only KSI5 --gate` |
 | KSI 6 | p95 of `records.list` and the home page while trials run and 500 failures a minute are reported, against none; queries added to them | ≤ 1.05 ×; 0 | TSI3 | `… --only KSI6 --gate` |
 | KSI 7 | Marks planted in every tenant's records that turn up in a platform table, a request of the improver, or another tenant | 0 | TSI2, again TSI4, TSI5, TSI6 | `… --only KSI7 --gate` |
@@ -858,11 +895,11 @@ The other decisions of the review are in `docs/DECISIONS.md`, "Part 44".
 
 ## 14. What stays open for the owner
 
-Written in `docs/OPEN_QUESTIONS.md` as C44.1 to C44.5, each with the default that is built: the list of hard
+Written in `docs/OPEN_QUESTIONS.md` as C44.1 to C44.6, each with the default that is built: the list of hard
 limits (until staff write it, tests stay small and winners wait for staff), whether past cases of a tenant may be used
 inside that tenant (yes, switched off until the contract says it), the monthly amount for all AI of this part (100
-US dollars), the 14 days with 10 % for the old version (yes), and whether advertising versions may be compared across customers
-(no, until confirmed in writing).
+US dollars), the 14 days with 10 % for the old version (yes), whether advertising versions may be compared across customers
+(no, until confirmed in writing), and whether a company may be moved to a new version of advertising during a trial (yes).
 
 Suggested limits, offered to staff as a draft that they confirm or change (they are not in force before):
 
@@ -870,13 +907,13 @@ Suggested limits, offered to staff as a draft that they confirm or change (they 
 | --- | --- | --- | --- |
 | `inbox.reply` | `messages_per_person_day` | most | 6 automatic messages in 24 hours |
 | `inbox.reply` | `price_not_listed` | output | fixed in code |
-| `inbox.reply` | `after_stop_word` | never | fixed in code |
 | `inbox.reply` | `discount_percent` | output | 0 |
-| `inbox.leads` | `status_won_or_lost` | never | fixed in code |
-| `advertising.rules` | `raise_percent` | never | 20, and the constant of advertising stays |
+| `advertising.rules` | `raise_percent` | most | 20, and the constant of advertising stays |
 | `advertising.rules` | `changes_per_account_day` | most | 20 |
 | `advertising.plan` | `keywords_per_group` | output | 30 |
 | `knowledge.extract` | `facts_per_page` | output | 40 |
+
+Not in the list, because they are not limits of a version but checks the inbox makes itself and keeps: nothing after a stop word, nothing while a person has taken over, no change to a lead that is won or lost.
 
 **Lines for `docs/HUMAN_TODO.md`**, written by the last step of the track named. Until they are done nothing runs differently:
 

@@ -68,9 +68,9 @@ all problems, not the first.
 
 **Q44.104 Limits.** `mayAct`: an act not in `acts` is `unknown_act`. Every limit of that act is looked at. A
 fact that is missing or of another type is `fact_missing`. A staff limit with no value yet does not refuse.
-When several refuse, the order is `never`, `output`, `most`. A limit of kind `never` must say in its `fact` something that code computes
-without reading what the model wrote; the package cannot see that, so `defineAutomation` demands `why` beside each
-`never`, which the reviewer reads. `below` is `<`, `at_most` is `<=`; numbers are
+When several refuse, the order is `never`, `output`, `most`. A limit of kind `never` rests on a fact that code computes from the version and from what the run read at its start: not from what the
+model wrote, and not from state that can change during the run (a stop word, a take-over, a lead won meanwhile). The package cannot see that, so `defineAutomation` demands `why` beside each
+`never`, which says both, and the reviewer reads it. A `never` whose value is the staff's (`{ staff: true }`) is refused: that value can change under a sound version. `below` is `<`, `at_most` is `<=`; numbers are
 compared as numbers, money in minor units.
 
 **Q44.105 The draw, and choosing.** `drawOpen(state, input)` is the one question of design 5.4: in stage 1 to 3 true when the tenant takes
@@ -81,7 +81,7 @@ the split.
 
 `choose` in this order; the first that fits decides. All times are compared with `state.now`, the clock of the database.
 
-1. `state` null, or `base` true: the process's own base, not counted.
+1. `base` true, in `state` or, when that is null, in `remembered`: the process's own base, not counted. `state` null otherwise: `remembered.inUse` when the caller hands in a state at most 5 minutes old (never its candidate), else the own base; not counted.
 2. A trial in stage 1 to 3, the unit has the arm `new`, and the trial still gives the candidate out (as `drawOpen`, without `full`): the candidate. In every
    other case of a trial in stage 1 to 3: `against`; `watch_silent` when that was the reason.
 3. A trial in stage 4, watcher heard from within 60 minutes: arm `old` gives `against`, everything else the version in use. Later:
@@ -92,7 +92,7 @@ the split.
 6. Whatever was chosen has the wrong `format` or does not pass `checkContent`: `previous`; that too: the
    base, `unreadable`.
 
-A version in state `refused` or `returned` is never answered, wherever it appears in `state`; the process's own base is the last resort and is always allowed.
+A version in state `refused` or `returned` is never answered, wherever it appears in `state`; the process's own base is the last resort, also when it was returned and the process cannot know.
 
 **Q44.106 The harm.** `harm` is the formula of design 5.4 word for word, computed from totals: for a unit
 `y`, the sums over units of `h` and `h²` follow from `n`, `sum`, `squares`, `mean` and `share` of each stage.
@@ -101,7 +101,7 @@ rarer outcome expected in either (type `share`: `n · min(m, 1 − m)`), or belo
 `enough`. A stage with a share of 0 or 1 is refused with `TypeError`.
 
 **Q44.107 Tenants as units.** `harmOfTenants`: one-sided Welch test at 0.01, `enough` from 15 on each side. The changes are
-`(after − before) / before`; a tenant whose `before` is zero is not handed in, nor is tenant number one, which was placed and not drawn. `tenantOrder` is a shuffle from the trial's id (the same on every machine); `tenantsOnNew` gives 5; 15 % rounded up; 50 %; all but the larger of 20 and 10 %. The arm of a tenant is `place < tenantsOnNew(stage, tenants)`.
+`(after − before) / before`; a tenant whose `before` is zero is not handed in, nor is tenant number one, which was placed and not drawn. A tenant that left is handed in with the worst change for `better` (−1 or +1) at the end of the stage in which it left, and has no arm in later stages. `tenantOrder` is a shuffle from the trial's id (the same on every machine); `tenantsOnNew` gives 5; 15 % rounded up; 50 %; all but the larger of 20 and 10 %. The arm of a tenant is `place < tenantsOnNew(stage, tenants)`.
 The distribution function is computed in the package and tested against printed values.
 
 **Q44.108 Failures.** `splitByChance(newCount, oldCount, share)` is the probability that at least `newCount`
@@ -112,7 +112,8 @@ the new one, at least 3, with a probability of at most 0.001. Fixed points for t
 
 **Q44.109 Going back.** `shouldReturn` is the table of design 5.4: on trial and in stage 4, one touch of a
 `never`; failing units of the present stage at or above `splitLeast`; the same for `most`; `harm.worse` for any figure, and `harmOfTenants.worse` where tenants are the units. Later: touches of 3
-units in 24 hours from at least 2 tenants. In stage 4 **and** later: at least `burstLeast` different units of the version in use failing in 10 minutes. All
+units in 24 hours from at least 2 tenants. In stage 4 **and** later: at least `burstLeast` different units of the version in use failing in 10 minutes; `burstLeast` null: no burst; the version that a burst put in use bursts within 96 hours of the last burst: `{ stay: 'elsewhere' }`; any other version is judged as usual. The caller hands in the number of units without those of the tenant with the most, unless only one tenant uses the automation. `burstLeast(highest, days)` is a function
+of the package: `max(10, 3 · highest)`, null when the automation has run for less than 7 calendar days. All
 counts are different units, and for the split only counted ones. The base never goes back. Order when several hold: limit, failures, burst, figure.
 
 **Q44.110 Going on.** `nextStep` is the table of design 5.5. **Stages 1 to 3** end only when all hold: the least time and the early figure's `after` have passed; the tick read the totals within the last 30
@@ -121,20 +122,20 @@ staff limits are `complete`; else `stay`, `limits_incomplete`. `replace` only fr
 version the winner and the mode is *the AI applies it*; else `waits_for_staff`. `no_better` when the test says no difference; `undecided` after 90 days (tenants: 150). Frozen: `stay`.
 **Stage 4** asks for no figure: `finish` after 14 days; it never ends as `undecided`.
 **Tenants as units**: stage 1 at least 7 days with no comparison; stages 2 and 3 end only after `harmOfTenants` with `enough` and not `worse`; stage 4 after such a comparison, or after 60 days without one; when nothing is compared (`compares: false`), after 14 days.
-`stageMost(early, { mean, notZero })` gives the most units of stage 1: share `ceil(1.2 · 30 / min(m, 1 − m))`, ratio `ceil(1.2 · 30 / notZero)` (the part of the units that is not zero), at least 60, null above 360 (then no trial begins); 75 for a grade.
+`stageMost(early, { mean, notZero })` gives the most units of stage 1: share `ceil(1.2 · 30 / min(m, 1 − m))`, ratio `ceil(1.2 · 30 / notZero)` (the part of the units that is not zero), at least 60, null above 360 (then no trial begins); 360 for a grade, where `full` comes earlier, at 60 pairs. A stage whose draw is closed, whose units are all finished, where no unit or pair waits to be graded (`gradesWaiting` 0), where the month's amount is not the reason (`paidOut` false), and whose early figure is still not `enough` ends the trial: `undecided`, `too_few_figures`.
 
 ## KPIs
 
 | KPI | Target | How |
 | --- | --- | --- |
 | KSI 1 the eight rules of design 5.7 (3 to 5 and 7 as far as they are pure) | 0 broken in 100,000 histories; each of 8 planted faults found | `node tools/kpi/automations-kernel.mjs --only KSI1 --gate`, `… --plant all --gate`, under 60 s |
-| KSI 2 equal versions sent back by any cause; halved result found | ≤ 5 % of 10,000 with four independent figures at once, for base rates 2, 5, 10, 20, 50, 80, 95 %; ≥ 95 % of 1,000 at 5, 20, 80 %. **Always with** the caps of 5.5 reached in busy traffic (20 times as many units as the cap needs), a mean 0, +2 and −2 points off `m`, 2 % of units failing in both versions, and one of the four a grade taken in pairs on days up to 0.3 lower or higher | `… --only KSI2 --gate`, under 60 s (run the rates side by side) |
+| KSI 2 equal versions sent back by any cause; halved result found | ≤ 5 % of 10,000 with four independent figures at once, for base rates 2, 5, 10, 20, 50, 80, 95 %; ≥ 95 % of 1,000 at 5, 20, 80 %. **Always with** the caps of 5.5 reached in busy traffic (20 times as many units as the cap needs), a mean 0, +2 and −2 points off `m`, 2 % of units failing in both versions, one of the four a grade taken in pairs on days up to 0.3 lower or higher, and **traffic with hours**: all of it in 10 working hours, or one hour of four times the mean, weekends at a fifth, days that differ by a third, for means of 0.1 to 50 failing units per 10 minutes. The same for a version in use for 14 days after its trial: ≤ 1 % sent back by a burst, with 1, 2, 5, 20 and 200 tenants of very different size; with failures that become 3, 5 and 10 times as many for good while weekends stay quiet: from the third week on ≤ 1 % a week; and with one tenant that adds 60 failing units in 10 minutes: ≤ 2 % from 5 tenants on; a breakdown (2 % to 50 % failing) sent back within 15 minutes (median) from a mean of 1 on | `… --only KSI2 --gate`, under 60 s (run the rates side by side) |
 
 A history is a list of: write, check, limits changed, trial begins, unit drawn, act, failure, result, tick, watcher silent
 for a while, freeze, switch to base, return, replace, new code, a format that changes. Seeds are fixed and
 printed; a history that breaks a rule is kept as a named case. For comparison, the simulation of the design
 (design 5.4) gave at most 3.7 % for four figures and 98 to 100 %. One of the 8 planted faults is the one the review of the design found: the old
-side counted while the draw is closed (95 % of equal versions sent back at two points).
+side counted while the draw is closed (95 % of equal versions sent back at two points); another is a burst measured against the mean (up to 100 % in 14 days).
 
 ## Out of scope
 

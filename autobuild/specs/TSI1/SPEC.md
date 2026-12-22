@@ -67,20 +67,21 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
 
 **Q44.201 Tables.** `4400_automations.sql` (platform: `automations`, `automation_versions`, `automation_events`,
 `automation_switches`), `4401_automation_api.sql` (platform: `automation_totals` and the functions),
-`4402_automation_units.sql` (tenant). Columns and rules of design section 6. Only `state` and `limits_rev` of a version can be
+`4402_automation_units.sql` (tenant). Columns and rules of design section 6. Only `state`, `set_aside`, `attempt` and `limits_rev` of a version can be
 updated, by column grants; events are insert only. `tenant.automation_units` is a table of counts like
 `workflow_usage` (restore class `keep`), written without an audit row of its own.
 
 **Q44.202 Registering.** `registerAutomation(def, server)` at import time of the automation's module. The tick part
 `automations` compares each definition's base with the stored versions: new content becomes a version with origin
-`code`. When the version in use came from code, the new one is in use at once and the old one `previous`; otherwise it is
-`ready`. `format` higher than stored: `upgrade` for the version in use and the previous one, as new
+`code`. When the version in use came from code, the new one is put in use and the old one is `previous` (each process runs its own base at once, Q44.203); otherwise it is
+`ready`. **A base that is stored already** (a deployment rolled back) and is not in `returnedBases`: when the version in use came from code, that stored version is put in use again. Both only after every tick of 5 minutes saw the same base (`base_seen`,
+`base_seen_since`), because during a deployment two builds are alive; event `code_moved`. `format` higher than stored: `upgrade` for the version in use and the previous one, as new
 versions; not possible: the base is in use. Two processes at once: one version is written (unique hash). The admin app must
 know the definitions: they are exported by `@erp/server` as data, without the code that runs them.
 
 **Q44.203 Picking.** `withVersion` of design 7.2. One call `automation_state(key, tenant)` per run, contents kept in memory by key and
 number (at most 200). `takesPart` comes from the feature key. Until TSI3 there is no trial and `arm` is null. **The read
-fails or takes longer than one second: the process's own base, number 0, not counted**, one line in the log; so a fault of this part never stops an automation. The state is
+fails or takes longer than one second**: the version in use of the last state this process read, when it is at most 5 minutes old, kept per automation and tenant (`base` in it still holds; never a candidate, nothing drawn, no unit row); else the process's own base, number 0. Not counted, one line in the log; so a fault of this part never stops an automation. The state is
 missing (not registered yet): the same. The version in use came from code with another hash than the process's base: its own base (design 5.8), so a deployment that is rolled back
 or a tenant app deployed first runs the text it was built with; unless that base was returned. `freeze` and `base` are part of the state, so they work with the next run. **Under `base` no unit row and no
 total is written**; limits are still checked.
@@ -102,13 +103,13 @@ thing when refused.
 
 **Q44.207 Staff.** Router `automations` of design 7.3, rows of TSI1. `write` checks with `checkContent` and stores a version `written`; it
 does not put it in use. `putBack` takes a version that was in use before (state `kept` or `returned`), the expected `rev` and
-a reason of 3 to 500 characters; a code version that is replaced this way goes into `returnedBases`, or every process would go on with its own base. `switch` takes scope all, automation or tenant. All changes are
+a reason of 3 to 500 characters; a code version that is replaced this way gets `set_aside` and so stands in `returnedBases` (with those `returned` or `refused`; the mark is cleared when that version comes into use again), or every process would go on with its own base. `switch` takes scope all, automation or tenant. All changes are
 compare-and-set on `rev`, an event, and a staff audit row. A `returned` version is put back only with `confirm: true`.
 
 **Q44.208 The first automation.** `knowledge.extract`, unit: the page. Parts: `look_for` (text), `wording` (text),
 `tool_hint` (text). The names of the fact categories (`service_area` and others) go into `toolNames`, or the base would be refused. The base is today's text cut into parts, so that the request built from it is **byte for byte**
 the one of before; the rules about data and about what never to do stay in the fixed frame. Acts: `store_fact`. Limits: `facts_per_page` (output, staff),
-`fact_not_on_page` (**output**, fixed; `verifyFacts` gives it: every prompt slips there, so it is a failure, not a touch), `other_page` (never, fixed: the page and tenant written to are the ones of the run). A refused fact is left out, as today; the unit fails only when more than
+`fact_not_on_page` (**output**, fixed; `verifyFacts` gives it: every prompt slips there, so it is a failure, not a touch), `other_page` (never, fixed; `why`: page and tenant are fixed when the run begins and compared by code). A refused fact is left out, as today; the unit fails only when more than
 half of its facts are refused. Figures: `kept_facts` (ratio, more, after 336 hours, names the winner): how many facts of the page are there that no
 person edited or archived, against the tenant's own mean per page; a version that records less scores less. `grade` (early, after 24 hours; its values come with TSI3).
 
@@ -130,7 +131,8 @@ tenant leaves nothing in the platform tables that name one (here: totals and swi
 | KSI 9 the same requests with the base | 100 % of 200 recorded inputs | a test in `packages/server/test/automations/` against requests stored **before** step 8 |
 | KSI 5, part 1: picking, 5,000 tenants, 10 automations | p95 ≤ 10 ms | `node tools/kpi/automations-server.mjs --only KSI5 --part pick --gate` |
 | KSI 11 runs after a switch that do not follow it | 0 of 1,000 | `… --only KSI11 --gate` |
-| The state cannot be read, for 100 runs in a row | 100 of 100 runs finish with the base | a test in `pnpm verify` |
+| The state cannot be read, for 100 runs in a row, with and without a memory; the base of the process was returned | 100 of 100 runs finish; with a memory none runs the returned base | a test in `pnpm verify` |
+| Forward, back, and forward again with two builds alive | the version in use is that of the last build 5 minutes later; no swinging | a test in `pnpm verify` |
 | Kills between the four points of a run (picked, committed, totals, done), and every run twice | units and totals equal the work done in 500 of 500 | `… --only KSI3 --part units --gate` |
 | K1, K2 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 

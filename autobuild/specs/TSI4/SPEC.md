@@ -63,7 +63,7 @@ characters for staff. A version changes at most 3 parts; a fork may change all a
 **Q44.503 One attempt.** Saved after every call in `automation_attempts`; each job makes at most one call to the model of at most 15 seconds
 (`staff.automations.improve`):
 
-1. *Pick* the automation: improver on, no open attempt, no version `checking`, `ready`, on trial or `waits_for_staff` (those end by themselves, TSI3), not calm; the one whose
+1. *Pick* the automation: improver on, no open attempt, no version `checking`, `ready`, on trial or `waits_for_staff` (those end by themselves, TSI3), not calm, and **no `obstacle`** on the automation's row (`too_few`, `not_released`, `early_figure_too_rare`, `never_touched`; written daily by TSI3, empty until TSI3 exists). `no_mean_yet` does not hold it back: the grades for the mean are only made when a version is `ready`. So it writes nothing that cannot be tried; the one whose
    last attempt is longest ago. None comes first.
    Then the version in use runs once on all `learn` cases it has no result for (the gate runs `held` only).
 2. *Write* 3 proposals, one of them a fork in every third attempt.
