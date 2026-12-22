@@ -1,0 +1,62 @@
+# TS6BS13 · Staff procedures `databases.list` and `databases.update`
+
+**Needs TS6A in main and main merged into this branch.** If `packages/db/src/registry.ts` is absent, stop:
+write `STATUS: BLOCKED` with that one reason and change nothing (`node autobuild/steps/ts6b-checks.mjs ready`
+says it). Names below were read on TS6A's branch before it was merged; where the merged code differs, the
+code wins and the difference goes under "Deviations".
+
+## Outcome
+
+Staff can see the registry and change its non-secret settings through the staff API (Q30.30; design 4.2, 5.2). **No screen is built** (Q30.31 stays deferred, owner's rule of 9 December 2026); its line is already in `autobuild/UI_DEFERRED.md`: repeat it in your report.
+
+## Read
+
+- packages/server-admin/src/procedures/plans.ts lines 1 to 170 (the pattern: one transaction with the row locked, `conflict`, the audit row in it), base.ts, index.ts; packages/server-admin/src/audit.ts lines 1 to 80
+- packages/api-contract-admin/src/roles.ts; packages/api-contract-admin/src/contract.ts lines 1355 to 1412 and its last 60 lines; packages/api-contract-admin/test/contract.test.ts lines 280 to 330
+- packages/server-admin/test/fleet/permissions.test.ts, packages/server-admin/test/coverage.test.ts lines 60 to 145; docs/HOWTO.md "Add a staff permission"
+- packages/db/migrations/platform/3000_database_registry.sql, 3002_database_placement.sql (`databases_state_guard`), 3010_database_versions.sql
+
+## Owns
+
+- packages/server-admin/src/procedures/databases.ts, packages/server-admin/test/databases.test.ts (new); procedures/index.ts, audit.ts (`databases.list` in `READ_ONLY_PROCEDURES`)
+- packages/api-contract-admin/src/roles.ts, contract.ts, index.ts and test/contract.test.ts; packages/i18n/locales/en.json (`permissions` of namespace `admin`: label and description of the two names) and ar-XB.json (`pnpm i18n:test-language`)
+- the lists of expected names in packages/server-admin/test/coverage.test.ts and packages/server-admin/test/staff-roles/** (two added names); docs/DECISIONS.md (new lines at the end)
+
+## Interfaces
+
+- `STAFF_PERMISSIONS` gains `databases.read` and `databases.manage`, after `fleet.read` and `alerts.manage`; held by `owner` only, `STAFF_ROLES.support` unchanged, so no migration.
+- `databases.list`: `adminProcedure('databases.read')`, no input, output `{ rows: [{ id, kind, host, region, state, acceptsNew, maxTenants, maxBytes, tenants, sizeBytes, sizeMeasuredAt, touchedAt, schema: { status, applied, latest, migratedAt } | null, note }] }` by id, every state. Times are ISO strings or null; `maxBytes` and `sizeBytes` numbers; `tenants` counts the
+  `platform.tenants` rows of any status (what the guard counts). `provider_ref` is not returned.
+- `schema` comes from `platform.database_versions` (null without a row). The API bundle has no migration files, so `status` compares rows: the reference is the row with the highest `applied` (ties: the newest `migrated_at`); equal `files_sha256`: `ok`; fewer files: `behind`; else `changed`.
+- `databases.update`: `adminProcedure('databases.manage')`, input `{ id, acceptsNew?, state?: 'active' | 'draining' | 'disabled', maxTenants?, maxBytes?, note? }` with at least one change, `maxTenants` 1 to 2,147,483,647, `maxBytes` 1 to `Number.MAX_SAFE_INTEGER`, `note` at most 500 characters (`storableText`); output `{ ok: true }`.
+  One transaction of `authDb('admin')`: the row `for update` (unknown id: `VALIDATION`, `unknown_database`), the checks, the update with `updated_at`, and `context.audit.record(tx, { target: 'database:<id>', detail: { before, after } })` with the changed fields only.
+  `CONFLICT` with reason `DATABASE_IN_USE` when the guard raises it (disabling a database that serves tenants); `DATABASE_NOT_READY` for any change of state, or `acceptsNew: true`, while the row is `preparing` or `retired` (only `pnpm db:create` and `pnpm db:databases` move those), with one exception: `preparing` to `disabled` is allowed, so that staff can take a creation that broke off out of the release
+  (design 2.9; `pnpm db:create` then refuses that id for good);
+  `DATABASE_BEHIND` when a `disabled` database is set `active` or `draining` and its schema status is not `ok`: `--all` leaves disabled databases out, so the operator first runs `pnpm db:migrate --database <id>`.
+- Never select from `platform.database_credentials` (`erp_admin` holds nothing there).
+
+- Nothing is created at a real host and no live key is used: unset `NEON_API_KEY` in every command you run.
+- A new test file that creates or migrates a database is named `*.slow.test.ts` (docs/HOWTO.md, "Add a dated table", as track T11A did), so
+  `pnpm verify` stays under its limit; run it with `ERP_SLOW_TESTS=1 pnpm test <file>`. The gate runs every one of them and fails when a named file did not run.
+- No message, log line, thrown error or stack carries a URL, a password or a key; an error of this code is a
+  fixed sentence with ids, role names and an SQLSTATE or HTTP status at most, without `cause`.
+
+## Tests (`databases.test.ts`)
+
+On the shared test platform database: rows with ids and a region of the file's own and `accepts_new` false, so that no other test's tenant is placed there; removed in `afterAll`. Other tests see these rows: since TS6BS09 no reading command stops on a row without a usable URL. If one does, repair that command's list, never this test. Both outputs; the three schema statuses and null; each field; each conflict, with nothing changed and no audit row; `preparing` to `disabled`; the guard with a real tenant row; one audit row per update with before and after; the staff matrix: 401 without a session, the owner passes, `support` and a role
+with `databases.read` alone are refused `update` with 403, a role without either is refused both; every answer of the file (errors too), as text, holds neither `postgres://` nor `postgresql://` nor `v1.`, with a sealed credential stored for one of the rows.
+
+## Done when
+
+- `node autobuild/steps/ts6b-checks.mjs ready` prints ok
+- `pnpm verify` exits 0: one full run to its end (it can take 12 to 23 minutes: start it in the background with
+  its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
+  anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
+- `node autobuild/steps/ts6b-checks.mjs tests packages/server-admin/test/databases.test.ts:16 packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/staff-roles/roles.test.ts packages/server-admin/test/staff-roles/main-permissions.test.ts packages/db/test/platform/staff-roles.test.ts packages/api-contract-admin/test/contract.test.ts` prints ok
+- `pnpm kpi:k2 --gate` exits 0
+- docs/DECISIONS.md has lines `- TS6BS13: …` for the status compared between rows, `preparing` to `disabled`, `DATABASE_NOT_READY` and `DATABASE_BEHIND` (all beyond design 4.2)
+- the report has the line for the deferred page, and `git diff --name-only` names nothing under `apps/`
+
+## Out of scope
+
+The page (deferred), creating or removing a database from the console, sizes and `touched_at` (TS6C fills them), alerts. Rule 14: no search.

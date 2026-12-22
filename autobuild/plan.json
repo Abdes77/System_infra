@@ -1,0 +1,936 @@
+{
+  "version": 1,
+  "project": "erp-final-TS6B",
+  "branch": "claude/final-build-ts6b",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmpJ1GQGJhJBS45LGaZ",
+  "requirements": {
+    "Q30.20": "Platform migration 3010 creates platform.database_versions as design 3.3; db:migrate passes twice, the migration check passes",
+    "Q30.21": "migrationTargets(env): the one ordered list (platform, environment, registry rows preparing/active/draining) with migrator URLs",
+    "Q30.22": "db:migrate --all (four at a time, --parallel) and --database <id>, one versions row per registry database, a failure named at the end; without flags exactly today's behaviour",
+    "Q30.23": "db:versions [--gate] [--json]: ok, behind, changed, ahead, unreachable; the gate exits 1 on behind, changed, unreachable; KDB3 on 12 databases",
+    "Q30.24": "CI job migrate runs db:migrate --all then db:versions --gate with DATABASE_SECRET_KEYS; ci-workflow.mjs requires both; still skipped without its secrets",
+    "Q30.25": "DATABASE_ROLES lists every login role with attributes, compared with tools/db/lib.mjs; roles made by SQL as the owner, member of no role",
+    "Q30.26": "hosts/ with hostFor and the adapters local, neon, postgres; regions.ts; neon refused for a region it lacks",
+    "Q30.27": "tools/neon-mock with Neon's shapes and a local database per project, a port in PORTS; a live test skipped without a key",
+    "Q30.28": "db:create: seven resumable stages, pooled URLs for app roles, --remove for a retired database that serves nobody; KDB4 under 60 s with local and the stand-in",
+    "Q30.29": "A created database gives the roles exactly what main gives, refuses a wrong id; no credential in any output (KDB10)",
+    "Q30.30": "databases.list and databases.update with databases.read and databases.manage (owner), audit rows, DATABASE_IN_USE as CONFLICT, no credential in an answer",
+    "Q30.31": "Deferred (owner, 9 December 2026): no page is built; its line stays in autobuild/UI_DEFERRED.md",
+    "Q30.32": "Added lines in ARCHITECTURE, HOWTO, RUNBOOK, HUMAN_TODO (E3 included), BUILD_REPORT and .env.example"
+  },
+  "kpis": [
+    {
+      "id": "KDB3",
+      "name": "Migrate and gate across 12 databases",
+      "target": "all ok; the gate exits 1 with one behind",
+      "how": "packages/db/test/migrate/all.slow.test.ts; row in docs/KPI_LOG.md",
+      "step": "TS6BS08"
+    },
+    {
+      "id": "KDB4",
+      "name": "A created database",
+      "target": "active and safe in under 60 s, local and Neon stand-in",
+      "how": "tools/db/create.slow.test.ts prints both times; row in docs/KPI_LOG.md",
+      "step": "TS6BS11"
+    },
+    {
+      "id": "KDB10",
+      "name": "Credentials in output",
+      "target": "0",
+      "how": "packages/db/test/registry/no-leak.test.ts and no-leak-commands.slow.test.ts; row in docs/KPI_LOG.md",
+      "step": "TS6BS12"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; every tenant table and procedure covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TS6BS15"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TS6BS15"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TS6BS15"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7",
+      "target": "not worse than main",
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7, once, by the builder",
+      "step": "TS6BS15"
+    },
+    {
+      "id": "E2E",
+      "name": "Browser and accessibility suites",
+      "target": "100 % pass, 0 serious findings; no new screen",
+      "how": "pnpm test:e2e in the strict run (it includes the accessibility scans)",
+      "step": "TS6BS15"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Roles and hosts (early: before TS6A is merged), joined to the registry"
+    },
+    {
+      "id": "M2",
+      "title": "Migrations on every database, the release waits"
+    },
+    {
+      "id": "M3",
+      "title": "Databases created through the host, seen by staff"
+    },
+    {
+      "id": "M4",
+      "title": "Security review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TS6BS01",
+      "title": "The login roles of a tenant database, made by SQL",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Role creation SQL as a non-superuser owner decides who can see every tenant, on the database and inside one transaction; the brief fixes the rules and the measured PostgreSQL facts, scratch roles prove them, and an opus reviewer reads the SQL.",
+      "depends_on": [],
+      "covers": [
+        "Q30.25"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs early",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/roles.test.ts:5 packages/db/test/hosts/roles.slow.test.ts:10 packages/db/test/role-safety/assert-safe-db-role.test.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS01",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS02",
+      "title": "The host interface, the local host and the postgres host",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Creates databases and drops them with force as the superuser (section 13: a step on the database is opus high); an opus reviewer reads every refusal and every place a URL could leak.",
+      "depends_on": [],
+      "covers": [
+        "Q30.26"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs early",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/local.test.ts:3 packages/db/test/hosts/local.slow.test.ts:5 packages/db/test/hosts/postgres.test.ts:7 packages/db/test/hosts/postgres.slow.test.ts:5",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS02",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS03",
+      "title": "One client for Neon's API, shared by the restore source and the coming host",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Moves key handling across two packages without a change of behaviour (section 13: across packages is opus high); the frozen tests of the restore source define it.",
+      "depends_on": [],
+      "covers": [
+        "Q30.26"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs early",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/neon-api.test.ts:14 packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts packages/server-admin/test/restore/imports.test.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS03",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server-admin/test/restore",
+        "packages/server-admin/test/live",
+        "tools/checks/egress-only.mjs",
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS04",
+      "title": "The stand-in for Neon's API",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One test-only tool folder, every call and shape in a table, two existing stand-ins as the pattern and 14 named tests; no review of its own, because the reviewer of the integrate step TS6BS06 is told to read it.",
+      "depends_on": [],
+      "covers": [
+        "Q30.27"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs early",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests tools/neon-mock/test/server.slow.test.ts:14",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS04",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs"
+      ]
+    },
+    {
+      "id": "TS6BS05",
+      "title": "The Neon host and the region map",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "First creation of paid resources at a vendor: resuming without a second project, bounded waits and a key that must not leak need judgment; the stand-in and recorded shapes prove it.",
+      "depends_on": [
+        "TS6BS02",
+        "TS6BS03",
+        "TS6BS04"
+      ],
+      "covers": [
+        "Q30.26",
+        "Q30.27"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs early",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/neon.test.ts:7 packages/db/test/hosts/neon.slow.test.ts:12 packages/db/test/hosts/regions.test.ts:2 packages/db/test/hosts/neon-api.test.ts packages/db/test/hosts/local.slow.test.ts tools/neon-mock/test/server.slow.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "env -u ERP_LIVE NEON_API_KEY=x NEON_API_URL=http://127.0.0.1:9/api/v2 pnpm exec vitest run packages/db/test/live/neon.live.test.ts",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS05",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/neon-mock/test"
+      ]
+    },
+    {
+      "id": "TS6BS06",
+      "title": "Join the early host code to the registry of track TS6A",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first late step: seams between five steps built without TS6A and its merged code, moving credential writes between a tool and a package; it also corrects the later briefs, and its reviewer is the one reviewer of TS6BS04.",
+      "depends_on": [
+        "TS6BS01",
+        "TS6BS02",
+        "TS6BS03",
+        "TS6BS04",
+        "TS6BS05"
+      ],
+      "covers": [
+        "Q30.25",
+        "Q30.26"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests tools/db/databases.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/registry.test.ts packages/db/test/hosts/roles.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/local.test.ts packages/db/test/hosts/local.slow.test.ts packages/db/test/hosts/postgres.test.ts packages/db/test/hosts/postgres.slow.test.ts packages/db/test/hosts/neon.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/neon-api.test.ts tools/neon-mock/test/server.slow.test.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS06",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "tools/db/databases.test.ts",
+        "packages/db/test/registry",
+        "packages/db/migrations",
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS07",
+      "title": "Platform 3010, the ordered targets and pnpm db:migrate --all",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency and failure handling in the runner that migrates every database; a mistake here migrates the wrong database or lets a release through.",
+      "depends_on": [
+        "TS6BS06"
+      ],
+      "covers": [
+        "Q30.20",
+        "Q30.21",
+        "Q30.22"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/targets.slow.test.ts:8 packages/db/test/migrate/all.slow.test.ts:7 packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/identity.test.ts packages/db/test/migrate/env.test.ts packages/db/test/migrate/extra.test.ts packages/db/test/migrate/multi.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target multi --all",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TS6BS07 pnpm kpi:k4 --gate",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS07",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/test/migrate/migrate.test.ts",
+        "packages/db/test/migrate/identity.test.ts",
+        "packages/db/test/migrate/env.test.ts",
+        "packages/db/test/migrate/extra.test.ts",
+        "packages/db/test/migrate/multi.test.ts",
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS08",
+      "title": "pnpm db:versions, its gate, and the release that waits for it (CI)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads every database four at a time and decides whether a release may go out (database and concurrency: opus high); the two CI lines that use it belong to the same decision and are too small for a step of their own.",
+      "depends_on": [
+        "TS6BS07"
+      ],
+      "covers": [
+        "Q30.23",
+        "Q30.24"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/versions.slow.test.ts:10 packages/db/test/migrate/all.slow.test.ts:9",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/ts6b-checks.mjs ci",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:versions --gate",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS08",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/test/migrate/migrate.test.ts",
+        "packages/db/test/migrate/identity.test.ts",
+        "packages/db/test/migrate/env.test.ts",
+        "packages/db/test/migrate/extra.test.ts",
+        "packages/db/test/migrate/multi.test.ts",
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS09",
+      "title": "Every list of databases knows the registry: owner commands, online steps, fleet rules",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Resumable steps over tenant data on several databases: a wrong list marks a step done that skipped a database, or silences a critical alert for all of them.",
+      "depends_on": [
+        "TS6BS07"
+      ],
+      "covers": [
+        "Q30.21",
+        "Q30.22"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/owner-lists.slow.test.ts:7 packages/db/test/logs-switch.slow.test.ts packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db/logs.test.ts tools/db/storage.test.ts packages/db/test/dated/parts-cli.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/server-admin/test/cron/parts.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:online --target multi",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS09",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS10",
+      "title": "createDatabase and removeDatabase",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A resumable state machine over roles, credentials and two databases, and the one place that can drop a database: stages and their persistence have to be decided together.",
+      "depends_on": [
+        "TS6BS07"
+      ],
+      "covers": [
+        "Q30.25",
+        "Q30.28"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/create.slow.test.ts:20 packages/db/test/hosts/remove.slow.test.ts:14 packages/db/test/hosts/roles.slow.test.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS10",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS11",
+      "title": "The command pnpm db:create",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A command line over a finished function, after an existing command, with every option, line and test named.",
+      "depends_on": [
+        "TS6BS10"
+      ],
+      "covers": [
+        "Q30.28"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests tools/db/create.test.ts:9 tools/db/create.slow.test.ts:9",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS11",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS12",
+      "title": "A created database is like main",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Isolation: finding what differs between two databases and repairing its cause needs judgment; the frozen contract tests and K1 stay the measure.",
+      "depends_on": [
+        "TS6BS08",
+        "TS6BS11"
+      ],
+      "covers": [
+        "Q30.29"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/like-main.slow.test.ts:12 packages/db/test/registry/no-leak-commands.slow.test.ts:8 packages/db/test/registry/no-leak.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/ts6b-checks.mjs frozen",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS12",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/test/client-role.extras.json",
+        "packages/db/test/registry/no-leak.test.ts"
+      ]
+    },
+    {
+      "id": "TS6BS13",
+      "title": "Staff procedures databases.list and databases.update",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "New staff permissions across contract, server and tests, with a state change that can route tenants; section 13 puts work across packages on opus high.",
+      "depends_on": [
+        "TS6BS07",
+        "TS6BS09"
+      ],
+      "covers": [
+        "Q30.30",
+        "Q30.31"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/server-admin/test/databases.test.ts:16 packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/staff-roles/roles.test.ts packages/server-admin/test/staff-roles/main-permissions.test.ts packages/db/test/platform/staff-roles.test.ts packages/api-contract-admin/test/contract.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS13",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "apps",
+        "e2e"
+      ]
+    },
+    {
+      "id": "TS6BS14",
+      "title": "Repairs of the independent security review",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Repairs what the one Fable review found (docs/REQUIREMENTS.md section 12; autobuild/COORDINATION.md section 13). That review is a read-only agent the orchestrator starts by hand before this step (autobuild/steps/ORCHESTRATOR_NOTES.md, stop 2), so Fable neither builds nor stands in the retry ladder; an opus reviewer reads each repair and each finding called wrong.",
+      "depends_on": [
+        "TS6BS08",
+        "TS6BS09",
+        "TS6BS12",
+        "TS6BS13"
+      ],
+      "covers": [
+        "Q30.25",
+        "Q30.26",
+        "Q30.28",
+        "Q30.29",
+        "Q30.30"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/roles.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/remove.slow.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/server-admin/test/databases.test.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/ts6b-checks.mjs findings TS6BS14",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/ts6b-checks.mjs frozen",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/ts6b-checks.mjs report TS6BS14",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "autobuild/reports/TS6B-security-review.md"
+      ]
+    },
+    {
+      "id": "TS6BS15",
+      "title": "Acceptance: run and record",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands once and records readings, repairs nothing; the gate reads the records (full pnpm verify, strict run, readings, caps) and repeats only the cheap parts, so no review.",
+      "depends_on": [
+        "TS6BS14"
+      ],
+      "covers": [
+        "Q30.20",
+        "Q30.21",
+        "Q30.22",
+        "Q30.23",
+        "Q30.24",
+        "Q30.25",
+        "Q30.26",
+        "Q30.27",
+        "Q30.28",
+        "Q30.29",
+        "Q30.30",
+        "Q30.31",
+        "Q30.32"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        "node autobuild/steps/ts6b-checks.mjs fullrun TS6BS15",
+        "node autobuild/steps/ts6b-checks.mjs suites",
+        "node tools/accept/run.mjs --floor",
+        "node tools/checks/kpi-log.mjs KDB3 && node tools/checks/kpi-log.mjs KDB4 && node tools/checks/kpi-log.mjs KDB10",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; env -u NEON_API_KEY pnpm test:split packages/db/test packages/server/test/isolation packages/server-admin/test/databases.test.ts packages/server-admin/test/fleet",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages",
+        "apps",
+        "e2e",
+        "tools/db",
+        "tools/neon-mock",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "package.json",
+        "vitest.config.ts",
+        "playwright.config.ts"
+      ]
+    },
+    {
+      "id": "TS6BS16",
+      "title": "Documents of track TS6B (added lines only)",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writing down what the code and reports say; the docs check catches omissions and changed lines, and an opus review compares each sentence with the code.",
+      "depends_on": [
+        "TS6BS15"
+      ],
+      "covers": [
+        "Q30.32"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs ready",
+        "node autobuild/steps/ts6b-checks.mjs docs",
+        "node tools/checks/report.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages",
+        "apps",
+        "e2e",
+        "tools",
+        "package.json",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "docs/acceptance",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/ACCOUNTS.md",
+        "CLAUDE.md"
+      ]
+    }
+  ]
+}
