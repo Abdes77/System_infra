@@ -142,6 +142,10 @@ it('F3-10 never across data sources, params or versions; the order of params doe
   expect(await read(a, S.long)).toMatchObject({ cell: 'A 7', cached: false });
   expect(out.requests.at(-1)?.path).toBe('/v1/moved');
   expect(await read(a, S.long)).toMatchObject({ cell: 'A 7', cached: true });
+  await a.publish([
+    { op: 'update', id: S.default, body: sourceBody({ cacheSeconds: 1 }) },
+  ] as never);
+  expect(await read(a, S.long)).toMatchObject({ cell: 'A 8', cached: false });
 });
 
 it('F3-11 a connection updated, disabled, then removed: never the rows of before', async () => {
@@ -223,6 +227,20 @@ it('F3-12 exactly 256 KB is kept, one byte more is not; the 201st entry drops th
   expect(await cached('more'), 'the second is still there').toBe(true);
   expect(await cached('k197')).toBe(true);
   expect(await cached('full'), 'the oldest is gone').toBe(false);
+});
+
+it('F3-12 what is kept is a copy: no reader can change what the next one gets', async () => {
+  const cache = rowsCache({ now: () => clock });
+  const loaded = { rows: [['x', 1, true, null]], truncated: true };
+  const ask = () => cache.read('k', 60, async () => loaded);
+  const first = await ask();
+  const kept = { ...first, cached: true };
+  const expected = structuredClone(kept);
+  loaded.rows[0] = ['changed by the kind'];
+  const second = await ask();
+  expect(second).toEqual(expected);
+  (second as { rows: unknown[][] }).rows[0]?.splice(0, 4, 'changed by a reader');
+  expect(await ask()).toEqual(expected);
 });
 
 it('F3-13 ten equal calls at once make one outside call and one count', async () => {

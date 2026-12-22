@@ -17,6 +17,11 @@ export type RowsAnswer =
   | { error: string };
 
 type Fetched = { rows: Json[][]; truncated: boolean; fetchedAt: string };
+/**
+ * What is kept: the rows as their JSON text, which takes as much memory as its limit says. As
+ * arrays, 256 KB of short cells take five times that, and one tenant can fill all 200 entries.
+ */
+type Kept = { json: string; truncated: boolean; fetchedAt: string };
 
 export interface RowsCache {
   /**
@@ -29,7 +34,7 @@ export interface RowsCache {
 /** A cache with its own clock (tests inject one). */
 export function rowsCache(options: { now?: () => number } = {}): RowsCache {
   const now = options.now ?? Date.now;
-  const kept = ttlCache<Fetched>(0, now, MAX_ENTRIES);
+  const kept = ttlCache<Kept>(0, now, MAX_ENTRIES);
   const running = new Map<string, Promise<Fetched | { error: string }>>();
 
   const fetched = async (load: () => Promise<LoadedRows>) => {
@@ -41,8 +46,11 @@ export function rowsCache(options: { now?: () => number } = {}): RowsCache {
   const loadAndKeep = async (key: string, seconds: number, load: () => Promise<LoadedRows>) => {
     try {
       const res = await fetched(load);
-      if (!('error' in res) && Buffer.byteLength(JSON.stringify(res.rows)) <= MAX_ENTRY_BYTES) {
-        kept.set(key, res, seconds * 1000);
+      if ('error' in res) return res;
+      const { rows, truncated, fetchedAt } = res;
+      const json = JSON.stringify(rows);
+      if (Buffer.byteLength(json) <= MAX_ENTRY_BYTES) {
+        kept.set(key, { json, truncated, fetchedAt }, seconds * 1000);
       }
       return res;
     } finally {
@@ -56,7 +64,10 @@ export function rowsCache(options: { now?: () => number } = {}): RowsCache {
     async read(key, seconds, load) {
       if (key === null) return fresh(await fetched(load));
       const found = kept.get(key);
-      if (found) return { ...found, cached: true };
+      if (found) {
+        const { json, truncated, fetchedAt } = found;
+        return { rows: JSON.parse(json) as Json[][], truncated, fetchedAt, cached: true };
+      }
       let call = running.get(key);
       if (!call) {
         call = loadAndKeep(key, seconds, load);
