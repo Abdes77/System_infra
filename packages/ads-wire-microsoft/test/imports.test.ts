@@ -54,9 +54,23 @@ function walk(
   }
 }
 
-/** The name a string or a template without expressions spells, else null. */
-function literalName(node: unknown): string | null {
+const WRAPPERS =
+  /^(TS(As|Satisfies|NonNull|Instantiation)Expression|TSTypeAssertion|ParenthesizedExpression|ChainExpression)$/;
+
+/** The value inside brackets, a cast or a `!`: `(self as any)` is `self`. */
+function unwrap(node: unknown): unknown {
+  return isNode(node) && WRAPPERS.test(node.type) ? unwrap(node.expression) : node;
+}
+
+/** The name a string, a sum of strings or a template without expressions spells, else null. */
+function literalName(value: unknown): string | null {
+  const node = unwrap(value);
   if (!isNode(node)) return null;
+  if (node.type === 'BinaryExpression' && node.operator === '+') {
+    const left = literalName(node.left);
+    const right = literalName(node.right);
+    return left === null || right === null ? null : left + right;
+  }
   if (node.type === 'Literal') return typeof node.value === 'string' ? node.value : null;
   if (node.type === 'TemplateLiteral' && (node.expressions as unknown[]).length === 0) {
     return (node.quasis as { value: { cooked: string } }[])[0]?.value.cooked ?? null;
@@ -74,10 +88,39 @@ function memberName(node: Node): string | null {
 
 const GLOBAL_ALIASES = new Set(['self', 'window', 'global', 'frames']);
 
+/** Is this the global object under one of its names (`self`, `(self as any)`, `self.window`)? */
+function isGlobalObject(value: unknown): boolean {
+  const node = unwrap(value);
+  if (!isNode(node)) return false;
+  if (node.type === 'MemberExpression') {
+    return isGlobalObject(node.object) && GLOBAL_ALIASES.has(memberName(node) ?? '');
+  }
+  return GLOBAL_ALIASES.has(identifierName(node) ?? '');
+}
+
+/** Is this the global `performance`? */
+function isPerformance(value: unknown): boolean {
+  const node = unwrap(value);
+  if (!isNode(node)) return false;
+  if (node.type === 'MemberExpression') {
+    return isGlobalObject(node.object) && memberName(node) === 'performance';
+  }
+  return identifierName(node) === 'performance';
+}
+
+/** The pattern and the value of `const p = v`, `p = v` and a default `(p = v) =>`. */
+function assignment(node: Node): [unknown, unknown] | null {
+  if (node.type === 'VariableDeclarator') return [node.id, node.init];
+  if (node.type === 'AssignmentExpression' || node.type === 'AssignmentPattern') {
+    return [node.left, node.right];
+  }
+  return null;
+}
+
 /** `Date` or `Math`, also read from a second name of the global object (`self.Date`). */
 function clockOrRandomSource(node: Node): 'Date' | 'Math' | null {
   let name = identifierName(node);
-  if (node.type === 'MemberExpression' && GLOBAL_ALIASES.has(identifierName(node.object) ?? '')) {
+  if (node.type === 'MemberExpression' && isGlobalObject(node.object)) {
     name = memberName(node);
   }
   return name === 'Date' || name === 'Math' ? name : null;
@@ -86,7 +129,9 @@ function clockOrRandomSource(node: Node): 'Date' | 'Math' | null {
 /** A position where an identifier is a name only and reads no value. */
 function isNameOnly(parent: Node, key: string): boolean {
   if (parent.type === 'MemberExpression') return key === 'property' && !parent.computed;
-  if (['Property', 'MethodDefinition', 'PropertyDefinition'].includes(parent.type)) {
+  if (
+    ['Property', 'MethodDefinition', 'PropertyDefinition', 'AccessorProperty'].includes(parent.type)
+  ) {
     return key === 'key' && !parent.computed && !parent.shorthand;
   }
   // Type positions (`at: Date`, `typeof Math`). The TypeScript nodes that hold a value do not.
@@ -140,6 +185,14 @@ function allowedModule(file: string, spec: string): boolean {
   );
 }
 
+/** `préfetch` is one name; `tokens` knows ASCII letters only and reads `fetch` in it. */
+function partOfName(code: string, token: { at: number; text: string }): boolean {
+  const letter = /[\p{ID_Continue}\u200c\u200d]/u;
+  return (
+    letter.test(code[token.at - 1] ?? '') || letter.test(code[token.at + token.text.length] ?? '')
+  );
+}
+
 /** One line per violation of one source file. */
 function fileViolations(file: string, source: string): string[] {
   const lang = /\.(ts|mts|cts)$/.test(file)
@@ -176,17 +229,20 @@ function fileViolations(file: string, source: string): string[] {
     if (node.type === 'MemberExpression') {
       const name = memberName(node);
       if (node.computed && name !== null && BANNED_WORDS.has(name)) refuse(`uses ["${name}"]`);
-      if (name === 'now' && identifierName(node.object) === 'performance') {
+      if (name === 'now' && isPerformance(node.object)) {
         refuse('uses performance.now');
       }
     }
     // `const { Date: D } = self` would give the clock another name.
-    if (node.type === 'VariableDeclarator' && GLOBAL_ALIASES.has(identifierName(node.init) ?? '')) {
-      const { properties } = node.id as { properties?: Node[] };
-      for (const property of properties ?? []) {
-        const name = identifierName(property.key) ?? literalName(property.key);
-        if (name === 'Date' || name === 'Math') refuse(`takes ${name} from the global object`);
+    const [target, value] = assignment(node) ?? [];
+    const { properties } = (target ?? {}) as { properties?: Node[] };
+    for (const property of properties ?? []) {
+      const name =
+        (property.computed ? null : identifierName(property.key)) ?? literalName(property.key);
+      if ((name === 'Date' || name === 'Math') && isGlobalObject(value)) {
+        refuse(`takes ${name} from the global object`);
       }
+      if (name === 'now' && isPerformance(value)) refuse('uses performance.now');
     }
     if (node.type === 'Property' && parent?.type === 'ObjectPattern') {
       const name = literalName(node.key);
@@ -209,7 +265,7 @@ function fileViolations(file: string, source: string): string[] {
     if (token.string) continue;
     // `\u0042uffer` is `Buffer` to the engine and two other words to the reader.
     if (code[token.at - 1] === '\\') refuse('writes a name with an escape');
-    else if (BANNED_WORDS.has(token.text)) refuse(`uses ${token.text}`);
+    else if (BANNED_WORDS.has(token.text) && !partOfName(code, token)) refuse(`uses ${token.text}`);
   }
   return errors;
 }
@@ -330,6 +386,21 @@ describe('the clock and random values', () => {
     );
   });
 
+  it('refuses the clock through a cast or another way to the global object', () => {
+    refuses(
+      'const t = (self as any).Date.now();',
+      "const t = (<any>self)['Date'].now();",
+      'const t = self!.Date.now();',
+      'const t = self.window.Date.now();',
+      'const { Date: D } = self as any;',
+      "const { ['Date']: D } = self as any;",
+      'let D;\n({ Date: D } = self);',
+      'const f = ({ Date: D } = self) => D;',
+      'const r = (self as any).Math.random();',
+    );
+    accepts('const { Date: day } = row as Row;', 'class C { accessor Date = 1; }');
+  });
+
   it('refuses Date() and new Date() without a value', () => {
     refuses(
       'const s = Date();',
@@ -376,6 +447,9 @@ describe('the clock and random values', () => {
 
   it('refuses performance.now', () => {
     refuses('const t = performance.now();', "const t = performance['now']();");
+    refuses('const t = self.performance.now();', 'const t = (performance as any).now();');
+    refuses('const { now } = performance;');
+    accepts('const { clicks } = performance;', 'const n = row.performance.now;');
   });
 });
 
@@ -389,6 +463,8 @@ describe('the network and Node globals', () => {
       'await self[`fetch`](url);',
       "const { 'fetch': f } = self;",
       "const { ['fetch']: f } = self;",
+      "const f = self['fetch' as const];",
+      "const f = self['fe' + 'tch'];",
     );
   });
 
@@ -413,6 +489,7 @@ describe('the network and Node globals', () => {
       'const b = new ArrayBuffer(8);',
       'const u: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(1));',
       'const processed = 1;\nconst prefetch = 2;\nconst randomUUIDs = 3;',
+      'const préfetch = 1;\nconst processé = 2;',
     );
   });
 });
