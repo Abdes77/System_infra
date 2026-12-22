@@ -26,9 +26,9 @@ unread with `ai_unavailable`, and whichever track is later switches them on. The
 ## Requirements
 
 - **Q40.470 Fitting the core.** Design 10.3 checked in the code; what is otherwise is done as its
-  third column says. Migration `4050` as design section 3: `tenant.intake_documents`, `places` on
-  `tenant.intake_rows`, with `tenant_fn.protect`, the restore manifest, the sweep, tenant deletion
-  and the K1 case of a new table.
+  third column says. Migration `4050` as design section 3: `tenant.intake_documents`
+  (`intake_rows.places` is in the core's `4002`), with `tenant_fn.protect`, the restore manifest, the
+  sweep, tenant deletion and the K1 case of a new table.
 - **Q40.471 Documents as sources.** `intake.files.start` takes the extensions of design section 4,
   the kind is judged by bytes when reading; `.txt` as there; `addText`; nothing is read before the
   core's scan found the file clean. A table's key is `<file name>: <table name>` and never replaces
@@ -41,10 +41,10 @@ unread with `ai_unavailable`, and whichever track is later switches them on. The
   refused: the run does not end as `no_source_read`. A document fully read needs no confirmation and
   goes on as a file does.
 - **Q40.473 Estimate and confirmation.** `estimate`, `read`, `skip` as design section 4: every
-  `BlockedCode` (`ai.sends` `off` is `setting_none`), the `token`, the choice of pages, `CONFLICT`
+  `BlockedCode` (`ai.sends` `off` or `names` is `setting_none`, asked through `mayLeave`), the `token`, the choice of pages, `CONFLICT`
   after any change. No turn is sent without a stored confirmation with person and time (audit row
   through `commitChange`).
-- **Q40.474 The reading.** The job `intake.extract`: a run of kind `collect`, phase `documents`; one
+- **Q40.474 The reading.** The job `intake.extract`: a run of kind `extract`; one
   run of the job is one call of `readPieces`; rows, places and state in one commit, `read_id` null,
   rows numbered in the order of the pieces; one running per workspace, as all of `bulk`. The
   document's bytes are fetched only when a picture piece is next. The objects are `staging`

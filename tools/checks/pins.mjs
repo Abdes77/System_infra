@@ -144,6 +144,8 @@ const allowedMajor = {
   officeparser: '8',
   // Draws PDF pages and re-encodes pictures in @erp/intake-docs (TIMPU1S01; MIT).
   '@napi-rs/canvas': '1',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
 };
 
 const errors = [];

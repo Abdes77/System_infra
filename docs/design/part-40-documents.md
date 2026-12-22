@@ -201,7 +201,9 @@ hidden text, the picture's hidden data, the workspace's name, records or fields.
 `documents.sends` of the module `intake` has three values: `all` (default), `text` (never pictures),
 `none`. The core's setting `ai.sends` of the same module (`part-40-core.md` 4.4) governs what the
 mapping sends; its value `off` means that nothing of an import leaves, so it forbids documents too
-(`setting_none`). Its other values do not limit a document: its own confirmation says what is sent.
+(`setting_none`), and so does `names`, which promises that no value leaves. `documents.sends` counts
+only when `ai.sends` is `examples` or `rows`; one function answers for both, `mayLeave` of the core's
+`intake/settings.ts`. What is then sent of a document its own confirmation says.
 The server reads it when estimating, when starting and in every run, so switching it off stops a
 reading under way. The default follows `part-40.md` section 12, point 4, and is acceptable because
 of D13.
@@ -216,8 +218,7 @@ today; only the picture track touches the model adapter and waits for chain B.
 ## 3. Data
 
 **Migration `4050_intake_documents.sql`**, additive, in TIMPU. The core's tables have no room for a
-reading: `intake_rows.cells` is an array of text or null, `intake_runs.cursor` holds "numbers and
-ids only", and `intake_runs.progress` belongs to connected sources and may hold no name.
+reading: `intake_runs.cursor` and `.progress` may hold no text of a document.
 
 - `tenant.intake_documents`, key `(tenant_id, source_id)`, index `(tenant_id, project_id)`:
   `project_id uuid not null`; `pages jsonb` (`DocPage[]`); `lines jsonb` (the lines left for the
@@ -226,8 +227,9 @@ ids only", and `intake_runs.progress` belongs to connected sources and may hold 
   `estimate jsonb`; `confirmed_by uuid`, `confirmed_at timestamptz`, `confirmed jsonb` (token,
   pages, setting, route, tokens agreed to); `run_id uuid`; `created_at`. `tenant_fn.protect`,
   restore class `transient`, deleted with its source, by the sweep and with the tenant.
-- `tenant.intake_rows` gains `places jsonb` (null, or an array as long as `cells`, each null or
-  `{ place, from, unsure? }`).
+
+The places need no migration here: `tenant.intake_rows.places` is a column of the core's `4002` (null,
+or an array in the order of `cells`, each null or `{ place, from, unsure? }`).
 
 How the core's tables are used: a found or extracted table is an `intake_objects` row; `cells` are
 in the order of its `columns`. A column the model adds later goes at the end, and the rows before it
@@ -277,7 +279,7 @@ Jobs, on `bulk` (one run at a time per workspace, so one reading per workspace).
 part of the core's `intake.collect`: for a source that is a document the collector for files calls
 `readDocument` in place of `readSource`, 25 pages a run, after the core's scan. A `.txt` file is a
 document when `readSource` refuses it or finds a single column. `intake.extract` is the one new job:
-the turns. Its run is an `intake_runs` row of kind `collect`, phase `documents`, so no plan, preview
+the turns. Its run is an `intake_runs` row of kind `extract`, so no plan, preview
 or load runs meanwhile (`run_active`) and `runs.cancel` stops it; waiting for a confirmation is no
 run and blocks nothing. Events: its own topic; none else new. Client: none.
 
@@ -334,7 +336,7 @@ Attack cases, each a test:
 | 9 | `page` with a box or number outside the document | `VALIDATION` | K2 |
 | 10 | A document telling the model to answer other content, reveal its instructions, or add rows | rows unchanged, nothing revealed | evaluation |
 | 11 | A value in a text answer that is not in the cited lines | dropped | unit |
-| 12 | `ai.sends` is `off` while `documents.sends` is `all` | nothing is sent, `setting_none` | K2 |
+| 12 | `ai.sends` is `off` or `names` while `documents.sends` is `all` | nothing is sent, `setting_none` | K2 |
 | 13 | A second document of the same shape after the first was loaded | new records; none of the first is changed | the whole path |
 | 14 | A hostile file in `collect` and in `page` | the reader's process is killed at its limit; the host goes on answering | unit |
 | 15 | An answer outside the schema, or a refused request | no text of answer or request in a log, an error or a row | leak |
@@ -372,14 +374,15 @@ marks for picture values and unsure cells; unread pages and unused lines; the se
 The stand-in model answers from fixtures; every rule is proven on it. How *well* the model reads can
 only be measured live. Lines for `docs/HUMAN_TODO.md`:
 
-- Run `pnpm ai:eval --task intake.extract --live` (keys: `docs/ACCOUNTS.md`), look at KIMP33 and
+- Run `pnpm ai:eval --task intake.extract --live` (it needs the model key, an open
+  line of the owner: item 5.5 of `docs/HUMAN_TODO.md`), look at KIMP33 and
   KIMP34, then turn on `intake.documents`. Until then those figures are marked "not live". Estimated
   cost of a run with 3 repeats: about $25 to $40.
 - The privacy notice and the data-processing agreement: pages and photos of a customer's documents
   go to the AI provider after a confirmation, may hold personal data of others (business cards,
   customer lists), and are deleted here 30 days after the import ends.
 
-No new account, key or vendor review is needed.
+No new account or vendor review is needed, and no key beside that one.
 
 ## 9. Tests, measurements and acceptance
 

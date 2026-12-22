@@ -8,8 +8,13 @@
 //     override of a page and of a role is published through the store
 //     (tools/rehearse/overrides.ts); the online steps of earlier releases (every step before 0250:
 //     0002, 0100, 0101) run to their end, as the release before left them
-//     (tools/rehearse/online-earlier.ts); build A of the current tree is made and its API and files
-//     are put behind the switch proxy (tools/rehearse/proxy.mjs).
+//     (tools/rehearse/online-earlier.ts); when the release before has `tenant.legal_entities`
+//     (its provisioning made one default entity each), the seeded tenants' rows are deleted as
+//     the superuser, so that step 1415 has every tenant to do under load; when it has not (hold
+//     mode on track T14E: migrations 1410 to 1412 come with this release, in step 4), there is
+//     nothing to delete and the tenants have no default entity by themselves; build A of the
+//     current tree is made and its API and files are put behind the switch proxy
+//     (tools/rehearse/proxy.mjs).
 //  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
 //     at LOAD_RATE requests per second, until the end.
 //  3. A browser session opens on build A and visits the dashboard only.
@@ -20,14 +25,17 @@
 //  6. The online steps, under load: `pnpm db:online --target rehearsal` runs to its end, with
 //     0250_records_split (track T02B: the move to the split record tables), 0300_record_versions and 0301_record_links (track T03: the history and the links of the
 //     existing records; the rows each wrote, the `rows` of their maintenance audit rows, go into
-//     `K4_RESULT` as `online.rows`), 0400 (configurations to rows, storage 2) and 0401 (whole-body
-//     overrides to patches); the
+//     `K4_RESULT` as `online.rows`), 0400 (configurations to rows, storage 2), 0401 (whole-body
+//     overrides to patches) and 1415 (every tenant's default legal entity); the
 //     steps of earlier releases are done since step 1 and skipped (their waits, such as the 60
 //     seconds of 0101, would only keep the load going and grow the job backlog it leaves). The
 //     rehearsal fails when a step failed, a tenant was reported as failed or skipped
 //     (tools/rehearse/online.mjs), or afterwards a tenant is not in storage 2 with its overrides
 //     as patches (`tools/config/storage.ts --check rows` and `--check patches`, and
-//     `tools/rehearse/overrides.ts --verify`).
+//     `tools/rehearse/overrides.ts --verify`), or an active tenant has no default entity. Just
+//     before the steps every active tenant must lack its default entity (so 1415 does real work
+//     under load); the default entities step 1415 made go into `K4_RESULT` as
+//     `online.entitiesMade`, the seeded rows deleted in step 1 as `online.entitiesDeleted`.
 //  7. The old browser session edits a record and opens the deals board, a block it had not loaded.
 //  8. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
 //     line `K4_RESULT {...}` for tools/kpi/k4.mjs. Its member `latencyBy` (TPERFS04a) says where
@@ -114,7 +122,13 @@ import {
   parseSplitLine,
   sleep,
 } from './lib.mjs';
-import { earlierSteps, onlineProblems, REQUIRED_STEPS, readOnlineSteps } from './online.mjs';
+import {
+  defaultEntityProblems,
+  earlierSteps,
+  onlineProblems,
+  REQUIRED_STEPS,
+  readOnlineSteps,
+} from './online.mjs';
 
 // Both log tables of a database (the flag `logs` decides which one a save writes; a fresh database
 // writes the new ones): the audit rows of the new table and the rows of the old table without a
@@ -397,6 +411,16 @@ function startJobWorker(name, id, cwd = root) {
 
 /** One value of the rehearsal database, as text. */
 const sql = (query) => psql(query, { db: DATABASE });
+/** The lines of a query's answer, empty lines left out. */
+const sqlLines = (query) => sql(query).split('\n').filter(Boolean);
+/**
+ * The active tenants and the tenants with a default legal entity, as two separate queries, never
+ * one joining the platform and tenant schemas.
+ */
+const defaultEntities = () => ({
+  active: sqlLines(`select id from platform.tenants where status = 'active'`),
+  withDefault: sqlLines('select tenant_id from tenant.legal_entities where is_default'),
+});
 /** The database's time now, as text (compared with `created_at` in the database). */
 const dbNow = () => sql('select now()::text');
 
@@ -930,6 +954,22 @@ async function rehearse() {
       throw new Error('a step of this release ran before the load');
     }
   }
+  // When the release before has `tenant.legal_entities`, its seed provisions every tenant's
+  // default entity: without them step 1415 does real work under load. Only this rehearsal
+  // database's rows, as the superuser. When it has not (hold mode: migrations 1410 to 1412 come in
+  // step 4), the tenants have no default entity and there is nothing to delete; the check before
+  // step 6 proves either way that every active tenant lacks one.
+  let entitiesDeleted = 0;
+  if (sql(`select to_regclass('tenant.legal_entities') is not null`) === 't') {
+    entitiesDeleted = Number(
+      sql('with gone as (delete from tenant.legal_entities returning 1) select count(*) from gone'),
+    );
+    log(`deleted the ${entitiesDeleted} seeded legal entity row(s) for step 1415`);
+  } else {
+    log(
+      'the release before has no tenant.legal_entities: no default entity to delete for step 1415',
+    );
+  }
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 
@@ -1003,7 +1043,18 @@ async function rehearse() {
     log(`${kept} audit row(s) of the load's tenants kept before the switch at ${since()}`);
   }
 
-  // 6. The online steps, while the load runs on build B.
+  // 6. The online steps, while the load runs on build B. Every active tenant lacks its default
+  // entity until step 1415 makes it (`tenant.legal_entities` exists from step 4 at the latest).
+  const entitiesBefore = defaultEntities();
+  {
+    const wrong = defaultEntityProblems(
+      'before',
+      entitiesBefore.active,
+      entitiesBefore.withDefault,
+    );
+    if (wrong.length > 0)
+      throw new Error(`step 1415 would have nothing to do: ${wrong.join('; ')}`);
+  }
   load.phase('online');
   const t6 = Date.now();
   const totalBeforeOnline = load.state.total;
@@ -1022,6 +1073,16 @@ async function rehearse() {
   if (problems.length > 0) {
     throw new Error(`the online steps did not finish every tenant: ${problems.join('; ')}`);
   }
+  const entitiesAfter = defaultEntities();
+  {
+    const wrong = defaultEntityProblems('after', entitiesAfter.active, entitiesAfter.withDefault);
+    if (wrong.length > 0) throw new Error(wrong.join('; '));
+  }
+  const entitiesMade = entitiesAfter.withDefault.length - entitiesBefore.withDefault.length;
+  log(
+    `step 1415 made ${entitiesMade} default entit${entitiesMade === 1 ? 'y' : 'ies'} under load ` +
+      `(${entitiesBefore.active.length} active tenant(s) had none before it)`,
+  );
   for (const check of ['rows', 'patches']) {
     await runAsync('pnpm', [
       'exec',
@@ -1117,6 +1178,8 @@ async function rehearse() {
       steps: REQUIRED_STEPS,
       rows: onlineRowsAfter,
       preT03,
+      entitiesDeleted,
+      entitiesMade,
     },
     builds: { A: ids.A, B: ids.B },
     jobs,

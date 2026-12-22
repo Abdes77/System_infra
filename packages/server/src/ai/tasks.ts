@@ -6,7 +6,7 @@
 // `ai-task-overrides-invalid`) and throws on each call. Imports nothing from the server.
 import { z } from 'zod';
 
-export const AI_TASKS = ['chat'] as const;
+export const AI_TASKS = ['chat', 'workflow.step', 'builder.propose'] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
 export const AI_EFFORTS = ['low', 'medium', 'high'] as const;
@@ -23,6 +23,9 @@ export interface AiTaskSettings {
 
 export const AI_TASK_SETTINGS: Record<AiTask, AiTaskSettings> = {
   chat: { model: 'default', effort: 'high', maxOutputTokens: 1024 },
+  'workflow.step': { model: 'default', effort: 'high', maxOutputTokens: 1024 },
+  // Builder help (T13E): the draft operations proposed through the adapter's `runModelSteps`.
+  'builder.propose': { model: 'default', effort: 'high', maxOutputTokens: 4096 },
 };
 
 const overrideRow = z.strictObject({
