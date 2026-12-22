@@ -421,6 +421,38 @@ export const integrationOauth = tenantSchema.table(
   ],
 );
 
+/**
+ * The API keys of a workspace (track T09A, 0900_api_keys): the SHA-256 of each key's secret, never
+ * the key.
+ */
+export const apiKeys = tenantSchema.table(
+  'api_keys',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    roleId: uuid('role_id').notNull(),
+    secretHash: text('secret_hash').notNull(),
+    last4: text('last4').notNull(),
+    status: text('status').notNull().default('active'),
+    expiresAt: at('expires_at'),
+    auditedUntil: at('audited_until').notNull().default(sql`date_trunc('hour', now(), 'UTC')`),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by').notNull(),
+    revokedAt: at('revoked_at'),
+    revokedBy: uuid('revoked_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('api_keys_name_length', sql`char_length(${t.name}) between 1 and 100`),
+    check('api_keys_secret_hash_check', sql`${t.secretHash} ~ '^[0-9a-f]{64}$'`),
+    check('api_keys_status_check', sql`${t.status} in ('active', 'revoked')`),
+    check('api_keys_version_min', sql`${t.version} >= 1`),
+    index('api_keys_active_idx').on(t.tenantId, t.status, t.createdAt.desc()),
+  ],
+);
+
 /** One row per call a connection made (docs/design/part-08.md §3.1, 0801_connector_calls). */
 export const connectorCalls = tenantSchema.table(
   'connector_calls',

@@ -859,6 +859,13 @@ async function buildTenant(
         JSON.stringify({ v: 1, data: `${sentinel} verifier` }),
       ],
     );
+    // One hour of API key use of the tenant (T09AS01): the key id is the id of its record, the
+    // caller address carries the sentinel, so a read of it would leak.
+    await c.query(
+      `insert into platform.api_key_hours (tenant_id, key_id, hour, calls, addresses)
+       values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1, array[$3::text])`,
+      [seeded.tenantId, recordId, `${sentinel} address`],
+    );
     // The Calendly route of the tenant (TSCHS03b): a key named after the tenant id, held by a
     // connection with the id of its record.
     await c.query(
@@ -1728,6 +1735,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.script_operations x where x.tenant_id = $1::uuid',
     ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
+    'platform.api_key_hours': ['x::text', 'platform.api_key_hours x where x.tenant_id = $1::uuid'],
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
