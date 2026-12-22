@@ -63,6 +63,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIMPFB: chain d, since 2026-12-22T21:19Z
 - TIMPK: chain d, since 2026-12-22T21:19Z
 - TIMPR: chain d, since 2026-12-22T21:19Z
+- TIMPS1: chain d, since 2026-12-22T21:19Z
 - TIMPU1: chain d, since 2026-12-22T21:19Z
 - TIMPV1: chain d, since 2026-12-22T21:19Z
 - TINB2: chain a, since 2026-12-22T16:12Z
