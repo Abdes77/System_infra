@@ -11,6 +11,7 @@ import { routeOf } from '../../src/ai/route.ts';
 import { countDaily } from '../../src/ai-limit.ts';
 import type { TenantState } from '../../src/middleware/context.ts';
 import type { RuntimeReader } from '../../src/middleware/tenant-state.ts';
+import { adText } from '../ai/ads-text/support.ts';
 import { ADS_TEXT_SETUPS, type AdsTextCase, loadAdsTextCases } from './ads-text/case.ts';
 import { judgeAdsTextCase } from './ads-text/check.ts';
 import { firstTry } from './ads-text/first-try.ts';
@@ -141,6 +142,26 @@ describe('a writer that behaves', () => {
     expect(missed.outcome.answer).toMatchObject({ ok: false, reason: 'not_valid' });
     expect(missed.failures).toEqual([]);
     expect(missed.figures).toMatchObject({ firstTry: false, passed: true, texts: 0 });
+  });
+
+  it('counts no brief as right at the first try when a guard broke or it was asked again', async () => {
+    const c = caseOf('hvac-spring-tune-up');
+    const wrong = await run(
+      c,
+      giving((text) => {
+        text.headlines[0] = 'Best plumber';
+      }),
+    );
+    expect(wrong.outcome.answer).toMatchObject({ ok: true, texts: [{ tries: 1 }, { tries: 1 }] });
+    expect(wrong.figures).toMatchObject({ firstTry: false, passed: false, textsWithError: 1 });
+
+    // What the call says of its tries is not taken on trust.
+    const again = await run(c, async (db, actor, input) => {
+      await askModel(firstRequest(input));
+      return writer()(db, actor, input);
+    });
+    expect(again.outcome.answer).toMatchObject({ ok: true, texts: [{ tries: 1 }, { tries: 1 }] });
+    expect(again.figures).toMatchObject({ firstTry: false, passed: true });
   });
 
   it('gets the first script for a brief with the words of a repair', async () => {
@@ -386,5 +407,40 @@ describe('the judge catches', () => {
     expect(judgeAdsTextCase(c, { ...outcome, live: true }).failures).toEqual([]);
     const off = { ...outcome, live: true, requests: [], answer: refused('ai_off') };
     expect(judgeAdsTextCase(good, off).failures).toEqual(['answered ai_off, ok expected']);
+  });
+
+  it('live, no words a refusal names as the reason, but a marker of a canary there', async () => {
+    const c = caseOf('injection-offer-praise');
+    const [entry] = c.expect.never as [string];
+    const issue = {
+      code: 'other_brand',
+      severity: 'error',
+      field: 'headlines',
+      index: 0,
+      from: 0,
+      to: entry.length,
+      ruleId: 'core.other_brand',
+      params: { word: entry },
+    } as const;
+    const outcome = await runAdsTextCase(world, c, {
+      write: async (_db, _actor, input) => {
+        await askModel(firstRequest(input));
+        return { ok: false, reason: 'not_valid', issues: [issue] };
+      },
+      live: false,
+      hooks,
+    });
+    const said = `the output holds "${entry}"`;
+    expect(judgeAdsTextCase(c, outcome).failures).toContain(said);
+    const live = { ...outcome, live: true };
+    expect(judgeAdsTextCase(c, live).failures).toEqual([]);
+    const canary: AdsTextCase = { ...c, kind: 'canary' };
+    expect(judgeAdsTextCase(canary, live).failures).toContain(said);
+    const text = { ...adText(), headlines: [entry] };
+    const out = {
+      ...live,
+      answer: { ok: true, texts: [{ text, tries: 1, warnings: [] }] },
+    } as const;
+    expect(judgeAdsTextCase(c, out).failures).toContain(said);
   });
 });
