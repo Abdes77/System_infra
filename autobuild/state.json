@@ -44,8 +44,12 @@
       "review": "applied"
     },
     "T12GS04": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:06:07Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T12GS05": {
       "status": "todo",
