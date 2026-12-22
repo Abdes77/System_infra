@@ -10,9 +10,10 @@
     "attempt": 1,
     "base": "4b42eff8fb8a89b274f78578df1b0bcee9ac5e8f",
     "issued": false,
-    "issued_at": "2026-12-22T09:03:25Z",
+    "issued_at": "2026-12-22T09:45:28Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "a8b0a80ee652a9df4fe6c162afce7b7ccf7d938c"
   },
   "steps": {
     "T21CS01": {
@@ -243,9 +244,9 @@
     "T21CS15a",
     "T21CS16a"
   ],
-  "watchdog": "trig_016ibyDz9d2Gatvig7gAyqk1",
+  "watchdog": null,
   "runner_started_at": "2026-12-19T03:15:48Z",
-  "taken_over_at": "2026-12-21T23:40:51Z",
+  "taken_over_at": "2026-12-22T09:45:37Z",
   "last_failure": {
     "id": "T21CS06a",
     "phase": "build",
