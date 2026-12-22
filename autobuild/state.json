@@ -3,9 +3,39 @@
   "status": "running",
   "started_at": "2026-12-22T21:45:05Z",
   "runner": "01Mqro97oQHaTwvWVi2EaHaQ",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T14NS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "8690cec5fa38aa26355cf7a3e525a97e261dca8b",
+    "issued": false,
+    "issued_at": "2026-12-22T21:45:09Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T14NS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T14NS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T14NS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T14NS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T14NS05": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T14NS01",
     "T14NS02",

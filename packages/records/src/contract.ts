@@ -178,11 +178,14 @@ export interface FieldDef {
   autoNumber?: {
     prefix?: string;
     digits?: number;
-    /** A number pattern (docs/design/part-07.md 2.27); never together with `prefix` or `digits`. */
+    /**
+     * A number pattern (docs/design/part-07.md 2.27); never together with `prefix` or `digits`.
+     * `{ENTITY}`, `{FY}` and `{FYY}` need `perFieldId` to be a `required` `legalEntity` field.
+     */
     pattern?: string;
     /** A `date` field of the type whose value the pattern's date parts read. */
     dateFieldId?: string;
-    /** A `choice` or `reference` field of the type: one counter per value. */
+    /** A `choice`, `reference` or `legalEntity` field of the type: one counter per value. */
     perFieldId?: string;
   };
   /**
