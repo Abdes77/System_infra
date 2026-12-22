@@ -1,6 +1,6 @@
 // The access of a request with an API key (docs/design/part-09.md 2.9; step T09AS04): the role of
 // the published configuration as a service, with no user, grant, draft or totals memory, and the
-// eight public handlers that answer with it. Nothing mounts it yet, so the handlers are called
+// public handlers that answer with it. Nothing mounts it yet, so the handlers are called
 // with the context `withKeyAccess` makes. The tenants are on the seeded CRM template.
 import { contract, publicPaths } from '@erp/api-contract';
 import { type ConfigObject, effectiveConfig, rolesOf } from '@erp/config';
@@ -383,7 +383,7 @@ describe('the record store of a key', () => {
 });
 
 describe('the handlers', () => {
-  it('each of the eight public ones answers with a key’s context', async () => {
+  it('each public one answers with a key’s context', async () => {
     const context = await keyContext(ROLE_IDS.admin);
     const { records } = procedures;
     const options = { context };
@@ -425,6 +425,13 @@ describe('the handlers', () => {
     });
     answered.add('records.remove');
     expect(await call(records.get, at, options)).toBeNull();
+
+    const self = await call(procedures.publicApi.self, undefined, options);
+    expect(self).toMatchObject({ role: { id: ROLE_IDS.admin }, tenant: { id: a.tenantId } });
+    answered.add('publicApi.self');
+    const { recordTypes } = await call(procedures.publicApi.schema, undefined, options);
+    expect(recordTypes.map((t) => t.id)).toContain(DEAL);
+    answered.add('publicApi.schema');
 
     // Every public procedure of the contract is among them.
     expect([...answered].sort()).toEqual(publicPaths(contract).sort());

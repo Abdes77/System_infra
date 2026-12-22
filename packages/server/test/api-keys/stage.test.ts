@@ -166,7 +166,7 @@ afterEach(() => {
 
 describe('the public procedures', () => {
   it(
-    'each of the eight answers plain JSON its output schema accepts',
+    'each of them answers plain JSON its output schema accepts',
     async () => {
       const { app } = newApp();
       const answered = new Set<string>();
@@ -201,6 +201,15 @@ describe('the public procedures', () => {
       expect(await call('update', change)).toMatchObject({ version: 2 });
       expect(await call('remove', { ...at, expectedVersion: 2 })).toEqual({ id: made.id });
       expect(await call('get', at)).toBeNull();
+      for (const name of ['self', 'schema'] as const) {
+        const res = await v1(app, a.host, admin.key, `publicApi/${name}`);
+        expect(res.status, `${name}: ${JSON.stringify(res.body)}`).toBe(200);
+        expect(res.headers.get('content-type')).toMatch(/^application\/json/);
+        expect(res.headers.get('cache-control')).toBe('private, no-store');
+        const schema = contract.publicApi[name]['~orpc'].outputSchema as z.ZodType;
+        expect(schema.parse(res.body), name).toEqual(res.body);
+        answered.add(`publicApi.${name}`);
+      }
       expect([...answered].sort()).toEqual(publicPaths(contract).sort());
     },
     CASE_MS,

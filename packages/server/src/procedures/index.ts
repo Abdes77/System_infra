@@ -27,6 +27,7 @@ import { people } from './people.ts';
 import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
+import { publicApi } from './public-api.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
@@ -75,6 +76,7 @@ export const procedures = {
   portalSettings,
   portalUsers,
   print,
+  publicApi,
   reports,
   settings,
   notifications,

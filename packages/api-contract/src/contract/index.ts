@@ -27,6 +27,7 @@ import { org } from './org.ts';
 import { people } from './people.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
+import { publicApi } from './public-api.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { reports } from './reports.ts';
@@ -76,6 +77,7 @@ export const contract = {
   schedule,
   knowledge,
   print,
+  publicApi,
   reports,
   settings,
   changes,
