@@ -88,18 +88,35 @@ describe('the kinds of design part 38, 2.4', () => {
   // T11A's two dated twins of the audit log and the outbox are `keep` like the old tables (T11AS01).
   // T05S02 adds the sign-in policy `signin_policy` as `keep` (a security setting a restore must
   // never weaken).
+  // T12ES03 adds the ten tables of sign-in by company and the directory feed (sso_domains,
+  // sso_connections, sso_identities, sso_link_codes, sso_replay, scim_tokens, directory_users,
+  // directory_groups, directory_group_members, directory_group_map) as `keep`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 38 keep in all (T06A, T11A, T19A, T20A, T05)', () => {
+  it('keeps the change log and the feed epoch, 48 keep in all (T06A, T11A, T19A, T20A, T05, T12E)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(38);
+    expect(of('keep')).toHaveLength(48);
   });
 
-  it('has 48 restore, 36 keep, two counters, two transient and one guard', () => {
+  it('has 48 restore, 46 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(48);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(36);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(46);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
+    for (const t of [
+      'sso_domains',
+      'sso_connections',
+      'sso_identities',
+      'sso_link_codes',
+      'sso_replay',
+      'scim_tokens',
+      'directory_users',
+      'directory_groups',
+      'directory_group_members',
+      'directory_group_map',
+    ]) {
+      expect(TENANT_TABLES[t]?.restore, t).toBe('keep');
+    }
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');

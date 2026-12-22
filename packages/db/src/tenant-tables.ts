@@ -107,6 +107,19 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   device_settings: { restore: 'keep' },
   // T05: the sign-in policy, a security setting a restore must never weaken.
   signin_policy: { restore: 'keep' },
+  // T12E: sign-in by company and the directory feed. Connections, secrets, identity links, link
+  // codes, replay protection, feed tokens and the directory's own copy are security settings and
+  // personal data: a restore must neither weaken nor rewind them.
+  sso_domains: { restore: 'keep' },
+  sso_connections: { restore: 'keep' },
+  sso_identities: { restore: 'keep' },
+  sso_link_codes: { restore: 'keep' },
+  sso_replay: { restore: 'keep' },
+  scim_tokens: { restore: 'keep' },
+  directory_users: { restore: 'keep' },
+  directory_groups: { restore: 'keep' },
+  directory_group_members: { restore: 'keep' },
+  directory_group_map: { restore: 'keep' },
   // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
   design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },
