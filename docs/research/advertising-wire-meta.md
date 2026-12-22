@@ -334,7 +334,7 @@ Read on 2026-12-22 (TADFS01b), for v27.0. Holds for all changes:
 | Address, token | as for reading: `https://graph.facebook.com/v27.0/...`, and only this host | the pages of each operation |
 | Body | Meta's references show form fields (`-F`), the guides on lead ads, call ads and leads show JSON with `Content-Type: application/json`. **JSON is shown for `campaigns`, `adsets`, `ads`, `adcreatives` and `leadgen_forms`**; for the other changes it is not shown | https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create (`leads-creating.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/call-ads (`call-ads.txt`) |
 | Key against repeats | header `X-Client-Idempotent-Key`: 1 to 128 characters of `a-z A-Z 0-9 - _`, kept 7 days, one key per request **in the whole account** (a campaign and its ad set need two keys). Only for `POST` to `/campaigns`, `/adsets`, `/ads`, `/adcreatives`; every other change ignores it, batches must not have it | https://developers.facebook.com/documentation/ads-commerce/marketing-api/idempotent-requests (`idempotent.txt`) |
-| What a repeat gives | the first answer, or only the id; if the first one failed and made nothing, it is tried as new; the same key with other contents: 100/1349016, nothing is made. Two at the same time: one can fail, repeat it | same |
+| What a repeat gives | the first answer, or only the id; if the first one failed and made nothing, it is tried as new; **if the first one failed with an error that is not transient but did make the object, the repeat gives the same error**, so an error on a repeat does not prove that nothing exists; the same key with other contents: 100/1349016, nothing is made. Two at the same time: one can fail, repeat it | same |
 | Budget and bid, unit | the smallest unit of the account's currency (cents of USD, whole yen), as a whole number | https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/budgets (`budgets.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adsets (`account-adsets.txt`, `bid_amount`) |
 | **Account cap, unit** | **whole units with decimals (`23.50`): another unit than budgets and bids** | https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account (`ad-account.txt`) |
 | Success | creating: `{"id":"..."}`; changing: `{"success":true}`. The references of creating also name a member `success`, no example shows it | the pages of each operation |
@@ -378,7 +378,7 @@ Read on 2026-12-22 (TADFS01b), for v27.0. Holds for all changes:
     | calls | `OUTCOME_LEADS` | `PHONE_CALL` | `QUALITY_CALL` | `{"page_id":"3001"}` |
     | sales, visits | `OUTCOME_TRAFFIC` | `WEBSITE` | `LINK_CLICKS` | none |
 
-  - `bid_amount` integer, smallest unit; **required** when the campaign's strategy is `LOWEST_COST_WITH_BID_CAP` or `COST_CAP`; at least 2 US cents (or of like value) with `IMPRESSIONS`
+  - `bid_amount` integer, smallest unit; **required** when the campaign's strategy is `LOWEST_COST_WITH_BID_CAP` or `COST_CAP`; at least 2 US cents (or of like value) with `IMPRESSIONS`. **For one result (one click, one lead), not for 1,000 impressions**: see "Page differs"
   - `end_time`, `start_time` datetime with offset, such as `2015-03-12 23:59:59-07:00`; the example of a change has `2013-10-02T00:00:00-0700`. **`end_time` 0 means no end: never sent**
   - `targeting`, required, with at least one place:
     - `geo_locations`: `countries` `["US"]`; `regions` `[{"key":"3847"}]` (at most 200); `cities` `[{"key":"2430536"}]` (at most 250; `radius` 17 to 80 km with `distance_unit`); `zips` `[{"key":"US:94304"}]` (at most 50,000); `custom_locations` `[{"latitude":36,"longitude":-121,"radius":5,"distance_unit":"kilometer"}]` (at most 200; 1 to 80 km). **The unit is miles unless named**
@@ -397,6 +397,7 @@ Read on 2026-12-22 (TADFS01b), for v27.0. Holds for all changes:
 - Read: 2026-12-22
 - Confirmed: yes
 - Page differs:
+  - **what `bid_amount` counts.** The reference says two things in one field: the most one pays "for a result based on your `optimization_goal`", and that with `IMPRESSIONS` as billing event the amount is "per 1,000 occurrences" (`account-adsets.txt`, `adset-md.txt`). The guide on exactly our case, `IMPRESSIONS` with `LINK_CLICKS` and `bid_amount=150`, calls it the "value you place on the optimization goal, specified in cents" (https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/guides/optimized-cost-per-mille, `ocpm.txt`); the guide on bid strategies has a cap of 3 USD as `300`, without saying for what (`bid-strategy.txt`). We follow the first guide: the amount for one click goes out as it is, never times 1,000. For the live check
   - **the shop is not opted out here.** The spec does it on the ad set; Meta's switch `destination_spec` stands on the creative (see createAd and "Tables")
   - `PHONE_CALL` is not in the reference's list of `destination_type`, but in the guide on call ads and in the table of goals. The table names `page_id` for calls under leads and sales, and nothing under traffic; the guide on call ads sends no `promoted_object` at all. We send the Page
   - the guides on lead ads and call ads call `bid_amount` required; the reference requires it only with a cap or target
@@ -434,7 +435,7 @@ Read on 2026-12-22 (TADFS01b), for v27.0. Holds for all changes:
   - for leads the text says the link can only be `https://fb.me/`; the examples beside it send `http://fb.me/`. We follow the text
   - `link` must equal the button's link, but the guide on call ads has a web page in one and `tel:` in the other
 - Not confirmed:
-  - **that one space as description stops Meta from taking a text from the website.** No page says it. Only for ads with several texts it says that a missing description is taken from the link (`creative-options.txt`)
+  - **that one space as description stops Meta from taking a text from the website, in `link_data` and `video_data`.** Meta says it for ads with several texts only: a missing description is taken from the link, and a single space is the way to leave it blank (https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/asset-feed-spec/options, `creative-options.txt`). The references of `link_data` and `video_data` say nothing about it
   - that `destination_spec` is taken inside `POST /ads`: the change log names only `/adcreatives`, and the reference of the creative does not list the field
   - that every name in "Tables" is accepted as `OPT_OUT`; the reference of creating lists only seven names (`account-adcreatives-md.txt`)
   - whether `CALL_NOW` is shown in Facebook Stories: the page says it is not supported there, not what happens
@@ -510,7 +511,7 @@ Read on 2026-12-22 (TADFS01b), for v27.0. Holds for all changes:
 
 - Method and path: a new amount: `POST /<ad set id>`; taking the cap away: `POST /<campaign id>`
 - Fields:
-  - ad set: `bid_amount` integer, smallest unit (`300` is 3.00 USD)
+  - ad set: `bid_amount` integer, smallest unit (`300` is 3.00 USD), for one result and not for 1,000 impressions, although the reference says both: see createAdGroup, "Page differs"
   - campaign: `bid_strategy` `LOWEST_COST_WITHOUT_CAP`
 - Answer: `{"success":true}`
 - Errors: ad set: 100, 190, 200, 80004, 613/4841018; campaign: 100, 190, 200, 613, 801, 2635, 80004; 1885204 (bid must be automatic); 4834006 (strategy locked by budget sharing)
@@ -578,7 +579,7 @@ Read on 2026-12-22 (TADFS01b), for v27.0. Holds for all changes:
 - Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adspixels (`account-adspixels.txt`)
 - Read: 2026-12-22
 - Confirmed: yes
-- Page differs: for results of leads Meta has a kind of its own. `POST /<business id>/ads_dataset` with `name`, `ad_account_id` and `is_crm` true, which its page calls required for sending CRM events (https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/ads_dataset, `business-ads-dataset.txt`; 100/3858522 when the account is not the business's). `/adspixels` has no such field. A dataset can be converted by hand in Events Manager (https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/2-getting-started-with-integration, `capi-crm-start.txt`)
+- Page differs: for results of leads Meta has a kind of its own. `POST /<business id>/ads_dataset` with `name`, `ad_account_id` and `is_crm` true, which its page calls required for sending CRM events (https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/ads_dataset, `business-ads-dataset.txt`; 100/3858522 when the account is not the business's). **That path is only open to apps on a list of Meta's ("Allowlist required"), which one asks a Meta representative for.** `/adspixels` has no such field. A dataset can be converted by hand in Events Manager (https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/2-getting-started-with-integration, `capi-crm-start.txt`)
 - Not confirmed: that a dataset from `/adspixels` takes the events with `lead_id` and uses them; the greatest length of `name`
 
 ### sendResults
@@ -626,7 +627,7 @@ Read on 2026-12-22 (TADFS01b), for v27.0. Holds for all changes:
 - Method and path: `POST /<business id>/client_pages`
 - Fields: `page_id`, required; `permitted_tasks` list, required: `["ADVERTISE","ANALYZE"]`
 - Answer: `{"access_status":"PENDING"}` while the Page's admin has to agree, `{"access_status":"CONFIRMED"}` when agreed at once. **Neither an id nor `success`**
-- Errors: not listed for this path; expected 100, 190, 200, 368, and 3936 (asked already), 3944 (we have it already), as on `/{business}/owned_pages` (`business-owned-pages-m.txt`)
+- Errors: not listed for this path; expected 100, 190, 200, 368, and 3944 (we have it already), as on `/{business}/owned_pages` (`business-owned-pages-m.txt`). 3936 (asked already) is on Meta's pages only for ad accounts (`business-owned-ad-accounts.txt`), so what a second request for the same Page answers is not known
 - Page: https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/pages (`bm-pages.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/client_pages (`client-pages-md.txt`)
 - Read: 2026-12-22
 - Confirmed: no
@@ -826,6 +827,7 @@ Not confirmed: the HTTP status that belongs to each code (no page says it); the 
 
   - **On unless switched off, by a page:** `adapt_to_placement`, `description_automation`, `inline_comment` (`features-spec.txt`);
     `product_extensions`, since v27.0, when Meta finds a matching set of products (`v27-m.txt`). The guide calls the others opt-in.
+  - The guide's table and the reference write `image_templates`, the guide's own examples `image_template`. We follow the table.
   - The change log's example adds `"action_metadata":{"type":"MANUAL"}` to `product_extensions`; the guide's examples do too. No
     page calls it required.
   - `site_extensions` is on https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/advantage-creative/add-site-links (`creative-sitelinks.txt`), `text_generation` on
@@ -835,7 +837,7 @@ Not confirmed: the HTTP status that belongs to each code (no page says it); the 
     required, which no example sends. We follow the examples.
   - Outside this list, on the creative itself: `contextual_multi_ads` `{"enroll_status":"OPT_OUT"}`. **Left out it is on** for every ad
     since 19 August 2024 (https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/multi-advertiser-ads, `creative-multiadv.txt`).
-  - Music is only added through `asset_feed_spec.audios`, which we never send. Changes of format (`format_transformation_spec`) are on by
+  - **Music has its own switch, outside this list.** The guide says: "To opt out of the `music` feature, pass the `assest_feed_spec.audios` parameter in as empty" (`creative-adv-start.txt`; the spelling is Meta's, the field is `asset_feed_spec`). It calls music a feature one opts into, and no page says that it is on by itself; the empty form is not shown either. It is not sent, because a wrong form could make every ad fail; the live check reads `asset_feed_spec` of a new ad back. Changes of format (`format_transformation_spec`) are on by
     themselves only for carousels from a catalogue (https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/format-automation, `creative-format.txt`).
 - **Switch for the shop.** `creative.destination_spec` `{"destination_type":"WEBSITE_AND_SHOP_OPT_OUT"}`, since v26.0. Left out, it is
   `WEBSITE_AND_SHOP` for an advertiser whose shop can be paid at outside Facebook. It belongs to the creative; an ad set has no such switch.
