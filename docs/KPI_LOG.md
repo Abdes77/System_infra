@@ -1720,3 +1720,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T13ES08a | K3 | list p95 59.9 ms; total 759.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | S066 | K5 | signup 7.65 s; provisioning 1.56 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-22 | S081 | K6 | navigation p95 100.2 ms; shell 317.29 kB gzip | target met; visited p95 100.2 ms, hovered p95 53.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T13E | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | T13E | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | T13E | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
