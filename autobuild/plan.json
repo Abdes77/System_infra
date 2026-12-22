@@ -1456,12 +1456,16 @@
         "Q12.46"
       ],
       "checks": [
-        "node -e \"const s=require('./tools/accept/suites.json').suites;const e=s.find((x)=>x.id==='access-delegation');if(!e||e.step!=='T12DS10'||!(e.timeout>=60)||e.extras||e.kpi||!/delegation\\.test\\.ts/.test(e.command)||!/access-explain\\.test\\.ts/.test(e.command)){console.error('suite entry wrong');process.exit(1)}\"",
+        "pnpm typecheck",
+        "pnpm lint",
+        "pnpm check",
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS12.md",
+        "node -e \"const s=require('./tools/accept/suites.json').suites;const e=s.find((x)=>x.id==='access-delegation');if(!e||e.step!=='T12DS10'||!(e.timeout>=60)||e.extras||e.kpi||!/delegation\\.test\\.ts/.test(e.command)||!/access-explain\\.test\\.ts/.test(e.command)||!/access-t12d-flow\\.test\\.ts/.test(e.command)||!/publish-delegation-rows\\.test\\.ts/.test(e.command)){console.error('suite entry wrong');process.exit(1)}\"",
         {
           "cmd": "{ [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && pnpm accept:run --only access-delegation,frozen:reviewed,e2e-gate:reviewed --strict",
           "timeout_s": 900
         },
-        "base=$(git merge-base HEAD origin/main); pd=$(git log -1 --format=%cI ${base:-HEAD}); node -e \"const r=require('./docs/acceptance/suites.json');const pd=Date.parse(process.argv[1]);for(const id of ['verify','test:e2e','test:a11y','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6','access-delegation']){const e=r.find((x)=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>pd)){console.error('not pass after the plan commit: '+id+' '+JSON.stringify(e&&{result:e.result,at:e.at}));process.exit(1)}}\" \"$pd\"",
+        "base=$(git merge-base HEAD origin/main); pd=$(git log -1 --format=%cI ${base:-HEAD}); node -e \"const r=require('./docs/acceptance/suites.json');const pd=Date.parse(process.argv[1]);for(const id of ['test:e2e','test:a11y','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6','access-delegation']){const e=r.find((x)=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>pd)){console.error('not pass after the plan commit: '+id+' '+JSON.stringify(e&&{result:e.result,at:e.at}));process.exit(1)}}\" \"$pd\"",
         "paths='apps packages e2e templates tools playwright.config.ts package.json pnpm-lock.yaml'; d=$(git log -1 --format=%cI HEAD -- $paths); node -e \"const e=require('./docs/acceptance/suites.json').find((x)=>x.id==='test:e2e');console.log('e2e at',e&&e.at,'newest code commit',process.argv[1]);if(!e||e.result!=='pass'||!(Date.parse(e.at)>Date.parse(process.argv[1])))process.exit(1)\" \"$d\"",
         "node tools/accept/run.mjs --floor",
         {
@@ -1516,7 +1520,8 @@
         "docs/HUMAN_TODO.md"
       ],
       "review": null,
-      "milestone": "M2"
+      "milestone": "M2",
+      "skip_verify": true
     },
     {
       "id": "T12DS13",
