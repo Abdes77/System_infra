@@ -48,10 +48,10 @@ left. `account`: `{ id: null, label: null }` without a call.
 
 **Objects.** Links by `readLink`, no request for a bad one; the same id twice counts once; more than 20 is `refused`. Paged; the cursor is JSON `{ i, t, good, last }`: link,
 first tab, links that worked, last failure code. One page is one spreadsheet, at most 20 tabs and fewer when their encoded ranges pass 6,000 characters (at least one):
-`import_spreadsheet`, then `import_heads` for rows 1 to 20 and at most 500 columns. Object: key `<id>:<sheetId>`, label `<title> – <tab>`, `idField` `row_number`, `count`
+`import_spreadsheet`, then `import_heads` with, for each tab, `to` = min(20, the tab's rows) and `columns` = min(500, the tab's columns); a tab with 0 rows or 0 columns is `tab_not_a_table` and is not asked. Object: key `<id>:<sheetId>`, label `<title> – <tab>`, `idField` `row_number`, `count`
 null, `changes` `full`. Hidden tabs count. Left out with a notice: `tab_not_a_table` (type other than `GRID`, or no rows), `tab_without_header` (nothing in its first 20
 rows). If `import_heads` is `too_large`, its tabs are all given, with the notice `tabs_not_checked`. One bad link does not end the list: a malformed one is `link_not_valid`;
-404 `sheet_not_found`, 403 `sheet_not_allowed`, 400 `not_a_google_sheet` (an Excel file that only lies in Drive). Other codes are returned as they are. If no link worked,
+404 `sheet_not_found`, 403 `sheet_not_allowed`, 400 of `import_spreadsheet` `not_a_google_sheet` (an Excel file that only lies in Drive); a 400 of `import_heads` is returned as it is (`refused`), never `not_a_google_sheet`. Other codes are returned as they are. If no link worked,
 the answer is the last failure (malformed and 400: `refused`). So that a person can tell which link: each of these notices names in `object` the id, `<id>:<sheetId>` for a
 tab, and `link_<place in the list, from 1>` for a malformed one, one notice each.
 

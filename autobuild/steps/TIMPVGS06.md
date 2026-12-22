@@ -69,7 +69,7 @@ or a line break), else `text`; a number whose shown form is kept (below) counts 
 | `CURRENCY` | the decimal; `currency` by `currencyOf`, else null and `currency_not_read` |
 | `PERCENT` | the value: 25 % is `0.25` |
 | `DATE` | `YYYY-MM-DD` of the whole days since 1899-12-30; a time part that the format hides: `time_cut` |
-| `DATE_TIME` | as `isoTime` writes it, in UTC, rounded to the second: local time of the sheet's zone by `zonedInstant` plus the seconds. `GMT±hh:mm` by arithmetic. Ask `isValidTimeZone` first and never catch the error of `zonedInstant`: for a zone not known the text is `YYYY-MM-DDTHH:mm:ss` without a zone, and `time_zone_unknown` |
+| `DATE_TIME` | as `isoTime` writes it, in UTC, rounded to the second: local time of the sheet's zone by `zonedInstant` plus the seconds. `GMT±hh:mm` by arithmetic. Ask `isValidTimeZone` first and never catch the error of `zonedInstant`: for a zone not known the text is `YYYY-MM-DDTHH:mm:ss` without a zone, and `time_zone_unknown`. A `DATE_TIME` whose local date, after rounding, is before 0001-01-02 or after 9999-12-30 is the decimal; `zonedInstant` is never called for it |
 | `TIME` from 0 to below 1 | `HH:mm:ss`; else the decimal (a duration) |
 | a date outside the years 1 to 9999 | the decimal |
 | any other number | the decimal, unless its shown form is one that a number loses, below |

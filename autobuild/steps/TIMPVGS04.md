@@ -76,11 +76,11 @@ member `sources` by now (track TIMPVH), every `import_*` sets `sources: ['import
 - `check_access` asks for the constant id `erp-connection-test-no-such-sheet-0000000000`. With this scope Google has no call that
   names the account, so `test` is `{ operation: 'check_access', input: {}, ok: (s) => s === 404 || (s >= 200 && s < 300) }`: 404
   means that sign-in, scope and API work. Say in the file that this is not confirmed.
-- `read`: a missing `sheetId`, `startRow` or `startColumn` is 0. `from` is `startRow + 1`. Not a whole number of at least 0, a
+- `read`: a missing `properties` is `{}`; a missing `sheetId`, `startRow` or `startColumn` is 0. `from` is `startRow + 1`. Not a whole number of at least 0, a
   `startColumn` other than 0, not exactly one tab in `import_page`, or a list that is no list: throw, so that `readAnswer` gives
   `bad_answer`. A tab without `gridProperties` has `rows` and `columns` 0. An empty 204 or 304 is `{ empty: true }`.
 - A cell of `blocks` is small: `{ v, f, t, p }`: `v` the text, number or boolean of `effectiveValue`, `f` its `formattedValue`, `t` and `p` the type and the
-  pattern of its number format, each only if present; `{ e: '<type>' }` for an `errorValue`, the type if it is one of the names in Google's types, else `ERROR`; `null` for a cell without a value. A formula's text is never asked for.
+  pattern of its number format, each only if present; `{ e: '<type>' }` for an `errorValue`, the type if it is one of `ERROR`, `NULL_VALUE`, `DIVIDE_BY_ZERO`, `VALUE`, `REF`, `NAME`, `NUM`, `N_A`, `LOADING`, else `ERROR`; `null` for a cell without a value. A formula's text is never asked for.
   `filled` is true when any cell of the tab's block has text. Export the type `SheetCell` and `columnLetters(n)`: TIMPVGS06 and 07 use them.
 - Errors are the runner's (`CODES_OF_CALLS` in run.ts): 401 `signed_out`, 403 `not_allowed`, 404 `not_found`, 429 `rate_limited`, 400 `refused` with
   its status, 5xx and timeouts `unavailable`. No operation makes a code of its own.

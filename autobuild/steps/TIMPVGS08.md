@@ -72,7 +72,7 @@ token is `cursor_expired`; without one it stays as it is. The last page gives th
 **Who.** The row's id is the `id` of the first entry of `metadata.sources` whose `type` is not one of `ACCOUNT`, `PROFILE`, `DOMAIN_PROFILE`, `OTHER_CONTACT`,
 `DOMAIN_CONTACT`, `SOURCE_TYPE_UNSPECIFIED`; `resourceName` can change and is a column. No such entry: left out, notice `row_without_id`. An id that is empty
 after `cleanText` is `bad_answer`. `changedAt` is that entry's `updateTime` through `isoTime`.
-A person with `metadata.deleted` true is never a row: its id goes to `deleted`. Without the source its `people/c<digits>` gives the digits as hexadecimal
+A person with `metadata.deleted` true is never a row: its id goes to `deleted`. Without the source its `people/c<digits>` gives the digits as hexadecimal through `BigInt`, never `Number` (the id passes 2^53)
 (from memory, not confirmed); else the notice `deleted_without_id`. The same id as row and as deleted on one page: the row wins.
 
 **Columns** (key = column = label, fixed, in this order; `custom` false). A list's main entry: `metadata.primary`, else `sourcePrimary`, else the first with a value.

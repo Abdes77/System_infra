@@ -44,9 +44,9 @@ secrets: {} }`; hosts `sheets.googleapis.com` and the two above; account `{ id: 
 `^/v4/spreadsheets/[A-Za-z0-9_-]+$`; no posts. Every name, address and number is invented.
 
 **Answers.** Stricter than Google: the query is exactly `fields`, `prettyPrint=false` and, for cells, `ranges`; `fields` is one of
-the four constant masks of TIMPVGS04; anything else is 400. `sheets[]` in tab order, `data[]` in the order asked. Left out as Google does:
-`startRow`, `startColumn` when 0, trailing empty cells, trailing empty rows (`rowData` when all are), `effectiveFormat` for a
-plain cell; an empty row between others is `{}`. An unknown tab, a range that starts below the last row or right of the last
+the four constant masks of TIMPVGS04; anything else is 400. `sheets[]` in tab order, with `ranges` only the tabs asked for, `data[]` in the order asked. Left out as Google does:
+`sheetId`, `index`, `startRow`, `startColumn` when 0, `hidden` when false, a `properties` that is empty by that, trailing empty cells, trailing empty rows (`rowData` when all are), `effectiveFormat` for a
+plain cell; an empty row between others is `{}`; a cell's `numberValue` 0 and `boolValue` false are always written. An unknown tab, a range that starts below the last row or right of the last
 column, or ends outside: 400 `INVALID_ARGUMENT`. Ids: `EXCEL_ID` 400 `FAILED_PRECONDITION`, `PRIVATE_ID` 403 `PERMISSION_DENIED`, any other 404, for the mask `spreadsheetId` alone
 (`check_access`) too.
 `inputs`: samples for `import_spreadsheet`, `import_heads` and `import_page` with the inputs of the table in TIMPVGS04, together using `fields`,
