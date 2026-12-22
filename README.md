@@ -97,6 +97,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TS6B: chain a, since 2026-12-22T21:17Z
 - TS6C: chain a, since 2026-12-22T21:17Z
 - TS6D: chain a, since 2026-12-22T21:17Z
+- TS6E: chain a, since 2026-12-22T23:11Z
 - TS7A: chain a, since 2026-12-22T16:13Z
 - TS7B: chain a, since 2026-12-22T23:10Z
 - TS7C: chain a, since 2026-12-22T23:11Z
