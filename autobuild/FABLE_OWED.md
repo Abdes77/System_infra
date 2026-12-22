@@ -282,6 +282,11 @@ code).
 | T20E | T20EM3 | independent review of the third merge of main (T06C): the merged `docs/contracts/tenancy.md` and its record lines (done on Opus at high) | `autobuild/reports/T20EM3.review.md` |
 | T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
 | T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
+| T13E | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B, no Fable) | `autobuild/archive/T13E/PLAN_REVIEW.md` |
+| T13E | T13ES02 | independent review of `proposeDraftOps` and its kind filter (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES02'` |
+| T13E | T13ES03 | independent isolation and permissions review of `aiBuilder.propose` (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES03'` |
+| T13E | T13ES07 | independent review of the hardening pass, kind filter and procedure end to end (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES07'` |
+| T13E | merge of main (453109cf9) | independent review of the merge on the builder help path (permissions, monthly AI quota added to `aiBuilder.propose`), done on Opus at high; Fable second look owed | `autobuild/archive/T13E/reports/T13EmergeMain.review.md` |
 
 ## T05
 
@@ -336,3 +341,18 @@ code).
 | T14F | T14FS02 | independent review of the entity check and the default fill in the save (tenant isolation, permissions; done on Opus at high) | `git log --oneline --grep '^T14FS02'` |
 | T14F | T14FS03 | independent review of the company names read for paper and workflow texts (tenant isolation, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14FS03'` |
 | T14F | T14FS04 | independent review of the CSV import and export of company codes, K1 case 11 (tenant isolation; done on Opus at high) | `git log --oneline --grep '^T14FS04'` |
+
+
+## Track TADF: wire package for Meta
+
+Run on Opus at high by an agent that did not see the work; the track's plan names no Fable at all.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TADF | TADFS04a (review) | independent review of requests and errors: credentials in a request, `accountOf` | 62fe14e1e, 17659bd26 |
+| TADF | TADFS04b (review) | independent review of money and time | f7ade1d03, 6156676de |
+| TADF | TADFS08 (review) | independent review of changes of money: units, rounding, and the 0 of the account cap | d6f5747c2, 9d8e6392a |
+| TADF | TADFS10 (review) | independent review of lead forms, leads and the signature check of the lead notification | 3aa4410a7, 09d792146 |
+| TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
+| TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
+| TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |

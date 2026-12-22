@@ -2,7 +2,8 @@
 // procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
 // live in packages/server-admin; a procedure without one answers 501. No procedure returns record
 // data, except `tenants.export`.
-import { schemas } from '@erp/api-contract';
+import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
+import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
 import { adminProcedure } from './meta.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
@@ -255,6 +256,22 @@ const templates = {
   publish: adminProcedure('templates.write')
     .input(templateRef)
     .output(z.object({ templateId: z.string(), version: z.number().int() })),
+  /**
+   * The builder help on a template draft (design part 13, 2.32): proposed operations in the shape
+   * `draftApply` takes, of every kind but `role`, with every feature on; written nowhere. Reads
+   * only the template, never a tenant. At most 200 calls per staff member per
+   * UTC day (`VALIDATION` `aiRequests` `daily_limit`); the audit row holds the tokens.
+   */
+  aiPropose: adminProcedure('templates.write')
+    .input(
+      z.object({
+        templateId: z.string(),
+        description: z.string().min(1).max(AI_BUILDER_DESCRIPTION_MAX),
+        focus: z.enum(BUILDER_FOCUSES),
+        pageId: z.string().optional(),
+      }),
+    )
+    .output(aiBuilderProposalSchema),
   versions: adminProcedure('templates.read')
     .input(templateRef)
     .output(z.object({ versions: z.array(templateVersionSchema) })),

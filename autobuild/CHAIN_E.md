@@ -1,5 +1,11 @@
 # Chain E
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 Chain E builds part 41, advertising (`docs/design/part-41.md`; `docs/REQUIREMENTS.md` section
 16): an automation that manages a tenant's paid advertising on the platforms small and medium
 businesses in the United States mainly use. The owner ordered it in a conversation on 21 December
@@ -65,6 +71,21 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
     of full entries that fits the gate's request body of 262,144 bytes, measured by a test of the
     wire with every optional field filled, not the number the design or the spec first gave. The
     measured number goes into `WIRE_NOTES` with the test's name.
+12. **A full run that is red in a test outside the track.** The line `Verify: exit 0` is written
+    only after a full `pnpm verify` that ended with exit 0 (`CLAUDE.md`); a step never closes on a
+    red run, however far the failing test is from the track. Under the owner's rule of
+    18 December 2026 (`autobuild/CHAIN.md`, "Keep going") the track does not pause for it: it
+    writes the test to `autobuild/FINDINGS.md` and the step report (file, test, how many runs,
+    that it passes alone), with a finding id that carries the track id, and runs again. The
+    tests that fail now and then have limits of 5 seconds and fail when the processor is busy
+    (isolation tests of print, oauth and inbox, `request-path`, the fleet alert rules, the KPI
+    tool's test): so a full run has the container to itself. No builder, reviewer, second run,
+    browser or dev server works beside it. No limit is raised and no test is changed.
+13. **A file from outside part 41 reaches the tracks through `main` only.** A track's `scope`
+    check counts every file that differs from `main` as the track's own change. So a repair of a
+    file outside part 41 that the tracks need is first merged into `main` by a pull request of
+    the chain session, and the tracks then merge `main`. They never take it from the chain
+    session's branch (the lesson of 22 December 2026, TADB's step 6).
 
 ## The chain session
 
@@ -122,20 +143,59 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   chain session's branch unchanged, without its line in `docs/DECISIONS.md`; the tracks merge that
   branch. Pull request 103 was merged into `main` minutes later (`4c7e7e79`), and `main` was
   merged into the chain session's branch (`777dba10`): the five files are the same.
+- 22 December 2026, 06:40 UTC (TADT, a slow container): TADT had no commit for three hours. Five
+  full `pnpm verify` runs of its step 5 were each red in a different test outside the track, on
+  a machine its builder measured about 1.5 times slower than at step 4 (1,790 s against 1,237 s,
+  also for tests without a database). Repeating the run there has no end, so this is not a
+  "small thing" of the owner's rule of 18 December 2026: the track was told to let the run in
+  flight end, and if it is red again, to push the step's work without closing the step and hand
+  over; the chain session then starts a new session on a new container with `takeover`. No
+  limit, test or rule was loosened.
+  06:38 UTC: the run in flight was red again; the track handed over at `da16b8a3` and the new
+  session was started from that commit.
+- 22 December 2026, 08:20 UTC (the print isolation test, an exception to difference 3): the case
+  "T10A case 8: tenant job print.render" of `packages/server/test/isolation/print.test.ts` ran at
+  4.2 s of its 5 s limit and was red in most full `pnpm verify` runs of the tracks (TADB: 3 of
+  3). Track T21C of another chain repaired it by cause in its step T21CS06b (commit `a6f84d367`:
+  the jobs the setup left due now run in `beforeAll`, with the same watch on the other tenant and
+  four added assertions; 25 lines added, none changed, no limit raised), and its independent
+  review passed with no change (`49b47deed`, four breaks of its own each caught). That track is
+  far from `main`, so the chain session took this one file, exactly as `origin/claude/final-build-t21c`
+  has it, into its branch, as it did with pull request 103's files. Here the file passed alone
+  17 of 17 four times. The tracks merge it; it reaches `main` with chain E's first pull request,
+  and T21C's later merge of `main` finds the same lines. "TSCH attack 10" of
+  `packages/server/test/isolation/schedule.test.ts` (an assertion, red in some full runs, green
+  alone) is not repaired here: it stays a finding.
+- 22 December 2026, 09:25 UTC (two failures outside the tracks, seen on pull request 111, not
+  repaired here): `packages/server/test/signup/signup-code.test.ts`, "refuses an expired code"
+  (the code's row was gone when the test read it; head `c5c33e95`), and the shared isolation
+  world, `seedSchedule` in `packages/server/test/isolation/world.ts` (`schedule.book` answered
+  `schedule_slot_unavailable` for the first slot `schedule.slots` had just offered; head
+  `f2ca18aa`, 09:23:36 UTC). The second reads as a race with the clock and is likely the cause
+  of "TSCH attack 10" too. Both are tenant isolation or sign-in tests of `main`: a finding, and
+  one re-run of the failed job per head, no more.
+- 22 December 2026, 09:40 UTC (the chain session's mistake with the print repair): the tracks
+  were told to merge the repaired `print.test.ts` from the chain session's branch while `main`
+  did not have it. TADB's `scope` check then counted the file as outside the track and its
+  step 6 was blocked, with code complete and a green full verify; five steps that need it were
+  skipped. No other track was blocked. The repair and the notes since pull request 104 went
+  into pull request 112, and difference 13 was added. TADB waits for the merge, then merges
+  `main` and reopens step 6 and the skipped steps.
+- 22 December 2026, 09:48 UTC: TADN is in `main` (pull request 111), the first track of part 41.
 
 ## Where chain E is
 
 | Track | Name | Needs | State |
 | --- | --- | --- | --- |
 | TADK | Kernel and spending guard (`@erp/ads`) | merged only | running since 21 December 2026, `session_01LiNewynApN6q64Yceo1WrK`, branch `claude/final-build-tadk` |
-| TADN | Signals (`@erp/ads-signals`) | merged only | running since 21 December 2026, `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
+| TADN | Signals (`@erp/ads-signals`) | merged only | **merged** on 22 December 2026, 09:48 UTC (pull request 111, merge commit `b72034c5`; `verify` green after its one re-run, `e2e` green) |
 | TADW | Ad text: rules, checker, AI task `ads.text` | merged only | running since 21 December 2026, `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
 | TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | running since 21 December 2026, `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
 | TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | running since 21 December 2026, `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
 | TADG | Wire: Google Ads | merged only | running since 21 December 2026, `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
 | TADF | Wire: Meta | merged only | running since 21 December 2026, `session_01LiNewyb5KSy22DdJd25ANu`, branch `claude/final-build-tadf` |
-| TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
-| TADT | Wire: TikTok | merged only | running since 21 December 2026, `session_01LiNex2W1Jh3JbmuBrW9tF6`, branch `claude/final-build-tadt` |
+| TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb`; 7 of 17 steps closed; step 6 blocked at 09:20 UTC on 22 December by its `scope` check alone (see Decisions), to be reopened when `main` has pull request 112 |
+| TADT | Wire: TikTok | merged only | running, `session_01LiNex1EhHMYJobptab1jmU` since 22 December 2026, 06:38 UTC (takeover at `da16b8a3`, 5 of 17 steps closed; the first session, `session_01LiNex2W1Jh3JbmuBrW9tF6`, handed over and is ended), branch `claude/final-build-tadt` |
 | TADL | Wire: LinkedIn | merged only | running since 21 December 2026, `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
 | TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
 | TADM, TADP, TADA, TADI, TADV | design section 5 | TADS and more | designed |
@@ -145,4 +205,4 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
 
-The plan, the design and the specs are pull request 104 into `main`, opened on 21 December 2026; it is merged when `verify` and `e2e` are green on its head.
+The plan, the design and the specs were pull request 104, merged into `main` on 22 December 2026 at 02:10 UTC (`d696835a`) with `verify` and `e2e` green on its head. The chain session's branch was started again from `main`; what it adds since goes into its next pull request.

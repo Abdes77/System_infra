@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page gives 23.50 for 23.50 USD and calls the field a float; that it takes a number as text in JSON stands nowhere. 0 would mean no cap at all, so the smallest amount goes out: 0.01. No page names a smallest cap.",
+  "input": {
+    "moreMinor": 0,
+    "spentMinor": 0
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "spend_cap": "0.01"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

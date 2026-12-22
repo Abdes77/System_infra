@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2508 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 224 of 224; tenant jobs covered 49 of 49"
+    "detail": "2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
@@ -12,7 +12,7 @@
     "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
   },
   "K3": {
-    "value": 53.8,
+    "value": 59.9,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
     "detail": "list p95 53.8 ms, grouped total 730.9 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 50 ms; page 21 p95 53.8 ms; count and money sum by status 730.9 ms; count by month 568.2 ms; pages found by walk1 231)"
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 96.5,
-      "shellKb": 319.02
+      "navP95Ms": 98.9,
+      "shellKb": 319.71
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 96.5 ms (visited 96.5 ms over 60, hovered 53.3 ms over 20, 7 pages); shell 319.02 kB gzip (production build)"
+    "detail": "navigation p95 98.9 ms (visited 98.9 ms over 60, hovered 43.1 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -187,5 +187,11 @@
     "target": "1,000 tenants: 0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; finished after resume; duration recorded",
     "pass": true,
     "detail": "1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 6.0 s (1 tick), run 0.9 s (1 tick), resume 7.8 s (1 tick); rollout total 15.1 s; slowest tick 3 (resume) 7684.6 ms; command wall 36.2 s"
+  },
+  "KX7": {
+    "value": 100,
+    "target": "100% of >= 12 builder cases",
+    "pass": true,
+    "detail": "12 of 12 builder cases pass; at least 12 required"
   }
 }
