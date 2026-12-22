@@ -4,26 +4,52 @@
 // `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim` (`../sso/features.ts`). Each
 // needs a sign-in no older than 15 minutes (`SIGNIN_REQUIRED`, `reason: 'fresh'`). The rules, the
 // store and the DNS check are `../sso/domains.ts`.
+//
+// `signin.ssoList`, `signin.ssoSave` and `signin.ssoRemove` (2.16, 4.3; step T12ES06a) have the
+// feature `signin.sso` in their meta; the two writes need the same fresh sign-in. The rules and
+// the store are `../sso/connections.ts`; the default roles go through the role check of
+// `members.setRoles`.
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
+  activeHosts,
+  connectionView,
+  listSsoConnections,
+  removeSsoConnection,
+  SsoConnectionNotFound,
+  SsoConnectionRefused,
+  SsoConnectionStale,
+  saveSsoConnection,
+  scimBaseUrls,
+} from '../sso/connections.ts';
+import {
   addDomain,
   findDomain,
+  listDomains,
   markFound,
   normaliseDomain,
   recordFound,
+  recordOf,
   removeDomain,
   SsoDomainRefused,
 } from '../sso/domains.ts';
 import { DOMAIN_FEATURES, FeatureOff, requireAnyFeature } from '../sso/features.ts';
 import { impl } from './base.ts';
+import { checkRoles } from './members.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
+type Context = Parameters<typeof tenantContext>[0];
+
 /** The tenant's context after the feature gate and the step-up, in this order. */
-function gated(context: Parameters<typeof tenantContext>[0]): TenantContext {
+function gated(context: Context): TenantContext {
+  requireAnyFeature(tenantContext(context), DOMAIN_FEATURES);
+  return freshContext(context);
+}
+
+/** The tenant's context after the step-up alone (the meta of the procedure names the feature). */
+function freshContext(context: Context): TenantContext {
   const t = tenantContext(context);
-  requireAnyFeature(t, DOMAIN_FEATURES);
   // An absent sign-in time (a context without a sign-in) is stale.
   assertFreshSignIn(
     { authenticatedAt: t.session.authenticatedAt ?? new Date(0) },
@@ -39,7 +65,11 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
     return await run();
   } catch (error) {
     if (error instanceof FeatureOff) throw raise.NOT_FOUND?.();
-    if (error instanceof SsoDomainRefused) {
+    if (error instanceof SsoConnectionNotFound) throw raise.NOT_FOUND?.();
+    if (error instanceof SsoConnectionStale) {
+      throw raise.CONFLICT?.({ data: { reason: 'version' } });
+    }
+    if (error instanceof SsoDomainRefused || error instanceof SsoConnectionRefused) {
       throw raise.VALIDATION?.({ data: { issues: error.issues } });
     }
     throw error;
@@ -77,6 +107,44 @@ export const signinCompany = {
       if (!(await findDomain(t.db, domain))) throw (errors as Raise).NOT_FOUND?.();
       if (!(await removeDomain(t.db, t.actor, domain))) throw (errors as Raise).NOT_FOUND?.();
       return { domain };
+    }),
+  ),
+
+  ssoList: impl.signin.ssoList.handler(async ({ context }) => {
+    const t = tenantContext(context);
+    const [connections, domains, hosts] = await Promise.all([
+      listSsoConnections(t.db),
+      listDomains(t.db),
+      activeHosts(t.tenant.id),
+    ]);
+    return {
+      connections: connections.map((c) => connectionView(c, hosts)),
+      domains: domains.map((d) => ({
+        domain: d.domain,
+        record: recordOf(d.domain, d.token),
+        verifiedAt: d.verifiedAt?.toISOString() ?? null,
+        lastCheckedAt: d.lastCheckedAt?.toISOString() ?? null,
+      })),
+      hosts,
+      scimBaseUrls: scimBaseUrls(hosts),
+    };
+  }),
+
+  ssoSave: impl.signin.ssoSave.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = freshContext(context);
+      const saved = await saveSsoConnection(t.db, t.actor, input, (ids) =>
+        checkRoles(t, ids, errors),
+      );
+      return connectionView(saved, await activeHosts(t.tenant.id));
+    }),
+  ),
+
+  ssoRemove: impl.signin.ssoRemove.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = freshContext(context);
+      await removeSsoConnection(t.db, t.actor, input.id);
+      return { id: input.id };
     }),
   ),
 };

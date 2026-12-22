@@ -66,8 +66,15 @@ export function knownRoles(
 /**
  * The distinct role ids, sorted. Refuses a role id the tenant's configuration does not define
  * and more roles than the tenant's `roles.perUser` (an invitation carrying them could not be accepted).
+ * The one check of every procedure that decides which roles a member gets: `members.invite`,
+ * `members.setRoles` and `signin.ssoSave` (the default roles of people a connection lets in), so a
+ * rule added here covers them all.
  */
-function checkRoles(t: TenantContext, roleIds: readonly string[], errors: unknown): string[] {
+export function checkRoles(
+  t: TenantContext,
+  roleIds: readonly string[],
+  errors: unknown,
+): string[] {
   const { roleIds: distinct, issues } = knownRoles(t, roleIds);
   if (distinct.length > rolesPerUserLimit(t.limits))
     issues.push({ path: 'roleIds', code: 'out_of_range' });

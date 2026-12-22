@@ -4,6 +4,11 @@
 // NOT_FOUND for `domainCheck` and `domainRemove`, and nothing of B is read or changed. `domainAdd`
 // has no swap case: it would succeed for A and say nothing of B. The lookup is the injected fake
 // (no live DNS), which finds no record; `prepare` adds A's own domain for the calls that need one.
+//
+// The connection procedures `signin.ssoList`, `ssoSave` and `ssoRemove` (2.16, 4.3; T12ES06a): the
+// world gives each tenant one OIDC connection (`ssoConnectionId`, a draft, so no issuer is asked).
+// `ssoSave` and `ssoRemove` swap in B's id: a plain NOT_FOUND, nothing of B changes. The input of
+// `ssoSave` holds the version `prepare` read last; `ssoRemove` comes after it.
 import { setSsoTxtResolverForTests } from '../../src/sso/domains.ts';
 import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
@@ -19,6 +24,29 @@ const own: ProcedureEntry = {
   },
 };
 
+/** The stored version of A's connection, read by `prepare` before the valid call of `ssoSave`. */
+let version = 1;
+
+const ssoSave: ProcedureEntry = {
+  input: (t) => ({
+    id: t.ssoConnectionId,
+    version,
+    protocol: 'oidc',
+    name: `${t.subdomain} sign-on, renamed`,
+    status: 'draft',
+    defaultRoleIds: [],
+  }),
+  swap: { ssoConnectionId: 'ssoConnectionId' },
+  prepare: async (call, t) => {
+    // `call` answers the whole answer, as `callAs` does; the type names only the status.
+    const answer = (await call('signin.ssoList')) as {
+      status: number;
+      data?: { connections?: { id: string; version: number }[] };
+    };
+    version = answer.data?.connections?.find((c) => c.id === t.ssoConnectionId)?.version ?? 1;
+  },
+};
+
 export const procedures: ProcedureInputs = {
   'signin.domainAdd': {
     input: (t) => ({ domain: domainOf(t) }),
@@ -27,4 +55,10 @@ export const procedures: ProcedureInputs = {
   },
   'signin.domainCheck': own,
   'signin.domainRemove': own,
+  'signin.ssoList': { input: () => undefined, swap: {} },
+  'signin.ssoSave': ssoSave,
+  'signin.ssoRemove': {
+    input: (t) => ({ id: t.ssoConnectionId }),
+    swap: { ssoConnectionId: 'ssoConnectionId' },
+  },
 };

@@ -63,6 +63,7 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
+import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
   portalSignIn,
   seedTenant,
@@ -1133,6 +1134,22 @@ async function buildTenant(
       },
     ],
   });
+  // A single sign-on connection (part 12), a draft: no discovery, no event that ends a session.
+  const ssoConnection = await saveSsoConnection(
+    db,
+    actor,
+    {
+      protocol: 'oidc',
+      name: `${sentinel} sign-on`,
+      status: 'draft',
+      oidc: {
+        issuer: `https://idp.${sentinel}.example.com`,
+        clientId: `${sentinel}-client`,
+        clientSecret: `${sentinel}-client-secret`,
+      },
+    },
+    (roleIds) => [...roleIds],
+  );
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1206,6 +1223,7 @@ async function buildTenant(
     scheduleSlotId: schedule.slotId,
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
+    ssoConnectionId: ssoConnection.id,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1273,6 +1291,7 @@ async function buildTenant(
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
+      ids.ssoConnectionId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.
