@@ -23,14 +23,15 @@ const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_tem
   billing_set_past_due handoff_create handoff_redeem branding_set usage_add usage_now funnel_track
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
   plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
-  signup_set_offer signup_mark_trial billing_subscription_attach`).sort();
+  signup_set_offer signup_mark_trial billing_subscription_attach meter_open meter_due
+  meter_item_noted meter_claim meter_reported`).sort();
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
   tenant_overrides tenant_billing signups funnel_events handoffs usage_daily templates
   template_versions staff_audit job_cursors billing_policy trial_offers trial_uses
-  billing_notices`);
+  billing_notices meter_reports`);
 // The platform rows of one tenant, `table:key` (key tenant_id when not given).
 const OWN = words(`tenants:id tenant_domains tenant_billing tenant_overrides signups
-  funnel_events handoffs usage_daily trial_uses billing_notices`);
+  funnel_events handoffs usage_daily trial_uses billing_notices meter_reports`);
 const CATALOG = `
   select p.proname::text as name, p.prosecdef as definer, pg_get_userbyid(p.proowner)::text as owner,
          replace(replace(array_to_string(p.proconfig, ';'), ' ', ''), '"', '') as config,

@@ -161,6 +161,42 @@ export interface BillingNotice {
   key: string;
   kind: BillingNoticeKind;
 }
+/** The metric of `platform.meter_reports` (migration 0670): the AI tokens of a UTC month. */
+export type MeterMetric = 'ai_tokens';
+/** What the meter job has to do for one tenant and month (`platform_api.meter_due`). */
+export interface MeterDue {
+  tenantId: string;
+  metric: MeterMetric;
+  /** The first day of the UTC month, `YYYY-MM-DD`. */
+  month: string;
+  /** The use of the month. */
+  used: number;
+  /** The allowance as last noted; null when the row is stopped. */
+  allowance: number | null;
+  /** What should be reported: the use beyond the allowance, or what a stopped row is settled up to. */
+  owed: number;
+  reported: number;
+  /** The total an event under way reports up to; null when none is. */
+  pending: number | null;
+  planKey: string;
+  /** The row is open: its month runs and the tenant is billed beyond its allowance. */
+  live: boolean;
+  /** The metered item is known to be there for this subscription and plan. */
+  itemKnown: boolean;
+  /** The Stripe customer and subscription of the tenant's newest current subscription. */
+  customerId: string;
+  subscriptionId: string;
+}
+/** What is under way for a tenant and month (`platform_api.meter_claim`). */
+export interface MeterClaim {
+  reported: number;
+  /** The total to report up to; null: nothing to send. */
+  pending: number | null;
+  /** The customer the pending total is for; null when nothing is pending. */
+  customerId: string | null;
+  /** Pending for 23 hours or more: the event's identifier no longer protects a repeat. */
+  stale: boolean;
+}
 /** An active public plan (`platform_api.plans_public`). */
 export interface PublicPlan {
   key: string;
@@ -320,6 +356,41 @@ export interface PlatformApi {
   billing_notices_claim(limit: number): Promise<BillingNotice[]>;
   /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
   billing_notice_sent(tenantId: string, key: string): Promise<void>;
+  /**
+   * Brings the meter rows of the running UTC month in line with the limits of every active tenant:
+   * the only function that creates them (tenancy.md §3).
+   */
+  meter_open(): Promise<void>;
+  /**
+   * The meter rows of the running and the previous month with something to do, for at most `limit`
+   * tenants with an id above `after`, by tenant, then month. `INVALID_LIMIT`.
+   */
+  meter_due(limit: number, after?: string | null): Promise<MeterDue[]>;
+  /** Notes the metered item (`<subscription id>:<plan key>`) that is there; no row: nothing. */
+  meter_item_noted(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    itemFor: string,
+  ): Promise<void>;
+  /**
+   * Fixes the total an event reports up to before it is sent, and answers what is pending now;
+   * null without a row. `INVALID_METER`.
+   */
+  meter_claim(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    total: number,
+    customerId: string,
+  ): Promise<MeterClaim | null>;
+  /** The use up to `reported` was reported: never lowers, settles a pending total at or below it. */
+  meter_reported(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    reported: number,
+  ): Promise<void>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;
@@ -795,7 +866,8 @@ export type PlatformErrorCode =
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
-  | 'OAUTH_STATE_LIMIT';
+  | 'OAUTH_STATE_LIMIT'
+  | 'INVALID_METER';
 
 // ---------- write path (tenancy.md §5) ----------
 

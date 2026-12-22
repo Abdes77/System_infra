@@ -127,6 +127,8 @@ export async function deleteTenant(
     await tx.query('delete from platform.inbox_routes where tenant_id = $1::uuid', [tenantId]);
     // Billing reminders (T06BS02b): no foreign key. `platform.trial_uses` stays on purpose.
     await tx.query('delete from platform.billing_notices where tenant_id = $1::uuid', [tenantId]);
+    // The meter of the AI use beyond the allowance (T06DS01a): no foreign key.
+    await tx.query('delete from platform.meter_reports where tenant_id = $1::uuid', [tenantId]);
     // OAuth states (TOAUS01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.oauth_states where tenant_id = $1::uuid', [tenantId]);
     // Portal names (T20ES01): they reference platform.tenants without a cascade.

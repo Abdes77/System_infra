@@ -26,6 +26,9 @@ import type {
   Json,
   JsonObject,
   ListedDomain,
+  MeterClaim,
+  MeterDue,
+  MeterMetric,
   OAuthState,
   PlatformApi,
   PlatformErrorCode,
@@ -73,6 +76,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'INVALID_METER',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -399,6 +403,62 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
+    },
+    async meter_open() {
+      await rows('select platform_api.meter_open()', []);
+    },
+    async meter_due(limit, after = null) {
+      const list = await rows(
+        `select tenant_id, metric, month::text as month, used::text as used,
+                allowance::text as allowance, owed::text as owed, reported::text as reported,
+                pending::text as pending, plan_key, live, item_known, customer_id, subscription_id
+           from platform_api.meter_due($1::int, $2::uuid)`,
+        [limit, after],
+      );
+      return list.map(
+        (r): MeterDue => ({
+          tenantId: r.tenant_id as string,
+          metric: r.metric as MeterMetric,
+          month: r.month as string,
+          used: Number(r.used),
+          allowance: r.allowance === null ? null : Number(r.allowance),
+          owed: Number(r.owed),
+          reported: Number(r.reported),
+          pending: r.pending === null ? null : Number(r.pending),
+          planKey: r.plan_key as string,
+          live: r.live as boolean,
+          itemKnown: r.item_known as boolean,
+          customerId: r.customer_id as string,
+          subscriptionId: r.subscription_id as string,
+        }),
+      );
+    },
+    async meter_item_noted(tenantId, metric, month, itemFor) {
+      await rows(
+        'select platform_api.meter_item_noted($1::uuid, $2::text, $3::text::date, $4::text)',
+        [tenantId, metric, month, itemFor],
+      );
+    },
+    async meter_claim(tenantId, metric, month, total, customerId) {
+      const r = await first(
+        `select reported::text as reported, pending::text as pending, customer_id, stale
+           from platform_api.meter_claim($1::uuid, $2::text, $3::text::date, $4::text::int8, $5::text)`,
+        [tenantId, metric, month, total, customerId],
+      );
+      if (!r) return null;
+      const claim: MeterClaim = {
+        reported: Number(r.reported),
+        pending: r.pending === null ? null : Number(r.pending),
+        customerId: r.customer_id as string | null,
+        stale: r.stale as boolean,
+      };
+      return claim;
+    },
+    async meter_reported(tenantId, metric, month, reported) {
+      await rows(
+        'select platform_api.meter_reported($1::uuid, $2::text, $3::text::date, $4::text::int8)',
+        [tenantId, metric, month, reported],
+      );
     },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [

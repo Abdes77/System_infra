@@ -125,6 +125,16 @@ const SURFACE: Record<string, Surface> = {
   billing_advance: at('CF-8'),
   billing_notices_claim: at('CF-8', 'recommended'),
   billing_notice_sent: at('CF-8', 'recommended'),
+  // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
+  // last): the rows of the month kept in line with the limits, and what is due per tenant with its
+  // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by
+  // the tenant id the job passes, which the row recommends narrowing (a caller can make the job
+  // send too little or too much).
+  meter_open: at('CF-8'),
+  meter_due: at('CF-8', 'recommended'),
+  meter_item_noted: at('CF-8', 'recommended'),
+  meter_claim: at('CF-8', 'recommended'),
+  meter_reported: at('CF-8', 'recommended'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
   domain_check_record: at('CF-8'),

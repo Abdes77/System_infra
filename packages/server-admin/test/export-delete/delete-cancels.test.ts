@@ -3,8 +3,8 @@
 // `canceled` at the stand-in and the tenant is gone; an already cancelled one and an unknown id
 // let the deletion go on; a row already `canceled` is not sent; a Stripe that answers 500 stops
 // the deletion (`CONFLICT` `stripe_cancel_failed`) with every row and object of the tenant in
-// place, and a second run after it deletes. The tenant's `billing_notices` go, its `trial_uses`
-// stay.
+// place, and a second run after it deletes. The tenant's `billing_notices` and
+// `meter_reports` go, its `trial_uses` stay.
 import { existsSync, mkdtempSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -150,6 +150,11 @@ async function closedTenant(subs: { id: string; status: string }[]): Promise<Clo
       [tenantId],
     );
     await c.query(
+      `insert into platform.meter_reports (tenant_id, metric, month, allowance, plan_key, owed)
+       values ($1, 'ai_tokens', '2026-12-01', 100, 'standard', 5)`,
+      [tenantId],
+    );
+    await c.query(
       `insert into platform.trial_uses (id, offer_id, email_hash, card_required, tenant_id)
        values ($1, $2, $3, false, $4)`,
       [newId(), offerId, unique('hash'), tenantId],
@@ -195,6 +200,10 @@ async function leftOf(t: Closed): Promise<Record<string, number | boolean>> {
       'platform.billing_notices where tenant_id = $1::uuid',
       t.tenantId,
     ),
+    meterReports: await platformCount(
+      'platform.meter_reports where tenant_id = $1::uuid',
+      t.tenantId,
+    ),
     trialUses: await platformCount('platform.trial_uses where tenant_id = $1::uuid', t.tenantId),
     fileRows: await fileRows(t.tenantId),
     objects: existsSync(join(objectsDir, 't', t.tenantId)),
@@ -235,6 +244,7 @@ describe('deleting a tenant cancels its subscriptions', () => {
       members: 0,
       subscriptions: 0,
       billingNotices: 0,
+      meterReports: 0,
       trialUses: 1,
       fileRows: 0,
       objects: false,
@@ -251,6 +261,7 @@ describe('deleting a tenant cancels its subscriptions', () => {
       members: 1,
       subscriptions: 1,
       billingNotices: 1,
+      meterReports: 1,
       trialUses: 1,
       fileRows: 1,
       objects: true,
