@@ -16,6 +16,7 @@ import { mintApiKey } from '../../src/api-keys/format.ts';
 import { readApiKey } from '../../src/api-keys/store.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import type { FrontDoor } from '../../src/limits/front-door.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { RequestContext } from '../../src/middleware/context.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import { type SeededTenant, seedTenant, type TestApp, testApp } from '../../src/testing.ts';
@@ -762,6 +763,8 @@ describe('limits and errors', () => {
         [a.tenantId],
       ),
     );
+    // Every call with a key reads the usage for `api.calls_month`, and a process keeps it 60 s.
+    const kept = setQuotaUsage(quotaUsageCache());
     try {
       const input = { typeId: DEAL, values: deal('One too many') };
       const res = await v1(app, a.host, admin.key, 'records/create', input);
@@ -772,6 +775,7 @@ describe('limits and errors', () => {
       });
       expect((await v1(app, a.host, admin.key, 'records/list', LIST)).status).toBe(200);
     } finally {
+      setQuotaUsage(kept);
       await setLimits(a.tenantId, {});
     }
   });

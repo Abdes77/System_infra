@@ -2216,6 +2216,15 @@ imported through the subpath `@erp/api-contract/openapi/v1.json`, never from the
 keeps the public procedures for 365 days from such an export. The feature key is `api.keys`; the keys
 and the `/api/v1` handler come with track T09A. Policy for callers: `docs/API.md`.
 
+Limits and metering of a key's request (T09AS08, `packages/server/src/api-keys/{stage,usage}.ts`): once
+the credential and the tenant state read for the request are accepted, `chargeRate` charges the tenant's
+and the key's bucket; then the quota `api.calls_month` (metric `api_key_calls`) is checked and an admitted
+call counts in it. Every request with an API key that passed the rate, whatever its answer, adds one call
+(and one error from status 500 on) with the address `clientIp` gives to `platform.api_key_hours` before
+the answer leaves (`noteKeyUse`). These writes and the `usage_add` of a request share one helper,
+`coalescedWrites` of `packages/server/src/usage.ts`: at most one write per tenant and key in flight, the
+rest summed into the next batch, so a flood of one key takes one platform connection.
+
 Track T07A adds three feature keys, `notifications.inbox`, `notifications.email` and `notifications.push`: all off, in no plan until the owner decides (`docs/HUMAN_TODO.md`, T07AS15). The rows of `notifications`, `people` and `push` above were added by the procedure steps; section 23 describes them.
 
 Device procedures (feature `device.copy`, track T13A; `packages/api-contract/src/contract/device.ts`):
@@ -6899,7 +6908,7 @@ nothing. Platform migration `0620_limits_usage.sql` (`platform_api.usage_now`) a
 `0621_imports.sql` (`tenant.imports`, `tenant.import_chunks`). No screen was built: the three T06C
 rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limits`) wait.
 
-- **The ten limit keys.** `FAIR_USE` in `packages/config/src/fair-use.ts`, read with
+- **The limit keys.** `FAIR_USE` in `packages/config/src/fair-use.ts`, read with
   `fairUseOf(limits)` from `ctx.limits` (the plan's limits, then the tenant override). A value that
   is not a positive safe whole number takes the default:
 
@@ -6914,6 +6923,8 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   | `storage.bytes` | none (no quota) | stored file bytes |
   | `ai.tokens_month` | none (no quota) | AI tokens per UTC calendar month |
   | `import.rows` | 5000 | rows in one import |
+  | `api.calls_month` | 100000 | calls by API key per UTC calendar month (T09AS08) |
+  | `api.keys_max` | 10 | API keys of the tenant (T09AS08; used by T09AS09) |
   | `limits.enforce` | none | 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE` |
 
 - **Modes.** `limitsMode(limits)` in `packages/server/src/limits/mode.ts`: the tenant's

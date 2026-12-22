@@ -4,25 +4,31 @@
 //   1 a tenant's own host, else 404          2 a bearer credential that names this tenant, else 401
 //   3 the front door's refusal, 429          4 the kept tenant state: active with `api.keys`, else 404
 //   5 the credential is verified, else 401   6 the tenant state read now: as 4, and used from here on
-//   7 a public procedure by POST, else 404; the non-payment stage, 402; its feature, else 404
+//     then the request is charged to the tenant and to the credential, else 429
+//   7 a public procedure by POST, else 404; the non-payment stage, 402; its feature, else 404;
+//     the calls of the month, 402; an admitted call counts in the credential's metric
 //   8 the access of the credential's role, else 403; the procedure's quota, 402
 //   9 the oRPC OpenAPI handler over the public procedures, with that access
+// From the end of step 6 on, whatever the answer, a request with an API key counts in the hour of
+// its key (`./usage.ts`) before the answer leaves; one refused earlier writes nothing.
 // The order tells a caller without a valid credential no path and no payment state, and costs the
 // platform database nothing for one. The session cookie is never read here. Nothing logs, reports
 // or stores the credential, and no handler gets it: the context's headers leave it out.
 import { contract, contractToJson, type ProcedureMeta, publicContract } from '@erp/api-contract';
-import { getTenantDb, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
+import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import type { Router } from '@orpc/server';
 import type { Context, MiddlewareHandler } from 'hono';
 import { over } from '../limits/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
-import { rateStoreOf, setRateHeaders } from '../limits/rate.ts';
+import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
+import { clientIp } from '../middleware/client-ip.ts';
 import {
   type AppEnv,
   baseContext,
   type RequestContext,
+  type TenantInfo,
   type TenantState,
 } from '../middleware/context.ts';
 import { fail, retryAfterOfBusy, tenantBusyResponse } from '../middleware/errors.ts';
@@ -32,9 +38,10 @@ import type { FreshRuntimeReader } from '../middleware/runtime.ts';
 import { stageRefusal } from '../middleware/stage.ts';
 import { usageOf } from '../usage.ts';
 import { withKeyAccess } from './access.ts';
-import { type ApiCredentialKind, apiCredentialKinds } from './credentials.ts';
+import { type ApiCredentialKind, type ApiPrincipal, apiCredentialKinds } from './credentials.ts';
 // Loaded for its effect: it defines the kind of an API key (`erpk1_`).
 import './kind.ts';
+import { API_CALLS_MONTH, noteKeyUse } from './usage.ts';
 
 const PREFIX = '/api/v1';
 /** The feature key of the public API: without it a tenant has none. */
@@ -103,7 +110,7 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
 
   const answer = async (c: Context<AppEnv>): Promise<Response> => {
     const request = c.req.raw;
-    const { tenant, hostname, workspace } = c.get('host');
+    const { tenant, workspace } = c.get('host');
     if (!tenant || workspace) return fail(c, 'NOT_FOUND');
 
     const credential = credentialOf(request, tenant.id);
@@ -124,26 +131,59 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     // Read now, so a lock, a feature switched off or a closed tenant acts on the next request.
     const runtime = await deps.runtime.fresh(tenant.id);
     if (!served(runtime)) return fail(c, 'NOT_FOUND');
-    const { limits, features } = runtime;
+    const { limits } = runtime;
     setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(limits));
     const usage = usageOf(request);
     if (door?.over) {
       if (usage) over({ usage, tenantId: tenant.id }, 'db.concurrent');
       else void over({ tenantId: tenant.id }, 'db.concurrent');
     }
+    const limited = await chargeRate(c, { tenantId: tenant.id, limits, subject: principal.rate });
+    if (limited) return rateLimitedResponse(c, limited, c.get('requestId'));
+
+    if (principal.kind !== 'api_key') return serve(c, tenant, principal, runtime);
+    let status = 500;
+    try {
+      const response = await serve(c, tenant, principal, runtime);
+      status = response.status;
+      return response;
+    } catch (error) {
+      // The app's `onError` answers the database cap with 429, everything else with 500.
+      if (error instanceof TenantBusyError) status = 429;
+      throw error;
+    } finally {
+      const address = clientIp(request);
+      await noteKeyUse({ tenantId: tenant.id, keyId: principal.id, status, address });
+    }
+  };
+
+  /** Steps 7 to 9: an accepted credential within its rate, with the state read for this request. */
+  const serve = async (
+    c: Context<AppEnv>,
+    tenant: TenantInfo,
+    principal: ApiPrincipal,
+    runtime: TenantState,
+  ): Promise<Response> => {
+    const request = c.req.raw;
+    const { limits, features } = runtime;
+    const usage = usageOf(request);
+    const quota = { tenantId: tenant.id, limits, usage };
 
     const meta = procedureOf(request);
     if (!meta) return fail(c, 'NOT_FOUND');
     const refused = stageRefusal(meta, runtime.billing.stage);
     if (refused) return fail(c, refused);
     if (!features.includes(meta.feature)) return fail(c, 'NOT_FOUND');
+    const spent = await quotaRefusal(quota, API_CALLS_MONTH.key);
+    if (spent) return fail(c, 'QUOTA_EXCEEDED', spent);
+    usage?.add(principal.meter, 1);
 
     const context = await withKeyAccess(
       {
         ...baseContext({
           requestId: c.get('requestId'),
           scope: meta.scope,
-          host: hostname,
+          host: c.get('host').hostname,
           tenant,
           headers: handlerHeaders(request),
           auth: undefined,
@@ -161,7 +201,7 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     if (context === 'role_gone') return fail(c, 'FORBIDDEN');
 
     if (meta.quota !== undefined) {
-      const exceeded = await quotaRefusal({ tenantId: tenant.id, limits, usage }, meta.quota);
+      const exceeded = await quotaRefusal(quota, meta.quota);
       if (exceeded) return fail(c, 'QUOTA_EXCEEDED', exceeded);
     }
 
