@@ -6,6 +6,9 @@
 //   K3 (list p95) <= start x 1.2 and passing; a K3 reading without a ready record index is
 //   "not measured" (value null, autobuild/CHAIN.md) and counts as no reading, never as worse.
 // A KPI that passed at the start must pass now.
+// K3 and K5 are times, so their start value is main's median measured on the machine that runs this
+// acceptance (autobuild/checks/t13e-start-here.json, valid only for this merge base), not the
+// reading another machine committed; the tolerances are the same (docs/DECISIONS.md, T13ES08a).
 import { readFileSync } from 'node:fs';
 import { git, mergeBase } from './t13e-lib.mjs';
 
@@ -13,6 +16,10 @@ const base = mergeBase();
 const start = JSON.parse(git(['show', `${base}:autobuild/kpi.json`]));
 const now = JSON.parse(readFileSync('autobuild/kpi.json', 'utf8'));
 const bad = [];
+const here = JSON.parse(readFileSync('autobuild/checks/t13e-start-here.json', 'utf8'));
+if (here.main === base) {
+  for (const id of ['K3', 'K5']) start[id] = { ...start[id], value: here[id].value };
+} else console.log(`t13e-start-here.json is for main ${here.main}, not ${base}: the committed start readings are used`);
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 function compare(id, test) {
   const a = start[id];
