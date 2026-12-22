@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T03:15:44Z",
   "runner": "01LiNewyuCzDBDFi6j49XRs8",
   "lean": true,
@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 1,
     "base": "f48c0c625260b9883366f11139de377d5ef1b477",
-    "issued": false,
-    "issued_at": "2026-12-22T14:57:18Z"
+    "issued": true,
+    "issued_at": "2026-12-22T14:58:48Z"
   },
   "steps": {
     "T21CS01": {
@@ -256,7 +256,8 @@
     "T21CS15a",
     "T21CS16a"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016ibyDz9d2Gatvig7gAyqk1",
   "runner_started_at": "2026-12-19T03:15:48Z",
-  "taken_over_at": "2026-12-22T14:58:45Z"
+  "taken_over_at": "2026-12-22T14:58:45Z",
+  "reason": "OWNER 22 December 2026 16:47 UTC, relayed by chain B: pause until the owner resumes with one plan"
 }

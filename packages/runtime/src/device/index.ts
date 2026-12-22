@@ -15,6 +15,11 @@ export {
   type OfflineBoot,
 } from './boot.ts';
 export { bootOffline } from './boot-offline.ts';
+
+/** Loads `bootOffline`: a start asks for it only without a connection, so the shell lacks it. */
+export async function loadBootOffline(): Promise<typeof import('./boot-offline.ts').bootOffline> {
+  return (await import('./boot-offline.ts')).bootOffline;
+}
 export { DEVICE_ENTRY_AAD, importDeviceKey, seal, unseal } from './crypto.ts';
 export * from './format.ts';
 export {
@@ -26,6 +31,7 @@ export {
 export {
   type DeviceStore,
   type EntryVersions,
+  hasOfflineGrant,
   type LastScreen,
   type LoadedEntry,
   listDeviceProfiles,

@@ -4,11 +4,18 @@
 // loaders ask nothing, and keeps the boot for the shell, which hands it to `AppRuntime`. Without
 // one the app starts as today and, once `me` lists `device.copy` outside a support session, opens
 // a profile in the background and starts writing. Whatever happens, the start never waits longer
-// than `BOOT_DEADLINE_MS` and never fails because of the copy. While the app runs (design 2.9) the
-// copy follows the app's `me` (the feature gone or a support session wipes it, new versions drop
-// the old entries), a sign-out or a refused session lets the boot go, and the tenant's mode is
-// asked again when the page is shown and about every 15 minutes: `memory`, or a refusal that is
-// no time-out, network error, 5xx or `TENANT_LOCKED`, wipes every profile and stops writing.
+// than `BOOT_DEADLINE_MS` (with offline use, `OFFLINE_USE_WAIT_MS` more) and never fails because of
+// the copy. While the app runs (design 2.9) the copy follows the app's `me` (the feature gone or a
+// support session wipes it, new versions drop the old entries), a sign-out or a refused session lets
+// the boot go, and the tenant's mode is asked again when the page is shown and about every 15
+// minutes: `memory`, or a refusal that is no time-out, network error, 5xx or `TENANT_LOCKED`, wipes
+// every profile and stops writing.
+//
+// Without a connection a device with offline use starts from its copy alone (`bootOffline`,
+// docs/design/part-21.md 2.15; Q21.44): it seeds as any boot does, and `device.open` is asked again
+// whenever the connection is there (`openAgain` in offline.ts). Its answer takes T13A's path: what it
+// confirmed replaces what was shown. Every answer of `device.open` also goes to offline.ts
+// (`startOfflineApp`).
 import { type BlockNode, type BlockRegistry, preloadBlock } from '@erp/blocks';
 import {
   BOOT_DEADLINE_MS,
@@ -16,9 +23,13 @@ import {
   type Branding,
   bootDevice,
   bootWithoutCopy,
+  clearRuntimeCache,
   type DeviceBoot,
   type DeviceMe,
+  type DeviceOpenAnswer,
+  hasOfflineGrant,
   keepsProfile,
+  loadBootOffline,
   pageIdOf,
   wipeAllDeviceCopies,
 } from '@erp/runtime';
@@ -26,6 +37,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { api, brandingQuery, configQuery, meQuery, onAppEvent, queryClient } from './api';
 import { isAppHost } from './host';
+import { profileOf } from './offline-view';
 
 /** The feature without which nothing is kept on the device. */
 const DEVICE_FEATURE = 'device.copy';
@@ -33,6 +45,8 @@ const DEVICE_FEATURE = 'device.copy';
 const BACKGROUND_LIMIT_MS = BOOT_OPEN_TIMEOUT_MS + BOOT_DEADLINE_MS;
 /** The longest the first render of a start from the copy waits for its page's block code. */
 export const START_BLOCKS_WAIT_MS = 300;
+/** The longest the first render waits for offline use to be there, past the start itself. */
+export const OFFLINE_USE_WAIT_MS = 1500;
 /** About how often the tenant's mode is asked again while the app is open. */
 export const MODE_RECHECK_MS = 15 * 60_000;
 
@@ -120,11 +134,12 @@ const TIMED_OUT = Symbol('timed out');
 /**
  * Asks `device.open` again, with no index, for the tenant's mode only (the answer is always
  * `fresh`; its key is not used): `memory`, or a refusal that is not a time-out, a network error,
- * a 5xx or `TENANT_LOCKED`, wipes every profile and stops writing. Only while a boot is current.
+ * a 5xx or `TENANT_LOCKED`, wipes every profile and stops writing. Only while a boot is current that
+ * the server confirmed: after a start without a connection `openAgain` (offline.ts) asks.
  */
 export async function recheckDeviceMode(): Promise<void> {
   const boot = current;
-  if (!boot || rechecking) return;
+  if (!boot || boot.offline || rechecking) return;
   rechecking = true;
   try {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -142,6 +157,9 @@ export async function recheckDeviceMode(): Promise<void> {
     if ('error' in outcome) {
       if (keepsProfile(outcome.error)) return;
     } else if (outcome.answer?.mode !== 'memory') {
+      const { storeId, key, me } = outcome.answer ?? {};
+      // The key of another session does not open this copy: the page that starts with it wraps it.
+      if (key && me && storeId === boot.answer.storeId) void followOffline(boot, { me, key });
       return;
     }
     await stopCopy();
@@ -208,24 +226,39 @@ function within<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
 
 /**
  * Starts from the device copy before the first render. Never throws, and never waits longer than
- * `BOOT_DEADLINE_MS`; on `app.<domain>` it does nothing.
+ * `BOOT_DEADLINE_MS`; on `app.<domain>` it does nothing. A start from the copy also waits, at most
+ * `OFFLINE_USE_WAIT_MS`, until offline use is there (at once without a grant): a query that began
+ * before it, without a connection, would stand still until the connection returns.
  */
 export async function startDevice(client: QueryClient = queryClient): Promise<void> {
   let decided = false;
+  let offlineUse: Promise<void> | undefined;
   const work = (async () => {
     if (isAppHost()) {
       decided = true;
       return;
     }
     appClient = client;
-    const boot = await bootDevice({ open: (input) => api.device.open(input) });
+    const boot = await bootDevice({
+      open: (input) => api.device.open(input),
+      offline: async () => {
+        const bootOffline = await loadBootOffline();
+        return bootOffline(Date.now());
+      },
+    });
     // Past the deadline today's start has begun: a late boot is not used.
     if (decided) return;
     decided = true;
-    if (boot) seed(client, boot);
-    else followWithoutCopy(client);
+    if (!boot) {
+      followWithoutCopy(client);
+      return;
+    }
+    seed(client, boot);
+    const use = followOffline(boot, boot.answer, client);
+    offlineUse = hasOfflineGrant(profileOf(boot.me)).then((granted) => (granted ? use : undefined));
   })();
   await within(work, BOOT_DEADLINE_MS, undefined);
+  if (offlineUse) await within(offlineUse, OFFLINE_USE_WAIT_MS, undefined);
   if (decided) return;
   decided = true;
   try {
@@ -233,6 +266,45 @@ export async function startDevice(client: QueryClient = queryClient): Promise<vo
   } catch {
     // The copy is an optimisation: the app starts as today.
   }
+}
+
+/**
+ * Hands an answer of `device.open`, or a start without one (no key), to offline use: the page's
+ * connection and, on a device with a grant, the binding (offline.ts, a chunk of its own: K6). After
+ * a start without a connection `device.open` is asked again whenever the connection is there.
+ * Resolves once offline use is there; never rejects.
+ */
+async function followOffline(
+  boot: DeviceBoot,
+  { me, key }: Pick<DeviceOpenAnswer, 'me' | 'key'>,
+  client: QueryClient = queryClient,
+): Promise<void> {
+  const offline = await import('./offline').catch(() => null);
+  // Let go while the code was loaded: the session it was for may be over.
+  if (!offline || current !== boot) return;
+  const started = offline.startOfflineApp(me, key);
+  if (boot.offline) {
+    offline.openAgainWhenConnected({
+      isCurrent: () => current === boot,
+      hasBoot: () => current !== null,
+      confirmed(next) {
+        stopApp?.();
+        stopApp = null;
+        seed(client, next);
+        readAgain(client, next.me);
+        void followOffline(next, next.answer);
+      },
+      async refused(answer) {
+        if (answer?.mode === 'memory') await stopCopy();
+        else await releaseBoot(true);
+        if (answer) client.setQueryData(ME_KEY, answer.me);
+        else void client.invalidateQueries({ queryKey: ME_KEY, exact: true });
+        readAgain(client, answer?.me);
+        clearRuntimeCache();
+      },
+    });
+  }
+  await started;
 }
 
 /** Every node of a block tree, parents first. */
@@ -295,6 +367,14 @@ function seed(client: QueryClient, boot: DeviceBoot): void {
   setBoot(boot);
 }
 
+/** The configuration and the branding a start without a connection seeded are read from the server. */
+function readAgain(client: QueryClient, me: { locked?: boolean } | undefined): void {
+  seeded = [];
+  if (me?.locked === true) return;
+  void client.invalidateQueries({ queryKey: CONFIG_KEY, exact: true });
+  void client.invalidateQueries({ queryKey: BRANDING_KEY, exact: true });
+}
+
 /** True for a `me` under which a copy is kept: it lists `device.copy` outside a support session. */
 const allowsCopy = (me: Me) => me.features.includes(DEVICE_FEATURE) && me.support == null;
 
@@ -344,7 +424,8 @@ function follow(client: QueryClient, boot: DeviceBoot): void {
  * locked workspace asks neither.
  */
 export function refreshAfterStart(client: QueryClient = queryClient): void {
-  if (refreshed || seeded.length === 0) return;
+  // Without a connection there is nobody to ask: `readAgain` reads them when the server is back.
+  if (refreshed || seeded.length === 0 || current?.offline) return;
   refreshed = true;
   const keys = seeded;
   seeded = [];
@@ -425,4 +506,5 @@ async function openInBackground(client: QueryClient): Promise<void> {
     void boot.store.setBranding(branding.data).catch(() => undefined);
   }
   setBoot(boot);
+  void followOffline(boot, boot.answer);
 }

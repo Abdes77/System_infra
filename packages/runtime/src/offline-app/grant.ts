@@ -31,6 +31,8 @@ export const OFFLINE_SEEN_WRITE_MS = 60_000;
 export const OFFLINE_CLOCK_BACK_MS = 10 * 60_000;
 
 const DEVICE_KEY_BYTES = 32;
+/** Bound to a value sealed only to tell whether two device keys are the same one. */
+const SAME_KEY_AAD = 'erp-device-same-key-v1';
 /** How often a change is tried again when another tab changed the row in between. */
 const WRITE_TRIES = 3;
 
@@ -365,6 +367,13 @@ export async function unwrapDeviceKey(profile: string): Promise<CryptoKey | null
   } catch {
     return null;
   }
+}
+
+/** Whether `rawKey` is the key `deviceKey` holds: neither can be read out of a `CryptoKey`. */
+export async function sealsWith(deviceKey: CryptoKey, rawKey: string): Promise<boolean> {
+  checkDeviceKey(rawKey, 'sealsWith');
+  const sealed = await seal(await importDeviceKey(rawKey), true, SAME_KEY_AAD);
+  return (await unseal(deviceKey, sealed, SAME_KEY_AAD)) === true;
 }
 
 /**

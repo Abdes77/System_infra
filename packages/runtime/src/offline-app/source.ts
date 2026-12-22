@@ -6,7 +6,7 @@
 import type { ResolvedRecordType } from '@erp/config';
 import { type DeviceStore, openDeviceStore } from '../device/store.ts';
 import type { QueueProfile } from '../offline/queue.ts';
-import { loadGrant, type OfflineGrant, unwrapDeviceKey, windowOpen } from './grant.ts';
+import { loadGrant, noteSeen, type OfflineGrant, unwrapDeviceKey, windowOpen } from './grant.ts';
 import type { OfflineReadSource } from './runtime.ts';
 import type { WorkingSets } from './workset.ts';
 
@@ -44,7 +44,13 @@ export async function createReadSource(options: ReadSourceOptions): Promise<Prof
   /** The device copy, opened with the device key of one `wrap`. */
   let copy: { wrap: string; store: Promise<DeviceStore | null> } | null = null;
 
-  const open = (): boolean => !stopped && grant !== null && windowOpen(grant.stamp, now());
+  /** Raises the clock guard too (design 2.5): `noteSeen` writes at most once a minute. */
+  function open(): boolean {
+    const at = now();
+    if (stopped || !grant || !windowOpen(grant.stamp, at)) return false;
+    noteSeen(name, at).catch(() => undefined);
+    return true;
+  }
 
   /** Looks again when the window ends by time. */
   function arm(): void {
@@ -68,8 +74,10 @@ export async function createReadSource(options: ReadSourceOptions): Promise<Prof
   /** The device copy under the device key the grant wraps now; null without one. */
   async function deviceCopy(wrap: string): Promise<DeviceStore | null> {
     if (copy?.wrap !== wrap) {
+      // The `wrap` may be older than the copy (the user signed in again in another tab): what its
+      // key does not open is not this source's to delete.
       const opening = unwrapDeviceKey(name).then((key) =>
-        key ? openDeviceStore(name, key) : null,
+        key ? openDeviceStore(name, key, { keepUnopened: true }) : null,
       );
       copy = { wrap, store: opening };
       opening.catch(() => {

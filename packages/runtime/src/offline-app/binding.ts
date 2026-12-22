@@ -13,8 +13,10 @@
 // Who sends (2.17). The replayer sees the connection as `offline` until `me.get` answered, in this
 // page and since the connection last returned, that the session is the queue's tenant and user. A
 // `me` from the device or from a cache never confirms anything; one that names somebody else stops
-// the sending. Every command goes through `records.create`, `records.update` or `records.remove`
-// under the session's own rights.
+// the sending. All tabs of a browser share one session, and a sign-in in another tab changes it
+// while the connection stays up; so `me.get` is asked again directly before a send, unless it was
+// asked within the last second (`SESSION_FRESH_MS`). Every command goes through
+// `records.create`, `records.update` or `records.remove` under the session's own rights.
 //
 // Fresh (2.8). Each tab keeps the profile's working sets fresh (`createWorksetFreshness`): on the
 // timers of `workset-schedule.ts`, and with each answer of the tenant's change feed (`onFeed`; no
@@ -33,6 +35,7 @@ import { type FeedChannel, type FeedLocks, onFeed, pageChannel, pageLocks } from
 import { ME_KEY, typeKey } from '../data/keys.ts';
 import { dropRow, replaceRow } from '../data/optimistic.ts';
 import { retryDelay } from '../offline/backoff.ts';
+import { classify } from '../offline/classify.ts';
 import type { Connection, ConnectionState } from '../offline/connection.ts';
 import type { PendingView } from '../offline/overlay.ts';
 import { createOfflineQueue, type OfflineQueue, type QueueProfile } from '../offline/queue.ts';
@@ -52,6 +55,7 @@ import type { OfflineRuntime, SubmitAnswer } from './runtime.ts';
 import { createReadSource } from './source.ts';
 import {
   type CheckedSets,
+  createWorkingSets,
   createWorksetFreshness,
   type OfflineGrantAnswer,
   type WorkingSetPolicy,
@@ -60,12 +64,20 @@ import {
 } from './workset.ts';
 import { createWorksetSchedule } from './workset-schedule.ts';
 
+/** Loaded with the binding (`loadOfflineUse`): only a device with a grant needs any of them. */
+export { loadGrant, noteSeen, sealsWith, unwrapDeviceKey, wrapDeviceKey } from './grant.ts';
+export { createWorkingSets };
+
 /** A request the holder has not answered for this long is asked again. */
 const ASK_AGAIN_MS = REPLAY_TIMEOUT_MS + 5_000;
 /** How many answered requests the holder remembers, to answer a repeated one from memory. */
 const ANSWERS_KEPT = 200;
 
+/** A send begins at most this long after the question whose answer confirmed the session. */
+export const SESSION_FRESH_MS = 1_000;
+
 type Client = ContractRouterClient<TenantContract>;
+type Me = Awaited<ReturnType<Client['me']['get']>>;
 
 /** The part of the tenant API the binding calls. */
 export interface OfflineApi {
@@ -330,6 +342,12 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   let outdated = false;
   /** The last send stopped because the session is not the queue's profile. */
   let turnedAway = false;
+  /** When the server was asked for the answer that last confirmed the session. */
+  let confirmedAt = Number.NEGATIVE_INFINITY;
+
+  /** The session is the queue's user in its tenant, and no staff member's support session. */
+  const isProfile = (me: Me): boolean =>
+    me?.tenant?.id === tenantId && me.user?.id === userId && me.support == null;
 
   /** The connection as the replayer sees it: none until the profile is confirmed. */
   const linkListeners = new Set<(state: ConnectionState) => void>();
@@ -391,7 +409,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     cancelConfirm();
     confirming = true;
     const began = epoch;
-    let me: Awaited<ReturnType<typeof askMe>>;
+    const askedAt = now();
+    let me: Me;
     try {
       me = await askMe();
     } catch (error) {
@@ -409,11 +428,12 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       return;
     }
     confirmTries = 0;
-    if (me?.tenant?.id !== tenantId || me.user?.id !== userId) {
+    if (!isProfile(me)) {
       // Somebody else is signed in: nothing is sent and the queue stays for its own user.
       release();
       return;
     }
+    confirmedAt = askedAt;
     setConfirmed(true);
     replayer.start();
   }
@@ -432,7 +452,12 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     }
     connection.reportFailure(error);
     // Without a connection its return asks again.
+    confirmLater();
+  }
+
+  function confirmLater(): void {
     confirmTries += 1;
+    cancelConfirm();
     cancelConfirm = later(() => void confirm(), retryDelay(confirmTries, Math.random));
   }
 
@@ -450,18 +475,50 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   /** The error each command's last send ended in, until its outcome is stored. */
   const sendErrors = new Map<string, unknown>();
 
-  /** Throws unless the session is known to be the profile of `item`. */
-  function checkProfile(item: QueueItem): void {
-    const own = item.tenantId === tenantId && item.userId === userId;
-    if (own && confirmed && !seesSomebodyElse()) return;
+  /** Ends a send before anything went out; `turnedAway` tells it from a refusal of the server. */
+  function turnAway(): never {
+    turnedAway = true;
     throw new RuntimeDataError('UNAUTHENTICATED', 'The session is not the one of the queue.');
   }
 
-  async function send(item: QueueItem, signal?: AbortSignal): Promise<RecordRow | null> {
-    // Raised while nothing is sent yet: a refusal of the server is told from this one by it.
-    turnedAway = true;
+  /** Throws unless the session is known to be the profile of `item`. */
+  function checkProfile(item: QueueItem): void {
+    const own = item.tenantId === tenantId && item.userId === userId;
+    if (!own || !confirmed || seesSomebodyElse()) turnAway();
+  }
+
+  /**
+   * Throws unless the server says that the session is the profile of `item`, asked at most
+   * `SESSION_FRESH_MS` ago. What remains is that time and the command's own way to the server, which
+   * cannot be told whom the command is meant for.
+   */
+  async function confirmSession(item: QueueItem, signal?: AbortSignal): Promise<void> {
     checkProfile(item);
+    const askedAt = now();
+    const age = askedAt - confirmedAt;
+    if (age >= 0 && age < SESSION_FRESH_MS) return;
+    let me: Me;
+    try {
+      me = await api.me.get(undefined, signal && { signal });
+    } catch (error) {
+      const { kind } = classify(error, item);
+      // `me.get` was refused, not the command: that says nothing against the user's change.
+      if (kind === 'refused' || kind === 'conflict' || kind === 'verify') {
+        confirmLater();
+        turnAway();
+      }
+      throw error;
+    }
+    // Given up meanwhile (`stop`, the time limit): nothing may go out any more.
+    if (stopped || signal?.aborted) throw new DOMException('stopped', 'AbortError');
+    if (!isProfile(me)) turnAway();
+    checkProfile(item);
+    confirmedAt = askedAt;
+  }
+
+  async function send(item: QueueItem, signal?: AbortSignal): Promise<RecordRow | null> {
     turnedAway = false;
+    await confirmSession(item, signal);
     sending = item.commandId;
     const abort = new AbortController();
     const end = () => abort.abort(signal?.reason);
@@ -494,7 +551,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   }
 
   async function verifyCreate(item: QueueItem): Promise<boolean> {
-    checkProfile(item);
+    await confirmSession(item);
     const row = await api.records.get({ typeId: item.typeId, id: item.recordId });
     checkProfile(item);
     return row !== null && row.createdBy === userId;
@@ -779,7 +836,13 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     const waiting = asked.get(message.request);
     if (!waiting) return;
     if (message.kind === 'taken') {
-      waiting.taken = { item: message.item };
+      const { item } = message;
+      waiting.taken = { item };
+      if (!item || toldGone.has(item.seq)) return;
+      // What this tab asked for shows in its own queue until the writer says that it is gone, even
+      // when the writer sent it before this tab read the storage.
+      followed = [...followed.filter((other) => other.seq !== item.seq), item];
+      await queue.reload().catch(noop);
       return;
     }
     // This tab's queue first: what is on screen is made of the cached row and of `pending()`.

@@ -47,8 +47,9 @@ async function startOffline(now: number): Promise<OfflineBoot | null> {
   await noteSeen(profile, now);
 
   // The store deletes what its key does not open: a `wrap` older than the copy must not reach it.
+  // The key is of the session of this very row; a copy that replaced it meanwhile is not touched.
   if (!row.index || !(await unseal(key, row.index, DEVICE_INDEX_AAD))) return null;
-  const store = await openDeviceStore(profile, key);
+  const store = await openDeviceStore(profile, key, { storeId });
   const entries = await store.load('lastScreen');
   const storedMe = entries.find((entry) => entry.kind === 'me');
   const me = storedMe?.value as DeviceMe;

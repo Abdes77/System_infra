@@ -35,11 +35,31 @@ export function errorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+/** Hears how the requests of the API client end: what the page's connection is told (offline.ts). */
+export interface RequestWatcher {
+  /** The server answered after `ms` milliseconds. */
+  answered(ms: number): void;
+  failed(error: unknown): void;
+}
+let watcher: RequestWatcher | null = null;
+
+export function watchRequests(next: RequestWatcher): void {
+  watcher = next;
+}
+
+/** True when the app itself gave the request up; one past its time limit is a failure. */
+const givenUp = (signal: AbortSignal | undefined): boolean =>
+  signal?.aborted === true && (signal.reason as { name?: unknown } | null)?.name !== 'TimeoutError';
+
 const interceptors = [
-  async ({ next }: { next: () => Promise<unknown> }) => {
+  async ({ next, signal }: { next: () => Promise<unknown>; signal?: AbortSignal | undefined }) => {
+    const began = Date.now();
     try {
-      return await next();
+      const answer = await next();
+      watcher?.answered(Date.now() - began);
+      return answer;
     } catch (error) {
+      if (!givenUp(signal)) watcher?.failed(error);
       const code = errorCode(error);
       if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
       if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');

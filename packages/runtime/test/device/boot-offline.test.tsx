@@ -41,7 +41,9 @@ import { openRaw, putRaw, rawKey, rawRows } from './fake-idb.ts';
 const TENANT = 't1';
 const PROFILE = 't1:u1';
 const OTHER = 't1:u9';
-const STORE_ID = 'AAAAAAAAAAAAAAAAAAAAAA';
+/** The session of the last `seed`: as on the server, a device key belongs to one store id. */
+let STORE_ID = '';
+let sessions = 0;
 const TASK = 'task';
 const DIGEST = 'digest-task-0001';
 const BRANDING = { name: 'Acme', logoUrl: null, colors: { primary: '#123456' } };
@@ -95,6 +97,9 @@ async function seed({
   rowVersions = V,
 }: Seed = {}): Promise<string> {
   const { raw } = rawKey();
+  // A session of its own: the page of an earlier test may still be writing, under its own key.
+  sessions += 1;
+  STORE_ID = `S${sessions}`.padEnd(22, 'A');
   const store = await openDeviceStore(PROFILE, await importDeviceKey(raw));
   await store.setProfile({ storeId: STORE_ID, branding: BRANDING });
   const put = (

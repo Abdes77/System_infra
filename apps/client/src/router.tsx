@@ -11,7 +11,9 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
+import { currentDeviceBoot } from './device';
 import { isAppHost } from './host';
+import { isAway } from './offline-view';
 import { pageChunk } from './page-chunk';
 import { homePageId, loadRuntimePage } from './page-data';
 import { BillingPage } from './views/billing/billing';
@@ -83,11 +85,28 @@ const DomainPending = chunkPending('shell', 'domain.loading');
 const EmailPending = chunkPending('email', 'loading');
 const ConnectionsPending = chunkPending('connectors', 'loading');
 
+/**
+ * Whether the loaders take what the cache holds, however old: after a start without a connection
+ * until the server answered, and while a page with offline use has none.
+ */
+const takesCache = (): boolean => currentDeviceBoot()?.offline === true || isAway();
+
+/** Who is signed in; asked again when it is older than the query allows, unless `takesCache`. */
+const readMe = () =>
+  takesCache()
+    ? queryClient.ensureQueryData(meQuery())
+    : queryClient.fetchQuery({ ...meQuery(), networkMode: 'always' });
+const readConfig = () =>
+  takesCache()
+    ? queryClient.ensureQueryData(configQuery())
+    : // Without offline use a page that cannot be loaded says so at once, as it always did.
+      queryClient.fetchQuery({ ...configQuery(), networkMode: 'always' });
+
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
   try {
     if (isAppHost()) await queryClient.fetchQuery(myTenantsQuery());
-    else await queryClient.fetchQuery(meQuery());
+    else await readMe();
     return true;
   } catch (error) {
     if (errorCode(error) === 'UNAUTHENTICATED') return false;
@@ -121,12 +140,12 @@ const authRoute = createRoute({
     if (!(await hasSession())) throw redirect({ to: '/login' });
     if (!isAppHost()) {
       // A locked workspace opens only the payment page, and needs no configuration for it.
-      if ((await queryClient.fetchQuery(meQuery())).locked) {
+      if ((await readMe()).locked) {
         if (location.pathname !== '/billing') throw redirect({ to: '/billing' });
         return;
       }
       // The configuration is needed by every page of a workspace.
-      await queryClient.fetchQuery(configQuery());
+      await readConfig();
     }
   },
   component: () => (isAppHost() ? <Outlet /> : <TenantShell />),

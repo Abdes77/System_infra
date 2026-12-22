@@ -1,0 +1,679 @@
+// Offline use in the client app (T21CS09e, docs/design/part-21.md 2.14, 2.15, 2.17, 4.3; Q21.39,
+// Q21.44): the start without a connection, the page's one connection, and the binding of a profile
+// with a grant. The API client is a fake that runs the app's own interceptors (`@orpc/client` is
+// replaced); IndexedDB is in memory (fake-indexeddb). The binding is the real one, wrapped so that
+// a test sees when its code is loaded. Each test loads the app's modules afresh.
+import { readFileSync } from 'node:fs';
+import { I18nextProvider, initI18n } from '@erp/i18n';
+import {
+  BOOT_DEADLINE_MS,
+  BOOT_OPEN_TIMEOUT_MS,
+  bootOffline,
+  CONNECTION_PROBE_MS,
+  createRuntimeQueryClient,
+  enrollDevice,
+  forgetGrant,
+  importDeviceKey,
+  loadGrant,
+  type OfflineBinding,
+  openDeviceStore,
+  wipeAllDeviceCopies,
+} from '@erp/runtime';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider } from '@tanstack/react-router';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listKey, recordKey } from '../../../packages/runtime/src/data/keys.ts';
+import { rawKey, rawRows } from '../../../packages/runtime/test/device/fake-idb.ts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Call = (input?: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>;
+type Interceptor = (options: {
+  next: () => Promise<unknown>;
+  signal?: AbortSignal | undefined;
+}) => Promise<unknown>;
+
+const fake = vi.hoisted(() => {
+  const fn = () => vi.fn<Call>();
+  return {
+    bindingLoads: 0,
+    bindings: [] as unknown[],
+    api: {
+      me: { get: fn() },
+      config: { resolved: fn() },
+      branding: { get: fn() },
+      device: { open: fn() },
+      tenants: { mine: fn() },
+      offline: { policy: fn(), check: fn() },
+      records: { create: fn(), update: fn(), remove: fn(), get: fn(), list: fn() },
+    } as Record<string, Record<string, ReturnType<typeof fn>>>,
+  };
+});
+
+vi.mock('@orpc/client/fetch', () => ({
+  RPCLink: class {
+    constructor(readonly options: { interceptors: Interceptor[] }) {}
+  },
+}));
+vi.mock('@orpc/client', () => ({
+  createORPCClient: ({ options }: { options: { interceptors: Interceptor[] } }) => {
+    const [intercept] = options.interceptors;
+    const wrapped = (call: Call): Call => {
+      return async (input, given) => {
+        const next = () => call(input, given);
+        return intercept ? intercept({ next, signal: given?.signal }) : next();
+      };
+    };
+    return Object.fromEntries(
+      Object.entries(fake.api).map(([group, calls]) => [
+        group,
+        Object.fromEntries(Object.entries(calls).map(([name, call]) => [name, wrapped(call)])),
+      ]),
+    );
+  },
+}));
+vi.mock('../src/host.ts', async (original) => ({
+  ...(await original<typeof import('../src/host.ts')>()),
+  isAppHost: () => false,
+}));
+type BindingModule = typeof import('../../../packages/runtime/src/offline-app/binding.ts');
+/** The real binding, counted when its code is loaded; made anew for each test's modules. */
+async function watchedBinding(original: () => Promise<BindingModule>) {
+  const real = await original();
+  fake.bindingLoads += 1;
+  return {
+    ...real,
+    async startOffline(options: Parameters<BindingModule['startOffline']>[0]) {
+      const binding = await real.startOffline(options);
+      vi.spyOn(binding, 'recheckAll');
+      vi.spyOn(binding, 'stop');
+      fake.bindings.push(binding);
+      return binding;
+    },
+  };
+}
+
+const TENANT = 't1';
+const PROFILE = 't1:u1';
+const STORE_ID = 'AAAAAAAAAAAAAAAAAAAAAA';
+const TASK = 'task';
+const DIGEST = 'digest-task-0001';
+const NOW = Date.UTC(2026, 11, 22, 9, 0, 0);
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const V = { permissionsVersion: 1, configVersion: 1 };
+const BRANDING = { name: 'Stored Acme', logoUrl: null, colors: {} };
+const resolved = (version: number) => ({
+  version,
+  config: { recordTypes: [], navigation: [], pages: [], roles: [], heldRoleIds: [], grants: {} },
+});
+const meOf = (over: Record<string, unknown> = {}) => ({
+  user: { id: 'u1', email: 'a@b.c', name: 'A' },
+  tenant: { id: TENANT, name: 'Acme', subdomain: 'acme' },
+  roles: [],
+  grants: {},
+  features: ['core', 'device.copy'],
+  ...V,
+  billingAlert: null,
+  locked: false,
+  support: null,
+  ...over,
+});
+const ME = meOf();
+const OTHER = meOf({ user: { id: 'u2', email: 'b@b.c', name: 'B' } });
+const row = (id: string, title: string, version = 1) => ({
+  id,
+  typeId: TASK,
+  values: { title },
+  version,
+  ownerId: 'u1',
+  createdBy: 'u1',
+  updatedBy: 'u1',
+  createdAt: new Date(NOW).toISOString(),
+  updatedAt: new Date(NOW).toISOString(),
+});
+const LIST = listKey(TENANT, { typeId: TASK });
+const page = (...rows: unknown[]) => ({ pages: [{ rows, nextCursor: null }], pageParams: [null] });
+
+const answer = (key: string, over: Record<string, unknown> = {}) => ({
+  mode: 'device',
+  storeId: STORE_ID,
+  key,
+  fresh: false,
+  me: ME,
+  types: [{ typeId: TASK, digest: DIGEST, offDevice: [] }],
+  same: [],
+  changed: [],
+  checkedAt: new Date().toISOString(),
+  ...over,
+});
+const networkError = () => new TypeError('Failed to fetch');
+const apiError = (code: string, status: number) => Object.assign(new Error(code), { code, status });
+
+/** What a past visit online left of `t1:u1`: `me`, the configuration, the branding and a list. */
+async function seedCopy(): Promise<string> {
+  const { raw } = rawKey();
+  const store = await openDeviceStore(PROFILE, await importDeviceKey(raw));
+  await store.setProfile({ storeId: STORE_ID, branding: BRANDING });
+  const plain = { ...V, items: [], digest: null };
+  await store.put(['me'], 'me', null, ME, plain);
+  await store.put(['config'], 'config', null, resolved(1), plain);
+  await store.put(LIST, 'list', TASK, page(row('a', 'A'), row('b', 'B')), {
+    ...V,
+    items: ['a', 'b'].map((i) => ({ t: TASK, i, v: 1 })),
+    digest: DIGEST,
+  });
+  await store.writeLastScreen({ path: '/', keys: [['me'], ['config'], [...LIST]] });
+  await store.writeIndex();
+  return raw;
+}
+
+/** Turns offline use on for the profile, as the device page of a later step will. */
+async function enrol(raw: string): Promise<void> {
+  const until = new Date(Date.now() + 3 * DAY).toISOString();
+  const enroll = async () => ({ deviceId: 'd1', until, maxDays: 3 });
+  await enrollDevice({ offline: { enroll } }, 'Phone', ME, raw);
+}
+
+async function enrolled(): Promise<string> {
+  const raw = await seedCopy();
+  await enrol(raw);
+  return raw;
+}
+
+const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+const realTimeout = globalThis.setTimeout;
+
+/** Lets IndexedDB and Web Crypto (real time) work until `check` holds; the fake clock stands. */
+async function until(check: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 2_000; i += 1) {
+    if (check()) return;
+    if (i < 500) await turn();
+    else await new Promise<void>((resolve) => realTimeout(resolve, 2));
+  }
+  throw new Error(`never: ${what}`);
+}
+
+/** Everything that is going to happen without the clock has happened. */
+async function quiet(): Promise<void> {
+  for (let i = 0; i < 80; i += 1) await turn();
+  await new Promise<void>((resolve) => realTimeout(resolve, 15));
+  for (let i = 0; i < 80; i += 1) await turn();
+}
+
+async function pass(ms: number): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  await quiet();
+}
+
+async function loadApp() {
+  const [device, app, offline, offlineView, pageData] = await Promise.all([
+    import('../src/device.ts'),
+    import('../src/api.ts'),
+    import('../src/offline.ts'),
+    import('../src/offline-view.ts'),
+    import('../src/page-data.ts'),
+  ]);
+  return { ...device, ...app, ...offline, ...offlineView, ...pageData };
+}
+
+/** `startDevice`, whatever limits of time it runs into. */
+async function start(app: Awaited<ReturnType<typeof loadApp>>, ms = 0): Promise<void> {
+  let done = false;
+  void app.startDevice().then(() => {
+    done = true;
+  });
+  await quiet();
+  if (ms > 0) await vi.advanceTimersByTimeAsync(ms);
+  await until(() => done, 'the start ended');
+  await quiet();
+}
+
+let health: ReturnType<typeof vi.fn<() => Promise<Response>>>;
+/** The calls of `GET /api/health`. */
+const probes = () => health.mock.calls.length;
+const lastBinding = () => fake.bindings.at(-1) as OfflineBinding;
+const call = (path: string) => {
+  const [group = '', name = ''] = path.split('.');
+  return fake.api[group]?.[name] as ReturnType<typeof vi.fn<Call>>;
+};
+const browserSays = (online: boolean) =>
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
+const seenAt = async () => (await loadGrant(PROFILE))?.stamp.seenAt;
+
+let i18n: Awaited<ReturnType<typeof initI18n>>;
+beforeAll(async () => {
+  // Before the clock is faked: i18next waits for a timer.
+  const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
+  i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
+});
+
+beforeEach(async () => {
+  vi.resetModules();
+  vi.doMock('../../../packages/runtime/src/offline-app/binding.ts', watchedBinding);
+  await wipeAllDeviceCopies();
+  await forgetGrant(PROFILE);
+  fake.bindingLoads = 0;
+  fake.bindings = [];
+  for (const group of Object.values(fake.api))
+    for (const fn of Object.values(group)) fn.mockReset();
+  call('me.get').mockResolvedValue(ME);
+  call('config.resolved').mockResolvedValue(resolved(2));
+  call('branding.get').mockResolvedValue({ name: 'Fresh Acme', logoUrl: null });
+  call('offline.policy').mockResolvedValue({ eligible: true, workingSets: [] });
+  call('offline.check').mockImplementation(async () => ({
+    grant: {
+      state: 'active',
+      reason: null,
+      until: new Date(Date.now() + 3 * DAY).toISOString(),
+      maxDays: 3,
+    },
+    ...V,
+    types: [],
+    same: [],
+    changed: [],
+    checkedAt: new Date().toISOString(),
+  }));
+  health = vi.fn(async () => Response.json({ ok: true }));
+  vi.stubGlobal('__BUILD_ID__', 'test');
+  vi.stubGlobal('__APP_ENV__', 'test');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => (url === '/api/health' ? health() : Response.json({}))),
+  );
+  window.history.replaceState(null, '', '/');
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+  });
+  vi.setSystemTime(NOW);
+});
+
+/** Takes away what a test drew. */
+let unmount: (() => void) | null = null;
+
+afterEach(async () => {
+  await act(async () => unmount?.());
+  unmount = null;
+  for (const binding of fake.bindings as OfflineBinding[]) await binding.stop();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  onlineManager.setOnline(true);
+  await quiet();
+});
+
+describe('the connection of the page', () => {
+  it('is one: it probes /api/health while offline, whatever starts, and onlineManager follows it', async () => {
+    await enrolled();
+    browserSays(false);
+    health.mockRejectedValue(networkError());
+    call('device.open').mockImplementation(() => new Promise(() => undefined));
+    const app = await loadApp();
+    await start(app);
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(probes()).toBe(0);
+    await app.startOfflineApp(ME, null);
+    await app.startOfflineApp(ME, null);
+    await pass(CONNECTION_PROBE_MS);
+    expect(probes()).toBe(1);
+    await pass(CONNECTION_PROBE_MS);
+    expect(probes()).toBe(2);
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/health',
+      expect.objectContaining({ cache: 'no-store' }),
+    );
+    // A page of a captive portal is no answer of the server.
+    health.mockImplementation(async () => new Response('<html>', { status: 200 }));
+    await pass(CONNECTION_PROBE_MS);
+    expect(onlineManager.isOnline()).toBe(false);
+    health.mockImplementation(async () => Response.json({ ok: true }));
+    await pass(CONNECTION_PROBE_MS);
+    expect(onlineManager.isOnline()).toBe(true);
+    const all = probes();
+    // Shorter than `device.open` is given: its silence would mean `offline` again.
+    await pass(CONNECTION_PROBE_MS - 1);
+    expect(probes()).toBe(all);
+  });
+
+  it('hears the answers and the failures of the API client, not a request the app gave up', async () => {
+    const raw = await seedCopy();
+    call('device.open').mockResolvedValue(answer(raw));
+    const app = await loadApp();
+    await start(app);
+    const me = call('me.get');
+    const abort = new AbortController();
+    abort.abort();
+    me.mockRejectedValueOnce(new DOMException('gone', 'AbortError'));
+    await app.api.me.get(undefined, { signal: abort.signal }).catch(() => undefined);
+    me.mockRejectedValueOnce(apiError('FORBIDDEN', 403));
+    await app.api.me.get().catch(() => undefined);
+    expect(onlineManager.isOnline()).toBe(true);
+    me.mockRejectedValueOnce(networkError());
+    await app.api.me.get().catch(() => undefined);
+    expect(onlineManager.isOnline()).toBe(false);
+    await app.api.me.get();
+    expect(onlineManager.isOnline()).toBe(true);
+    me.mockRejectedValueOnce(new DOMException('late', 'TimeoutError'));
+    const late = new AbortController();
+    late.abort(new DOMException('late', 'TimeoutError'));
+    await app.api.me.get(undefined, { signal: late.signal }).catch(() => undefined);
+    expect(onlineManager.isOnline()).toBe(false);
+  });
+});
+
+describe('the binding', () => {
+  it('is not loaded without a grant', async () => {
+    const raw = await seedCopy();
+    call('device.open').mockResolvedValue(answer(raw));
+    const app = await loadApp();
+    await start(app);
+    expect(app.currentDeviceBoot()).not.toBeNull();
+    expect(fake.bindingLoads).toBe(0);
+    expect(call('offline.policy')).not.toHaveBeenCalled();
+    expect(app.isAway()).toBe(false);
+  });
+
+  it('starts with a grant: the key is wrapped, the device re-checked, the policy read', async () => {
+    await enrolled();
+    // Another session since: `device.open` hands out its key and starts the copy anew.
+    const { raw } = rawKey();
+    call('device.open').mockResolvedValue(
+      answer(raw, { storeId: 'BBBBBBBBBBBBBBBBBBBBBB', fresh: true }),
+    );
+    const wrap = (await loadGrant(PROFILE))?.wrap;
+    const app = await loadApp();
+    await start(app);
+    expect(fake.bindingLoads).toBe(1);
+    expect(fake.bindings).toHaveLength(1);
+    expect((await loadGrant(PROFILE))?.wrap).not.toEqual(wrap);
+    expect(lastBinding().recheckAll).toHaveBeenCalledTimes(1);
+    await until(() => call('offline.policy').mock.calls.length > 0, 'the policy was read');
+    expect(call('offline.check')).toHaveBeenCalledWith(
+      { deviceId: 'd1', items: [] },
+      expect.anything(),
+    );
+    // The answer of the re-check of the tenant's mode counts as any other.
+    await app.recheckDeviceMode();
+    expect(call('device.open')).toHaveBeenCalledTimes(2);
+    await quiet();
+    expect(fake.bindings).toHaveLength(1);
+    // The same `storeId` as the profile's, so its key is wrapped again and the device re-checked.
+    expect(lastBinding().recheckAll).toHaveBeenCalledTimes(2);
+  });
+
+  it('raises the clock guard once a minute, and not past the end of the window', async () => {
+    const raw = await enrolled();
+    call('device.open').mockResolvedValue(answer(raw));
+    const app = await loadApp();
+    await start(app);
+    call('offline.check').mockRejectedValue(networkError());
+    const began = Date.now();
+    expect(await seenAt()).toBe(new Date(began).toISOString());
+    await pass(MINUTE - 1);
+    expect(await seenAt()).toBe(new Date(began).toISOString());
+    await pass(1);
+    expect(await seenAt()).toBe(new Date(began + MINUTE).toISOString());
+    await pass(MINUTE);
+    expect(await seenAt()).toBe(new Date(began + 2 * MINUTE).toISOString());
+    // A clock that runs far ahead must not close the window for good once it is set right.
+    vi.setSystemTime(began + 30 * DAY);
+    await pass(MINUTE);
+    expect(await seenAt()).toBe(new Date(began + 2 * MINUTE).toISOString());
+  });
+
+  it('puts an applied row into the runtime client of its user, and into nobody else’s', async () => {
+    const raw = await enrolled();
+    call('device.open').mockResolvedValue(answer(raw));
+    call('records.update').mockImplementation(async () => row('a', 'Mine', 2));
+    const app = await loadApp();
+    await start(app);
+    const client = createRuntimeQueryClient();
+    const key = recordKey(TENANT, TASK, 'a');
+    client.setQueryData(key, row('a', 'A'));
+    const release = app.holdRuntimeClient(client, ME);
+    const change = { kind: 'update', typeId: TASK, recordId: 'a', base: 1 } as const;
+    await lastBinding().writes?.submit({ ...change, values: { title: 'Mine' } });
+    expect(client.getQueryData(key)).toMatchObject({ version: 2, values: { title: 'Mine' } });
+    // The app's own client holds no records.
+    expect(app.queryClient.getQueryData(key)).toBeUndefined();
+    release();
+    const others = createRuntimeQueryClient();
+    app.holdRuntimeClient(others, OTHER);
+    call('records.update').mockImplementation(async () => row('a', 'Again', 3));
+    await lastBinding().writes?.submit({ ...change, base: 2, values: { title: 'Again' } });
+    expect(others.getQueryCache().getAll()).toEqual([]);
+  });
+
+  it('ends when somebody else signs in, and their client waits until it has', async () => {
+    const raw = await enrolled();
+    call('device.open').mockResolvedValue(answer(raw));
+    const app = await loadApp();
+    await start(app);
+    const { stop } = lastBinding();
+    let ended = () => {};
+    vi.mocked(stop).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          ended = resolve;
+        }),
+    );
+    app.queryClient.setQueryData(['config'], resolved(2) as never);
+    app.queryClient.setQueryData(['me'], OTHER as never);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(app.offlineEnding(OTHER)).not.toBeNull();
+    expect(app.offlineEnding(ME)).toBeNull();
+    // The page loader makes no client for them either.
+    let loaded = false;
+    void app.loadRuntimePage({ get: () => undefined } as never, '/p/x').then(() => {
+      loaded = true;
+    });
+    await quiet();
+    expect(loaded).toBe(false);
+    expect(app.heldRuntimeClient(OTHER)).toBeUndefined();
+    ended();
+    await until(() => loaded, 'the page loaded');
+    expect(app.offlineEnding(OTHER)).toBeNull();
+    expect(app.heldRuntimeClient(OTHER)).toBeDefined();
+  });
+
+  it.each(['signed-out', 'unauthenticated'] as const)('ends with the event %s', async (event) => {
+    const raw = await enrolled();
+    call('device.open').mockResolvedValue(answer(raw));
+    const app = await loadApp();
+    await start(app);
+    app.emitAppEvent(event);
+    expect(lastBinding().stop).toHaveBeenCalledTimes(1);
+    await quiet();
+    // The queue and the grant stay for the same user's next sign-in.
+    expect(await loadGrant(PROFILE)).not.toBeNull();
+  });
+});
+
+describe('the shell', () => {
+  it('hands the binding to the runtime from the first render, and the next user a client only once it ended', async () => {
+    await enrolled();
+    browserSays(false);
+    health.mockRejectedValue(networkError());
+    const app = await loadApp();
+    await start(app);
+    const { router } = await import('../src/router.tsx');
+    const { offlineOf } = await import('../../../packages/runtime/src/data/cache.ts');
+    await router.load();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    unmount = () => {
+      root.unmount();
+      host.remove();
+    };
+    const routes = createElement(RouterProvider, { router });
+    const queries = createElement(QueryClientProvider, { client: app.queryClient }, routes);
+    await act(async () => root.render(createElement(I18nextProvider, { i18n }, queries)));
+    expect(host.textContent).toContain('Stored Acme');
+    const client = app.heldRuntimeClient(ME);
+    expect(client && offlineOf(client)).toBe(lastBinding());
+
+    let ended = () => {};
+    vi.mocked(lastBinding().stop).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          ended = resolve;
+        }),
+    );
+    // The server can be asked who they are.
+    call('me.get').mockResolvedValue(OTHER);
+    onlineManager.setOnline(true);
+    await act(async () => void app.queryClient.setQueryData(['me'], OTHER as never));
+    expect(host.textContent).not.toContain('Stored Acme');
+    expect(app.heldRuntimeClient(OTHER)).toBeUndefined();
+    await act(async () => {
+      ended();
+      await quiet();
+      await pass(1);
+    });
+    expect(host.textContent).toContain('Stored Acme');
+    const theirs = app.heldRuntimeClient(OTHER);
+    expect(theirs).toBeDefined();
+    expect(theirs).not.toBe(client);
+    expect(theirs && offlineOf(theirs)).toBeUndefined();
+  });
+});
+
+describe('a start without a connection', () => {
+  async function startsOffline() {
+    const raw = await enrolled();
+    browserSays(false);
+    health.mockRejectedValue(networkError());
+    call('me.get').mockRejectedValue(networkError());
+    const app = await loadApp();
+    await start(app);
+    return { raw, app };
+  }
+  /** The connection is there again: the next probe finds it. */
+  async function returns(): Promise<void> {
+    browserSays(true);
+    health.mockImplementation(async () => Response.json({ ok: true }));
+    call('me.get').mockResolvedValue(ME);
+    await pass(CONNECTION_PROBE_MS);
+  }
+
+  it('seeds the app from the copy and the loaders ask nobody, however long it lasts', async () => {
+    const { app } = await startsOffline();
+    expect(call('device.open')).not.toHaveBeenCalled();
+    expect(app.currentDeviceBoot()?.offline).toBe(true);
+    expect(app.queryClient.getQueryData(['me'])).toEqual(ME);
+    expect(app.queryClient.getQueryData(['config'])).toEqual(resolved(1));
+    expect(app.queryClient.getQueryData(['branding'])).toEqual(BRANDING);
+    // The binding is there before the first render.
+    expect(fake.bindings).toHaveLength(1);
+    expect(app.isAway()).toBe(true);
+    app.refreshAfterStart();
+    vi.setSystemTime(Date.now() + 5 * MINUTE);
+    const { router } = await import('../src/router.tsx');
+    await router.load();
+    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.matches.at(-1)?.status).toBe('success');
+    expect(call('me.get')).not.toHaveBeenCalled();
+    expect(call('config.resolved')).not.toHaveBeenCalled();
+    expect(call('branding.get')).not.toHaveBeenCalled();
+  });
+
+  it('starts from the copy when device.open gives no answer', async () => {
+    await enrolled();
+    call('device.open').mockImplementation(() => new Promise(() => undefined));
+    const app = await loadApp();
+    await start(app, BOOT_OPEN_TIMEOUT_MS);
+    expect(app.currentDeviceBoot()?.offline).toBe(true);
+    expect(onlineManager.isOnline()).toBe(false);
+  });
+
+  it('is today’s start without a grant', async () => {
+    await seedCopy();
+    browserSays(false);
+    const app = await loadApp();
+    await start(app, BOOT_DEADLINE_MS);
+    expect(app.currentDeviceBoot()).toBeNull();
+    expect(app.queryClient.getQueryData(['me'])).toBeUndefined();
+    expect(fake.bindingLoads).toBe(0);
+  });
+
+  it('asks device.open again at the pace of the probe; its answer replaces what was shown', async () => {
+    const { raw, app } = await startsOffline();
+    const client = createRuntimeQueryClient();
+    app.holdRuntimeClient(client, ME);
+    app.currentDeviceBoot()?.hydrate(client);
+    expect(client.getQueryData(LIST)).toEqual(page(row('a', 'A'), row('b', 'B')));
+    await pass(CONNECTION_PROBE_MS);
+    expect(call('device.open')).not.toHaveBeenCalled();
+
+    // The server is there but busy; then the connection goes once more.
+    call('device.open').mockRejectedValueOnce(apiError('SERVICE_UNAVAILABLE', 503));
+    await returns();
+    expect(call('device.open')).toHaveBeenCalledTimes(1);
+    call('device.open').mockRejectedValueOnce(networkError());
+    await pass(CONNECTION_PROBE_MS);
+    expect(call('device.open')).toHaveBeenCalledTimes(2);
+    expect(app.currentDeviceBoot()?.offline).toBe(true);
+
+    const named = meOf({ user: { ...ME.user, name: 'New name' } });
+    call('me.get').mockResolvedValue(named);
+    const changed = row('a', 'A2', 2);
+    call('device.open').mockResolvedValue(answer(raw, { me: named, changed: [changed] }));
+    await pass(CONNECTION_PROBE_MS);
+    expect(call('device.open')).toHaveBeenCalledTimes(3);
+    expect(app.currentDeviceBoot()?.offline).toBeUndefined();
+    // `b` came back neither same nor changed.
+    expect(client.getQueryData(LIST)).toEqual(page(changed));
+    expect(app.queryClient.getQueryData(['me'])).toEqual(named);
+    // Seeded without the server: read again by the next who asks.
+    expect(app.queryClient.getQueryState(['config'])?.isInvalidated).toBe(true);
+    expect(app.queryClient.getQueryState(['branding'])?.isInvalidated).toBe(true);
+    expect(lastBinding().recheckAll).toHaveBeenCalled();
+    expect(fake.bindings).toHaveLength(1);
+    await pass(4 * CONNECTION_PROBE_MS);
+    expect(call('device.open')).toHaveBeenCalledTimes(3);
+    // The copy opens without a connection again.
+    expect(await bootOffline(Date.now())).not.toBeNull();
+  });
+
+  it.each([
+    ['mode memory', async () => answer('', { mode: 'memory', key: null, storeId: null })],
+    [
+      'a refusal',
+      async () => {
+        throw apiError('FORBIDDEN', 403);
+      },
+    ],
+  ])('lets the copy and what it showed go on %s', async (_name, open) => {
+    const { app } = await startsOffline();
+    const client = createRuntimeQueryClient();
+    app.holdRuntimeClient(client, ME);
+    app.currentDeviceBoot()?.hydrate(client);
+    const { registerRuntimeClient } = await import('../../../packages/runtime/src/data/cache.ts');
+    registerRuntimeClient(client);
+    call('device.open').mockImplementation(open);
+    await returns();
+    expect(app.currentDeviceBoot()).toBeNull();
+    expect((await rawRows()).profiles).toEqual([]);
+    expect(client.getQueryData(LIST)).toBeUndefined();
+    expect(app.queryClient.getQueryState(['config'])?.isInvalidated).toBe(true);
+  });
+
+  it('gives way to another user whom the answer names', async () => {
+    const { app } = await startsOffline();
+    const client = createRuntimeQueryClient();
+    app.holdRuntimeClient(client, ME);
+    const { raw } = rawKey();
+    const theirs = { me: OTHER, storeId: 'BBBBBBBBBBBBBBBBBBBBBB', fresh: true };
+    call('device.open').mockResolvedValue(answer(raw, theirs));
+    await returns();
+    expect(app.queryClient.getQueryData(['me'])).toEqual(OTHER);
+    expect(app.deviceBootFor(OTHER)).toBe(app.currentDeviceBoot());
+    expect(lastBinding().stop).toHaveBeenCalled();
+    // They have no grant on this device.
+    expect(fake.bindings).toHaveLength(1);
+    expect(client.getQueryData(['me'])).toBeUndefined();
+  });
+});
