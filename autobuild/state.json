@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-22T04:30:45Z",
   "runner": "01Mqro96gx4iy36NNcdA9h5s",
   "lean": true,
@@ -99,5 +99,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T14KS07.md) says:\nThe product is not the cause: the third gate check of T14KS07 (`autobuild/plan.json`, line 678) matches its own shell, so it fails on every run. No dev stack was running. The gate runs it through `/bin/sh -c`; that command line holds the echo text `tools/dev/stack.mjs still runs here` literally, `pgrep -f 'tools/dev/[s]tack.mjs'` matches it, and its cwd is the repository. Hence a new process id on each run (6151, then 6154).\nFix (plan only, no code): in the echo of that check write `tools/dev/[s]tack.mjs`. Tried: exit 0 with nothing running, exit 1 with a stand-in process. Every \"Done when\" item of the brief holds. Checks 4 to 9 of the gate have not run yet.\n\nVerify: exit 0 in 1524 s\n\n## The defect and the corrected check\n\nReproduced with `/bin/sh -c \"<the check, plus the matched command line in its message>\"`:\n\n```\ntools/dev/stack.mjs still runs here (process 6372): /bin/sh -c for p in $(pgrep -f 'tools/dev/[s]tack.mjs'); do [ \"$(readlink /proc/$p/cwd)\" !\nself=6372\nexit 1\n```\n\nThe corrected entry, as it would stand in `autobuild/plan.json`:\n\n```\n\"for p in $(pgrep -f 'tools/dev/[s]tack.mjs'); do [ \\\"$(readlink /proc/$p/cwd)\\\" != \\\"$PWD\\\" ] || { echo \\\"tools/dev/[s]tack.mjs still ru",
     "log": null,
     "at": "2026-12-22T13:42:51Z"
-  }
+  },
+  "finished_at": "2026-12-22T22:09:13Z"
 }
