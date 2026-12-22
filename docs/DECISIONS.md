@@ -5932,3 +5932,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TKNW2S01: reuse existing coreFacts and retrieveKnowledge of TKNW instead of port of the source's retriever; facts beyond the core reach the model through the tool look_up_facts (spec) instead of the source's per-turn facts in the turn context
 - TKNW2S02: `packages/db/test/tenant-tables.test.ts` counts 54 `restore` tables (was 53) for the new `knowledge_playbook_overrides` entry, as TSETS03 and TKNWS03 did for theirs; the brief does not name the file, but its count follows `TENANT_TABLES`.
 - TKNW2S02: `published_at` must be set for `published` and `retired`; for another status it is not forbidden, because the brief says "exactly" for `document` and `error_code` only.
+- TKNW2S03: `applyOverrides` checks each content with `parsePlaybookSection` itself (the source took content its reader had checked), so a stored row that breaks a rule can never replace a section, whichever caller reads it.
+- TKNW2S03: `recordSearches` does not read the input of a tool call (the source did): that input is the model's own text, and a page named there with `type: 'web_search_result'` would have counted as searched.
+- TKNW2S03: reuse existing PlaybookDocument schema and placeholder playbooks of TINB3 (moved into @erp/knowledge/playbooks; the server re-exports them) instead of port of the source's @repo/core playbook contracts and @repo/ai placeholder-playbooks
+- TKNW2S03: reuse existing moneyAmounts and looksLikeInstruction of @erp/knowledge instead of port of the source's @repo/ai moneyAmounts
+- TKNW2S03: @erp/knowledge/playbooks imports @erp/money (pure, no dependency; as @erp/settings-registry does) for the currency check of price norms

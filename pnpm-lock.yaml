@@ -947,6 +947,9 @@ importers:
 
   packages/knowledge:
     dependencies:
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
       htmlparser2:
         specifier: 'catalog:'
         version: 12.0.0
