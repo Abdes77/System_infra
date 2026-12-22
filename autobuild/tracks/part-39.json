@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 39, lead finding, one order with advertising (docs/design/part-39.md; docs/REQUIREMENTS.md section 15). Home: chain E. TLFR is the redesign itself: documents only, finished when its pull request is in main. The build tracks after it come from that design; the specs of the same names on branch claude/happy-bell-99l7cl (pull request 50) are void. None of them starts before the design is in main and has had its Fable review (autobuild/COORDINATION.md, section 13, point 4). TLFM and TLFN need the changes written in autobuild/specs/part-39/HANDOVER.md, in the tracks of part 41 or made by themselves. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 39, lead finding, one order with advertising (docs/design/part-39.md; docs/REQUIREMENTS.md section 15). Home: chain E. TLFR is the redesign itself: documents only, finished when its pull request is in main. The build tracks after it come from that design; the specs of the same names on branch claude/happy-bell-99l7cl (pull request 50) are void. None of them starts before the design is in main and has had its Fable review (autobuild/COORDINATION.md, section 13, point 4). TLFM needs the changes written in autobuild/specs/part-39/HANDOVER.md, in the tracks of part 41 or made by themselves. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TLFR",
@@ -64,7 +64,7 @@
     "TADS",
     "TADY"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 15,
    "branch": "claude/final-build-tlfm",
    "priority": 3
   },
@@ -100,7 +100,7 @@
     "TLFW",
     "TINB2"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 17,
    "branch": "claude/final-build-tlfe",
    "priority": 3
   },
@@ -138,7 +138,7 @@
     "TLFP",
     "TSI1"
    ],
-   "steps_estimate": 7,
+   "steps_estimate": 8,
    "branch": "claude/final-build-tlfv",
    "priority": 3
   },

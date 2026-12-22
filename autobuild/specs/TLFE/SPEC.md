@@ -33,11 +33,11 @@ Rules quoted from other documents, so that you need not open them:
 
 ## Requirements
 
-**Q39.801 The channel.** `registerFinderChannel({ channel: 'email', … })`. `ready`: `finder.email` on, `FINDER_TERMS_READY` in production, a mailbox chosen, active and not paused, sender's name and postal
-address present. `capacity`: `mailboxAllowance` less what is out today.
+**Q39.801 The channel.** `registerFinderChannel({ channel: 'email', … })`. `ready`: `finder.email` on, `FINDER_TERMS_READY` in production, a mailbox chosen, active, not paused, **read well within the last hour**, sender's name and postal address
+present. `capacity`: `mailboxAllowance(sending_days)` less what left or stands ready today; letters are written at most two working days ahead.
 
-**Q39.802 The mailbox.** `finder.mailbox.choose { channelId, sender }` (tenant admin): an active e-mail channel of this tenant. `mailbox_since` starts the slow growth; another mailbox
-starts again. Missing: a need `mailbox`, shown by `finder.status`; TLFM hands it on to part 41's list.
+**Q39.802 The mailbox.** `finder.mailbox.choose { channelId, sender }` (tenant admin): an active e-mail channel of this tenant. Growth counts days on which letters left, not days since the choosing; another mailbox starts at 0; after four weeks of rest, half. Missing: a
+need `mailbox`, shown by `finder.status`; TLFM hands it on to part 41's list.
 
 **Q39.803 The task `finder.letter`.** `mayCost('work', …)` before, `settle` after. Mode `suggest`: the letter stays `draft`. Input: the offer, the facts by id, one verified quote of the prospect, the language. Output `LetterDraft`. Then `checkLetter`; problems go back once;
 again: `dropped` with `letter_refused`. The second letter is at most 60 words and adds one new fact.
@@ -45,9 +45,10 @@ again: `dropped` with `letter_refused`. The second letter is at most 60 words an
 **Q39.804 The fixed part.** `finishLetter` with the duties of the guard, the tenant's sender data, the page and day where the address was found, the stop link. The text that is
 sent is stored.
 
-**Q39.805 States and claim.** `draft → ready → sending → sent`, and `waiting`, `failed`, `unsure`, `cancelled`. The claim is one transaction: guard (`claimApproach`, or `stillAllowed` for number 2),
-`running(tx)` of the money port, the hold, `Message-ID`, `sending`. Then one send. Then `sent`, `charge` and the event
-`finder.approached` in one transaction. `fate` answers from the letter's state.
+**Q39.805 States and claim** (design 4.6). `draft → ready → sending → sent`, and `waiting`, `failed`, `unsure`, `cancelled`. **The claim is one transaction, in this order:** (1) lock `finder_settings` and read there: mode (`suggest`: back to `draft`;
+`approve`: only with a recorded yes), pause, mailbox, last good reading, keys, plan exclusions; (2) in that lock, today's number of `sending`, `sent`, `unsure` against the allowance, and the last `sending_at` against the gap: no room moves `send_after`; (3) lock prospect and
+letter; (4) `running(tx)`; (5) `answeredSince(tx, …)`: any inbound message of this mailbox that names our `Message-ID` or comes from the business's domain or address; (6) `checkApproach` with a fresh `known`, for the second letter too; (7) the hold (first letter); (8) `Message-ID`, `sending`; (9) last,
+`takeApproach` (first letter). A "no" at any point ends quietly and leaves nothing behind. Then one send. Then `sent`, `charge` and the event `finder.approached` in one transaction. `fate` answers from the letter's state.
 
 **Q39.806 What an answer of the mail server means.** 2xx after the data: `sent`. 4xx before the data: `ready` again, at most 3 times in 24 hours. 5xx: `failed`, hold released; an unknown
 recipient also `bounced`. A lost connection after the data began, or a dead job: `unsure`, hold `lost`, never again.
@@ -64,12 +65,13 @@ first. After ten more working days: `silent`.
 `spoofed`, or without the `Message-ID` of one of our letters from this mailbox: ignored. Ours: `bounced`; permanent: the address is
 not used again by anybody. Out-of-office: nothing; the second letter waits five more days.
 
-**Q39.811 Brakes** (design 4.5): 5 % of the last 100 returned (from 40 on), 5 % of the last 200 stopped, two refusals for reputation: `mailbox_paused`, a notification and a staff task.
-Staff end the pause (`admin.finder.mailboxes.resume`, `advertising.manage`); the growth starts again at half.
+**Q39.811 Brakes** (design 4.5): `brakeOf` of the kernel: from 100 letters, 8 of the last 100 returned or 10 of the last 200 stopped; two refusals for reputation. Then `mailbox_paused`, a notification and a staff task. Staff end the pause
+(`admin.finder.mailboxes.resume`, `advertising.manage`): counting starts anew (`mailbox_counts_from`), growth at half.
 
 **Q39.812 Approval.** Mode `approve`: letters stay `waiting` for staff, at most 7 days, then `cancelled`.
 
-**Q39.813 A stop on the way.** A stop, a switch or the end of the order cancels every letter that is not `sending`.
+**Q39.813 A change on the way.** A stop, a switch or the end of the order cancels every letter that is not `sending`; a mode, a pause, a mailbox or an exclusion is met by the claim. A letter not sent within 5 days of writing is written again. A `cancelled` row is used
+again when the prospect gets a new letter of the same number.
 
 ## KPIs of this track
 
@@ -120,12 +122,13 @@ database, on concurrency, or after one failure. Reviews: Opus high. No Fable ste
 | TLFES05 | The mailbox: choosing, needs | build | procedure, permission cases | Sonnet medium | Opus high | Q39.801, Q39.802 |
 | TLFES06 | The task `finder.letter`: prompt | design | prompt, cases in five languages | Opus high | Opus high | Q39.803 |
 | TLFES07 | Write, check, repair, fixed part | build | `letters/write.ts` | Opus high | Opus high | Q39.803, Q39.804 |
-| TLFES08 | The claim | build | `letters/claim.ts`; 20 workers, one letter | Opus high | Opus high | Q39.805 |
-| TLFES09 | Record, unsure, hold | build | `letters/record.ts`; killed at each boundary | Opus high | Opus high | Q39.805, Q39.806 |
-| TLFES10 | When: hours, pauses, the queue of a day | build | `letters/when.ts` | Sonnet medium | Opus high | Q39.801 |
-| TLFES11 | Second letter, silence | build | `letters/second.ts` | Sonnet medium | Opus high | Q39.809 |
-| TLFES12 | Returned letters | build | the hook in the inbox, `letters/returned.ts` | Opus high | Opus high | Q39.810 |
-| TLFES13 | Brakes, approval, stop on the way | build | `letters/brakes.ts` | Opus high | Opus high | Q39.811 to Q39.813 |
-| TLFES14 | KLF3, KLF7, KLF12 | test | `tools/kpi/finder-letters.mjs` | Opus high | Opus high | KPIs |
-| TLFES15 | Harden: an agent that did not see the work tries to send twice, to the wrong one, or without a yes | harden | findings as named tests | Opus high | Opus high | all |
-| TLFES16 | Acceptance, live check command, documents | accept | `tools/finder/live-letter.mjs`; full verify | Opus high | Opus high | all |
+| TLFES08 | The claim: order, locks, allowance, gap | build | `letters/claim.ts`; 20 workers, one letter; 30 letters ready at once | Opus high | Opus high | Q39.805 |
+| TLFES09 | The claim: mode, pause, answer, known; try again | build | each change between writing and sending; a temporary refusal goes out later | Opus high | Opus high | Q39.805, Q39.813 |
+| TLFES10 | Record, unsure, hold | build | `letters/record.ts`; killed at each boundary | Opus high | Opus high | Q39.805, Q39.806 |
+| TLFES11 | When: hours, pauses, the queue of a day | build | `letters/when.ts` | Sonnet medium | Opus high | Q39.801 |
+| TLFES12 | Second letter, silence | build | `letters/second.ts` | Sonnet medium | Opus high | Q39.809 |
+| TLFES13 | Returned letters | build | the hook in the inbox, `letters/returned.ts` | Opus high | Opus high | Q39.810 |
+| TLFES14 | Brakes, approval, stop on the way | build | `letters/brakes.ts` | Opus high | Opus high | Q39.811 to Q39.813 |
+| TLFES15 | KLF3, KLF7, KLF12 | test | `tools/kpi/finder-letters.mjs` | Opus high | Opus high | KPIs |
+| TLFES16 | Harden: an agent that did not see the work tries to send twice, to the wrong one, or without a yes | harden | findings as named tests | Opus high | Opus high | all |
+| TLFES17 | Acceptance, live check command, documents | accept | `tools/finder/live-letter.mjs`; full verify | Opus high | Opus high | all |

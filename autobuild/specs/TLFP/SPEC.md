@@ -20,8 +20,9 @@ Rules quoted from other documents, so that you need not open them:
 
 ## Where the track starts
 
-- TADA (part 41): `gatherBrief(db)` → `AdBrief { what, where, customers, goal, language, websiteUrl, offer, phone, proven, brands, otherBrands, categories, fileIds,
-  sources }`, from the knowledge base, the organisation's settings and counts of the CRM. If its form differs when this track starts, the code wins.
+- TADA (part 41, spec Q41.1401 to Q41.1433): `gatherBrief(db)` in `packages/server/src/advertising/planner/brief.ts` → `AdBrief { what, where, customers, goal, language, websiteUrl, offer, phone, proven, brands, otherBrands, categories, fileIds,
+  sources }`, from the knowledge base and the organisation's settings. Its `where` is only the tenant's own address; places it serves are knowledge facts `service_area`, read
+  with `readBusiness(db, { categories })` (`planner/knowledge.ts`). It says nothing about businesses or households; `trades.json` (list `firms`) is a hint. Reuse also `neutral` (`knowledge/model.ts`) and `ai/ask-once.ts`. If a form differs when this track starts, the code wins.
 - `coreFacts(tenantId)` and `retrieveKnowledge(tenantId, query, { limit })` in `packages/server/src/knowledge/retrieve.ts` give items with ids. When TWS5 (part 45) is in
   `main`, its one way to read is used instead.
 - `saveFinderPlan`, `launchFinderPlan` and `checkFinderPlan` exist (TLFS, TLFK); the catalogue's `count` and the list of categories (TLFC).
@@ -74,7 +75,7 @@ Choosing platforms or their budgets (TADA). Letters. Learning by a new version o
 
 1. In doubt `households`. A tenant wrongly left out keeps its whole budget in advertising; staff can set it with `tenant.setSellsTo`.
 2. Migration 3930 only for the input hash and the attempts (`tenant.finder_plan_runs`).
-3. Twenty descriptions: ten of TADA's twenty that sell to businesses, or its own if there are fewer.
+3. Twenty descriptions of its own, ten that sell to businesses: only one of TADA's twenty does.
 4. If the check `automations-registered` of part 44 is in `main`, the task gets an exception there that names TLFV.
 
 ## Screens for later

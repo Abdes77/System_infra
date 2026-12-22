@@ -37,22 +37,25 @@ Rules quoted from other documents, so that you need not open them:
 **Q39.302 Keys.** `keyHashes(keys)` is an HMAC with `FINDER_KNOWN_SECRET`, a variable of its own that is never changed: a stop holds for ever, and a rotated key
 would forget it. Missing or shorter than 32 bytes: the module is `not_available`, never another key in its place. It goes into `.env.example`.
 
-**Q39.303 The claim.** `finder_claim(key_hashes, holder, days)` in one statement over all keys, in key order: any key stopped → `stopped`; any key with
-`last_at` younger than `days` by **another** holder → `recent`; else all keys get `last_at` and holder → `ok`. 32 at once: exactly one `ok`.
+**Q39.303 The claim in the database.** `finder_claim(key_hashes, holder, days)`: inserts missing rows in key order, locks all, then reads, then decides, then writes all or none. Any key stopped → `stopped`;
+any key quiet, or with `last_at` younger than `days` by **another** holder → `recent`; else `ok`. `finder_ask` answers the same without writing. 32 at once: exactly one `ok`, also when the sets only
+overlap (`{d, p1}`, `{d, p2}`), and a loser leaves nothing behind; a stop committed in between is seen.
 
-**Q39.304 `claimApproach(tx, ask)`** (design 9.4), in the order of design section 5: switches; stopped (`finder_known`); `mayApproach`; `known` (asked by the caller before the
-transaction and passed in); this tenant's `finder_approaches` (12 months); last the platform claim, which asks for a stop once more. Yes: a row in
-`finder_approaches`. Every no is returned as its word. `stillAllowed` for a second letter: switches, stop, country.
+**Q39.304 `checkApproach` and `takeApproach`** (design 9.4). `checkApproach` reads, in the order of design section 5: switches; stopped; `mayApproach`; `known` (refused as `known_old` when asked more than ten minutes ago);
+this tenant's `finder_approaches` for **any** key in 12 months, the same prospect excepted while its hold is open; `finder_ask`. For letter number 2 the last two are left out, `known` is not. `takeApproach` writes
+one row per key in `finder_approaches` and calls `finder_claim` as the last statement; the platform tables may be in another database and commit by themselves. The same prospect may take again (a
+letter that was refused for the moment).
 
-**Q39.305 Stop by link.** `stopLink(tx, prospectId, keys)` makes 32 random bytes, stores the hash, returns `https://<platformAppHost()>/api/finder/stop/<token>` (`packages/server/src/domain.ts`). `GET`
-shows the page and changes nothing. `POST` (the button, or `List-Unsubscribe=One-Click`) stops all keys of the prospect. Used twice: the same
-thanks. Unknown: a neutral page, the same time. The link works for ever.
+**Q39.305 Stop by link.** `stopLink(tx, { prospectId, keys })` makes 32 random bytes, stores the hash with all key hashes, returns `https://<platformAppHost()>/api/finder/stop/<token>`
+(`packages/server/src/domain.ts`). `GET` shows the page and changes nothing. `POST` (the button, or `List-Unsubscribe=One-Click`) calls `finder_link_stop`: stop and mark in one transaction; the page says thanks only from its
+answer, also the second time. Unknown: a neutral page, the same time. **The link outlives the tenant**: `deleteTenant` empties tenant and prospect in this table and keeps the rest; the page then shows a
+general text and the stop works.
 
 **Q39.306 The page** (design 6.3): who wrote (the tenant's name and address), which data we have, from where and when, why we may, the rights, how to
 complain, the button. The facts come through `registerStopFacts` (TLFS gives them; a stand-in here). Plain HTML from the server in the recipient's language, no script, `noindex`, no third party.
 
-**Q39.307 Stops from elsewhere.** `recordStop(keys, how)` with `how` in `link`, `answer`, `caller`, `staff`, `site`. The event `inbox.identity.opted_out` calls it
-for a prospect (through TLFN). `admin.finder.stops.add` takes an address, a domain or a number from staff.
+**Q39.307 Stops from elsewhere.** `recordStop(keys, how)` with `how` in `link`, `answer`, `caller`, `staff`, `site` (only for a phrase of the list, never for what a model said). `quietBusiness(keys, until)` after any answer.
+`deadAddress(key)` after a permanent return. `admin.finder.stops.add` takes an address, a domain or a number and stops every key it gives.
 
 **Q39.308 A stop is for ever and for all.** No procedure removes one. A stop also ends waiting letters of all tenants: the send claim asks `finder_known` again.
 
@@ -60,7 +63,7 @@ for a prospect (through TLFN). `admin.finder.stops.add` takes an address, a doma
 what is open. `law.list` shows each row with its sources.
 
 **Q39.310 The only way out.** A check `tools/checks/finder-guard.mjs` in `pnpm check`: `finder/letters/send.ts` is imported only by
-`finder/letters/claim.ts`, which must call `claimApproach` and `stillAllowed`; `finder/calls/give.ts` must call `claimApproach`; nothing else under `finder/` may import the
+`finder/letters/claim.ts`, which must call `checkApproach` and `takeApproach`, and so must `finder/calls/give.ts`; nothing else under `finder/` may import the
 mail adapter or make a CRM record. With its own self-test, on examples, because the files come later.
 
 **Q39.311 What a tenant can learn.** `stopped`, `recent` and `known` reach no tenant procedure and no tenant event.
@@ -109,8 +112,8 @@ database, on concurrency, or after one failure. Reviews: Opus high. Fable: S11 o
 | TLFGS01 | Attack cases first | test | `test/finder/guard/attacks.cases.ts`: links, claims, timing, staff | Opus high | Opus high | Q39.303 to Q39.311 |
 | TLFGS02 | Migrations 3905, 3906, lists, grants, restore classes | build | tables and functions; tenant rows | Opus high | Opus high | Q39.301 |
 | TLFGS03 | Keys and their secret | build | `guard/keys.ts`; missing secret stops | Opus high | Opus high | Q39.302 |
-| TLFGS04 | The claim in SQL | build | 32 at once, 10,000 rounds | Opus high | Opus high | Q39.303 |
-| TLFGS05 | `claimApproach`, `stillAllowed` | build | `guard/claim.ts`; every no in order | Opus high | Opus high | Q39.304 |
+| TLFGS04 | The claim in SQL | build | 32 at once, 10,000 rounds, overlapping sets, a stop in between | Opus high | Opus high | Q39.303 |
+| TLFGS05 | `checkApproach`, `takeApproach` | build | `guard/claim.ts`; every no in order | Opus high | Opus high | Q39.304 |
 | TLFGS06 | Link and stop | build | `guard/stop.ts`, `routes/finder-stop.ts` | Opus high | Opus high | Q39.305, Q39.308 |
 | TLFGS07 | The page | build | five languages; no script; axe without findings | Sonnet medium | Opus high | Q39.306 |
 | TLFGS08 | Switches, law list, stops by staff | build | staff procedures with permission cases and audit | Sonnet medium | Opus high | Q39.307, Q39.309 |

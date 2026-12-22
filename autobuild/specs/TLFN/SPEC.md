@@ -30,12 +30,14 @@ Rules quoted from other documents, so that you need not open them:
 
 ## Requirements
 
-**Q39.1001 Linking.** `finder.link` on `inbox.message.stored` (inbound): finds the letter by thread key or header ids, **only of the same mailbox and tenant**. Found: prospect `answered`, result `answered`, the lead's id
-after the record store let the role read it. An answer from another address of the same business links too. Once a day it looks for answers of the last three days that the event missed.
+**Q39.1001 Linking.** `finder.link` on `inbox.message.stored` (inbound), **under the feature key `inbox.core`**, and daily from a stored place, so that nothing is missed while `finder.core` was off: finds the letter by thread key or header ids, **only of the same mailbox and
+tenant**. Found: prospect `answered`, the lead's id after the record store let the role read it. An answer from another address of the same business links too.
 
-**Q39.1002 An answer ends our letters**, whatever it says. Words that mean stop (the inbox's `opted_out`) also call `recordStop(keys, 'answer')`.
+**Q39.1002 What it means** (design 4.7). An answer ends our letters, whatever it says. The handler reads the stored text and asks `answerMeans`: `stop` or `refusal` → `recordStop(keys, 'answer')`, result `refused`; anything else → `quietBusiness(keys, 12 months)`, result `lead`. It does not
+wait for `inbox.identity.opted_out`: that knows only English words that are the whole message, and may come before the linking. If the event comes, it adds a stop.
 
-**Q39.1003 Origin.** An entry `lead_finding` in `origins/sources.json`. `recordOrigin` with `sourceKey` = prospect id, `at` = the first letter, no landing address, `consent: 'unknown'`. A lead that had an
+**Q39.1003 Origin.** An entry `lead_finding` in `origins/sources.json`. `recordOrigin` with `sourceKey` = prospect id, `at` = when the answer came (for a call: when it was reached), `landedAt`, `landingUrl` and `referrer` null, `country` of the prospect, `consent: 'unknown'`. A lead the inbox made needs only this call; a lead of the call list
+is made first with its `commandId`. A lead that had an
 origin before keeps it as its first. The event `finder.answered` goes out in the same transaction.
 
 **Q39.1004 Qualified and won.** `qualified` when TINB4's `status` says so, if it exists; `customer` by the same rule TADC uses (bound sales type, field `stage`, option `won`, reached through the lead), with its value.
@@ -43,8 +45,9 @@ Read once a day by record history.
 
 **Q39.1005 Results.** `finder.results` (design 9.7). No price per lead under 5 leads: shown as "too few". Money is what was charged, before fee, with the fee beside it as part 41 does.
 
-**Q39.1006 The share by results.** Monthly, after 28 days: two items for `splitBudget`, `advertising` and `finder`; `spendMinor` = the allotted money, `clicks` = the same in whole units of the currency, `leads` and
-`customers` = the tenant's CRM by origin. **No figure of any platform.** At most a fifth moves; capacity limits it. Ships off (`share_by_results` in `finder_defaults`, set by staff with `rule.set`) until HUMAN_TODO 41-6 is answered.
+**Q39.1006 The share by results.** The outer split of design 4.2; TADP's `split_accounts` stays inside what is left. Monthly, after 28 days: two items for `splitBudget`, `advertising` and `finder`; `spendMinor` = the allotted money, `clicks` = the same in whole **euro** (so that the damping does not depend
+on the currency). `leads` and `customers`: for `finder` from `finder_results` (no refusals); for `advertising` from `adsReport`, only when it says `leadsFrom: 'crm'`. **No figure of any platform.** Fewer than 10 leads on either side: no move. At most a fifth moves; capacity limits it. Ships off:
+`share_by_results` in `finder_defaults` **and** part 41's `meta_data_rule`, both after HUMAN_TODO 41-6.
 
 **Q39.1007 Monthly summary** to the tenant's admins, one text with advertising's when TADS sends one.
 
@@ -74,7 +77,7 @@ Judging an answer (TINB4). Sending results to platforms (TADC).
 
 ## Decisions taken by default
 
-1. Every answer counts as an answer, also a "no". The tenant sees answers and qualified leads apart.
+1. The tenant sees answers, refusals, leads and qualified leads apart.
 2. If TADI is late, the origin is written later for all linked prospects by one job.
 
 ## Screens for later

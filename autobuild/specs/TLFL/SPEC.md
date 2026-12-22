@@ -29,7 +29,7 @@ Rules quoted from other documents, so that you need not open them:
 **Q39.901 The channel.** `channel: 'call'`. `ready`: `finder.calls` on, staff named callers (`tenant.setCallers`, members of the tenant), terms ready. `capacity`: 10 a caller and working day (staff
 setting `calls_per_day`, at most 40), less what has no outcome yet: nobody gets a pile.
 
-**Q39.902 Giving.** One transaction claims (`claimApproach`, hold); then the record, as the role `run_role_id`, with `commandId` = prospect id: name, telephone number, website, why it fits (quotes), the
+**Q39.902 Giving.** One transaction claims (`checkApproach`, hold, `takeApproach` last); then the record, as the role `run_role_id`, with `commandId` = prospect id: name, telephone number, website, why it fits (quotes), the
 caller in turn; then `charge` and the event `finder.approached`. A crash between: the same record again, charged once.
 
 **Q39.903 Only proven companies**, only open countries (Sweden, Finland, Norway, France, United States); the telephone number is the one on the website or in the catalogue; a mobile number is left out in the United

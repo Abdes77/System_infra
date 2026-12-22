@@ -40,18 +40,18 @@ Never a login, a search, a basket, a file.
 
 **Q39.603 Pause.** `finder_host_slot(host_hash, 2000)` before each request, over all tenants; more than 5 s to wait: this prospect later.
 
-**Q39.604 Who we are.** The user agent of `crawlUserAgent()`. Refused (401, 403, 429, a challenge page): `unreadable`; no second try for 30 days, no other
+**Q39.604 Who we are.** The user agent of `crawlUserAgent()`. Refused (401, 403, 429, a challenge page): `unreadable`; no second try while the prospect's row lives (28 days), no other
 address, no browser.
 
 **Q39.605 Without AI first.** From text and structured data: general e-mail addresses with page and day (evidence), telephone numbers, postal address, company
 number, legal ending, languages. A named address is not kept, not even in the page text: it is replaced by a mark before anything is stored.
 
 **Q39.606 The AI task `finder.read`.** `mayCost('work', …)` before, `settle` after. One call per prospect: the pages as data, the plan's questions, and three fixed ones: does the page refuse advertising, what does
-the business do in ten words, does it say what kind of legal form it is. Answer: `yes`, `no` or `unknown`, each with a quote. Code keeps an answer only
-when `quoteIsOnPage` finds the quote. No quote: `unknown`. Output with a person's name is cut to nothing.
+the business do in ten words, what legal form does it name. Answer: `yes`, `no` or `unknown`, each with a quote. Code keeps an answer only when `quoteIsOnPage` finds the quote; no quote: `unknown`. **A quote shows that the words stand
+there, not that the answer follows from them**, so nothing that opens a door rests on an answer: the legal form read by the AI can only become stricter (`sole_trader`, `unknown`). Output with a person's name is cut to nothing.
 
-**Q39.607 "No advertising".** A list of phrases in five languages, or a quote that is on the page: `siteSaysNo`, state `refused`, and `recordStop(keys, 'site')` when TLFG is in
-`main`.
+**Q39.607 "No advertising".** A phrase of the list (five languages): `siteSaysNo`, state `refused`, and `recordStop(keys, 'site')` when TLFG is in `main`. A "yes" of the AI, **with or without a quote**: `siteSaysNo` and `refused` for this
+tenant, no stop for others.
 
 **Q39.608 Result.** `finder_prospects`: `email`, `phone`, `legal_form`, `evidence`, `answers`. Norway: `registerFormOf` when still unknown. Page text is
 emptied in the same transaction.

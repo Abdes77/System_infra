@@ -5958,6 +5958,12 @@ Track TLFR, 22 December 2026. Design: `docs/design/part-39.md`. The first line i
 - **No lead for a business that did not answer.** Rejected: writing through the inbox's conversations; each needs a lead, and hundreds of strangers would fill the tenant's CRM.
 - **One stop holds for all tenants, channels and for ever**, and a business is approached by one tenant in 14 days. Rejected: a stop per tenant; the business does not care which of our customers wrote.
 - **A letter whose fate is unknown is never sent again and never charged.** Rejected: sending again; a mail server cannot be asked what it did.
+- **Every "no" is asked before the business is claimed over all tenants**, and that claim is the last statement of the transaction. Rejected: the claim first; platform tables may live in another database and commit by themselves, so an ordinary refusal would have blocked a business for everybody.
+- **Booking and answers do not hang on lead finding's own key.** Rejected: one key for all; switching lead finding off would have paid back money for letters already sent, and lost a "no" that came afterwards.
+- **A "no" in plain words is a stop for all tenants; any other answer keeps the others away for 12 months; only the rest are leads.** Rejected: counting every answer as a success; the letter that annoys most people would win.
+- **Nothing that opens a door rests on what the AI read.** It can make a legal form stricter and refuse for one tenant; only a phrase of a fixed list stops a business for all.
+- **Three automations for part 44, not one**: plan, reading, letter have different units, and one would hide a worse plan.
+- **A mailbox grows with the days on which letters left, and one we cannot read does not write.** Rejected: growth by the calendar.
 - **No counting of opened letters or clicks.** It needs consent in much of Europe and harms delivery.
 - **No new staff permission**: `advertising.read`, `.manage`, `.money` hold for lead finding, because the two are run as one.
 - **Nothing of leadrank is taken.** Its method is kept out of this public repository, and its sources fall away. So the measure "the same results as leadrank" falls away too.

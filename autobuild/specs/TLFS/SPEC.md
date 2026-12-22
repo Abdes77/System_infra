@@ -45,9 +45,9 @@ keeps the prospects; those not chosen yet are scored again.
 minutes; each slice at most 14 s; the cursor is written with the work. The tenant's day is UTC; working days are counted by `days.ts`.
 
 **Q39.405 Finding.** Stock wanted: five days' worth. Searches in the plan's order; pages of the catalogue with the plan's salt. A place becomes a prospect once
-per tenant (`key_hash` unique). Dropped without a row: excluded by the plan, no website and channel e-mail, no telephone and channel call.
+per tenant: none of its `key_hashes` may be in another prospect or in `finder_approaches`. Dropped without a row: excluded by the plan, no website and channel e-mail, no telephone and channel call.
 
-**Q39.406 Known in the CRM.** `knownInCrm(db, prospect)` asks by domain of `website`, by `email` and by `phone` on the bound types (`lead`, and optional the
+**Q39.406 Known in the CRM.** `knownInCrm(db, prospect)` (normalised with `normalizeEmailKey` and `normalizePhoneKey` of `inbox/leads-resolve.ts`) asks by domain of `website`, by `email` and by `phone` on the bound types (`lead`, and optional the
 types for people, organisations and sales, from `templates/crm/finder/known.json`), as the role `run_role_id`. Slow or not answerable: the
 day ends with `known_check_slow` and a staff task. Never a guess.
 
@@ -72,7 +72,8 @@ tenant's admins get their kinds and texts here; the track that has the cause sen
 **Q39.412 Stop.** The order's stop, `tenant.stop`, a switch: the running slice ends before its next prospect; `chosen` and `waiting` go back to `fit`; what was
 sent stays sent.
 
-**Q39.413 Retention.** `finder.purge` for the tables of this track; 28 days for prospects never approached, by `expires_at` set at the first write.
+**Q39.413 Retention.** `finder.purge` for the tables of this track; 28 days for prospects never approached, by `expires_at` set at the first write; each
+removed in the lock of its row and never with a letter under way, an open hold or the state `unsure`. A claim is refused in the last day before the end.
 
 **Q39.414 Scale.** No query without tenant and index; `explain` cases with 100,000 prospects of one tenant; the sweep reads only tenants that are due.
 

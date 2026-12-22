@@ -40,9 +40,10 @@ are in the list it is given, and `question_personal` (words for persons, health,
 sv, fi, nb, fr, en). `trade_refused`: gambling, adult, weapons, tobacco, loans to consumers, as offered by the tenant.
 `finderPlanHash` is over canonical JSON.
 
-**Q39.103 Same business.** `keysOf({ site, phone, name, postalCode, country, email })` gives 0 to 3 keys in fixed order: registered domain
-(`tldts`; not for shared domains: a list of free mail, marketplaces, social networks, site builders), telephone in E.164, and folded
-name with postal code. Folding: lower case, NFKC, legal ending removed. Two businesses are the same when one key is equal.
+**Q39.103 Same business.** `keysOf({ site, phone, name, postalCode, country, email }, rules?)` gives every key there is, of four kinds: registered domain (`tldts`; not for
+shared domains: a list of free mail, marketplaces, social networks, site builders), e-mail address, telephone in E.164, folded name with postal code. Folding: lower case, NFKC, legal
+ending removed. One equal key: the same business. **Rules have a number.** `KEY_RULES` lists every version ever used; a key begins with its number; `allKeysOf` gives the keys of all versions,
+and that is what stops and claims ask. A change of a list, an ending or of `tldts` is a new version; fixed test vectors per version fail when an old one changes.
 
 **Q39.104 Legal form.** `legalFormOf({ name, country, registerForm, numbers })`. Endings per open country, matched as whole words at the end or the
 start. Sweden: a number whose third digit is 2 or higher is a company number, else a personal number, which gives `sole_trader`.
@@ -64,13 +65,15 @@ Evidence is needed for every e-mail, at most 30 days old. Duties: always `who`, 
 **Q39.108 The share.** `shareOf` is the table of design 4.2 with `ShareRule` as data (defaults: 4,000 and 2,000 basis points, 200 places, 40
 approaches). Rounded down. Capacity and `too_small` are applied last. It never returns more than the budget.
 
-**Q39.109 The money model.** `shareStep(state, event)` with events `want`, `grant`, `hold`, `charge`, `release`, `lose`, `book`, `close`, `stop`, `funds_fell`.
-Invariants, checked after each event: `0 ≤ booked ≤ charged`; `charged + reserved ≤ granted`; a refused event changes nothing. It also
-gives `guardView(states, month)` = `claimed` of this month and `open`, as design 4.3 defines them. This model is what TLFM's database code is compared with.
+**Q39.109 The money model** (design 4.3). `shareStep(state, event)` with events `paid`, `plan`, `want`, `grant`, `hold`, `charge`, `release`, `lose`, `book`, `close`, `stop`, `funds_fell`,
+`budget_fell`, `ceiling_fell`, `month_turned`. Invariants after each event: `0 ≤ booked ≤ charged`; `charged + reserved ≤ granted`; a refused event changes nothing; a paid month never has less kept
+open than its share. `guardView(states, months, paidThrough)` = `claimed` and `open`. This model is what TLFM's database code is compared with.
 
 **Q39.110 Score and order.** `scoreOf` as design 9.3; `orderOf(planId, key)` is a stable hash for equal scores (FNV-1a over UTF-8, 53 bits).
 
-**Q39.111 Days and mailbox.** `mailboxAllowance`: 5 for working days 0 to 4, plus 5 for each five more, at most 30. `sendAt(country, longitude, after, seed)`:
+**Q39.111 Days and mailbox.** `mailboxAllowance(sendingDays)`: days on which letters really left; 5 for 0 to 4, plus 5 for each five more, at most 30. `brakeOf({ letters, returned, stopped })`: from 100
+letters, 8 of the last 100 returned or 10 of the last 200 stopped. `answerMeans(text, language)`: `stop`, `refusal` or `other`, by lists in five languages over the new text of an answer, without the quoted letter; longest
+match, whole words, 100 examples each. `sendAt(country, longitude, after, seed)`:
 Monday to Friday, 08:00 to 17:00 there, 3 to 12 minutes after the one before; zones per country, for US and CA by longitude; a short list
 of public holidays per country and year, for three years.
 
@@ -122,7 +125,7 @@ database, on concurrency, or after one failure. Reviews: Opus high. Fable: S09 o
 | TLFKS01 | Package, types, the lists of shared files | build | package with surface and import tests | Sonnet medium | Opus high | Q39.101 |
 | TLFKS02 | Expected cases of the guard and the money, by hand, before the code | test | `test/law.cases.ts` (at least 120), `test/money.cases.ts` (at least 60) | Opus high | Opus high | Q39.106, Q39.107, Q39.109 |
 | TLFKS03 | Plan and its check | build | `src/plan.ts`; a case per problem code | Sonnet medium | Opus high | Q39.102 |
-| TLFKS04 | Same business | build | `src/same.ts`; 200 pairs | Sonnet medium | Opus high | Q39.103 |
+| TLFKS04 | Same business | build | `src/same.ts`; 200 pairs | Opus high | Opus high | Q39.103 |
 | TLFKS05 | Legal form and address kind | build | `src/form.ts`, `src/address.ts`; lists per country and language | Opus high | Opus high | Q39.104, Q39.105 |
 | TLFKS06 | The sources of the law read again; the table | design | `src/law.ts`; a page and a day for each row; report of what differs from the design | Opus high | Opus high | Q39.106 |
 | TLFKS07 | The approach guard | build | `src/guard.ts` against S02, which it may not edit | Opus high | Opus high | Q39.107 |
