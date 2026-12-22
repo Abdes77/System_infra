@@ -1,0 +1,28 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows this answer; the id is invented.",
+  "input": {
+    "name": "Spring form [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "headline": "Get a free quote",
+    "description": "Tell us what you need. We call you back within a day.",
+    "privacyUrl": "https://example.com/privacy",
+    "thankYouUrl": "https://example.com/thanks",
+    "fields": ["full_name", "email", "phone", "postal_code", "city", "message"],
+    "notify": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "id": "9001"
+    }
+  },
+  "value": {
+    "id": "9001"
+  }
+}

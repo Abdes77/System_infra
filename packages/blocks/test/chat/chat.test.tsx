@@ -133,6 +133,16 @@ describe('chat block', () => {
     expect(q('[role="alert"]')?.textContent).toContain('could not be answered');
   });
 
+  it('shows the catalog texts of a declined question and of an unavailable assistant', async () => {
+    ask.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'AI_DECLINED' }));
+    await show(runtime(['core', 'ai.chat']));
+    await send('Decline?');
+    expect(q('[role="alert"]')?.textContent).toContain('declined to answer');
+    ask.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'AI_UNAVAILABLE' }));
+    await send('Anyone there?');
+    expect(q('[role="alert"]')?.textContent).toContain('not available right now');
+  });
+
   it('says so when the model ran out of steps', async () => {
     ask.mockResolvedValueOnce({ answer: '', stopped: 'step_limit' });
     await show(runtime(['core', 'ai.chat']));
@@ -182,6 +192,8 @@ describe('chat conversation helpers', () => {
     expect(errorKey('FORBIDDEN')).toBe('error.forbidden');
     expect(errorKey('TENANT_LOCKED')).toBe('error.locked');
     expect(errorKey('TENANT_READ_ONLY')).toBe('error.readOnly');
+    expect(errorKey('AI_DECLINED')).toBe('error.declined');
+    expect(errorKey('AI_UNAVAILABLE')).toBe('error.unavailable');
     expect(errorKey(undefined)).toBe('error.failed');
   });
 });

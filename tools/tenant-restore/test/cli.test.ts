@@ -82,6 +82,21 @@ async function cli(argv: string[], deps: CommandDeps = { source: kit.source }): 
   return { code, out, err, last: out[out.length - 1] ?? '' };
 }
 
+/**
+ * `capture` of the file's second tag, taken again on `source_failed` (at most three times), as
+ * `restoreKit(tag).capture` does: `pg_dump` fails when a table it listed is dropped before it locks
+ * it, and test files running beside this one drop their scratch tables at any time. A failed
+ * capture drops what it made. Any other answer, and the third one, is the case's answer.
+ */
+async function captureCli(): Promise<Result> {
+  for (let attempt = 1; ; attempt++) {
+    const result = await cli(['capture'], { source: capKit.source, captureTag: 'cli-restore-cap' });
+    const raced = result.code === 1 && result.err.join('\n') === 'tenant:restore: source_failed';
+    if (!raced || attempt >= 3) return result;
+    await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+  }
+}
+
 const previewArgs = (tenantId: string, staff: string): string[] => [
   'preview',
   '--tenant',
@@ -493,7 +508,7 @@ describe('capture, sweep and the process', () => {
       expect([none.code, none.err]).toEqual([1, ['tenant:restore: source_not_fake']]);
       const swept = await cli(['sweep'], { source: restoreSource({ RESTORE_SOURCE: 'none' }) });
       expect([swept.code, swept.err]).toEqual([1, ['tenant:restore: source_unavailable']]);
-      const made = await cli(['capture'], { source: capKit.source, captureTag: 'cli-restore-cap' });
+      const made = await captureCli();
       expect([made.code, made.err]).toEqual([0, []]);
       expect(made.last).toMatch(/^tenant:restore: captured \d+ database\(s\)$/);
       expect((await capKit.leftovers()).length).toBeGreaterThan(0);

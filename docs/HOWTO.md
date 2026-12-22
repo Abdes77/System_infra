@@ -8,6 +8,13 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
+## After adding or changing a block type
+
+Run `pnpm ai:catalogue` and commit `packages/server/src/ai/block-catalogue.json`, else `pnpm check`
+fails (`ai-catalogue`). This is also needed after a change to a block's settings schema, version,
+feature or slots, or to its `builder.pages.block.<type>` label: builder help tells the model and
+checks settings from that file.
+
 ## How to add a print block
 
 A print block has two halves.
@@ -51,6 +58,19 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
    people should reach it.
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
+
+Also, when the type holds money or other data a role must not see:
+
+- Copy the role rules of the closest existing type for every role, and prove the answers in
+  `packages/server/test/crm-template.test.ts`.
+- A computed rollup needs its reference `indexed`, or the formula is refused (`needs_index`).
+- A print template for a CRM type is a page with root `print.document`, `feature: 'print.templates'`
+  and the three CRM roles, in `templates/crm/objects/print_templates.json`. It is validated by
+  `packages/config/test/templates/templates.test.ts`.
+- Write an upgrade test of your own, like `packages/server-admin/test/crm-upgrade.test.ts` or
+  `packages/config/test/templates/crm-inbox-upgrade.test.ts`, with its own list of removed objects.
+- Related records in the timeline (block `timeline` version 2, design 4.5) are not built yet
+  (`autobuild/UI_DEFERRED.md`), so no recipe for them exists.
 
 ## Add a feature key
 
@@ -284,6 +304,10 @@ it as well. The lanes of a branching type follow from its outcomes in `src/next.
 a new outcome name changes `StepOutcome`, and with it `WorkflowTreeLaneMember` of
 `src/editor/tree.ts`, besides the files named above.
 
+### Example: the AI step
+
+The `ai` step (track T13F) shows each part of a step type: the `Step` member `ai` in `packages/workflow/src/types.ts`; `packages/workflow/src/steps/ai.ts` with `defineStepType` (branches from `nextOf`, one template, `declares` `<saveAs>.answer`, feature `workflows.ai`); its import line and entry in `src/steps/index.ts`; the starter in `src/editor/starters.ts` (it takes `instruction` and `saveAs`); the corpus files `packages/workflow/test/corpus/step-ai.*.json`; the runner `defineStepRunner('ai', …)` in `packages/server/src/workflows/steps/ai.ts`, listed in `steps/index.ts` there; the new run codes (`ai_declined`, `ai_invalid_output`, `ai_unavailable_route`, `ai_daily_limit`, `ai_request_refused`) in `packages/server/src/workflows/codes.ts` with their catalog texts; `'ai'` in `WRITING_STEP_TYPES` because a model call spends; and the feature key `workflows.ai` (off, in no plan). The model call itself is `askAiStep` in `packages/server/src/workflows/ai-step.ts`, which the runner and the evaluation share.
+
 ## Call a workflow from outside
 
 An outside system starts a workflow whose trigger is `webhook` with a signed call:
@@ -472,6 +496,11 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |
 | `node tools/accept/run.mjs --floor [--raise]` | runs nothing: checks that every browser suite has a passing entry with at least `minPassed` passed tests and none failed, skipped, flaky or not run; `--raise` lifts `minPassed` in `tools/accept/suites.json` to the count that passed. A track that adds browser tests raises `minPassed` this way; no number is ever lowered |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
+| `pnpm db:parts [--target <t>] [--from YYYY-MM-DD]` | the owner run of the dated parts (track T11A): makes the missing parts of `tenant.audit_log_v2` and `tenant.outbox_v2` (24 months and 45 days ahead), moves overflow out of the default part and drops outbox days over 14 days old that hold nothing to deliver, on a direct `erp_migrator` connection per tenant database; prints one line per action or `nothing to do`; exits 1 when a database failed (`docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)") |
+| `pnpm db:logs status [--tenant <uuid>] [--target <t>]`, `pnpm db:logs switch [--target <t>]` | reads the flag `logs` of each tenant database and what the switch copied, deleted and found different (`status`); runs the switch of the audit log to the dated tables on demand (`switch`) |
+| `pnpm rehearse:logs` | the upgrade rehearsal with the flag put back to `legacy` before the seed: the switch runs under load; exits 1 when a KL1 target is missed |
+| `pnpm kpi:logs [--gate]` | KL1 (the switch under load, from `pnpm rehearse:logs`) and KL2 (a save on `v2` against `legacy`, 200 saves each); writes `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--gate` exits 1 when a target is missed |
+| `pnpm test:logs-v2` | the frozen `write-path.test.ts` and the track's log tests with the test databases on `v2` (`LOGS_TEST_FLAG=v2`); the next ordinary test run puts them back on `legacy` |
 | `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
 | `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
 | `pnpm kpi:fleet [--gate]` | the fleet reading KF1: p95 of the staff tenant list at 5,000 and 50,000 tenants on `erp_perf`; `--gate` exits 1 when it misses 200 ms |
@@ -549,6 +578,7 @@ track's branch, then run `pnpm verify`.
    `node tools/checks/findings.mjs --report --write`.
 5. Never keep both sides of these generated lines in a conflict: the commands above write them
    again.
+6. Run `pnpm api:openapi` and commit `packages/api-contract/openapi/v1.json` if it changed.
 
 ## Add a job
 
@@ -968,6 +998,87 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **Allowed repairs** of a slow or fragile test (see "Write a test that runs beside the whole suite"): setup repeated per case that no case changes goes once per file; a walk over every tenant of the shared database is narrowed to the file's own tenants; sleeping or polling on a real timer becomes an injected clock, fake timers or waiting on the event; a whole inbox read becomes `readFakeInboxSince`; a server, `tsx` process or scratch database per case happens once per file or comes from the template. Product source only for a test's cause, behaviour-identical, and never permissions, `packages/db/src`, `packages/records/src`, sign-in or migrations.
 - **Forbidden:** fewer rounds, cases, rows, users, `numRuns` or loop bounds; a removed or weaker assertion; a skip, `only`, `todo`, `skipIf`, `fails`, retry or timeout; renaming a file to `*.slow.test.ts` or moving it out of the vitest projects; any change to the verify runner, the checks, the vitest configuration, the global setup, `package.json`, `turbo.json` or `.env.test*` without a recorded reason.
 
+## Add a sign-in route
+
+A route of the library under `/api/auth` is reachable only when it is named in every place below
+(`packages/server/src/auth/`). Method of the route: `password`, `totp`, `passkey`, `google` or
+`microsoft`.
+
+1. `allow-list.ts`: add `'<METHOD> <path>'` to `AUTH_ALLOWED` (or to `AUTH_BLOCKED` when it must
+   stay closed; the frozen test fails on a library route in neither). A provider's callback is also
+   named in `AUTH_CALLBACK_PROVIDERS`.
+2. `allow-list.ts`: add the route to `AUTH_ROUTE_METHOD` with the method names it belongs to, so the
+   router opens it only when the deployment (`SIGNIN_METHODS`) and, on a workspace host, the policy
+   accept that method. A route not listed is always open.
+3. `allow-list.ts`: add it to `AUTH_PLATFORM_ONLY` when it must work on the platform address only
+   (the passkey, social and callback routes are, and `/two-factor/disable` and `generate-backup-codes`).
+4. The session hook's route table, `signin-session.ts`: `ROUTE_FIRST_FACTOR` and `methodsOfRoute`
+   for a route that creates a session, `CALLBACK_PROVIDERS` for a provider callback,
+   `CHALLENGE_ROUTES`, `CHALLENGE_VERIFY_ROUTES` and `REPLACE_ROUTES` for the routes of the
+   second-factor challenge and for those where the library replaces the session. In
+   `signin-hooks.ts`: `SESSION_GATED_ROUTES`, `PENDING_ROUTES` (routes that work inside a session)
+   and `SOCIAL_START_FIELDS`. A provider also goes into `handoff.ts` `FOUNDER_PROOF_METHODS` if a
+   founder may carry it.
+5. `signin-methods.ts`: a new method name goes into `BUILT_METHODS` (and `SWITCHABLE_METHODS`); a
+   name missing there is dropped with a warning whatever `SIGNIN_METHODS` says.
+6. The change touches the frozen `packages/server/test/contract/auth-routes.test.ts` and
+   `docs/contracts/tenancy.md` section 7.1: run `pnpm contract:record`, write the record line in
+   `docs/DECISIONS.md` (clause, reason, review) and have the step independently reviewed
+   (see "How to change a frozen contract"). Add the route to `signin-routes.test.ts`, which runs
+   every route against the three conditions and every host kind, and to the takeover and
+   attack cases of `docs/design/part-05.md` section 5 that it opens.
+
+## Require a fresh sign-in
+
+For an action that must follow a recent proof of identity (changing the tenant's sign-in policy,
+registering a passkey), call `assertFreshSignIn(session, seconds)` from
+`packages/server/src/auth/signin-session.ts` with the request's session (it needs
+`authenticatedAt`). The standard window is `SIGNIN_FRESH_SECONDS` (900 seconds). When the sign-in
+is older, it throws `SIGNIN_REQUIRED` with `data: { reason: 'fresh' }` (status 403); the client
+sends the person to `/login?next=<path>` and the action is tried again after the new sign-in.
+A procedure that needs this names no new feature key by itself, but add a case to its test: one
+call with a session whose `authenticatedAt` is older than the window gets `SIGNIN_REQUIRED`, one
+with a fresh session succeeds. Never compute the age from request input.
+
+## Write and run a script locally
+
+A staff script is a TypeScript module whose default export is `async (ctx) => output`; it imports nothing but
+`import type { ... } from '@erp/script-sdk'`. Examples that are type-checked: `packages/script-sdk/examples/`
+(`summarise.ts`, `create-record.ts`, `call-connector.ts`, `rows.ts`).
+
+1. Set `SCRIPT_SANDBOX=local`, `APP_ENV=development` and, if you want another folder than `.tmp/script-sandbox`,
+   `SCRIPT_SANDBOX_DIR`. The stand-in is not a security boundary (a script can reach any host, for example through
+   `process.getBuiltinModule`) and `sandboxFromEnv()` throws `ScriptSandboxConfigError` when `APP_ENV` is not
+   `development` or `test` or `VERCEL_ENV` is a deployment: it never runs in production.
+2. Compile: `const out = compileScript(source)` (from `@erp/script-sandbox`). It returns diagnostics or the compiled
+   JavaScript. The codes a script is refused with: `import_not_allowed`, `dynamic_import`, `export_shape`,
+   `eval_not_allowed`, `too_large` and `syntax`; each has a line and a column (UTF-16 units).
+3. Deploy and run with the stand-in: `const sandbox = sandboxFromEnv()` (or `createLocalSandbox({ dir })` from
+   `@erp/script-sandbox/testing`, in tests only), `await sandbox.deploy(deploymentName(versionId), js)`, then
+   `await sandbox.run({ name, input, token, apiBase, limits: effectiveLimits({}), run })`. The answer has `status`
+   (`ok`, `error`, `timeout`, `limit`), `output`, `logs`, `calls` and `wallMs`. `packages/script-sandbox/test/examples.test.ts`
+   does all of this with a fake platform API (`packages/script-sdk/test/fake-api.ts`); copy from it.
+4. Remove with `sandbox.remove(name)`. Without `SCRIPT_SANDBOX` every run fails with `sandbox_unavailable`.
+
+The hosted sandbox (`SCRIPT_SANDBOX=cloudflare`) is set up by the owner: `docs/HUMAN_TODO.md`, items 2.T19A-1,
+5.T19A-3 and 9.T19A-2.
+
+## Send a feed subject
+
+A subject tells open browsers that something other than a record changed (for example a
+notification), so they can re-read it within about 15 seconds.
+
+1. Add `feed: { subject, userId? }` to the event you give `commitChange`, next to `topic` and
+   `payload`. `subject` matches `^[a-z][a-z0-9_.]{0,39}$` (lower case, digits, `_` and `.`). With
+   `userId` (a UUID) only that user's browsers hear it; without, everyone's in the tenant. A
+   malformed `feed` throws `InvalidChangeError` and the whole change is refused. The subject row
+   is written in the same transaction as the change, and holds no payload.
+2. `feed.all` is reserved: it makes every browser of the tenant re-read everything (the tenant
+   restore writes it). Do not send it from other code.
+3. In the browser listen with `useFeedSubject(subject, onChange)` from `@erp/runtime`; it calls
+   `onChange` when an answer lists the subject (or `feed.all`), and not after unmount. `onFeed`
+   gives every answer. Nothing is heard unless the tenant has the key `changes.feed`.
+
 ## Switch on AI replies for a channel
 
 The AI answers only where the tenant has the feature, the AI is switched on in its settings, and the channel's mode allows it. Do the steps in this order.
@@ -980,6 +1091,7 @@ The AI answers only where the tenant has the feature, the AI is switched on in i
 6. **STOP and START.** A customer who writes one of the `optOut.stopWords` (default includes STOP) gets one confirmation and no more AI replies; one of the `startWords` (START) lifts it.
 
 Test it with the test channel (`inbox.test.receive`); no model account is needed in tests, they use the AI SDK's mock model.
+
 ## Evaluate an AI feature with @erp/ai-evals
 
 1. Bot: write a `BotPort` (`{ label, reply({ scenario, conversation, now }) }` returning `{ text, actions, facts?, outcome? }`) that calls the feature. It lives in a server test folder (for example `packages/server/test/<feature>/eval/`), because `@erp/ai-evals` cannot import the server.
@@ -1171,6 +1283,8 @@ Refusals (a `ValidationError` unless noted):
 
 A new token means changing, together: `DESIGN_COLOR_TOKENS`, `packages/ui/src/styles.css` (`:root`, `.dark` and `@theme inline`), `default.json` and the compile test. Shadow utilities read the run-time variables `--design-shadow-*` whole, so a shadow colour utility (`shadow-<colour>`) has no effect and is not used. A hard-coded colour in a screen folder is refused by `design-colors`; an exception needs a reason in `tools/checks/design-colors-allow.json`.
 
+A font a pack names must be in the stylesheet: an `@font-face` in `packages/ui/src/styles.css` with its file under `packages/ui/src/fonts/` and a row in `THIRD_PARTY.md` (the content policy allows fonts from the app's own address only). Manrope and Alexandria are there for the pack `vanyre`.
+
 Staff then choose the pack as the platform default with `design.platformSet` (permission `design.manage`); a workspace with the feature `design.packs` chooses its own with `design.settingsSet`.
 
 ## Read a tenant's website into facts
@@ -1188,3 +1302,288 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
+
+## Add a dated table
+
+A table that only grows and whose old months must leave the database (a log of workflow runs, webhook
+deliveries, email messages) is cut into parts by time like `tenant.audit_log_v2` and `tenant.outbox_v2`
+(`docs/ARCHITECTURE.md`, "Dated audit log and outbox (track T11A)"). Do all of this in the same change; a
+part's number block is the one of your track.
+
+1. **The parent**, in a tenant migration written like `1121_audit_log_v2.sql`: the primary key starts
+   `(tenant_id, id)` and ids come from `newId()` (version 7 ids are what places a row in its part; any
+   other id lands in the default part and is never lost); `partition by range (id)`; a default part in
+   schema `tenant_time` (`<name>_default`); `tenant_fn.protect` on the parent and the default part;
+   grants for the app roles on the parent only, nothing on `tenant_time`.
+2. **The registry row**, in the same migration (one `insert`, only the migrator may write the table):
+   `insert into lifecycle.dated_tables (parent, unit, ahead, retention, keep_days) values
+   ('tenant.<name>', 'month', 24, 'drop', 400)`. `unit` is `day` or `month`; `ahead` is how many
+   units are made beyond the current one (1 to 60; the owner run is the only maker, so give it a
+   horizon that covers the longest gap between releases and the daily `pnpm db:parts`); `retention`
+   is `outbox` (drop after `keep_days` unless a row is still to deliver), `drop` (drop after
+   `keep_days` without a look) or `archive` (never dropped by the owner run; dropped only after an
+   archive, track T11F), and `keep_days` is a whole number from 1 (null for `archive`). The owner run of `pnpm db:migrate`
+   makes and drops the parts with no code change. The hourly look of the admin cron route
+   (`WATCHED` in `packages/db/src/logs.ts`) watches only the two tables of T11A; add yours there, with
+   its warning rule and a test, if it needs a warning.
+3. **Keep the table's SQL in one place.** Put the reads and updates of the table in one package (as
+   `packages/db/src/logs.ts` does for the audit log) and export a source and helpers, so that the rest of
+   the code never names the table. Reads that filter by time add an id bound from
+   `tenant_fn.uuid7_floor`, so that only the months concerned are read. The check `log-tables` knows only
+   the four tables of track T11A; it does not guard a new one unless you extend it.
+4. **Restore and deletion:** give the parent an entry in `TENANT_TABLES` (`docs/HOWTO.md`, "Add a tenant
+   table"; logs are `keep`) and a row factory in `packages/db/test/tenant-rows.ts`. A part is never an
+   entry of its own. `tenant_fn.purge_tenant` already deletes through every parent of schema `tenant`.
+5. **Tests:** run `pnpm test packages/db/test/tenant-tables.test.ts packages/db/test/dated` and add a
+   case to `packages/db/test/dated/tables.test.ts` for the registry row. A new test that migrates a
+   scratch database is a `*.slow.test.ts` file (`ERP_SLOW_TESTS=1 pnpm test <file>`) built on
+   `packages/db/test/dated/scratch.ts`.
+6. **Check:** `pnpm db:parts --target test` prints your parts as `created` (or `nothing to do` when the
+   migration's own run made them), and `pnpm check` passes. If product code outside the package must
+   name the table, extend the check `log-tables` (`tools/checks/log-tables.mjs`, with a fixture) rather
+   than naming the table there.
+
+Dropping a part is not "dropping a table": the table stays, and only an old slice of it goes.
+
+## Make a procedure public
+
+A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` (`docs/API.md`).
+
+1. The rule: the procedure's scope is `tenant`; it has no `grant` (`grant !== undefined` fails, an
+   empty list too); it is not `lockExempt` (`lockExempt === true` fails). The check `public-api`
+   enforces it.
+2. Add `publicApi: true` to its meta in `packages/api-contract/src/contract/`.
+3. Run `pnpm api:openapi` and commit `packages/api-contract/openapi/v1.json`.
+4. Run `pnpm check` (`public-api`) and `pnpm check:contract`.
+5. Never remove the mark or break the procedure within 365 days of a `-public` export: add a new
+   procedure instead, or make a `/v2` (`docs/API.md`, "Versioning").
+
+Change a public procedure or `errors.ts`: run `pnpm api:openapi`. When a merge conflict arises in
+`v1.json`, resolve it by running `pnpm api:openapi` again, never by editing the file by hand.
+The `-public` exports are written by `pnpm contract:export` at a release (`docs/RUNBOOK.md`).
+
+## How the offline queue decides what to send
+
+The queue (`packages/runtime/src/offline`, design `docs/design/part-21.md` 2.11 to 2.14) is an engine only; track T21C binds it to the app. What it does with the changes a user made offline:
+
+1. **Merging.** A new change to a record joins the latest unsent command of that record (a patch is added to the patch; a remove cancels an unsent create). It never joins a command that was sent without an answer (`attempts` above 0): that send may have landed, so a merge could be lost or sent twice. Such a change is its own command after it.
+2. **Order.** One command is sent at a time, in the order made (`seq`). A command that names a create not yet sent waits (`after`). A command behind one in `conflict`, `refused` or `old` is `held` until that one is settled.
+3. **Rebasing.** When a command is applied, the later commands of the record take the returned version as their base, but only if it is their base plus one and they were made on the applied command's own base. After a create, later commands get base 1. When a command is discarded, the earlier base is kept where it is not newer than the later command's own.
+4. **Outcomes of `classify`.** A lost answer or status 500 and above is `retry` (back-off 5, 15, 30, 60, 120 seconds, plus or minus 10 %). A rate limit or quota (`RATE_LIMITED`, `QUOTA_EXCEEDED`, `TOO_MANY_REQUESTS`, 429) is `wait`: the whole replay pauses. A stale version is `conflict`; the item waits for the user. A rule the server refuses is `refused`. A create that may have landed is `verify`: ask the server before sending it again. A signed-out answer is `auth` and a changed configuration is `refresh`; both stop the replay. Any code not listed is `refused`.
+5. **Resolving and sending again.** A resolved conflict is a new command: new `commandId`, `attempts` 0, `madeAt` now. "Send again" of a refused item keeps its `commandId`, so a send that landed is not done twice. For an old item it makes a new `commandId` and `madeAt`.
+6. **The 13 days.** A command older than 13 days is `old` and is not sent by itself: the server forgets command ids after 14 days, so an old one could be applied twice. The user sends it again or discards it.
+7. **Adding a new kind of queued write** (design 10.2): add the kind to `QueueKind` in `types.ts`, add its branch in `classify.ts`, and add its sender in T21C's binding of the replayer. Add a row to the table test of `classify` and a merge case in `queue-merge.test.ts`; the reference model (`model.test.ts`) then runs it too.
+
+Run the engine tests with `pnpm test packages/runtime/test/offline`. `OFFLINE_MODEL_SEED` fixes the seed of the reference model.
+
+## Add a portal procedure
+
+A procedure of the portal API (`portalContract`, served under `/api/rpc` of a portal host; not a
+member procedure). Do all of this in one change:
+
+1. **The contract.** Write it in `packages/api-contract/src/portal/contract.ts` (schemas beside it) and
+   start it from `portalProcedure({ feature, access, effect })` of `portal/meta.ts`: `feature` is a
+   key of `FEATURES` (the tenant without it gets `NOT_FOUND`; a new key starts off, see "Add a feature
+   key"), `access` is `session`, `session-or-link` or `none`, `effect` is `read` or `change` (in the
+   read-only billing stage only `read` answers).
+2. **The handler** in `packages/server/src/portal/procedures.ts`, on `portalImpl` (never under
+   `packages/server/src/procedures/`). Write through `commitChange` with the portal user as actor.
+3. **The dependency rule.** Nothing under `packages/server/src/portal/` imports `auth/`, `billing/` or
+   `procedures/` (`pnpm check` runs the rule `portal-no-member-path`); put a shared piece in
+   `middleware/` or a neutral module.
+4. **The isolation input** in `packages/server/test/isolation-inputs/portal.ts` (export
+   `portalProcedures`, one entry per path: `input` and `swap`). `isolation/portal.test.ts` then runs
+   the two cases whose titles start `tenant procedure <path>:` (the valid call as A's portal user, and
+   A's session on B's portal host); K1 counts the path with the tenant procedures (`pnpm kpi:k1`).
+5. **The contract export.** `pnpm contract:export` and commit the `-portal.json` file; the check
+   `contract` compares it with the current contract for 30 days.
+6. Add a row for it to the procedure table of `docs/ARCHITECTURE.md` and a test of the handler.
+
+## Add an AI task
+
+1. Add the name to `AI_TASKS` in `packages/server/src/ai/tasks.ts`.
+2. Add its row to `AI_TASK_SETTINGS`: model `'default'`, effort `high`, and an output limit.
+3. Add a case folder `packages/server/test/ai-eval/cases/<task>/` with permission, injection,
+   canary and quality cases (see `cases/chat/`).
+4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
+   A task's dots become dashes in the folder name: the task `workflow.step` has `cases/workflow-step/`. Its cases have their own shape (`stepCaseSchema`, an instruction and an output, not a conversation) and are read by `loadStepCases()`.
+
+## Run the AI evaluation
+
+- On the stand-in (no key): `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
+- Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
+  `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
+- A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
+- The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
+  and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
+  (`costOf`), and the median and p95 time of a case.
+
+## Use a cheaper model for an AI task
+
+1. Try a lower effort on the default model first (a row of `AI_TASK_SETTINGS`).
+2. Run the live evaluation with at least three repeats (`--repeat 3`).
+3. Set `evidence` in the task's row to the report, a file under `docs/ai-eval/`.
+4. `pnpm check` runs `ai-tasks` and refuses a task on another model without that report.
+5. `AI_TASK_OVERRIDES` is the deployment's own override and is not checked.
+
+## How to add a notice kind
+
+A notice is a reminder mail the sweep claims once per tenant and key (track T06B). To add a kind:
+
+1. In `billing_notices_claim`, written by a new additive migration of your own number block that re-creates the function (never edit `0644`): give the kind a key (`<kind>:<UTC day or state>`), the condition that makes it due, and add the kind to the check of `billing_notices` (`BILLING_NOTICE_KINDS`). Past notices of the new kind must be inserted as sent in the same migration, or every tenant is mailed at once.
+2. Add the mail kind in `packages/server/src/emails/billing-notice.tsx` (subject, preview, heading, intro and action) and its texts under `billingMail` of `packages/server/src/emails/locales/en.json` (the name is camelCase because `tools/checks/literal-text.mjs` reads email keys as `[\w.]+`). Read them with `emailText('billingMail.<kind>.subject', lang, values)`; never write text in the component.
+3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
+4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
+
+## Add a fair-use limit key
+
+A limit that slows or refuses one tenant's use of shared capacity, in the two modes of track T06C
+(`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)"). For a limit on what a tenant configures,
+see "Add a limit key" above.
+
+1. Add the member to `FAIR_USE` in `packages/config/src/fair-use.ts` (`{ key, default }`; the key
+   matches the `overrides.setLimit` pattern, e.g. `rate.webhook`) and to `FairUse`, and read it in
+   `fairUseOf` with `orDefault` (a positive whole number, else the default). A quota key has
+   `default: null` (see "Add a quota").
+2. Read the value only through `fairUseOf(ctx.limits)` (or the limits of `tenant_runtime` in a job).
+3. Where the limit would act, ask `limitsMode(limits)` (`packages/server/src/limits/mode.ts`).
+   In `enforce` refuse (`RATE_LIMITED`, `TENANT_BUSY` or `QUOTA_EXCEEDED`, each with its data). In
+   `observe` refuse nothing: call `over({ usage, tenantId }, key)` inside a request, so the metric
+   `over.<key>` goes with the request's own usage write, or `await over({ tenantId }, key)` outside
+   one. Never write a usage row of your own.
+4. Test the default, an override, `enforce` and `observe` (the metric counted, nothing refused),
+   beside `packages/server/test/limits/mode.test.ts`. `limits.report` and `usage.daily` show the
+   new `over.<key>` without a change.
+
+## Add a quota
+
+A ceiling on a stored amount, checked before a procedure grows it.
+
+1. Make sure the amount is a metric of `platform.usage_daily` that is kept up to date (a usage
+   counter of the request, or a measure written by a job such as `limits.measure`).
+2. Call `defineQuota({ key, metric, period })` in your part's own file (`period` `now` for the
+   newest day's value, `month` for the UTC month's sum). The same definition twice is a no-op; a
+   different one for a known key throws.
+3. Give it a default: the plan's limits (staff set them; `overrides.setLimit` per tenant), or a
+   `FAIR_USE` entry with a `default` only when every tenant must have the quota. A quota without a
+   value is no quota.
+4. In the contract, give each procedure that grows the amount `meta.quota: '<key>'`, and add the key
+   with those procedures to `QUOTA_SITES` in `packages/api-contract/src/quota.ts`. The request path
+   then refuses them with `402 QUOTA_EXCEEDED` (or counts `over.<key>` in `observe`), and the check
+   `quota-sites` fails if a listed procedure lacks the meta.
+5. Where one call grows the amount by more than one (an import), call
+   `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
+6. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
+   then `pnpm check`.
+
+## Do bulk work in slices
+
+Work over many rows runs as a job on the `bulk` queue, one slice a run (the job `records.import`,
+`packages/server/src/jobs/records-import.ts`, is the example; "Add a job" has the general rules).
+
+1. Name the queue `bulk` in `defineJob`. Use `BULK_BATCH_ROWS` (1000) and `SLICE_MS` (4000) of
+   `packages/server/src/limits/bulk.ts`: do at most that many items, for at most that long (always
+   at least one), stop early when `ctx.signal.aborted`, then return
+   `{ again: { afterSeconds: 0 } }` until the work is done.
+2. Keep the cursor (the next item) in a tenant row of your own, not in the event.
+3. Write progress and every status change of unfinished work with `commitChange(ctx.db, change)`.
+   Only the final write (done, or a terminal failure) uses `ctx.commit`: it marks the event done,
+   so a continuation queued with `again` after it would be skipped.
+4. Write each item once: before the job starts (in the procedure that queues it), store one
+   `newId()` `commandId` per item; write the item through the record store with that
+   `commandId`; at the start of each slice read which of the slice's ids are already in
+   `tenant.command_log` and skip those as written. A crash between an item's commit and the
+   progress commit then writes nothing twice.
+5. Guard the progress write: write only while the work is still active and the cursor is still
+   where the slice began, so a cancel or a second run is never overwritten.
+6. Test with `runJobsUntilIdle` and small `batchRows`/`sliceMs` options, and cut a run off between an
+   item and the progress (as `packages/server/test/limits/import-job.test.ts` does).
+## Add a country pack
+
+A country pack is the data one country's accounting and invoicing need: chart of accounts, tax codes with
+dated rates, tax returns, invoice mentions, e-invoice formats and defaults (design: `docs/design/part-14.md`,
+P9; what is built: `docs/ARCHITECTURE.md` section 6f). Packs are JSON, reviewed, and ship with the code.
+
+1. Create `packages/country-packs/packs/<cc>/` (the ISO code in lower case) with the sections the country
+   needs, as JSON files imported with `with { type: 'json' }` (the form the package settled; the `.ts`
+   fallback of design P3 is not used): the pack's own members (`id`, `kind`, `countries`, `name`, `locale`,
+   `fiscalYear`), `tax`, `chart`, `reports`, `invoice`, `einvoice` and `exports`. Names come from the lists
+   of `src/vocabulary.ts` (account kinds, report lines, roles, rate classes, formats, number tokens);
+   money values are minor units; days are `YYYY-MM-DD`; rates are decimal percent texts.
+2. List `sources` (topic, source, `url`, `readOn`: the day you read it) for every fact that came from an
+   authority, and `note: 'from memory'` where a source could not be read. Set `version` (raised at every data
+   change) and `checkedOn` (the day the facts were last checked).
+3. Run `pnpm test packages/country-packs` until `validatePack` answers no issue for the pack (it reports
+   `{ path, code }`, codes in `PACK_ISSUE_CODES`; every role of `ACCOUNT_ROLE_KEYS` must be mapped to an
+   account of the chart).
+4. Add one line to `PACKS` in `src/registry.ts`: the pack object assembled from its JSON files. A layer
+   (such as `eu`) is listed the same way and named in a country pack's `extends`. `createRegistry` refuses a
+   pack with an issue, two packs for one country and an unknown or cyclic layer.
+5. Add `packages/country-packs/test/packs/<cc>.test.ts`: the rates on their change days (`rateOn`,
+   `taxCodesOn`), every role mapped, and the return's boxes on hand-computed cases (`evaluateTaxReport`).
+6. Change nothing else: no other package imports the pack by name; they ask `packFor(country)`.
+
+A country whose regime is not `eu_vat` or `us_sales_tax` needs the regime added once in `@erp/tax` (today
+`determineTax`; design P9 names it `determineSaleTax`), or the `provider` engine (rates from a provider,
+none in the pack). Tests that need no real country use `FIXTURE_PACKS` and `fixtureRegistry()` from
+`@erp/country-packs/testing` (countries `XA`, EU-style, and `XU`, US-style). `XA` and `XU` are not EU
+countries for `isEuCountry` of `@erp/tax`, so a test of EU rules (reverse charge, one-stop shop, intra-EU
+goods) needs the real `se` pack (T14S) or a test registry of its own.
+
+Worked example: `packages/country-packs/packs/se/` (the Sweden pack over the `eu` layer) and `packages/country-packs/test/packs/se.test.ts`.
+
+## Read an exchange rate or a legal entity
+
+Track T14E (design `docs/design/part-14.md` section 10).
+
+- **A rate for a day.** `rateSourceFor(tenantId).rateOn({ from, to, day, rateType? })` from `@erp/server` (`packages/server/src/money/rates.ts`). It answers `{ rate, day, source, stale }` or `null`. `null` means there is no rate: ask the user for one; never invent a rate or fall back to 1. A rate is a string; convert with `convertAmount` of `@erp/money`, never with a JS number. The answer may be read outside the posting transaction; the document stores the rate it used. A caller that already holds a tenant handle passes `{ db }` as `deps`; the handle must belong to the same tenant.
+- **Totals in one currency.** `records.totals` with `convert`, or `convertEntries` of `@erp/money` over a store result taken with `moneyCounts: true`. For dashboards and mixed views, not for a ledger figure.
+- **A legal entity.** Import from `@erp/records/entities`: `listEntities`, `getEntity`, `defaultEntity`, `entitiesIn` (many ids in one transaction), `ensureDefaultEntity` and `lockEntityCurrency`. A workspace may have no default entity for a while; handle `null`.
+- **In a posting transaction** call `lockEntityCurrency(tx, entityId)` for the entity's first posting; from then on its base currency cannot change. Entities are never deleted; do not set an archived entity on a new record.
+- **Digits.** `currencyDigits(code)` of `@erp/money`; nothing else decides them.
+
+## Change a formula or a default of the advertising signals
+
+The package is `packages/ads-signals` (what it does: `docs/ARCHITECTURE.md` section 6i). The names and
+meanings of its contract are design `part-41.md` section 14.6. Work in this order:
+
+1. Write the case first, in `packages/ads-signals/test/cases/<function>.ts`, with the calculation that
+   gives the expected value. See it fail.
+2. Change `src`. The parameters are in `src/defaults.ts`, their allowed ranges in `src/check.ts`.
+3. If the formula changed, change `test/reference.ts` too. It works the value out its own way and never
+   imports `src`. If a default changed, change it there as well: the reference holds its own copy of the
+   defaults. So do the `DEFAULTS` table in `test/basics-run.ts`, the function's `test/*-run.ts` and the `P`
+   of its case file. Fixed cases that rest on the old default get a new expected value, each with its
+   calculation.
+4. Write the golden file again, in the same commit:
+   `node --experimental-strip-types packages/ads-signals/test/golden-run.ts --write`. A changed default
+   does not always change it: the generated inputs do not catch every small step at a threshold, the
+   fixed cases are there for that.
+5. Add a line to `docs/DECISIONS.md`: what changed and why, and which answers changed.
+6. Run `pnpm test packages/ads-signals`, then `pnpm verify`.
+
+A changed default will reach every policy of TADP that does not set that parameter itself.
+
+## Move the Meta wire to a new API version
+
+The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "Wire: Meta"). It is on
+`v27.0`. `src/wire.ts` does not change.
+
+1. **Changelog.** Read Meta's changelog for every version from ours to the new one
+   (`https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version<n>.0`)
+   and note what touches one of the 31 operations, the lead notification or a table. Update
+   `docs/research/advertising-wire-meta.md`.
+2. **Constant.** `API_VERSION` in `src/constants.ts`, and `API_VERSION_SUNSET` when Meta names an end day.
+3. **Tables.** `src/vendor/{currencies,locales,timezones}.json` (each names its page and day), the switches for
+   Meta's own changes in `src/ad.ts` (a new one that is missing can change what people see; a removed one can
+   make every ad fail), and the error codes in `src/errors.ts`.
+4. **Fixtures.** Change the version in the URL of the `build` fixtures, and for every shape that changed write the
+   fixture from the new page first, with the new `page`, `read` day and `confirmed`; see it fail, then change the
+   code. No fixture is deleted. Tests that name `v27.0` themselves change with it.
+5. **Conformance run.**
+   `pnpm exec vitest run packages/ads-wire-meta/test/conformance.test.ts --reporter=default` must print
+   `KAD14 meta: 31 of 31 operations complete (100 %)`; then `pnpm test packages/ads-wire-meta` and `pnpm verify`.
+6. **Notes.** `src/notes.ts`: page, day, `confirmed` and the text of each operation that changed. Add a line to
+   `docs/DECISIONS.md`.
+7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
+   serves customers; see `docs/HUMAN_TODO.md`, TADF-1.

@@ -1,8 +1,8 @@
 // The fake email provider (design part 9, 4.4): one inbox file per message, a repeated
-// idempotency key writing nothing, stateless domains answered from EMAIL_FAKE_VERIFIED, and
-// delivery events signed and verified in the Svix scheme with the public test secret only in
+// idempotency key writing nothing (and exactly one message after a send killed midway), stateless
+// domains answered from EMAIL_FAKE_VERIFIED, and delivery events signed and verified in the Svix scheme with the public test secret only in
 // the fake.
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -122,6 +122,47 @@ describe('send', () => {
       Array.from({ length: 5 }, () => p.send(message({ idempotencyKey: 'key-race' }))),
     );
     expect(new Set(results.map((r) => r.providerId)).size).toBe(1);
+    expect(await messageFiles()).toHaveLength(1);
+  });
+
+  it('after a kill between claiming a key and writing its message, the next send writes exactly one message', async () => {
+    // The state a SIGKILL leaves after the claim: the key's marker is in place, the inbox holds
+    // no message for it, only the dead send's temporary file, which no reader lists.
+    const first = await fakeEmailProvider().send(message({ idempotencyKey: 'key-killed' }));
+    const [name] = (await messageFiles()) as [string];
+    await rename(join(dir, name), join(dir, `.${name}.tmp`));
+    expect(await readdir(join(dir, '.keys'))).toHaveLength(1);
+    expect(await messageFiles()).toHaveLength(0);
+
+    // The retry, in a new process: exactly one message, the one the dead send claimed.
+    const retries = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        fakeEmailProvider().send(message({ idempotencyKey: 'key-killed', subject: 'Retry' })),
+      ),
+    );
+    expect(retries.map((r) => r.providerId)).toEqual([
+      first.providerId,
+      first.providerId,
+      first.providerId,
+    ]);
+    expect(await messageFiles()).toEqual([name]);
+    const inbox = await readFakeInbox('someone@example.test');
+    expect(inbox.map((m) => [m.id, m.subject])).toEqual([[first.providerId, 'Hello']]);
+
+    // A further send writes none.
+    const further = await fakeEmailProvider().send(message({ idempotencyKey: 'key-killed' }));
+    expect(further).toEqual({ providerId: first.providerId, repeated: true });
+    expect(await messageFiles()).toEqual([name]);
+  });
+
+  it('after a kill before the claim, the next send claims the key and writes one message', async () => {
+    // A send killed while writing its temporary file claimed nothing.
+    await writeFile(join(dir, `.${Date.now()}-dead.json.tmp`), '{"id":"half', 'utf8');
+    const sent = await fakeEmailProvider().send(message({ idempotencyKey: 'key-early' }));
+    expect(sent.repeated).toBeUndefined();
+    expect(await messageFiles()).toHaveLength(1);
+    const again = await fakeEmailProvider().send(message({ idempotencyKey: 'key-early' }));
+    expect(again).toEqual({ providerId: sent.providerId, repeated: true });
     expect(await messageFiles()).toHaveLength(1);
   });
 });

@@ -237,8 +237,15 @@ describe('createModuleSettingsReader', () => {
     const logged = JSON.stringify(warn.mock.calls);
     expect(logged).toContain('voice.volume');
     expect(logged).toContain('invalid_value');
+    // The tenant id and the module name hold random hex digits (from `newId()`), which can spell
+    // a forbidden value such as `999`. Each call's `tenantId` and `module` are exactly these two
+    // (asserted above), so no value can hide in them; they are taken out before the search, and
+    // the rest of every call is still searched for each value.
+    const rest = logged.replaceAll(tenantId, '<tenant>').replaceAll(M, '<module>');
+    expect(rest.split('<tenant>').length - 1).toBe(5);
+    expect(rest.split('<module>').length - 1).toBe(5);
     for (const value of ['SHOUTING', 'many-many', 'ELEVEN', 'HIDDEN-X', '999', '07:00']) {
-      expect(logged).not.toContain(value);
+      expect(rest).not.toContain(value);
     }
     // A new reader (the next request) reports again.
     await readerOf(db).resolve(M);

@@ -1,7 +1,7 @@
 // The registries of the isolation suite (packages/server/test/isolation): what the generator
 // cannot derive from the contract and the catalog. One file per procedure group of the tenant
-// contract (`records.ts` for `records.*`, ...) exports `procedures`, and `platform-api.ts`
-// exports `functions`. The suite loads every file of this folder, so a later step adds a file
+// contract (`records.ts` for `records.*`, ...) exports `procedures`, `platform-api.ts`
+// exports `functions`, and `portal.ts` exports `portalProcedures` (the portal contract). The suite loads every file of this folder, so a later step adds a file
 // or an entry here without touching the suite; a procedure or function without an entry fails it.
 
 /** The ids of one tenant of the isolation world, as the suite seeded it. */
@@ -146,8 +146,23 @@ export interface TenantIds {
   printPageId: string;
   /** An e-mail template of this tenant alone: a page whose root is `email.document` over `sharedTypeId`; its title carries the sentinel. */
   printEmailPageId: string;
+  /** The `version` of the tenant's `portal_settings` row (an enabled row whose title carries the sentinel; version 1 as seeded; the `portalSettings.set` entry reads it again before its call). */
+  portalSettingsVersion: number;
+  /** An `invited` portal user of the tenant (`tenant.portal_users`); its name and address carry the sentinel. */
+  portalUserId: string;
+  /** Read again before every `portalUsers.update` (its entry's `prepare`): the `version` of `portalUserId`, 1 as seeded. */
+  portalUserVersion: number;
+  /** The tenant's default portal host, `portalHostFor(subdomain)`: `<subdomain>.<portal domain>` (T20AS14). */
+  portalHost: string;
+  /**
+   * An `active` portal user of the tenant, signed in on `portalHost` as the world was built (its
+   * session is the tenant's `portal`); its name and address carry the sentinel (T20AS14).
+   */
+  portalActiveUserId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
+  importId: string;
   /**
    * A report page of this tenant alone (part 10, T10B): variables `from` and `to` (dates), a
    * `report.params` period, a `report.table` of `sharedTypeId` grouped by `nameFieldId` and ranged
@@ -174,10 +189,22 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
+  entityId: string;
+  /** Read again before every call: the `version` of `entityId`. */
+  entityVersion: number;
+  /**
+   * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
+   * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
+   */
+  manualRateDay: string;
 }
 export type IdKind = keyof TenantIds;
 
-/** One procedure of the tenant contract. */
+/**
+ * One procedure of the tenant contract; in `portal.ts`, which exports `portalProcedures`, one
+ * procedure of the portal contract, called as the tenant's signed-in portal user on its portal host.
+ */
 export interface ProcedureEntry {
   /** A valid call as the tenant whose ids are given (undefined for a procedure without input). */
   input: (ids: TenantIds) => unknown;

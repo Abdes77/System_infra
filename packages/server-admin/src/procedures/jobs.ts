@@ -12,6 +12,7 @@ import {
   markEventDone,
   TenantNotFoundError,
   type TenantWriteTx,
+  updateOutboxRow,
   writePointer,
 } from '@erp/db';
 import {
@@ -371,13 +372,10 @@ export const jobsRetry = impl.jobs.retry.handler(async ({ input, context, errors
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx: TenantWriteTx) => {
-        const rows = await tx.query(
-          `update tenant.outbox set attempts = 0, available_at = now()
-            where tenant_id = $1::uuid and id = $2::uuid
-            returning id`,
-          [tx.tenantId, outboxId],
-        );
-        if (rows.length === 0) throw new EventGoneError();
+        // The row is reset in the outbox table that holds it (part 11, 2.3); in neither, its day
+        // was dropped or the id is not of this tenant.
+        const found = await updateOutboxRow(tx, outboxId, { attempts: 0, availableAt: 'now' });
+        if (!found) throw new EventGoneError();
         await writePointer(tx, { outboxId, topic: `job.${job}` });
         return null;
       },

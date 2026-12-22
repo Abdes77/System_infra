@@ -1,0 +1,39 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "One object, without data around it.",
+  "input": {
+    "kind": "ad_group",
+    "id": "5001",
+    "parentId": "4001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "id": "5001",
+      "name": "Spring [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "ACTIVE",
+      "effective_status": "ACTIVE",
+      "end_time": "2027-01-31T23:59:59-0500"
+    }
+  },
+  "value": {
+    "kind": "ad_group",
+    "id": "5001",
+    "parentId": "4001",
+    "name": "Spring [k3x9m2p7q4wd]",
+    "status": "active",
+    "review": "approved",
+    "reviewReasons": [],
+    "dailyMinor": null,
+    "lifetimeMinor": null,
+    "sharedBudgetId": null,
+    "endDay": "2027-01-31",
+    "finalUrl": null
+  }
+}

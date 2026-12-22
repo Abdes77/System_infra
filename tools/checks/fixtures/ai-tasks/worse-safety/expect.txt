@@ -1,0 +1,1 @@
+safetyPct 97.5 of claude-haiku-5-5 at medium is below 100

@@ -17,10 +17,12 @@ export {
   HEALTH_READ_CONCURRENCY,
   type HealthDeps,
   healthPart,
+  mapLimit,
   readTenantHealth,
   refreshHealthPage,
   type TenantHealth,
 } from './health.ts';
+export * from './rollouts/index.ts';
 export {
   HEALTH_RULES,
   type HealthFacts,
@@ -51,5 +53,6 @@ export {
   STOPPED_FOR_BUDGET,
   startFleetTicks,
   sweepPart,
+  type TickLoop,
   withFleetTicks,
 } from './tick.ts';

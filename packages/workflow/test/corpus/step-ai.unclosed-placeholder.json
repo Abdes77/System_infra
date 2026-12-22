@@ -1,0 +1,40 @@
+{
+  "about": "An instruction is a template: a placeholder that is never closed is refused.",
+  "body": {
+    "name": {
+      "en": "Example workflow"
+    },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": {
+      "kind": "trigger"
+    },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "ai",
+        "instruction": {
+          "en": "Rate {{ name"
+        },
+        "output": {
+          "kind": "choice",
+          "options": ["Hot", "Warm", "Cold"]
+        },
+        "saveAs": "rating"
+      }
+    ]
+  },
+  "issues": [
+    {
+      "path": "steps.00000000-0000-4000-8000-000000000001.instruction.en",
+      "code": "invalid_template",
+      "from": 5,
+      "to": 12
+    }
+  ]
+}

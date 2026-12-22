@@ -43,6 +43,27 @@ async function dropPlan(key: string): Promise<void> {
 }
 
 describe('seed:platform', () => {
+  it('inserts a plan with the public flag it carries, so a fresh database gets standard public', async () => {
+    expect(STANDARD_PLAN.public).toBe(true);
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const keys = [planKey('pub'), planKey('prv')];
+    try {
+      await seedPlatform(sql, { key: keys[0] as string, name: 'Pub', public: true, features: [] });
+      await seedPlatform(sql, { key: keys[1] as string, name: 'Prv', features: [] });
+      const rows = await sql.unsafe(
+        'select key, public from platform.plans where key = any($1) order by key',
+        [keys],
+      );
+      expect(Object.fromEntries(rows.map((r) => [r.key, r.public]))).toEqual({
+        [keys[0] as string]: true,
+        [keys[1] as string]: false,
+      });
+    } finally {
+      await sql.end({ timeout: 5 });
+      for (const key of keys) await dropPlan(key);
+    }
+  });
+
   it('copies FEATURES and creates the standard plan, idempotently', async () => {
     const sql = connect(loadDbEnv('admin', process.env).platformUrl);
     try {

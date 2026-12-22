@@ -1,4 +1,4 @@
-// Every procedure of both API contracts and every registered block names a feature key that
+// Every procedure of the three API contracts (tenant, staff, portal) and every registered block names a feature key that
 // exists in FEATURES (packages/config/src/features.ts; docs/ARCHITECTURE.md sections 9 and 10).
 // Procedures: the contracts are loaded (through tsx) and every procedure's `meta.feature` is read.
 // Blocks: block definitions are found in the source, written as an object literal in one of these
@@ -93,6 +93,8 @@ const contracts = [
   // The tenant contract must exist; the staff contract is checked once it exports one.
   { rel: 'packages/api-contract/src/index.ts', names: ['contract'], required: true },
   { rel: 'packages/api-contract-admin/src/index.ts', names: ['adminContract', 'contract'] },
+  // The portal contract is exported by the same module as the tenant contract.
+  { rel: 'packages/api-contract/src/index.ts', names: ['portalContract'] },
 ];
 for (const c of contracts) {
   if (!c.required && !existsSync(join(root, c.rel))) continue;
