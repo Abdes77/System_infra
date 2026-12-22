@@ -1,3 +1,4 @@
+export { applyPlan } from './apply.ts';
 export { detectColumns } from './detect.ts';
 export { loadDictionary } from './dictionary.ts';
 export { matchHeaders, normalizeHeader, rankTypes } from './headers.ts';

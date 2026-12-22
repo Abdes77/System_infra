@@ -332,6 +332,17 @@ type OptionMap = Record<string, OptionRef>;
 const optionKey = (ref: OptionRef) =>
   'optionId' in ref ? `id ${ref.optionId}` : `new ${ref.newOption}`;
 
+/**
+ * The option a map's entry names, as a copy; none when it names none. `planSchema` passes over
+ * the value of a key `__proto__`, so that one may be anything at all.
+ */
+function optionRef(entry: unknown): OptionRef | null {
+  if (typeof entry !== 'object' || entry === null) return null;
+  const { optionId, newOption } = entry as { optionId?: unknown; newOption?: unknown };
+  if (typeof optionId === 'string') return { optionId };
+  return typeof newOption === 'string' ? { newOption } : null;
+}
+
 /** The option of each normalized key; `null` when keys that share the form mean several. */
 const optionIndexes = new WeakMap<OptionMap, Map<string, OptionRef | null>>();
 
@@ -339,9 +350,10 @@ function optionIndex(map: OptionMap): Map<string, OptionRef | null> {
   let index = optionIndexes.get(map);
   if (index === undefined) {
     index = new Map();
-    for (const [key, ref] of Object.entries(map)) {
+    for (const [key, entry] of Object.entries(map)) {
       const form = normalizeHeader(key);
-      if (form === '') continue;
+      const ref = optionRef(entry);
+      if (form === '' || ref === null) continue;
       const other = index.get(form);
       if (other === undefined) index.set(form, ref);
       else if (other !== null && optionKey(other) !== optionKey(ref)) index.set(form, null);
@@ -353,8 +365,8 @@ function optionIndex(map: OptionMap): Map<string, OptionRef | null> {
 
 /** The option the plan gives `text`: by the exact key, else by the one meaning of its form. */
 export function findOption(map: OptionMap, text: string): OptionRef | null {
-  if (Object.hasOwn(map, text)) return map[text] ?? null;
-  return optionIndex(map).get(normalizeHeader(text)) ?? null;
+  const exact = Object.hasOwn(map, text) ? optionRef(map[text]) : null;
+  return exact ?? optionIndex(map).get(normalizeHeader(text)) ?? null;
 }
 
 const MAX_NEW_OPTION = 200;
@@ -363,7 +375,7 @@ type OptionResult = { ref: OptionRef } | { issue: RowIssue['code'] } | null;
 
 function optionOf({ map, other }: OfKind<'choice' | 'multiChoice'>, text: string): OptionResult {
   const ref = findOption(map, text);
-  if (ref !== null) return { ref: { ...ref } }; // the plan stays the caller's
+  if (ref !== null) return { ref: { ...ref } }; // the plan and its index stay ours
   if (other === 'empty') return null;
   if (other === 'error') return { issue: 'unknown_option' };
   return text.length > MAX_NEW_OPTION ? { issue: 'too_long' } : { ref: { newOption: text } };
