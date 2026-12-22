@@ -34,6 +34,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 123, part 46, the assistant: design and specs (documents only); after 121, chain a. Deploy: nothing
 8. Pull request 124, TADG, chain e. Deploy: nothing
 9. Pull request 125, part 43, tests of everything: design and specs (documents only); after 121, chain a. Deploy: nothing
+10. Pull request 126, part 44, automations that improve themselves: design and specs (documents only); after 121, chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -102,7 +103,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 18; 10 places
 - c: last heard from 2026-12-22T21:25Z, orders read 17 of 18; 14 places
 - d: last heard from 2026-12-22T22:22Z, orders read 18 of 18; 16 places
-- e: last heard from 2026-12-22T21:45Z, orders read 18 of 18; 14 places
+- e: last heard from 2026-12-22T22:24Z, orders read 18 of 18; 14 places
 
 ## Held by the owner
 
