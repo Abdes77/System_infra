@@ -249,7 +249,10 @@ onAppEvent('signed-out', leave);
 onAppEvent('unauthenticated', leave);
 
 let following = false;
-/** Ends the binding as soon as the app's `me` names somebody else, or a support session. */
+/**
+ * Ends the binding as soon as the app's `me` names somebody else, or a support session. The
+ * configuration is resolved for one user's rights: somebody else's is read anew, never shown.
+ */
 function followMe(): void {
   if (following) return;
   following = true;
@@ -257,7 +260,10 @@ function followMe(): void {
   queryClient.getQueryCache().subscribe(({ type, query }) => {
     if (type !== 'updated' || query.queryKey[0] !== key || started === null) return;
     const me = query.state.data as (Owner & { support?: unknown }) | undefined;
-    if (me && (profileOf(me) !== started || me.support != null)) leave();
+    if (!me) return;
+    const other = profileOf(me) !== started;
+    if (other || me.support != null) leave();
+    if (other) void queryClient.resetQueries({ queryKey: configQuery().queryKey, exact: true });
   });
 }
 

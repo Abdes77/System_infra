@@ -459,8 +459,9 @@ describe('the binding', () => {
           ended = resolve;
         }),
     );
-    app.queryClient.setQueryData(['config'], resolved(2) as never);
     app.queryClient.setQueryData(['me'], OTHER as never);
+    // Their own configuration, read under their session.
+    app.queryClient.setQueryData(['config'], resolved(2) as never);
     expect(stop).toHaveBeenCalledTimes(1);
     expect(app.offlineEnding(OTHER)).not.toBeNull();
     expect(app.offlineEnding(ME)).toBeNull();
@@ -476,6 +477,18 @@ describe('the binding', () => {
     await until(() => loaded, 'the page loaded');
     expect(app.offlineEnding(OTHER)).toBeNull();
     expect(app.heldRuntimeClient(OTHER)).toBeDefined();
+  });
+
+  it('leaves nobody else the configuration of its user, with or without a grant', async () => {
+    const raw = await seedCopy();
+    call('device.open').mockResolvedValue(answer(raw));
+    const app = await loadApp();
+    await start(app);
+    const renamed = meOf({ user: { ...ME.user, name: 'New name' } });
+    app.queryClient.setQueryData(['me'], renamed as never);
+    expect(app.queryClient.getQueryData(['config'])).toEqual(resolved(1));
+    app.queryClient.setQueryData(['me'], OTHER as never);
+    expect(app.queryClient.getQueryData(['config'])).toBeUndefined();
   });
 
   it.each(['signed-out', 'unauthenticated'] as const)('ends with the event %s', async (event) => {
@@ -670,6 +683,7 @@ describe('a start without a connection', () => {
     call('device.open').mockResolvedValue(answer(raw, theirs));
     await returns();
     expect(app.queryClient.getQueryData(['me'])).toEqual(OTHER);
+    expect(app.queryClient.getQueryData(['config'])).toBeUndefined();
     expect(app.deviceBootFor(OTHER)).toBe(app.currentDeviceBoot());
     expect(lastBinding().stop).toHaveBeenCalled();
     // They have no grant on this device.
