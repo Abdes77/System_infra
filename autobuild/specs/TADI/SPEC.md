@@ -94,7 +94,8 @@ TADM, TADP, TADA and TADV build at the same time; TADC and the bindings wait. **
 | `advertising/core/send.ts` | `readWire` and `callWire` get a last optional argument `{ pageId?: string }`, sent through `sendWireAsPage` (Meta) | TADF2 later |
 | `advertising/core/steps.ts`, `binding.ts`, the file that builds `ApplyFacts` | the steps of `create_lead_form`; the optional fact `leadForm` (Q41.1611) | bindings later |
 | `advertising/changes/{claim,journal,read-back}.ts` | the waiting reason `form`; a lost `createLeadForm` is looked up with `listLeadForms`, because `findByMarker` knows no forms (Q41.1611) | none planned |
-| `advertising/accounts/` (the file that closes an account and sets an identity) | a last read before closing, routes given back (Q41.1613) | TADM: tell the chain session |
+| `advertising/accounts/` (the files that connect and close an account and set an identity) | a last read before closing, routes given back, `adsNow()` for `ads_route_put` (Q41.1604, 1613) | TADM: tell the chain session |
+| `packages/server-admin/src/procedures/tenants.ts` (`tenants.close`) | one call: a closed tenant gives its routes back (its jobs no longer run) | TADS, T11F, T12 tracks |
 | `advertising/jobs.ts`, `advertising/index.ts`, `packages/server/src/jobs/index.ts` | job lines, exports; the last for the job of `origins/` | TADM, TADP, TADA, TINT: one line each |
 | `packages/jobs/src/{registry,schedules}.ts` | the optional member `dueLimit` beside TADS's `due`: default 200, at most 1,000 (Q41.1620) | none known |
 | `packages/server/src/routes/index.ts`, `middleware/route-limiter.ts` and its test | the open route | TINB2 (`index.ts`), T09A (limiter): merge by hand |
@@ -169,12 +170,13 @@ and no other file names a platform in a condition (a test greps). Read from the 
   `(tenant_id, type_id, record_id)`. States: `new`, `writing`, `done`, `waiting`, `test`, `refused`,
   `expired`.
 - `tenant.ads_lead_scopes` (`tenant_id, platform, scope_id`): `account_id` (the account that reads
-  it), `held_from timestamptz` (Q41.1622), `subscribed_at`, `belled_at`, `missed_bell_at`, `expected
-  jsonb` (at most 1,000 lead ids with the instant of their bell).
+  it), `held_from timestamptz` (Q41.1622), `given_up_at` (Q41.1651, `leads.releaseScope`),
+  `subscribed_at`, `belled_at`, `missed_bell_at`, `expected jsonb` (at most 1,000 lead ids with the
+  instant of their bell).
 - `tenant.ads_lead_forms` (`tenant_id, id`), unique `(tenant_id, platform, external_id)` and
   `(tenant_id, account_id, marker)`, each where not null: `scope_id`, `account_id`, `external_id`,
-  `name`, `marker`, `plan_key`, `ours`, `active`, `reading boolean`, `hook_hash text`, `hook_box
-  jsonb`, `belled_at`, `seen_at`.
+  `name`, `marker`, `plan_key`, `ours`, `active`, `reading boolean`, `confirmed_by`, `confirmed_at`,
+  `hook_hash text`, `hook_box jsonb`, `belled_at`, `seen_at`.
 - `tenant.ads_lead_reads` (`tenant_id, platform, scope_id, form_id`; `form_id` `''` where a read
   covers the scope): `from_at`, `to_at` (null: to now), `asked_at`, `cursor`, `lease_until`,
   `wait_until`, `next_at`, `last_complete_at` (the instant the last complete read **began**),
@@ -201,12 +203,27 @@ a connected account of one tenant can share. Each would bring leads twice or dro
 SHA-256 of a route key, Q41.1631); `ads_due.kind` also `leads`; `ads_platforms` gets `leads_off_at`;
 the closed code list of `ads_alarm_note` grows by the codes of Q41.1643, same signature. **The list
 is read from the function as it stands in the database's newest migration and extended**: TADM or
-TADP may have replaced it meanwhile, and a test names every code of every track. Two new functions:
+TADP may have replaced it meanwhile, and a test names every code of every track. New and changed
+functions:
 - `platform_api.ads_leads_off(platform)` → boolean, the row `all` counted in;
-- `platform_api.ads_route_since(platform, kind, external_id, tenant_id)` → the instant since which
-  **this** tenant holds the route without a break, null when it does not hold it. It reads
-  `ads_routes.created_at`; when TADS's `ads_route_put` moves that value for the same tenant, the
-  migration adds a column `held_since` of its own.
+- **A route remembers who held it and since when.** `ads_routes` gets `held_since` and
+  `released_at`. `ads_route_remove` no longer deletes: it sets `released_at`. `ads_route_find` sees
+  only routes that are not released. `ads_route_put` gets a last argument `p_at` with the default
+  `clock_timestamp()` (so TADS's calls keep working during the upgrade); every caller passes
+  `adsNow()`, because no decision here uses the database's clock (TADS Q41.1106).
+  - A free route: taken, `held_since` = `p_at`.
+  - The same tenant, whether it holds the route or gave it back and nobody else took it since:
+    `released_at` null, account replaced, **`held_since` unchanged**. Nobody's leads but its own can
+    lie between.
+  - Another tenant: refused while it is held and for 2 minutes after the release (the clocks of a
+    platform and ours differ); then taken, `held_since` = `p_at`, never before the release.
+  - Two at once: the row's lock decides; one gets it.
+- `platform_api.ads_route_since(platform, kind, external_id, tenant_id)` → `held_since` when
+  **this** tenant holds the route now, else null.
+- `platform_api.ads_routes_of(tenant_id)` → that tenant's routes that are not released, with kind,
+  account and `held_since`. Without it a route whose row is gone could never be found again.
+
+A released row is deleted after 100 days, longer than any platform keeps leads.
 
 No new table that names a tenant, so `RESTORE_OUTSIDE` and `tenants.delete` do not change.
 
@@ -301,11 +318,13 @@ with a `commandId`, then `recordOrigin` in the caller's own `commitChange` with 
 page (part 45), lead finding (part 39), inbox, imports.
 
 **Q41.1609 A deleted record.** Job `origins.clean` on `record.deleted` (queue `bulk`, feature
-`core`, because an origin needs no advertising) deletes the rows of
-`record_origins` for that record, and empties `left_box`, `person_keys` and `record_id` of its
-receipts. The receipt itself stays: without it the next overlapping read would bring the deleted
-person back. `eraseOrigins(tx, typeId, recordId)` is the same work as a function, for the erasure of
-a person (T12I, not built). A record is deleted softly and nothing brings one back today.
+`core`, because an origin needs no advertising) deletes the rows of `record_origins` for that
+record, and empties `left_box`, `person_keys` and `record_id` of its receipts. A receipt in
+`writing` with `matched` false whose record this was ends `done` and loses `fields_box`: else its
+repeat would make the person anew. The receipt itself stays: without it the next overlapping read
+would bring the deleted person back. `eraseOrigins(tx, typeId, recordId)` is the same work as a
+function, for the erasure of a person (T12I, not built). A record is deleted softly and nothing
+brings one back today.
 
 ### Lead forms
 
@@ -320,10 +339,14 @@ because `bindByKeys` replaces it whole; TADC keeps its binding in a table of its
 - `bindLeads(db)` runs at `advertising.started`, before a lead is written while nothing is bound,
   and when staff ask. It stores the binding and `run_role_id`.
 - **The role by rule, not by name** (no CRM word in the server): among the published roles that hold
-  no grant (`grantsOf` gives none), may read and create the bound type and may write its bound
-  required fields, the one that may change the fewest record types; a tie: the lowest id. In the CRM
-  template that is `sales`. No such role: nothing is guessed. The server's code reaches the bound
-  type only (`restrictStore`), whatever else the role may do.
+  no grant (`grantsOf` gives none), may read and create **every** record of the bound type (in the
+  role's service policy neither right has a condition or goes through another record) and may see
+  and write its bound required fields, the one that may change the fewest record types; a tie: the
+  lowest id. In the CRM template that is `sales`. No such role: nothing is guessed. The server's
+  code reaches the bound type only (`restrictStore`), whatever else the role may do. A role that
+  reads only "its own" records is not taken: as a service it would never find what it has just
+  written. The same test, `leadRoleFits`, is made by `leads.setBinding` and again before every
+  write; a role that no longer fits: `waiting`, `role`.
 - No type, no role, a stale binding or a role that is gone: leads wait as receipts (`waiting`,
   reason `unbound` or `role`), alarm `leads_unbound`, and staff set it with `leads.setBinding`.
   When it is set, all waiting receipts go on by themselves.
@@ -357,8 +380,16 @@ string } | null; pageId: string | null }`.
 **Q41.1612 Forms at the platform.** `forms.ts`, `discoverForms`: `listLeadForms` once per scope: per
 account, at Meta per Page of the tenant with that Page's token. When: at the first read of a scope,
 every 6 hours, **and before every read that a Meta bell caused and that found none of its ids** (a
-bell names only the Page, so a new form is not announced). A form is read (`reading` true) when it
-stands in a scope of the tenant; staff can switch one off (`leads.setForm`).
+bell names only the Page, so a new form is not announced).
+- **Which forms are read.** The right to advertise with a Page or an account does not prove that all
+  its forms are this tenant's: an agency's Page or account can serve several clients. So `reading`
+  starts true only for a form that is **ours** (its marker is that of a row this tenant's own plan
+  made) and, outside Meta, for every form of a **managed** account (we opened it for this tenant
+  alone). Every other form starts false: `registerNeeds` tells the tenant `confirm_forms`, and an
+  admin of the tenant (`advertising.leads.setForm`) or staff says whose it is.
+- **Nothing is lost by waiting.** When `reading` becomes true, the next read of that form, or of its
+  account, begins at `held_from` again (`last_complete_at` null), as far back as the platform keeps
+  leads.
 - At Meta `subscribeLeads` is called once per Page, and again after 30 days.
 - A Page that two accounts of the tenant share is read once, by the account of `ads_lead_scopes`
   (the managed one first). When that account closes, the other takes over; the receipts' key does
@@ -372,19 +403,29 @@ confirmed. This track adds one question to that place: `beforeClose(accountId)` 
 its scopes due at once and says "wait" until a read that **began after the last pause was
 confirmed** is complete, for at most 1 hour. Then, in this order: receipts already here go on as
 always; the routes `form` and `hook` of the account are given back, last the route `page`, unless
-another account of the tenant uses the Page. A changed identity does the same for the old Page. What
-was sent after that last read, or cannot be read because the access is already lost, stays at the
-platform and is said so in the notification that TADS sends.
+another account of the tenant uses the Page. A changed identity does the same for the old Page,
+whether `advertising.leads` is on or off. When the same tenant connects again and nobody else here
+held the account or Page meanwhile, it reads on from its last complete read (Q41.1604). When another
+tenant took it, what was sent in the first tenant's last minutes and never read stays at the
+platform; the notification of TADS says so.
 
 **Q41.1614 The hourly sweep.** Job `advertising.leads-sweep` (queue `bulk`, feature
 `advertising.core`), a schedule of 3,600 seconds without `due`. It puts right what a kill, a lost
-hint or a switched-off key left behind: scopes and hints (`ads_due`) for accounts and Pages that are
-new or lost theirs (only with `advertising.leads`); receipts that are `new` for 10 minutes or
-`writing` for 5 without a job; receipts that wait for a reason that has ended (`billing`, `role`,
-`unbound`); routes of closed accounts and changed Pages that were not given back (**also with
-`advertising.leads` off**); unknown ads of Q41.1605. `advertising.started`, a new account, a new
-identity and `leads.setBinding` seed at once where TADS gives an event or a place; the sweep is the
-safety net, so a new account is read within an hour at the latest.
+hint or a switched-off key left behind.
+- With `advertising.leads`: scopes and hints (`ads_due`) for accounts and Pages that are new or lost
+  theirs; receipts that are `new` for 10 minutes or `writing` for 5 without a job; receipts that
+  wait for a reason that has ended (`billing`, `role`, `unbound`); unknown ads of Q41.1605.
+- Always, `matchRoutes(db)`: `ads_routes_of` against the open accounts, their identities and forms,
+  in both directions. A route that no open row uses is given back, **only when it was not taken in
+  the last hour**: a route is claimed before its row is written, and the sweep must not take it from
+  a connection that is just being made. An open row without its route gets it again when it is free
+  (not for a scope with `given_up_at`), else alarm `lead_foreign`: without a route none of its leads
+  is taken.
+
+`matchRoutes` also runs in the daily job of Q41.1642, which has the feature `core`, so a tenant
+whose advertising was switched off does not hold a Page for ever. `advertising.started`, a new
+account, a new identity and `leads.setBinding` seed at once where TADS gives an event or a place;
+the sweep is the safety net, so a new account is read within an hour at the latest.
 
 ### From the platform to a receipt
 
@@ -441,22 +482,25 @@ error restarts it, each restart waits longer, and `leads_behind` rises.
 
 **Q41.1622 Whose lead it is: the proof.** A receipt is written only when all of these hold. The code
 is one function, `acceptLead`, and each line has an attack case.
-1. **The tenant is the job's,** and the scope is held by it **now**: `ads_route_since` for the route
-   `page` (Meta) or `account` (the others) gives an instant, read again for every page of leads. The
-   account is this tenant's own row and active, or closing (Q41.1613).
+1. **The tenant is the job's, and it held the scope when the platform answered.** For every answer,
+   **after it has arrived and before its receipts are written**, `ads_route_since` is read for the
+   route `page` (Meta) or `account` (the others). Null: the whole answer is dropped, the read ends,
+   nothing is stored. A check before the request alone is not enough: the route can change hands
+   while the request waits. A check after it is: an answer holds no lead newer than itself, and up
+   to this check the tenant held the scope without a break. The account is this tenant's own row and
+   active, or closing (Q41.1613).
 2. **The request asked for this scope and nothing else.** Google, LinkedIn, TikTok: `readWire`
    proves that the request names this account. Meta: the form asked for has this Page as `scope_id`,
    and the request goes out with this Page's own token.
-3. **The lead stands in the scope.** Read by form: `formId` is the form asked for; another one is
-   not stored, alarm `lead_foreign`, and the page counts as failed. Read by account: the account is
-   the proof (both wires refuse a lead of another account); an unknown `formId` is stored, and its
-   form gets a row that the next discovery completes.
-4. **`at` is not before the instant `ads_route_since` gives now** (kept in `held_from`, and renewed
-   there when it has changed: a tenant that gave an account up and took it again starts at the
-   second time): the Page's at Meta, the account's elsewhere, never the time we first saw a form. So
-   an account or Page that belonged to another tenant before never brings that tenant's people, and
-   a form that was found late loses nothing. A lead `at` more than 10 minutes in the future:
-   `refused`, `clock`.
+3. **The lead stands in a form this tenant confirmed.** Its form has `reading` true (Q41.1612). Read
+   by form: `formId` is the form asked for; another one is not stored, alarm `lead_foreign`, and the
+   page counts as failed. Read by account (both wires refuse a lead of another account): a lead of a
+   form that is unknown or not confirmed is not stored; the form gets its row, and when it is
+   confirmed or found to be ours, the read begins again at `held_from`.
+4. **`at` is not before the instant step 1 gave** (noted in `held_from`): the Page's at Meta, the
+   account's elsewhere, never the time we first saw a form. So an account or Page that belonged to
+   another tenant before never brings that tenant's people, and a form that was found late loses
+   nothing. A lead `at` more than 10 minutes in the future: `refused`, `clock`.
 5. No value of the lead, of a bell or of a landing address chooses a tenant, an account, a record
    type, a role or a record id.
 
@@ -520,10 +564,15 @@ kill harmless:
    `matched`, **only where `record_id` is still null**; the values that then stand in the row are
    the ones used, so two runs of one receipt cannot fix two ids. Every repeat uses them.
 4. **Write.** New: read the record first; not there, `store.create(typeId, { id, commandId, values
-   })`. After an error read it again: there means done. Not there and `id_taken` or `NotFoundError`:
-   it was made and then deleted (a deleted record keeps its id), so the receipt ends `done` with no
-   origin, no `left_box` and no count, and nothing comes back. Found: `store.update` of **empty**
-   fields only, never of a filled one; a version conflict is tried 3 times.
+   })`. After an error read it again: there means done. Not there, `matched` false, and the create
+   answers `id_taken` or `NotFoundError`, while `leadRoleFits` holds: it was made and then deleted
+   (a deleted record keeps its id), so the receipt ends `done` with no origin, no `left_box` and no
+   count, and nothing comes back. This is the only case in which a lead ends without a record.
+   Found: `store.update` of **empty** fields only, never of a filled one; a version conflict is
+   tried 3 times. The found record is gone or no longer readable: `record_id`, `matched` and
+   `command_id` are cleared and step 2 begins again, because an old record that went away must not
+   take a new lead with it. The same when `type_id` is no longer the bound type and no record was
+   made yet.
 5. **Finish.** One transaction, only from `writing`: `recordOrigin` with source `ad_form` and the
    receipt's id as source key, consent `unknown`, the platform's ids; the day count of Q41.1629;
    state `done`; `fields_box`, `person_keys` and `click_id` null; **every value of the lead that is
@@ -592,8 +641,10 @@ a receipt**: the lead comes from `listLeads` with the account's own access, for 
   again, and taking an entry twice changes nothing.
 - A replay is harmless for the same reason: it causes one more read. More than 60 bells a minute of
   one tenant are counted as one read a minute.
-- `expected` ids that no read has found after 24 hours are struck out, alarm `lead_missing`. Google
-  keeps no expected ids: that they equal the list's is not confirmed.
+- `expected` ids that no read has found after 24 hours are struck out, alarm `lead_missing`. While
+  the Page has a form nobody confirmed, they are struck out without an alarm and without the
+  repeated reads: a bell does not say which form it is of, and the need `confirm_forms` already
+  stands. Google keeps no expected ids: that they equal the list's is not confirmed.
 
 ### Switching off, keeping, alarms
 
@@ -612,12 +663,15 @@ stop is still a lead. A sealed platform (`sealed_at`) stops reading.
 
 **Q41.1642 Keeping.** Job `origins.keep`, daily, `bulk`, feature `core` (personal data goes away
 also for a tenant without advertising), slices of 1,000 rows and 4 seconds, first a look and no
-write when nothing is due: Q41.1606 (120 days, 25 months), Q41.1628 (60 days), receipts and day
-counts 25 months, forms not seen for 25 months. `left_box` stays as long as its record.
+write when nothing is due: `matchRoutes` (Q41.1614), Q41.1606 (120 days, 25 months), Q41.1628 (60
+days), receipts and day counts 25 months, forms not seen for 25 months. `left_box` stays as long as
+its record.
 
 **Q41.1643 Alarms.** New codes: `leads_unbound`, `leads_waiting`, `leads_behind`, `leads_no_access`,
-`leads_maybe_lost`, `lead_missing`, `lead_unreadable`, `lead_foreign`. Ids and codes only, each at
-most once an hour per tenant and account. `defineAlertRule` for `lead_foreign` and `leads_behind`.
+`leads_maybe_lost`, `lead_missing`, `lead_unreadable`, `lead_foreign`, `scope_lost` (an account or
+Page this tenant holds here has answered `auth`, `permission` or `no_account` for 7 days: its real
+owner may have moved it, and it blocks another tenant). Ids and codes only, each at most once an
+hour per tenant and account. `defineAlertRule` for `lead_foreign` and `leads_behind`.
 
 ### Procedures
 
@@ -625,9 +679,15 @@ most once an hour per tenant and account. `defineAlertRule` for `lead_foreign` a
 effect read, no API key): `{ typeId, recordId }` → `{ origin: OriginView | null, answers: {
 question, answer }[] }`. No grant: the right is the right to read the record, checked with the
 caller's own store by `originOf`; no right and no record give the same `NOT_FOUND`. `answers` (from
-`left_box`) come only when the present binding is of this record's type and the caller may see each
-of the bound fields `name`, `email` and `phone` of that record; in every other case, a stale or
-changed binding too, the list is empty.
+`left_box`) come only when the present binding is of this record's type and the caller may see
+**every** bound field of that record, the optional ones too (a second message of a person can stand
+there because the field was filled); in every other case, a stale or changed binding too, the list
+is empty.
+
+`advertising.leads.forms` (read) and `advertising.leads.setForm` (`{ formId, reading }` → `{ ok }`,
+change) carry the grant `config.edit.workflows`, as the module's other procedures do; `setForm` also
+asks for an admin (`tenantAdmins`), because it says whose people these are. `forms` gives id, name,
+platform, `reading` and whether it is ours. A form of another tenant: `NOT_FOUND`.
 
 **Q41.1651 For staff.** Router `admin.advertising.leads`; a staff procedure writes rows and queues a
 job, never waits for a platform, and leaves the tenant's and the staff audit row.
@@ -638,7 +698,8 @@ job, never waits for a platform, and leaves the tenant's and the staff audit row
 | `leads.forms` | `advertising.read` | forms with name, marker, fields to make by hand, last read, next read, bell seen |
 | `leads.retry` | `advertising.manage` | `{ tenantId, receiptIds }`, at most 200: `waiting` → `new`. Not `expired`, `done`, `test`, `refused` |
 | `leads.setBinding` | `advertising.manage` | `{ tenantId, typeId?, fields?, roleId? }`; without `typeId` the rule of Q41.1610 runs again; with it, `fields` names the field id for each key (`name` required) and each is checked for its type as `by-keys.ts` does; type and role must be live in that tenant's published configuration; a role with a grant is refused (`role_too_wide`); one that may not read and create the type: `role_cannot_create` |
-| `leads.setForm` | `advertising.manage` | `{ tenantId, formId, reading }` |
+| `leads.setForm` | `advertising.manage` | `{ tenantId, formId, reading }`, with who and when |
+| `leads.releaseScope` | `advertising.manage` | `{ tenantId, platform, scopeId, reason }`: gives a Page or account route back that the tenant no longer controls (alarm `scope_lost`), sets `given_up_at`; the tenant gets it again only by naming it anew |
 
 ### Proof
 
@@ -653,15 +714,20 @@ code.
 **Q41.1661 Isolation and permissions.** `isolation-inputs/advertising-tadi.ts`,
 `isolation-jobs/advertising-tadi.ts`, the new functions in `isolation-inputs/platform-api.ts`, the
 open route by hand as `test/isolation/schedule.test.ts` does; `packages/permissions/test/matrix/`:
-`leads.origin` for a person who may not read the record, may read it without `email`, may read all;
-the staff matrix for each staff procedure.
+`leads.origin` for a person who may not read the record, may read it without `email`, without
+`message`, may read all; the staff matrix for each staff procedure.
 
 **Q41.1662 Attack cases, written before the code.** `test/advertising/leads/attacks/*.json`, run as
 TADS's are. At least:
 1. A Page, form or account moves from tenant A to B while leads of A's time are still at the
    platform; A keeps another account, or has `advertising.leads` off, while its Page moves. A form
    of A listed in B's account. Two tenants under one manager account. Two accounts of one tenant on
-   one Page.
+   one Page. **The route changes hands between the request and its answer,** and between two pages
+   of one read. An agency's Page and an agency's account with forms of three clients. A tenant that
+   loses a Page, never disconnects, and gets access again after B had it. The same tenant away and
+   back, with and without another holder between. A process killed between claiming a route and
+   writing its row; between changing a Page and giving the old one back; the sweep at that moment. A
+   clock of the platform 5 seconds ahead.
 2. A bell with a wrong signature, another app's signature, an unknown Page, a Page of B with lead
    ids of A, 1,000 entries, a repeat a year later, a body of 262,145 bytes; Google's address of A
    with the key of B, and an address that was given back.
@@ -672,7 +738,8 @@ TADS's are. At least:
 5. A receipt id of B in a job of A; a record id of B, or of a record the caller may not read, in
    `leads.origin`; `setBinding` with a role or type of B.
 6. A person's data in any log line, event, audit row, alarm, job payload, staff answer or error.
-7. The lead role widened after binding; the bound type swapped; the role deleted between two steps.
+7. The lead role widened after binding, or given a condition on `read`; the bound type swapped; the
+   role deleted; the found record deleted: each between any two steps of Q41.1627.
 
 **Q41.1663 KAD4: nothing lost, nothing twice.** `node tools/kpi/ads-leads.mjs --only KAD4 [--leads
 <n>] [--seed <n>] [--plant <name>|all] [--gate]`: 10,000 submissions over 40 tenants and four
@@ -682,16 +749,16 @@ are fixed, after the create, before the finish), two workers in a quarter of the
 disconnected and connected again, a managed and a connected account on one Page. Compared with the
 simulator's truth: lost 0, records made twice 0, origins missing 0, counts wrong 0, values of a
 person found neither in the record nor in `left_box` 0. **Not counted as lost, but counted and
-printed apart:** leads sent after the last read before an account closed, or while the tenant did
-not hold the account or Page (Q41.1613). They must be exactly those by the simulator's clock, or the
-run fails. Planted faults that must be found: `key_without_time`, `from_newest_lead`,
+printed apart:** leads that were not read before another tenant took the account or Page (Q41.1613),
+and leads of forms nobody confirmed. They must be exactly those by the simulator's clock, or the run
+fails. Planted faults that must be found: `key_without_time`, `from_newest_lead`,
 `cursor_before_receipts`, `no_fixed_id`, `tiktok_resume`, `no_last_read`.
 
 **Q41.1664 KAD18: the right tenant.** `--only KAD18`: 10,000 submissions among 200 tenants with
 accounts, Pages and forms moving between them, plus every case of Q41.1662 points 1 to 4: leads or
-origins in a tenant that is not theirs: 0. Planted: `skip_held_from`, `skip_scope_check`,
-`route_kept_after_move`. It also counts what the new holder failed to get after a move: 0 after one
-hour.
+origins in a tenant that is not theirs: 0. Routes, leads and jobs all use the set clock. Planted:
+`skip_held_from`, `check_before_request`, `route_kept_after_move`, `read_unconfirmed_form`. It also
+counts what the new holder failed to get after a move: 0 after one hour.
 
 **Q41.1665 KAD10: how fast.** `--only KAD10`: with the set clock and the job runner of `main`, one
 drain a minute as the cron does: from the submission to the record, for every lead of a form with a
@@ -793,9 +860,9 @@ Q41.1610. `registerOutcomeFigures`: Q41.1629. Answers up to 8 MiB: TADH's limit,
 4. **A bell never carries a lead in.** Design 10.1 lets the job fetch the announced lead; reading
    the list instead gives one path for all platforms, needs no trust in an id from outside, and
    Google's ids are not confirmed equal.
-5. **No older leads, and none from a gap.** What was sent before this tenant held the account or
-   Page, or after it gave it up, stays at the platform. That is what keeps another tenant's people
-   out, and nobody asked for an import.
+5. **No leads from before this tenant held the account or Page.** They stay at the platform. That is
+   what keeps another tenant's people out, and nobody asked for an import. A tenant that comes back
+   when nobody else here held it in between goes on where it stopped.
 6. **The role is found by a rule** and stored; design 10.1 let `start` set a role by the template's
    name, but the CRM template has no lead role and the server may not know its names.
 7. **`templates/crm/ads/leads.json` is the expected result of a test,** not read by the server,
@@ -811,10 +878,15 @@ Q41.1610. `registerOutcomeFigures`: Q41.1629. Answers up to 8 MiB: TADH's limit,
 11. **`leads.origin` asks for no grant.** Design 8.1 gives all tenant procedures of the module
     `config.edit.workflows`; where a lead came from is for whoever may read the lead, who mostly
     does not build workflows. The answer holds no money.
-12. **At Meta the Page is the proof,** and a tenant's Page is read once although two of its accounts
-    use it. The route `form` of TADS stays, but proves nothing here.
+12. **A form that is not ours is read only after somebody confirmed it** (Q41.1612). The plan's own
+    forms, the normal case, need nobody. Reading every form of a Page or connected account would
+    bring the people of an agency's other clients. At Meta the Page is the proof of the tenant, and
+    a tenant's Page is read once although two of its accounts use it. The route `form` of TADS
+    stays, but proves nothing here.
 13. **A few edits in TADS's merged files** (file table), because its exports have no place for forms
-    made by hand, for looking up a lost form, or for a last read before an account closes.
+    made by hand, for looking up a lost form, or for a last read before an account closes; and three
+    route functions of its migration 4115 are replaced by `4152`, because a route has to know since
+    when it is held.
 14. **20 steps instead of 13:** the check of the merged tracks, attack cases before the code, the
     origins as a part of their own, scopes and routes, reading apart from the proof, 5,000 tenants,
     and the documents are not in the design's outline.
@@ -826,7 +898,8 @@ Q41.1610. `registerOutcomeFigures`: Q41.1629. Answers up to 8 MiB: TADH's limit,
 | Step | Screen | Must do | Procedures |
 | --- | --- | --- | --- |
 | TADIS15 | Record page of a lead | Where it came from: source, platform, campaign, ad, day; the answers without a field | `advertising.leads.origin` |
-| TADIS15 | Staff: Leads | States without values, why one waits, retry, type and role, forms to make by hand | `admin.advertising.leads.*` |
+| TADIS15 | Tenant: Forms to confirm | "Are these forms yours?": name and platform of each, yes or no | `advertising.leads.forms`, `.setForm` |
+| TADIS15 | Staff: Leads | States without values, why one waits, retry, type and role, forms to make by hand, a Page or account to give back | `admin.advertising.leads.*` |
 
 ## Step outline
 
@@ -851,13 +924,13 @@ one is split by its builder's report, not cut.
 | TADIS01 | Check what was merged | docs | Names of "Where the track starts" checked, differences in `docs/DECISIONS.md`, shared files against all branches. Proven by `node tools/verify.mjs --only check` | `sonnet` medium | none | Q41.1601 |
 | TADIS02 | Attack cases and leads first | test | `attacks/*.json` with reader and list; lead fixtures of four platforms with the expected mapped result; `sim/leads.ts`. Proven by `T` | `opus` high | Opus | Q41.1660, 1662 |
 | TADIS03 | Tables | build | `4150`, `4151`, lists, factories, grants. Proven by `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k1 --gate` | `opus` high | Opus | Q41.1602, 1603 |
-| TADIS04 | Platform side | build | `4152`, typed methods, isolation inputs, the switch in the tool, `dueLimit` with the test that other schedules are unchanged. Proven by the same commands and `pnpm test packages/jobs` | `opus` high | Opus | Q41.1604, 1620, 1641 |
+| TADIS04 | Platform side | build | `4152` with 50 callers at once on one route, typed methods, isolation inputs, the switch in the tool, `dueLimit` with the test that other schedules are unchanged. Proven by the same commands and `pnpm test packages/jobs` | `opus` high | Opus | Q41.1604, 1620, 1641 |
 | TADIS05 | Origins | build | `origins/{record,read,sources}`, clean job, HOWTO recipe, tests with 20 calls at once. Proven by `pnpm test packages/server/test/origins` | `opus` high | Opus | Q41.1605 to 1609 |
 | TADIS06 | Rules and fields | build | `rules.ts`, `field-names.json`, `map-fields.ts` against the fixtures. Proven by `T` | `sonnet` medium | Opus | Q41.1601, 1626 |
 | TADIS07 | Type and role | build | `binding.ts`, `templates/crm/ads/leads.json` and its test. Proven by `T` | `opus` high | Opus | Q41.1610 |
 | TADIS08 | Lead forms from a plan | build | Steps of `create_lead_form`, the fact, the waiting reason, the read-back, the `pageId` argument. Proven by `pnpm test packages/server/test/advertising` | `opus` high | Opus | Q41.1611 |
 | TADIS09 | Scopes, forms, routes, sweep | build | `forms.ts`, `scopes.ts`, `beforeClose`, the hourly sweep. Proven by `T`, `pnpm kpi:k1 --gate` | `opus` high | Opus | Q41.1612 to 1614 |
-| TADIS10 | Whose lead it is, and receipts | build | `accept.ts`, writing receipts and the cursor, `held_from`, each attack case of moves. Proven by `T` | `opus` high | **Fable** (which tenant, by what proof; with `scopes.ts` and `4152`) | Q41.1622, 1623, 1621 (3) |
+| TADIS10 | Whose lead it is, and receipts | build | `accept.ts`, writing receipts and the cursor, `held_from`, each attack case of moves. Proven by `T` | `opus` high | **Fable** (which tenant, by what proof; with `forms.ts`, `scopes.ts`, `matchRoutes` and `4152`) | Q41.1622, 1623, 1621 (3) |
 | TADIS11 | Reading | build | `read.ts`, the job, due times, pace, the table of answers, bad leads. Proven by `T` | `opus` high | Opus | Q41.1620, 1621, 1624, 1625 |
 | TADIS12 | Receipt to record | build | `write.ts`: claim, find, fix, write, finish; the kill points as fixed cases. Proven by `T` | `opus` high | **Fable** (written as which role, into which record; with `binding.ts`) | Q41.1627, 1628 |
 | TADIS13 | The open route | build | `routes/advertising-hooks.ts`, limiter line, challenge, bells. Proven by `T`, `pnpm test packages/server/test/request-path` | `opus` high | **Fable** (open route, proof, which tenant) | Q41.1630 to 1632 |
