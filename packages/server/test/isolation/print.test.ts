@@ -276,6 +276,13 @@ const app = testApp();
 let w: World;
 let before: Record<string, string>;
 let memberOfA: TestSession;
+/** What the jobs the setup left due for A did when they ran, with B beside them (case 8). */
+let backlogOfA: {
+  ran: number;
+  changedOfB: string[];
+  callsBeyondA: ObjectCall[];
+  printed: ReturnType<typeof readFakePdfs>;
+};
 
 let ws: PrintWorkspace;
 let wsApp: ReturnType<typeof testApp>;
@@ -288,6 +295,19 @@ beforeAll(async () => {
   registerServerJobs();
   w = await createWorld(app);
   memberOfA = await signInAs(w.a.memberEmail, w.a.ids.host);
+  // The jobs `createWorld` left due (about 45 a tenant) run here, so that case 8 runs its own only.
+  // A's run while B's are still due, and B is watched as in case 8, which asserts what they did.
+  const untouched = await fingerprint(w.b);
+  const printedBefore = readFakePdfs().length;
+  objectCalls.length = 0;
+  const ran = await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
+  backlogOfA = {
+    ran: ran.length,
+    changedOfB: changed(untouched, await fingerprint(w.b)),
+    callsBeyondA: callsBeyond(w.a.ids.tenantId),
+    printed: readFakePdfs().slice(printedBefore),
+  };
+  await runJobsUntilIdle({ tenantIds: [w.b.ids.tenantId] });
   before = await fingerprint(w.b);
 
   ws = await printWorkspace(extras());
@@ -1037,6 +1057,11 @@ describe('T10A: the print jobs across tenants (the isolation world)', () => {
   it("T10A case 8: tenant job print.render: a run for A reads and writes nothing of B, and B's output id in A's payload finds nothing", async () => {
     const a = w.a.ids;
     const b = w.b.ids;
+    // The jobs the setup left due for A touched nothing of B either.
+    expect(backlogOfA.ran).toBeGreaterThan(0);
+    expect(backlogOfA.changedOfB, 'what of tenant B the backlog of A changed').toEqual([]);
+    expect(backlogOfA.callsBeyondA).toEqual([]);
+    for (const p of backlogOfA.printed) expect(leaksOf(p, w.b)).toEqual([]);
     const asked = await callAs(app, asA(), 'print.render', doc(a.printPageId, a.recordId));
     status(asked, 200);
     const outputId = (asked.data as { outputId: string }).outputId;
