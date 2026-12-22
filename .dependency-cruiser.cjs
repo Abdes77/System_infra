@@ -7,6 +7,7 @@ const folders = [
   'apps/admin',
   'apps/portal',
   'apps/worker',
+  'packages/ads',
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
@@ -60,6 +61,8 @@ const browserFormula = { subs: ['index', 'eval', 'print'] };
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
+  // Pure advertising arithmetic (TADKS01, design part 41 14.4): money and canonical JSON only.
+  'packages/ads': [T('money'), T('workflow', { subs: ['canonical'] })],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
   'packages/db': [],

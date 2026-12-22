@@ -140,6 +140,10 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Generated histories in the tests of @erp/ads (TADKS01; MIT, development only).
+  'fast-check': '5',
+  // Width of a character in the text lengths of @erp/ads (TADKS01; MIT).
+  'get-east-asian-width': '1',
 };
 
 const errors = [];
