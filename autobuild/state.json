@@ -4,7 +4,14 @@
   "started_at": "2026-12-18T19:23:51Z",
   "runner": "016VpDmn71B6eCykWV8NqTL5",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TSCH2S02",
+    "phase": "build",
+    "attempt": 1,
+    "base": "774bd7a3eb8c64fefb5a19baa01b68553e6fb398",
+    "issued": false,
+    "issued_at": "2026-12-22T22:49:18Z"
+  },
   "steps": {
     "TSCH2S01": {
       "status": "done",
@@ -18,7 +25,7 @@
     },
     "TSCH2S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TSCH2S03": {
       "status": "todo",
@@ -71,6 +78,14 @@
     "TSCH2S10": {
       "status": "todo",
       "attempts": 0
+    },
+    "TSCH2S05a2": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TSCH2S07c": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -92,7 +107,7 @@
     "TSCH2S09",
     "TSCH2S10"
   ],
-  "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T19:24:00Z",
-  "taken_over_at": "2026-12-22T21:19:36Z"
+  "taken_over_at": "2026-12-22T22:49:25Z"
 }
