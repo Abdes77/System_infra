@@ -1,7 +1,8 @@
 # What goes to Meta and what comes back
 
 Track TADF. The fixtures and the code of `packages/ads-wire-meta` are written from this document. The part on
-reading, the error codes and the tables were read on 22 December 2026 (TADFS01a), for version v27.0.
+reading, the error codes and the tables were read on 22 December 2026 (TADFS01a), the part on changing and the open
+points on the same day (TADFS01b), for version v27.0.
 
 How to read it:
 
@@ -85,7 +86,7 @@ marketing messages). Everything else in those pages uses `access_token` as a par
 - Not confirmed:
   - **the unit of `amount_spent`**: the reference names none. A selected answer in Meta's own forum, by a user, shows both fields in cents of a BRL account (https://developers.facebook.com/community/threads/325786402174571/, `forum-account-balance.txt`: `"amount_spent":"5120944"`, `"spend_cap":"5304148"`). It fits "with respect to spend_cap". For the live check
   - whether `spend_cap` is absent or `"0"` when no cap was ever set: read both as none
-  - whether `amount_spent` starts again after a new cap (TADFS01b)
+  - whether `amount_spent` starts again when an account gets its **first** cap. When a cap is changed it does not ("Open points")
 
 ### listIdentities
 
@@ -324,6 +325,317 @@ marketing messages). Everything else in those pages uses `access_token` as a par
   - how an empty list reads inside: absent, or with empty `data`. Absent must not become an error, because then `none` could never be said
   - which token: the guide asks for the token of an Admin system user for the pending list
 
+## Changing
+
+Read on 2026-12-22 (TADFS01b), for v27.0. Holds for all changes:
+
+| Point | What the page says | Page |
+| --- | --- | --- |
+| Address, token | as for reading: `https://graph.facebook.com/v27.0/...`, and only this host | the pages of each operation |
+| Body | Meta's references show form fields (`-F`), the guides on lead ads, call ads and leads show JSON with `Content-Type: application/json`. **JSON is shown for `campaigns`, `adsets`, `ads`, `adcreatives` and `leadgen_forms`**; for the other changes it is not shown | https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create (`leads-creating.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/call-ads (`call-ads.txt`) |
+| Key against repeats | header `X-Client-Idempotent-Key`: 1 to 128 characters of `a-z A-Z 0-9 - _`, kept 7 days, one key per request **in the whole account** (a campaign and its ad set need two keys). Only for `POST` to `/campaigns`, `/adsets`, `/ads`, `/adcreatives`; every other change ignores it, batches must not have it | https://developers.facebook.com/documentation/ads-commerce/marketing-api/idempotent-requests (`idempotent.txt`) |
+| What a repeat gives | the first answer, or only the id; if the first one failed and made nothing, it is tried as new; the same key with other contents: 100/1349016, nothing is made. Two at the same time: one can fail, repeat it | same |
+| Budget and bid, unit | the smallest unit of the account's currency (cents of USD, whole yen), as a whole number | https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/budgets (`budgets.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adsets (`account-adsets.txt`, `bid_amount`) |
+| **Account cap, unit** | **whole units with decimals (`23.50`): another unit than budgets and bids** | https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account (`ad-account.txt`) |
+| Success | creating: `{"id":"..."}`; changing: `{"success":true}`. The references of creating also name a member `success`, no example shows it | the pages of each operation |
+
+### createCampaign
+
+- Method and path: `POST /act_<account id>/campaigns`
+- Fields:
+  - `name` string; no greatest length on the page
+  - `objective` enum: `OUTCOME_LEADS`, `OUTCOME_TRAFFIC` (also `_APP_PROMOTION`, `_AWARENESS`, `_ENGAGEMENT`, `_SALES`). The old names without `OUTCOME_` are deprecated since v17.0, though still in examples
+  - `status` enum: only `ACTIVE` and `PAUSED` when creating. No default is named, so always sent
+  - `buying_type` string: `AUCTION` (default) or `RESERVED`
+  - `special_ad_categories` list, **required**: `NONE`, `EMPLOYMENT`, `HOUSING`, `FINANCIAL_PRODUCTS_SERVICES` (since 14 January 2025 in place of `CREDIT`), `ISSUES_ELECTIONS_POLITICS`, `ONLINE_GAMBLING_AND_GAMING`; an empty list also means none
+  - `special_ad_category_country` list of two-letter codes; must be set with any category; left out, Meta takes the tax country of the account for housing, employment and finance
+  - `daily_budget` int64, smallest unit; on the campaign or on the ad sets, never both
+  - `bid_strategy` enum: `LOWEST_COST_WITHOUT_CAP`, `LOWEST_COST_WITH_BID_CAP`, `COST_CAP`, `LOWEST_COST_WITH_MIN_ROAS`. **Always sent: the page calls `LOWEST_COST_WITH_BID_CAP` the default when none is named**
+  - limits: at most 200 ad sets in a campaign; above 70 the bid strategy cannot be changed any more
+  - `is_adset_budget_sharing_enabled` boolean: required since v24.0 when the budget is on the ad sets, not needed with a budget on the campaign; the reference's own example sends `0`
+  - header `X-Client-Idempotent-Key`
+- Answer: `{"id":"4001"}`
+- Errors: 100, 190, 200, 300, 613, 2635, 80004; 100/1349016 (key); 2238055 (budget too low for all ad sets); 4834002, 4834005, 4834011 (budget sharing: together with a campaign budget, without a bid strategy, not named); 2708008 (not cleared for politics)
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/campaigns (`account-campaigns.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group (`campaign-md.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category (`special-ad-category.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/guides/advantage-campaign-budget (`adset-budget.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/guides/adset-budget-sharing (`adset-sharing.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/idempotent-requests (`idempotent.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs:
+  - `start_time` and `stop_time` stand in the list of fields one can send, but the same page says of both that they are read only on a campaign. So they are not sent, as the spec says
+  - a day may cost up to **75 %** more than the daily budget since v24.0 (a week from Sunday to Saturday never more than 7 times); the page on budgets still says 25 % (https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version24.0, `v24-m.txt`). The design's 1.75 is right
+- Not confirmed: the greatest length of `name`; that Meta takes a budget on the campaign together with `is_adset_budget_sharing_enabled` 0 (only `true` is refused by a named code)
+
+### createAdGroup
+
+- Method and path: `POST /act_<account id>/adsets`
+- Fields:
+  - `name` string, at most 400 characters, required; `campaign_id`; `status` `ACTIVE` or `PAUSED`
+  - `billing_event` `IMPRESSIONS` (allowed for every goal below)
+  - goal, with `destination_type`, `optimization_goal`, `promoted_object`:
+
+    | Our goal | Objective | `destination_type` | `optimization_goal` | `promoted_object` |
+    | --- | --- | --- | --- | --- |
+    | leads | `OUTCOME_LEADS` | `ON_AD` | `LEAD_GENERATION` | `{"page_id":"3001"}`, required |
+    | calls | `OUTCOME_LEADS` | `PHONE_CALL` | `QUALITY_CALL` | `{"page_id":"3001"}` |
+    | sales, visits | `OUTCOME_TRAFFIC` | `WEBSITE` | `LINK_CLICKS` | none |
+
+  - `bid_amount` integer, smallest unit; **required** when the campaign's strategy is `LOWEST_COST_WITH_BID_CAP` or `COST_CAP`; at least 2 US cents (or of like value) with `IMPRESSIONS`
+  - `end_time`, `start_time` datetime with offset, such as `2015-03-12 23:59:59-07:00`; the example of a change has `2013-10-02T00:00:00-0700`. **`end_time` 0 means no end: never sent**
+  - `targeting`, required, with at least one place:
+    - `geo_locations`: `countries` `["US"]`; `regions` `[{"key":"3847"}]` (at most 200); `cities` `[{"key":"2430536"}]` (at most 250; `radius` 17 to 80 km with `distance_unit`); `zips` `[{"key":"US:94304"}]` (at most 50,000); `custom_locations` `[{"latitude":36,"longitude":-121,"radius":5,"distance_unit":"kilometer"}]` (at most 200; 1 to 80 km). **The unit is miles unless named**
+    - `excluded_geo_locations`: the same members
+    - `age_min` from 13, default 18; `age_max` at most 65, which means 65 and older; `genders` `[1]` men, `[2]` women, left out for all
+    - `locales`: list of Meta's numbers, at most 50; `flexible_spec` `[{"interests":[{"id":"6003107902433"}]}]`
+    - `targeting_automation` `{"advantage_audience":0}`: must be named since v23.0
+    - `user_age_unknown` boolean: people on WhatsApp whose age Meta does not know; **left out it counts as true** where the place "WhatsApp Status" is included
+    - `location_types` must **not** be sent (1870199); the only meaning left is people who live in or were recently in the place
+  - `dsa_payor`, `dsa_beneficiary` strings, at most 512 characters, see "Open points"
+  - `regional_regulated_categories`, `regional_regulation_identities`: the like for Taiwan, Singapore, Thailand, Australia, Malaysia, Brazil and securities in the US, see "Open points"
+  - header `X-Client-Idempotent-Key`
+- Answer: `{"id":"5001"}`
+- Errors: 100, 190, 200, 368, 900, 2635, 2641 (place restricted), 2695, 80004; 100/1349016 (key); 100/3858079, 100/3858081, 3858634, 3858636 (payor or beneficiary); 100/1815946 (`radius` with several places); 1870199 (`location_types`); 1487033 (end not in the future); 1885204 (a bid where it must be automatic); 1885621 (budget on both)
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adsets (`account-adsets.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign (`adset-md.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group (`campaign-md.txt`, the table of goals); https://developers.facebook.com/documentation/ads-commerce/marketing-api/call-ads (`call-ads.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create (`leads-creating.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/basic-targeting (`basic-targeting-md.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-expansion/advantage-audience (`adv-audience.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/billing-events (`billing-events.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/error-reference (`error-ref-md.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs:
+  - **the shop is not opted out here.** The spec does it on the ad set; Meta's switch `destination_spec` stands on the creative (see createAd and "Tables")
+  - `PHONE_CALL` is not in the reference's list of `destination_type`, but in the guide on call ads and in the table of goals. The table names `page_id` for calls under leads and sales, and nothing under traffic; the guide on call ads sends no `promoted_object` at all. We send the Page
+  - the guides on lead ads and call ads call `bid_amount` required; the reference requires it only with a cap or target
+  - the page warns that `radius` with several places can give 100/1815946 and advises one ad for each place
+- Not confirmed:
+  - a city without `radius`: the page says to name `key`, `radius` and `distance_unit`, and shows no example without
+  - `WEBSITE` with `OUTCOME_TRAFFIC` and `LINK_CLICKS`: the table of goals has the pair with `destination_type` empty and an app as promoted object; the restrictions on the ad set's page name "Website" for traffic
+  - the shortest run: a daily budget **on the ad set** needs more than 24 hours between start and end; for a budget on the campaign nothing is said
+  - whether interests are widened for link clicks although nothing asks for it: v19.0 says `targeting_optimization` is no longer accepted there and speaks of goals with no way out (https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version19.0, `v19-m.txt`); the page on detailed targeting says it is off by default (`adv-detailed.txt`)
+  - whether `COST_CAP` works with `QUALITY_CALL`: the table of bid strategies only has the old objectives (https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/bid-strategy, `bid-strategy.txt`)
+
+### createAd
+
+- Method and path: `POST /act_<account id>/ads`, with the creative inside
+- Fields:
+  - `name` string, required; `adset_id`; `status` `ACTIVE` or `PAUSED` (the guide on Advantage+ says left out means `PAUSED`; always sent)
+  - `creative` object, required: a `creative_id`, or the whole creative as here
+  - `creative.name` at most 100 characters
+  - image ad: `creative.object_story_spec` `{"page_id":"3001","link_data":{"link":"https://example.com/l/abc","message":"Main text","name":"Headline","description":"Short text","image_hash":"<hash>","call_to_action":{"type":"LEARN_MORE","value":{"link":"https://example.com/l/abc"}}}}`. `link` must be the same as the button's
+  - video ad: `{"page_id":"3001","video_data":{"video_id":"8001","image_hash":"<hash>","title":"Headline","message":"Main text","link_description":"Short text","call_to_action":{"type":"LEARN_MORE","value":{"link":"https://example.com/l/abc"}}}}`. The still is `image_hash` or `image_url`; `link_description` needs a button
+  - lead form: `link_data.link` `https://fb.me/` and `call_to_action` `{"type":"SIGN_UP","value":{"lead_gen_form_id":"9001"}}`; allowed buttons `APPLY_NOW`, `DOWNLOAD`, `GET_QUOTE`, `LEARN_MORE`, `SIGN_UP`, `SUBSCRIBE`. With a video the button's `value` holds `link` and `lead_gen_form_id`
+  - call: `call_to_action` `{"type":"CALL_NOW","value":{"link":"tel:+16505551212"}}`; `link_data.link` is a page of the business. **The number must be of the country the ad is shown in**
+  - buttons of `callToAction`: `LEARN_MORE`, `CONTACT_US`, `GET_QUOTE`, `BOOK_NOW`, `CALL_NOW`, `SHOP_NOW`, `SIGN_UP`: all in the reference's list
+  - a link has at most 1,000 characters. The lengths of title (25) and text (90) on the page are advice
+  - `creative.degrees_of_freedom_spec.creative_features_spec`: one entry per change by Meta, `{"enroll_status":"OPT_OUT"}`; names in "Tables"
+  - `creative.contextual_multi_ads` `{"enroll_status":"OPT_OUT"}`: left out, the ad is shown together with other advertisers' ads
+  - `creative.destination_spec` `{"destination_type":"WEBSITE_AND_SHOP_OPT_OUT"}`: left out, people can be sent to the shop
+  - header `X-Client-Idempotent-Key`
+- Answer: `{"id":"6001"}`; the ad then waits for Meta's review
+- Errors: 100, 105, 190, 194, 200, 368, 500, 613, 2635, 80004; 100/1349016 (key); 3858152 (the ad set lacks beneficiary or payer); 1373054 (button); 1885029 (another Page than the ad set's); 2446383 (link missing); 613/1487225 (too many ads for the daily limit)
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/ads (`account-ads-md.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/adgroup (`adgroup-md.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-creative (`adcreative-md.txt`); https://developers.facebook.com/docs/marketing-api/reference/ad-creative-link-data/ (`link-data.txt`); https://developers.facebook.com/docs/marketing-api/reference/ad-creative-video-data/ (`video-data.txt`); https://developers.facebook.com/docs/marketing-api/reference/ad-creative-link-data-call-to-action/ (`link-data-cta.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create (`leads-creating.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/call-ads (`call-ads.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/advantage-creative/get-started (`creative-adv-start.txt`, an ad with the creative and its switches inside); https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version26.0 (`v26-m.txt`) and version27.0 (`v27-m.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs:
+  - for leads the text says the link can only be `https://fb.me/`; the examples beside it send `http://fb.me/`. We follow the text
+  - `link` must equal the button's link, but the guide on call ads has a web page in one and `tel:` in the other
+- Not confirmed:
+  - **that one space as description stops Meta from taking a text from the website.** No page says it. Only for ads with several texts it says that a missing description is taken from the link (`creative-options.txt`)
+  - that `destination_spec` is taken inside `POST /ads`: the change log names only `/adcreatives`, and the reference of the creative does not list the field
+  - that every name in "Tables" is accepted as `OPT_OUT`; the reference of creating lists only seven names (`account-adcreatives-md.txt`)
+  - whether `CALL_NOW` is shown in Facebook Stories: the page says it is not supported there, not what happens
+  - on Instagram: without an Instagram account in the creative Meta may use the Page's (track TADF2)
+
+### uploadImage
+
+- Method and path: `POST /act_<account id>/adimages`
+- Fields:
+  - `bytes`: the image as base64 text; or `copy_from` with another account and hash. No link
+  - `name`: **not in the list of fields**; the page only says that the file name must have an ending such as `sample.jpg`. A stored name has at most 100 characters
+  - greatest size: found nowhere for this path; 8 MB for an image inside a creative (`image_file`)
+- Answer: `{"images":{"photo.jpg":{"hash":"02bee5277ec507b6fd0f9b9ff2f22d9c","url":"https://example.com/i","name":"photo.jpg","width":1200,"height":1200}}}`: a map with one member; its key is not explained. `url_256_height` and `url_256_width` come as text
+- Errors: 100, 190, 200, 368, 613, 80004
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adimages (`adimages.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-image (`adimages-ref.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs: the spec sends `name`; the page does not list it. Its example with `bytes` sends nothing else
+- Not confirmed: that `name` is accepted or needed; JSON as body (the example is a form); which key the map has when only `bytes` is sent; that the same picture gives the same hash (the page says the hash identifies the image, so a repeat should do no harm)
+
+### uploadVideo
+
+- Method and path: `POST /act_<account id>/advideos`
+- Fields: `file_url` string (no description on this page); `name` string, the name in the library; `title` less than 255 characters. The guide says of a link: http or https, public, no sign-in
+- Answer: `{"id":"8001"}`. The reference's list has `id`, `video_id`, `success`, `upload_session_id` and more: read `id`, else `video_id`
+- Errors: 100, 190, 200; 389 (the file cannot be fetched from the link), 351, 352 (format not supported), 382 (too small), 6000, 6001 (try again), 222
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/advideos (`advideos-md.txt`); host: https://developers.facebook.com/docs/video-api/overview (`video-overview.txt`); the guide: https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/videoads/fbvideoads (`fbvideoads-md.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs: Meta's present guide for video ads uses another way in three steps: `POST /act_<id>/video_ads?upload_phase=start`, then a request to `rupload.facebook.com` with `file_url` as a header, then `upload_phase=finish`. The reference still has `/advideos` with `file_url`, in one request. We keep it: one operation is one request, and no second host is needed
+- Not confirmed: a whole example of `/advideos` with `file_url` and its answer (none is shown on a page still online); how long Meta needs the link to stay open; that `/advideos` stays, now that the guide has left it
+
+### setStatus
+
+- Method and path: `POST /<campaign id>`, `POST /<ad set id>`, `POST /<ad id>`
+- Fields: `status` enum `ACTIVE`, `PAUSED`, `ARCHIVED`, `DELETED`. At most 100,000 archived campaigns, ad sets and ads each in an account
+- Answer: `{"success":true}`
+- Errors: campaign: 100, 190, 200, 613, 801, 2635, 80004; for all: 613/4841018 (same object changed within 30 s), 1487990 (too many archived ads), 1487056, 1487566, 1885088 (already archived or deleted), 1487007 (the ad set has ended)
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group (`campaign-md.txt`, Updating); https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/manage-campaigns (`manage-campaigns.txt`, `PAUSED`, `ACTIVE`, `ARCHIVED`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/best-practices/manage-your-ad-object-status (`object-status.txt`, `ARCHIVED` for an ad); https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/advantage-creative/get-started (`creative-adv-start.txt`, `ACTIVE` for an ad)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs:
+  - the pages of the ad set and the ad still show the old names `campaign_status` and `adgroup_status` in their examples of a change; their lists of fields and the newer guides have `status`
+  - one guide says an archived campaign can be set back to `ACTIVE`, the page on states says it can only be deleted. We never set anything back
+- Not confirmed: the answer for an ad set and an ad (their pages list no answer of a change; a campaign's does)
+
+### setBudget
+
+- Method and path: `POST /<campaign id>`
+- Fields: `daily_budget` int64, smallest unit: `2000` is 20.00 USD, and 2,000 yen
+- Answer: `{"success":true}`
+- Errors: 100, 190, 200, 613, 801, 2635, 80004; too low: 1885272, 1885650, 2238055, 1487901; 1885621 (budget on campaign and ad set); 613/4841018 (within 30 s)
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group (`campaign-md.txt`, Updating); https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/manage-campaigns (`manage-campaigns.txt`, the request); https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/budgets (`budgets.txt`, the unit); https://developers.facebook.com/documentation/ads-commerce/marketing-api/overview/rate-limiting (`rate-limiting.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Not confirmed:
+  - whether the limit of 4 changes an hour (613/1487632) also holds for a campaign: the page names ad sets only. Treat it as if it did
+  - when lowering, an ad set's new budget must be at least 10 % above what is spent already (https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign, `adset-md.txt`); for a campaign it is not said
+  - the least budget: the page gives examples in USD for ad sets (0.50 a day for impressions, twice that in many countries; with a bid cap at least the bid) and says they can change. The account can be asked (`/act_<id>/minimum_budgets`); the wire has no operation for it
+
+### setEndDay
+
+- Method and path: `POST /<ad set id>`
+- Fields: `end_time` datetime with offset: `2027-01-31T23:59:59-0500`. 0 takes the end away: never sent
+- Answer: `{"success":true}`
+- Errors: 100, 190, 200, 80004; 1487033 (the end is not in the future), 1487056 (deleted), 613/4841018
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign (`adset-md.txt`, "To update the `end_time` of an ad set"); read only on the campaign: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group (`campaign-md.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Not confirmed: the answer (the page shows the request only); the list of errors is that of creating an ad set. Whether an ad set that has ended runs again with a later end: the error text of 1487007 advises exactly that
+
+### setBid
+
+- Method and path: a new amount: `POST /<ad set id>`; taking the cap away: `POST /<campaign id>`
+- Fields:
+  - ad set: `bid_amount` integer, smallest unit (`300` is 3.00 USD)
+  - campaign: `bid_strategy` `LOWEST_COST_WITHOUT_CAP`
+- Answer: `{"success":true}`
+- Errors: ad set: 100, 190, 200, 80004, 613/4841018; campaign: 100, 190, 200, 613, 801, 2635, 80004; 1885204 (bid must be automatic); 4834006 (strategy locked by budget sharing)
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign (`adset-md.txt`, Updating, `bid_amount=200`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/bid-strategy (`bid-strategy.txt`, `bid_amount=300` for 3 USD); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group (`campaign-md.txt`, Updating, `bid_strategy`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/guides/advantage-campaign-budget (`adset-budget.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Not confirmed:
+  - an example of going from a cap to `LOWEST_COST_WITHOUT_CAP` on a campaign. The guide shows the change between `COST_CAP` and `LOWEST_COST_WITH_BID_CAP`, with the amounts in `adset_bid_amounts` in the same request
+  - what becomes of the ad sets' `bid_amount` when the cap is taken away
+  - the way back needs `adset_bid_amounts` for every ad set (campaign reference: "required in the process of toggling campaign from autobid to manual bid"). `setBid` does not offer it. A campaign with over 70 ad sets cannot change its strategy
+
+### setAccountCap
+
+- Method and path: `POST /act_<account id>`
+- Fields:
+  - `spend_cap` **float in whole units** of the currency: "e.g. 23.50 for USD $23.50". Reading the same field gives cents
+  - 0 means no cap: never sent
+  - `spend_cap_action`: `reset` puts `amount_spent` back to 0, `delete` takes the cap away: never sent
+- Answer: `{"success":true}`
+- Errors: 100, 190, 200, 368, 80004; **17/1885172** (more than 10 changes a day); 2615 (invalid change of the account)
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account (`ad-account.txt`, Updating); https://developers.facebook.com/documentation/ads-commerce/marketing-api/overview/rate-limiting (`rate-limiting.txt`); help pages, for how it counts: https://www.facebook.com/business/help/764293677236889 (`help-cap-change.txt`), https://www.facebook.com/business/help/351253434981419 (`help-cap-set.txt`), https://www.facebook.com/business/help/1892523930869907 (`help-cap-reset.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs:
+  - the spec knows one limit from below, the smallest cap. The help page has a second: **a cap below what is already spent is refused.** "Spent plus more" satisfies it only if `spentMinor` is fresh: money spent between reading and writing can make a small `moreMinor` too small
+  - accounts with prepaid money ("available funds") cannot have an account cap at all
+- Not confirmed: the number as text (`"23.50"`) in a JSON body; the code for a cap below the spending; the smallest cap and how `amount_spent` counts after a first cap, see "Open points". A change takes about 15 minutes to work
+
+### createLeadForm
+
+- Method and path: `POST /<page id>/leadgen_forms`, with the **Page's token**
+- Fields:
+  - `name` string, required
+  - `questions` list, required: `{"type":"FULL_NAME","key":"full_name"}`; `EMAIL`, `PHONE`, `CITY`, `POST_CODE` or `ZIP`; an open question is `{"type":"CUSTOM","key":"message","label":"..."}`: **the `label` is the text people read**
+  - `privacy_policy` `{"url":"https://example.com/privacy","link_text":"..."}`; `link_text` at most 70 characters
+  - `context_card` (first page): `{"title":"Headline","style":"PARAGRAPH_STYLE","content":["Description"]}`; `style` `LIST_STYLE` or `PARAGRAPH_STYLE`; `button_text`
+  - `thank_you_page`: `title` and `button_type` **required**; `{"title":"...","body":"...","button_type":"VIEW_WEBSITE","button_text":"...","website_url":"https://example.com/thanks"}`
+  - `locale` such as `EN_US`, for the built-in questions; `follow_up_action_url`; `block_display_for_non_targeted_viewer` boolean; `is_optimized_for_quality` boolean; `phone_otp_verification_type` `NOT_ENABLED`, `OTP_OPTIONAL`, `OTP_REQUIRED`
+- Answer: `{"id":"9001"}`
+- Errors: 100, 105, 190, 192 (phone number), 200, 368, 80005; "unknown errors" when the privacy address is invalid or `link_text` too long
+- Page: https://developers.facebook.com/docs/graph-api/reference/page/leadgen_forms/ (`page-leadgen-forms.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create (`leads-creating.txt`); rights: `ads_management`, `pages_manage_ads`, `pages_read_engagement`, `pages_show_list`, and the task `ADVERTISE` on the Page
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs: the contract gives neither a text for the open question nor a title for the thank-you page, and Meta requires the title and shows the label
+- Not confirmed: whether `privacy_policy` is required (the page does not mark it); lengths of name, title, texts and label; which of `POST_CODE` and `ZIP` belongs to which country; whether `key` comes back as `name` in `field_data` of a lead; no key against repeats here, and a form cannot be deleted, only archived
+
+### subscribeLeads
+
+- Method and path: `POST /<page id>/subscribed_apps`, with the **Page's token**
+- Fields: `subscribed_fields` list or text, required: `leadgen`
+- Answer: `{"success":true}`; Meta's example in the guide is `{"success":"true"}`, as text
+- Errors: 100, 102, 104, 190, 200, 210 (user not visible), 80001
+- Page: https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/ (`page-subscribed-apps.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/quickstart/webhooks-integration (`leads-webhooks.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs: the task of the person behind the token is `CREATE_CONTENT`, `MANAGE` or `MODERATE` in the reference, `ADVERTISE` in the guide on leads. We ask a Page only for `ADVERTISE` and `ANALYZE` (requestIdentity)
+- Not confirmed: whether the request replaces fields another part of our app subscribed to before. The app itself must also be subscribed to `leadgen` (in Meta's dashboard), or nothing is sent
+
+### createConversion
+
+- Method and path: `POST /act_<account id>/adspixels`
+- Fields: `name` string
+- Answer: `{"id":"7700001"}`
+- Errors: 100, 200, **6200** (the account has one already), **6202** (it has several)
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adspixels (`account-adspixels.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs: for results of leads Meta has a kind of its own. `POST /<business id>/ads_dataset` with `name`, `ad_account_id` and `is_crm` true, which its page calls required for sending CRM events (https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/ads_dataset, `business-ads-dataset.txt`; 100/3858522 when the account is not the business's). `/adspixels` has no such field. A dataset can be converted by hand in Events Manager (https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/2-getting-started-with-integration, `capi-crm-start.txt`)
+- Not confirmed: that a dataset from `/adspixels` takes the events with `lead_id` and uses them; the greatest length of `name`
+
+### sendResults
+
+- Method and path: `POST /<dataset id>/events`
+- Fields:
+  - `data` list, required, at most 1,000. In each entry:
+  - `event_name` string, required: a standard name (`Lead`, `Purchase`) or an own one
+  - `event_time` integer, required: seconds, at most 7 days old. For leads it must be after the lead was made, or it "may be discarded"
+  - `event_id` string: with `event_name` the key against doubles, within 48 hours
+  - `action_source` required: `email`, `website`, `app`, `phone_call`, `chat`, `physical_store`, `system_generated`, `business_messaging`, `other`. `website` also needs `event_source_url` and `client_user_agent`
+  - `user_data` required, at least one of: `em`, `ph` (SHA-256; text or list), `fbc` (not hashed), `lead_id` (integer of 15 to 17 digits, not hashed)
+  - `custom_data`: `value` number in whole units and `currency` (ISO 4217), both required for `Purchase`; for leads `event_source` `crm` and `lead_event_source` the name of our tool
+  - `test_event_code`: only for trying out, such events count; never sent
+- Answer: `{"events_received":2,"messages":[],"fbtrace_id":"A1b2"}`
+- Errors: 100, 190, 200. An invalid request gets a status 4xx with few details
+- Page: https://developers.facebook.com/documentation/ads-commerce/conversions-api/using-the-api (`capi-using.txt`); https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/server-event (`capi-server-event.txt`); https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`capi-customer.txt`); https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/custom-data (`capi-custom-data.txt`); https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/fbp-and-fbc (`capi-fbp.txt`); https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/payload-specification (`capi-crm-payload.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ads-pixel/events (`ads-pixel-events.txt`, the members of the answer); https://developers.facebook.com/documentation/ads-commerce/conversions-api/guides/end-to-end-implementation (`capi-e2e.txt`, example of the answer)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs:
+  - `fbc` is `fb.1.<milliseconds>.<fbclid>`, where the milliseconds are **when the `fbclid` was first seen**, not when the result happened, as the spec has it. The contract does not hand over that instant
+  - for leads Meta wants every stage, from the raw lead on, each when it happens; we send only qualified, won and lost
+  - the spec's names, hashes and two examples of a hash are as on the page
+- Not confirmed: the largest body; `value` as text (the reference says number, two of Meta's examples have `"142.52"`, two a bare number); `lead_id` as text (all examples have a bare number; 17 digits do not fit a JavaScript number)
+
+### createAccount
+
+- Method and path: `POST /<business id>/adaccount`
+- Fields:
+  - required: `name` string; `currency` ISO 4217; `timezone_id` whole number (see "Tables"); `end_advertiser`, `media_agency`, `partner`: a Page, an app, or `NONE` or `UNFOUND`
+  - `invoice` boolean: puts the account on the business's credit line; `invoice_group_id` numeric string; `funding_id`, `invoicing_emails`, `io`, `po_number`: not used
+- Answer: `{"id":"act_1002","account_id":"1002","business_id":"2001","end_advertiser_id":"UNFOUND","media_agency_id":"UNFOUND","partner_id":"NONE"}`
+- Errors: 100, 190, 415, 457, **3979** (no more accounts for now), **3980** (an account of ours is in bad standing or in review), 3902 (technical, try again), 23007 (credit card)
+- Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account (`ad-account.txt`, Creating); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/adaccount (`business-adaccount-m.txt`); https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/ad-accounts (`bm-adaccounts.txt`)
+- Read: 2026-12-22
+- Confirmed: yes
+- Page differs:
+  - **what `end_advertiser` may be:** Page or app on the reference, a Business ID in the guide. `UNFOUND` is allowed on both, so it does not matter to us
+  - `media_agency` and `partner` can also never be changed once they have another value than `NONE` or `UNFOUND`; the spec says it of `end_advertiser` only
+  - creating by API is limited to 5 accounts; more must be made by hand
+- Not confirmed: that the answer shows `UNFOUND` in `end_advertiser_id` (Meta's example shows `NONE` for the partner); whether currency and time zone can be changed later (the list of fields for a change has neither); no key against repeats, so after an unknown outcome the account must be looked for by its marker
+
+### requestIdentity
+
+- Method and path: `POST /<business id>/client_pages`
+- Fields: `page_id`, required; `permitted_tasks` list, required: `["ADVERTISE","ANALYZE"]`
+- Answer: `{"access_status":"PENDING"}` while the Page's admin has to agree, `{"access_status":"CONFIRMED"}` when agreed at once. **Neither an id nor `success`**
+- Errors: not listed for this path; expected 100, 190, 200, 368, and 3936 (asked already), 3944 (we have it already), as on `/{business}/owned_pages` (`business-owned-pages-m.txt`)
+- Page: https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/pages (`bm-pages.txt`); https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/client_pages (`client-pages-md.txt`)
+- Read: 2026-12-22
+- Confirmed: no
+- Page differs:
+  - the reference of the path says that creating is not possible; the guide shows the request. We follow the guide, as for lead forms
+  - the plan counts on `success` or an id as proof; see Answer
+  - the guide says **a business must own the Page**. A customer whose Page is in no business portfolio cannot be asked this way
+- Not confirmed: the name `access_status` in this answer: the guide names it for owned Pages, and for client Pages only says "the response is PENDING". The token needs `pages_manage_metadata` and `pages_show_list`. Many requests reported as spam lock our business
+
 ## Error codes
 
 The shape (`error-handling.txt`, `error-reference.txt`, `adset.txt`):
@@ -402,6 +714,11 @@ The shape (`error-handling.txt`, `error-reference.txt`, `adset.txt`):
 | 1487007, 1487033 | | the ad set has ended; the end is not in the future | `invalid` | `error-reference.txt` |
 | 1487056, 1487566, 1885088 | | ad set or campaign deleted, ad archived: only the name can change | `invalid` | `error-reference.txt` |
 | 1487990 | | too many archived ads | `invalid` | `error-reference.txt` |
+| 351, 352, 382, 389, 6000 | | uploading a video: faulty file; format; too small; **the file cannot be fetched from the link**; problem with the file | `invalid` | `advideos-md.txt` |
+| 6001 | | uploading a video: "Please try again" | `transient` | `advideos-md.txt` |
+| 1870199, 1885204 | | `location_types` must not be sent; the bid must be automatic for this goal | `invalid` | `error-ref-md.txt` |
+| 100 | 1815946 | `radius` with several places | `invalid` | `basic-targeting-md.txt` |
+| 4834002, 4834005, 4834006, 4834011 | | budget sharing between ad sets, and a strategy locked by it | `invalid` | `adset-sharing.txt` |
 | 194, 2607, 2641, 2695 | | required field missing; currency not usable for ads; place restricted; limit of ad sets in an iOS 14 campaign | `invalid` | `account-ads.txt`, `error-reference.txt`, `account-adsets.txt` |
 | 300 | | "Edit failure", no cause named | `unknown` | `campaign.txt` |
 | 1150, 5000, 3910001 | | "unknown"; "experiencing some trouble" | `unknown` | `ad-account.txt`, `error-reference.txt` |
@@ -466,6 +783,9 @@ Not confirmed: the HTTP status that belongs to each code (no page says it); the 
 | Currencies | https://developers.facebook.com/documentation/ads-commerce/marketing-api/currencies (`currencies.txt`) | 2026-12-22 |
 | Time zones | https://developers.facebook.com/docs/marketing-api/reference/ad-account/timezone-ids (`timezones.txt`) | 2026-12-22 |
 | Languages | no page holds the list; single numbers stand on the pages named below | 2026-12-22 |
+| Switches for Meta's own changes to a creative | https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/advantage-creative/get-started (`creative-adv-start.txt`); https://developers.facebook.com/docs/marketing-api/reference/ad-creative-features-spec (`features-spec.txt`) | 2026-12-22 |
+| Switch for the shop | https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version26.0 (`v26-m.txt`) | 2026-12-22 |
+| Places of the European rule | https://www.facebook.com/business/help/605021638170961 (`help-dsa.txt`); the codes under "Open points" | 2026-12-22 |
 
 - **Currencies.** 66 rows of name, code and offset. Offset 1 (whole units): CLP, COP, CRC, HUF, ISK, IDR, JPY, KRW, PYG,
   TWD, VND, the same eleven as in the spec. All 55 others have offset 100, BHD and JOD too, although they have three decimals
@@ -493,6 +813,32 @@ Not confirmed: the HTTP status that belongs to each code (no page says it); the 
 
   Not on any page: Spanish, Italian, Portuguese and every other language. The limit of languages in one ad set is 50 on
   `languages.txt` and "90 (50 recommended)" on `targeting-restr.txt`; 50 satisfies both.
+- **Switches for Meta's own changes to a creative.** Each is a member of
+  `creative.degrees_of_freedom_spec.creative_features_spec`, value `{"enroll_status":"OPT_OUT"}`. In the reference every member has the kind
+  AdCreativeFeatureDetails, whose `enroll_status` "can be OPT_IN or OPT_OUT" (https://developers.facebook.com/docs/marketing-api/reference/ad-creative-feature-details,
+  `features-details.txt`). A name Meta does not know could make the whole ad fail, so they are in groups:
+
+  | Group | Names |
+  | --- | --- |
+  | 1. On a guide of Meta with its switch. Send all 25 | `adapt_to_placement`, `add_text_overlay`, `creative_stickers`, `description_automation`, `enhance_cta`, `image_animation`, `image_background_gen`, `image_brightness_and_contrast`, `image_templates`, `image_text_translation`, `image_touchups`, `image_uncrop`, `inline_comment`, `media_type_automation`, `pac_relaxation`, `product_extensions`, `reveal_details_over_time`, `site_extensions`, `text_generation`, `text_optimizations`, `text_translation`, `translate_voiceover`, `video_auto_crop`, `video_filtering`, `video_uncrop` |
+  | 2. Only a name in the reference of v27.0, without a word on what it does or whether it is on by itself. Could change an ad with one picture or video. Send all 19; the live check says whether each is accepted | `ads_with_benefits`, `biz_ai`, `customize_product_recommendation`, `generate_cta`, `hide_price`, `local_store_extension`, `media_order`, `multi_photo_to_video`, `music_generation`, `profile_card`, `profile_extension`, `replace_media_text`, `show_destination_blurbs`, `show_summary`, `text_extraction_for_headline`, `text_extraction_for_tap_target`, `text_overlay_translation`, `video_highlights`, `video_to_image` |
+  | 3. Not sent: the old bundle, given up with v22.0; tags for products; messages in WhatsApp | `standard_enhancements`, `standard_enhancements_catalog`; `fb_feed_tag`, `fb_reels_tag`, `fb_story_tag`, `ig_feed_tag`, `ig_reels_tag`, `ig_stream_tag`; `wa_mm_image_filtering`, `wa_mm_text_truncation_length` |
+
+  - **On unless switched off, by a page:** `adapt_to_placement`, `description_automation`, `inline_comment` (`features-spec.txt`);
+    `product_extensions`, since v27.0, when Meta finds a matching set of products (`v27-m.txt`). The guide calls the others opt-in.
+  - The change log's example adds `"action_metadata":{"type":"MANUAL"}` to `product_extensions`; the guide's examples do too. No
+    page calls it required.
+  - `site_extensions` is on https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/advantage-creative/add-site-links (`creative-sitelinks.txt`), `text_generation` on
+    https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/generative-ai-features (`creative-gen.txt`); these two pages show `OPT_IN` only.
+  - The reference of creating a creative lists only seven names in capitals, among them `IG_VIDEO_NATIVE_SUBTITLE`, `PRODUCT_BROWSING` and
+    `PRODUCT_METADATA_AUTOMATION`, which are on no other page (`account-adcreatives-md.txt`). It also calls `degrees_of_freedom_type`
+    required, which no example sends. We follow the examples.
+  - Outside this list, on the creative itself: `contextual_multi_ads` `{"enroll_status":"OPT_OUT"}`. **Left out it is on** for every ad
+    since 19 August 2024 (https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/multi-advertiser-ads, `creative-multiadv.txt`).
+  - Music is only added through `asset_feed_spec.audios`, which we never send. Changes of format (`format_transformation_spec`) are on by
+    themselves only for carousels from a catalogue (https://developers.facebook.com/documentation/ads-commerce/marketing-api/creative/format-automation, `creative-format.txt`).
+- **Switch for the shop.** `creative.destination_spec` `{"destination_type":"WEBSITE_AND_SHOP_OPT_OUT"}`, since v26.0. Left out, it is
+  `WEBSITE_AND_SHOP` for an advertiser whose shop can be paid at outside Facebook. It belongs to the creative; an ad set has no such switch.
 
 ## Notification
 
@@ -512,3 +858,56 @@ Not confirmed: the HTTP status that belongs to each code (no page says it); the 
 - Read: 2026-12-22
 - Confirmed: yes
 - Not confirmed: that `entry[].id` and `value.page_id` are always equal (in Meta's example they differ, but its numbers are invented; the entry's id is the one the notification is about); whether a test lead is marked; the note on escaped text stands on the page of Messenger, not on that of Pages
+
+## Open points
+
+Read on 2026-12-22 (TADFS01b). Help pages are Meta's own, on www.facebook.com.
+
+- **Does a new `spend_cap` count only what is spent after it is set, and does `amount_spent` start again?** Two answers, for two cases:
+  - **changing a cap that exists: it does not start again.** The help page on changing says: "The amount you've already spent toward your limit is applied to your new spending limit." So `spend_cap` = spent plus more is right there (https://www.facebook.com/business/help/764293677236889, `help-cap-change.txt`)
+  - it starts again only by a reset: `spend_cap_action=reset`, the button in Ads Manager, or a reset on the 1st of each month that an account may be able to switch on (`ad-account.txt`; https://www.facebook.com/business/help/1892523930869907, `help-cap-reset.txt`)
+  - **the first cap of an account: not settled.** The reference says that a new cap "only applies to spend AFTER the time at which you set it", and `amount_spent` is the whole amount only as long as there is no cap; so it may fall to 0 then, and "spent plus more" would allow too much by the old amount. The help page on setting says a cap can't be less than what is spent, which speaks for the opposite. Reading the account back after every change stays necessary. For the live check
+- **The smallest `spend_cap`: found nowhere**, for no currency. What is found: 0 is no cap; it cannot be less than what is already spent (https://www.facebook.com/business/help/351253434981419, `help-cap-set.txt`). The 100 USD on the pages are the least cap of a **campaign**, another field with another unit (`campaign-md.txt`, 2446307). Unit when written: whole units with decimals (`ad-account.txt`)
+- **The host for `/advideos` with `file_url`: `graph.facebook.com`.** Meta's video pages say that `graph-video.facebook.com` is deprecated and name `graph.facebook.com` (https://developers.facebook.com/docs/video-api/overview, `video-overview.txt`; https://developers.facebook.com/docs/video-api/getting-started, `video-start.txt`). `rupload.facebook.com` belongs to the other way, over `/video_ads` (see uploadVideo). `HOSTS` stays as it is
+- **`UNFOUND` for `end_advertiser` and `media_agency`:** "If your ad account has an End Advertiser, Media Agency, or Partner, that are not represented on Facebook by Page or app, specify UNFOUND." `NONE` is for an account that has none. Both words can be changed later, any other value never (`ad-account.txt`; `bm-adaccounts.txt` says the same). So `UNFOUND`, `UNFOUND`, `NONE` is right
+- **Payor and beneficiary in the European Union:**
+  - required for every new or edited ad set that is shown in the places below or worldwide; for other places the values are not saved
+  - fields `dsa_payor` and `dsa_beneficiary` of the ad set, each at most 512 characters
+  - **the account's defaults are enough**: with `default_dsa_payor` and `default_dsa_beneficiary` on the ad account Meta fills in what is missing. They are set by `POST /act_<id>`, always both together, or by hand in the advertising settings. Only one in the request: the other comes from the defaults, not from its twin
+  - refused how: 100/3858079 (payor) or 100/3858081 (beneficiary), with `error_data` naming the field; on the ad 3858152. Nothing is shown without them
+  - countries (codes are ours, the names are on the page): AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO, SK, SI, ES, SE, and AX, GF, GP, MF, MQ, RE, YT. The page also names parts of these countries (Azores, Madeira, Canary Islands, Ceuta and Melilla, Heligoland, Büsingen, Livigno, Campione, Mount Athos). Not on it: Norway, Iceland, Liechtenstein, Switzerland, United Kingdom
+  - who is who: the beneficiary is the one advertised for, the payor the one who pays. For our managed accounts these are two: the customer and us
+  - Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign (`adset-md.txt`); `ad-account.txt`; https://www.facebook.com/business/help/605021638170961 (`help-dsa.txt`)
+- **The like outside Europe** (not asked, but the same trap): Singapore, all advertisers since May 2025; Taiwan; Thailand, chosen advertisers since October 2025; Australia, Malaysia, Brazil and securities in the US when Meta asks for it (3858634, 3858636). There the persons must first be verified by Meta, by hand, and are then named by id in `regional_regulation_identities`, or as defaults in the advertising settings (`account-adsets.txt`; https://developers.facebook.com/blog/post/2025/05/07/all-advertisers-delivering-ads-to-audiences-in-singapore-required-to-complete-verification-and-transparency-processes/, `regional-sg.txt`; https://developers.facebook.com/blog/post/2025/10/27/advertiser-verification-transparency-thailand/, `regional-th.txt`)
+- **What each change answers on success:**
+
+  | Operations | Proof | Shown on a page |
+  | --- | --- | --- |
+  | createCampaign, createAdGroup, createAd, createLeadForm | `id` | yes |
+  | createConversion | `id` | in the list of members, no example |
+  | uploadVideo | `id`, else `video_id` | in the list of members, no example |
+  | createAccount | `account_id`, `id` with `act_` | yes |
+  | uploadImage | `hash` in the one member of `images` | in the list of members, no example |
+  | setStatus, setBudget, setBid (campaign), setAccountCap | `success` true | in the list of members, no example |
+  | setEndDay, setBid (ad set), setStatus (ad set, ad) | `success` true | no: only for campaign and account |
+  | subscribeLeads | `success` true or `"true"` | yes, as text |
+  | requestIdentity | `access_status` `PENDING` or `CONFIRMED` | the words yes, the name of the member for owned Pages only |
+  | sendResults | `events_received` | yes |
+
+- **What partly taken results look like: like a failed request.** Meta's main page says that one invalid entry gives an error, "but valid events with an `event_id` are still accepted"; the pages for CRM say the whole batch is thrown away (https://developers.facebook.com/documentation/ads-commerce/conversions-api/using-the-api, `capi-using.txt`; https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/3-implementing-the-crm-integration, `capi-crm-impl.txt`). An entry over 7 days old: nothing is processed at all. Nothing in the error says which entries were taken. So after an error every sent result is unknown, and the same batch may be sent again with the same keys. A smaller `events_received` with status 200, and what stands in `messages`: found nowhere
+- **The greatest age of a result:** 7 days (`capi-server-event.txt`); 62 days only for `physical_store`; one that is older spoils the whole request
+- **Is a value of 0 allowed? Found nowhere.** `Purchase` needs a number that is an amount of money, with a currency (`capi-custom-data.txt`). Sending 0 as an own name without a value stays the safe way
+- **Special categories:**
+  - none: `["NONE"]` or an empty list; the field itself is always needed
+  - with housing, employment or finance: ages 18 to 65+ only; no choice of gender; no excluded place; no zip (nor quarter, metro area, electoral district)
+  - **radius at least 25 km (15 miles) in the US and Canada, 15 km in Europe, around "any selected city, address, or dropped pin"**. A city counts too, not only a point on the map
+  - interests only from a list Meta approved; no excluded interests
+  - a wrong choice is a hard error when saving; found later, it is 2909035 in `issues_info`. 2859024 there means that an admin must first accept Meta's rule against discrimination, by hand
+  - required in the US, Canada and Europe; elsewhere the category must be named, the limits can be declined with `NONE`
+  - politics: not shown in the European Union at all since 6 October 2025
+  - Page: https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category (`special-ad-category.txt`)
+- **Names of all switches for Meta's own changes, and for the shop:** in "Tables"
+- **Which operations need the Page's token:**
+  - **certainly: createLeadForm, listLeadForms, subscribeLeads** (`leads-creating.txt`, `page-subscribed-apps.txt`)
+  - listLeads and getLead: "A Page or User access token" of a person who may advertise on both; Meta advises the Page's (https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving, `leads-retrieving.txt`)
+  - the guides on lead ads and call ads use the Page's token also for campaign, ad set and ad. The references of these do not ask for it, and the rest of the Marketing API works with the user's or system user's. For the live check
