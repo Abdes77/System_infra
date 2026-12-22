@@ -189,11 +189,15 @@ between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
 - **Started early** (order 15): TADS (needs TADK and TADH), TADM, TADP, TADA, TADV and TADI (need
   TADS; TADA also TADW). Each is told when a need is in `main`. TADM's spec takes in what TADI's
   asks of its Page proof (`signedFrom`, `after`, `giveUpPage`; NOTES section 8).
-- **Part 39.** The redesign (design session on `claude/final-build-tlfr`) is corrected after
-  its Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md`: four blockers); the reviewer
-  looks at the blockers once more; then `autobuild/specs/part-39/HANDOVER.md` goes to TADY,
-  TADS, TADA and TADP (the budget less lead finding's share; the ledger kind `shared`), and the
-  pull request is opened. The board knows track TLFR only when pull request 121 is in `main`.
+- **Part 39.** The redesign (design session on `claude/final-build-tlfr`) closed the four
+  blockers of its Fable review; the second look (`autobuild/specs/part-39/DESIGN_REVIEW.md`)
+  found two new ones, small in text: an automatic rule that could give lead finding the whole
+  budget by a loop (dropped: "all of it" is a share staff set), and the contract of the share
+  port (locks, `view` only reads, `settle` can be repeated, registered in every process), which
+  the TADY track had found from its own code. The reviewer looks at those two once more; then
+  the pull request is opened. `autobuild/specs/part-39/HANDOVER.md` asks changes of TADY, TADS,
+  TADA and TADP (the budget less lead finding's share; the ledger kind `shared`, by TADY's
+  additive migration 4107); TADY and TADS have it and build those steps when it stands. The board knows track TLFR only when pull request 121 is in `main`.
   For the coordinating conversation: `docs/REQUIREMENTS.md` section 15 says of the request of
   16 December that "his words were not kept"; they are in the history of pull request 50.
 - **Part 44.** Pull request 126, built on pull request 121; its branch merges `main` when 121
@@ -209,7 +213,8 @@ between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
   on a limit of 5 seconds: `packages/server/test/ai-eval/builder.test.ts`,
   `packages/server/test/inbox/ai/kpi.test.ts` (pull request 124's first head) and
   `packages/server/test/request-path/request-path.test.ts` (pull request 117; order 19 of the
-  board names its cause). For whoever keeps `main`.
+  board names its cause), and `tools/autobuild/coord.test.ts`, "two chains on one repository"
+  (pull request 126's first head). For whoever keeps `main`.
 - **For other chains,** from part 41's specs: TINB4 (chain A): the inbox does not know leads
   that came by a form, so a later message can create a second lead. T09A (chain B): if it
   merges after TADV, it opens the report's branch for API keys.
