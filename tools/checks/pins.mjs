@@ -127,7 +127,6 @@ const allowedMajor = {
   'robots-parser': '3',
   // Normalizes a phone number to E.164 for lead resolution (TINBS07, design part 36 13 L2; MIT).
   'libphonenumber-js': '1',
-  'csv-parse': '7',
   // Passkeys of the client and staff sign-in, the Better Auth plugin (T05S01, design part 5 2.1; MIT).
   '@better-auth/passkey': '1',
   // The browser side of passkeys, for the deferred sign-in screens (T05S01; MIT).
@@ -141,6 +140,8 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
+  'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
 };

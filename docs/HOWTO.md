@@ -1612,6 +1612,25 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
 
+## Follow a new TikTok API version
+
+The package is `packages/ads-wire-tiktok` (`docs/ARCHITECTURE.md`, "The TikTok wire"). It is on `v1.3`, for which
+TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there first.
+
+1. Read a page by program, without signing in:
+   `https://business-api.tiktok.com/gateway/api/doc/client/node/get/?doc_id=<id>&language=ENGLISH` (`data.content`).
+   Read the tables, notes and examples themselves, not a summary. Find a page by title in
+   `https://business-api.tiktok.com/gateway/api/doc/client/platform/tree/get/`. Call nothing under `/open_api/`.
+2. The ids stand in `docs/research/advertising-wire-tiktok.md` (per operation), in `WIRE_NOTES` (`src/notes.ts`)
+   and in `source.page` of every fixture.
+3. Compare each page with the fixtures of its operation (`test/fixtures/<operation>/`): path, method, fields,
+   enumerations, answer fields, codes. Change the fixture first, with the new day in `source.read`, and see it fail.
+4. Then change `src`, the note of the operation and the research document. A new version number stands in
+   `src/index.ts` (`apiVersion`, `apiVersionSunset`), `src/request.ts` (`BASE`), `src/account-of.ts` (`URL_FORM`) and
+   the fixtures' addresses.
+5. A point no page settles stays `confirmed: false` and gets a `TADT-5` line in `docs/HUMAN_TODO.md`.
+6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
+   `pnpm verify`.
 ## Raise the API version of an advertising wire (`ads-wire-microsoft`)
 
 `packages/ads-wire-microsoft` speaks version 13 of Microsoft Advertising's REST interface. Microsoft names no
