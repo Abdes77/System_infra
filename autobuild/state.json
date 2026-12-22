@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T15:10:00Z",
   "runner": "01LiNex3fWLfHhJPGwXzPp15",
   "lean": true,
-  "current": {
-    "id": "T12DS11",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e274a230ab339632703d484cf253647a86337d19",
-    "issued": false,
-    "issued_at": "2026-12-22T11:37:43Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12DS01": {
       "status": "done",
@@ -151,8 +142,12 @@
       "note": "closed with a failure outside the track noted (owner rule 18 Dec)"
     },
     "T12DS11": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T12:28:39Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T12DS12": {
       "status": "todo",
