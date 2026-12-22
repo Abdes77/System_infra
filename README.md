@@ -14,6 +14,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Who builds what
 
+- T06D: chain e, since 2026-12-22T14:35Z
 - T09A: chain b, since 2026-12-22T14:06Z
 - T09E: chain b, since 2026-12-22T14:06Z
 - T09F: chain b, since 2026-12-22T14:06Z
@@ -37,7 +38,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Chains
 
 - b: last heard from 2026-12-22T14:32Z, orders read 3 of 3; 10 places
-- e: last heard from 2026-12-22T14:34Z, orders read 3 of 3; 10 places
+- e: last heard from 2026-12-22T14:35Z, orders read 3 of 3; 10 places
 
 ## Part numbers given out
 
