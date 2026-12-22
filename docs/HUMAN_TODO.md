@@ -1112,6 +1112,7 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, listLeads: whether `ad_id` in the file is our ad or one of its creatives; until then it must not be matched with our ads.
 - TADT-5, listLeads: a form whose CSV is between 8,388,608 bytes and 10 MB cannot come through the gate. Asking per `ad_id` would make the file smaller, but the contract has no field for it; decide with the first form of that size (with rows of about 200 bytes, some 42,000 leads).
 - TADT-5, listLeads: leads moved to a form library of a Business Center need `library_id`, which the contract does not have; find out whether any connected account has moved its forms.
+- TADT-5, listLeads: whether a quote in an answer is doubled in the file, as CSV asks. Send a test lead whose last answer begins with a quote, then two more leads: if the quote is left as it is, the rows after it could become part of that answer without an error.
 
 ## Part 40: switching in (imports)
 

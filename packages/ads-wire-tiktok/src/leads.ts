@@ -105,6 +105,10 @@ function unzip(zip: Uint8Array): WireAnswer<string> {
   if (view.getUint32(0, true) !== 0x04034b50) return { ok: false, error: unreadable() };
   const start = 30 + view.getUint16(26, true) + view.getUint16(28, true);
   const packed = zip.subarray(start, start + size);
+  // Its list can name fewer files than it holds: the leads of the others would be missing unseen.
+  for (let at = start + size; at + 4 <= zip.length; at++) {
+    if (view.getUint32(at, true) === 0x04034b50) return { ok: false, error: unreadable() };
+  }
 
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let total = 0;

@@ -459,6 +459,22 @@ export function registerLeadsTests(windowType: string): void {
       expect(faultOf(read(file(zipSync({ 'a.csv': data, 'b.CSV': data }))))).toEqual(TOO_LARGE);
     });
 
+    it('is an error when its list names fewer files than it holds', () => {
+      const first = strToU8(text);
+      const second = strToU8([HEAD, line('7580000000000000003'), ''].join('\n'));
+      for (const level of [0, 6] as const) {
+        const zip = zipSync({ 'a.csv': first, 'b.csv': second }, { level });
+        const view = new DataView(zip.buffer);
+        const list = view.getUint32(zip.length - 6, true);
+        // The number of files stands twice at the end; the list then begins with the file to name.
+        view.setUint16(zip.length - 14, 1, true);
+        view.setUint16(zip.length - 12, 1, true);
+        expect(faultOf(read(file(zip)))).toEqual(UNREADABLE);
+        view.setUint32(zip.length - 6, list + 46 + 'a.csv'.length, true);
+        expect(faultOf(read(file(zip)))).toEqual(UNREADABLE);
+      }
+    });
+
     it('is an error with nothing or something else in it, or cut off', () => {
       const data = strToU8(text);
       const zip = zipOf(text);

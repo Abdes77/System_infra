@@ -5509,6 +5509,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS11: a lead of the same second as `from` is kept. Why: the file tells whole seconds only, so it may be younger. `from` must be an instant with a zone (`day_invalid`), as part 41 has it.
 - TADTS11: the zip must hold exactly one file. More than one CSV is `too_large`, as the brief says; anything else beside the CSV, or an unpacked size other than the zip states, is `unknown`. Why: a part of the leads must not pass for all of them.
 - TADTS11: `src/vendor/lead-region.json` holds names of IANA time zones chosen by country, not a copied file, so `THIRD_PARTY.md` has no row for it. Territories with a country code of their own (Puerto Rico, Reunion) begin with `other`; the list only decides which region is asked first.
+- TADTS11 review: a zip that holds another file than its list names is `unknown`. Why: the leads of that file would be missing without a word.
 
 ## Chain C test repairs 3 (22 December 2026)
 
