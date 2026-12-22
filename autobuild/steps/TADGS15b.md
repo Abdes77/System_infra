@@ -80,6 +80,10 @@ empty and unused, remove it and this test, and say so.
   `TADG-F<n>`, file, test, how many runs, that it passes alone) and to the report, change neither the test nor a limit, and run again. If the third run
   also fails that way, stop: report `STATUS: BLOCKED` with the tests' names and results. `Verify: exit 0` is written only after a run that ended so.
 
+## From earlier reviews
+
+- Open from TADGS05 (low): a `listAccounts` cursor that was cut or changed but still holds whole numbers is read as a shorter or different list and does not throw. Decide whether `src/cursor.ts` gets a check sum (it is yours here); if not, say why in the report.
+
 ## Done when
 
 - `pnpm test packages/ads-wire-google/test/attacks.test.ts` passes and has at least one test for each of the seven groups
