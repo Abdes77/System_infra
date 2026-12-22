@@ -307,3 +307,12 @@ code).
 | T06C | merge of main (T06B) | independent review of the billing-stage merge in the portal API and the limits (trial offer limits applied; fix: `limits.measure` reads the billing-aware allowance) and the merged frozen `docs/contracts/tenancy.md` and `platform-api.test.ts` with one record line rewritten; reviewed on Opus at high, approved | 3f743bda, review 979a6c44d |
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
+
+## T09F
+
+- T09FS01 (review): what a user is given of a data source, who may edit one, and the changed clauses of `docs/contracts/configuration.md` (permissions, frozen contract); run on opus at high. Commits: to fill at closing.
+- T09FS03 (review): `dataSources.rows`: roles, the preview rule, the cache (permissions and isolation); run on opus at high. Commits: to fill at closing.
+- T09FS06 (review): the match branch of the job `records.import`, which writes records for a person (permissions); run on opus at high. Commits: to fill at closing.
+- T09FS08 (review): the firing that runs an import as its owner, exactly once (permissions); run on opus at high. Commits: to fill at closing.
+- T09FS09 (review; the spec's harden step T09FS10): the procedure, the cache, the firing and the match read end to end; run on opus at high. Commits: to fill at closing.
+- T09F plan review: the completeness and architecture critic of the plan; run on opus at high. Commits: to fill at closing.
