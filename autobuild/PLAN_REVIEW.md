@@ -62,3 +62,12 @@ TS10AS13, a third test repair by cause (`tools/tenant-restore/test/cli.test.ts`,
 `main` (6f44455e, with T07D) was merged into the track before TS10AS12 resumed (merge commit ed658231; verify 848.8 s). TS10AS15 added by replan: the chain session assigned a MUST permissions repair (`config.resolved` pages can name hidden field ids; FINDINGS 2026-12-18, found in T07D review): opus at high, independent review on opus at high, Fable second look owed; TS10AS10 depends on it.
 
 TS10AS16 added by replan (18 December 2026): the chain session asked for a MUST check that a tenant-scoped drain never claims or runs another tenant's job (runJobsUntilIdle, a test helper, can return other tenants' jobs); opus at high, independent review on opus at high, Fable owed; TS10AS10 depends on it.
+
+## Main merged again, two Fable reviews, two repair steps (22 December 2026)
+
+`main` 6befe96f merged as 416ce601 (`autobuild/reports/TS10A-merge.md`). Two independent reviews on Fable
+at high, allowed again by order 14 of the board (COORDINATION.md section 13; the account's Fable meter
+stood at 0.12): `TS10Adb.review.md` NOT APPROVED with one MUST, `TS10Amerge.review.md` approved with five
+SHOULDs. They also settle the Fable reviews this track owed. Replan: TS10AS17 and TS10AS18 repair the
+findings, each checked again by the same Fable reviewer outside the tool's loop; TS10AS10 and TS10AS11
+get gates as `CHAIN_C.md` difference 8, because `pnpm verify` takes 1,666 s here since the merge.
