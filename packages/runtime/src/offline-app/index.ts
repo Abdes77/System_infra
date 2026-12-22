@@ -17,3 +17,4 @@ export {
   windowOpen,
   wrapDeviceKey,
 } from './grant.ts';
+export { idbQueueStorage, QUEUE_READERS } from './idb-queue.ts';
