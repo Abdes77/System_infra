@@ -16,8 +16,8 @@ function specifiers(source: string): string[] {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const patterns = [
     /\b(?:import|export)\s+(?:type\s+)?(?:[^'"();]*?\s+from\s+)?['"]([^'"]+)['"]/g,
-    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-    /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+    /\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g,
+    /\brequire\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g,
   ];
   return patterns.flatMap((re) => [...code.matchAll(re)].map((m) => m[1] as string));
 }
@@ -83,6 +83,7 @@ describe('imports of packages/intake-files/src', () => {
     "import x from '/etc/x.ts';",
     "const m = await import('@erp/db');",
     "const m = require('fs');",
+    'const m = await import(`@erp/db`);',
   ])('refuses %s', (source) => {
     expect(importViolations({ 'src/a.ts': source })).toHaveLength(1);
   });

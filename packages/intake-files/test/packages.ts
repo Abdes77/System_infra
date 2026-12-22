@@ -101,6 +101,15 @@ export const trials: Record<string, () => void | Promise<void>> = {
     });
     parser.parse(SHEET_XML);
     assert.deepEqual(cells, ['A1', 'B1']);
+    // Attribute values come undecoded, while `read-excel-file` decodes them.
+    const rows: (string | undefined)[][] = [];
+    const raw = new Parser();
+    raw.on('openTag', (_name, getAttrs, decodeEntities) => {
+      const { r = '' } = getAttrs();
+      rows.push([r, decodeEntities(r)]);
+    });
+    raw.parse('<row r="&#51;0"/>');
+    assert.deepEqual(rows, [['&#51;0', '30']]);
   },
   vcf: () => {
     const lines = {

@@ -5,7 +5,11 @@ declare module 'saxen' {
   type DecodeEntities = (text: string) => string;
 
   export class Parser {
-    /** `getAttrs` parses the attributes only when it is called. */
+    /**
+     * `getAttrs` parses the attributes only when it is called. Names keep their prefix (`x:row`)
+     * and values their entities: `r="&#51;0"` is given as `&#51;0`, which `read-excel-file` reads
+     * as 30, so pass every value through `decodeEntities` before judging it.
+     */
     on(
       event: 'openTag',
       callback: (
@@ -22,7 +26,10 @@ declare module 'saxen' {
     on(event: 'text', callback: (text: string, decodeEntities: DecodeEntities) => void): this;
     on(event: 'cdata' | 'attention' | 'comment', callback: (text: string) => void): this;
     on(event: 'error' | 'warn', callback: (error: Error) => void): this;
-    /** Ends the parse at the current token. */
+    /**
+     * Ends `parse` at the current token. After `write` it does not end the document: a later
+     * `write` still calls listeners and `end` reports a fault, so call neither after it.
+     */
     stop(): void;
     /** Parses a whole document. Without an `error` listener a fault is thrown. */
     parse(xml: string): Error | null;

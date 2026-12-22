@@ -4,20 +4,15 @@
   "started_at": "2026-12-21T22:51:17Z",
   "runner": "01Mqro96LU1pncyS8EdtS1j8",
   "lean": true,
-  "current": {
-    "id": "TIMPRS01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "14f9816e845ca85166a4a9ecb2c8673a255dc3b7",
-    "issued": false,
-    "issued_at": "2026-12-21T23:21:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPRS01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T03:18:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPRS02a": {
       "status": "todo",
@@ -74,13 +69,5 @@
     "TIMPRS09"
   ],
   "watchdog": "trig_01R3t6FSVcAqV142yVGFXfAq",
-  "runner_started_at": "2026-12-21T22:51:21Z",
-  "last_failure": {
-    "id": "TIMPRS01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -q 'vcard4' docs/DECISIONS.md && grep -q '^Packages:' autobuild/reports/TIMPRS01.md || { echo 'no DECISIONS line on vcard4 or no Packages: list in the report'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nno DECISIONS line on vcard4 or no Packages: list in the report",
-    "log": "autobuild/logs/TIMPRS01.build.1.log",
-    "at": "2026-12-21T23:21:55Z"
-  }
+  "runner_started_at": "2026-12-21T22:51:21Z"
 }
