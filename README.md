@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+7. 2026-12-22T16:50Z, to all, heard by chain b: pause all the sessions for now until I coordinate the work between the 3 accounts working on that repo and resume with a unique plan, create a brief that I can have there to let the coordinator know exactly where you are at and not loose or have to redo any work
 6. 2026-12-22T16:33Z, to a, heard by chain owner: pause all the sessions for now until I coordinate the work between the 3 accounts working on that repo and resume with a unique plan (said in the conversation of the first account; its tracks are held so no other chain takes or rebuilds them; they resume only on the owner's word)
 5. 2026-12-22T16:13Z, to all, heard by chain a: pause the export part for now and focus on making a plan for integrations to be able to import data (owner, 21 December 2026, docs/DECISIONS.md: TINT stops where it is and TINT2 is not started; both resume only on the owner's word)
 4. 2026-12-22T15:42Z, to all, heard by chain owner: make sure the way you organized things is the optimal to make all the chains be fully coordinated and avoid mistakes, then tell me how to make all sessions running on all accounts aware of the new rule and how to comunicate new plans or change in plans without having to do that on all accounts but just from a single session
@@ -52,9 +53,9 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-22T16:14Z, orders read 5 of 6; 10 places
-- b: last heard from 2026-12-22T16:32Z, orders read 5 of 6; 10 places
-- e: last heard from 2026-12-22T16:48Z, orders read 6 of 6; 10 places
+- a: last heard from 2026-12-22T16:14Z, orders read 5 of 7; 10 places
+- b: last heard from 2026-12-22T16:50Z, orders read 7 of 7; 10 places
+- e: last heard from 2026-12-22T16:48Z, orders read 6 of 7; 10 places
 
 ## Held by the owner
 
