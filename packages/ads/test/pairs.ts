@@ -300,8 +300,14 @@ function expectNothingElseRuns(plan: AdPlan, live: LiveObject[], problems: PlanP
   expect(under).toEqual([]);
 }
 
+type Wanted = { wanted: ReadonlyMap<string, string | null>; budgets: ReadonlyMap<string, number> };
+/** Every plan is asked several times, and its markers cost a hash for each ad. No test changes a plan. */
+const wantedOfPlans = new WeakMap<AdPlan, Wanted>();
+
 /** The names of all the plan has, with the marker of an ad; and who holds which budget. */
-function wantedOf(plan: AdPlan) {
+function wantedOf(plan: AdPlan): Wanted {
+  const known = wantedOfPlans.get(plan);
+  if (known !== undefined) return known;
   const wanted = new Map<string, string | null>();
   const budgets = new Map<string, number>();
   const wantGroup = ({ key, accountId }: PlanCampaign, group: PlanAdGroup) => {
@@ -323,6 +329,7 @@ function wantedOf(plan: AdPlan) {
     budgets.set(holder, campaign.dailyMinor);
     for (const group of campaign.adGroups) wantGroup(campaign, group);
   }
+  wantedOfPlans.set(plan, { wanted, budgets });
   return { wanted, budgets };
 }
 

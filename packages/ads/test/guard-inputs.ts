@@ -310,3 +310,54 @@ export function shuffled(input: GuardInput, seed: number): GuardInput {
     approved: mix(input.approved),
   };
 }
+
+// ---------- broken values ----------
+
+/** Members whose type is a choice of words: another text is none of the declared type. */
+const WORDS = new Set([
+  'platform',
+  'origin',
+  'mode',
+  'status',
+  'kind',
+  'cause',
+  'strategy',
+  'gender',
+]);
+
+const NUMBERS = [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, -0, 1e300, 2 ** 53, 1e11, 0];
+const TEXTS = [
+  '',
+  'x',
+  '2027-02-30',
+  '0000-01-01',
+  '2099-12-31',
+  '__proto__',
+  'c',
+  'a',
+  '2027-01-16',
+];
+
+/** Adds the places of the numbers and texts under a value to `found`, all but the choices of words. */
+function findLeaves(value: unknown, path: readonly string[], found: (readonly string[])[]): void {
+  if (typeof value === 'number' || typeof value === 'string') {
+    if (!WORDS.has(String(path.at(-1)))) found.push(path);
+  } else if (typeof value === 'object' && value !== null) {
+    const members = value as Record<string, unknown>;
+    for (const key of Object.keys(members)) findLeaves(members[key], [...path, key], found);
+  }
+}
+
+/** The input with the value at one place replaced by a broken one of its type. */
+export function broken(input: GuardInput, pick: number, which: number): GuardInput {
+  const copy = structuredClone(input);
+  const places: (readonly string[])[] = [];
+  findLeaves(copy, [], places);
+  const path = places[pick % places.length] as readonly string[];
+  const last = path.at(-1) as string;
+  let at = copy as unknown as Record<string, unknown>;
+  for (const key of path.slice(0, -1)) at = at[key] as Record<string, unknown>;
+  const list: unknown[] = typeof at[last] === 'number' ? NUMBERS : TEXTS;
+  at[last] = list[which % list.length];
+  return copy;
+}

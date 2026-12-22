@@ -279,3 +279,25 @@ limit: "applying the changes leaves none (seed 4)" took 1.40 s of 1.50; `ab.mjs`
     when the create was sent. A running managed campaign without an end day at Google cannot get its first one,
     only a pause: every create carries one.
 15. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.
+
+## Pause of 22 December 2026, 16:50 UTC (the owner: one plan for the three accounts)
+
+**State.** 14 of 23 steps done and reviewed. TADKS13 (`watchSpend`), build, attempt 1 of 4: the code, its
+fixtures and tests and the decision lines are written; its builder was stopped during a last full verify,
+before the report. On the tree as committed: 3,239 package tests, typecheck, lint, check, `run watch`,
+`spot watch`, `signatures watchSpend`, `exports TADKS13` and `kept` pass. Full verify: exit 0 at 16:39 UTC
+(1,598 s) on this tree but for `packages/ads/test/reference/spend.ts`, which was then put back to its
+committed text; no full verify has ended on the exact tree. The build is not reviewed.
+
+**To go on.** Same container: `node autobuild/ab.mjs resume`, then `next`. New container: first "Takeover in a
+new container" above, `node autobuild/ab.mjs takeover`. Start the TADKS13 builder with the printed prompt and
+this added: "The step's work is already in the tree (git diff 32cd01d7 HEAD -- packages/ads docs). Check it
+against the brief, do not write it again, run the full verify, write the report." Then gate and review as
+usual; the diff base (32cd01d7) is in state.json. Enable the check-in trig_01QLy9gB7zxwWGPs5rVPaVtF again.
+
+**Still to do in the window after TADKS14** (nowhere else written down):
+- `autobuild/SPEC.md`: Q41.112 and Q41.113 get the stricter rules of TADKS10 and of its review (lines
+  "TADKS10" in docs/DECISIONS.md), because TADKS15 to TADKS18 work from that text.
+- `guardChanges` takes 4.1 to 5.1 ms (median) against the 5 ms of Q41.132: plan room, never a higher target.
+- The package's tests take 14.9 s of the 17 s allowed at TADKS13; over 17 s after TADKS14 means a small extra step.
+- Merge `origin/main`, set `START` in tadk-checks.mjs to it, `seal`, build the test databases again.

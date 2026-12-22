@@ -17,6 +17,7 @@ import {
   weigh,
 } from '../src/guard.ts';
 import { itemAfter } from '../src/item.ts';
+import type { AccountCost } from '../src/spend.ts';
 import { guardInput } from './guard-inputs.ts';
 
 /** The input as it is after the changes, each applied with `itemAfter`; a create makes a paused item. */
@@ -101,13 +102,25 @@ describe('no selection of the allowed changes passes a limit', () => {
         }
 
         const end = verdicts[allowed.at(-1) as number]?.worstCase;
+        // nothing is in flight, so an account costs the same in every selection of the changes of others
+        const known = new Map<string, { account: GuardAccount; cost: AccountCost }>();
+        const partOf = (account: GuardAccount, chosen: readonly number[]) => {
+          const own = chosen.filter((n) => accountOf(n) === account);
+          const key = `${account.id} ${own}`;
+          const before = known.get(key);
+          if (before !== undefined) return before;
+          const changes = own.map((n) => input.changes[n] as GuardInput['changes'][number]);
+          const alone = applied({ ...input, accounts: [account] }, changes);
+          const cost = accountCosts(alone).get(account.id) as AccountCost;
+          const part = { account: alone.accounts[0] as GuardAccount, cost };
+          known.set(key, part);
+          return part;
+        };
         for (let set = 0; set < 2 ** allowed.length; set += 1) {
           const chosen = allowed.filter((_, i) => set & (1 << i));
-          const state = applied(
-            input,
-            chosen.map((n) => input.changes[n] as GuardInput['changes'][number]),
-          );
-          const costs = accountCosts(state);
+          const parts = input.accounts.map((account) => partOf(account, chosen));
+          const state = { ...input, accounts: parts.map(({ account }) => account) };
+          const costs = new Map(parts.map(({ account, cost }) => [account.id, cost]));
           let [month, next] = [0, 0];
           for (const account of input.accounts) {
             const cost = costs.get(account.id)?.figures;
