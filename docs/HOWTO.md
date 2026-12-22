@@ -476,15 +476,19 @@ registered at the end of that file.
 
 2. Anything else: call `defineConnectionUse` with your own `count(ctx, connectionId)`. A
    configuration object goes through `configUse(kind, names)`, which reads the published version and
-   the open draft; `names` gets the body and the connection's id and key.
+   the open draft; `names` gets the body and the connection's id and key (null when it has none).
+   For what the loader cannot apply or read, `names` gets the stored patch (`{ set: { '/member': … } }`)
+   or the whole stored entry instead of a body: judge a form that is no valid body by its text, as
+   `workflowNames` does, or such a use is left out without an error.
 3. A `count` counts only this workspace (`ctx.db`, with `tenant_id` in the query) and answers a
    number: no name, id or text of what uses the connection. The same kind twice stops the start.
 
 The catalog test in `packages/server/test/connectors/uses.test.ts` reads the tenant databases and
 fails for a table with a `connection_id` that is neither registered nor an exception, until this is
 done; the test itself needs no change. A table is an exception instead
-(`CONNECTION_USE_EXCEPTIONS` in the same file) when its rows are no use of the connection: they
-belong to it and go with it, as `connector_calls` and `integration_oauth` do. The test does not see
+(`CONNECTION_USE_EXCEPTIONS` in `uses.ts`) when its rows are no use of the connection, so nothing is
+cut off when it goes: `integration_oauth` is the connection's own sign-in state and is deleted with
+it; `connector_calls` is the record of its calls and stays until the cleanup job. The test does not see
 a use held by key, inside JSON or in a table of schema `platform`: each of those needs its own
 `count`, and nothing fails when it is missing.
 
