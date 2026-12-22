@@ -278,6 +278,30 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
     track deletes its `autobuild/specs/<track>/` once its archive holds the final spec.
   - Order 12: no document outside chain E's own tracks is moved, renamed or deleted until the
     clean-up of pull request 119 has landed.
+- 22 December 2026, 21:36 UTC: **TADL merged**, pull request 116, merge commit `7cdb2546`, at the
+  head of the lane with `verify` and `e2e` green, as order 16 point 3 says; "done" sent.
+- 22 December 2026, 21:45 UTC: orders 15 and 16 read. **Order 15** ("as many sessions as they're
+  allowed to"): chain E has 14 places, 2 more at each check-in while no five-hour limit stopped
+  the account. Filled so: the eight building tracks; **TADS started early**
+  (`session_01LiNex4BZM8BniiXoWmLa6s`, claimed `--early`: plan, review, and only the steps that
+  touch nothing of TADK or TADH; the needs reach it through `main`); the design of part 44
+  (below); the **design of part 39**, track TLFR (`session_01LiNex1fwKoAfvCHPjBc2v1`, branch
+  `claude/final-build-tlfr`, from the plan's branch; claimed on the board when pull request 121
+  is in `main`, the board refuses it before); and three sessions that write the specs still
+  missing, each on its own branch, merged into this records branch when reviewed: TADM
+  (`session_01LiNewztZ5M9TZaM7tpfnMG`, `claude/specs-tadm`), TADP and TADA
+  (`session_01LiNex2v2BfPFn2y41yH4zw`, `claude/specs-tadp-tada`), TADI and TADV
+  (`session_01LiNex31ve521cLaGxRAeST`, `claude/specs-tadi-tadv`).
+- 22 December 2026, 21:40 UTC, **order 16** (chain B, same account): chain B's session
+  (`session_01LiNex3KCxJiPcZVFYKhg41`) was idle on a question to the owner since 18:59 UTC
+  ("Is order 8 yours"), and its tracks T12G and T13D each on a question whether they may merge
+  `main` and go on. All three were told where the owner's word is (the board, order 10) and to
+  check it there. Chain E claims nothing of chain B's tracks.
+- 22 December 2026: the design of part 44 came back (`claude/design-part-44`, head `0c2c4bce`:
+  seven tracks TSI0 to TSI6, 80 steps, migrations 4400 to 4499). Its one review on Fable
+  (`autobuild/specs/part-44/DESIGN_REVIEW.md`) found 19 points, three of them blockers; the
+  design session corrects them, the reviewer looks at the three again, then the pull request.
+  Fable usage of the account before the review: 9 % of the week.
 
 ## Where chain E is
 
@@ -292,10 +316,10 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADF | Wire: Meta (`@erp/ads-wire-meta`) | merged only | **merged** on 22 December 2026, 15:05 UTC (pull request 114, merge commit `6befe96f`; `verify` and `e2e` green on the first run); Meta was never called, live checks `docs/HUMAN_TODO.md` TADF-1 and TADF-2 |
 | TADB | Wire: Microsoft Advertising | merged only | running again since 22 December 2026, 18:58 UTC (paused 16:50 to 18:58 by order 7); at the pause: 15 of 17 planned steps closed (the plan counts 23 with the replaced ids), head `bff3b13d` at the pause order; `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb` |
 | TADT | Wire: TikTok | merged only | closed, 17 of 17 steps; pull request 117 on head `fa36c895`, number 3 in the lane; not merged: waits for pull request 115, which chain B lands first; `session_01LiNex1EhHMYJobptab1jmU` (first session `session_01LiNex2W1Jh3JbmuBrW9tF6`), branch `claude/final-build-tadt` |
-| TADL | Wire: LinkedIn | merged only | closed, 17 of 17 steps; pull request 116, `verify` and `e2e` green on head `a8eaa0d8`, number 2 in the lane; not merged: waits for pull request 115, which chain B lands first; `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
-| TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
+| TADL | Wire: LinkedIn | merged only | **merged** 22 December 2026, 21:36 UTC: pull request 116, merge commit `7cdb2546`, 17 of 17 steps |
+| TADS | Server core | TADK, TADH | **started early** 22 December 2026 by order 15 (33 steps planned): plan and the steps that need neither TADK nor TADH; the rest when they are in `main` |
 | TADM, TADI, TADV | design section 5 | TADS and more | designed |
-| TADP, TADA, TADX | design section 5 | TADS and more | designed; **held by order 8** of the owner (22 December 2026) |
+| TADP, TADA, TADX | design section 5 | TADS and more | TADP and TADA released by order 14, specs being written; TADX needs TAB2 (part 43) and TADP, TADC |
 | TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
 | TADC | design section 5 | TADI | designed |
 | TADZ | Wire: Amazon Ads | question C14 | designed, held |
