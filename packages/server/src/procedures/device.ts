@@ -40,8 +40,8 @@ async function checkIds(ctx: TenantContext, typeId: string, ids: string[]): Prom
   }
 }
 
-/** The policy of a type the caller may read, or null. */
-function readablePolicy(ctx: TenantContext, typeId: string): TypePolicy | null {
+/** The policy of a type the caller may read, or null (also `offline.policy`'s working sets). */
+export function readablePolicy(ctx: TenantContext, typeId: string): TypePolicy | null {
   const policy = ctx.policy.types[typeId] ?? ctx.policy.all;
   return policy?.read?.allow === true ? policy : null;
 }

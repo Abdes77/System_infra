@@ -76,6 +76,38 @@ export async function enableCustomDomains(subdomain: string): Promise<void> {
   });
 }
 
+/**
+ * Switches the feature `key` on for the workspace `<subdomain>.ws.localhost` by an override, or
+ * takes that override away again (the seeded state). The server reads a tenant's features with a
+ * delay of up to 30 s: wait until `me.get` shows the change.
+ */
+export async function setFeatureOverride(
+  subdomain: string,
+  key: string,
+  on: boolean,
+): Promise<void> {
+  await asMigrator(async (sql) => {
+    if (!on) {
+      await sql`
+        update platform.tenant_overrides o
+           set features = o.features - ${key}::text
+          from platform.tenant_domains d
+         where d.tenant_id = o.tenant_id and d.hostname like ${`${subdomain}.%`}`;
+      return;
+    }
+    await sql`insert into platform.features (key) values (${key}) on conflict do nothing`;
+    const rows = await sql`
+      insert into platform.tenant_overrides (tenant_id, features)
+      select distinct d.tenant_id, jsonb_build_object(${key}::text, true)
+        from platform.tenant_domains d
+       where d.hostname like ${`${subdomain}.%`}
+      on conflict (tenant_id) do update
+        set features = platform.tenant_overrides.features || excluded.features
+      returning tenant_id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: no workspace ${subdomain}`);
+  });
+}
+
 /** Takes the `domains.custom` override of `enableCustomDomains` away again (the seeded state). */
 export async function resetCustomDomains(subdomain: string): Promise<void> {
   await asMigrator(async (sql) => {
@@ -129,7 +161,11 @@ export async function recordEventOf(
     sql.begin(async (tx) => {
       await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
       const rows = await tx<{ id: string; created_at: Date; processed_at: Date | null }[]>`
-        select id::text as id, created_at, processed_at from tenant.outbox
+        select id::text as id, created_at, processed_at from (
+          select id, tenant_id, topic, payload, created_at, processed_at from tenant.outbox_v2
+          union all
+          select id, tenant_id, topic, payload, created_at, processed_at from tenant.outbox
+        ) o
          where tenant_id = ${tenantId}::uuid and topic = ${topic} and payload->>'id' = ${recordId}
          order by created_at`;
       const row = rows[0];

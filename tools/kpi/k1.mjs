@@ -2,7 +2,7 @@
 // With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 // `runSuite` (at least 40 cases) and records the failed cases as the value; `detail` names the
 // total, and how many tenant tables (from the catalog of the test database), tenant procedures
-// (from the contract) and jobs (from `registerServerJobs()` and `registerStaffJobs()`, through
+// (from the tenant contract, and the portal contract's by their path, `portal.me`) and jobs (from `registerServerJobs()` and `registerStaffJobs()`, through
 // `job-names.ts`) have cases. It passes only with no failed case, no test file that failed to
 // load, and every tenant table, every tenant procedure and every job covered (a job only by a
 // case that ran).
@@ -104,8 +104,9 @@ export async function jobNames(root = repoRoot) {
 }
 
 /**
- * The tables of schema `tenant` in the test database, the procedures of the tenant contract and
- * the registered jobs.
+ * The tables of schema `tenant` in the test database, the procedures of the tenant contract and of
+ * the portal contract (by their path, `portal.me`: each needs a case `tenant procedure <path>:`
+ * like a tenant procedure, docs/design/part-20.md 5.2) and the registered jobs.
  */
 export async function expectedCoverage(root = repoRoot) {
   const tables = psql(
@@ -115,10 +116,10 @@ export async function expectedCoverage(root = repoRoot) {
   )
     .split('\n')
     .filter(Boolean);
-  const { tenant } = await currentContracts(root);
+  const { tenant, portal } = await currentContracts(root);
   return {
     tables,
-    procedures: tenant.procedures.map((p) => p.path),
+    procedures: [...tenant.procedures, ...portal.procedures].map((p) => p.path),
     jobs: await jobNames(root),
   };
 }

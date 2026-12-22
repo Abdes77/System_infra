@@ -168,19 +168,73 @@
     "fix": "Closed in the independent review of the T08E merge-check fixes: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by that record's label read in the run's principal's store (`render.ts`), so `workflowFormulaReads` notes the label field of the record's type as a read of that placeholder; a `runAs: trigger` workflow whose placeholder draws a record of a type the publisher reads only under a condition is `run_as_exceeds` `{ path, typeId, field }`, and one whose label field is hidden from the publisher `{ path }` (configuration.md §7.14, §10.7). A reference copied into a record or passed as a formula input is not drawn and reads no label."
   },
   {
+    "id": "F-29",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: the text field refuses half a surrogate pair (a high half without its low half, or a low half alone) with the issue code `custom` and token `unsavable_character`, as it already refused U+0000, so `validateSetting` refuses what `jsonb` cannot hold; `settings.module.set` and `staff.settingPresets.set` answer 422 VALIDATION with path `value` and write nothing, where the database refused the write before (an INTERNAL 500 whose PostgreSQL error context quoted the start of the value)."
+  },
+  {
+    "id": "F-30",
+    "step": "TSETS09",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TSETS09: remove checks the module and key against the patterns of the table (`MODULE_PATTERN`, `KEY_PATTERN` of @erp/settings-registry; not the registry, so a row of a setting no longer declared can still be removed) and answers 422 VALIDATION `invalid_module` or `invalid_key`; a list cursor whose module or key does not match those patterns is `invalid_cursor`."
+  },
+  {
+    "id": "F-31",
+    "step": "TEVLS05",
+    "severity": "low",
+    "fix": "Closed in the independent review TEVLS05: `writeRunFiles` no longer reads `process.env` (the package reads no environment variable, design M1/M4); it and `writeReports` replace each secret the caller names (`redact`, a live run passes its model key) and every value shaped like a well-known key or bearer token (`hideSecrets`, packages/ai-evals/src/redact.ts) by `[redacted]`, so the Markdown and HTML reports no longer keep a key a bot or the judge wrote while the JSON files hid it."
+  },
+  {
+    "id": "F-32",
+    "step": "TOAUS10",
+    "severity": "low",
+    "fix": "Closed in the independent review of track TOAU (TOAUS10): the finish route answers 404 and takes nothing on the platform app host (`platformAppHost()`), not only when the host has no tenant, so a preview tenant (`?__tenant=` or `x-tenant`, outside production, tenancy.md §4.2) no longer lets the app host finish a flow. The callback never forwarded there; the flow stayed bound to the starter's session, so nothing could be finished by another person. A host that answers for the workspace only through a preview tenant (the app host with a trailing dot, another workspace's host) is refused the same way: the finish runs only where `resolveWorkspace` of the hostname alone names the tenant (review of TOAUS10)."
+  },
+  {
+    "id": "F-33",
+    "step": "TSCHS12",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review of TSCH (TSCHS12): a `held` hold's age is counted from its `updated_at`, the moment it became `held`, in the read and in the re-checked delete of `schedule.holds.sweep` (rule 1); a confirmed hold keeps its `created_at`. A refused `schedule.book` sent again more than 10 minutes later moves its old hold back to `held` through `writeHold` (which sets `updated_at`), so the sweep no longer deletes the hold of a booking whose record is being written, and the record is never left without the hold that keeps its time. A half-done `schedule.book` (its hold still `held`, no record) sent again likewise takes its hold again through `writeHold` before its record is written (review of TSCHS12)."
+  },
+  {
     "id": "F-34",
+    "step": "TKNWS11",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TKNWS11: the in-place update of a website fact by the extraction repeats `edited_by is null` in its own WHERE and returns the row, so PostgreSQL re-checks the row's newest version after waiting for a person's transaction; a fact a person edited or archived meanwhile is kept (`kept` in the audit) and never changed by the crawl (autobuild/SPEC.md Q37.4)."
+  },
+  {
+    "id": "F-35",
+    "step": "TKNWS11",
+    "severity": "low",
+    "fix": "Closed in the independent whole-track review TKNWS11: a call the gate ends after it may have read part of the answer (`timeout`, `connect_failed`, as before `response_too_large`) counts the whole per-call answer limit against the slice's `maxBytes`, so no call starts whose answer could pass the slice's bytes whatever the earlier calls ended with."
+  },
+  {
+    "id": "F-36",
+    "step": "TINB3S10",
+    "severity": "medium",
+    "fix": "The AI's handover (`handOver` of the reply commit) set the thread's hold to reason `ai`, by nobody, whatever hold it found. `recordFailure` (a turn's last attempt failed) hands over without the turn's pause check, so a member's live hold on the same thread, written while the model ran, became the AI's own; the send-time withhold ignores a hold of reason `ai`, so an AI message queued before the member took over was sent after the member's hold committed (QINB.47, D13, KINB7). `handOver` now keeps the reason and the member of a live hold that is not the AI's and only sets its end to 'infinity'."
+  },
+  {
+    "id": "F-37",
+    "step": "T06BS11",
+    "severity": "low",
+    "fix": "Closed by T06BS11: the trial's offer limits (`trial_limits` of `billing_state`, default `email.external` 0) were laid over the limits in the request path only (`tenant-state.ts`), while tenant mail read `tenant_runtime` limits directly, so a card-less trial sent external mail and added sending domains. `tenantAllowance` (packages/server/src/billing/state.ts) applies the billing state as the request path does (`allowanceIn`: trial, then read-only policy), and `tenantMailLimits` (packages/server/src/email/limits.ts) reads the limits through it for `sendEmail`'s tenant path, `emailDomains.add`/`list` and `emailSettings.get`."
+  },
+  {
+    "id": "F-TINB2-1",
     "step": "TINB2S12",
     "severity": "low",
     "fix": "Found in the independent isolation review of TINB2 (TINB2S12). inbox.channels.create claims the account's route before its row is written and released it with the channel-blind inbox_route_release when the write (or the claim of a WhatsApp business account's route) failed, so a route released meanwhile by a reconcile run and claimed for another channel of the tenant was released under that channel (its messages then dropped until the daily reconcile). releaseRoute now takes the new channel's id and calls inbox_route_release_channel, which releases the route only while it names that channel, as remove, the reconcile run and the mailbox proof do since TINB2S15a (must-close item 4)."
   },
   {
-    "id": "F-35",
+    "id": "F-TINB2-2",
     "step": "TINB2S12",
     "severity": "low",
     "fix": "Found in the independent isolation review of TINB2 (TINB2S12). Every origin case 9 tried was outside the channel's allowed origins and also not the session's, so the case passed with the session-origin check of isLive left out, and with the allowed-origins check of authed left out (inbox/widget/service.ts). The case now also sends the token from a second origin the channel allows (refused: not the session's), and from the session's own origin once the channel no longer allows it (refused), with the session row unchanged; each check alone left out now fails the case."
   },
   {
-    "id": "F-36",
+    "id": "F-TINB2-3",
     "step": "TINB2S12",
     "severity": "low",
     "fix": "Found in the independent isolation review of TINB2 (TINB2S12). Case 7 accepted inbox_account_unproven or inbox_route_taken for both of B's connections, so with the number check of proveAccount left out (inbox/channels/store.ts) the route claim still refused A's number and the case passed. For B's own business account, which does not list A's number, the case now requires exactly inbox_account_unproven: the proof refuses before any route is tried."

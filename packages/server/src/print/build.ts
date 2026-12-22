@@ -5,9 +5,16 @@
 // reads it through the same store, and the blocks print. A `print.document` becomes the HTML of
 // `@erp/print/html`; an `email.document` gives its body and the subject and preheader with their
 // `{= }` segments resolved by the loader (no second formula path: T10AS08 only cleans the text).
-import type { LocalizedText } from '@erp/config';
+//
+// The root `report` (design part 10, 2.25 to 2.27, 4.3 "Server") builds a report page the same
+// way: the page from the person's configuration (`hasReportBlocks`), the scope as for templates
+// with the initial periods of its `report.params` and the export format in the page scope, a
+// registry of the report definitions only (any other block is left out and counted), the same
+// loader with a deadline, then the document of `@erp/print/html` (a PDF) or the sheets of
+// `buildReportSheets` (a spreadsheet). Its notices are catalog keys and counts only.
+import type { BlockNode, LocalizedText, ResolvedPage } from '@erp/config';
 import { platformApi, type TenantDb } from '@erp/db';
-import type { BuiltDocument, DocNode } from '@erp/print';
+import { type BuiltDocument, DEFAULT_PAPER, type DocNode, type XlsxSheet } from '@erp/print';
 import {
   documentParts,
   emailParts,
@@ -21,20 +28,37 @@ import {
 import type { DocumentSettings, EmailSettings } from '@erp/print/blocks/settings';
 import { buildDocument } from '@erp/print/html';
 import {
+  buildReportSheets,
+  calculatedIssues,
+  exportPaper,
+  REPORT_FORMAT_KEY,
+  type ReportFormat,
+  registerReportBlocks,
+  reportExport,
+  withInitialPeriods,
+} from '@erp/print/report';
+import type { ExportSettings } from '@erp/print/report/settings';
+import {
+  buildTree,
   collectNeeds,
   createPrintRegistry,
+  featureOn,
+  migrated,
   type PrintCtx,
   type PrintNeed,
   type PrintNotice,
   type PrintRegistry,
   type PrintWalk,
   type Scope,
+  shows,
+  slotNodes,
+  throughNodes,
 } from '@erp/print/walk';
 import type { RecordStore } from '@erp/records';
 import type { ScopeValue } from '@erp/records/expr';
 import type { MemberAccess } from '../context.ts';
-import { loadPrintCtx, PrintRenderError } from './load.ts';
-import { findTemplate } from './template.ts';
+import { type LoadedPrint, loadPrintCtx, PrintRenderError } from './load.ts';
+import { findTemplate, hasReportBlocks } from './template.ts';
 
 export type BuildRoot = 'print.document' | 'email.document' | 'report';
 
@@ -68,16 +92,31 @@ export interface BuildPrintInput {
   logoFileId?: string | null | undefined;
   /** The instant of the build; default now. */
   now?: Date | undefined;
+  /** A report only: the export format, `pdf` (default) or `xlsx` (`scope.page.$reportFormat`). */
+  format?: ReportFormat | undefined;
+  /**
+   * An epoch time in ms given to the loader: past it the load throws `PrintDeadlineError`
+   * (a report export's 15 seconds, design 2.25). Absent: no deadline.
+   */
+  deadline?: number | undefined;
 }
 
 export interface BuildNotice {
-  /** `print:notice.<reason>`. */
+  /** `print:notice.<reason>`, and for a report also `reports:notice.<reason>`. */
   key: string;
   count: number;
 }
 
+/** The paper of a report's PDF: the first `report.export` block's, margins 20/15/20/15 mm. */
+export interface ReportPaperSettings {
+  paper: ExportPaper['size'];
+  orientation: ExportPaper['orientation'];
+  marginsMm: { top: number; end: number; bottom: number; start: number };
+}
+type ExportPaper = ReturnType<typeof exportPaper>;
+
 export interface BuildParts {
-  settings: DocumentSettings | EmailSettings;
+  settings: DocumentSettings | EmailSettings | ReportPaperSettings;
   body: DocNode;
   header: DocNode | null;
   footer: DocNode | null;
@@ -88,8 +127,10 @@ export interface BuildParts {
 }
 
 export interface BuiltPrint {
-  /** The HTML document of a `print.document`; null for an e-mail. */
+  /** The HTML document of a `print.document` or a report's PDF; null for an e-mail or sheets. */
   document: BuiltDocument | null;
+  /** A report exported as a spreadsheet only: its sheets, "Parameters" first. */
+  sheets?: XlsxSheet[];
   parts: BuildParts;
   /** The page title in `lang`. */
   title: string;
@@ -107,6 +148,16 @@ const NOTICE_REASONS: readonly PrintNotice['reason'][] = [
 ];
 
 let registry: PrintRegistry | undefined;
+let reports: PrintRegistry | undefined;
+/** The report definitions of `@erp/print/report` only, registered once. */
+function reportRegistry(): PrintRegistry {
+  if (!reports) {
+    reports = createPrintRegistry();
+    registerReportBlocks(reports);
+  }
+  return reports;
+}
+
 /** The print definitions of `@erp/print/blocks`, registered once. */
 function printRegistry(): PrintRegistry {
   if (!registry) {
@@ -189,12 +240,15 @@ function unique(needs: readonly PrintNeed[]): PrintNeed[] {
  * Builds the template `pageId` (root `root`) for `recordId` as the person of `access` and
  * `store`. Throws `PrintRenderError` `print_template_missing` when their configuration holds no
  * such template and `print_record_missing` when their store does not return the record; with
- * `strict`, `PrintStrictError` for a hidden used field or a missing image.
+ * `strict`, `PrintStrictError` for a hidden used field or a missing image. The root `report`
+ * builds the report page `pageId` (`print_template_missing` when the person's configuration holds
+ * no such page with report blocks) as a PDF's document or, with `format: 'xlsx'`, as `sheets`;
+ * past `deadline` the loader throws `PrintDeadlineError`.
  */
 export async function buildPrint(input: BuildPrintInput): Promise<BuiltPrint> {
   const { access, store, db, tenantId, lang, timeZone } = input;
-  if (input.root === 'report') throw new Error('buildPrint: report templates are not built yet');
   if (db.tenantId !== tenantId) throw new Error('buildPrint: the database is not of the tenant');
+  if (input.root === 'report') return buildReport(input);
   const found = findTemplate(access.config, input.pageId, input.root);
   if (!found) throw new PrintRenderError('print_template_missing');
   const { page, settings } = found;
@@ -301,5 +355,205 @@ export async function buildPrint(input: BuildPrintInput): Promise<BuiltPrint> {
       footer: parts.footer,
     },
     notices: countNotices(parts.notices, loaded.truncated),
+  };
+}
+
+// ---------- reports ----------
+
+/** The first `report.export` node of the page in page order, its settings migrated, or null. */
+function firstExport(root: BlockNode): ExportSettings | null {
+  const visit = (node: BlockNode): ExportSettings | null => {
+    if (node.type === reportExport.type) {
+      const m = migrated(reportExport, node);
+      if (m) return m.settings as ExportSettings;
+    }
+    for (const child of throughNodes(node)) {
+      const found = visit(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  return visit(root);
+}
+
+/** The paper of the page's first `report.export` (A4 portrait without one), default margins. */
+function reportPaper(root: BlockNode): ReportPaperSettings {
+  const settings = firstExport(root);
+  const paper = settings ? exportPaper(settings) : exportPaper({ formats: ['pdf'] });
+  return {
+    paper: paper.size,
+    orientation: paper.orientation,
+    marginsMm: { ...DEFAULT_PAPER.marginsMm },
+  };
+}
+
+/** The names of the variables the page's `report.params` items of kind `user` set. */
+function personVarsOf(root: BlockNode): string[] {
+  const out = new Set<string>();
+  const visit = (node: BlockNode): void => {
+    if (node.type === 'report.params') {
+      const items = (node.settings as { items?: unknown } | undefined)?.items;
+      for (const item of Array.isArray(items) ? items : []) {
+        if (typeof item !== 'object' || item === null) continue;
+        const { kind, var: name } = item as { kind?: unknown; var?: unknown };
+        if (kind === 'user' && typeof name === 'string') out.add(name);
+      }
+    }
+    for (const child of throughNodes(node)) visit(child);
+  };
+  visit(root);
+  return [...out];
+}
+
+/**
+ * The shown leaves of the page that the report registry has no definition for (a screen block
+ * on a report page): the document lacks them. The walk's rules, as `buildTree` follows them;
+ * a definition whose settings do not migrate is the walk's `migrate` notice already.
+ */
+function leftOutNodes(root: BlockNode, walk: PrintWalk): number {
+  let count = 0;
+  const visit = (node: BlockNode): void => {
+    if (!shows(node.visibleWhen, walk.scope)) return;
+    const def = walk.registry.get(node.type);
+    if (!def) {
+      const inside = throughNodes(node);
+      if (inside.length === 0 && node !== root) count += 1;
+      for (const child of inside) visit(child);
+      return;
+    }
+    if (!featureOn(def, walk) || !migrated(def, node)) return;
+    for (const child of Object.values(slotNodes(def, node)).flat()) visit(child);
+  };
+  visit(root);
+  return count;
+}
+
+/** The notices of a report: the walk's (but `report.export`'s), then the report's own counts. */
+function reportNotices(
+  walked: readonly PrintNotice[],
+  loaded: LoadedPrint,
+  counts: { leftOut: number; calculated: number },
+): BuildNotice[] {
+  const own: [string, number][] = [
+    ['leftOut', counts.leftOut],
+    ['firstRows', loaded.truncated],
+    ['hidden', loaded.hiddenFieldIds.length],
+    ['calculated', counts.calculated],
+    ['tooSlow', loaded.empty.tooSlow],
+    ['refused', loaded.empty.refused],
+    ['groupsTruncated', loaded.empty.groupsTruncated],
+  ];
+  return [
+    ...countNotices(
+      walked.filter((n) => n.type !== reportExport.type),
+      0,
+    ),
+    ...own
+      .filter(([, count]) => count > 0)
+      .map(([key, count]) => ({
+        key: `reports:notice.${key}`,
+        count,
+      })),
+  ];
+}
+
+/** The report page `pageId` of the person's configuration; `print_template_missing` otherwise. */
+function reportPage(input: BuildPrintInput): ResolvedPage {
+  const page = input.access.config.pages.find((p) => p.id === input.pageId);
+  if (!page || !hasReportBlocks(page)) {
+    throw new PrintRenderError(
+      'print_template_missing',
+      "print_template_missing: the page is not the person's or not built of report blocks",
+    );
+  }
+  return page;
+}
+
+/** `buildPrint` of the root `report`: a report page as a PDF's document or a spreadsheet's sheets. */
+async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
+  const { access, store, db, tenantId, lang, timeZone } = input;
+  const page = reportPage(input);
+  const format: ReportFormat = input.format === 'xlsx' ? 'xlsx' : 'pdf';
+  const now = input.now ?? new Date();
+  const today = todayIn(now, timeZone);
+  const pageScope: Record<string, ScopeValue> = {};
+  for (const p of page.params) pageScope[p.name] = null;
+  pageScope[REPORT_FORMAT_KEY] = format;
+  const declared: Record<string, ScopeValue> = {};
+  for (const v of page.vars) declared[v.name] = v.initial ?? null;
+  for (const [name, value] of Object.entries(input.vars ?? {})) declared[name] = value;
+  const scope: Scope = {
+    user: { id: input.userId ?? null },
+    now: now.toISOString(),
+    today,
+    page: pageScope,
+    vars: withInitialPeriods(page.root, declared, today),
+  };
+
+  const features =
+    access.features ?? (await platformApi().tenant_runtime(tenantId))?.features ?? [];
+  const walk: PrintWalk = {
+    registry: reportRegistry(),
+    features,
+    scope,
+    recordTypes: access.config.recordTypes,
+    timeZone,
+  };
+  const loaded = await loadPrintCtx({
+    store,
+    schema: access.schema,
+    policy: access.policy,
+    needs: collectNeeds(page.root, walk),
+    scope,
+    lang,
+    timeZone,
+    tenantId,
+    db,
+    recordTypes: access.config.recordTypes,
+    deadline: input.deadline,
+    personVars: personVarsOf(page.root),
+  });
+  const { ctx } = loaded;
+  const title = pickText(page.title, lang);
+  const settings = reportPaper(page.root);
+  const result = {
+    title,
+    usedFieldIds: loaded.usedFieldIds,
+    hiddenFieldIds: loaded.hiddenFieldIds,
+  };
+
+  if (format === 'xlsx') {
+    const built = buildReportSheets(page.root, walk, ctx);
+    return {
+      ...result,
+      document: null,
+      sheets: built.sheets,
+      parts: { settings, body: { kind: 'stack', children: [] }, header: null, footer: null },
+      notices: reportNotices([], loaded, {
+        leftOut: built.leftOut,
+        calculated: built.calculatedInvalid,
+      }),
+    };
+  }
+
+  const { tree, notices } = buildTree(page.root, walk, ctx);
+  const document = buildDocument({
+    body: tree,
+    paper: {
+      size: settings.paper,
+      orientation: settings.orientation,
+      marginsMm: settings.marginsMm,
+    },
+    lang,
+    title,
+  });
+  return {
+    ...result,
+    document,
+    parts: { settings, body: tree, header: null, footer: null },
+    notices: reportNotices(notices, loaded, {
+      leftOut: leftOutNodes(page.root, walk),
+      calculated: calculatedIssues(page.root, walk, ctx),
+    }),
   };
 }

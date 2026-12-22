@@ -18,12 +18,22 @@
 // (`inbox.meta`) and `widget` (`inbox.widget`) to `inbox.channels.*`; a WhatsApp channel's
 // templates (`inbox.whatsapp.templates.*`, feature `inbox.whatsapp`) and a widget's key rotation
 // (`inbox.widget.rotateKey`, feature `inbox.widget`), each with the grant `customize`.
+//
+// TINB3S08 (QINB.49, QINB.50) adds the AI's procedures, feature `inbox.ai.reply`: the tenant's AI
+// settings (`inbox.ai.settings.*`, grant `customize`), a channel's `aiMode`, and the member
+// procedures `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft` and
+// `.discardDraft` (no grant: the caller must read the conversation through their store, else
+// `NOT_FOUND`, and hold the update right on it as `setStatus` decides it, else `FORBIDDEN`).
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema, jsonSchema } from '../schemas/config.ts';
 import { exprSchema, queryScopeSchema, recordRowSchema, sortSchema } from '../schemas/records.ts';
 
 const admin = { feature: 'inbox.core', scope: 'tenant', grant: 'customize' } as const;
+/** The AI's settings (TINB3S08): an administrator's. */
+const aiAdmin = { feature: 'inbox.ai.reply', scope: 'tenant', grant: 'customize' } as const;
+/** The AI's member procedures (TINB3S08): no grant; the caller's record rights decide. */
+const aiMember = { feature: 'inbox.ai.reply', scope: 'tenant' } as const;
 /** The member procedures: no grant; the record rights of the caller's store decide. */
 const member = { feature: 'inbox.core', scope: 'tenant' } as const;
 /** The WhatsApp template procedures (TINB2S10). */
@@ -52,6 +62,17 @@ export const inboxChannelStatusSchema = z.enum([
 ]);
 /** The statuses an administrator sets; `error` is set by the poll, `unverified` by the proof. */
 export const inboxChannelSetStatusSchema = z.enum(['active', 'paused', 'disabled']);
+/** What the AI does on a channel: nothing, a draft a member approves, or its reply (TINB3). */
+export const inboxChannelAiModeSchema = z.enum(['off', 'draft', 'auto']);
+/** The AI's state of a conversation: on, paused by a hold on its lead, or off. */
+export const inboxAiStateSchema = z.enum(['on', 'paused', 'off']);
+
+/** A problem of a value, by its dotted path (as in `VALIDATION`). */
+export const inboxAiSettingsIssueSchema = z.object({
+  path: z.string(),
+  code: z.string(),
+  message: z.string().optional(),
+});
 
 /**
  * A WhatsApp template to send (TINB2S07): its name and language as Meta holds them, and its
@@ -110,6 +131,8 @@ export const inboxChannelSchema = z.object({
   secretNames: z.array(z.string()),
   lastOkAt: z.string().nullable(),
   lastErrorCode: z.string().nullable(),
+  /** What the AI does on the channel (TINB3S08); `off` until an administrator sets it. */
+  aiMode: inboxChannelAiModeSchema,
   version: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -170,6 +193,31 @@ export const INBOX_LEADS_LIMIT_MAX = 50;
 export const INBOX_TIMELINE_LIMIT_MAX = 100;
 
 export const inbox = {
+  ai: {
+    settings: {
+      /**
+       * The tenant's AI settings (TINB3S08, QINB.41), every key filled with its default, and the
+       * `version` a `set` names (0 before anything was stored). A stored value that no longer
+       * parses answers the defaults with the AI off and its `issues`.
+       */
+      get: procedure({ ...aiAdmin, effect: 'read' }).output(
+        z.object({
+          settings: jsonObjectSchema,
+          version: z.number().int(),
+          issues: z.array(inboxAiSettingsIssueSchema),
+        }),
+      ),
+      /**
+       * Replaces the AI settings at `expectedVersion` (`CONFLICT` when stale); keys left out take
+       * their defaults. `VALIDATION` with one issue per problem, its path under `settings`
+       * (`settings.conversation.replyWaitSeconds`), `too_large` (path `settings`) above 16,384
+       * bytes. The version is the inbox settings row's, which `inbox.settings.bind` also moves.
+       */
+      set: procedure({ ...aiAdmin, effect: 'change' })
+        .input(z.object({ expectedVersion: z.number().int(), settings: jsonObjectSchema }))
+        .output(z.object({ settings: jsonObjectSchema, version: z.number().int() })),
+    },
+  },
   settings: {
     /**
      * Whether the inbox is bound and still fits the published record types: `bound`, the stored
@@ -242,6 +290,8 @@ export const inbox = {
      * host or user changes goes back to `unverified` (its route released, a new verification
      * message sent; a `status` in the same call: `inbox_unverified`). A Meta channel's new
      * `connectionId` is checked and its account proven again as on create (TINB2S10).
+     * `aiMode` (TINB3S08) needs the tenant's feature `inbox.ai.reply`, else `VALIDATION`
+     * `feature_off` (path `aiMode`).
      */
     update: procedure({ ...admin, effect: 'change' })
       .input(
@@ -251,6 +301,7 @@ export const inbox = {
           settings: jsonObjectSchema.optional(),
           secrets: z.record(z.string(), z.string()).optional(),
           connectionId: z.string().optional(),
+          aiMode: inboxChannelAiModeSchema.optional(),
         }),
       )
       .output(inboxChannelSchema),
@@ -317,6 +368,31 @@ export const inbox = {
     assign: procedure({ ...member, effect: 'change' })
       .input(idVersion.extend({ userId: z.string().nullable() }))
       .output(inboxConversationItemSchema),
+    /**
+     * Takes the conversation over (TINB3S08): the AI sends nothing to its lead until the hold ends
+     * (`handoff.autoReleaseMinutes` of the AI settings, 24 hours by default) or, with `until:
+     * 'released'`, until a member releases it. Every open thread of the lead is held.
+     * `pausedUntil` is the hold's end (ISO, UTC), null when it holds until released. `NOT_FOUND`
+     * (not readable), `FORBIDDEN` (no update right).
+     */
+    takeOver: procedure({ ...aiMember, effect: 'change' })
+      .input(z.object({ id: z.string(), until: z.literal('released').optional() }))
+      .output(
+        z.object({
+          id: z.string(),
+          aiState: inboxAiStateSchema,
+          pausedUntil: z.string().nullable(),
+        }),
+      ),
+    /**
+     * Gives the conversation back to the AI (TINB3S08): clears the holds on the lead's threads the
+     * caller may read and update, the named one included. A hold the caller cannot reach stays,
+     * and with it the AI for the whole lead (`aiState` `paused`); otherwise a turn starts where a
+     * customer message is unanswered. The errors of `takeOver`.
+     */
+    release: procedure({ ...aiMember, effect: 'change' })
+      .input(z.object({ id: z.string() }))
+      .output(z.object({ id: z.string(), aiState: inboxAiStateSchema })),
   },
   messages: {
     /**
@@ -376,6 +452,21 @@ export const inbox = {
     retry: procedure({ ...member, effect: 'change' })
       .input(z.object({ messageId: z.string() }))
       .output(z.object({ state: z.string() })),
+    /**
+     * Queues an AI draft for its channel (TINB3S08). An edited `text` replaces the draft and makes
+     * the caller its author; an unedited draft stays the AI's, approved by the caller. Does not
+     * pause the AI. `NOT_FOUND` (message or conversation not readable), `FORBIDDEN` (no update
+     * right on the conversation), `CONFLICT` (the draft changed meanwhile), `VALIDATION` codes
+     * `inbox_not_draft`, `inbox_send_limit` (path `messageId`), `required`, `too_long` (path
+     * `text`).
+     */
+    approveDraft: procedure({ ...aiMember, effect: 'change' })
+      .input(z.object({ messageId: z.string(), text: z.string().optional() }))
+      .output(z.object({ messageId: z.string(), state: z.literal('queued') })),
+    /** Discards an AI draft (TINB3S08); the errors of `approveDraft` but `CONFLICT`. */
+    discardDraft: procedure({ ...aiMember, effect: 'change' })
+      .input(z.object({ messageId: z.string() }))
+      .output(z.object({})),
   },
   leads: {
     /**

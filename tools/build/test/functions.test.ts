@@ -19,6 +19,7 @@ import {
   FUNCTION_EXTERNALS,
   HOSTED_ENTRY,
   hostedApps,
+  isApiOnly,
   outputConfig,
   repoRoot,
   resolveCronMode,
@@ -49,9 +50,13 @@ const put = (rel: string, text: string) => {
   writeFileSync(join(root, rel), text);
 };
 
-/** A hosting project `apps/demo`: vercel.json, a hosted entry importing a second `.ts` file. */
-function demoApp({ cron = true, dist = true } = {}) {
+/**
+ * A hosting project `apps/demo`: vercel.json, a hosted entry importing a second `.ts` file, a
+ * `vite.config.ts` (an app with screens; `vite: false` makes it API-only like the portal).
+ */
+function demoApp({ cron = true, dist = true, vite = true } = {}) {
   put('apps/demo/vercel.json', JSON.stringify({ regions: ['fra1'] }));
+  if (vite) put('apps/demo/vite.config.ts', 'export default {};\n');
   put(
     'apps/demo/server/answer.ts',
     "export const answer = (path: string): string => 'ok ' + path;\n",
@@ -171,6 +176,29 @@ describe('buildFunctions on a temporary app', () => {
     expect(JSON.parse(readFileSync(plain.files.config as string, 'utf8')).crons).toEqual([CRON]);
   });
 
+  it('an app without vite.config.ts is API-only: the function and config.json, no static/ and no dist needed', async () => {
+    demoApp({ cron: false, dist: false, vite: false });
+    const out = await buildFunctions({ app: 'demo', root, cronMode: '' });
+    const o = join(root, 'apps/demo/.vercel/output');
+    expect(isApiOnly(root, 'demo')).toBe(true);
+    expect(Object.keys(out.files).sort()).toEqual(['config', 'function', 'vcConfig']);
+    expect(existsSync(join(o, 'static'))).toBe(false);
+    expect(existsSync(join(o, FUNCTION_DIR, 'index.mjs'))).toBe(true);
+    expect(JSON.parse(readFileSync(join(o, 'config.json'), 'utf8'))).toEqual({
+      version: 3,
+      routes: [{ handle: 'filesystem' }],
+    });
+    // A static/ folder left by an earlier build with screens is removed.
+    put('apps/demo/.vercel/output/static/old.html', 'old');
+    await buildFunctions({ app: 'demo', root, cronMode: '' });
+    expect(existsSync(join(o, 'static'))).toBe(false);
+    put('apps/demo/vite.config.ts', 'export default {};\n');
+    expect(isApiOnly(root, 'demo')).toBe(false);
+    await expect(buildFunctions({ app: 'demo', root, cronMode: '' })).rejects.toThrow(
+      'apps/demo/dist/index.html is missing',
+    );
+  });
+
   it('an app without a crons file has no cron', async () => {
     demoApp({ cron: false });
     const out = await buildFunctions({ app: 'demo', root, cronMode: '' });
@@ -228,8 +256,8 @@ function effective(app: string, cronMode: string) {
 describe('the real hosting projects', () => {
   const apps = hostedApps(repoRoot);
 
-  it('are found on disk and include the client and the admin', () => {
-    expect(apps).toEqual(expect.arrayContaining(['client', 'admin']));
+  it('are found on disk and include the client, the admin and the portal', () => {
+    expect(apps).toEqual(expect.arrayContaining(['client', 'admin', 'portal']));
   });
 
   for (const app of hostedApps(repoRoot)) {
@@ -258,8 +286,9 @@ describe('the real hosting projects', () => {
           routes.indexOf(api[0] as Route),
         );
         expect(vercel.functions).toBeUndefined();
+        // An app without vite.config.ts (the portal) has no `pnpm build`.
         expect(vercel.buildCommand).toBe(
-          `pnpm build && node ../../tools/build/functions.mjs ${app}`,
+          `${existsSync(join(repoRoot, 'apps', app, 'vite.config.ts')) ? 'pnpm build && ' : ''}node ../../tools/build/functions.mjs ${app}`,
         );
         expect(existsSync(join(repoRoot, 'apps', app, 'api'))).toBe(false);
       });

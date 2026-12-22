@@ -48,6 +48,13 @@ const freshBody: Record<ObjectKind, () => unknown> = {
       ],
     };
   },
+  // Part 9: a view of the deals, sorted by name.
+  view: () => ({
+    name: { en: 'Extra' },
+    typeId: DEAL,
+    sort: [{ field: NAME, dir: 'asc' }],
+    columns: [NAME, 'createdAt'],
+  }),
 };
 /**
  * An object of each kind in the template layer under the tenant's draft. The seeded CRM template
@@ -96,10 +103,13 @@ async function moverApply(ops: unknown[]) {
 }
 
 beforeAll(async () => {
-  // Theme objects need the feature `builder.theme` besides the grant (design part 4, 4.5), and
-  // workflow objects `workflows.core` (part 8, 2.29); with both on, only the grants decide here.
-  // Their refusals are tested in test/branding and test/workflows/permissions.test.ts.
-  g = await grantWorkspace({ features: { 'builder.theme': true, 'workflows.core': true } });
+  // Theme objects need the feature `builder.theme` besides the grant (design part 4, 4.5),
+  // workflow objects `workflows.core` (part 8, 2.29) and view objects `views.core` (part 9, 4.5);
+  // with all three on, only the grants decide here. Their refusals are tested in test/branding,
+  // test/workflows/permissions.test.ts and test/procedures/builder-views.test.ts.
+  g = await grantWorkspace({
+    features: { 'builder.theme': true, 'workflows.core': true, 'views.core': true },
+  });
 }, 120_000);
 afterAll(async () => {
   await g.discard();
@@ -114,6 +124,7 @@ describe('grantOfKind', () => {
     expect(grantOfKind('field')).toBe('config.edit.data');
     expect(grantOfKind('role')).toBe('config.edit.roles');
     expect(grantOfKind('workflow')).toBe('config.edit.workflows');
+    expect(grantOfKind('view')).toBe('config.edit.pages');
     for (const kind of ['', 'customize', 'toString', '__proto__', 'Workflow']) {
       expect(grantOfKind(kind), kind).toBeNull();
     }
@@ -129,6 +140,7 @@ describe('grantOfKind', () => {
       role: 'config.edit.roles',
       theme: 'config.edit.pages',
       workflow: 'config.edit.workflows',
+      view: 'config.edit.pages',
     };
     expect([...OBJECT_KINDS].sort()).toEqual(Object.keys(expected).sort());
     for (const kind of OBJECT_KINDS) {

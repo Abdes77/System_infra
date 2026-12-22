@@ -108,3 +108,10 @@ TKNW2S05 after TKNW2S03, then TKNW2S06; TKNW2S07 after TKNW2S03; TKNW2S08 to TKN
 ## Change of 14 December 2026 (owner: no own AI harness)
 
 The research conversation (Q37.23) and `look_up_facts` (Q37.20) use the AI SDK on main (`ai` + `@ai-sdk/anthropic`: `generateText` with tools and multi-step stopping) through the model adapter; nothing of the source's own loop or model seam is ported. Step TKNW2S04 is merged into TKNW2S05 (id unused). Estimate 10 → 9 steps.
+
+## Need T13C dropped (owner's conversation, 16 December 2026)
+
+TKNW2 no longer needs T13C. It uses the existing model adapter (`askModel` in
+`packages/server/src/adapters/model.ts`, on `ai` and `@ai-sdk/anthropic`). If it needs a model per
+task, it adds a small configuration on that adapter. Its plan records the DECISIONS line "reuse
+existing model adapter instead of T13C".

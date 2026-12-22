@@ -22,6 +22,8 @@ const TABLES = [
   'inbox_message_parts',
   'inbox_identity_keys',
   'inbox_lead_state',
+  // TINB3's table of AI turns (migration 3621): also keyed by tenant, without a foreign key.
+  'inbox_ai_turns',
 ];
 /** The inbox tables of later tracks (TINB2S01, migrations 3610 and 3611), held to the same keys. */
 const LATER_TABLES = ['inbox_widget_sessions', 'inbox_wa_templates'];

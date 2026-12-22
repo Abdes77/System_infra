@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@better-auth/passkey": "catalog:",
     "@erp/api-contract": "workspace:*",
     "@erp/api-contract-admin": "workspace:*",
     "@erp/config": "workspace:*",
@@ -20,6 +21,7 @@
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/server": "workspace:*",
+    "@erp/settings-registry": "workspace:*",
     "@orpc/contract": "catalog:",
     "@orpc/server": "catalog:",
     "better-auth": "catalog:",

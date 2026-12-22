@@ -16,8 +16,22 @@
 // `.sync` (feature `inbox.whatsapp`) and `inbox.widget.rotateKey` (feature `inbox.widget`), each
 // with the grant `customize` and `NOT_FOUND` for an id that is no channel of that kind of the
 // caller's tenant.
-import { ValidationError } from '@erp/db';
+//
+// TINB3S08 (QINB.49, QINB.50): the AI's settings (`inbox.ai.settings.*`, grant `customize`), a
+// channel's `aiMode` (the tenant needs `inbox.ai.reply`, else `VALIDATION` `feature_off`), and the
+// member procedures `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft`,
+// `.discardDraft` of `../inbox/ai/drafts.ts`, which decide read and update with the caller's own
+// store and policy before anything is written.
+import { commitChange, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
+import {
+  approveDraft,
+  discardDraft,
+  InboxAiConflictError,
+  releaseConversation,
+  takeOver,
+} from '../inbox/ai/drafts.ts';
+import { parseAiSettings, readAiSettings } from '../inbox/ai/settings.ts';
 import {
   bindInbox,
   type InboxBindings,
@@ -85,6 +99,9 @@ function mapped(errors: unknown, error: unknown): unknown {
     return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
   }
   if (error instanceof ChannelNotFoundError) return raise.NOT_FOUND?.() ?? error;
+  if (error instanceof InboxAiConflictError) {
+    return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
+  }
   return error;
 }
 
@@ -123,7 +140,9 @@ function asMember<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
     } catch (error) {
-      if (error instanceof InboxBindingError) throw mapped(errors, error);
+      if (error instanceof InboxBindingError || error instanceof InboxAiConflictError) {
+        throw mapped(errors, error);
+      }
       throw error;
     }
   });
@@ -187,11 +206,116 @@ function takeTestSlot(slot: string, recorded: number, now = Date.now()): boolean
   return true;
 }
 
+// ---------- the AI settings (TINB3S08) ----------
+
+/**
+ * The version of the tenant's inbox settings row (`tenant.inbox_settings.version`, which a bind
+ * moves too); 0 when the tenant has no row yet.
+ */
+async function aiSettingsVersion(t: TenantContext): Promise<number> {
+  const [row] = await t.db.read((tx) =>
+    tx.query<{ version: number }>(
+      'select version from tenant.inbox_settings where tenant_id = $1::uuid',
+      [tx.tenantId],
+    ),
+  );
+  return row === undefined ? 0 : Number(row.version);
+}
+
+/** The issues of `parseAiSettings`, their paths under the input's `settings`. */
+const underSettings = (issues: readonly ValidationIssue[]): ValidationIssue[] =>
+  issues.map((i) => ({ ...i, path: i.path === '' ? 'settings' : `settings.${i.path}` }));
+
+/**
+ * Stores the AI settings at `expectedVersion` in one `commitChange` (audit action
+ * `inbox.ai.settings.set`): the row is locked, a stale version is `InboxAiConflictError`. The
+ * audit row and the event name the sections that changed and the version, never a value.
+ */
+async function setAiSettings(
+  t: TenantContext,
+  input: { expectedVersion: number; settings: Record<string, unknown> },
+) {
+  let settings: ReturnType<typeof parseAiSettings>;
+  try {
+    settings = parseAiSettings(input.settings);
+  } catch (error) {
+    if (error instanceof ValidationError) throw new ValidationError(underSettings(error.issues));
+    throw error;
+  }
+  const before = (await readAiSettings(t.db)).settings as Record<string, unknown>;
+  const sections = Object.keys(settings)
+    .filter(
+      (key) =>
+        JSON.stringify(before[key]) !== JSON.stringify((settings as Record<string, unknown>)[key]),
+    )
+    .sort();
+  return commitChange(t.db, {
+    actor: t.actor,
+    action: 'inbox.ai.settings.set',
+    object: { kind: 'inbox_settings', id: t.db.tenantId },
+    authorize: async () => {},
+    validate: async (tx) => {
+      const [row] = await tx.query<{ version: number }>(
+        'select version from tenant.inbox_settings where tenant_id = $1::uuid for update',
+        [tx.tenantId],
+      );
+      if ((row === undefined ? 0 : Number(row.version)) !== input.expectedVersion) {
+        throw new InboxAiConflictError('version');
+      }
+    },
+    apply: async (tx) => {
+      const [row] = await tx.query<{ version: number }>(
+        `insert into tenant.inbox_settings (tenant_id, ai, updated_by)
+         values ($1::uuid, $2::jsonb, $3::uuid)
+         on conflict (tenant_id) do update
+           set ai = excluded.ai,
+               version = tenant.inbox_settings.version + 1,
+               updated_at = now(),
+               updated_by = excluded.updated_by
+         returning version`,
+        [tx.tenantId, JSON.stringify(settings), t.actor.userId],
+      );
+      return { settings, version: Number(row?.version) };
+    },
+    audit: (r) => ({ sections, version: r.version }),
+    events: (r) => [{ topic: 'inbox.ai.settings.set', payload: { sections, version: r.version } }],
+  });
+}
+
 /** The longest text and sender id `inbox.test.receive` takes (the test webhook's own limits). */
 const MAX_RECEIVE_TEXT = 20_000;
 const MAX_RECEIVE_FROM = 200;
 
 export const inbox = {
+  ai: {
+    settings: {
+      get: impl.inbox.ai.settings.get.handler(async ({ context }) => {
+        const t = tenantContext(context);
+        // The version first: a set between the two reads makes this version stale (CONFLICT),
+        // so an answer never pairs older settings with a newer version.
+        const version = await aiSettingsVersion(t);
+        const state = await readAiSettings(t.db);
+        return {
+          settings: state.settings as unknown as Record<string, never>,
+          version,
+          issues: state.issues.map((i) => ({
+            path: i.path,
+            code: i.code,
+            ...(i.message !== undefined ? { message: i.message } : {}),
+          })),
+        };
+      }),
+
+      set: impl.inbox.ai.settings.set.handler(async ({ context, input, errors }) => {
+        const t = tenantContext(context);
+        return guarded(errors, async () => {
+          const r = await setAiSettings(t, input);
+          return { settings: r.settings as unknown as Record<string, never>, version: r.version };
+        });
+      }),
+    },
+  },
+
   settings: {
     get: impl.inbox.settings.get.handler(async ({ context }) => {
       const t = tenantContext(context);
@@ -244,6 +368,10 @@ export const inbox = {
       const t = tenantContext(context);
       return guarded(errors, async () => {
         await managedChannel(t, input.id);
+        // The AI's mode is the AI's feature (TINB3S08).
+        if (input.aiMode !== undefined && !t.features.includes('inbox.ai.reply')) {
+          throw new ValidationError([{ path: 'aiMode', code: 'feature_off' }]);
+        }
         return updateChannel(t.db, t.actor, input, { features: t.features });
       });
     }),
@@ -318,6 +446,16 @@ export const inbox = {
       const t = tenantContext(context);
       return asMember(errors, () => updateConversation(t, input, 'assignee', input.userId));
     }),
+
+    takeOver: impl.inbox.conversations.takeOver.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => takeOver(t, await boundInbox(t.db), input));
+    }),
+
+    release: impl.inbox.conversations.release.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => releaseConversation(t, await boundInbox(t.db), input.id));
+    }),
   },
 
   messages: {
@@ -340,7 +478,8 @@ export const inbox = {
           'member',
           input.template === undefined ? 'text' : 'template',
         );
-        // The member's own store: their create right on messages decides (FORBIDDEN).
+        // The member's own store: their create right on messages decides (FORBIDDEN), checked
+        // on the policy before the hold of step 1 is written (TINB3S09).
         const queued = await queueOutbound(
           t.db,
           t.actor,
@@ -352,6 +491,7 @@ export const inbox = {
             commandId: input.commandId,
           },
           t.store,
+          { policy: t.policy },
         );
         return messageItemOf(t.db, t.store, b, queued.messageId);
       });
@@ -362,6 +502,19 @@ export const inbox = {
       return asMember(errors, async () =>
         retryMessage(t.db, t.actor, t.store, await boundInbox(t.db), input.messageId),
       );
+    }),
+
+    approveDraft: impl.inbox.messages.approveDraft.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => approveDraft(t, await boundInbox(t.db), input));
+    }),
+
+    discardDraft: impl.inbox.messages.discardDraft.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => {
+        await discardDraft(t, await boundInbox(t.db), input.messageId);
+        return {};
+      });
     }),
   },
 

@@ -168,7 +168,7 @@ export function calendarRuntime(
   };
   out.runtime = {
     features: ['core', 'calendar.view'],
-    useRecords(query) {
+    useRecords(query: RecordsQuery) {
       out.queries.push(query);
       const key = JSON.stringify(query);
       const [paging, setPaging] = useState({ key, pages: 1 });

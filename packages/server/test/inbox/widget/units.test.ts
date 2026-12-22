@@ -5,7 +5,7 @@
 // business and agency); its photo checks become TINB2S18's upload cases, its realtime and phone
 // cases are not ported (no realtime; phone numbers are `resolveLead`'s, unchanged).
 import { createHmac } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ChannelContext, SendParts } from '../../../src/inbox/channels/contract.ts';
 import { channelAdapter } from '../../../src/inbox/channels/registry.ts';
 import { inboxText } from '../../../src/inbox/text.ts';
@@ -20,7 +20,6 @@ import {
   widgetSigningSecret,
 } from '../../../src/inbox/widget/connection.ts';
 import { WidgetMessageBody, WidgetSessionBody } from '../../../src/inbox/widget/contract.ts';
-import { clientIp, trustedProxyHops } from '../../../src/inbox/widget/limits.ts';
 import { isOriginAllowed, normalizeOrigin } from '../../../src/inbox/widget/origins.ts';
 import {
   hashIp,
@@ -28,6 +27,7 @@ import {
   signWidgetToken,
   verifyWidgetToken,
 } from '../../../src/inbox/widget/token.ts';
+import { clientIp } from '../../../src/middleware/client-ip.ts';
 
 const SECRET = 'widget-secret-0123456789-0123456789-abcdef';
 const NOW = new Date('2026-11-12T15:00:00.000Z');
@@ -116,27 +116,38 @@ describe('session tokens', () => {
 });
 
 describe('client address', () => {
-  const headers = (values: Record<string, string>) => new Headers(values);
+  // The widget counts the address of the request path's own `clientIp` (`middleware/client-ip.ts`).
+  const from = (headers: Record<string, string>) =>
+    new Request('https://a.erp.test/api/inbox/widget/session', { headers });
 
   it('takes the entry TRUSTED_PROXY_HOPS from the right of x-forwarded-for', () => {
-    const spoofed = headers({ 'x-forwarded-for': '6.6.6.6, 203.0.113.7' });
+    const spoofed = from({ 'x-forwarded-for': '6.6.6.6, 203.0.113.7' });
     expect(clientIp(spoofed, { trustedHops: 1 })).toBe('203.0.113.7');
-    const viaCdn = headers({ 'x-forwarded-for': '6.6.6.6, 203.0.113.7, 198.51.100.2' });
+    const viaCdn = from({ 'x-forwarded-for': '6.6.6.6, 203.0.113.7, 198.51.100.2' });
     expect(clientIp(viaCdn, { trustedHops: 2 })).toBe('203.0.113.7');
     // Fewer entries than hops: the nearest, never one further left.
-    expect(clientIp(headers({ 'x-forwarded-for': '203.0.113.7' }), { trustedHops: 3 })).toBe(
+    expect(clientIp(from({ 'x-forwarded-for': '203.0.113.7' }), { trustedHops: 3 })).toBe(
       '203.0.113.7',
     );
-    expect(clientIp(headers({ 'x-real-ip': '192.0.2.9' }), { trustedHops: 1 })).toBe('192.0.2.9');
-    expect(clientIp(headers({}), { trustedHops: 1 })).toBeNull();
+    expect(clientIp(from({ 'x-real-ip': '192.0.2.9' }), { trustedHops: 1 })).toBe('192.0.2.9');
+    expect(clientIp(from({}), { trustedHops: 1 })).toBeNull();
   });
 
   it('reads TRUSTED_PROXY_HOPS, default 1', () => {
-    expect(trustedProxyHops({})).toBe(1);
-    expect(trustedProxyHops({ TRUSTED_PROXY_HOPS: '2' })).toBe(2);
-    expect(trustedProxyHops({ TRUSTED_PROXY_HOPS: '0' })).toBe(1);
-    expect(trustedProxyHops({ TRUSTED_PROXY_HOPS: 'two' })).toBe(1);
-    expect(trustedProxyHops({ TRUSTED_PROXY_HOPS: '99' })).toBe(1);
+    const chain = from({ 'x-forwarded-for': '203.0.113.7, 198.51.100.2' });
+    const withHops = (hops: string | undefined) => {
+      vi.stubEnv('TRUSTED_PROXY_HOPS', hops);
+      try {
+        return clientIp(chain);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    };
+    expect(withHops(undefined)).toBe('198.51.100.2');
+    expect(withHops('2')).toBe('203.0.113.7');
+    expect(withHops('0')).toBe('198.51.100.2');
+    expect(withHops('two')).toBe('198.51.100.2');
+    expect(withHops('99')).toBe('198.51.100.2');
   });
 });
 

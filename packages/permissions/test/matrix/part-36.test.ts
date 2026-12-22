@@ -14,6 +14,10 @@
 // own and on another user's record, and (attachments) a file the server wrote, which no user's
 // write claims. A user's attachment is a `tenant.file_objects` row the user uploaded, written as
 // the table owner, as the part 03 matrix writes one.
+//
+// TINB3S09: the field `ai_state` of the conversation type, read (one record, and a list filtered
+// by it) and set alone, under the three roles on both storage settings: the same rights as the
+// conversation's own (`aiStateCases` of the oracle).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -43,6 +47,9 @@ import { type HeldConn, heldConn } from '../../../db/test/held-conn.ts';
 import { buildAccessPolicy, type RoleDef } from '../../src/index.ts';
 import { actorOf, OTHER, STORAGES, USER } from '../contract/support.ts';
 import {
+  type AiStateCase,
+  aiStateCases,
+  expectedOutcome,
   type FieldOutcome,
   MESSAGE_FIELD_KEYS,
   type MessageFieldKey,
@@ -447,4 +454,93 @@ describe.each(STORAGES)('permission matrix of part 36 (inbox) on %s storage', (s
       expect(await observeField(c)).toBe(c.expected);
     },
   );
+
+  /** Runs one `ai_state` case on a conversation stored with `ai_state` `on`. */
+  async function observeAiState(c: AiStateCase): Promise<Outcome36 | string> {
+    const type = typeKeyOf(schema, 'inbox_conversation');
+    const aiState = fieldOf(type, 'ai_state');
+    n += 1;
+    const mark = `${c.role} ai_state ${storage} ${n}`;
+    const store = as(c.role);
+    const owner = c.op.includes('an own') ? USER : OTHER;
+    const record = await sys(owner).create(type.id, {
+      values: { ...valuesOf('inbox_conversation', mark), [aiState]: 'on' },
+    });
+    if (record.ownerId !== owner || record.values[aiState] !== 'on') {
+      return 'the record was not made with its owner and ai_state';
+    }
+    const before = await stored('inbox_conversation', record.id);
+    try {
+      switch (c.op) {
+        case "read ai_state of another user's conversation": {
+          const row = await store.get(type.id, record.id);
+          return row.id === record.id && row.values[aiState] === 'on' ? 'shown' : 'not shown';
+        }
+        case 'list conversations of another user by ai_state': {
+          const page = await store.list({
+            typeId: type.id,
+            filter: {
+              v: 1,
+              root: {
+                op: 'and',
+                args: [
+                  markFilter('inbox_conversation', mark).root,
+                  { op: 'eq', left: { field: aiState }, right: { value: 'on' } },
+                ],
+              },
+            },
+          });
+          const row = page.rows.find((r) => r.id === record.id);
+          return row?.values[aiState] === 'on' ? 'shown' : 'not_found';
+        }
+        case 'set ai_state of an own conversation':
+        case "set ai_state of another user's conversation": {
+          await store.update(type.id, record.id, {
+            expectedVersion: record.version,
+            values: { [aiState]: 'paused' },
+          });
+          const after = await stored('inbox_conversation', record.id);
+          return after?.values[aiState] === 'paused' ? 'done' : 'saved, yet not stored';
+        }
+      }
+    } catch (e) {
+      const outcome = refusal(e);
+      return isDeepStrictEqual(await stored('inbox_conversation', record.id), before)
+        ? outcome
+        : `${outcome}, yet changed`;
+    }
+    return 'no operation';
+  }
+
+  it.each(
+    aiStateCases().map((c) => [`${c.role}: ${c.op} (inbox_conversation.ai_state)`, c] as const),
+  )('%s', async (_title, c) => {
+    expect(await observeAiState(c)).toBe(c.expected);
+  });
+});
+
+it("the ai_state rows of part 36 give each role the conversation type's own rights (TINB3S09)", () => {
+  const cases = aiStateCases();
+  expect(cases).toHaveLength(ROLE_KEYS.length * 4);
+  const own = {
+    "read ai_state of another user's conversation": 'get a record of another user',
+    'list conversations of another user by ai_state': 'list records of another user',
+    'set ai_state of an own conversation': 'update an own record',
+    "set ai_state of another user's conversation": "update another user's record",
+  } as const;
+  for (const c of cases)
+    expect(c.expected, `${c.role}: ${c.op}`).toBe(expectedOutcome(c.role, own[c.op]));
+  // The template's conversation type has the field, a choice of off, on and paused.
+  const field = TEMPLATE.find((o) => o.kind === 'field' && o.key === 'ai_state');
+  if (!field) throw new Error('the CRM template has no field ai_state');
+  const body = field.body as { typeId: string; options?: { id: string }[] };
+  expect(body.typeId).toBe(
+    TEMPLATE.find((o) => o.kind === 'record_type' && o.key === 'inbox_conversation')?.id,
+  );
+  expect((body.options ?? []).map((o) => o.id).sort()).toEqual(['off', 'on', 'paused']);
+  // No role gives it a field rule of its own: the field has the type's rights under every role.
+  for (const role of ROLE_KEYS) {
+    const fields = roleOf(role).rules[body.typeId]?.fields ?? {};
+    expect(Object.keys(fields), role).not.toContain(field.id);
+  }
 });

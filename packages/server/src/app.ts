@@ -4,34 +4,63 @@
 //   4 /api/auth/* (allow-list)             5 session + membership   6 tenant state (closed, locked)
 //   7 the oRPC router, feature keys and grants per procedure `meta`
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
+// With the option `workspace` (the staff workspace's address, design part 19, 2.36) the app serves
+// that one hostname as an alias of one tenant's host: see middleware/workspace.ts.
+import { TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import {
   LOCAL_UPLOAD_PATH,
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
-import { authRouter, type ClientAuth } from './auth/index.ts';
+import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
+import { routeOf } from './auth/router.ts';
 import { billingChanges } from './billing/index.ts';
-import { domainSettingsResponse, settingsRefusal } from './domain.ts';
+import { workspaceResolver } from './domain.ts';
+import { type FrontDoor, frontDoor, frontDoorStage } from './limits/front-door.ts';
+import { bindRateStore, type RateStore } from './limits/rate.ts';
 import { buildCheck } from './middleware/build-check.ts';
+import {
+  bodyLimitStage,
+  originStage,
+  requestIdStage,
+  securityHeadersStage,
+  settingsRefusalStage,
+} from './middleware/common.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
-import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
-import { hostnameOf, hostStage } from './middleware/host.ts';
+import { errorResponse, fail, internalError, tenantBusyResponse } from './middleware/errors.ts';
+import { hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
+import {
+  OPEN_ROUTE_LIMITS,
+  type OpenRouteLimit,
+  routeLimiter,
+} from './middleware/route-limiter.ts';
 import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
+import {
+  otherHostRefusal,
+  servesOpenRoute,
+  staffGate,
+  type WorkspaceAlias,
+  type WorkspaceOption,
+  workspaceAlias,
+} from './middleware/workspace.ts';
 import { procedures } from './procedures/index.ts';
 import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
 import { type RouteModule, routes } from './routes/index.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
 export interface AppDeps {
-  /** The sign-in instance; default: the shared one. */
+  /**
+   * The sign-in instance; default: the shared one, or with `workspace` one made for that address
+   * (`createAuth({ workspace })`). An instance made for another address, or for none while
+   * `workspace` is set, makes `createApp` throw.
+   */
   auth?: ClientAuth;
   /** The route modules; default: `routes` of `routes/index.ts`. */
   routes?: readonly RouteModule[];
@@ -50,14 +79,42 @@ export interface AppDeps {
   reportError?: ErrorReporter;
   /** Writes the usage of a request (one call per request); default: `usage_add`. */
   usage?: UsageWriter;
-  /** The clock of the tenant-state cache. */
+  /** The clock of the tenant-state cache and of the hostname cache of the host stage. */
   now?: () => number;
+  /**
+   * The request buckets of this app (design part 6, 2.8); default the process's (`rateStore()`,
+   * replaceable with `setRateStore`).
+   */
+  rateStore?: RateStore;
+  /**
+   * The cap on each tenant's requests in flight in this app (`limits/front-door.ts`); default a
+   * fresh one per app.
+   */
+  frontDoor?: FrontDoor;
+  /**
+   * The staff workspace's address (design part 19, 2.36): `host` is served as an alias of the
+   * tenant host `tenantHost`, and no other hostname is. Only the workspace deployment sets it,
+   * from its WORKSPACE_HOST and WORKSPACE_TENANT_HOST; unset, nothing changes. `createApp` throws
+   * when either is blank or not a hostname, when both are one host, or when `host` is a platform
+   * address.
+   */
+  workspace?: WorkspaceOption;
+  /**
+   * The per-address limits in memory in front of the open routes; default `OPEN_ROUTE_LIMITS`.
+   * Each app makes its own limiters, so two apps of one process never share counts.
+   */
+  openRouteLimits?: readonly OpenRouteLimit[];
 }
 
-const REQUEST_ID = /^[\w.-]{8,64}$/;
+/** The Stripe webhook below the sign-in base path, as the auth router names it. */
+const STRIPE_WEBHOOK_ROUTE = 'POST /stripe/webhook';
+
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-/** A CSV import is the one request of up to 5 MB of text (and the JSON around it). */
-const IMPORT_PATH = '/api/rpc/records/importCsv';
+/** A CSV import is the one request of up to 5 MB of text (and the JSON around it), either form. */
+const IMPORT_PATHS: ReadonlySet<string> = new Set([
+  '/api/rpc/records/importCsv',
+  '/api/rpc/records/importStart',
+]);
 const IMPORT_BODY_BYTES = 12 * 1024 * 1024;
 /**
  * The upload of the local object store takes one attachment (routes/files-local.ts), but only
@@ -69,7 +126,6 @@ const isLocalUpload = (method: string, path: string): boolean =>
   path.startsWith(LOCAL_UPLOAD_PATH) &&
   /^[^/]+$/.test(path.slice(LOCAL_UPLOAD_PATH.length)) &&
   localObjectStore() !== null;
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /**
  * The only calls exempt from the own-host origin guard (F-08), as exact method and path: the
  * website chat's two POST routes (TINB2S18), which a tenant's own website calls from its origin
@@ -81,83 +137,74 @@ const ORIGIN_CHECKED_ROUTES: ReadonlySet<string> = new Set([
   `POST ${INBOX_WIDGET_MESSAGES_PATH}`,
 ]);
 
-/** Headers every answer of the API carries unless a handler set them (F-07). */
-const SECURITY_HEADERS: readonly (readonly [string, string])[] = [
-  ['x-content-type-options', 'nosniff'],
-  ['x-frame-options', 'DENY'],
-  ['referrer-policy', 'no-referrer'],
-];
+/** No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB. */
+function bodyLimitOf(method: string, path: string): number {
+  if (IMPORT_PATHS.has(path)) return IMPORT_BODY_BYTES;
+  if (isLocalUpload(method, path)) return MAX_ATTACHMENT_BYTES;
+  return MAX_BODY_BYTES;
+}
 
-/** Whether the `origin` of a request names another hostname than the request itself (F-08). */
-function foreignOrigin(origin: string, hostname: string): boolean {
-  try {
-    return new URL(origin).hostname.toLowerCase() !== hostname;
-  } catch {
-    return true;
+/**
+ * The sign-in instance of an app: on the workspace's address one made for that alias (design part
+ * 19, 2.36), so sessions, codes and invitations there belong to the alias's tenant and host; else
+ * the given one or (undefined) the shared one. Throws on an instance of another address, or of an
+ * address where the app serves none or none where it serves one.
+ */
+function appAuth(
+  given: ClientAuth | undefined,
+  alias: WorkspaceAlias | null,
+): ClientAuth | undefined {
+  const made = given ? authWorkspaceOf(given) : null;
+  if (!alias) {
+    if (made) throw new Error('createApp: the sign-in instance was made for a workspace address');
+    return given;
   }
+  if (!given) return createAuth({ workspace: alias });
+  if (!made || made.host !== alias.host || made.tenantHost !== alias.tenantHost) {
+    throw new Error('createApp: the sign-in instance was not made for this workspace address');
+  }
+  return given;
 }
 
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const report = deps.reportError ?? reportError;
   const modules = deps.routes ?? routes;
+  const alias = deps.workspace ? workspaceAlias(deps.workspace) : null;
+  // 4 and 5: one sign-in instance for /api/auth/*, the session stage and `ctx.auth`.
+  const auth = appAuth(deps.auth, alias);
+  // One tenant-state reader for the staff gate and the oRPC stage, so one clock moves both.
+  const runtime = paymentAwareReader(deps.now);
 
   // 1. request id and error mapping.
+  app.use('/api/*', requestIdStage());
+  app.use('/api/*', securityHeadersStage());
+  // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
+  // one): also a refusal written before the procedure stage (foreign origin, body too large,
+  // build check, unknown host) and a 500 of `onError` for an error thrown outside a handler.
   app.use('/api/*', async (c, next) => {
-    const given = c.req.header('x-request-id');
-    const requestId = given && REQUEST_ID.test(given) ? given : newId();
-    c.set('requestId', requestId);
     await next();
-    c.res.headers.set('x-request-id', requestId);
-    for (const [name, value] of SECURITY_HEADERS) {
-      if (!c.res.headers.has(name)) c.res.headers.set(name, value);
-    }
-    // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
-    // one): also a refusal written before the procedure stage (foreign origin, body too large,
-    // build check, unknown host) and a 500 of `onError` for an error thrown outside a handler.
     if (c.req.path.startsWith(`${RPC_PREFIX}/`) && !c.res.headers.has('cache-control')) {
       c.res.headers.set('cache-control', 'no-store');
     }
   });
-  // Settings unfit for production (`settingsRefusal`: the test hosting mode `DEPLOY_MODE`, QDEP.2,
-  // the tenant domain, item 1.11, and the hosting's CNAME target): the API serves
-  // nothing, every route answers 503 and `/api/health` gives the reason. Read per request, so the
-  // first request after a start with a bad setting is already refused.
-  const refusal = settingsRefusal();
-  if (refusal) console.error(`api: refusing to serve: ${refusal.problem}`);
-  app.use('*', async (c, next) => {
-    const refused = settingsRefusal();
-    if (refused !== null) return domainSettingsResponse(c.get('requestId'), refused.reason);
-    return next();
-  });
-  // State-changing calls started from another hostname are refused before anything runs (F-08);
-  // a request without `origin` (Stripe, cron, tests) passes. Ports are ignored. Only the exact
-  // calls of `ORIGIN_CHECKED_ROUTES` are exempt: they check the origin themselves.
-  app.use('/api/*', async (c, next) => {
-    const origin = c.req.header('origin');
-    if (
-      origin !== undefined &&
-      !SAFE_METHODS.has(c.req.method) &&
-      !ORIGIN_CHECKED_ROUTES.has(`${c.req.method} ${c.req.path}`) &&
-      foreignOrigin(origin, hostnameOf(c.req.raw))
-    ) {
-      return errorResponse('FORBIDDEN', undefined, c.get('requestId'));
-    }
-    return next();
-  });
-  // No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB.
-  const limited = (maxSize: number) =>
-    bodyLimit({ maxSize, onError: (c) => tooLarge(c.get('requestId')) });
-  const general = limited(MAX_BODY_BYTES);
-  const csvImport = limited(IMPORT_BODY_BYTES);
-  const attachment = limited(MAX_ATTACHMENT_BYTES);
-  app.use('/api/*', (c, next) => {
-    if (c.req.path === IMPORT_PATH) return csvImport(c, next);
-    if (isLocalUpload(c.req.method, c.req.path)) return attachment(c, next);
-    return general(c, next);
-  });
+  // Settings unfit for production (the test hosting mode `DEPLOY_MODE`, QDEP.2, the tenant
+  // domain, item 1.11, the hosting's CNAME target and `AI_TASK_OVERRIDES`): see
+  // `settingsRefusalStage`.
+  app.use('*', settingsRefusalStage());
+  // The workspace's address: every other hostname answers 404 on every path.
+  if (alias) app.use('*', otherHostRefusal(alias));
+  // State-changing calls started from another hostname are refused before anything runs (F-08).
+  // Only the exact calls of `ORIGIN_CHECKED_ROUTES` are exempt: they check the origin themselves.
+  app.use('/api/*', originStage(ORIGIN_CHECKED_ROUTES));
+  app.use('/api/*', bodyLimitStage(bodyLimitOf));
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
+    // The cap on database work refused a transaction of a route outside `/api/rpc` (design part
+    // 6, 2.9): an answer, not a failure.
+    if (error instanceof TenantBusyError) {
+      return tenantBusyResponse(error.retryAfterSeconds, requestId);
+    }
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return internalError(requestId);
   });
@@ -166,18 +213,51 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // 2. build check.
   app.use('/api/*', buildCheck());
 
-  for (const m of modules) if (m.stage === 'open') m.mount(app);
+  // 2a. the open routes' limits per address, in memory, for every method: before the host stage,
+  // any database read and the route's handler (route-limiter.ts). On the workspace's address
+  // they run after the other-host refusal above, so another hostname is never counted.
+  for (const limit of deps.openRouteLimits ?? OPEN_ROUTE_LIMITS) {
+    app.use(limit.route, routeLimiter(limit));
+  }
+
+  // On the workspace's address only `/api/health` of the open routes.
+  for (const m of modules) if (servesOpenRoute(m, alias)) m.mount(app);
 
   // 3. host.
-  app.use('/api/*', hostStage());
+  // The tenant of a hostname is kept a few seconds (`workspaceResolver`, `HOST_CACHE_MS`); the
+  // workspace's address reads its tenant on every request.
+  app.use('/api/*', hostStage(alias, workspaceResolver(deps.now)));
+
+  // The workspace's address serves a tenant only while it is active and holds `staff`; a refused
+  // request writes no usage.
+  if (alias) app.use('/api/*', staffGate(runtime));
+
+  // The app's own request buckets, when it was given some, for `chargeRate`.
+  const rate = deps.rateStore;
+  if (rate) {
+    app.use('/api/*', (c, next) => {
+      bindRateStore(c.req.raw, rate);
+      return next();
+    });
+  }
+
+  // The front door (design part 6, 2.9; docs/DECISIONS.md T06CS11a): each tenant's requests of
+  // `/api/rpc` in flight in this app are capped. Before the usage stage, so a place is held until
+  // the request's usage is written, and a request refused there is still counted.
+  app.use('/api/*', frontDoorStage(deps.frontDoor ?? frontDoor(), runtime));
 
   // Usage (item 9): one `usage_add` call when the request ends, for requests of a tenant.
   app.use('/api/*', usageStage(deps.usage ?? defaultUsageWriter));
 
-  for (const m of modules) if (m.stage === 'host') m.mount(app);
+  for (const m of modules) if (m.stage === 'host') m.mount(app, { auth: deps.auth });
 
   // 4. sign-in: only the allow-listed paths reach the library.
-  const auth = deps.auth;
+  if (alias) {
+    // No Stripe event is taken on the workspace's address (the allow-list itself is frozen).
+    app.all('/api/auth/*', (c, next) =>
+      routeOf(c.req.raw) === STRIPE_WEBHOOK_ROUTE ? fail(c, 'NOT_FOUND') : next(),
+    );
+  }
   app.all('/api/auth/*', (c) => authRouter(auth).fetch(c.req.raw));
 
   // 5 to 7. session, membership, tenant state, feature, the oRPC router.
@@ -186,7 +266,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     rpcStage({
       router: deps.router ?? (procedures as unknown as Router<never, RequestContext>),
       auth,
-      runtime: paymentAwareReader(deps.now),
+      runtime,
       holdsGrant: deps.holdsGrant,
       roles: deps.roles,
       attributes: deps.attributes,

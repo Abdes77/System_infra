@@ -1,0 +1,763 @@
+{
+  "regime": "us_sales_tax",
+  "engine": "provider",
+  "provider": "stripe_tax",
+  "codes": [
+    {
+      "code": "US_ST",
+      "name": { "en": "Sales tax" },
+      "category": "S",
+      "rateClass": "standard",
+      "appliesTo": "sales"
+    },
+    {
+      "code": "US_EX",
+      "name": { "en": "Exempt sale" },
+      "category": "E",
+      "rateClass": "none",
+      "appliesTo": "sales",
+      "exemptionCode": "US-EXEMPT",
+      "exemptionText": { "en": "Exempt from sales tax" }
+    },
+    {
+      "code": "US_NT",
+      "name": { "en": "No sales tax collected" },
+      "category": "O",
+      "rateClass": "none",
+      "appliesTo": "both"
+    }
+  ],
+  "registrationSchemes": ["us_sales_tax"],
+  "exemptions": [
+    {
+      "id": "us-exempt-sale",
+      "exemptionCode": "US-EXEMPT",
+      "text": { "en": "Exempt from sales tax" },
+      "categories": ["E"]
+    }
+  ],
+  "regions": [
+    { "code": "AK", "name": "Alaska", "salesTax": false },
+    { "code": "AL", "name": "Alabama", "salesTax": true },
+    { "code": "AR", "name": "Arkansas", "salesTax": true },
+    { "code": "AZ", "name": "Arizona", "salesTax": true },
+    { "code": "CA", "name": "California", "salesTax": true },
+    { "code": "CO", "name": "Colorado", "salesTax": true },
+    { "code": "CT", "name": "Connecticut", "salesTax": true },
+    { "code": "DC", "name": "District of Columbia", "salesTax": true },
+    { "code": "DE", "name": "Delaware", "salesTax": false },
+    { "code": "FL", "name": "Florida", "salesTax": true },
+    { "code": "GA", "name": "Georgia", "salesTax": true },
+    { "code": "HI", "name": "Hawaii", "salesTax": true },
+    { "code": "IA", "name": "Iowa", "salesTax": true },
+    { "code": "ID", "name": "Idaho", "salesTax": true },
+    { "code": "IL", "name": "Illinois", "salesTax": true },
+    { "code": "IN", "name": "Indiana", "salesTax": true },
+    { "code": "KS", "name": "Kansas", "salesTax": true },
+    { "code": "KY", "name": "Kentucky", "salesTax": true },
+    { "code": "LA", "name": "Louisiana", "salesTax": true },
+    { "code": "MA", "name": "Massachusetts", "salesTax": true },
+    { "code": "MD", "name": "Maryland", "salesTax": true },
+    { "code": "ME", "name": "Maine", "salesTax": true },
+    { "code": "MI", "name": "Michigan", "salesTax": true },
+    { "code": "MN", "name": "Minnesota", "salesTax": true },
+    { "code": "MO", "name": "Missouri", "salesTax": true },
+    { "code": "MS", "name": "Mississippi", "salesTax": true },
+    { "code": "MT", "name": "Montana", "salesTax": false },
+    { "code": "NC", "name": "North Carolina", "salesTax": true },
+    { "code": "ND", "name": "North Dakota", "salesTax": true },
+    { "code": "NE", "name": "Nebraska", "salesTax": true },
+    { "code": "NH", "name": "New Hampshire", "salesTax": false },
+    { "code": "NJ", "name": "New Jersey", "salesTax": true },
+    { "code": "NM", "name": "New Mexico", "salesTax": true },
+    { "code": "NV", "name": "Nevada", "salesTax": true },
+    { "code": "NY", "name": "New York", "salesTax": true },
+    { "code": "OH", "name": "Ohio", "salesTax": true },
+    { "code": "OK", "name": "Oklahoma", "salesTax": true },
+    { "code": "OR", "name": "Oregon", "salesTax": false },
+    { "code": "PA", "name": "Pennsylvania", "salesTax": true },
+    { "code": "PR", "name": "Puerto Rico", "salesTax": true },
+    { "code": "RI", "name": "Rhode Island", "salesTax": true },
+    { "code": "SC", "name": "South Carolina", "salesTax": true },
+    { "code": "SD", "name": "South Dakota", "salesTax": true },
+    { "code": "TN", "name": "Tennessee", "salesTax": true },
+    { "code": "TX", "name": "Texas", "salesTax": true },
+    { "code": "UT", "name": "Utah", "salesTax": true },
+    { "code": "VA", "name": "Virginia", "salesTax": true },
+    { "code": "VT", "name": "Vermont", "salesTax": true },
+    { "code": "WA", "name": "Washington", "salesTax": true },
+    { "code": "WI", "name": "Wisconsin", "salesTax": true },
+    { "code": "WV", "name": "West Virginia", "salesTax": true },
+    { "code": "WY", "name": "Wyoming", "salesTax": true }
+  ],
+  "taxClasses": [
+    {
+      "id": "general-goods",
+      "label": { "en": "General goods" },
+      "supply": "goods",
+      "providerTaxCode": "txcd_99999999"
+    },
+    {
+      "id": "general-services",
+      "label": { "en": "General services" },
+      "supply": "services",
+      "providerTaxCode": "txcd_20030000"
+    },
+    {
+      "id": "electronically-supplied-services",
+      "label": { "en": "Electronically supplied services" },
+      "supply": "services",
+      "providerTaxCode": "txcd_10000000"
+    },
+    {
+      "id": "software-as-a-service",
+      "label": { "en": "Software as a service" },
+      "supply": "services",
+      "providerTaxCode": "txcd_10103000"
+    },
+    {
+      "id": "digital-goods",
+      "label": { "en": "Digital goods" },
+      "supply": "goods",
+      "providerTaxCode": "txcd_10201000"
+    }
+  ],
+  "defaults": {
+    "sales": "US_ST",
+    "purchases": "US_NT",
+    "taxClassGoods": "general-goods",
+    "taxClassServices": "general-services"
+  },
+  "nexus": [
+    {
+      "region": "AL",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 25000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "AR",
+      "validFrom": "2019-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "taxable"
+    },
+    {
+      "region": "AZ",
+      "validFrom": "2019-10-01",
+      "salesThreshold": 20000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "AZ",
+      "validFrom": "2020-01-01",
+      "salesThreshold": 15000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "AZ",
+      "validFrom": "2021-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "CA",
+      "validFrom": "2019-04-01",
+      "salesThreshold": 50000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "CO",
+      "validFrom": "2018-12-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "CO",
+      "validFrom": "2019-04-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "CT",
+      "validFrom": "2018-12-01",
+      "salesThreshold": 25000000,
+      "transactionThreshold": 200,
+      "combine": "and",
+      "period": "previous_four_quarters",
+      "measure": "retail"
+    },
+    {
+      "region": "CT",
+      "validFrom": "2019-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "and",
+      "period": "previous_four_quarters",
+      "measure": "retail"
+    },
+    {
+      "region": "DC",
+      "validFrom": "2019-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "FL",
+      "validFrom": "2021-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "previous_calendar_year",
+      "measure": "taxable"
+    },
+    {
+      "region": "GA",
+      "validFrom": "2019-01-01",
+      "salesThreshold": 25000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "GA",
+      "validFrom": "2020-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "HI",
+      "validFrom": "2018-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "IA",
+      "validFrom": "2019-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "IA",
+      "validFrom": "2019-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "ID",
+      "validFrom": "2019-06-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "IL",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "previous_four_quarters",
+      "measure": "retail"
+    },
+    {
+      "region": "IL",
+      "validFrom": "2026-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "previous_four_quarters",
+      "measure": "retail"
+    },
+    {
+      "region": "IN",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "IN",
+      "validFrom": "2024-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "KS",
+      "validFrom": "2021-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "KY",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "KY",
+      "validFrom": "2026-08-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "LA",
+      "validFrom": "2020-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "LA",
+      "validFrom": "2023-08-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "MA",
+      "validFrom": "2017-10-01",
+      "salesThreshold": 50000000,
+      "transactionThreshold": 100,
+      "combine": "and",
+      "period": "previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "MA",
+      "validFrom": "2019-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "MD",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "ME",
+      "validFrom": "2018-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "ME",
+      "validFrom": "2022-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "MI",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "MN",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 100,
+      "combine": "or",
+      "period": "previous_four_quarters",
+      "measure": "retail"
+    },
+    {
+      "region": "MN",
+      "validFrom": "2019-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "previous_four_quarters",
+      "measure": "retail"
+    },
+    {
+      "region": "MO",
+      "validFrom": "2023-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "previous_four_quarters",
+      "measure": "taxable"
+    },
+    {
+      "region": "MS",
+      "validFrom": "2018-09-01",
+      "salesThreshold": 25000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "rolling_12_months",
+      "measure": "gross"
+    },
+    {
+      "region": "NC",
+      "validFrom": "2018-11-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "NC",
+      "validFrom": "2024-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "ND",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "taxable"
+    },
+    {
+      "region": "ND",
+      "validFrom": "2019-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "taxable"
+    },
+    {
+      "region": "NE",
+      "validFrom": "2019-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "NJ",
+      "validFrom": "2018-11-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "NM",
+      "validFrom": "2019-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "previous_calendar_year",
+      "measure": "taxable"
+    },
+    {
+      "region": "NV",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "NY",
+      "validFrom": "2018-06-21",
+      "salesThreshold": 30000000,
+      "transactionThreshold": 100,
+      "combine": "and",
+      "period": "previous_four_quarters",
+      "measure": "gross"
+    },
+    {
+      "region": "NY",
+      "validFrom": "2019-06-24",
+      "salesThreshold": 50000000,
+      "transactionThreshold": 100,
+      "combine": "and",
+      "period": "previous_four_quarters",
+      "measure": "gross"
+    },
+    {
+      "region": "OH",
+      "validFrom": "2019-08-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "OK",
+      "validFrom": "2019-11-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "rolling_12_months",
+      "measure": "taxable"
+    },
+    {
+      "region": "PA",
+      "validFrom": "2019-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "rolling_12_months",
+      "measure": "gross"
+    },
+    {
+      "region": "PR",
+      "validFrom": "2020-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "RI",
+      "validFrom": "2019-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "SC",
+      "validFrom": "2018-11-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "SD",
+      "validFrom": "2018-11-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "SD",
+      "validFrom": "2023-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "TN",
+      "validFrom": "2019-10-01",
+      "salesThreshold": 50000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "rolling_12_months",
+      "measure": "retail"
+    },
+    {
+      "region": "TN",
+      "validFrom": "2020-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "rolling_12_months",
+      "measure": "retail"
+    },
+    {
+      "region": "TX",
+      "validFrom": "2019-10-01",
+      "salesThreshold": 50000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "rolling_12_months",
+      "measure": "gross"
+    },
+    {
+      "region": "UT",
+      "validFrom": "2019-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "UT",
+      "validFrom": "2025-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "VA",
+      "validFrom": "2019-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "VT",
+      "validFrom": "2018-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "rolling_12_months",
+      "measure": "gross"
+    },
+    {
+      "region": "WA",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "WA",
+      "validFrom": "2019-03-14",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "WA",
+      "validFrom": "2020-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "retail"
+    },
+    {
+      "region": "WI",
+      "validFrom": "2018-10-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "WI",
+      "validFrom": "2021-02-20",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "WV",
+      "validFrom": "2019-01-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "WY",
+      "validFrom": "2019-02-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": 200,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    },
+    {
+      "region": "WY",
+      "validFrom": "2024-07-01",
+      "salesThreshold": 10000000,
+      "transactionThreshold": null,
+      "combine": "or",
+      "period": "current_or_previous_calendar_year",
+      "measure": "gross"
+    }
+  ]
+}

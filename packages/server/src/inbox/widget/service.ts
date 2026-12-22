@@ -100,7 +100,7 @@ export const WIDGET_FEATURES = ['inbox.core', 'inbox.widget'] as const;
 export interface StartSessionInput {
   key: unknown;
   origin: string | null;
-  /** The client address (`clientIp` of `limits.ts`); only its keyed hash is kept. */
+  /** The client address (`clientIp` of `middleware/client-ip.ts`); only its keyed hash is kept. */
   address: string | null;
   name?: unknown;
   email?: unknown;

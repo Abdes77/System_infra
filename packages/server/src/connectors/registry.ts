@@ -46,7 +46,12 @@ export interface ConnectorOperation {
   input: ConnectorField[];
   /** 'declared': the step declares JSON pointers (http). */
   output: ConnectorOutputField[] | 'declared';
-  /** Throws `ConnectorInputError` for an input it refuses. Secrets only as placeholders. */
+  /**
+   * Throws `ConnectorInputError` for an input it refuses. Secrets only as placeholders: the gate
+   * fills none in a body. A value the server made and an operation must put in a body (a webhook
+   * signing key) comes as input and is named in `ConnectorCallInput.clean`, so `callConnector`
+   * cleans it from the answer and the call record.
+   */
   build(
     conn: ConnectionView,
     input: JsonObject,
@@ -66,6 +71,45 @@ export interface ConnectorOperation {
    */
   raw?: true;
 }
+
+/**
+ * An OAuth 2 connector (Q37.60, design part 37 M2): how the platform signs a connection in at the
+ * vendor. Every URL is `https` on one of the connector's fixed hosts; the client id and secret
+ * are the platform's, read from the environment variables named here; the tokens go to the
+ * connection's secret box under the names of `OAUTH_SECRET_NAMES`.
+ */
+export interface ConnectorOAuth {
+  /** 'code': authorization code with PKCE (S256); 'client_credentials': no user, no browser. */
+  flow: 'code' | 'client_credentials';
+  /** Only for 'code', where the browser goes. */
+  authorizeUrl?: string;
+  tokenUrl: string;
+  /** Each a scope token of RFC 6749 3.3; sent joined by one space. */
+  scopes: string[];
+  /** The environment variable of the client id, `OAUTH_…`. */
+  clientIdEnv: string;
+  /** The environment variable of the client secret, `OAUTH_…`. */
+  clientSecretEnv: string;
+  /** More parameters of the authorize URL (never one the flow sets itself). */
+  extraParams?: Record<string, string>;
+  /** RFC 7009 revocation, when the vendor has it. */
+  revokeUrl?: string;
+  /** How the client proves itself at the token and revoke URLs; default 'basic' (RFC 6749 2.3.1). */
+  clientAuth?: 'basic' | 'body';
+}
+
+/** Secret names that belong to the platform's OAuth code; no connector declares them. */
+export const OAUTH_SECRET_NAMES: readonly string[] = [
+  'oauthAccessToken',
+  'oauthRefreshToken',
+  'oauthClientBasic',
+  'oauthClientSecret',
+];
+
+/** The feature key every OAuth connector needs besides its own. */
+export const OAUTH_FEATURE = 'connectors.oauth' satisfies FeatureKey;
+/** The feature key of connections as such (the settings page and its procedures). */
+export const CONNECTORS_CORE_FEATURE = 'connectors.core' satisfies FeatureKey;
 
 export interface ConnectorDef {
   key: string;
@@ -88,6 +132,8 @@ export interface ConnectorDef {
    * the password of a `basic` header it decodes. Pure; an empty value is ignored.
    */
   cleanSecrets?(values: Readonly<Record<string, string>>): string[];
+  /** OAuth 2 sign-in of the connection; usable only with `connectors.oauth` (`oauthUsable`). */
+  oauth?: ConnectorOAuth;
 }
 
 /** An input (or a secret value) a connector refuses; T08AS07 reports it as `invalid_input`. */
@@ -145,8 +191,121 @@ export function defineConnector(def: ConnectorDef): ConnectorDef {
   if (def.test && !ops.has(def.test.operation)) {
     throw new TypeError(`defineConnector: ${def.key} tests a missing operation`);
   }
+  for (const secret of def.secrets) {
+    if (OAUTH_SECRET_NAMES.includes(secret.name)) {
+      throw new TypeError(
+        `defineConnector: ${def.key} declares the platform secret ${secret.name}`,
+      );
+    }
+  }
+  if (def.oauth !== undefined) checkOAuth(def);
   registry.set(def.key, def);
   return def;
+}
+
+const OAUTH_ENV = /^OAUTH_[A-Z0-9_]{1,60}$/;
+/** A scope token of RFC 6749 3.3: printable ASCII without space, `"` and `\\`. */
+const SCOPE_TOKEN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
+/** The authorize URL's parameters the flow sets itself. */
+const RESERVED_PARAMS: readonly string[] = [
+  'response_type',
+  'client_id',
+  'redirect_uri',
+  'scope',
+  'state',
+  'code_challenge',
+  'code_challenge_method',
+];
+
+/**
+ * Why an OAuth URL is refused, or null: not `https`, user info, a fragment, a port (even 443)
+ * or a host that is not one of the connector's fixed hosts.
+ */
+function oauthUrlIssue(value: unknown, fixed: readonly string[]): string | null {
+  if (typeof value !== 'string') return 'is not a URL';
+  // The authority as written: a port or user info the URL parser would drop or hide.
+  const authority = /^https:\/\/([^/?#]*)/i.exec(value)?.[1];
+  if (authority === undefined) return 'is not https';
+  if (authority.includes('@')) return 'holds user info';
+  if (authority.includes(':')) return 'names a port';
+  if (value.includes('#')) return 'holds a fragment';
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return 'is not a URL';
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') {
+    return 'is not https';
+  }
+  if (url.port !== '' || url.hash !== '') return 'names a port';
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (!fixed.map((h) => h.toLowerCase()).includes(host)) return 'is not on a fixed host';
+  return null;
+}
+
+/** The checks of `ConnectorDef.oauth`; a TypeError names the connector and the rule. */
+function checkOAuth(def: ConnectorDef): void {
+  const o = def.oauth as ConnectorOAuth;
+  const refuse = (why: string): never => {
+    throw new TypeError(`defineConnector: ${def.key} oauth ${why}`);
+  };
+  if (!('fixed' in def.hosts)) refuse('needs fixed hosts');
+  const fixed = 'fixed' in def.hosts ? def.hosts.fixed : [];
+  if (o.flow !== 'code' && o.flow !== 'client_credentials') refuse('has an unknown flow');
+  if (o.clientAuth !== undefined && o.clientAuth !== 'basic' && o.clientAuth !== 'body') {
+    refuse('has an unknown clientAuth');
+  }
+  const urls: [string, unknown][] = [['tokenUrl', o.tokenUrl]];
+  if (o.flow === 'code') {
+    if (o.authorizeUrl === undefined) refuse('code flow has no authorizeUrl');
+    urls.push(['authorizeUrl', o.authorizeUrl]);
+  } else if (o.authorizeUrl !== undefined) {
+    refuse('client_credentials flow has an authorizeUrl');
+  }
+  if (o.revokeUrl !== undefined) urls.push(['revokeUrl', o.revokeUrl]);
+  for (const [name, value] of urls) {
+    const issue = oauthUrlIssue(value, fixed);
+    if (issue !== null) refuse(`${name} ${issue}`);
+  }
+  for (const [name, value] of [
+    ['clientIdEnv', o.clientIdEnv],
+    ['clientSecretEnv', o.clientSecretEnv],
+  ] as const) {
+    if (typeof value !== 'string' || !OAUTH_ENV.test(value)) refuse(`${name} is not OAUTH_*`);
+  }
+  if (!Array.isArray(o.scopes)) refuse('scopes is not a list');
+  for (const scope of o.scopes) {
+    if (typeof scope !== 'string' || !SCOPE_TOKEN.test(scope)) refuse('has an invalid scope');
+  }
+  for (const [name, value] of Object.entries(o.extraParams ?? {})) {
+    if (name === '' || RESERVED_PARAMS.includes(name)) refuse(`extraParams sets ${name}`);
+    if (typeof value !== 'string') refuse(`extraParams ${name} is not text`);
+  }
+}
+
+/**
+ * Whether a connector may be used with the tenant's features that are on: its own feature, and
+ * for an OAuth connector also `connectors.oauth`. (`connectors.core` stays the procedures' own
+ * feature check; the OAuth sign-in and token refresh add it through `oauthFlowUsable`.)
+ */
+export function oauthUsable(def: ConnectorDef, features: readonly string[]): boolean {
+  if (!features.includes(def.feature)) return false;
+  return def.oauth === undefined || features.includes(OAUTH_FEATURE);
+}
+
+/** `connectors.core` and `connectors.oauth` are both on: the features of any OAuth work. */
+export function oauthFeaturesOn(features: readonly string[]): boolean {
+  return features.includes(CONNECTORS_CORE_FEATURE) && features.includes(OAUTH_FEATURE);
+}
+
+/**
+ * The one feature rule of a connection's OAuth tokens, wherever they are got or renewed: the
+ * start and the finish of the sign-in, the refresh before a call and the refresh schedule.
+ * `connectors.core`, `connectors.oauth` and the connector's own feature must all be on.
+ */
+export function oauthFlowUsable(def: ConnectorDef, features: readonly string[]): boolean {
+  return oauthFeaturesOn(features) && oauthUsable(def, features);
 }
 
 /** The registered connectors, in registration order. */

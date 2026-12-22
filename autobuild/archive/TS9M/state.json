@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T14:13:28Z",
+  "runner": "016VpDmm52aRYEgBBeq4JAes",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TS9MS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T14:50:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TS9MS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:00:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9MS02": {
+      "status": "done",
+      "attempts": 3,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-17T18:51:44Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9MS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T19:51:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9MS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:59:50Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9MS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:00:04Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS9MS06": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TS9MS07": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T23:47:54Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9MS09": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "pnpm accept:run --only verify,check:selftest,frozen:reviewed,kpi:k1,kpi:k2 --strict"
+      ],
+      "done_at": "2026-12-17T22:53:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TS9MS01",
+    "TS9MS08",
+    "TS9MS02",
+    "TS9MS03",
+    "TS9MS04",
+    "TS9MS05",
+    "TS9MS09",
+    "TS9MS07"
+  ],
+  "watchdog": "trig_01NEmiDQtt4cPiYfyBBLgfL5",
+  "runner_started_at": "2026-12-17T14:13:37Z",
+  "finished_at": "2026-12-17T23:47:58Z"
+}

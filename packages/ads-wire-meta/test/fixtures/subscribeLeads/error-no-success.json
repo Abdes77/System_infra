@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Made up to test us: the page always has success. A 200 alone proves nothing, so the outcome is open. Code and text are ours.",
+  "input": {
+    "identityId": "3001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {}
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: success is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

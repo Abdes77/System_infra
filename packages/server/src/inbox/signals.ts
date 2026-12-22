@@ -13,10 +13,14 @@
 // - `delivery_watermark`: every outbound message of the identity on the channel sent at or before
 //   the watermark moves forward the same way (one provider id at a time, in a fixed order).
 // - `human_agent_replied`: a person answered from Meta's own inbox. The identity's open thread
-//   gets `last_outbound_at` (never backward) and the change writes the event
-//   `inbox.thread.human_replied { conversationId, at }` (ids and the time only, never the text):
-//   the contract TINB3's takeover subscribes to. An echo of one of our own sends (its provider id
-//   is a message or a part we recorded) and a redelivery of the same reply change nothing.
+//   (the named thread on a channel with threads) gets `last_outbound_at` (never backward) and the
+//   change writes the event `inbox.thread.human_replied { conversationId, at }` (ids and the time
+//   only, never the text). In the same change, when the tenant's `handoff.providerInboxTakeover` is
+//   on, the lead is held (TINB3S07, QINB.47, design D13: `pauseLead`, reason `provider`, by nobody),
+//   the conversation is marked answered and the event `inbox.provider.takeover` is written, so the
+//   AI stays quiet on every channel that reports such a reply. An echo of one of our own sends (its
+//   provider id is a message or a part we recorded on the channel, an `unverified` one included)
+//   and a redelivery of the same reply change nothing.
 // - `connection_revoked` (`markConnectionRevoked`, also called by the send job for a Graph
 //   failure judged `connection_revoked`): the channel `error` with `connection_revoked`, and the
 //   administrators notified once (`inbox.channel.error`), when it moves into that error.
@@ -26,15 +30,18 @@
 //   counted.
 // - Every other `provider_event` (a template status, until TINB2S07 keeps it; a quality update; an
 //   account update) is counted, not stored.
-// Changed from the source: no message row for a person's reply (its text is never kept here), no
-// takeover lock (TINB3's), no text matching of unattributed echoes (our sends carry the
+// Changed from the source: no message row for a person's reply (its text is never kept here), the
+// takeover lock is `handoff/locks.ts`, no text matching of unattributed echoes (our sends carry the
 // `inbox.send:` marker, which the adapter drops: `messenger/webhook.ts`).
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { INBOX_CHANNEL_ERROR } from '../notifications/kinds.ts';
 import { notify } from '../notifications/notify.ts';
 import { tenantAdmins } from '../tenant-admins.ts';
+import { readAiSettings } from './ai/settings.ts';
 import type { ChannelKind, ChannelSignal, DeliveryStatusUpdate } from './channels/contract.ts';
+import { mirrorAiStates, pauseLead } from './handoff/locks.ts';
 import { classifyGraphError, graphFailureKind } from './meta/errors.ts';
+import { inboxRecords } from './records.ts';
 import { applyDeliveryStatus, type StatusOutcome } from './send/deliveries.ts';
 
 /** The event of a status that changed a message or one of its parts. */
@@ -107,6 +114,8 @@ export async function applyStatuses(
 
 /** The event of a person's reply from the provider's own inbox: `{ conversationId, at }`. */
 export const INBOX_THREAD_HUMAN_REPLIED = 'inbox.thread.human_replied';
+/** The event of a provider's own reply that held a lead: `{ channelId, conversationId }`. */
+export const INBOX_PROVIDER_TAKEOVER = 'inbox.provider.takeover';
 /** The event of a channel a signal moved: `{ channelId, status, code }`. */
 export const INBOX_CHANNEL_SIGNAL = 'inbox.channel.signal';
 /** The channel's `last_error_code` when the provider took our access away. */
@@ -119,7 +128,10 @@ export const META_POLICY_BLOCKED_CODE = 'meta_policy_blocked';
  * nothing; `counted`: a provider event the inbox does not act on (counted, not stored).
  */
 export type SignalOutcome = 'applied' | 'ignored' | 'counted';
-export type SignalCounts = Record<SignalOutcome, number>;
+export type SignalCounts = Record<SignalOutcome, number> & {
+  /** The applied `human_agent_replied` signals that held a lead (TINB3S07). */
+  paused: number;
+};
 
 /** The channel a signal arrived for: a row of `tenant.inbox_channels` of the db's tenant. */
 export interface SignalChannel {
@@ -145,7 +157,12 @@ async function oneChange(run: () => Promise<SignalOutcome>): Promise<SignalOutco
   }
 }
 
-const emptySignalCounts = (): SignalCounts => ({ applied: 0, ignored: 0, counted: 0 });
+const emptySignalCounts = (): SignalCounts => ({
+  applied: 0,
+  ignored: 0,
+  counted: 0,
+  paused: 0,
+});
 
 /**
  * Applies `signals` of `channel` (each in its own `commitChange` of `db`'s tenant). A signal of
@@ -159,15 +176,25 @@ export async function applySignals(
   options: { requestId?: string } = {},
 ): Promise<SignalCounts> {
   const counts = emptySignalCounts();
+  // The takeover setting is read only for a body that holds a person's reply.
+  const { settings } = signals.some((signal) => signal.type === 'human_agent_replied')
+    ? await readAiSettings(db)
+    : { settings: null };
+  const held = new Set<string>();
   for (const signal of signals) {
     let outcome: SignalOutcome;
     if (signal.channel !== channel.kind || signal.externalAccountId !== channel.externalId) {
       outcome = 'ignored';
     } else {
       switch (signal.type) {
-        case 'human_agent_replied':
-          outcome = await recordHumanReply(db, channel, signal, options);
+        case 'human_agent_replied': {
+          const takeover = settings?.handoff.providerInboxTakeover === true;
+          const reply = await recordHumanReply(db, channel, signal, { ...options, takeover });
+          outcome = reply.outcome;
+          if (reply.held.length > 0) counts.paused += 1;
+          for (const conversationId of reply.held) held.add(conversationId);
           break;
+        }
         case 'delivery_watermark':
           outcome = await applyWatermark(db, channel, signal, options);
           break;
@@ -184,6 +211,15 @@ export async function applySignals(
       }
     }
     counts[outcome] += 1;
+  }
+  if (held.size > 0 && settings?.enabled) {
+    try {
+      const requestId = options.requestId ?? 'inbox.signal';
+      const records = await inboxRecords(db.tenantId, { requestId });
+      await mirrorAiStates(records, [...held], 'paused');
+    } catch {
+      // Best effort: the thread rows hold the truth.
+    }
   }
   return counts;
 }
@@ -404,27 +440,37 @@ async function applyPolicyEnforcement(
 
 type HumanReply = Extract<ChannelSignal, { type: 'human_agent_replied' }>;
 
+/** What `recordHumanReply` did: its outcome and the conversations it now holds. */
+interface HumanReplyResult {
+  outcome: SignalOutcome;
+  held: string[];
+}
+
 /**
  * A person answered from the provider's own inbox: the identity's open thread on the channel (the
- * named one on a channel with threads) gets `last_outbound_at`, never moved backward, and the
- * event `inbox.thread.human_replied { conversationId, at }`. Nothing for an echo of our own send,
- * an unknown identity or thread, or a redelivery of the same reply.
+ * named one, open or not, on a channel with threads) gets `last_outbound_at`, never moved
+ * backward, and the event `inbox.thread.human_replied { conversationId, at }`. With `takeover`
+ * the same change holds the lead (`pauseLead`, reason `provider`) and marks the conversation
+ * answered. Nothing for an echo of our own send, an unknown identity or thread, or a redelivery
+ * of the same reply.
  */
 async function recordHumanReply(
   db: TenantDb,
   channel: SignalChannel,
   signal: HumanReply,
-  options: { requestId?: string },
-): Promise<SignalOutcome> {
+  options: { requestId?: string; takeover: boolean },
+): Promise<HumanReplyResult> {
   const at = new Date(signal.occurredAt).toISOString();
-  return oneChange(() =>
+  let held: string[] = [];
+  const outcome = await oneChange(() =>
     commitChange(db, {
       actor: systemActor(options.requestId, 'inbox.signal'),
-      action: 'inbox.thread.human_reply',
+      action: options.takeover ? 'inbox.provider.takeover' : 'inbox.thread.human_reply',
       object: { kind: 'inbox_channel', id: channel.id },
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx): Promise<{ conversationId: string }> => {
+        // An echo of a message we sent ourselves (its provider id) is no person's reply.
         const [ours] = await tx.query(
           `select 1 from tenant.inbox_messages
             where tenant_id = $1::uuid and channel_id = $2::uuid and direction = 'out'
@@ -438,43 +484,58 @@ async function recordHumanReply(
           [tx.tenantId, channel.id, signal.externalMessageId],
         );
         if (ours) throw new NoChange('ignored');
-        const [identity] = await tx.query<{ id: string }>(
-          `select id from tenant.inbox_identities
-            where tenant_id = $1::uuid and channel_id = $2::uuid and external_id = $3`,
-          [tx.tenantId, channel.id, signal.identityExternalId],
+        const [thread] = await tx.query<{ conversation_id: string }>(
+          `select t.conversation_id
+             from tenant.inbox_identities i
+             join tenant.inbox_threads t
+               on t.tenant_id = i.tenant_id and t.identity_id = i.id and t.channel_id = i.channel_id
+            where i.tenant_id = $1::uuid and i.channel_id = $2::uuid and i.external_id = $3
+              and (case when $4::text is null then t.state = 'open'
+                        else t.external_thread_id = $4::text end)
+            order by t.last_message_at desc nulls last, t.conversation_id
+            limit 1`,
+          [tx.tenantId, channel.id, signal.identityExternalId, signal.externalThreadId ?? null],
         );
-        if (!identity) throw new NoChange('ignored');
-        const thread = signal.externalThreadId ?? null;
-        const [open] = await tx.query<{ conversation_id: string; last_outbound_at: Date | null }>(
-          `select conversation_id, last_outbound_at from tenant.inbox_threads
-            where tenant_id = $1::uuid and channel_id = $2::uuid and identity_id = $3::uuid
-              and state = 'open' and ($4::text is null or external_thread_id = $4)
-            order by last_message_at desc nulls last
-            limit 1
+        if (!thread) throw new NoChange('ignored');
+        const conversationId = thread.conversation_id;
+        // The hold first: it locks every thread of the lead in one order (`handoff/locks.ts`), this
+        // one included, so the thread is never locked alone before them.
+        const pause = options.takeover
+          ? await pauseLead(tx, { conversationId, reason: 'provider', by: null })
+          : null;
+        const [row] = await tx.query<{ last_outbound_at: Date | null }>(
+          `select last_outbound_at from tenant.inbox_threads
+            where tenant_id = $1::uuid and conversation_id = $2::uuid
             for update`,
-          [tx.tenantId, channel.id, identity.id, thread],
+          [tx.tenantId, conversationId],
         );
-        if (!open) throw new NoChange('ignored');
-        // The same reply delivered again finds its own time: nothing to do.
-        if (open.last_outbound_at !== null && open.last_outbound_at.toISOString() === at) {
-          throw new NoChange('ignored');
-        }
+        // The same reply delivered again finds its own time: nothing to do (the hold rolls back).
+        if (!row || row.last_outbound_at?.toISOString() === at) throw new NoChange('ignored');
         await tx.query(
           `update tenant.inbox_threads
               set last_outbound_at = greatest(coalesce(last_outbound_at, $3::timestamptz),
                                               $3::timestamptz),
+                  handled_through_seq = case when $4::boolean
+                                             then greatest(handled_through_seq, message_seq)
+                                             else handled_through_seq end,
                   updated_at = now()
             where tenant_id = $1::uuid and conversation_id = $2::uuid`,
-          [tx.tenantId, open.conversation_id, at],
+          [tx.tenantId, conversationId, at, options.takeover],
         );
-        return { conversationId: open.conversation_id };
+        held = pause?.conversationIds ?? [];
+        return { conversationId };
       },
       audit: (done) => ({ channelId: channel.id, conversationId: done.conversationId }),
-      events: (done) => [
-        { topic: INBOX_THREAD_HUMAN_REPLIED, payload: { conversationId: done.conversationId, at } },
-      ],
+      events: (done) => {
+        const { conversationId } = done;
+        const replied = { topic: INBOX_THREAD_HUMAN_REPLIED, payload: { conversationId, at } };
+        if (!options.takeover) return [replied];
+        const payload = { channelId: channel.id, conversationId };
+        return [replied, { topic: INBOX_PROVIDER_TAKEOVER, payload }];
+      },
     }).then((): SignalOutcome => 'applied'),
   );
+  return { outcome, held: outcome === 'applied' ? held : [] };
 }
 
 type Watermark = Extract<ChannelSignal, { type: 'delivery_watermark' }>;

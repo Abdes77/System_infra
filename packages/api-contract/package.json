@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./openapi/v1.json": "./openapi/v1.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@erp/config": "workspace:*",
+    "@erp/knowledge": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",
     "@orpc/contract": "catalog:",

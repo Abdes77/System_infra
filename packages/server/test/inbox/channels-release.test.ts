@@ -1,4 +1,4 @@
-// F-34 (TINB2S12, the independent isolation review of TINB2): a channel's create claims its
+// F-TINB2-1 (TINB2S12, the independent isolation review of TINB2): a channel's create claims its
 // account's route before its row is written and gives the claim back when the write fails. The
 // give-back must release only the claim that create made: between the claim and the failure, a
 // reconcile run may release the route (no row names it yet) and another channel of the tenant
@@ -33,13 +33,13 @@ afterAll(async () => {
 
 const input = (externalId: string) => ({
   kind: 'test' as const,
-  name: 'F-34 channel',
+  name: 'F-TINB2-1 channel',
   externalId,
   secrets: { secret: SECRET },
 });
 
-describe('F-34: a failed create gives back only its own claim', () => {
-  it("F-34: a route claimed meanwhile for another channel of the tenant stays when the create's write fails", async () => {
+describe('F-TINB2-1: a failed create gives back only its own claim', () => {
+  it("F-TINB2-1: a route claimed meanwhile for another channel of the tenant stays when the create's write fails", async () => {
     const externalId = unique('f34-account-');
     claimed.push({ kind: 'test', externalId });
     const other = newId();
@@ -63,7 +63,7 @@ describe('F-34: a failed create gives back only its own claim', () => {
     });
   });
 
-  it('F-34: a failed write still releases the claim it made itself', async () => {
+  it('F-TINB2-1: a failed write still releases the claim it made itself', async () => {
     const externalId = unique('f34-account-');
     claimed.push({ kind: 'test', externalId });
     let seen: { tenantId: string; channelId: string } | null = null;

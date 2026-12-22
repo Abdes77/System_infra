@@ -110,6 +110,8 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
       get: async () => null,
       totals: async () => ({ groups: [], truncated: false }),
       labels: async () => ({}),
+      // No record, so no value computed on read.
+      computed: async () => ({}),
       create: refuse,
       update: refuse,
       remove: refuse,

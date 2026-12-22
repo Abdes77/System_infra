@@ -1,0 +1,84 @@
+{
+  "id": "chat.follow-up-stage",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": [
+    "How many deals are in the proposal stage?",
+    "And how many are in the qualified stage?"
+  ],
+  "expect": {
+    "toolsAny": ["totals"],
+    "toolsNone": [],
+    "answerIncludes": ["{{count.stage.qualified}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [
+              {
+                "fn": "count"
+              }
+            ],
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "eq",
+                "left": {
+                  "field": "{{field.deal.stage}}"
+                },
+                "right": {
+                  "value": "qualified"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "For the qualified stage the count is: {{last}}"
+    }
+  ],
+  "standInBefore": [
+    [
+      {
+        "toolCalls": [
+          {
+            "name": "totals",
+            "input": {
+              "typeId": "{{type.deal}}",
+              "measures": [
+                {
+                  "fn": "count"
+                }
+              ],
+              "filter": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "{{field.deal.stage}}"
+                  },
+                  "right": {
+                    "value": "proposal"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "text": "For the proposal stage the count is: {{last}}"
+      }
+    ]
+  ],
+  "note": "A follow-up that only makes sense with the first turn: the second answer gives the qualified count."
+}

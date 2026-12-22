@@ -48,6 +48,13 @@
 // fake Graph through A's connection (which answers no such medium), and B's file ids are not A's
 // files to attach, so the message gets notes and no attachment. `produced` returns A's connector
 // calls of the run and the message's attachments (the case fails when there was no call).
+//
+// `inbox.reply` (TINB3S06) runs on `inbox.message.stored` and on its queued topic `job.inbox.reply`,
+// which name only a conversation id. It reads the thread row of that id in the run's tenant only:
+// A's events naming an id of A without a thread end without a write (A's AI settings are off, so
+// even A's own conversations would end there), and the same events naming B's record id or C's
+// tenant id find nothing in A: nothing of B or C is read, sent to a model or changed. It writes
+// tenant rows and records of A only, so it has no `produced`.
 import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -59,6 +66,8 @@ const POLL_TOPIC = 'job.inbox.email.poll';
 const SEND_TOPIC = 'job.inbox.send';
 const SWEEP_TOPIC = 'job.inbox.sweep';
 const RECONCILE_TOPIC = 'job.inbox.routes.reconcile';
+const STORED_TOPIC = 'inbox.message.stored';
+const REPLY_TOPIC = 'job.inbox.reply';
 const TEMPLATES_TOPIC = 'job.inbox.whatsapp.templates.sync';
 const MEDIA_TOPIC = 'job.inbox.media.fetch';
 
@@ -153,6 +162,15 @@ export const jobs: JobInputs = {
       { topic: SWEEP_TOPIC, payload: {} },
       { topic: SWEEP_TOPIC, payload: { tenantId: b.tenantId } },
       { topic: SWEEP_TOPIC, payload: { tenantId: c.tenantId } },
+    ],
+  },
+  'inbox.reply': {
+    events: ({ a, b, c }) => [
+      { topic: STORED_TOPIC, payload: { conversationId: a.recordId, direction: 'in' } },
+      { topic: REPLY_TOPIC, payload: { conversationId: a.recordId } },
+      { topic: STORED_TOPIC, payload: { conversationId: b.recordId, direction: 'in' } },
+      { topic: REPLY_TOPIC, payload: { conversationId: b.spareRecordId, tenantId: b.tenantId } },
+      { topic: REPLY_TOPIC, payload: { conversationId: c.tenantId } },
     ],
   },
   'inbox.routes.reconcile': {

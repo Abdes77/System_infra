@@ -9,6 +9,10 @@ export { categoryNeedsExemption, EXEMPTION_CODES, TAX_CATEGORIES } from './categ
 export { countryOfVatPrefix, EU_COUNTRIES, isEuCountry, vatPrefixOf } from './countries.ts';
 export type { DetermineInput, DetermineResult, TaxCodeInfo } from './determine.ts';
 export { determineTax } from './determine.ts';
+export type { NexusPeriodKind, NexusRange, NexusRuleInput, NexusTotal } from './nexus.ts';
+export { nexusPeriod, nexusStatus } from './nexus.ts';
+export type { SaleTaxInput, SaleTaxResult } from './sale.ts';
+export { determineSaleTax } from './sale.ts';
 export type { StarterCode } from './starter.ts';
 export { STARTER_CHECKED_ON, starterCodes } from './starter.ts';
 export type { LanguageMap, RateClass, TaxCategory } from './types.ts';

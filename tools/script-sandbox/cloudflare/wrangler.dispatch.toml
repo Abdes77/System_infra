@@ -1,0 +1,25 @@
+# The dispatch Worker (docs/design/part-19.md 2.4, 4.1 and section 8; README.md in this folder).
+# Deploy: npx wrangler deploy --config tools/script-sandbox/cloudflare/wrangler.dispatch.toml
+# Its secret: npx wrangler secret put SCRIPT_DISPATCH_SECRET --config <this file>
+# Member names checked against the configuration schema of wrangler 4.175.0 (config-schema.json):
+# `dispatch_namespaces` (binding, namespace, outbound.service, outbound.parameters), `logpush`,
+# `observability.enabled`. The dispatch namespace binding's runtime API (`get(name, args,
+# { limits: { cpuMs, subRequests }, outbound })`) is that of @cloudflare/workers-types.
+name = "erp-scripts-dispatch"
+main = "dispatch.mjs"
+account_id = "<account id>"
+# Equal to CLOUDFLARE_COMPATIBILITY_DATE of packages/script-sandbox/src/cloudflare.ts.
+compatibility_date = "2026-11-01"
+# Its workers.dev address (or a route the owner adds) is SCRIPT_DISPATCH_URL (the platform adds "/run").
+workers_dev = true
+# Workers Logs off (decision 018: the provider keeps no console output).
+logpush = false
+
+[observability]
+enabled = false
+
+[[dispatch_namespaces]]
+binding = "DISPATCHER"
+namespace = "erp-scripts"
+# Every fetch of a user Worker passes the outbound Worker, with the run's API host as `apiHost`.
+outbound = { service = "erp-scripts-outbound", parameters = ["apiHost"] }

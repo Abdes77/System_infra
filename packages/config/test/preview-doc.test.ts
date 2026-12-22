@@ -105,6 +105,8 @@ describe('previewDoc', () => {
       theme: 'draft',
       // Part 8: a preview never runs or shows an unpublished workflow.
       workflow: 'published',
+      // Part 9: a `pages` preview takes views from the published document.
+      view: 'published',
     };
     expect([...OBJECT_KINDS].sort()).toEqual(Object.keys(side).sort());
     expect([...PREVIEW_DRAFT_KINDS].sort()).toEqual(['nav_item', 'page', 'theme']);

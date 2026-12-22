@@ -17,9 +17,9 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
  * The names added to `STAFF_PERMISSIONS` after the roles became rows that only `owner` holds: the
  * gate and `staffRoles.list` give `owner` every name by definition (docs/HOWTO.md "Add a staff
  * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
- * of track TRST1, docs/DECISIONS.md).
+ * of track TRST1, `design.manage` of track TDSNS, docs/DECISIONS.md).
  */
-const OWNER_BY_DEFINITION: readonly string[] = ['tenants.restore'];
+const OWNER_BY_DEFINITION: readonly string[] = ['tenants.restore', 'design.manage'];
 /** The names the migrations write into the row `owner`. */
 const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));
 
@@ -141,6 +141,12 @@ const MIGRATION_1201 = readFileSync(
   'utf8',
 );
 const MAIN_NAMES = ['credits.read', 'credits.manage', 'jobs.read', 'jobs.manage'];
+// Migration platform/1205 (track T11D): `fleet.read` and `alerts.manage` for `owner` and `support`.
+const MIGRATION_1205 = readFileSync(
+  new URL('../../migrations/platform/1205_fleet_staff_permissions.sql', import.meta.url),
+  'utf8',
+);
+const FLEET_NAMES = ['fleet.read', 'alerts.manage'];
 
 describe('staff.roles after the merge of main (migration 1201)', () => {
   it('gives owner the four names and support credits.read and jobs.read, once, keeping an edit', async () => {
@@ -208,7 +214,9 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
             [key, permissions],
           );
         }
+        // The files after 1200, in name order.
         await c.query(MIGRATION_1201);
+        await c.query(MIGRATION_1205);
         return await c.query(
           `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
         );
@@ -216,9 +224,10 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
         await c.query('rollback');
       }
     });
-    // What 1200 wrote lacks exactly the four names, so this case reaches both updates.
-    expect(twelve).toHaveLength(OWNER_ROW.length - MAIN_NAMES.length);
-    expect(six).toHaveLength(STAFF_ROLES.support.length - 2);
+    // What 1200 wrote lacks exactly the four names of 1201 and the two of 1205, so this case
+    // reaches every update of both files.
+    expect(twelve).toHaveLength(OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length);
+    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length);
     const role = (key: string) => result.find((r) => r.key === key);
     const owner = role('owner')?.permissions as string[];
     const support = role('support')?.permissions as string[];
@@ -227,8 +236,8 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
     // The row and `STAFF_ROLES.support` agree: the gate reads the row, the seed and tests the code.
     expect(sorted(support)).toEqual(sorted(STAFF_ROLES.support));
     expect(new Set(support).size).toBe(support.length);
-    expect(role('owner')?.version).toBe(2);
-    expect(role('support')?.version).toBe(2);
+    expect(role('owner')?.version).toBe(3);
+    expect(role('support')?.version).toBe(3);
   });
 
   // A database of `main` before the track: its seed wrote every name of that time into `owner`
@@ -347,5 +356,66 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
       }
     });
     expect(result.after).toEqual(result.before);
+  });
+});
+
+// Migration platform/1205 (T11DS04): `fleet.read` and `alerts.manage` reach the rows `owner` and
+// `support` of a database migrated from `main` (rows as 1201 left them), only added, once; a fresh
+// database gets them by running every file (the test database: last case).
+describe('staff.roles and the fleet names (migration 1205)', () => {
+  it('adds both names to owner and support once, keeps an edit and never changes a custom role', async () => {
+    const custom = `t11d-custom-${Math.random().toString(36).slice(2, 10)}`;
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // In the order every case of this file takes the rows: `owner`, then `support`.
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 4 where key = 'owner'`,
+          [OWNER_ROW.filter((p) => !FLEET_NAMES.includes(p))],
+        );
+        // `support` as main left it, edited by staff: `audit.read` taken away.
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 7 where key = 'support'`,
+          [STAFF_ROLES.support.filter((p) => !FLEET_NAMES.includes(p) && p !== 'audit.read')],
+        );
+        await c.query(
+          `insert into staff.roles (key, name, permissions, version) values ($1, $1, '{fleet.read}', 2)`,
+          [custom],
+        );
+        const read = () =>
+          c.query<{ key: string; permissions: string[]; version: number }>(
+            `select key, permissions, version from staff.roles
+              where key = any($1::text[]) order by key`,
+            [['owner', 'support', custom]],
+          );
+        await c.query(MIGRATION_1205);
+        const once = await read();
+        await c.query(MIGRATION_1205);
+        return { once, twice: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.twice).toEqual(result.once);
+    const role = (key: string) => result.once.find((r) => r.key === key);
+    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(OWNER_ROW));
+    expect(role('owner')?.version).toBe(5);
+    expect(sorted(role('support')?.permissions as string[])).toEqual(
+      sorted(STAFF_ROLES.support.filter((p) => p !== 'audit.read')),
+    );
+    expect(role('support')?.version).toBe(8);
+    expect(role(custom)).toEqual({ key: custom, permissions: ['fleet.read'], version: 2 });
+  });
+
+  it('the test database, after every migration, gives owner and support both names', async () => {
+    const rows = (await sql(
+      `select key, permissions from staff.roles where key in ('owner', 'support')`,
+    )) as { key: string; permissions: string[] }[];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.permissions, row.key).toEqual(expect.arrayContaining(FLEET_NAMES));
+    }
+    expect(STAFF_ROLES.support).toEqual(expect.arrayContaining(FLEET_NAMES));
   });
 });

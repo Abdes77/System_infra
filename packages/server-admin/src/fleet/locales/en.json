@@ -1,0 +1,44 @@
+{
+  "alerts": {
+    "unknown": {
+      "title": "Alert {{code}}",
+      "body": "The platform raised the alert {{code}}, which has no description yet. Look at the alert's details and at the logs of the platform to find out what happened."
+    },
+    "tenant_bad": {
+      "title": "A tenant is in bad health",
+      "body": "The health check of {{refreshedAt}} found tenant {{tenantId}} in bad health (first reason: {{reason}}). Open the tenant's health in the admin app, look at its errors and failed jobs, and contact the tenant if they need help."
+    },
+    "worker_down": {
+      "title": "A {{kind}} worker stopped",
+      "body": "No {{kind}} worker of database {{databaseId}} has reported for more than 5 minutes, after reporting in the last 24 hours. Background jobs of this database are not running. Check the worker's hosting and logs and restart it."
+    },
+    "jobs_failing": {
+      "title": "Many background jobs are failing",
+      "body": "{{open}} background jobs failed and are still open across all tenant databases. Open Operations in the admin app, find the common cause, fix it, and retry or close the failures."
+    },
+    "isolation_defect": {
+      "title": "The isolation check found a defect",
+      "body": "The isolation check {{checkId}} found {{defects}} defects in database {{databaseId}}: tenant data may not be fully separated. Treat this as urgent: open the check's result, fix every defect, and run the check again."
+    },
+    "credits_pending": {
+      "title": "Service credits of {{month}} are not applied",
+      "body": "The service credits of {{month}} were computed but are still not applied 6 days after the month ended. Open the credits in the admin app and apply, hold or waive them."
+    },
+    "rollout_paused": {
+      "title": "A rollout stopped after wave {{wave}}",
+      "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."
+    }
+  },
+  "reasons": {
+    "unknown": "Reason {{code}}",
+    "errors_high": "{{value}} server errors in the last 7 days",
+    "jobs_failing": "{{value}} background jobs failed and are still open",
+    "near_limit": "{{metric}} is at {{value}} of its limit of {{limit}}",
+    "inactive": "No activity for at least 14 days",
+    "unreadable": "The health check could not read this tenant"
+  },
+  "email": {
+    "linkLabel": "Open the alert",
+    "reason": "You get this email because your address is on the platform's alert list (ALERT_EMAILS)."
+  }
+}

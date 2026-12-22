@@ -11,13 +11,15 @@ import {
   getConnector,
   hostOf,
   http,
+  OAUTH_SECRET_NAMES,
+  oauthUsable,
   policyFor,
   settingIssues,
   slack,
 } from '../../src/connectors/index.ts';
 import * as published from '../../src/connectors/types/index.ts';
 
-const KEYS = ['http', 'slack', 'whatsapp_cloud', 'meta_messaging'];
+const KEYS = ['http', 'slack', 'calendly', 'whatsapp_cloud', 'meta_messaging'];
 
 const op = {
   key: 'go',
@@ -39,7 +41,7 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 });
 
 describe('registry', () => {
-  it('holds http, slack, whatsapp_cloud and meta_messaging, each with a known feature key, and the connector keys exist', () => {
+  it('holds http, slack, calendly, whatsapp_cloud and meta_messaging, each with a known feature key, and the connector keys exist', () => {
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
@@ -72,6 +74,41 @@ describe('registry', () => {
     expect(() =>
       defineConnector(def({ key: 'probe5', operations: [{ ...op, raw: false as never }] })),
     ).toThrow(/raw that is not true/);
+    expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
+  });
+
+  it('the built-in connectors have no oauth and keep clear of the platform OAuth secret names', () => {
+    for (const c of connectorTypes()) {
+      expect(c.oauth).toBeUndefined();
+      expect(oauthUsable(c, [c.feature])).toBe(true);
+      expect(oauthUsable(c, ['connectors.oauth'])).toBe(false);
+      for (const s of c.secrets) expect(OAUTH_SECRET_NAMES).not.toContain(s.name);
+    }
+    expect(FEATURE_KEYS).toContain('connectors.oauth');
+  });
+
+  it('refuses a platform OAuth secret name and an oauth member on a host from a setting', () => {
+    expect(() =>
+      defineConnector(
+        def({ key: 'probe6', secrets: [{ name: 'oauthAccessToken', labelKey: 'connectors:x.s' }] }),
+      ),
+    ).toThrow(/declares the platform secret oauthAccessToken/);
+    expect(() =>
+      defineConnector(
+        def({
+          key: 'probe7',
+          hosts: { fromSetting: 'baseUrl' },
+          settings: [{ name: 'baseUrl', type: 'url', labelKey: 'connectors:x.base' }],
+          oauth: {
+            flow: 'client_credentials',
+            tokenUrl: 'https://x.example.com/token',
+            scopes: [],
+            clientIdEnv: 'OAUTH_PROBE_ID',
+            clientSecretEnv: 'OAUTH_PROBE_SECRET',
+          },
+        }),
+      ),
+    ).toThrow(/oauth needs fixed hosts/);
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
   });
 

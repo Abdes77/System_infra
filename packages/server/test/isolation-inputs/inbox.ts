@@ -18,8 +18,33 @@
 // and `inbox.widget.rotateKey` with B's channel ids answer NOT_FOUND and change nothing of B; the
 // valid `sync` queues one sync of A's channel and the valid `rotateKey` rotates A's widget secret
 // (its version read again before every call).
+//
+// The AI's procedures (TINB3S08): `inbox.ai.settings.set` reads A's settings version first
+// (`prepare`), so its valid call stores A's settings; `takeOver` and `release` take a conversation
+// id, swapped for B's (`NOT_FOUND`, B's holds unchanged); `approveDraft` and `discardDraft` take a
+// message id, swapped for B's (`NOT_FOUND`). The world seeds no AI draft and no procedure makes one,
+// so their valid call names A's inbound message and answers `VALIDATION` `inbox_not_draft` (422),
+// after the caller's rights on A's conversation passed.
 import { newId } from '@erp/db/id';
 import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
+
+/** The version of A's AI settings as `inbox.ai.settings.get` answered it in `prepare`. */
+let aiSettingsVersion = 0;
+const readAiVersion: ProcedureEntry['prepare'] = async (call) => {
+  const res = (await call('inbox.ai.settings.get')) as {
+    status: number;
+    data?: { version?: number };
+  };
+  if (res.status === 200 && typeof res.data?.version === 'number') {
+    aiSettingsVersion = res.data.version;
+  }
+};
+
+const byMessage = (): ProcedureEntry => ({
+  input: (t) => ({ messageId: t.inboxMessageId }),
+  swap: { inboxMessageId: 'inboxMessageId' },
+  valid: [422],
+});
 
 const byConversation = (
   extra: (t: TenantIds) => Record<string, unknown> = () => ({}),
@@ -111,6 +136,19 @@ export const procedures: ProcedureInputs = {
     input: (t) => ({ messageId: t.inboxFailedMessageId }),
     swap: { inboxFailedMessageId: 'inboxFailedMessageId' },
   },
+  'inbox.ai.settings.get': { input: () => undefined, swap: {} },
+  'inbox.ai.settings.set': {
+    input: () => ({
+      expectedVersion: aiSettingsVersion,
+      settings: { business: { name: 'Isolation suite' } },
+    }),
+    swap: {},
+    prepare: readAiVersion,
+  },
+  'inbox.conversations.takeOver': byConversation(),
+  'inbox.conversations.release': byConversation(),
+  'inbox.messages.approveDraft': byMessage(),
+  'inbox.messages.discardDraft': byMessage(),
   'inbox.leads.list': { input: () => ({}), swap: {} },
   'inbox.leads.timeline': byLead(),
   'inbox.leads.markRead': byLead(),

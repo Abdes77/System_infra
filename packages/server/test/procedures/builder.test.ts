@@ -8,13 +8,14 @@ import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type DraftReads, draftWithLayers } from '../../src/procedures/builder.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
-import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
+import { type GrantWorkspace, grantWorkspace, pageOp } from '../permissions/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import {
   answer,
   crmWorkspace,
   DEAL,
   type Member,
+  NAME,
   objectOf,
   ROLE_IDS,
   type Workspace,
@@ -34,7 +35,7 @@ interface Info {
 }
 interface Resolved {
   version: number;
-  config: { recordTypes: { id: string; fields: { key: string }[] }[] };
+  config: { recordTypes: { id: string; fields: { key: string }[] }[]; pages: { key: string }[] };
 }
 
 let ws: Workspace;
@@ -71,6 +72,7 @@ async function resolved(m: Member, preview = false) {
     status: res.status,
     version: body.json.version,
     keys: body.json.config.recordTypes.find((t) => t.id === DEAL)?.fields.map((f) => f.key) ?? [],
+    pages: body.json.config.pages.map((p) => p.key),
   };
 }
 
@@ -79,7 +81,7 @@ const draft = async () =>
 const configVersionOf = async (m: Member) =>
   (await answer<{ configVersion: number }>(as(m).call('me.get'))).data.configVersion;
 
-async function apply(...ops: ReturnType<typeof addField>[]) {
+async function apply(...ops: (ReturnType<typeof addField> | ReturnType<typeof pageOp>)[]) {
   const d = await draft();
   return answer<View>(as(admin()).call('builder.draftApply', { expectedRev: d.rev, ops }));
 }
@@ -125,6 +127,7 @@ describe('the gates', () => {
 
 describe('a draft and its preview', () => {
   const key = 'x_drafted';
+  const page = 'x_drafted_page';
   afterAll(discardIfOpen);
 
   it('opens from the published version and carries the layers under it', async () => {
@@ -138,18 +141,24 @@ describe('a draft and its preview', () => {
 
   it('changes nothing for other users and shows only to its editor', async () => {
     const before = await configVersionOf(ws.members.sales);
-    const res = await apply(addField(key));
+    const res = await apply(addField(key), pageOp(newId(), page));
     expect(res.status).toBe(200);
     expect(res.data).toMatchObject({ open: true, baseVersion: 1, issues: [] });
 
     for (const role of ['admin', 'sales', 'viewer', 'limited'] as const) {
-      expect((await resolved(ws.members[role])).keys, role).not.toContain(key);
+      const r = await resolved(ws.members[role]);
+      expect(r.keys, role).not.toContain(key);
+      expect(r.pages, role).not.toContain(page);
     }
-    expect((await resolved(admin(), true)).keys).toContain(key);
+    // The editor's preview draws the draft's page and its field (§8.3).
+    const own = await resolved(admin(), true);
+    expect(own.pages).toContain(page);
+    expect(own.keys).toContain(key);
     for (const role of ['sales', 'viewer', 'limited'] as const) {
       const r = await resolved(ws.members[role], true);
       expect(r.status, role).toBe(200);
       expect(r.keys, role).not.toContain(key);
+      expect(r.pages, role).not.toContain(page);
     }
     expect(await configVersionOf(ws.members.sales)).toBe(before);
     const versions = await answer<{ versions: Info[] }>(as(admin()).call('builder.versions'));
@@ -162,7 +171,9 @@ describe('a draft and its preview', () => {
       as(admin()).call('builder.draftDiscard', { expectedRev: d.rev }),
     );
     expect(res.data.open).toBe(false);
-    expect((await resolved(admin(), true)).keys).not.toContain(key);
+    const own = await resolved(admin(), true);
+    expect(own.keys).not.toContain(key);
+    expect(own.pages).not.toContain(page);
   });
 
   it('refuses a bad operation with VALIDATION and a stale revision with CONFLICT', async () => {
@@ -474,6 +485,81 @@ describe('a workflow in the draft (part 8, configuration.md §2.10, §7.3)', () 
       ops: [{ op: 'add', object: { ...workflow, id: newId() } }],
     });
     expect(res.status).toBe(403);
+    expect((await g.draft()).rev).toBe(before.rev);
+  });
+});
+
+describe('a view in the draft (part 9, configuration.md §2.11, §7.3)', () => {
+  let g: GrantWorkspace;
+  beforeAll(async () => {
+    // A view needs the feature `views.core` besides the grant (design part 9, 4.5); its refusal
+    // is tested in builder-views.test.ts.
+    g = await grantWorkspace({ features: { 'views.core': true } });
+  }, 120_000);
+  afterAll(async () => {
+    await g.discard();
+  });
+
+  const view = {
+    id: newId(),
+    kind: 'view' as const,
+    key: 'x_open_deals',
+    body: {
+      name: { en: 'Deals by name' },
+      typeId: DEAL,
+      filter: { v: 1, root: { op: 'empty', arg: { field: NAME } } },
+      sort: [{ field: NAME, dir: 'asc' }],
+      columns: [NAME, 'createdAt'],
+      roles: [ROLE_IDS.viewer],
+    },
+  };
+  type Entry = { id: string; kind: string; key: string; rev: number; body?: unknown };
+  const entryOf = (draft: { doc: { objects: Entry[] } }) =>
+    draft.doc.objects.find((o) => o.id === view.id);
+
+  it('a member with config.edit.pages adds one; draftApply and draftGet answer it whole', async () => {
+    await g.hold('config.edit.pages');
+    const before = await g.draft();
+    const applied = await answer<{ rev: number; doc: { objects: Entry[] } }>(
+      g.call(g.ws.mover, 'builder.draftApply', {
+        expectedRev: before.rev,
+        ops: [{ op: 'add', object: view }],
+      }),
+    );
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    expect(entryOf(applied.data)).toEqual({ ...view, rev: 1 });
+
+    const got = await answer<{ draft: { rev: number; doc: { objects: Entry[] } } }>(
+      g.call(g.ws.mover, 'builder.draftGet'),
+    );
+    expect(got.status).toBe(200);
+    expect(got.data.draft.rev).toBe(applied.data.rev);
+    expect(entryOf(got.data.draft)).toEqual({ ...view, rev: 1 });
+  });
+
+  it('an update keeps the whole view body (the API takes it as a view, not a theme)', async () => {
+    const before = await g.draft();
+    const body = { ...view.body, name: { en: 'Deals' }, groupBy: { field: NAME } };
+    const applied = await answer<{ rev: number; doc: { objects: Entry[] } }>(
+      g.call(g.ws.mover, 'builder.draftApply', {
+        expectedRev: before.rev,
+        ops: [{ op: 'update', id: view.id, body: { ...body, measures: [{ fn: 'count' }] } }],
+      }),
+    );
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    expect(entryOf(applied.data)?.body).toEqual({ ...body, measures: [{ fn: 'count' }] });
+  });
+
+  it('a member with only config.edit.data may not add one, and nothing is applied', async () => {
+    await g.discard();
+    await g.hold('config.edit.data');
+    const before = await g.draft();
+    const res = await g.call(g.ws.mover, 'builder.draftApply', {
+      expectedRev: before.rev,
+      ops: [{ op: 'add', object: { ...view, id: newId() } }],
+    });
+    expect(res.status).toBe(403);
+    expect(res.data).toMatchObject({ code: 'FORBIDDEN' });
     expect((await g.draft()).rev).toBe(before.rev);
   });
 });

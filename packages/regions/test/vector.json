@@ -1,0 +1,25 @@
+{
+  "comment": "TEST VECTOR ONLY: this Ed25519 key pair was generated for this vector alone. It signs nothing outside packages/regions/test, and it is never a deployment key nor a value of CONTROL_PLANE_SIGNING_KEY or REGION_SIGNING_KEY.",
+  "kid": "test-vector-1",
+  "privateKey": "test-vector-1:MC4CAQAwBQYDK2VwBCIEIPhtluXoUmJ4TRwZ2iJyfwazVpXT_ZboBJmPoYjEN3TR",
+  "publicKey": "test-vector-1:MCowBQYDK2VwAyEAzy6sVFs6y6vwY6eV_ypXUfnwCpkwPPF4d6tpLs0PPj0",
+  "envelope": {
+    "v": 1,
+    "id": "0193c4a2-7b1e-7c3d-8e4f-5a6b7c8d9e0f",
+    "from": "eu",
+    "to": "na",
+    "kind": "tenant",
+    "tenantId": "0193c4a2-6a10-7f21-9b3c-1d2e3f405162",
+    "issuedAt": "2026-12-17T12:00:00.000Z",
+    "body": {
+      "action": "move",
+      "tenant": {
+        "name": "Café Åsa Lindqvist",
+        "city": "Malmö",
+        "seats": 3
+      }
+    }
+  },
+  "body": "{\"v\":1,\"id\":\"0193c4a2-7b1e-7c3d-8e4f-5a6b7c8d9e0f\",\"from\":\"eu\",\"to\":\"na\",\"kind\":\"tenant\",\"tenantId\":\"0193c4a2-6a10-7f21-9b3c-1d2e3f405162\",\"issuedAt\":\"2026-12-17T12:00:00.000Z\",\"body\":{\"action\":\"move\",\"tenant\":{\"name\":\"Café Åsa Lindqvist\",\"city\":\"Malmö\",\"seats\":3}}}",
+  "header": "v1;kid=test-vector-1;sig=EGVXF7xfTXwfnecq6ilg8qS1nI-YP2nsbyVzqik_OhIpcrdbY8QjuiwWCgIp-5ecJcciAYXGUC5Z-bVOTPVKBA"
+}

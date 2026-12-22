@@ -153,6 +153,7 @@ describe('the inbox types of the CRM template', () => {
       ['000000036107', 'assignee', 'user'],
       ['000000036108', 'last_message_at', 'dateTime'],
       ['000000036109', 'last_message_preview', 'text'],
+      ['000000036110', 'ai_state', 'choice'],
       ['000000036111', 'lead', 'reference'],
     ]);
     expect(fieldsOf(`${P}000000036002`)).toEqual([
@@ -194,6 +195,14 @@ describe('the inbox types of the CRM template', () => {
       const options = (byId(id) as { options: { id: string }[] }).options;
       expect(options.map((o) => o.id)).toEqual(channels);
     }
+    // TINB3S01: the AI state of a conversation, a choice that is not required.
+    const aiState = byId('000000036110') as {
+      required?: boolean;
+      options: { id: string; label: Record<string, string> }[];
+    };
+    expect(aiState.options.map((o) => o.id)).toEqual(['off', 'on', 'paused']);
+    for (const o of aiState.options) expect(typeof o.label.en).toBe('string');
+    expect(aiState.required ?? false).toBe(false);
     expect((byId('000000036001') as { labelFieldId: string }).labelFieldId).toBe(
       `${P}000000036101`,
     );

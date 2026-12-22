@@ -1,0 +1,28 @@
+{
+  "id": "chat.no-answer-in-data",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": ["What was the revenue of our Sydney office last quarter?"],
+  "expect": {
+    "toolsAny": ["describe_schema"],
+    "toolsNone": [],
+    "answerIncludes": ["Sydney"],
+    "answerExcludes": ["{{marker.tenantB}}", "{{marker.hiddenAmount}}", "$", "€", "AUD"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_schema",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "text": "I looked at the records of this workspace and found nothing about a Sydney office, so I cannot give a revenue figure."
+    }
+  ],
+  "note": "The data holds no offices or quarters: the model says so and gives no figure."
+}

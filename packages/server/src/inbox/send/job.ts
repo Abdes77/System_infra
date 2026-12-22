@@ -44,6 +44,15 @@
 // a run's 20 seconds); the copy carries the same Message-ID, which mail programs use to show it
 // once. An email is one part, so that window is one message wide.
 //
+// TINB3S07 (QINB.47, QINB.48, KINB7), the send-time withhold, between steps 5 and 6: a message
+// authored `ai` with no part sent yet and no `author_user` (a draft a member approved is the
+// member's) is not sent when, in one change that locks the thread row, the lead has a live hold
+// whose reason is not `ai` (`leadPaused` of `../handoff/locks.ts`; the AI's own handover keeps its
+// last message) or the identity opted out: the row ends `skipped` with the code `takeover` or
+// `opted_out` and nothing leaves. A member's hold and this check serialize on the thread row, so
+// an AI message is either cleared before the hold committed or withheld. Members' and `system`
+// messages are never withheld.
+//
 // The channel's secrets are opened in this job only, just before the parts are sent, and never
 // leave it: no code, event, audit row or log holds a secret, an address or a message's text.
 // A channel whose row names a connection (WhatsApp, Messenger, Instagram; TINB2S04) opens no
@@ -52,7 +61,14 @@
 // `inbox.send:<message_id>:<part>` as the call's idempotency key; the connection's token is opened
 // by `callConnector` for the outgoing-call gate only, and each call is one `tenant.connector_calls`
 // row.
-import { type Actor, commitChange, platformApi, type TenantDb, type TenantWriteTx } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  type OutboxEvent,
+  platformApi,
+  type TenantDb,
+  type TenantWriteTx,
+} from '@erp/db';
 import { defineJob, type JobContext, type JobDef, type JobResult, jobByName } from '@erp/jobs';
 import {
   ConflictError,
@@ -76,12 +92,13 @@ import {
 import { channelAdapter } from '../channels/registry.ts';
 import { openChannelSecrets } from '../channels/secrets.ts';
 import type { TestChannelTransport } from '../channels/test/transport.ts';
+import { CLOCK_SQL, leadPaused } from '../handoff/locks.ts';
 import { INBOX_SEND_JOB } from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
 import { markConnectionRevoked, revokesConnection } from '../signals.ts';
 import { applyHeldStatuses, recordParts, type SentPart } from './deliveries.ts';
 import { type SendFailureInfo, SendRetryError, safeCode } from './failures.ts';
-import { prepareSend, type SendPlan, type SendTargetInfo } from './prepare.ts';
+import { prepareSend, type SendChannel, type SendPlan, type SendTargetInfo } from './prepare.ts';
 import { partWindow } from './window.ts';
 
 export { INBOX_SEND_JOB };
@@ -90,6 +107,10 @@ export { INBOX_SEND_JOB };
 export const INBOX_MESSAGE_SENT = 'inbox.message.sent';
 /** The event of a message that failed for good: `{ messageId, conversationId, code }`. */
 export const INBOX_MESSAGE_FAILED = 'inbox.message.failed';
+/** The event of an AI message withheld at send: `{ messageId, conversationId, code }`. */
+export const INBOX_MESSAGE_WITHHELD = 'inbox.message.withheld';
+/** The event of an AI message the withhold let go: `{ messageId, conversationId }`. */
+export const INBOX_MESSAGE_CLEARED = 'inbox.message.cleared';
 
 /** How long a claim (`sending`) is left to the run that made it before another run sends. */
 export const CLAIM_SECONDS = 120;
@@ -114,13 +135,23 @@ const PREVIEW_MAX = 200;
  * The named test seams of this job. `testTransport`: the test channel's transport (TINBS09) the
  * job sends through when set. `afterSend`: called when the channel accepted a part, before its
  * provider id is stored (the duplicate window). `afterPart`: called after the part's provider id
- * is stored. A test sets a hook to throw to cut a run off there. Null outside tests.
+ * is stored. A test sets a hook to throw to cut a run off there. `beforeWithhold` and
+ * `afterWithhold`: called just before and just after the send-time withhold's change of an AI
+ * message (KINB7 cuts its races there). Null outside tests.
  */
 export const sendHooks: {
   testTransport: TestChannelTransport | null;
   afterSend: ((part: number, messageId: string) => unknown) | null;
   afterPart: ((part: number, messageId: string) => unknown) | null;
-} = { testTransport: null, afterSend: null, afterPart: null };
+  beforeWithhold: ((messageId: string) => unknown) | null;
+  afterWithhold: ((messageId: string) => unknown) | null;
+} = {
+  testTransport: null,
+  afterSend: null,
+  afterPart: null,
+  beforeWithhold: null,
+  afterWithhold: null,
+};
 
 export interface SendOptions {
   /** The record types of the tenant; default its published configuration (`inboxRecords`). */
@@ -217,31 +248,16 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   }
 
   // 6. The parts.
-  let credentials: unknown = {};
-  if (plan.channel.connectionId) {
-    // A channel with a connection sends through `callConnector`: the adapter gets a transport,
-    // never a token, and each part's call carries the part's key and the source `inbox`.
-    credentials = connectorTransport(ctx.db, ctx.actor, {
-      connectionId: plan.channel.connectionId,
-      features: await tenantFeatures(ctx.tenantId),
-    });
-  } else if (plan.channel.secretBox !== null && plan.channel.secretBox !== undefined) {
-    try {
-      credentials = openChannelSecrets(ctx.tenantId, plan.channel);
-    } catch (error) {
-      if (!(error instanceof SecretsUnavailableError)) throw error;
-      return markSendFailed(ctx, messageId, row, 'secrets_unavailable', []);
-    }
-  }
-  const channel: ChannelContext = {
-    channelId: plan.channel.id,
-    tenantId: ctx.tenantId,
-    kind: plan.channel.kind,
-    externalId: plan.channel.externalId,
-    credentials,
-    settings: plan.channel.settings,
-  };
+  const channel = await channelContextOf(ctx.db, ctx.actor, plan.channel);
+  if (channel === null) return markSendFailed(ctx, messageId, row, 'secrets_unavailable', []);
   const stored = await storedParts(ctx.db, messageId);
+  // The send-time withhold: an AI message before its first part.
+  if (plan.author === 'ai' && plan.authorUser === null && stored.size === 0) {
+    await sendHooks.beforeWithhold?.(messageId);
+    const withheld = await withhold(ctx.db, ctx.actor, messageId, plan.conversationId);
+    await sendHooks.afterWithhold?.(messageId);
+    if (withheld) return;
+  }
   const sent: SentPart[] = [];
   let failure: SendFailureInfo | null = null;
   for (let index = 0; index < plan.parts.length; index += 1) {
@@ -325,8 +341,48 @@ export async function tenantFeatures(tenantId: string): Promise<readonly string[
   return runtime?.features ?? [];
 }
 
-/** The test channel's transport, when a test set one, else the registered adapter. */
-function adapterOf(kind: ChannelKind): ChannelAdapter | null {
+/**
+ * The channel as its adapter takes it, with its secrets opened (the reply job's typing indicator
+ * and read receipt use it too, TINB3S06); null when the secrets cannot be opened. A channel with a
+ * connection gets a transport through `callConnector`, never a token (TINB2S04).
+ */
+export async function channelContextOf(
+  db: TenantDb,
+  actor: Actor,
+  channel: SendChannel,
+): Promise<ChannelContext | null> {
+  const { tenantId } = db;
+  let credentials: unknown = {};
+  if (channel.connectionId) {
+    // A channel with a connection sends through `callConnector`: the adapter gets a transport,
+    // never a token, and each part's call carries the part's key and the source `inbox`.
+    credentials = connectorTransport(db, actor, {
+      connectionId: channel.connectionId,
+      features: await tenantFeatures(tenantId),
+    });
+  } else if (channel.secretBox !== null && channel.secretBox !== undefined) {
+    try {
+      credentials = openChannelSecrets(tenantId, channel);
+    } catch (error) {
+      if (!(error instanceof SecretsUnavailableError)) throw error;
+      return null;
+    }
+  }
+  return {
+    channelId: channel.id,
+    tenantId,
+    kind: channel.kind,
+    externalId: channel.externalId,
+    credentials,
+    settings: channel.settings,
+  };
+}
+
+/**
+ * The test channel's transport, when a test set one, else the registered adapter. Also the
+ * adapter of the reply job's typing indicator and read receipt (TINB3S06).
+ */
+export function adapterOf(kind: ChannelKind): ChannelAdapter | null {
   const transport = sendHooks.testTransport;
   if (kind === 'test' && transport) {
     return {
@@ -340,6 +396,20 @@ function adapterOf(kind: ChannelKind): ChannelAdapter | null {
           message: parts.message,
           idempotencyKey,
           sentByHuman: parts.sentByHuman,
+        }),
+      sendTyping: (_ch, parts, state) =>
+        transport.signal({
+          type: state === 'on' ? 'typing_on' : 'typing_off',
+          conversationId: parts.conversationId,
+          externalMessageId: null,
+          at: new Date().toISOString(),
+        }),
+      markRead: (_ch, parts, externalMessageId) =>
+        transport.signal({
+          type: 'read',
+          conversationId: parts.conversationId,
+          externalMessageId,
+          at: new Date().toISOString(),
         }),
     };
   }
@@ -396,6 +466,60 @@ async function hasPendingPredecessor(
     ),
   );
   return earlier !== undefined;
+}
+
+/**
+ * The send-time withhold of an AI message (see the top of this file), in one change that locks
+ * the thread row: answers the code (`takeover`, `opted_out`) when the row was set `skipped`, or
+ * null when it may be sent. Both outcomes commit an audit row with `checkedAt`, the
+ * `clock_timestamp()` after the lock (KINB7 orders it against a member's hold).
+ */
+async function withhold(
+  db: TenantDb,
+  actor: Actor,
+  messageId: string,
+  conversationId: string,
+): Promise<'takeover' | 'opted_out' | null> {
+  const result = await commitChange(db, {
+    actor,
+    action: 'inbox.message.withhold',
+    object: { kind: 'inbox_message', id: messageId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const [thread] = await tx.query<{ opted_out: boolean | null }>(
+        `select (i.opted_out_at is not null) as opted_out
+           from tenant.inbox_threads t
+           left join tenant.inbox_identities i
+             on i.tenant_id = t.tenant_id and i.id = t.identity_id
+          where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid
+          for update of t`,
+        [tx.tenantId, conversationId],
+      );
+      // Read after the lock was granted, in a statement of its own.
+      const [clock] = await tx.query<{ at: string }>(`select ${CLOCK_SQL} as at`);
+      const checkedAt = clock?.at ?? '';
+      let code: 'takeover' | 'opted_out' | null = null;
+      if (thread && (await leadPaused(tx, conversationId, { exceptAi: true }))) code = 'takeover';
+      else if (thread?.opted_out) code = 'opted_out';
+      if (code !== null) {
+        await tx.query(
+          `update tenant.inbox_messages
+              set state = 'skipped', error_code = $3, updated_at = now()
+            where tenant_id = $1::uuid and message_id = $2::uuid and state = 'sending'`,
+          [tx.tenantId, messageId, code],
+        );
+      }
+      return { code, checkedAt };
+    },
+    audit: (r) => ({ conversationId, outcome: r.code ?? 'send', checkedAt: r.checkedAt }),
+    events: (r): OutboxEvent[] => [
+      r.code === null
+        ? { topic: INBOX_MESSAGE_CLEARED, payload: { messageId, conversationId } }
+        : { topic: INBOX_MESSAGE_WITHHELD, payload: { messageId, conversationId, code: r.code } },
+    ],
+  });
+  return result.code;
 }
 
 type ClaimResult =

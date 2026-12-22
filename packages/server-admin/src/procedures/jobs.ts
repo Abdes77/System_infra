@@ -12,6 +12,7 @@ import {
   markEventDone,
   TenantNotFoundError,
   type TenantWriteTx,
+  updateOutboxRow,
   writePointer,
 } from '@erp/db';
 import {
@@ -63,7 +64,11 @@ export async function closeJobsQueues(): Promise<void> {
   }
 }
 
-function queueOf(databaseId: string): Promise<Queue> {
+/**
+ * The queue of tenant database `databaseId`, opened on first use and kept for the process (the
+ * one opener of the staff process: the `jobs.*` procedures and the fleet's health pass use it).
+ */
+export function jobsQueueOf(databaseId: string): Promise<Queue> {
   let open = opened.get(databaseId);
   if (!open) {
     open = opener(databaseId);
@@ -81,7 +86,7 @@ async function allQueues(errors: unknown): Promise<Queue[]> {
   if (!dispatchConfigured()) {
     throw (errors as Raise).CONFLICT?.({ data: { reason: 'dispatch_not_configured' } });
   }
-  return Promise.all(dispatchDatabaseIds().map(queueOf));
+  return Promise.all(dispatchDatabaseIds().map(jobsQueueOf));
 }
 
 // ---- jobs.overview ----
@@ -367,13 +372,10 @@ export const jobsRetry = impl.jobs.retry.handler(async ({ input, context, errors
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx: TenantWriteTx) => {
-        const rows = await tx.query(
-          `update tenant.outbox set attempts = 0, available_at = now()
-            where tenant_id = $1::uuid and id = $2::uuid
-            returning id`,
-          [tx.tenantId, outboxId],
-        );
-        if (rows.length === 0) throw new EventGoneError();
+        // The row is reset in the outbox table that holds it (part 11, 2.3); in neither, its day
+        // was dropped or the id is not of this tenant.
+        const found = await updateOutboxRow(tx, outboxId, { attempts: 0, availableAt: 'now' });
+        if (!found) throw new EventGoneError();
         await writePointer(tx, { outboxId, topic: `job.${job}` });
         return null;
       },

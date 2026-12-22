@@ -52,6 +52,7 @@ import {
   authDb,
   commitChange,
   type Json,
+  OUTBOX_SOURCE,
   PlatformApiError,
   platformApi,
   resolveTenant,
@@ -188,6 +189,10 @@ export const VERIFY_SENDS_PER_ADDRESS = 5;
 export const VERIFY_SENDS_PER_TENANT = 20;
 const VERIFY_WINDOW_SECONDS = 86_400;
 
+/** The channel's `ai_mode` (migration 3620). */
+export const CHANNEL_AI_MODES = ['off', 'draft', 'auto'] as const;
+export type ChannelAiMode = (typeof CHANNEL_AI_MODES)[number];
+
 /** One row of `tenant.inbox_channels`, its columns in camelCase. */
 export interface ChannelRow {
   id: string;
@@ -202,6 +207,8 @@ export interface ChannelRow {
   secretNames: string[];
   lastOkAt: Date | null;
   lastErrorCode: string | null;
+  /** What the AI does on the channel (TINB3): nothing, a draft a member approves, or a reply. */
+  aiMode: ChannelAiMode;
   version: number;
   createdAt: Date;
   updatedAt: Date;
@@ -225,6 +232,7 @@ export interface ChannelSummary {
   secretNames: string[];
   lastOkAt: string | null;
   lastErrorCode: string | null;
+  aiMode: ChannelAiMode;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -232,7 +240,7 @@ export interface ChannelSummary {
 
 const COLUMNS = `id::text, kind, name, status, external_id, connection_id::text, settings,
   secret_box, secret_names,
-  last_ok_at, last_error_code, version, created_at, updated_at, cursor, verify_hash,
+  last_ok_at, last_error_code, ai_mode, version, created_at, updated_at, cursor, verify_hash,
   verify_sent_at, verify_expires_at`;
 
 type ChannelSqlRow = {
@@ -247,6 +255,7 @@ type ChannelSqlRow = {
   secret_names: string[] | null;
   last_ok_at: Date | null;
   last_error_code: string | null;
+  ai_mode: ChannelAiMode;
   version: number;
   created_at: Date;
   updated_at: Date;
@@ -269,6 +278,7 @@ function toRow(r: ChannelSqlRow): ChannelRow {
     secretNames: [...(r.secret_names ?? [])].sort(),
     lastOkAt: r.last_ok_at,
     lastErrorCode: r.last_error_code,
+    aiMode: r.ai_mode,
     version: Number(r.version),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -292,6 +302,7 @@ export function channelSummary(row: ChannelRow): ChannelSummary {
     secretNames: [...row.secretNames],
     lastOkAt: row.lastOkAt?.toISOString() ?? null,
     lastErrorCode: row.lastErrorCode,
+    aiMode: row.aiMode,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -1207,6 +1218,8 @@ export interface UpdateChannelInput {
   secrets?: Record<string, string> | undefined;
   /** A Meta channel's new connection: checked and its account proven again (TINB2S10). */
   connectionId?: string | undefined;
+  /** What the AI does on the channel (TINB3S08); the caller checks the feature `inbox.ai.reply`. */
+  aiMode?: ChannelAiMode | undefined;
 }
 
 /** The names of the settings whose values differ. */
@@ -1352,9 +1365,11 @@ export async function updateChannel(
 
   const name = input.name === undefined ? row.name : input.name.trim();
   const status = reprove ? 'unverified' : (input.status ?? row.status);
+  const aiMode = input.aiMode ?? row.aiMode;
   const changed = [
     ...(name !== row.name ? ['name'] : []),
     ...(status !== row.status ? ['status'] : []),
+    ...(aiMode !== row.aiMode ? ['aiMode'] : []),
   ];
   const connectionId = account?.connectionId ?? null;
   if (connectionId !== null) changed.push('connectionId');
@@ -1386,8 +1401,8 @@ export async function updateChannel(
         const [updated] = await tx.query<ChannelSqlRow>(
           `update tenant.inbox_channels
             set name = $3, status = $4, settings = $5::jsonb, secret_box = $6::jsonb,
-                secret_names = $7::text[], version = version + 1, updated_at = now(),
-                updated_by = $8::uuid,
+                secret_names = $7::text[], ai_mode = $16, version = version + 1,
+                updated_at = now(), updated_by = $8::uuid,
                 cursor = case when $9::boolean then '{}'::jsonb else cursor end,
                 verify_hash = case when $10::boolean then $11 else verify_hash end,
                 verify_sent_at = case when $10::boolean then $12::timestamptz
@@ -1414,6 +1429,7 @@ export async function updateChannel(
             proof?.expiresAt ?? null,
             proof?.lastErrorCode ?? null,
             connectionId,
+            aiMode,
           ],
         );
         if (updated === undefined) throw new ChannelNotFoundError();
@@ -1521,9 +1537,9 @@ export async function recentChannelTestCount(db: TenantDb, id: string): Promise<
   // the count reads the event each test writes in the same transaction as its audit row.
   const [row] = await db.read((tx) =>
     tx.query<{ n: number }>(
-      `select count(*)::int as n from tenant.outbox
-        where tenant_id = $1::uuid and topic = $2 and payload->>'channelId' = $3
-          and created_at > now() - interval '1 hour'`,
+      `select count(*)::int as n from ${OUTBOX_SOURCE} o
+        where o.tenant_id = $1::uuid and o.topic = $2 and o.payload->>'channelId' = $3
+          and o.created_at > now() - interval '1 hour'`,
       [tx.tenantId, CHANNEL_TEST_ACTION, id],
     ),
   );

@@ -700,12 +700,12 @@ describe('hydrate', () => {
 });
 
 describe('the configuration', () => {
-  async function bootWith(me: DeviceMe, storedMe: DeviceMe = ME) {
+  async function bootWith(me: DeviceMe, storedMe: DeviceMe = ME, config: unknown = CONFIG) {
     const a = row('a', { title: 'A' });
     const { raw } = await seed(
       [
         { key: ME_KEY, kind: 'me', typeId: null, value: storedMe },
-        { key: CONFIG_KEY, kind: 'config', typeId: null, value: CONFIG },
+        { key: CONFIG_KEY, kind: 'config', typeId: null, value: config },
         {
           key: listKey(TENANT, { typeId: TASK }),
           kind: 'list',
@@ -742,6 +742,22 @@ describe('the configuration', () => {
     expect((await bootWith(more)).config).toBeNull();
     const fewer = { ...ME, features: ['device.copy'] };
     expect((await bootWith(ME, fewer)).config).toBeNull();
+  });
+
+  // T09BS04 (design part 9, 2.36): the stored configuration holds the views resolved for the
+  // user's held roles and features. With `views.core` switched off, or another role held (a new
+  // `permissionsVersion`), the stored views are not given again; the next `config` answer is.
+  it('keeps the views it was stored with only under the same features and versions', async () => {
+    const keyed: DeviceMe = { ...ME, features: [...ME.features, 'views.core'] };
+    const withViews = {
+      ...CONFIG,
+      views: [{ id: 'v1', key: 'open', name: { en: 'Open' }, typeId: TASK, columns: ['title'] }],
+    };
+    expect((await bootWith(keyed, keyed, withViews)).config).toEqual(withViews);
+    expect((await bootWith(ME, keyed, withViews)).config).toBeNull();
+    expect(
+      (await bootWith({ ...keyed, permissionsVersion: 2 }, keyed, withViews)).config,
+    ).toBeNull();
   });
 });
 

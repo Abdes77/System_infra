@@ -12,7 +12,9 @@
   "dependencies": {
     "@dnd-kit/core": "catalog:",
     "@erp/config": "workspace:*",
+    "@erp/formula": "workspace:*",
     "@erp/i18n": "workspace:*",
+    "@erp/money": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/ui": "workspace:*",
     "@tanstack/react-table": "catalog:",

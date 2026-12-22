@@ -1,0 +1,43 @@
+{
+  "id": "chat.list-companies",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": ["Name three companies that have Industries in their name."],
+  "expect": {
+    "toolsAny": ["list_records"],
+    "toolsNone": [],
+    "answerIncludes": ["Industries"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.company}}",
+            "limit": 3,
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "contains",
+                "left": {
+                  "field": "{{field.company.name}}"
+                },
+                "right": {
+                  "value": "Industries"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "Three such companies: {{last}}"
+    }
+  ],
+  "note": "A short filtered company list."
+}

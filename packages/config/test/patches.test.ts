@@ -60,7 +60,7 @@ describe('the overlay of a patch entry (§3.2)', () => {
     const stack = stackOf('tenant-patches-all-kinds');
     const entries = parseConfigDoc(stack.doc).objects as unknown as PatchEntry[];
     expect(new Set(entries.map((e) => e.kind))).toEqual(
-      new Set(['record_type', 'field', 'nav_item', 'page', 'role', 'theme', 'workflow']),
+      new Set(['record_type', 'field', 'nav_item', 'page', 'role', 'theme', 'workflow', 'view']),
     );
     for (const entry of entries) {
       const below = templateObject('apps-template-v2', entry.id.slice(-4));

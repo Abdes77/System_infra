@@ -147,8 +147,41 @@ export const totalsQuerySchema = z.object({
   typeId: z.string(),
   filter: exprSchema.optional(),
   groupBy: groupBySchema.optional(),
+  thenBy: groupBySchema.optional(),
   measures: z.array(measureSchema),
   scope: queryScopeSchema.optional(),
+  /**
+   * Money measures answered as one amount in `currency` (design part 14, D9 and 4.2): the sums per
+   * currency converted with one rate per currency on `day` of `rateType`. Needs the feature
+   * `money.currencies`. Defaults: the default entity's base currency (`USD` without one), today in
+   * UTC, `spot`.
+   */
+  convert: z
+    .strictObject({
+      currency: z.string().optional(),
+      day: z.string().optional(),
+      rateType: z.string().optional(),
+    })
+    .optional(),
+});
+/** One rate a converted total used: from the currency to the target of `convert`. */
+export const conversionRateSchema = z.object({
+  rate: z.string(),
+  day: z.string(),
+  source: z.enum(['manual', 'ecb']),
+  stale: z.boolean(),
+});
+/**
+ * How a total with `convert` was converted: the target, the day and rate type asked, the rate of
+ * each converted currency other than the target, and the currencies without a rate (their amounts
+ * stay in the answer unconverted).
+ */
+export const conversionSchema = z.object({
+  currency: z.string(),
+  day: z.string(),
+  rateType: z.string(),
+  rates: z.record(z.string(), conversionRateSchema),
+  missing: z.array(z.string()),
 });
 export const moneyTotalSchema = z.object({ currency: z.string(), amount: z.number() });
 export const measureValueSchema = z.union([z.number(), z.null(), z.array(moneyTotalSchema)]);
@@ -156,9 +189,12 @@ export const totalsResultSchema = z.object({
   groups: z.array(
     z.object({
       key: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+      key2: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
       values: z.array(measureValueSchema),
     }),
   ),
   truncated: z.boolean(),
   capped: z.literal(true).optional(),
+  /** Only for a query with `convert`. */
+  conversion: conversionSchema.optional(),
 });

@@ -30,8 +30,8 @@ import type { Context } from 'hono';
 import { cors } from 'hono/cors';
 import { refusalStart, refuseAfterFloor } from '../inbox/refusal.ts';
 import type { WidgetOutcome } from '../inbox/widget/contract.ts';
-import { clientIp } from '../inbox/widget/limits.ts';
 import { createWidgetService, type WidgetService } from '../inbox/widget/service.ts';
+import { clientIp } from '../middleware/client-ip.ts';
 import type { AppEnv } from '../middleware/context.ts';
 import type { RouteModule } from './types.ts';
 
@@ -144,7 +144,7 @@ export function inboxWidgetRoute(options: InboxWidgetRouteOptions = {}): RouteMo
           email,
           phone,
           origin: c.req.header('origin') ?? null,
-          address: clientIp(c.req.raw.headers),
+          address: clientIp(c.req.raw),
         });
         return answerOf(c, startedAt, outcome);
       });

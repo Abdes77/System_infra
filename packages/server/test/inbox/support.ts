@@ -217,16 +217,20 @@ export async function inboxTenant(prefix = 'ining'): Promise<InboxTenant> {
 }
 
 /** A channel of the tenant (`tenant.inbox_channels`). */
-export async function addChannel(t: InboxTenant, kind: ChannelKind): Promise<StageChannel> {
+export async function addChannel(
+  t: InboxTenant,
+  kind: ChannelKind,
+): Promise<StageChannel & { externalId: string }> {
   const id = newId();
+  const externalId = unique(`${kind}-account-`);
   await inChange(t.db, (tx) =>
     tx.query(
       `insert into tenant.inbox_channels (tenant_id, id, kind, name, external_id)
        values ($1::uuid, $2::uuid, $3, $4, $5)`,
-      [tx.tenantId, id, kind, `${kind} channel`, unique(`${kind}-account-`)],
+      [tx.tenantId, id, kind, `${kind} channel`, externalId],
     ),
   );
-  return { id, kind };
+  return { id, kind, externalId };
 }
 
 // ---- verified mailboxes (TINB2S16) ----

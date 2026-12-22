@@ -5,6 +5,7 @@
 // packages/server-admin/src/auth may import it (`pnpm check`, auth-imports).
 
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -28,6 +29,8 @@ export const user = authSchema.table('user', {
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
   stripeCustomerId: text('stripe_customer_id'),
+  /** The two-factor plugin's flag (migration 0500). */
+  twoFactorEnabled: boolean('two_factor_enabled').default(false),
 });
 
 export const session = authSchema.table(
@@ -50,8 +53,24 @@ export const session = authSchema.table(
     handoffId: uuid('handoff_id'),
     /** The address the session was issued on; null for sessions older than migration 0100. */
     host: text('host'),
+    // Migration 0500 (docs/design/part-05.md 3.1); a null reads as the value in brackets.
+    /** How the person proved who they are (`{email-code}`). */
+    methods: text('methods').array(),
+    /** When (`created_at`). */
+    authenticatedAt: at('authenticated_at'),
+    /** "Stay signed in" (true). */
+    remember: boolean('remember'),
+    /** The idle limit in seconds (2592000). */
+    idleSeconds: integer('idle_seconds'),
+    /** The total limit (set at the first touch). */
+    absoluteExpiresAt: at('absolute_expires_at'),
+    /** `second-factor` while the session may only enrol (none). */
+    pending: text('pending'),
   },
-  (t) => [index('session_user_id_idx').on(t.userId)],
+  (t) => [
+    index('session_user_id_idx').on(t.userId),
+    index('session_tenant_user_idx').on(t.tenantId, t.userId),
+  ],
 );
 
 export const account = authSchema.table(
@@ -171,5 +190,46 @@ export const subscription = authSchema.table(
   (t) => [
     index('subscription_reference_id_idx').on(t.referenceId),
     unique('subscription_stripe_subscription_id_key').on(t.stripeSubscriptionId),
+  ],
+);
+
+/** The two-factor plugin's authenticators and backup codes (migration 0500). */
+export const twoFactor = authSchema.table(
+  'two_factor',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    secret: text('secret').notNull(),
+    backupCodes: text('backup_codes').notNull(),
+    verified: boolean('verified').notNull().default(true),
+    failedVerificationCount: integer('failed_verification_count').notNull().default(0),
+    lockedUntil: at('locked_until'),
+  },
+  (t) => [unique('two_factor_user_id_key').on(t.userId)],
+);
+
+/** The passkey plugin's credentials (migration 0500); `credentialID` is `credential_id`. */
+export const passkey = authSchema.table(
+  'passkey',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name'),
+    publicKey: text('public_key').notNull(),
+    credentialId: text('credential_id').notNull(),
+    counter: bigint('counter', { mode: 'number' }).notNull(),
+    deviceType: text('device_type').notNull(),
+    backedUp: boolean('backed_up').notNull(),
+    transports: text('transports'),
+    aaguid: text('aaguid'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('passkey_credential_id_key').on(t.credentialId),
+    index('passkey_user_id_idx').on(t.userId),
   ],
 );

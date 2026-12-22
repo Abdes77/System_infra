@@ -1,0 +1,1 @@
+3612_inbox_connector_calls_source.sql: connector_calls_source_check lacks 'datasource', 'import', 'script', 'integrations', 'schedule'
