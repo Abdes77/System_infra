@@ -7,10 +7,12 @@ import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { covers, grantsOf, rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import {
+  clearLeftRoles,
   countSeats,
   findMember,
   invitationsInLastDay,
   inviteMember,
+  isMember,
   listInvitations,
   listMembers,
   MemberError,
@@ -180,10 +182,20 @@ async function assignRoles(
   throw new Error('members: the configuration kept changing while roles were written');
 }
 
+/**
+ * Whether they are a member now, asked of the sign-in store without the session of the request:
+ * what follows a write must not depend on whoever asked still being signed in and a member.
+ */
+const isMemberNow = (t: TenantContext, userId: string): Promise<boolean> =>
+  isMember(t.tenant.id, userId, t.auth);
+
 /** Somebody gave the member roles after a removal took theirs. */
 class RolesGiven extends Error {}
 
-/** Gives back the roles a refused removal took, unless they hold others by now (under the lock). */
+/**
+ * Gives back the roles a refused removal took, unless they hold others by now (under the lock), and
+ * looks afterwards, as every role write here, whether they are still a member.
+ */
 async function giveBack(t: TenantContext, userId: string, roleIds: readonly string[]) {
   await setUserRoles(t.db, t.actor, userId, roleIds, {
     decide: async ({ before }) => {
@@ -193,14 +205,12 @@ async function giveBack(t: TenantContext, userId: string, roleIds: readonly stri
   }).catch((error: unknown) => {
     if (!(error instanceof RolesGiven)) throw error;
   });
+  if (!(await isMemberNow(t, userId))) await clearRoles(t, userId);
 }
 
-/** Takes every role of someone who is no member (any more). */
-async function clearRoles(t: TenantContext, userId: string): Promise<void> {
-  if ((await getUserRoleIds(t.db, userId)).length > 0) {
-    await setUserRoles(t.db, t.actor, userId, []);
-  }
-}
+/** Takes every role of someone who is no member (any more); a member keeps theirs. */
+const clearRoles = (t: TenantContext, userId: string): Promise<void> =>
+  clearLeftRoles(t.db, t.actor, userId, () => isMemberNow(t, userId));
 
 /**
  * `members.remove` of someone who is no member (any more). Roles, units and groups in their name
@@ -320,11 +330,12 @@ export const members = {
       try {
         removed = await removeMember(t.headers, t.tenant.id, input.userId, t.auth);
       } catch (error) {
-        // The sign-in library refused (the workspace's owner, say): the person stays a member,
-        // so the roles taken above are given back, unless someone changed them meanwhile. Only
-        // while they are still a member: someone removed meanwhile never gets roles back.
+        // The sign-in library refused (the workspace's owner, or an actor who signed out or is no
+        // member any more): the person stays a member, so the roles taken above are given back,
+        // unless someone changed them meanwhile. Only while they are still a member: someone
+        // removed meanwhile never gets roles back.
         if (error instanceof MemberError && error.reason !== 'not_found' && held.length > 0) {
-          if (await findMember(t.headers, t.tenant.id, input.userId, t.auth)) {
+          if (await isMemberNow(t, input.userId)) {
             await giveBack(t, input.userId, held);
           }
         }
@@ -352,7 +363,7 @@ export const members = {
       const { after } = await assignRoles(t, input.userId, wanted);
       // Removed while this waited for the lock: a non-member never keeps roles, or an invitation
       // that names none would give them back.
-      if (!(await findMember(t.headers, t.tenant.id, input.userId, t.auth))) {
+      if (!(await isMemberNow(t, input.userId))) {
         return leftBehind(t, input.userId, errors);
       }
       return { userId: input.userId, roleIds: after };

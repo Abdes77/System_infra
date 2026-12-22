@@ -431,6 +431,60 @@ describe('proposeDraftOps', () => {
     expect(result.ops).toHaveLength(1);
   });
 
+  it('tags (design part 12, 2.12): an update that drops a tag of a field goes back; dropped again, the person is told', async () => {
+    const tagged = structuredClone(LAYER) as ConfigLayer;
+    const objects = (tagged.doc as { objects: { id: string; body: object }[] }).objects;
+    const body = {
+      typeId: TYPE,
+      type: 'text',
+      name: { en: 'Wombatcolour' },
+      order: 1,
+      tags: ['financial', 'secret'],
+    };
+    for (const o of objects) if (o.id === FIELD) o.body = body;
+    const { tags: _tags, ...untagged } = body;
+    const update = (more: object) => ({
+      op: 'update',
+      id: FIELD,
+      body: { ...untagged, name: { en: 'Colour' }, ...more },
+    });
+    setMockFixtures([
+      { match: 'tags-kept', steps: [propose([update({ tags: ['secret', 'financial'] })])] },
+      {
+        match: 'tags-repair',
+        steps: [propose([update({})]), propose([update({ tags: body.tags })])],
+      },
+      {
+        match: 'tags-dropped',
+        steps: [
+          propose([addPage('a'), update({ tags: ['secret'] })]),
+          propose([addPage('a'), update({ tags: ['secret'] })]),
+        ],
+      },
+    ]);
+    // Every tag kept, in another order: no issue, no round spent.
+    const kept = await proposeDraftOps(input('tags-kept', { layers: [tagged] }));
+    expect(kept.issues).toEqual([]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.prompt.system).toContain('keeps every tag the field has');
+
+    seen = [];
+    const repaired = await proposeDraftOps(input('tags-repair', { layers: [tagged] }));
+    const answer = toolResults(seen[1]?.prompt as StepPrompt).find((r) => r.name === 'propose_ops');
+    expect(answerOf(answer)).toMatchObject({
+      accepted: false,
+      issues: [{ path: 'ops.0', code: 'tags_removed' }],
+    });
+    expect(repaired.issues).toEqual([]);
+    expect(repaired.ops).toEqual([update({ tags: body.tags })]);
+
+    const dropped = await proposeDraftOps(input('tags-dropped', { layers: [tagged] }));
+    expect(dropped.issues).toEqual([
+      { path: 'ops.1', code: 'tags_removed', message: expect.stringContaining('financial') },
+    ]);
+    expect(dropped.ops).toHaveLength(2);
+  });
+
   it('a template draft is judged as a template: its own keys are no issue, an x_ key is repaired', async () => {
     const page = (name: string, key: string) => {
       const op = addPage(name);

@@ -10,8 +10,8 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listTenantMembers } from '../../src/auth/index.ts';
-import { testApp } from '../../src/testing.ts';
+import { listTenantMembers, removeMember } from '../../src/auth/index.ts';
+import { signInAs, testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import { unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, DEAL, type Member, ROLE_IDS, type Workspace } from './support.ts';
@@ -29,6 +29,8 @@ const gate = vi.hoisted(() => ({
   wait: Promise.resolve() as Promise<void>,
   /** The next `removeMember` removes the member, then fails `not_found` (removed meanwhile). */
   removedMeanwhile: false,
+  /** Runs once, right after the next `removeMember` removed the member and before it answers. */
+  afterRemoval: null as (() => Promise<void>) | null,
 }));
 
 vi.mock('../../src/auth/index.ts', async (importOriginal) => {
@@ -49,6 +51,13 @@ vi.mock('../../src/auth/index.ts', async (importOriginal) => {
       return found;
     },
     removeMember: async (...args: Parameters<typeof real.removeMember>) => {
+      if (gate.afterRemoval) {
+        const next = gate.afterRemoval;
+        gate.afterRemoval = null;
+        const removed = await real.removeMember(...args);
+        await next();
+        return removed;
+      }
       if (!gate.removedMeanwhile) return real.removeMember(...args);
       gate.removedMeanwhile = false;
       await real.removeMember(...args);
@@ -591,5 +600,145 @@ describe('a removal beside another role write of the same member', () => {
     expect(given?.status, JSON.stringify(given?.data)).toBe(200);
     expect(await memberIds()).toContain(owner.userId);
     expect(await held(owner)).toEqual([READER]);
+  });
+});
+
+describe('roles and membership, whoever asked and in whatever order', () => {
+  const LOCK = `select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`;
+  type Conn = { query: (sql: string, params?: unknown[]) => Promise<unknown[]> };
+  const waiting = (c: Conn, n: number) =>
+    vi.waitFor(
+      async () => {
+        const [row] = (await c.query(WAITING)) as { n: number }[];
+        expect(Number(row?.n)).toBe(n);
+      },
+      { timeout: 10_000, interval: 20 },
+    );
+  /** Runs `run` while the test holds the role-assignment lock of the tenant. */
+  const locked = <T>(run: (c: Conn) => Promise<T>) =>
+    withConn('admin', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(LOCK, [ws.tenantId]);
+      try {
+        return await run(c);
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  /** Ends every session of the member, as signing out does. */
+  const signOut = (m: Member) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query('delete from auth.session where user_id = $1::uuid', [m.userId]),
+    );
+  /** The library's part of a removal by the owner, without the rest of `members.remove`. */
+  const removeInLibrary = (userId: string) =>
+    removeMember(new Headers({ cookie: owner.session.cookie, host: ws.host }), ws.tenantId, userId);
+  const accept = (session: { cookie: string }, invitationId: string) =>
+    app.fetch(
+      new Request(`https://${ws.host}/api/auth/organization/accept-invitation`, {
+        method: 'POST',
+        headers: {
+          origin: `https://${ws.host}`,
+          cookie: session.cookie,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ invitationId }),
+      }),
+    );
+  const invite = async (email: string, roleIds: string[]) => {
+    const made = await call(owner, 'members.invite', { email, roleIds });
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    return (made.data as unknown as { id: string }).id;
+  };
+
+  beforeEach(async () => {
+    ws = await crmWorkspace('standard', extra);
+    owner = ws.members.admin;
+    await assign(ws.members.sales, [ADMIN]);
+    await assign(ws.mover, [READER]);
+  }, 60_000);
+
+  it('somebody invited again before the removal ended keeps the roles of the new invitation', async () => {
+    const target = ws.mover;
+    gate.afterRemoval = async () => {
+      const id = await invite(target.email, [SALES]);
+      const res = await accept(target.session, id);
+      expect(res.status, await res.text()).toBe(200);
+      expect(await held(target)).toEqual([SALES]);
+    };
+    const removed = await call(ws.members.sales, 'members.remove', { userId: target.userId });
+    expect(removed.status, JSON.stringify(removed.data)).toBe(200);
+    expect(await memberIds()).toContain(target.userId);
+    expect(await held(target)).toEqual([SALES]);
+  });
+
+  it('roles written for someone removed meanwhile go also when the writer signed out', async () => {
+    const [target, writer] = [ws.mover, ws.members.sales];
+    const written = await locked(async (c) => {
+      const running = call(writer, 'members.setRoles', { userId: target.userId, roleIds: [ADMIN] });
+      await waiting(c, 1);
+      // The removal has looked for roles already and found none.
+      await removeInLibrary(target.userId);
+      await signOut(writer);
+      return { running };
+    });
+    expect((await written.running).status).toBe(404);
+    expect(await memberIds()).not.toContain(target.userId);
+    expect(await held(target)).toEqual([]);
+  });
+
+  it('a removal refused because the actor signed out gives the roles back', async () => {
+    const [target, actor] = [ws.mover, ws.members.sales];
+    const { running } = await locked(async (c) => {
+      const removal = call(actor, 'members.remove', { userId: target.userId });
+      await waiting(c, 1);
+      await signOut(actor);
+      return { running: removal };
+    });
+    expect((await running).status).not.toBe(200);
+    expect(await memberIds()).toContain(target.userId);
+    expect(await held(target)).toEqual([READER]);
+  });
+
+  it('roles given back to someone removed meanwhile do not stay', async () => {
+    const [target, actor] = [ws.mover, ws.members.sales];
+    const { running } = await withConn('admin', 'tenant', async (second) => {
+      const first = await locked(async (c) => {
+        const removal = call(actor, 'members.remove', { userId: target.userId });
+        await waiting(c, 1);
+        await second.query('begin');
+        const mine = second.query(LOCK, [ws.tenantId]);
+        await waiting(c, 2);
+        await signOut(actor);
+        return { removal, mine };
+      });
+      await first.mine;
+      // The removal took the roles, was refused and waits to give them back.
+      await waiting(second, 1);
+      expect(await held(target)).toEqual([]);
+      await removeInLibrary(target.userId);
+      await second.query('rollback');
+      return { running: first.removal };
+    });
+    expect((await running).status).not.toBe(200);
+    expect(await memberIds()).not.toContain(target.userId);
+    expect(await held(target)).toEqual([]);
+  });
+
+  it('an invitation accepted while its member is removed leaves no roles behind', async () => {
+    const email = `${unique('guest')}@example.test`;
+    const id = await invite(email, [ADMIN]);
+    const guest = await signInAs(email, ws.host);
+    const { running } = await locked(async (c) => {
+      const accepted = accept(guest, id);
+      await waiting(c, 1);
+      // A member already, whose roles are about to be written.
+      expect(await memberIds()).toContain(guest.userId);
+      await removeInLibrary(guest.userId);
+      return { running: accepted };
+    });
+    await running;
+    expect(await memberIds()).not.toContain(guest.userId);
+    expect(await getUserRoleIds(ws.db, guest.userId)).toEqual([]);
   });
 });

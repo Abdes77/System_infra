@@ -33,6 +33,7 @@ import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.
 import { afterAnswer } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
+import { clearLeftRoles } from './left-roles.ts';
 import {
   clearPasswordTries,
   limitCodeRequests,
@@ -331,6 +332,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       $context: Promise<{
         internalAdapter: SessionAdapter;
         adapter: {
+          count(input: {
+            model: string;
+            where: { field: string; value: string }[];
+          }): Promise<number>;
           update(input: {
             model: string;
             where: { field: string; value: string }[];
@@ -786,12 +791,26 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             // own role of the member goes back to a name it knows.
             const roleIds = roleIdsOf(invitation.role);
             if (roleIds.length > 0) {
-              await setUserRoles(getTenantDb(member.organizationId), actor, user.id, roleIds);
-              await (await self.instance?.$context)?.adapter.update({
+              const db = getTenantDb(member.organizationId);
+              await setUserRoles(db, actor, user.id, roleIds);
+              const adapter = (await self.instance?.$context)?.adapter;
+              await adapter?.update({
                 model: 'member',
                 where: [{ field: 'id', value: member.id }],
                 update: { role: 'member' },
               });
+              // Removed again while this was under way: `members.remove` found no roles yet, and
+              // a non-member never keeps any.
+              const isMemberNow = async () =>
+                !adapter ||
+                (await adapter.count({
+                  model: 'member',
+                  where: [
+                    { field: 'organizationId', value: member.organizationId },
+                    { field: 'userId', value: user.id },
+                  ],
+                })) > 0;
+              if (!(await isMemberNow())) await clearLeftRoles(db, actor, user.id, isMemberNow);
             }
           },
         },

@@ -7143,6 +7143,8 @@ model once for a repair; the next one is final and is returned with the issues i
 caller must read `issues` before it offers to apply. A proposal `applyOps` refuses, or one of more
 than 60 operations (`too_many_ops`), returns no operations and the draft unchanged. A run has at
 most 8 steps.
+Since track T12D a touched field that lost one of its tags is an issue too (`tags_removed`): roles hide and
+lock fields by tag, so a body written without them would show the field.
 
 **Block catalogue.** The server may not import `@erp/blocks`, so `pnpm ai:catalogue`
 (`tools/ai/block-catalogue.ts`) writes `packages/server/src/ai/block-catalogue.json` (type,
