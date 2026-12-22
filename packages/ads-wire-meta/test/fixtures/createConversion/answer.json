@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adspixels",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page lists id as the only member of the answer and shows no example.",
+  "input": {
+    "name": "Example results",
+    "kind": "won"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "id": "7700001"
+    }
+  },
+  "value": {
+    "id": "7700001"
+  }
+}
