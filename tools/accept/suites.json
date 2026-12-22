@@ -34,7 +34,7 @@
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 240
+      "timeout": 60
     },
     {
       "id": "test:split",
@@ -151,6 +151,13 @@
       "step": "T11BS05",
       "timeout": 130,
       "kpi": "KF1"
+    },
+    {
+      "id": "kpi:rollout",
+      "command": "pnpm kpi:rollout --gate",
+      "step": "T11ES05b",
+      "timeout": 180,
+      "kpi": "KF3"
     },
     {
       "id": "kpi:device",
