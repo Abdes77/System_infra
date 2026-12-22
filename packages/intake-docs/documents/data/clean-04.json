@@ -1,0 +1,102 @@
+{
+  "id": "clean-04",
+  "group": "clean",
+  "language": "en",
+  "format": "pdf",
+  "producer": "libreoffice",
+  "features": ["two tables"],
+  "style": {
+    "look": "ruled",
+    "size": "10.5pt",
+    "font": "Liberation Serif"
+  },
+  "content": [
+    {
+      "title": "Northgate Cycles: workshop prices"
+    },
+    {
+      "text": "All prices are in pounds and include VAT. Parts are not included in the price of a service."
+    },
+    {
+      "heading": "Services"
+    },
+    {
+      "table": {
+        "name": "Services",
+        "columns": [
+          {
+            "name": "Service",
+            "width": "50%"
+          },
+          {
+            "name": "Working time",
+            "width": "28%"
+          },
+          {
+            "name": "Price",
+            "width": "22%",
+            "align": "end"
+          }
+        ],
+        "rows": [
+          ["Basic service", "45 minutes", "38.00"],
+          ["Full service", "2 hours", "85.00"],
+          ["Puncture repair", "20 minutes", "14.00"],
+          ["Wheel truing", "30 minutes", "18.50"],
+          ["Brake adjustment", "25 minutes", "16.00"],
+          ["Gear adjustment", "25 minutes", "16.00"],
+          ["Bottom bracket change", "1 hour", "32.00"],
+          ["Safety check before purchase", "30 minutes", "20.00"]
+        ],
+        "pages": [1]
+      }
+    },
+    {
+      "heading": "Spare parts"
+    },
+    {
+      "text": "In stock at Foundry Yard. Other parts arrive within a week."
+    },
+    {
+      "table": {
+        "name": "Spare parts",
+        "columns": [
+          {
+            "name": "Part no.",
+            "width": "16%"
+          },
+          {
+            "name": "Part",
+            "width": "32%"
+          },
+          {
+            "name": "Fits",
+            "width": "34%"
+          },
+          {
+            "name": "Price",
+            "width": "18%",
+            "align": "end"
+          }
+        ],
+        "rows": [
+          ["K-0412", "Inner tube", "28 inch, 35 to 43 mm", "5.95"],
+          ["K-0415", "Inner tube", "26 inch, 47 to 57 mm", "5.95"],
+          ["K-0502", "Tyre, puncture-proof", "28 inch, 37 mm", "27.50"],
+          ["K-0610", "Chain, eight speeds", "all with eight gears", "15.90"],
+          ["K-0611", "Chain, eleven speeds", "all with eleven gears", "34.00"],
+          ["K-0733", "Brake pads, pair", "rim brakes", "7.25"],
+          ["K-0734", "Brake pads, pair", "disc brakes, round", "12.80"],
+          ["K-0808", "Pedals, pair", "all", "19.95"],
+          ["K-0921", "Saddle, gel", "all", "31.00"],
+          ["K-0940", "Bell, brass", "handlebar 22 to 26 mm", "11.40"],
+          ["K-1002", "Lamp set, rechargeable", "all", "42.75"]
+        ],
+        "pages": [1]
+      }
+    },
+    {
+      "text": "Call 020 7946 0121 or write to workshop@northgatecycles.example."
+    }
+  ]
+}

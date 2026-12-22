@@ -1,0 +1,69 @@
+{
+  "id": "clean-08",
+  "group": "clean",
+  "language": "sv",
+  "format": "docx",
+  "features": ["a plain table between paragraphs"],
+  "style": {
+    "look": "ruled",
+    "size": "11pt",
+    "font": "Arial"
+  },
+  "content": [
+    {
+      "title": "Prislista för snickeriarbeten"
+    },
+    {
+      "text": "Åkerlunds Snickeri, Verkstadsgatan 8, 345 73 Lillänge. Telefon 08-465 004 64."
+    },
+    {
+      "text": "Priserna är i kronor utan moms och gäller från och med den 1 februari 2026."
+    },
+    {
+      "table": {
+        "name": "Prislista för snickeriarbeten",
+        "columns": [
+          {
+            "name": "Artikel",
+            "width": "14%"
+          },
+          {
+            "name": "Benämning",
+            "width": "44%"
+          },
+          {
+            "name": "Enhet",
+            "width": "18%"
+          },
+          {
+            "name": "Pris exkl. moms",
+            "width": "24%",
+            "align": "end"
+          }
+        ],
+        "rows": [
+          ["S-10", "Hyllplan, massiv ek", "st", "495,00"],
+          ["S-11", "Hyllplan, björkplywood", "st", "265,00"],
+          ["S-14", "Konsol, svart järn", "par", "189,00"],
+          ["S-20", "Bänkskiva, ek 30 mm", "löpmeter", "1 890,00"],
+          ["S-21", "Bänkskiva, bok 30 mm", "löpmeter", "1 450,00"],
+          ["S-22", "Urtag för diskho", "st", "650,00"],
+          ["S-30", "Innerdörr, spegel", "st", "3 200,00"],
+          ["S-31", "Dörrkarm, furu", "st", "890,00"],
+          ["S-32", "Tröskel, ek", "st", "310,00"],
+          ["S-40", "Golvlist, vitmålad", "löpmeter", "58,00"],
+          ["S-41", "Taklist, vitmålad", "löpmeter", "72,00"],
+          ["S-50", "Platsbyggd bokhylla", "m²", "4 750,00"],
+          ["S-51", "Garderob med skjutdörrar", "m²", "5 900,00"],
+          ["S-60", "Arbete, snickare", "timme", "620,00"],
+          ["S-61", "Arbete, lärling", "timme", "410,00"],
+          ["S-62", "Framkörning inom Lillänge", "gång", "350,00"],
+          ["S-70", "Ytbehandling, hårdvaxolja", "m²", "145,00"]
+        ]
+      }
+    },
+    {
+      "text": "Vid arbeten över 20 000 kronor lämnar vi alltid en skriftlig offert."
+    }
+  ]
+}

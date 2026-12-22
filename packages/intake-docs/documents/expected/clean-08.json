@@ -1,0 +1,138 @@
+{
+  "id": "clean-08",
+  "group": "clean",
+  "language": "sv",
+  "file": "files/clean-08.docx",
+  "format": "docx",
+  "tables": [
+    {
+      "table": {
+        "name": "Prislista för snickeriarbeten",
+        "columns": ["Artikel", "Benämning", "Enhet", "Pris exkl. moms"],
+        "rows": [
+          ["S-10", "Hyllplan, massiv ek", "st", "495,00"],
+          ["S-11", "Hyllplan, björkplywood", "st", "265,00"],
+          ["S-14", "Konsol, svart järn", "par", "189,00"],
+          ["S-20", "Bänkskiva, ek 30 mm", "löpmeter", "1 890,00"],
+          ["S-21", "Bänkskiva, bok 30 mm", "löpmeter", "1 450,00"],
+          ["S-22", "Urtag för diskho", "st", "650,00"],
+          ["S-30", "Innerdörr, spegel", "st", "3 200,00"],
+          ["S-31", "Dörrkarm, furu", "st", "890,00"],
+          ["S-32", "Tröskel, ek", "st", "310,00"],
+          ["S-40", "Golvlist, vitmålad", "löpmeter", "58,00"],
+          ["S-41", "Taklist, vitmålad", "löpmeter", "72,00"],
+          ["S-50", "Platsbyggd bokhylla", "m²", "4 750,00"],
+          ["S-51", "Garderob med skjutdörrar", "m²", "5 900,00"],
+          ["S-60", "Arbete, snickare", "timme", "620,00"],
+          ["S-61", "Arbete, lärling", "timme", "410,00"],
+          ["S-62", "Framkörning inom Lillänge", "gång", "350,00"],
+          ["S-70", "Ytbehandling, hårdvaxolja", "m²", "145,00"]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 12, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 12, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 12, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 12, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 13, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 13, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 13, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 13, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 14, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 14, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 14, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 14, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 15, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 15, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 15, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 15, "column": 3 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 16, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 16, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 16, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 16, "column": 3 } }
+        ]
+      ]
+    }
+  ]
+}

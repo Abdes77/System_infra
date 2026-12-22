@@ -1,0 +1,167 @@
+{
+  "id": "clean-03",
+  "group": "clean",
+  "language": "sv",
+  "format": "pdf",
+  "producer": "libreoffice",
+  "features": ["cells wrapped over two lines"],
+  "style": {
+    "look": "grid",
+    "size": "8.5pt",
+    "font": "Liberation Sans"
+  },
+  "content": [
+    {
+      "title": "Kundregister"
+    },
+    {
+      "text": "Hembageriet Vetekornet, utskrivet inför vårens utkörning."
+    },
+    {
+      "table": {
+        "name": "Kundregister",
+        "columns": [
+          {
+            "name": "Nr",
+            "width": "6%"
+          },
+          {
+            "name": "Namn",
+            "width": "17%"
+          },
+          {
+            "name": "Adress",
+            "width": "22%"
+          },
+          {
+            "name": "Postadress",
+            "width": "15%"
+          },
+          {
+            "name": "Telefon",
+            "width": "14%"
+          },
+          {
+            "name": "E-post",
+            "width": "26%"
+          }
+        ],
+        "rows": [
+          [
+            "1041",
+            "Anna Lindgren",
+            "Björkvägen 14, lägenhet 1203, uppgång B",
+            "112 04 Ekstaviken",
+            "070-174 06 15",
+            "anna.lindgren@example.com"
+          ],
+          [
+            "1044",
+            "Målerifirma Sjöö & Söner",
+            "Hantverkargatan 7, port 2 på innergården",
+            "112 09 Ekstaviken",
+            "08-465 004 78",
+            "info@sjoo-soner.example"
+          ],
+          [
+            "1047",
+            "Karl-Erik Åberg",
+            "Storgatan 3",
+            "345 71 Lillänge",
+            "070-174 06 08",
+            "karl.erik.aberg@example.com"
+          ],
+          [
+            "1050",
+            "Café Blåklinten",
+            "Stationsplanen 1, gamla godsmagasinet",
+            "345 70 Lillänge",
+            "08-465 004 88",
+            "info@blaklinten.example"
+          ],
+          [
+            "1053",
+            "Fatima Yildiz",
+            "Rönnstigen 22",
+            "112 06 Ekstaviken",
+            "070-174 06 58",
+            "fatima.yildiz@example.com"
+          ],
+          [
+            "1056",
+            "Östergårds Trädgård",
+            "Lantbruksvägen 118, infart från kyrkan",
+            "346 90 Sörhult",
+            "08-465 004 82",
+            "info@ostergards.example"
+          ],
+          [
+            "1059",
+            "Maja Wikström",
+            "Tallbacken 9, gårdshuset på baksidan",
+            "346 92 Sörhult",
+            "070-174 06 60",
+            "maja.wikstrom@example.com"
+          ],
+          [
+            "1062",
+            "Nordhamnens Båtvarv",
+            "Kajen 5",
+            "112 40 Ekstaviken",
+            "08-465 004 86",
+            "info@nordhamnen.example"
+          ],
+          [
+            "1065",
+            "Göran Hällström",
+            "Ängsvägen 31",
+            "345 74 Lillänge",
+            "070-174 06 59",
+            "goran.hallstrom@example.com"
+          ],
+          [
+            "1068",
+            "Förskolan Tranan",
+            "Skolgränd 2, lämnas vid köksingången",
+            "345 72 Lillänge",
+            "08-465 004 14",
+            "info@tranan.example"
+          ],
+          [
+            "1071",
+            "Elin Sandström",
+            "Björkvägen 40",
+            "112 04 Ekstaviken",
+            "070-174 06 49",
+            "elin.sandstrom@example.com"
+          ],
+          [
+            "1074",
+            "Per Nyqvist Bygg",
+            "Industrigatan 16, hall C längst in till höger",
+            "346 95 Sörhult",
+            "08-465 004 52",
+            "info@nyqvistbygg.example"
+          ],
+          [
+            "1077",
+            "Ylva Ek",
+            "Kvarnbacken 1",
+            "346 91 Sörhult",
+            "070-174 06 51",
+            "ylva.ek@example.com"
+          ],
+          [
+            "1080",
+            "Restaurang Källaren",
+            "Torget 4, ingång från Smedjegränd",
+            "345 70 Lillänge",
+            "08-465 004 10",
+            "info@kallaren.example"
+          ]
+        ],
+        "pages": [1]
+      }
+    }
+  ]
+}

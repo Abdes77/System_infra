@@ -1,0 +1,78 @@
+{
+  "id": "clean-05",
+  "group": "clean",
+  "language": "de",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": ["numbers set to the end of the column", "some empty cells"],
+  "style": {
+    "look": "plain",
+    "size": "10pt"
+  },
+  "content": [
+    {
+      "title": "Preisliste Werkstattbedarf"
+    },
+    {
+      "text": "Eisenwaren Größlmüller, Am Lindenhof 3, 00417 Oberwiesen. Preise gültig ab 1. März 2026."
+    },
+    {
+      "table": {
+        "name": "Preisliste Werkstattbedarf",
+        "columns": [
+          {
+            "name": "Artikel",
+            "width": "12%"
+          },
+          {
+            "name": "Bezeichnung",
+            "width": "38%"
+          },
+          {
+            "name": "Einheit",
+            "width": "12%"
+          },
+          {
+            "name": "Netto",
+            "width": "13%",
+            "align": "end"
+          },
+          {
+            "name": "Brutto",
+            "width": "14%",
+            "align": "end"
+          },
+          {
+            "name": "Rabatt",
+            "width": "11%",
+            "align": "end"
+          }
+        ],
+        "rows": [
+          ["M 4115", "Akkuschrauber 18 V mit zwei Akkus", "Stück", "159,00 €", "189,21 €", "10 %"],
+          ["M 4125", "Bohrhammer 800 W", "Stück", "189,50 €", "225,50 €", "10 %"],
+          ["M 4140", "Ständerbohrmaschine", "Stück", "1.249,00 €", "1.486,31 €", "15 %"],
+          ["M 4150", "Kompressor 50 Liter, ölfrei", "Stück", "389,00 €", "462,91 €", null],
+          ["M 4160", "Druckluftschlauch", "Meter", "2,85 €", "3,39 €", null],
+          ["M 4170", "Spanplattenschrauben 4 × 40", "Paket", "8,90 €", "10,59 €", "5 %"],
+          ["M 4185", "Spanplattenschrauben 5 × 60", "Paket", "12,40 €", "14,76 €", "5 %"],
+          ["M 4200", "Unterlegscheiben, verzinkt", "Paket", "3,65 €", "4,34 €", null],
+          ["M 4205", "Dübel, gemischt", "Paket", "7,90 €", "9,40 €", "5 %"],
+          ["M 4220", "Schleifscheiben, Körnung 120", "Paket", "11,90 €", "14,16 €", null],
+          ["M 4230", "Arbeitsbühne, klappbar", "Stück", "219,50 €", "261,20 €", "10 %"],
+          ["M 4235", "Leiter, dreiteilig", "Stück", "175,00 €", "208,25 €", "10 %"],
+          ["M 4250", "Werkbank mit Schubladen", "Stück", "890,00 €", "1.059,10 €", "15 %"],
+          ["M 4265", "Schraubstock 125 mm", "Stück", "119,00 €", "141,61 €", null],
+          ["M 4275", "Absaugschlauch", "Meter", "14,50 €", "17,26 €", null],
+          ["M 4290", "Gehörschutz", "Stück", "21,90 €", "26,06 €", "5 %"],
+          ["M 4305", "Schutzbrille, beschlagfrei", "Stück", "12,90 €", "15,35 €", null],
+          ["M 4320", "Transport bis 50 km", "pauschal", "65,00 €", "77,35 €", null]
+        ],
+        "pages": [1]
+      }
+    },
+    {
+      "text": "Der Rabatt gilt ab zehn Einheiten. Fragen an verkauf@groesslmueller.example."
+    }
+  ]
+}

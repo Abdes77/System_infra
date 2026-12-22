@@ -59,7 +59,11 @@ describe('the entries of the package', () => {
     const root = await import('@erp/intake-docs');
     expect(Object.keys(root)).toEqual(['DOC_LIMITS']);
     expect(root.DOC_LIMITS).toStrictEqual(api.DOC_LIMITS);
-    expect(Object.keys(await import('@erp/intake-docs/testing'))).toEqual([]); // types only
+    expect(Object.keys(await import('@erp/intake-docs/testing')).sort()).toEqual([
+      'borderDocuments',
+      'documentBytes',
+      'madeUpDocuments',
+    ]);
   });
 
   it('declare the shapes', () => {
