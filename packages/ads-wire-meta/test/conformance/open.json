@@ -1,15 +1,11 @@
 {
   "fixtures": [],
   "code": [
-    "createAd",
     "setStatus",
     "setBudget",
     "setEndDay",
     "setBid",
     "setAccountCap",
-    "uploadImage",
-    "uploadVideo",
-    "videoState",
     "listLeadForms",
     "createLeadForm",
     "subscribeLeads",

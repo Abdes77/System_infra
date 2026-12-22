@@ -5508,3 +5508,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS06: with a special category, a radius place beside other places adds the time zone's country to the countries of those places: Q41.717 only names "radius places only", and a country left out would leave a law unnamed.
 - TADFS06: createCampaign checks its days as the ad set does (empty, impossible, past, before the start) although it does not send them: without a good end no ad set could follow it.
 - TADFS06: an entry of a place search whose key or country does not fit our place ids makes the answer an error; only the types we do not know are left out. The country is not used in a search for interests, which are the same everywhere.
+- TADFS07: an ad throws on a blank headline, text or description, on `call_now` without a phone (outside a lead form) and on a phone beside a lead form: Meta could fill a blank text from the website, a call button needs `tel:`, and one of two targets would be dropped silently.
+- TADFS07: a call ad with a video sends only `tel:`; Meta's `video_data` has no link of its own, so `finalUrl` has no place there. The ad is found again by the marker in its name.
+- TADFS07: `videoState` is an error when the answer holds no `video_status` at all; every word but `ready`, `error` and `expired` is `running`. Without a state the video would be waited for without end.
+- TADFS07: the name of an image with its ending is refused over 100 characters, as Meta stores no more; a name whose ending belongs to another kind gets the right one added.

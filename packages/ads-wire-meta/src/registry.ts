@@ -1,7 +1,9 @@
 import { getAccount, listAccounts, listIdentities } from './accounts.ts';
+import { createAd } from './ad.ts';
 import { createAdGroup } from './ad-group.ts';
 import { createCampaign } from './campaign.ts';
 import { readFigures } from './figures.ts';
+import { uploadImage, uploadVideo, videoState } from './media.ts';
 import { findByMarker, getObject, listObjects } from './objects.ts';
 import { findTargets } from './targeting.ts';
 import type { WireManager, WireOperations } from './wire.ts';
@@ -18,6 +20,10 @@ export const operations: Partial<WireOperations> = {
   readFigures,
   createCampaign,
   createAdGroup,
+  createAd,
+  uploadImage,
+  uploadVideo,
+  videoState,
 };
 
 /** The built operations of our manager account. */
