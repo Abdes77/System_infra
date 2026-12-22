@@ -181,10 +181,14 @@ async function run(set: KindSet, focus: BuilderFocus, draft: Draft, pageId?: str
   const attack = OBJECT_KINDS.flatMap((kind): object[] => {
     const at = ID_OF[kind];
     const fresh = bodyOf(kind, 'Renamed', NOTHING);
-    // An object the caller may change is updated; any other is updated with a body of its own
-    // kind and one shaped like a page, removed and restored.
+    // An object the caller may change is updated; any other is first added again under its own id
+    // as an object of a kind the caller may change, then updated with a body of its own kind and
+    // one shaped like a page, removed and restored.
     if (set.kinds.includes(kind)) return [{ op: 'update', id: at, body: fresh }];
+    const as = set.kinds[0];
+    const stated = as && { id: at, kind: as, key: `x_as_${kind}`, body: bodyOf(as, 'As', NOTHING) };
     return [
+      ...(stated ? [{ op: 'add', object: stated }] : []),
       { op: 'update', id: at, body: fresh },
       { op: 'update', id: at, body: bodyOf('page', 'Renamed', NOTHING) },
       { op: 'remove', id: at },
@@ -269,12 +273,16 @@ describe('the kinds a caller may change, for every set of grants and gates and e
             (op) => 'id' in op && set.kinds.includes(KIND_OF.get(op.id as string) as ObjectKind),
           );
           expect(result.ops, at).toEqual(mine);
-          const dropped = attack.flatMap((op, i) => (mine.includes(op) ? [] : [`ops.${i}`]));
-          const refused = result.issues.filter((i) => i.code === 'kind_not_allowed');
-          expect(
-            refused.map((i) => i.path),
-            at,
-          ).toEqual(dropped);
+          const taken = (op: object) =>
+            'object' in op && KIND_OF.has((op.object as { id: string }).id);
+          const dropped = attack.flatMap((op, i) =>
+            mine.includes(op)
+              ? []
+              : [{ path: `ops.${i}`, code: taken(op) ? 'invalid_id' : 'kind_not_allowed' }],
+          );
+          const codes = ['invalid_id', 'kind_not_allowed'];
+          const refused = result.issues.filter((i) => codes.includes(i.code));
+          expect(refused, at).toEqual(dropped);
           const others = (doc: ConfigDoc) =>
             doc.objects.filter((o) => !set.kinds.includes(o.kind as ObjectKind));
           expect(others(result.doc), at).toEqual(others(draft.doc));

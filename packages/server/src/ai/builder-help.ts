@@ -431,13 +431,21 @@ function proposalJudge(input: ProposeDraftOpsInput, allowed: ReadonlySet<string>
     }
     const issues: ProposalIssue[] = [];
     const kept: number[] = [];
-    opKinds(target, ops).forEach((kinds, index) => {
-      const op = ops[index] as DraftOp;
+    // An `add` with an id of the model's own never happens, so `opKinds` must not read it: the
+    // kind it states would stand for the object that has the id in the operations after it.
+    const refused = (op: DraftOp): boolean => op.op === 'add' && !made.has(op.object.id);
+    const kindsLeft = opKinds(
+      target,
+      ops.filter((op) => !refused(op)),
+    ).values();
+    ops.forEach((op, index) => {
+      const taken = refused(op);
+      const kinds =
+        taken && op.op === 'add' ? [op.object.kind] : (kindsLeft.next().value as string[]);
       if (!kinds.every((k) => allowed.has(k))) {
         issues.push({ path: `ops.${index}`, code: 'kind_not_allowed' });
-      } else if (op.op === 'add' && !made.has(op.object.id)) {
-        issues.push({ path: `ops.${index}`, code: 'invalid_id' });
-      } else kept.push(index);
+      } else if (taken) issues.push({ path: `ops.${index}`, code: 'invalid_id' });
+      else kept.push(index);
     });
     const keptOps = kept.map((i) => ops[i] as DraftOp);
     if (keptOps.length === 0) return { ops: [], summary, issues, doc };

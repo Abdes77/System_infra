@@ -731,8 +731,41 @@ describe('proposeDraftOps', () => {
     });
     expect(result.ops).toEqual([]);
     expect(result.doc).toEqual(doc);
-    // An update after a refused add of the same id stays refused.
-    expect(result.issues).toHaveLength(5);
+    // An update after a refused add of the same id stays refused, by the kind the object has.
+    expect(result.issues).toEqual([
+      ...asked.map((_, i) => ({ path: `ops.${i}`, code: 'invalid_id' })),
+      { path: 'ops.4', code: 'kind_not_allowed' },
+    ]);
+  });
+
+  it('a refused add gives its id no kind: later operations are judged by the kind the object has', async () => {
+    const role = id(311);
+    const own = id(312);
+    const roleBody = { name: { en: 'Mine' }, grants: {}, rules: {} };
+    const objects = [
+      { id: role, kind: 'role', key: 'x_role', rev: 1, body: roleBody },
+      { id: own, kind: 'field', key: 'x_own', rev: 1, body: fieldBody },
+    ];
+    const doc = { ...EMPTY, objects } as unknown as ConfigDoc;
+    const attack = [
+      { op: 'add', object: { ...addPage('a').object, id: role } },
+      { op: 'update', id: role, body: { ...roleBody, grants: { customize: true } } },
+      { op: 'add', object: { ...addPage('b').object, id: own } },
+      { op: 'update', id: own, body: { ...fieldBody, name: { en: 'Changed' } } },
+      { op: 'remove', id: own },
+    ];
+    setMockFixtures([{ match: 'states-a-kind', steps: [propose(attack), propose(attack)] }]);
+    const allowedKinds = allowedKindsOf(grantsWith('config.edit.pages'), FEATURES);
+    const result = await proposeDraftOps(input('states-a-kind', { allowedKinds, base: doc, doc }));
+    expect(result.ops).toEqual([]);
+    expect(result.doc).toEqual(doc);
+    expect(result.issues.map((i) => i.code)).toEqual([
+      'invalid_id',
+      'kind_not_allowed',
+      'invalid_id',
+      'kind_not_allowed',
+      'kind_not_allowed',
+    ]);
   });
 
   it('the same placeholder in two adds is refused; the model reads placeholders, never the ids made', async () => {
