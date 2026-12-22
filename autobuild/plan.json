@@ -33,7 +33,7 @@
       "id": "K1",
       "name": "Isolation leaks",
       "target": "0; one more tenant table, seven more procedures and one more job covered",
-      "how": "pnpm accept:run --only kpi:k1 in the gate of T09AS15; pnpm kpi:k1 --gate in T09AS01, T09AS03, T09AS06, T09AS09 and T09AS14",
+      "how": "pnpm accept:run --only kpi:k1 in the gate of T09AS15; pnpm kpi:k1 --gate in T09AS01, T09AS03a, T09AS06, T09AS09 and T09AS14",
       "step": "T09AS15"
     },
     {
@@ -345,7 +345,7 @@
       "skip_verify": true
     },
     {
-      "id": "T09AS03",
+      "id": "T09AS03a",
       "title": "Shared request path: moves without a change of behaviour",
       "milestone": "M1",
       "kind": "build",
@@ -359,16 +359,17 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/request-path packages/server/test/portal packages/server/test/limits packages/server/test/front-door packages/server/test/feed packages/server/test/billing-stage packages/server/test/workspace packages/server/test/workflows/principal.test.ts",
+          "cmd": "pnpm test packages/server/test/request-path packages/server/test/portal packages/server/test/limits packages/server/test/front-door packages/server/test/feed packages/server/test/billing-stage packages/server/test/workspace packages/server/test/workflows/principal.test.ts packages/server/test/workflows/harden.test.ts",
           "timeout_s": 1800
         },
         {
           "cmd": "pnpm test:contract packages/config",
           "timeout_s": 1200
         },
-        "test -z \"$(git diff --name-only HEAD -- 'packages/*/test' tools e2e)\" || { echo 'an existing test was edited:'; git diff --name-only HEAD -- 'packages/*/test' tools e2e; exit 1; }",
+        "test -z \"$(git diff --name-only HEAD -- 'packages/*/test' tools e2e ':!packages/server/test/workflows/harden.test.ts')\" || { echo 'an existing test was edited:'; git diff --name-only HEAD -- 'packages/*/test' tools e2e ':!packages/server/test/workflows/harden.test.ts'; exit 1; }",
         "! grep -nE \"from '(\\./|\\.\\./)+(workflows|auth)/\" packages/server/src/role-access.ts && ! grep -nE \"from '(\\./|\\.\\./)+(auth|billing|procedures)/\" packages/server/src/middleware/procedure-errors.ts",
         "! grep -vE '^ *(//|\\*|/\\*)' packages/server/src/workflows/principal.ts | grep -q 'buildServicePolicy(' && grep -q 'buildServicePolicy(' packages/server/src/role-access.ts && grep -q 'export function resolveRecordTypes' packages/config/src/resolve.ts",
+        "grep -q 'await roleAccess(db, roleId, requestId)' packages/server/test/workflows/harden.test.ts && grep -q 'buildServicePolicy(roles)' packages/server/test/workflows/harden.test.ts && ! grep -nE '\\b(it|describe|test)\\.(skip|only|todo)' packages/server/test/workflows/harden.test.ts",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -385,7 +386,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS03.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS03a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
       ],
       "protect": [
         "CLAUDE.md",
@@ -454,7 +455,7 @@
       "why": "Letting a request without a user reach the record handlers, and nothing else, is permission code where a wrong narrowing leaks silently, so opus at high; the review is the independent permissions review of docs/REQUIREMENTS.md section 12, on opus at high.",
       "depends_on": [
         "T09AS02",
-        "T09AS03"
+        "T09AS03a"
       ],
       "covers": [
         "Q9.14",
@@ -659,7 +660,7 @@
       "why": "A new door into every tenant: the order of refusals, what an unauthenticated caller may cost, one answer for every bad credential and a frozen contract clause need judgment, so opus at high; the independent sign-in, isolation and contract review runs on opus at high.",
       "depends_on": [
         "T09AS02",
-        "T09AS03",
+        "T09AS03a",
         "T09AS04"
       ],
       "covers": [
@@ -968,7 +969,7 @@
       "effort": "high",
       "why": "Creating a key hands a role's rights to a program, so the caller's rights at that moment, the cover check, the fresh sign-in, the support and preview refusals and the race at the limit must be right together; opus at high, with the independent permissions review of docs/REQUIREMENTS.md section 12 on opus at high.",
       "depends_on": [
-        "T09AS03",
+        "T09AS03a",
         "T09AS08"
       ],
       "covers": [
