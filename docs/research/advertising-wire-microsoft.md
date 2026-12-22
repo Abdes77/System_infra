@@ -61,7 +61,7 @@ Pages: the JSON templates of all operations read here. Read 2026-12-22.
 
 | Kind | In the templates | So the wire |
 | --- | --- | --- |
-| Ids (`long`) | a quoted string, `"LongValueHere"` | sends text; accepts text and also a whole number |
+| Ids (`long`) | a quoted string, `"LongValueHere"` | sends text; accepts text, and a whole number only up to `Number.MAX_SAFE_INTEGER`: a larger one has already lost digits in `JSON.parse` and would name another object |
 | `int`, `double`, `decimal` | a bare number | sends a number; accepts a number |
 | `boolean` | quoted, like every other value (`"ValueHere"`) | sends `true` or `false`; accepts these and the texts, any case. **The page does not say** which form comes back |
 | Enumeration with one value | a string with the exact name | the same |
@@ -268,8 +268,8 @@ is seen while a hidden campaign is not.
 For the others the page only says that a field is added, not that a campaign is missing without
 it. Ask for all that concern bid strategies and newer kinds of campaign, since nothing speaks against it:
 `BidStrategyId`, `CostPerSaleBiddingScheme`, `CrossAccountBidStrategyFields`, `ManualCpc`, `ManualCpi`,
-`MaxConversionValueBiddingScheme`, `TargetCpaInMaxConversion`, `TargetImpressionShareBiddingScheme`,
-`PmaxAppCampaign`, `PmaxXboxCampaign`, `UnifiedCampaignFields`. All thirteen are sent as one string.
+`MaxConversionValueBiddingScheme`, `MaxConversionValueWithMaxCpc`, `TargetCpaInMaxConversion`, `TargetImpressionShareBiddingScheme`,
+`PmaxAppCampaign`, `PmaxXboxCampaign`, `UnifiedCampaignFields`. All fourteen are sent as one string.
 
 **Every ad type** (`campaign-management-service/adtype`): `AppInstall`, `DynamicSearch`, `ExpandedText`,
 `Hotel`, `Product`, `ResponsiveAd`, `ResponsiveSearch`, `Text`. The ninth value, `Image`, is reserved for
@@ -318,7 +318,7 @@ Read on a **keyword** (`/keyword`): `Id`, `Text`, `MatchType`, `Status` (`Active
 ```json
 {"AccountId": "9000000101",
  "CampaignType": "App,Audience,DynamicSearchAds,Hotel,ObjectiveBased,PerformanceMax,Search,Shopping",
- "ReturnAdditionalFields": "LifetimeBudgetFields,CpvCpmBiddingScheme,BidStrategyId,CostPerSaleBiddingScheme,CrossAccountBidStrategyFields,ManualCpc,ManualCpi,MaxConversionValueBiddingScheme,TargetCpaInMaxConversion,TargetImpressionShareBiddingScheme,PmaxAppCampaign,PmaxXboxCampaign,UnifiedCampaignFields"}
+ "ReturnAdditionalFields": "LifetimeBudgetFields,CpvCpmBiddingScheme,BidStrategyId,CostPerSaleBiddingScheme,CrossAccountBidStrategyFields,ManualCpc,ManualCpi,MaxConversionValueBiddingScheme,MaxConversionValueWithMaxCpc,TargetCpaInMaxConversion,TargetImpressionShareBiddingScheme,PmaxAppCampaign,PmaxXboxCampaign,UnifiedCampaignFields"}
 {"Campaigns": [
   {"Id": "9000000301", "Name": "Spring [AB12CD34EF56]", "CampaignType": "Search", "Status": "Paused",
    "BudgetType": "DailyBudgetStandard", "DailyBudget": 12.5, "BudgetId": null, "TimeZone": "EasternTimeUSCanada"},
@@ -481,7 +481,7 @@ It creates a new customer and its first account under ours. Sent, with what the 
 - Read: `AccountId` (id text), our answer. Also `CustomerId` (id text, the new account's future `managerId`),
   `AccountNumber`, `CustomerNumber`, `CreateTime`. The contract has room for the account id only.
 - A new account is `Draft` until the payment is checked; no second account can be added to the customer meanwhile.
-- Codes (this service gives no symbolic names): 200, 205, 207, 209 (city, line 1, line 3, postal code), 1139 and
+- Codes (all but 106 come without a symbolic name): 200, 205, 207, 209 (city, line 1, line 3, postal code), 1139 and
   1140 (address missing, not valid), 1141 (currency does not fit the country), 1142 (currency not accepted there),
   1143 (no way to pay), 1144 and 1145 (tax data), 1001 and 106 (no right).
 
@@ -512,7 +512,8 @@ The request, paging and fields are those of the second request of `listAccounts`
   customer's id. `createAccount` puts each account into a **new** customer, so the accounts we made may be missing from
   this list. A sister operation (`GetAccountsInfo`) returns linked accounts too unless told otherwise,
   which speaks for them being there. If the live check shows they are missing, the predicate `UserId` finds every account our
-  user can reach, but needs the user's id first, as in `listAccounts`.
+  user can reach, but needs the user's id first, as in `listAccounts`. The answer of `User/Query` helps too: `CustomerRoles[].LinkedAccountIds`
+  holds the ids of the accounts an aggregator made with `Customer/Signup` (`customer-management-service/customerrole` says so in words).
 
 `ParentCustomerId` of the result is the new customer, the `managerId` for all later calls. A new account can be missing for up to five minutes: no result right after a
 create proves nothing.
@@ -532,7 +533,8 @@ Answer: JSON with the members of "Fault and partial error". Two pages differ abo
 Confirmed: no, the pages disagree on the wrapper `ApplicationFault`
 
 - Several errors: the first with a known code decides, in the order `Errors`, `OperationErrors`, `BatchErrors`.
-- `EditorialErrors` entries have a `ReasonCode` but no `Code`: class `policy`, code 1042.
+- `EditorialErrors` entries have a `ReasonCode` but no `Code` in the template of the fault: class `policy`, code 1042. The page of the entry itself
+  (`campaign-management-service/editorialerror`) lists an inherited `Code`: when one is there, it is the `code`; the class stays `policy`.
 - No page shows the body of an answer that never reached the service (a 401 or 503 of a front server). It may be empty
   or HTML: then the HTTP status alone decides.
 
@@ -568,12 +570,13 @@ Page: `guides/operation-error-codes` (1,621 entries, last changed 2026-10-29). R
 
 **A number alone is not enough.** The page warns that some numbers are used twice, by different services. Ten are:
 205, 207, 209, 1133, 1134, 1135, 1137, 1147, 1410 and 5051. For us it matters most that **207 is "too many reports" in
-Reporting and "address line 3 is not valid" in Customer Management**, where `createAccount` can meet it. Customer Management and Customer
-Billing never send a symbolic name. So:
+Reporting and "address line 3 is not valid" in Customer Management**, where `createAccount` can meet it. The operation errors and batch errors
+of Customer Management and Customer Billing have no symbolic name. Their `AdApiFaultDetail` does have one (`ErrorCode` in `Errors`): sign-in, rights and call rate (105, 106, 109, 117) can
+arrive that way. So read `ErrorCode` for every service, and expect it to be missing. This gives:
 
 - 207 is `rate` only when `ErrorCode` is `ConcurrentRequestOverLimit`; without a name it is `invalid`.
 - 205, 207 and 209 without a name are parts of the address: `invalid`.
-- The rule for names (`…NotEnabledForCustomer`) can work only for Campaign Management and Reporting.
+- The rule for names (`…NotEnabledForCustomer`) cannot work for an operation error of Customer Management or Customer Billing.
 
 The codes of Q41.805, all found on the page with the meaning the spec gives them, except where the note says otherwise:
 
@@ -687,7 +690,7 @@ Codes beyond the spec's table that our operations can meet. The classes are our 
 | `invalid` | 4345 | `CampaignServiceDuplicateNegativeKeyword` |  |
 | `invalid` | 2004 | `ReportingServiceNoCompleteDataAvaliable` | Only with `ReturnOnlyCompleteData: true`, which we do not send |
 
-The same for Customer Management and Customer Billing, whose errors have no name:
+The same for Customer Management and Customer Billing, whose operation errors have no name:
 
 | Class (our proposal) | Code | Meaning |
 | --- | --- | --- |
@@ -934,7 +937,7 @@ Facts of `autobuild/SPEC.md` that a page contradicts or narrows. Builders follow
 | Q41.805: 207 is `rate` | Only with the name `ConcurrentRequestOverLimit`. In Customer Management 207 is a wrong address line: `invalid` | `guides/operation-error-codes` |
 | Q41.805: 5600 to 5627 are `invalid` | 5613 is `OfflineConversionPilotNotEnabledForCustomer`: by the spec's own rule for names it is `permission`. 5612 is `transient`, as the spec says elsewhere | the same |
 | Q41.805: `PoliticalCampaignsAreNotSupported` among the codes | It has no number on the error page; match the name | `campaign-management-service/campaign` |
-| Q41.805: "the symbolic one where no number is given", names ending in `NotEnabledForCustomer` | Customer Management and Customer Billing never send a name | `guides/operation-error-codes` |
+| Q41.805: "the symbolic one where no number is given", names ending in `NotEnabledForCustomer` | The operation and batch errors of Customer Management and Customer Billing have no name; only their `AdApiFaultDetail` has one | `guides/operation-error-codes`, `customer-management-service/adapierror` |
 | Q41.805: HTTP status first, then the code | No page ties codes to statuses in REST. 401, 403 and 429 decide by themselves; for every other status of 400 and above, 400 as well as 500, a known code in the body decides, and only without one the status | `guides/handle-service-errors-exceptions` |
 | Q41.805: `billing` codes to be found | 1143 and 2204, nothing for a declined card; see "Open: payment codes" | `guides/operation-error-codes` |
 | Q41.807: the page has about 85 zones | 75, in two lists that spell three names differently; two of them have no IANA name that fits today | `guides/time-zones`, `customer-management-service/timezonetype` |
