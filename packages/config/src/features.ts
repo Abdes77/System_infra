@@ -302,6 +302,10 @@ export const FEATURES = [
     description:
       'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
   },
+  {
+    key: 'money.packs',
+    description: 'Country packs of the legal entities; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
