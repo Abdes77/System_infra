@@ -22,8 +22,8 @@ export async function readDeviceSetting(ctx: Pick<TenantContext, 'db'>): Promise
 /**
  * True when the request asks for a preview: the preview header with either of its values
  * (`PREVIEW_VALUES`: `1`, read-only, and `live`, configuration.md §8.3), whether the request path
- * honoured it or not, also when it names roles to preview as. A preview's schema and configuration
- * may be the draft's, so what keeps data on a device or sets the tenant's offline use refuses it.
+ * honoured it or not, also when it names roles to preview as. A preview's configuration may be the
+ * draft's, so what keeps data on a device or sets the tenant's offline use refuses it.
  */
 export function previewAsked(headers: Pick<Headers, 'get'>): boolean {
   return PREVIEW_ASKED.has(headers.get(PREVIEW_HEADER) ?? '');

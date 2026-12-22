@@ -21,6 +21,7 @@ import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
@@ -49,6 +50,7 @@ export const contract = {
   config,
   records,
   members,
+  money,
   org,
   builder,
   ai,

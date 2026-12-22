@@ -189,6 +189,15 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
+  entityId: string;
+  /** Read again before every call: the `version` of `entityId`. */
+  entityVersion: number;
+  /**
+   * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
+   * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
+   */
+  manualRateDay: string;
 }
 export type IdKind = keyof TenantIds;
 
