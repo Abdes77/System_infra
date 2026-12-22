@@ -1062,3 +1062,6 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, createCampaign: what TikTok answers when the same `request_id` is sent twice (the wire expects 40050), whether the first campaign is then the only one, and for how long the number is remembered.
 - TADT-5, createCampaign: whether `budget_auto_adjust_strategy: 'UNSET'` is accepted from an account that TikTok has not approved for the raising budget, and whether the answer returns the field.
 - TADT-5, createCampaign: whether `special_industries` is refused or ignored for an advertiser registered outside the United States and Canada, and which smallest daily budget holds (50 or 20 US dollars).
+- TADT-5, createAdGroup: whether an ad group of a restricted category (`special_industries` on its campaign) may have the automatic targeting mode; the wire sends the manual mode with all adults and every gender, which TikTok's page for the older paths wants.
+- TADT-5, createAdGroup: what TikTok answers when the same `request_id` is sent twice (the wire expects 40050), and for how long the number is remembered.
+- TADT-5, findTargets: what a search for a place and for an interest answers when it finds nothing (an empty list and `null` are read as none).

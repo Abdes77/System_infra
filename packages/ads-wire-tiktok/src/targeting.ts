@@ -1,6 +1,7 @@
 // Whom the ads are shown to (Q41.910). TikTok ignores without an error what does not fit, so
 // everything it cannot do is refused here.
 import { checkId, refuse } from './refuse.ts';
+import type { Body } from './request.ts';
 import words from './vendor/words.json' with { type: 'json' };
 import type { WireCategory, WireContext, WireTargeting } from './wire.ts';
 
@@ -25,6 +26,9 @@ const AGE_GROUPS = [
   [45, 54, 'AGE_45_54'],
   [55, 100, 'AGE_55_100'],
 ] as const;
+
+/** Where our ads are shown; a search for places is for the same. */
+export const PLACEMENTS = ['PLACEMENT_TIKTOK'];
 
 const INDUSTRIES: Readonly<Record<Exclude<WireCategory, 'political'>, string>> = {
   housing: 'HOUSING',
@@ -102,4 +106,65 @@ function ageGroupsOf(min: number | null, max: number | null): string[] | null {
   if (first < 0) refuse('age_range', 'ageMin');
   if (last < first) refuse('age_range', 'ageMax');
   return AGE_GROUPS.slice(first, last + 1).map(([, , name]) => name);
+}
+
+const GENDERS: Readonly<Record<WireTargeting['gender'], string>> = {
+  all: 'GENDER_UNLIMITED',
+  female: 'GENDER_FEMALE',
+  male: 'GENDER_MALE',
+};
+
+/**
+ * The youngest the automatic mode shall reach, or null when only the manual one can do what is
+ * asked. TikTok wants a restricted category to be manual always.
+ */
+function automaticAge({ ageGroups, gender, ...rest }: Targeting): string | null {
+  const { interestIds, audienceIds, industries } = rest;
+  const manual = [interestIds, audienceIds, industries].some((list) => list.length > 0);
+  if (manual || gender !== 'all') return null;
+  if (ageGroups === null) return 'OVER_EIGHTEEN';
+  // The groups follow each other, so the last one and their number tell the first.
+  if (ageGroups.at(-1) !== 'AGE_55_100') return null;
+  if (ageGroups.length === 5) return 'OVER_EIGHTEEN';
+  return ageGroups.length === 4 ? 'OVER_TWENTY_FIVE' : null;
+}
+
+/**
+ * The fields of an ad group for its targeting. "If you specify targeting settings that don't align
+ * with your targeting optimization mode settings [...], those settings will be ignored, and no
+ * errors will occur" (doc 1843314887930946): so never a field of the other mode.
+ */
+export function targetingFields(targeting: Targeting): Body {
+  const { placeIds, languages, ageGroups, gender, interestIds, audienceIds } = targeting;
+  // These two hold in both modes.
+  const shared = {
+    location_ids: placeIds,
+    languages: languages.length > 0 ? languages : undefined,
+  };
+  const age = automaticAge(targeting);
+  if (age !== null) {
+    return {
+      targeting_optimization_mode: 'AUTOMATIC',
+      suggestion_audience_enabled: false,
+      targeting_spec: { ...shared, spc_audience_age: age },
+    };
+  }
+  return {
+    targeting_optimization_mode: 'MANUAL',
+    targeting_spec: {
+      ...shared,
+      // Without ages TikTok sets 18 and older "for certain ad group creation scenarios" only.
+      age_groups: ageGroups ?? AGE_GROUPS.map(([, , name]) => name),
+      gender: GENDERS[gender],
+      // The two switches let TikTok show the ads outside the list beside them.
+      ...(interestIds.length > 0 && {
+        interest_category_ids: interestIds,
+        smart_interest_behavior_enabled: false,
+      }),
+      ...(audienceIds.length > 0 && {
+        audience_ids: audienceIds,
+        smart_audience_enabled: false,
+      }),
+    },
+  };
 }

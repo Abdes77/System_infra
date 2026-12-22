@@ -5425,6 +5425,14 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS06: the marker must stand in a name as `findByMarker` looks for it, not inside a longer word (`holds` of `src/find.ts`, now exported). Why: a name that only contains its letters could not be found again.
 - TADTS06: a language is read with `Intl.Locale`: Chinese in the traditional script, also by region (`zh-TW`, `zh-HK`), is `zh-Hant`, else `zh`. The upper age 100 means the same as no upper age (`AGE_55_100`), and no lower age means 18.
 - TADTS06 (review): `createCampaign` also answers `unknown` when TikTok returns `current_budget` or `scale_budget_setting`, which it returns only for a budget that raises itself; `null` in a field we did not send is no difference. Why: the page's example leaves `budget_auto_adjust_strategy` out of the answer, and then only these two fields tell it.
+- TADTS07: with interests or audiences the ad group also sends `smart_interest_behavior_enabled: false` or `smart_audience_enabled: false`, which the brief does not name. Why: switched on, they let TikTok show the ads outside the list that was asked for (doc 1783164662979586), and no page names their default.
+- TADTS07: an ad group that TikTok returns with another `targeting_optimization_mode` than sent is `unknown` too. Why: in the other mode the ages, the gender and the targets are ignored, and a restricted category must not be automatic.
+- TADTS07: `bid_price` or `conversion_bid_price` returned as 0 although none was sent is no difference. Why: TikTok writes 0 for an amount that is not set (`budget`, `min_budget` in its example); any other amount, and 0 where a bid was sent, is `unknown`.
+- TADTS07: `maxClickMinor` is sent as `bid_price` as the brief says, but the page calls it a target: TikTok keeps the average cost of a click around or below it, so a single click can cost more. `WIRE_NOTES` says so. Why: TikTok has no harder limit; the daily budget still holds.
+- TADTS07: `sales` without `max_clicks` is optimised for loaded landing pages like `visits`. Why: an optimisation for purchases needs a pixel, for which the contract has no field; `WIRE_NOTES` says so.
+- TADTS07: the label of a place also names the places it lies in, without the country: `Frankfort, Franklin County, Kentucky (district or city, US)`. Why: many places share a name, and the wrong one costs money; TikTok returns the parents in the same answer.
+- TADTS07: `findTargets` for an interest does not use `country`. Why: the path has no field for it. A country that is not two capital letters is refused for a place, and an empty `query` for both.
+- TADTS07: a search answered with an empty list or `null` under the expected name means nothing was found; without the name, or in another form, it is an error. Why: no page says what TikTok answers when it finds nothing.
 
 ## Final build, track T11E
 

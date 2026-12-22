@@ -1,0 +1,45 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1796638342793218",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "What a keyword without any interest answers is not said; null for the map or for its list is read as none."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "query": "xyzzy",
+    "kind": "interest",
+    "country": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000002",
+      "data": {
+        "general_interest": {
+          "list_result": null,
+          "search_result": null
+        },
+        "additional_interest": null,
+        "purchase_intention": null,
+        "video_interaction": null,
+        "creator_interaction": null,
+        "hashtag_interaction": null
+      }
+    }
+  },
+  "value": []
+}

@@ -1,0 +1,70 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843314887930946",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Success without an id proves nothing."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "campaignId": "7300000000000000001",
+    "name": "Winter leads [mk1234567890]",
+    "marker": "mk1234567890",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-10",
+    "endDay": "2027-02-10",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "6252001",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "44444444444444444444444444444444"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000002",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_incomplete",
+    "message": "The answer of TikTok lacks adgroup_id",
+    "retryAfterMs": null,
+    "field": "adgroup_id",
+    "outcome": "unknown"
+  }
+}

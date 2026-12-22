@@ -1,0 +1,41 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1761236883355649",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "objective_type and promotion_type are required, and the input names no goal: the pair of a lead form. region_codes is optional for this kind of search."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "query": "São Paulo",
+    "kind": "place",
+    "country": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/tool/targeting/search/",
+    "headers": {
+      "Content-Type": "application/json",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "advertiser_id": "7000000000000000001",
+      "objective_type": "LEAD_GENERATION",
+      "promotion_type": "LEAD_GENERATION",
+      "placements": ["PLACEMENT_TIKTOK"],
+      "search_type": "FUZZY_SEARCH",
+      "keywords": ["São Paulo"],
+      "geo_types": ["COUNTRY", "PROVINCE", "CITY", "DISTRICT", "DMA"]
+    }
+  },
+  "account": "7000000000000000001"
+}

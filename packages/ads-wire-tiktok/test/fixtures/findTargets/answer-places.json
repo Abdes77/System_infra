@@ -1,0 +1,169 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1761236883355649",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The places of the page's example for a zip code in Kentucky, as results of a search. The one that is DISABLED cannot be used; all but its name is made up."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "query": "Frankfort",
+    "kind": "place",
+    "country": "US"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000002",
+      "data": {
+        "targeting_tag_list": [
+          {
+            "name": "Frankfort",
+            "targeting_type": "GEO",
+            "isp": null,
+            "status_info": {
+              "status": "ENABLED",
+              "reason": null
+            },
+            "geo": {
+              "geo_id": "4292188",
+              "geo_type": "DISTRICT",
+              "parent_id": "4292202",
+              "region_code": "US",
+              "description": "City"
+            },
+            "keyword": "Frankfort"
+          },
+          {
+            "name": "Frankfort",
+            "targeting_type": "GEO",
+            "isp": null,
+            "status_info": {
+              "status": "DISABLED",
+              "reason": "NOT_SUPPORTED"
+            },
+            "geo": {
+              "geo_id": "4893171",
+              "geo_type": "DISTRICT",
+              "parent_id": "4888671",
+              "region_code": "US",
+              "description": "City"
+            },
+            "keyword": "Frankfort"
+          },
+          {
+            "name": "Kentucky",
+            "targeting_type": "GEO",
+            "isp": null,
+            "status_info": {
+              "status": "ENABLED",
+              "reason": null
+            },
+            "geo": {
+              "geo_id": "6254925",
+              "geo_type": "PROVINCE",
+              "parent_id": "6252001",
+              "region_code": "US",
+              "description": "State"
+            },
+            "keyword": "Frankfort"
+          },
+          {
+            "name": "United States",
+            "targeting_type": "GEO",
+            "isp": null,
+            "status_info": {
+              "status": "ENABLED",
+              "reason": null
+            },
+            "geo": {
+              "geo_id": "6252001",
+              "geo_type": "COUNTRY",
+              "parent_id": "0",
+              "region_code": "US",
+              "description": "state"
+            },
+            "keyword": "Frankfort"
+          }
+        ],
+        "parent_tags": [
+          {
+            "name": "Kentucky",
+            "targeting_type": "GEO",
+            "isp": null,
+            "status_info": {
+              "status": "ENABLED",
+              "reason": null
+            },
+            "geo": {
+              "geo_id": "6254925",
+              "geo_type": "PROVINCE",
+              "parent_id": "6252001",
+              "region_code": "US",
+              "description": "State"
+            }
+          },
+          {
+            "name": "Franklin County",
+            "targeting_type": "GEO",
+            "isp": null,
+            "status_info": {
+              "status": "ENABLED",
+              "reason": null
+            },
+            "geo": {
+              "geo_id": "4292202",
+              "geo_type": "CITY",
+              "parent_id": "6254925",
+              "region_code": "US",
+              "description": "County"
+            }
+          },
+          {
+            "name": "United States",
+            "targeting_type": "GEO",
+            "isp": null,
+            "status_info": {
+              "status": "ENABLED",
+              "reason": null
+            },
+            "geo": {
+              "geo_id": "6252001",
+              "geo_type": "COUNTRY",
+              "parent_id": "0",
+              "region_code": "US",
+              "description": "state"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "value": [
+    {
+      "id": "4292188",
+      "label": "Frankfort, Franklin County, Kentucky (district or city, US)"
+    },
+    {
+      "id": "6254925",
+      "label": "Kentucky (state or province, US)"
+    },
+    {
+      "id": "6252001",
+      "label": "United States (country, US)"
+    }
+  ]
+}
