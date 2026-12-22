@@ -249,7 +249,7 @@ target)`; index `(tenant_id, project_id, person_key)`: `source_object text`, `so
 null`, `record_id uuid not null`, `command_id uuid` (set before the write), `refused text` (a code).
 A row is deleted when its value is written.
 
-**The kinds of a run.** `4000` (TIMPS1) has all nine words in `intake_runs_kind_check`, `people` and
+**The kinds of a run.** `4000` (TIMPS1) has all eight words in `intake_runs_kind_check`, `people` and
 `files` among them. So there is no `4012`, and `4020` does not touch the check. The first step of
 TIMPCP and of TIMPF looks whether the merged `4000` has them; if not, it stops and reports.
 

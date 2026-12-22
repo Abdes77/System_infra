@@ -26,7 +26,7 @@ detailed design is `docs/design/part-40-changes.md` ("the design" below), D3 to 
   its own; the input's form does not matter, only the stored form.
 - **Q40.609 Field by field.** `decideField` and `decideRecord` give every line of the table of D5; a
   table test holds each line with each `wins`, required or not, base known or not.
-- **Q40.610 Nothing lost.** The property of KIMP31 over a model of both sides.
+- **Q40.610 Nothing lost.** The property of KIMP51 over a model of both sides.
 - **Q40.611 The gate.** `judgeRun` with the numbers of D13 as named constants, each edge tested on
   both sides; a small workspace (20 records) is not stopped by a share alone.
 - **Q40.612 The comparison.** `compareObject` as 5.4: the groups are disjoint, `unexplained` is what
@@ -41,8 +41,8 @@ detailed design is `docs/design/part-40-changes.md` ("the design" below), D3 to 
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KIMP30, pure half | 100 % of the certain pairs of the fixtures, 0 wrong | `pnpm test packages/server/test/intake/decide` |
-| KIMP31 nothing lost | 10,000 seeded histories: 0 values changed here overwritten without `source`; with nothing asking, both sides equal at the end | the same |
+| KIMP50, pure half | 100 % of the certain pairs of the fixtures, 0 wrong | `pnpm test packages/server/test/intake/decide` |
+| KIMP51 nothing lost | 10,000 seeded histories: 0 values changed here overwritten without `source`; with nothing asking, both sides equal at the end | the same |
 
 ## What changes for people using the app
 

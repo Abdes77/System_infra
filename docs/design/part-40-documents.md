@@ -374,14 +374,15 @@ marks for picture values and unsure cells; unread pages and unused lines; the se
 The stand-in model answers from fixtures; every rule is proven on it. How *well* the model reads can
 only be measured live. Lines for `docs/HUMAN_TODO.md`:
 
-- Run `pnpm ai:eval --task intake.extract --live` (keys: `docs/ACCOUNTS.md`), look at KIMP33 and
+- Run `pnpm ai:eval --task intake.extract --live` (it needs the model key, an open
+  line of the owner: item 5.5 of `docs/HUMAN_TODO.md`), look at KIMP33 and
   KIMP34, then turn on `intake.documents`. Until then those figures are marked "not live". Estimated
   cost of a run with 3 repeats: about $25 to $40.
 - The privacy notice and the data-processing agreement: pages and photos of a customer's documents
   go to the AI provider after a confirmation, may hold personal data of others (business cards,
   customer lists), and are deleted here 30 days after the import ends.
 
-No new account, key or vendor review is needed.
+No new account or vendor review is needed, and no key beside that one.
 
 ## 9. Tests, measurements and acceptance
 
