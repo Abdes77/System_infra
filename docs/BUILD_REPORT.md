@@ -4543,6 +4543,7 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
 ## Final build, track TADB
 
 Track TADB added `packages/ads-wire-microsoft` (`@erp/ads-wire-microsoft`): pure functions that write the
