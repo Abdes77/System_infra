@@ -470,6 +470,7 @@ describe('stats', () => {
           'automation',
           'bulk',
           'pdf',
+          'webhooks',
           'staff',
           'dead',
         ]);

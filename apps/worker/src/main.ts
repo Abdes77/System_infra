@@ -28,7 +28,7 @@ registerServerJobs();
 const worker = await startWorker({
   role: 'client',
   kind: 'worker',
-  queues: ['interactive', 'automation', 'bulk', 'pdf'],
+  queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
   dispatch: true,
   build: process.env.BUILD_ID?.trim() || null,
 });

@@ -319,7 +319,7 @@ describe('jobs.overview', () => {
       seenAt: at.toISOString(),
     });
     expect(overview.queues.map((q) => q.name).sort()).toEqual(
-      ['bulk', 'dead', 'interactive', 'pdf', 'staff', 'automation'].sort(),
+      ['bulk', 'dead', 'interactive', 'pdf', 'staff', 'automation', 'webhooks'].sort(),
     );
     const pdf = overview.queues.find((q) => q.name === 'pdf');
     expect(pdf).toEqual({ name: 'pdf', queued: 1, active: 0, oldestQueuedSeconds: 0 });

@@ -260,6 +260,21 @@ export const roleDefOf = (role: LiveRole): RoleDef => ({
   rules: role.body.rules,
 });
 
+/**
+ * Why `holder` may not have something act as `role`, on `schema`: what the role allows beyond
+ * the holder's own rights (`coverIssues`, on the policy as built) and what its conditions name
+ * that is hidden from them (`conditionIssues`, on the policy as the record store applies it).
+ * Empty: the holder may. Publishing asks it of a workflow's service role (2.25, 2.26).
+ */
+export function serviceRoleIssues(
+  holder: PublishHolder,
+  schema: SchemaView,
+  role: RoleDef,
+): CoverIssue[] {
+  const seen = { ...holder, policy: effectivePolicy(holder.policy, schema) };
+  return [...coverIssues(holder, role), ...conditionIssues(seen, role)];
+}
+
 /** Whether a role's definition (its grants and rules) differs between two versions. */
 export const roleDiffers = (before: LiveRole | undefined, after: LiveRole | undefined): boolean =>
   before === undefined ||
@@ -744,8 +759,7 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
         continue;
       }
       if (role !== undefined) {
-        const def = roleDefOf(role);
-        const exceeds = [...coverIssues(holder, def), ...conditionIssues(seenIn(schema), def)];
+        const exceeds = serviceRoleIssues(holder, schema, roleDefOf(role));
         if (exceeds.length > 0) {
           issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
         }

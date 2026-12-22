@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T02:24:32Z",
   "runner": "01LiNewyVWhzN96aigM3Jxi5",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T09ES01b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "4c8d5dcfb02a84cafbbbc18b58d1d82b32a6ca8b",
+    "issued": false,
+    "issued_at": "2026-12-22T04:36:00Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T09ES01": {
       "status": "done",
@@ -16,7 +25,7 @@
     },
     "T09ES01b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T09ES02": {
       "status": "todo",
@@ -64,5 +73,13 @@
     "T09ES09"
   ],
   "watchdog": "trig_013rmsBBR1w7cUb2w2xPVCwj",
-  "runner_started_at": "2026-12-22T02:24:36Z"
+  "runner_started_at": "2026-12-22T02:24:36Z",
+  "last_failure": {
+    "id": "T09ES01b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"bad=$(grep -nE 'resolveWorkspace|isPlatformHost|isPlatformOwnHost' packages/server/src/connectors/call.ts packages/server/src/connectors/store.ts); [ -z \"$bad\" ] || { echo \"$bad\"; echo 'the own-host check is still written in connectors/'; exit 1; }; for f in isOwnHost takeHourlySlot callerHolder serviceRoleIssues; do n=$(grep -rlE \"function $f\\b\" packages/server/src | wc -l); [ \"$n\" = 1 ] || { echo \"$f is defined in $n files\"; exit 1; }; done; ! grep -rqE 'function takeTestSlot' packages/server/src || { echo 'takeTestSlot still exists'; exit 1; }\" exited with code 1 (twice in a row). Last output:\ntakeTestSlot still exists",
+    "log": "autobuild/logs/T09ES01b.build.1.log",
+    "at": "2026-12-22T04:36:00Z"
+  }
 }
