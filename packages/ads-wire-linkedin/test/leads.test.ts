@@ -390,6 +390,18 @@ describe('an error never holds what a person wrote', () => {
     }
   });
 
+  it.each([
+    '0171/1234567',
+    '650\u2011555\u20110199',
+    '650\u2013555\u20130199',
+    'marker%2540example.com',
+  ])('when the person or the platform wrote it as %s', (said) => {
+    const body = { code: said, message: `Not valid: "${said}" there` };
+    const read = listLeads.parse(BASE_CONTEXT, LEADS, response(JSON.stringify(body), 400));
+    expect(inspect(read)).not.toMatch(/1234567|0199|marker|example/);
+    expect(read.ok || read.error.message).toMatch(/^Not valid: .*there$/);
+  });
+
   it('when the error text is cut inside of it', () => {
     const parts = [
       [EMAIL, 'marker'],

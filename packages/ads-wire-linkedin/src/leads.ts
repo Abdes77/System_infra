@@ -224,9 +224,9 @@ const readLeads: NonNullable<WireOperations['listLeads']>['parse'] = parsing(
  */
 export const masked = (text: string, max: number) =>
   // One less: the first half of a pair is not kept at the cut.
-  (text.length < max - 1 ? text : text.replace(/(?:[+(]?[0-9][0-9\s().-]*|\S+)$/, '…'))
-    .replace(/\S*(?:@|%40)\S*/gi, '…')
-    .replace(/[+(]?[0-9][0-9\s().-]{5,}[0-9]/g, '…');
+  (text.length < max - 1 ? text : text.replace(/(?:[+(]?[0-9][0-9\s()./\p{Pd}]*|\S+)$/u, '…'))
+    .replace(/\S*(?:@|%(?:25)*40)\S*/gi, '…')
+    .replace(/[+(]?[0-9][0-9\s()./\p{Pd}]{5,}[0-9]/gu, '…');
 
 export const withoutContactData = (error: WireError): WireError => ({
   ...error,

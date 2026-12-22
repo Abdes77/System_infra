@@ -275,7 +275,7 @@ describe('a hostile text in each place', () => {
       createCampaign:
         'dailyMinor bid.maxClickMinor bid.strategy bid.targetMinor endDay goal kind marker name requestId startDay status',
       createAdGroup:
-        'campaignId campaignKind endDay goal marker name requestId startDay status targeting.excludedPlaces[].id targeting.languages[] targeting.places[].id targeting.targets[].facet targeting.targets[].id',
+        'campaignId campaignKind endDay goal marker name requestId startDay status categories[] targeting.excludedPlaces[].id targeting.languages[] targeting.places[].id targeting.targets[].facet targeting.targets[].id',
       createAd:
         'adGroupId businessName callToAction campaignId descriptions[] finalUrl headlines[] images[].platformId leadFormId marker name primaryTexts[] requestId status',
       setStatus: 'id kind parentId status',
@@ -290,7 +290,7 @@ describe('a hostile text in each place', () => {
       listConversions: 'cursor',
       createConversion: 'kind name',
       sendResults:
-        'conversionId results[].at results[].clickIds.li_fat_id results[].currency results[].email results[].key results[].kind results[].phone results[].platformLeadId',
+        'conversionId results[].at results[].clickIds.li_fat_id results[].consent results[].currency results[].email results[].key results[].kind results[].phone results[].platformLeadId',
       'manager.createAccount':
         'advertiser.legalName billingId country currency identityId marker name timeZone',
       'manager.findAccounts': 'cursor marker',

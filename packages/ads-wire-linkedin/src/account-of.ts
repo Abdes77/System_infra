@@ -65,6 +65,10 @@ export function accountOf(request: WireRequest): string | null {
   const url = new URL(request.url);
   if (url.hostname.replace(/\.$/, '') !== 'api.linkedin.com') return null;
   const [root, collection, id = ''] = url.pathname.split('/').filter(Boolean).map(plain);
+  // With an encoded slash two readers see two paths: `adAccounts%2F1` would look like no account.
+  if (`${root}${collection}`.includes('/')) {
+    throw new TypeError('The request names an account that cannot be read');
+  }
   const place = `${root}/${collection}`.toLowerCase() === 'rest/adaccounts' ? id : '';
   const inPath = idsIn(place);
   if (place !== '' && inPath.length === 0) {

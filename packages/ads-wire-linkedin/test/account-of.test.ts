@@ -142,6 +142,8 @@ describe('a request', () => {
     ['a rounded number', request('x', '{"account":9007199254740993}')],
     ['another URN in the path', request(`adAccounts/${encodeURIComponent(page)}?account=1`)],
     ['only signs in the path', request('adAccounts/()')],
+    ['an encoded slash before the account', request(`adAccounts%2F${OTHER}`)],
+    ['an encoded slash after it', request(`adAccounts/${OTHER}%2Fcreatives`)],
     ['a word', request(`adAccounts/${OTHER}`, '{"account":"mine"}')],
   ])('is refused with %s', (_, given) => {
     expect(() => accountOf(given)).toThrow(TypeError);
