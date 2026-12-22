@@ -4,8 +4,44 @@
   "started_at": "2026-12-22T02:36:27Z",
   "runner": "01Mqro96dedLaF48wnGLTUrT",
   "lean": false,
-  "current": null,
-  "steps": {},
+  "current": {
+    "id": "TIMPCBS01",
+    "phase": "build",
+    "attempt": 1,
+    "base": "3316b7d3cf4f4ce698c22fb6619f98fffbc70c6a",
+    "issued": true,
+    "issued_at": "2026-12-22T02:36:31Z"
+  },
+  "steps": {
+    "TIMPCBS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TIMPCBS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCBS02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCBS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCBS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCBS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPCBS06": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TIMPCBS01",
     "TIMPCBS02",
