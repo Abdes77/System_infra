@@ -1,8 +1,8 @@
-# TS10A paused (owner, 22 December 2026)
+# TS10A notes for the merge of main and the closing
 
-The owner asked to pause all sessions until the work of the three accounts is coordinated.
-`node autobuild/ab.mjs pause` is set and the hourly check-in is disabled. Resume only when the
-owner says so.
+Written at the pause of 22 December 2026 (16:40 UTC). The owner resumed chain A the same day
+(order 9 on the board, 18:55 UTC). Landing order: TINB2, TS6A, then TS10A; main is merged only
+when the chain session says it is this track's turn. This file goes into the archive at closing.
 
 ## Where the track is
 
