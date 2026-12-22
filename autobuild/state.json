@@ -3,9 +3,83 @@
   "status": "running",
   "started_at": "2026-12-22T12:23:30Z",
   "runner": "01Mqro99SZDWfXDwid4Cu8oW",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TIMPPS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "cb38d2f0bc9217c798b935a897a35b947759f801",
+    "issued": false,
+    "issued_at": "2026-12-22T12:23:35Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TIMPPS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TIMPPS02a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS04a1": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS04a2": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS04c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS09a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS10": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TIMPPS01",
     "TIMPPS02a",
