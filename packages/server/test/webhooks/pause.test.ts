@@ -2,6 +2,7 @@
 // for good, or a role that is gone, pause it once, with one event; what is not the receiver's
 // failure never counts. A change somebody made during a call is not overwritten, and two answers
 // of one endpoint saved side by side both land.
+import { registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { deliverJobHooks } from '../../src/jobs/webhooks-deliver.ts';
@@ -22,6 +23,7 @@ import {
   eventsOf,
   makeDue,
   meeting,
+  outcomesOf,
   patchRow,
   queueDelivery,
   runDirectly,
@@ -184,6 +186,46 @@ describe('a role that is gone', () => {
     });
     expect(await pausesOf(endpointId)).toEqual([{ endpointId, reason: 'role_gone' }]);
     expect(b.receiver.received).toEqual([]);
+  });
+});
+
+describe('an endpoint that changed between the read and the end without a call', () => {
+  /** Changes the endpoint in the end's transaction, before that locks the endpoint. */
+  async function runWhile(endpointId: string, set: string) {
+    let changes = 0;
+    const stop = registerPreCommitCheck(async (change) => {
+      if (change.action !== 'webhook.deliver' || changes > 0) return;
+      changes += 1;
+      await patchRow(b.db, 'webhook_endpoints', endpointId, set);
+    });
+    try {
+      return await b.run();
+    } finally {
+      stop();
+      expect(changes).toBe(1);
+    }
+  }
+
+  it('stays disabled when its role is gone too, and the delivery expires', async () => {
+    const endpointId = await b.endpoint({ roleId: newId() });
+    const { id } = await queue(endpointId);
+    await runWhile(endpointId, `status = 'disabled'`);
+    expect(await b.delivery(id)).toMatchObject({ status: 'expired', lastCode: 'endpoint_off' });
+    expect(await endpointOf(b.db, endpointId)).toMatchObject({
+      status: 'disabled',
+      pausedReason: null,
+    });
+    expect(await pausesOf(endpointId)).toEqual([]);
+  });
+
+  it('is looked at again when it is active after all: the delivery is not held', async () => {
+    const endpointId = await b.endpoint({ status: 'paused' });
+    const { id, jobId } = await queue(endpointId);
+    expect(outcomesOf(await runWhile(endpointId, `status = 'active'`), jobId)).toEqual(['again']);
+    expect(await b.delivery(id)).toMatchObject({ status: 'queued', attempts: 0, outboxId: jobId });
+    await makeDue(b.db, id);
+    await b.run();
+    expect(await b.delivery(id)).toMatchObject({ status: 'delivered', attempts: 1 });
   });
 });
 

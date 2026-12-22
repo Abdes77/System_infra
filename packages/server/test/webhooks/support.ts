@@ -300,6 +300,7 @@ export async function runDirectly(
   db: TenantDb,
   jobId: string,
   payload: { deliveryId: string } | { resume: string },
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<unknown> {
   const job = jobByName(WEBHOOKS_DELIVER_JOB);
   if (!job) throw new Error('webhooks.deliver is not registered');
@@ -308,7 +309,7 @@ export async function runDirectly(
     tenantId: db.tenantId,
     attempt: 1,
     lastAttempt: false,
-    signal: new AbortController().signal,
+    signal,
     db,
     actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
     event: { id: jobId, topic: `job.${job.name}`, payload, createdAt: new Date() },

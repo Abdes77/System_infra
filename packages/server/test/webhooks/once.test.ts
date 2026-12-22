@@ -7,6 +7,7 @@
 import { registerPreCommitCheck } from '@erp/db';
 import type { RecordedRequest } from '@erp/egress/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { deliverJobHooks } from '../../src/jobs/webhooks-deliver.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
@@ -102,6 +103,33 @@ describe('KC4: a crash between the call and its result', () => {
       throw crash();
     };
     expect(outcomesOf(await b.run(), d.jobId)).toEqual(['failed', 'done']);
+    expect(b.receiver.received).toHaveLength(1);
+    expect(await b.delivery(d.id)).toMatchObject({ status: 'delivered', attempts: 2 });
+  });
+
+  it('makes no call for a run that was cut off after its claim', async () => {
+    const d = await newDelivery(b);
+    const cut = new AbortController();
+    const gate = egress();
+    // The gate's check is the last step before the call: the run's limit passes there.
+    setEgressForTests({
+      check(url, policy) {
+        cut.abort(new Error('the run was cut off'));
+        return gate.check(url, policy);
+      },
+      request: gate.request,
+    });
+    try {
+      await expect(runDirectly(b.db, d.jobId, { deliveryId: d.id }, cut.signal)).rejects.toThrow(
+        'the run was cut off',
+      );
+    } finally {
+      setEgressForTests(gate);
+    }
+    expect(b.receiver.received).toEqual([]);
+    expect(await b.delivery(d.id)).toMatchObject({ status: 'queued', attempts: 1 });
+    await claimDue(b.db, d.id);
+    await b.run();
     expect(b.receiver.received).toHaveLength(1);
     expect(await b.delivery(d.id)).toMatchObject({ status: 'delivered', attempts: 2 });
   });

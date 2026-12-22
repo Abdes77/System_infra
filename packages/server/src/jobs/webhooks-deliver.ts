@@ -187,7 +187,11 @@ async function deliver(ctx: JobContext, deliveryId: string, jobId: string): Prom
   const claimed = await claimAttempt(ctx, ref, endpoint.urlSince);
   if ('again' in claimed) return lookAgain(claimed.again);
   // From here only what the claim returned is used: the endpoint may change during the call.
-  const outcome = await sendWebhook(claimed.target, { id: found.eventId, body: made.body });
+  const outcome = await sendWebhook(
+    claimed.target,
+    { id: found.eventId, body: made.body },
+    ctx.signal,
+  );
   if (outcome.called) await countCall(ctx.tenantId);
   await recordOutcome(ctx, ref, claimed, outcome);
 }

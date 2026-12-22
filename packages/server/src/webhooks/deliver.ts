@@ -88,11 +88,13 @@ function signingSecrets(target: WebhookTarget): string[] {
 /**
  * Sends `body` to the endpoint as event `id`, signed, and answers what came of it. Never throws
  * for the receiver, the gate or the secrets. Call it with no transaction open: it may take
- * `WEBHOOK_TIMEOUT_MS`.
+ * `WEBHOOK_TIMEOUT_MS`. A job passes its `signal`: a run that was cut off before the call makes
+ * none (it throws), because the answer could not be saved any more.
  */
 export async function sendWebhook(
   target: WebhookTarget,
   message: { id: string; body: string },
+  signal?: AbortSignal,
 ): Promise<WebhookOutcome> {
   const bytes = Buffer.byteLength(message.body, 'utf8');
   const notCalled = (code: string): WebhookOutcome => ({
@@ -122,6 +124,7 @@ export async function sendWebhook(
     [WEBHOOK_HEADERS.timestamp]: String(timestamp),
     [WEBHOOK_HEADERS.signature]: signWebhook(secrets, message.id, timestamp, message.body),
   };
+  signal?.throwIfAborted();
   const started = Date.now();
   try {
     const { status, ms } = await egress().request(
