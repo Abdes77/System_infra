@@ -4323,3 +4323,69 @@ The end readings are quoted from `autobuild/reports/T14ES13b.md` and `autobuild/
 **Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the money input's currency select and converted amount (old T14ES10), the `convertMoney` setting of the blocks and `docs/BLOCKS.md` (old T14ES11), the Company page `/settings/company` (old T14ES12) and the Currencies page `/settings/currencies` (old T14ES13). Until they exist the procedures are called directly.
 
 Not verified: the five suites of other tracks named above were not run or recorded here; the live ECB check (`FX_SOURCE=ecb pnpm test:live fx`) needs the network of the hosting region (`docs/HUMAN_TODO.md` item 9.14).
+
+## Final build, track TIMPD1
+
+Track TIMPD1 added the decisions of the import (part 40) as pure code: five files of functions in
+`packages/server/src/intake/decide/`, with their shared types in `types.ts`, for TIMPD2 and TIMPD.
+`keys.ts` makes the key two values are matched by (`matchKey`, `isMatchType`, `keyHash`), `candidates.ts`
+says which record a row is (`matchRows`), `fields.ts` decides field by field between the source and the
+value here (`fieldHash`, `decideField`, `decideRecord`), `gate.ts` says whether a run may go on
+(`judgeRun`), and `compare.ts` compares an object on both sides (`compareObject`). There is no database,
+migration, feature key, procedure, job or screen. Nothing changes for people using the app, because
+nothing calls this code yet.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPD1S01 | Fixtures and the cases first | done |
+| TIMPD1S01b | The cases of the gate and the comparison first | done |
+| TIMPD1S02 | Keys and rows | done |
+| TIMPD1S03 | Fields and nothing lost | done |
+| TIMPD1S04 | Gate and comparison | done |
+| TIMPD1S05 | Harden: independent review | done |
+| TIMPD1S06 | Acceptance and documents | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm test packages/server/test/intake/decide` | exit 0, 9 test files and 531 tests passed, 22 December 2026 |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0, all three pass, 22 December 2026 |
+| `pnpm verify` | exit 0 in 1,781 s, one full run by TIMPD1S06, 22 December 2026 |
+
+| Measure (design id) | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP50, matching, pure half (KIMP30) | 100 % of the certain pairs of the fixtures, 0 wrong | seed 40: 2,743 of 2,743 certain pairs found; seed 50: 2,766 rows with one record, 0 wrong (books of 5,000 rows and 5,000 records) | met; the half over real records is TIMPD2's |
+| KIMP51, nothing lost (KIMP31) | 10,000 seeded histories: 0 values changed here overwritten without a decision for the source; where nothing asks, both sides equal at the end | seed 51: 10,000 histories, 0 losses, 0 differences without a reason; 1,923 fields a person had emptied, with no known base, were filled again by the source (line 8 of D5, the one exemption; 27 of them after a decision for the value here) | met, on a model of both sides |
+| Q40.614, speed | deciding 100,000 rows in under 2,000 ms | 1,178 ms of CPU, 1,119 ms wall, best of 3 (1,991, 1,178 and 1,352 ms), with nothing heavy beside it; keys of 100,000 e-mail addresses 48 ms and of 100,000 telephone numbers 1,264 ms, printed and not limited | met; a single run reads close to the limit, so a slower machine has little room |
+
+**Independent review** (TIMPD1S05, on Opus, by an agent that did not see the work; it examined D5 line by
+line and looked for a lost value or two people taken for one): 7 findings, all repaired with tests. A
+telephone number with an extension, a web address with a page after its `#`, `http://www.` and a text
+without a letter or a digit have no key, because each made different people one; `matchRows` makes a list
+of several records only when it is read (time and memory grew with rows times records); `judgeRun` throws
+a `RangeError` for a count that is not a whole number from 0 on (`NaN` answered "go"); and a test was added
+for NFC against NFKC. The review of that step found two more cases in `keys.ts` (a page after `#` written
+without `/`, and a host without a letter or a digit), repaired the same way.
+
+**Corrections of the design review** (the design on this branch does not have them; the code does):
+`many_cleared` also stops at 10 or more emptied values that are more than half of all; `matchRows` counts
+the holders of a key before the taken ones are removed; `compareObject` has one group "not here for this
+person", which does not tell deleted from unreadable.
+
+**What TIMPD2 must know** (contract C7; the numbers are its points):
+
+- C7.3: every free holder of every key of the other rows counts for `several_rows`, also of a row whose own answer is `several_records`.
+- C7.4: `matchRows` must see all rows of an object without a link in one call, not slices of 1,000.
+- C7.5: `one` is a proposal. TIMPD2 says `suggested` when the field that found the record names it (D4), and in an unseen run for every `one`.
+- C7.6, for TIMPD: `plan_changed`, `needs_new` and `quota_exceeded` are asked by the job, not by `judgeRun`; emptied values and problems are judged per object and for the run.
+- C7.7, for the chain session: a required field that was empty at the source and is filled again asks, although nobody touched it here.
+- C7.8: "agrees" compares the linked rows on both sides; the sum of the whole source is shown beside it.
+- C7.12, for the chain session: a web address with a query has no key; D3's table needs the line, and the lines for extensions and `#/…`.
+- A `several_records` answer can hold one id. `recordIds` is made at each read where several fields name records: read it once per row and cut it.
+- `multiChoice` values are stored in the order of the field's options: after the options are reordered here, bring both sides and the base to one order, or drop the base.
+- For TIMPD: apply a decision before the bases of a link can be lost, or let line 8 of D5 keep on `here`.
+
+Deploy: nothing (no variable, start-up check or migration).
+
+Not verified: the closing `pnpm verify`, `pnpm test:e2e` (not run by this track: it touches no screen,
+tenant data, sign-in, permission or migration) and GitHub's checks; KIMP50 over real records, which is
+TIMPD2's.

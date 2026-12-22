@@ -1666,3 +1666,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S066 | K5 | signup 6.36 s; provisioning 1.35 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 78.6 ms; shell 318.65 kB gzip | target met; visited p95 78.6 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | manual | K3 | list p95 34.1 ms; total 495.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TIMPD1S06 | KIMP50 | 2,743 of 2,743 certain pairs found; 0 wrong of 2,766 | target met; pure half, seeds 40 and 50, made-up books of 5,000 rows and 5,000 records; over real records it is TIMPD2's |
+| 2026-12-22 | TIMPD1S06 | KIMP51 | 10,000 histories: 0 losses, 0 unexplained | target met; pure half, a model of both sides (seed 51); 1,923 fields that a person had emptied and whose base was not known were filled again by the source, the one exemption (27 of them after a decision for the value here) |
