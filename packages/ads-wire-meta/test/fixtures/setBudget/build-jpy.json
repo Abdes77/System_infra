@@ -1,8 +1,8 @@
 {
-  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/currencies",
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/manage-campaigns",
   "read": "2026-12-22",
   "confirmed": true,
-  "note": "JPY has offset 1 on the page: 3000 is 3,000 yen, with us and at Meta. The request itself stands on the page on managing campaigns.",
+  "note": "The page shows daily_budget on a campaign. JPY has offset 1 on the page of currencies: 3000 is 3,000 yen, with us and at Meta.",
   "ctx": {
     "currency": "JPY",
     "currencyDigits": 0,

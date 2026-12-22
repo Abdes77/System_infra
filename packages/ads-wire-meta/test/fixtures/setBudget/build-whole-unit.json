@@ -1,8 +1,8 @@
 {
-  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/currencies",
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/manage-campaigns",
   "read": "2026-12-22",
   "confirmed": true,
-  "note": "TWD has two digits with us and none at Meta (offset 1 on the page): 60050 is NT$600.50 and goes out as 600, rounded down. The request itself stands on the page on managing campaigns.",
+  "note": "The page shows daily_budget on a campaign. TWD has two digits with us and none at Meta (offset 1 on the page of currencies): 60050 is NT$600.50 and goes out as 600, rounded down.",
   "ctx": {
     "currency": "TWD",
     "timeZone": "Asia/Taipei"
