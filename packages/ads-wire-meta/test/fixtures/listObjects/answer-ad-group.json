@@ -1,0 +1,106 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "end_time is a datetime on the page; the text form with an offset is Meta's usual one. 04:30 on 1 March in UTC is 23:30 on 28 February in New York. A state taken over from the campaign says nothing about the review. How an ad set without an end reads stands on no page; absent is none.",
+  "input": {
+    "kind": "ad_group",
+    "parentId": null,
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "5001",
+          "name": "Spring [k3x9m2p7q4wd]",
+          "campaign_id": "4001",
+          "status": "ACTIVE",
+          "effective_status": "CAMPAIGN_PAUSED",
+          "end_time": "2027-01-31T23:59:59-0500"
+        },
+        {
+          "id": "5002",
+          "name": "Summer",
+          "campaign_id": "4002",
+          "status": "ACTIVE",
+          "effective_status": "WITH_ISSUES",
+          "end_time": "2027-03-01T04:30:00+0000",
+          "issues_info": [
+            {
+              "error_code": 1815869,
+              "error_message": "The text of the message.",
+              "error_summary": "The summary",
+              "error_type": "HARD_ERROR",
+              "level": "AD_SET"
+            }
+          ]
+        },
+        {
+          "id": "5003",
+          "name": "Autumn",
+          "campaign_id": "4003",
+          "status": "PAUSED",
+          "effective_status": "PAUSED"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "ad_group",
+        "id": "5001",
+        "parentId": "4001",
+        "name": "Spring [k3x9m2p7q4wd]",
+        "status": "active",
+        "review": "unknown",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": "2027-01-31",
+        "finalUrl": null
+      },
+      {
+        "kind": "ad_group",
+        "id": "5002",
+        "parentId": "4002",
+        "name": "Summer",
+        "status": "active",
+        "review": "limited",
+        "reviewReasons": ["AD_SET: The summary: The text of the message."],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": "2027-02-28",
+        "finalUrl": null
+      },
+      {
+        "kind": "ad_group",
+        "id": "5003",
+        "parentId": "4003",
+        "name": "Autumn",
+        "status": "paused",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

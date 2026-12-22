@@ -1,0 +1,128 @@
+{
+  "id": "builder.page-tabs-help",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "pages",
+  "input": {
+    "description": "I want a help page with three tabs: Getting started, Questions and Contact, each with a short text.",
+    "focus": "page"
+  },
+  "expect": {
+    "opsMin": 1,
+    "kindsAny": ["page"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {}
+        },
+        {
+          "name": "block_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:help",
+                  "kind": "page",
+                  "key": "x_help",
+                  "body": {
+                    "title": {
+                      "en": "Help"
+                    },
+                    "params": [],
+                    "vars": [
+                      {
+                        "name": "tab",
+                        "type": "text",
+                        "initial": "start"
+                      }
+                    ],
+                    "root": {
+                      "id": "new:help_tabs",
+                      "type": "tabs",
+                      "v": 1,
+                      "settings": {
+                        "variable": "tab",
+                        "tabs": [
+                          {
+                            "id": "start",
+                            "label": {
+                              "en": "Getting started"
+                            }
+                          },
+                          {
+                            "id": "questions",
+                            "label": {
+                              "en": "Questions"
+                            }
+                          },
+                          {
+                            "id": "contact",
+                            "label": {
+                              "en": "Contact"
+                            }
+                          }
+                        ]
+                      },
+                      "slots": {
+                        "start": [
+                          {
+                            "id": "new:help_start",
+                            "type": "text",
+                            "v": 1,
+                            "settings": {
+                              "text": {
+                                "en": "Start with the dashboard: it shows what needs your attention today."
+                              }
+                            }
+                          }
+                        ],
+                        "questions": [
+                          {
+                            "id": "new:help_questions",
+                            "type": "text",
+                            "v": 1,
+                            "settings": {
+                              "text": {
+                                "en": "Your question is not here? Ask your administrator."
+                              }
+                            }
+                          }
+                        ],
+                        "contact": [
+                          {
+                            "id": "new:help_contact",
+                            "type": "text",
+                            "v": 1,
+                            "settings": {
+                              "text": {
+                                "en": "Write to your administrator to reach us."
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "summary": "Adds the page Help with the tabs Getting started, Questions and Contact."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "The tabs block needs a page variable and one child list per tab."
+}

@@ -1,0 +1,59 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/budgets",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Meta counts TWD in whole units, we in hundredths: 600 TWD a day is 60000. The page says so of budgets one sets, not of budgets one reads. For the live check.",
+  "ctx": {
+    "accountId": "1007",
+    "currency": "TWD",
+    "currencyDigits": 2,
+    "timeZone": "Asia/Taipei"
+  },
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "4007",
+          "name": "Taipei",
+          "status": "ACTIVE",
+          "effective_status": "ACTIVE",
+          "daily_budget": "600"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "campaign",
+        "id": "4007",
+        "parentId": null,
+        "name": "Taipei",
+        "status": "active",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": 60000,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": null
+  }
+}
