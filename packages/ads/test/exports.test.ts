@@ -11,6 +11,7 @@ const VALUES: string[] = [
   'landingUrl',
   'objectMarker',
   'parseLanding',
+  'planChanges',
   'planHash',
 ];
 

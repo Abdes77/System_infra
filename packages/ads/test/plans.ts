@@ -1,10 +1,13 @@
 // Valid plans for the tests: the smallest search campaign at Google that keeps every rule of Q41.104
 // to Q41.106. Each helper gives a fresh object and takes the members to change.
+import * as fc from 'fast-check';
+import { adContentHash, planPath } from '../src/change.ts';
 import type {
   AdPlan,
   AdsPlatform,
   CampaignKind,
   Goal,
+  LiveObject,
   PlanAd,
   PlanAdGroup,
   PlanCampaign,
@@ -12,6 +15,7 @@ import type {
   PlanLeadForm,
   PlanPlace,
 } from '../src/index.ts';
+import { CAPABILITIES, objectMarker } from '../src/index.ts';
 
 export function aPlace(change: Partial<PlanPlace> = {}): PlanPlace {
   return {
@@ -216,3 +220,136 @@ export function aPlanFor(platform: AdsPlatform, kind: CampaignKind, goal: Goal):
     leadForms: form ? [aLeadForm({ accountId })] : [],
   });
 }
+
+// ---------- what exists ----------
+
+export function aLiveObject(change: Partial<LiveObject> = {}): LiveObject {
+  return {
+    id: 'live-0001',
+    accountId: 'acc-google',
+    kind: 'campaign',
+    externalId: 'ext-1',
+    parentId: null,
+    ours: true,
+    marker: null,
+    planId: 'plan-1',
+    planKey: 'c1',
+    status: 'active',
+    review: 'approved',
+    pausedBy: null,
+    dailyMinor: null,
+    endDay: null,
+    ...change,
+  };
+}
+
+/** Every object of the plan as it stands once the plan runs: active, approved, nothing different. */
+export function liveOf(plan: AdPlan, planId = 'plan-1', endDay = '2027-02-14'): LiveObject[] {
+  const live: LiveObject[] = [];
+  const add = (
+    accountId: string,
+    kind: LiveObject['kind'],
+    planKey: string,
+    parentId: string | null,
+    change: Partial<LiveObject> = {},
+  ): string => {
+    const number = String(live.length + 1).padStart(4, '0');
+    const id = `live-${number}`;
+    // The platforms' keywords carry no marker.
+    const marker = kind === 'keyword' ? null : objectMarker(accountId, planId, planKey, null);
+    const object = { id, accountId, kind, planKey, parentId, planId, marker };
+    live.push(aLiveObject({ ...object, externalId: `ext-${number}`, ...change }));
+    return id;
+  };
+  for (const { accountId, key } of plan.leadForms) add(accountId, 'lead_form', key, null);
+  for (const campaign of plan.campaigns) {
+    const { accountId, key, dailyMinor } = campaign;
+    const days = { endDay: [endDay, campaign.endDay ?? endDay].sort()[0] as string };
+    // At LinkedIn the budget is the ad group's.
+    const onGroup = CAPABILITIES[campaign.platform].budgetOn === 'ad_group';
+    const campaignId = add(accountId, 'campaign', planPath(key), null, {
+      ...days,
+      dailyMinor: onGroup ? null : dailyMinor,
+    });
+    for (const group of campaign.adGroups) {
+      const groupId = add(accountId, 'ad_group', planPath(key, group.key), campaignId, {
+        ...days,
+        dailyMinor: onGroup ? dailyMinor : null,
+      });
+      for (const keyword of group.keywords) {
+        add(accountId, 'keyword', planPath(key, group.key, keyword), groupId);
+      }
+      for (const ad of group.ads) {
+        const path = planPath(key, group.key, ad.key);
+        const marker = objectMarker(accountId, planId, path, adContentHash(ad));
+        add(accountId, 'ad', path, groupId, { marker });
+      }
+    }
+  }
+  return live;
+}
+
+// ---------- generated plans ----------
+
+/** Per goal the kinds the platforms take for it. */
+const KINDS = (goal: Goal) =>
+  Object.values(CAPABILITIES)
+    .filter(({ goals }) => goals.includes(goal))
+    .flatMap(({ platform, kinds }) => kinds.map((kind) => ({ platform, kind })));
+
+/** Plans `checkPlan` accepts: 1 to 5 campaigns over every platform and kind, with forms for `leads`. */
+export const generatedPlan: fc.Arbitrary<AdPlan> = fc
+  .constantFrom<Goal[]>('visits', 'leads', 'sales', 'calls')
+  .chain((goal) =>
+    fc
+      .array(
+        fc.record({
+          where: fc.constantFrom(...KINDS(goal)),
+          endDay: fc.constantFrom(null, '2027-01-20', '2027-02-14', '2027-06-30'),
+          more: fc.integer({ min: 0, max: 5000 }),
+          groups: fc.array(
+            fc.record({
+              ads: fc.integer({ min: 1, max: 6 }),
+              keywords: fc.oneof(
+                { weight: 9, arbitrary: fc.integer({ min: 1, max: 5 }) },
+                { weight: 1, arbitrary: fc.integer({ min: 6, max: 100 }) },
+              ),
+            }),
+            { minLength: 1, maxLength: 3 },
+          ),
+        }),
+        { minLength: 1, maxLength: 5 },
+      )
+      .map((wanted) => {
+        const forms = new Map<string, PlanLeadForm>();
+        const campaigns = wanted.map(({ where: { platform, kind }, endDay, more, groups }, c) => {
+          const smallest = aPlanFor(platform, kind, goal);
+          const campaign = smallest.campaigns[0] as PlanCampaign;
+          const { accountId } = campaign;
+          const ad = campaign.adGroups[0]?.ads[0] as PlanAd;
+          const leadFormKey = ad.leadFormKey === null ? null : `f_${platform}`;
+          if (leadFormKey) forms.set(leadFormKey, aLeadForm({ key: leadFormKey, accountId }));
+          const adGroups = groups.slice(0, CAPABILITIES[platform].maxAdGroups).map(
+            (group, g): PlanAdGroup => ({
+              key: `g${g + 1}`,
+              name: `Group ${g + 1}`,
+              keywords:
+                kind === 'search'
+                  ? Array.from({ length: group.keywords }, (_, k) => ({
+                      text: `roof ${k}`,
+                      match: (['exact', 'phrase', 'broad'] as const)[k % 3] ?? 'broad',
+                    }))
+                  : [],
+              ads: Array.from({ length: kind === 'performance_max' ? 1 : group.ads }, (_, a) => ({
+                ...ad,
+                key: `a${a + 1}`,
+                leadFormKey,
+              })),
+            }),
+          );
+          const dailyMinor = campaign.dailyMinor + more;
+          return { ...campaign, key: `c${c + 1}`, dailyMinor, endDay, adGroups };
+        });
+        return aPlan({ goal, campaigns, leadForms: [...forms.values()] });
+      }),
+  );
