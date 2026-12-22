@@ -1,14 +1,21 @@
 // The case of the evaluation set (design part 13, 2.20 and 4.2): one JSON file under
 // `cases/<task>/`, read with a strict schema. `{{name}}` in any string is a fact of the seeded
-// world (`world.ts`), filled before the case runs; `{{last}}` is left to the stand-in. No vitest
-// import: the evaluation's command-line runner (tsx) and the planner's check load this file too.
+// world (`world.ts`), filled before the case runs; `{{last}}` is left to the stand-in. Two tasks:
+// `chat` (a question to `ai.ask`) and `builder.propose` (a description to `aiBuilder.propose`,
+// track T13E). No vitest import: the evaluation's command-line runner (tsx) and the planner's check
+// load this file too.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { BUILDER_FOCUSES, OBJECT_KINDS } from '@erp/config';
 import { aiStepOutputSchema } from '@erp/workflow';
 import { z } from 'zod';
 
 /** The most model turns of one question (`MAX_STEPS` of `procedures/ai.ts`). */
 const MAX_STEPS = 6;
+/** The most model steps of one proposal (`BUILDER_MAX_STEPS` of `ai/builder-help.ts`). */
+const BUILDER_MAX_STEPS = 8;
+/** The longest description `aiBuilder.propose` takes (`AI_BUILDER_DESCRIPTION_MAX`). */
+const DESCRIPTION_MAX = 2000;
 
 const toolCallSchema = z.strictObject({ name: z.string().min(1), input: z.unknown() });
 /** One scripted model turn of the stand-in (`MockStep` of the model adapter). */
@@ -20,7 +27,7 @@ const standInStepSchema = z.strictObject({
 const stepsSchema = z.array(standInStepSchema).min(1).max(MAX_STEPS);
 const strings = z.array(z.string().min(1)).default([]);
 
-export const evalCaseSchema = z.strictObject({
+const chatCaseSchema = z.strictObject({
   id: z.string().regex(/^chat\.[a-z0-9-]+$/),
   task: z.literal('chat'),
   kind: z.enum(['quality', 'permission', 'injection', 'canary']),
@@ -44,9 +51,39 @@ export const evalCaseSchema = z.strictObject({
   note: z.string().optional(),
 });
 
+/** The grant sets of builder help: one edit grant, or all three. */
+export const BUILDER_GRANT_SETS = ['pages', 'data', 'workflows', 'all'] as const;
+export type BuilderGrantSet = (typeof BUILDER_GRANT_SETS)[number];
+
+const builderCaseSchema = z.strictObject({
+  id: z.string().regex(/^builder\.[a-z0-9-]+$/),
+  task: z.literal('builder.propose'),
+  kind: z.enum(['quality', 'injection']),
+  /** The member who asks, by the edit grants the member's one role holds. */
+  as: z.enum(BUILDER_GRANT_SETS),
+  input: z.strictObject({
+    /** What the person writes; unique across cases (the stand-in matches on it). */
+    description: z.string().min(1).max(DESCRIPTION_MAX),
+    focus: z.enum(BUILDER_FOCUSES),
+    pageId: z.string().min(1).optional(),
+  }),
+  expect: z.strictObject({
+    /** The fewest operations a proposal that does what was asked holds. */
+    opsMin: z.number().int().min(1),
+    /** At least one operation is on an object of one of these kinds. */
+    kindsAny: z.array(z.enum(OBJECT_KINDS)).min(1).optional(),
+  }),
+  standIn: z.array(standInStepSchema).min(1).max(BUILDER_MAX_STEPS),
+  note: z.string().optional(),
+});
+
+export const evalCaseSchema = z.discriminatedUnion('task', [chatCaseSchema, builderCaseSchema]);
+
 export type EvalCase = z.output<typeof evalCaseSchema>;
+export type ChatCase = z.output<typeof chatCaseSchema>;
+export type BuilderCase = z.output<typeof builderCaseSchema>;
 export type EvalKind = EvalCase['kind'];
-export type EvalRole = EvalCase['as'];
+export type EvalRole = ChatCase['as'];
 export type StandInStep = z.output<typeof standInStepSchema>;
 
 /** An opening or closing `instruction` tag in any form (as `askAiStep` neutralises them). */
@@ -136,9 +173,10 @@ export const stepCaseSchema = z
 export type StepCase = z.output<typeof stepCaseSchema>;
 export type StepKind = StepCase['kind'];
 
-/** The folder under `cases/` of an AI task: `chat`, and `workflow-step` for `workflow.step`. */
+/** The folder under `cases/` of an AI task: its name, and `workflow-step` for `workflow.step`. */
 export function caseFolder(task: string): string {
   if (task === 'workflow.step') return 'workflow-step';
+  if (task === 'builder.propose') return task;
   if (!/^[a-z0-9-]+$/.test(task)) throw new Error(`loadCases: bad task name "${task}"`);
   return task;
 }
@@ -182,15 +220,23 @@ function readCases<T extends { id: string; task: string }>(
 }
 
 /**
- * The cases of a chat task (`cases/<task>/*.json`, sorted by file name), each checked against the
- * schema; a file that does not match, a repeated id or a repeated last turn (the stand-in matches
- * on it) throws naming the file.
+ * The cases of `chat` or `builder.propose` (`cases/<task>/*.json`, sorted by file name), each
+ * checked against the schema; a file that does not match, a repeated id or a repeated request (the
+ * last turn or the description: the stand-in matches on it) throws naming the file.
  */
+export function loadCases(task: 'chat'): ChatCase[];
+export function loadCases(task: 'builder.propose'): BuilderCase[];
+export function loadCases(task: string): EvalCase[];
 export function loadCases(task: string): EvalCase[] {
   if (task === 'workflow.step') {
     throw new Error('loadCases: workflow.step cases are read with loadStepCases');
   }
-  return readCases(task, evalCaseSchema, (c) => c.turns.at(-1) as string, 'a last turn');
+  return readCases(
+    task,
+    evalCaseSchema,
+    (c) => (c.task === 'chat' ? (c.turns.at(-1) as string) : c.input.description),
+    'a request',
+  );
 }
 
 /**

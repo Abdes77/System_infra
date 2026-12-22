@@ -4324,6 +4324,56 @@ The end readings are quoted from `autobuild/reports/T14ES13b.md` and `autobuild/
 
 Not verified: the five suites of other tracks named above were not run or recorded here; the live ECB check (`FX_SOURCE=ecb pnpm test:live fx`) needs the network of the hosting region (`docs/HUMAN_TODO.md` item 9.14).
 
+## Final build, track TADN
+
+`@erp/ads-signals` was built: the types of design section 14.6, `DEFAULTS`, and nine functions (`totals`,
+`rates`, `smoothedRate`, `pacing`, `waste`, `anomaly`, `fatigue`, `compareRates`, `splitBudget`) with
+fixed cases, an independent reference, generated inputs and a golden file (`docs/ARCHITECTURE.md` section
+6i). Nothing changes for people using the app: no app or package imports it, and there is no table,
+procedure, job, feature key or screen. TADP and TADX will use it.
+
+Deploy: nothing
+
+| Step | What | State |
+| --- | --- | --- |
+| TADNS01 | Package, contract types, input checks | done |
+| TADNS02 | Expected values, first half | done |
+| TADNS02b | Expected values, second half | done |
+| TADNS03 | Totals, rates, pacing and waste | done |
+| TADNS05 | Anomaly, fatigue and comparison | done |
+| TADNS06 | Budget split | done |
+| TADNS07 | Determinism: generated inputs, golden file, surface | done |
+| TADNS08 | Harden (six wrong answers or missed refusals and holes in two guard tests, repaired) | done |
+| TADNS09 | Licences and acceptance | done |
+| TADNS10 | Documents | done |
+
+(The plan has no TADNS04.)
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADNS09) | exit 0 in 1507 s: 54001 tests passed, 0 failed, 46 skipped, 1433 test files, 3563 of the tests in this package; counts from `autobuild/archive/TADN/reports/TADNS09.verify.json`, the time from the TADNS09 report |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 201 selftest fixtures of 36 checks, 52 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `node tools/accept/run.mjs --floor` | floor ok |
+| `pnpm check:licences` | exit 0, 809 packages |
+| `pnpm kpi:k6 --gate` | the gate's reading of TADNS09: navigation p95 82.2 ms, shell 317.61 kB gzip, target met |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD6, signals part: same figures, different answers | 0 of 10,000 cases | 0 of 10000 in the five ways of repeating and the four runs of the golden file (seed 4106) | met; the whole of KAD6 is TADP's |
+| Reference values | 100 % of the fixed cases, 0 differences to the independent source | 1415 of 1415 fixed cases, 0 disagreements | met |
+| Split keeps its promises | 0 of 10,000 generated splits | 0 of 10000 | met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB; TADNS09: 82.2 ms, 317.61 kB (target <= 150 ms, <= 350 kB) | target met; both readings are a little higher than at the start, so "not worse" is not claimed; no app imports the package |
+
+Closing, 22 December 2026, on the merge 682a3d726 (main ce9e5f391): full `pnpm verify` exit 0 in 1,701 s,
+`pnpm test:e2e` exit 0 with 190 passed in 2,159 s (limit 2,400 s; main's own recorded run took 2,105 s).
+After the merge of main 9568fb04f (one changed test file and documents) only typecheck, lint, check, this
+package's tests, that test file and the two `--reviewed` checks ran again. K6 there: navigation p95 86 ms,
+shell 319.67 kB, target met; higher than main's last recorded reading, but nothing outside
+`packages/ads-signals` imports the package.
+
+Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
+were used.
+
 ## Final build, track TIMPD1
 
 Track TIMPD1 added the decisions of the import (part 40) as pure code: five files of functions in
@@ -4366,7 +4416,7 @@ a `RangeError` for a count that is not a whole number from 0 on (`NaN` answered 
 for NFC against NFKC. The review of that step found two more cases in `keys.ts` (a page after `#` written
 without `/`, and a host without a letter or a digit), repaired the same way.
 
-**Corrections of the design review** (the design on this branch does not have them; the code does):
+**Corrections of the design review** (in the design since pull request 98, and in the code):
 `many_cleared` also stops at 10 or more emptied values that are more than half of all; `matchRows` counts
 the holders of a key before the taken ones are removed; `compareObject` has one group "not here for this
 person", which does not tell deleted from unreadable.
