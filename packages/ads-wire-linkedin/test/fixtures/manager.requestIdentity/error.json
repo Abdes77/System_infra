@@ -1,0 +1,33 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page gives 401 this meaning and shows no body; the text is the page's description. The class stays auth, as for every 401.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "identityId": "2414183"
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Malformed requests. Typically, the Access Control fields are invalid.",
+      "status": 401
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "auth",
+      "code": "401",
+      "message": "Malformed requests. Typically, the Access Control fields are invalid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

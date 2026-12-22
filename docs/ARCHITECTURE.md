@@ -32,6 +32,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
+| `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
 
 ## 2. Dependency rules
 
@@ -46,6 +47,7 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ledger        -> (none)
 purchasing    -> (none)
@@ -7535,6 +7537,118 @@ Track T14E (design `docs/design/part-14.md`; sections 3.2, 3.3, 4.2, 4.3, 4.4, 1
 **Client data.** `BlockRuntime.useMoney?(opts?)` and the wrapper `useMoney` of `@erp/blocks` return `MoneyState` (`status`, `context`, `rates`); the wrapper answers `{ status: 'ready', context: null, rates: null }` when the runtime has none. `@erp/runtime` has two queries: `money.context` (asked the first time a block calls `useMoney`, fresh five minutes) and `money.rates.table` (only with `rates: true` and `money.currencies`, fresh one hour), both without the 30-second poll; a successful mutation whose key starts with `money` invalidates them (`invalidateMoney`, `watchMoneyChanges`). `minorDigits` of `packages/blocks/src/fields/format.ts` returns `currencyDigits` of `@erp/money`, so browser and server agree. The shell loads none of it; K6's shell grew by 1.29 kB for the digit table (see `docs/DECISIONS.md`, `T14ES11: K6`).
 
 **Screens are deferred.** By the owner's rule of 9 December 2026 (no new UI until the mockups) the Company and Currencies pages, the currency select and converted amounts in the money input and the `convertMoney` setting of the blocks are not built; the data and procedures they call are, and `autobuild/UI_DEFERRED.md` lists the four rows. `docs/BLOCKS.md` is unchanged for the same reason.
+
+## LinkedIn ads wire (track TADL)
+
+Design `docs/design/part-41.md` sections 14.1, 14.2 and 11. The vendor's shapes, as read on 22 December
+2026, are in `docs/research/advertising-wire-linkedin.md`.
+
+**What it is.** `packages/ads-wire-linkedin` (`@erp/ads-wire-linkedin`) is LinkedIn's Marketing API,
+version 202611 (it ends on 16 November 2027), in the form of the shared wire contract of the advertising
+module: 23 operations, 5 manager operations and the reader of lead notifications. No app and no other
+package imports it yet; TADL2 binds it.
+
+**Its rule: it builds and reads, and sends nothing.** `build(ctx, input)` makes one request,
+`parse(ctx, input, response)` reads one answer. It is pure: no network, clock, randomness, database or
+Node module (`test/imports.test.ts`). A credential stands in a request only as
+`{{secret:oauthAccessToken}}`. `build` throws `TypeError` for an input that breaks the contract, and for
+one that asks what LinkedIn cannot do (below); `parse` never throws. It has one dependency, `@noble/hashes` (MIT), for SHA-256 and HMAC, and
+`"sideEffects": false`.
+
+**`wire.ts` is the shared copy** of design 14.1 and 14.2 after the repository's formatter (SHA-256
+`c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`, held by `test/contract-copy.test.ts`).
+Every wire holds the same bytes, so no wire changes it: a mistake in it goes back to the design.
+
+**Public surface.** `src/index.ts` exports `wire: AdsWire`, `WIRE_NOTES` and the types of `wire.ts`
+(`test/surface.test.ts`). `WIRE_NOTES` has 29 entries, by operation name (manager operations as
+`manager.<name>`, the hook as `leadHook`), each `{ page, read, confirmed, note }`. Read the note of an
+operation before using it. 11 entries are `confirmed: false`: no page of LinkedIn shows the shape whole.
+
+**Where a helper lives** (all in `src`):
+
+| Files | Hold |
+| --- | --- |
+| `constants.ts`, `notes.ts`, `adapter.ts` | platform, version, hosts, `maxResults`; `WIRE_NOTES`; the object `wire` |
+| `restli.ts`, `request.ts` | the only code that writes an address (`value`, `list`, `record`, `fields`, `literal`); `restRequest`, the path of an account, paging and size limits |
+| `ids.ts`, `json.ts`, `errors.ts` | URNs and id forms; reading a body without rounding large numbers, both kinds of paging; `readError`, `parsing`, `unreadable`, `createdId` |
+| `account-of.ts`, `amounts.ts`, `names.ts`, `days.ts` | `accountOf`; money as decimal text; the marker in a name; UTC days |
+| `accounts.ts`, `identities.ts`, `objects.ts`, `manager.ts` | accounts, pages and page roles, campaigns, ad groups and ads, manager operations |
+| `targeting.ts`, `bids.ts`, `create.ts`, `ads.ts`, `images.ts`, `changes.ts` | the writes and `findTargets` |
+| `figures.ts`, `leads.ts`, `lead-hook.ts`, `results.ts`, `hash.ts` | figures; lead forms, leads and the notification; results and the hashing of e-mail address and phone number |
+| `vendor/*.json` | LinkedIn's words the CRM-word check would refuse, its locales, the fixed English texts of a lead form |
+
+Fixtures (a build, an answer and an error per operation, each naming page and day) are in
+`test/fixtures/<operation>/`; `test/conformance.test.ts` runs them and prints "KAD14 28 of 28".
+
+**What a caller must know** (TADL2, TADH, TADM, TADC, TADS, TADI):
+
+- **Ids** go in and come out as bare numbers (`'123'`); the wire adds and removes the URN prefix. A member's,
+  a lead's and an image's id also have letters. An id of the wrong form throws.
+- **Accounts.** LinkedIn has no manager account: for manager operations `ctx.accountId` is the id of our
+  member who signed in, and `managerId` is null everywhere. `identityId` is the number of the organization
+  page. An account's time zone is always `'UTC'` (budget days and figures) and its `cap` is null.
+  `listIdentities` gives no page names: `name` is the id.
+- **What LinkedIn cannot do throws, also where the contract allows the input:** a campaign kind other than
+  `feed`, `localServices`, a budget on a campaign, keywords; an ad group without a page or a place, a place
+  by radius, a language or region outside `src/vendor/locales.json`, an age or gender limit for housing,
+  employment or credit; an ad with a video, a landing page over 500 characters, or without an image, primary
+  text or headline; a lead form with `notify`; an account in a currency LinkedIn does not take.
+- **Not everything is sent:** negative keywords and `requestId`; of an ad only the first image, primary text
+  and headline (no long headlines, logos, descriptions, `businessName`, paths, phone or `productIds`); of a new account only
+  name, currency and the page. `WIRE_NOTES` says it per operation.
+- **`accountOf`** reads the account back from a finished request. It is null for the operations that name
+  none: `listAccounts`, `listIdentities`, `findTargets`, `uploadImage`, `sendResults`,
+  `manager.createAccount`, `manager.findAccounts`, `manager.requestIdentity`, `manager.identityState`. It
+  throws when a request names two accounts or one it cannot read; take a throw as "do not send".
+- **Names.** The contract's campaign is LinkedIn's campaign group, its ad group a LinkedIn campaign, its ad a
+  creative. Budget, end, bid and targeting stand on the ad group; `setBudget` of a campaign throws.
+- **Drafts and the order to start.** A campaign is created `DRAFT`, and so is a `paused` ad group, because
+  LinkedIn allows only drafts inside a draft campaign. Both read back as `paused` and cannot spend. To start:
+  `setStatus` active for the campaign, then for its ad groups, then for the ads.
+- **A draft cannot be deleted through the contract.** `removed` sends `PENDING_DELETION`; LinkedIn asks for
+  `DELETE` on a draft and on an ad in a draft ad group, and the input does not say which it is. The request
+  is refused and the draft, which spends nothing, stays. An ad that LinkedIn still reviews cannot be paused:
+  pause its ad group.
+- **408** is `transient` with `outcome: 'unknown'`: look with `findByMarker` (accounts: `findAccounts`)
+  before creating again.
+- **Targeting.** Job functions, seniorities and firm sizes have no search at LinkedIn: the whole list is asked
+  for and the wire filters it. `country` of `findTargets` is not sent. A place is only `urn:li:geo:<id>`; the
+  older place URNs throw, because LinkedIn refuses them.
+- **Lead form** is sent as `PUBLISHED`, which is unconfirmed. If LinkedIn refuses it, nothing was created;
+  a draft followed by a publish would need an operation the contract does not have.
+- **Conversions.** `listConversions` leaves out disabled rules (LinkedIn refuses results for them), website
+  tag rules and rules another account shares. `createConversion` covers only the LinkedIn campaigns that
+  exist at that moment (at most 200): results for later ones are accepted but not counted.
+- **Results and `maxResults`.** `wire.maxResults` is 300. Measured: a result of the greatest length takes
+  826 bytes, 317 fit in the 262,144 bytes the gate sends, and 300 is the largest multiple of 50 among them
+  (`test/max-results.test.ts`; LinkedIn itself takes 5,000). E-mail address and phone number leave as
+  SHA-256 only. `key`, click ids and lead id leave as they are: never build one from an address or a number.
+  LinkedIn has no field for consent, so the caller decides first. One bad entry refuses the whole batch: it
+  is `invalid`, the others `conflict` with code `batch_rejected`, to be sent again without it. When LinkedIn
+  names no entry, the whole call is one error.
+- **A batch with nothing to send** (every result refused by the wire) has an empty `elements`: do not send
+  it; give `parse` an empty 200 answer to read each reason.
+- **`setBid` guesses the goal**, which the input lacks. A wrong guess is a 400 that changes nothing; replacing
+  the ad group is the safer way.
+- **`setEndDay`** sends one request over all ad groups (a batch for more than one) with a nested patch of the
+  end alone, unconfirmed. If
+  LinkedIn refuses it, the contract needs the start day as an input. After a failure in part (`outcome:
+  'unknown'`, `field` the ad group) read the ad groups back. It does not start a `COMPLETED` ad group again,
+  and about 400 ad groups do not fit in one request.
+- **Days times daily budget is not a promised limit:** LinkedIn may charge up to 150 % of the daily budget on
+  a day, and the wire sends no `pacingStrategy`.
+- **Empty pages with a cursor** can come from `findByMarker`, `listIdentities`, `manager.findAccounts` and
+  `listLeads`, which filter in `parse`: read to the end before "not there". `parse` sees only a token that
+  repeats at once, so whoever walks the pages needs a limit of its own.
+- **Leads.** LinkedIn uses a lead's id again when the same person sends the same form again, so know a lead by
+  its id and time together. `leadHook.read` gives no time and no lead content; read with `listLeads`.
+- **401** is `permission` when the message says that the member is not authorized or lacks lead access, else
+  `auth`. The page-role endpoint also answers 401 for wrong fields, so `auth` there need not mean a bad token.
+- **`truncated`.** A full, unfinished answer is class `unknown`, code `truncated`, never an empty or short
+  result (`readFigures` at 15,000 rows, `manager.identityState`).
+- **TADL2 adds `src/group-budget.ts` beside `wire`** for the total budget of a campaign group (design section
+  11), which the shared contract has no operation for; `test/surface.test.ts` holds the public surface and
+  changes with that export.
 
 ## Wire: Meta (track TADF)
 
