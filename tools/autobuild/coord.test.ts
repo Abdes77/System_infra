@@ -2,7 +2,7 @@
 // (autobuild/COORDINATION.md). The rules are tested on a made-up view of git; the last cases run
 // the real script against a throwaway repository with two clones, as two chains would.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -11,6 +11,7 @@ import {
   AWAY_H,
   accountOf,
   board,
+  cli,
   emptyState,
   gone,
   LANE_HOLD_H,
@@ -751,15 +752,52 @@ const sh = (cwd: string, ...args: string[]) => {
 // The script works on the repository of the folder it is run in. The selftest runs it only in a
 // clone whose origin is the throwaway repository, and checks that first: it must never write to
 // the origin of the repository this file lies in.
-const coord = (cwd: string, ...args: string[]) => {
+const throwaway = (cwd: string) => {
   if (!sh(cwd, 'remote', 'get-url', 'origin').startsWith(tmpdir()))
     throw new Error(`selftest outside its throwaway repository: ${cwd}`);
+};
+/** The script started as a program in `cwd`, as a chain starts it. */
+const program = (cwd: string, ...args: string[]) => {
+  throwaway(cwd);
   const r = spawnSync('node', [COORD, ...args], { cwd, encoding: 'utf8', env });
   return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
 };
+/**
+ * The same command without a new node process: what the program does with its arguments, with
+ * real git on the clone in `cwd`. A case with many commands starts far fewer processes this way
+ * and stays far from its time limit when the whole suite runs beside it.
+ */
+const coord = (cwd: string, ...args: string[]) => {
+  throwaway(cwd);
+  const lines: string[] = [];
+  try {
+    cli(args, cwd, (line: string) => lines.push(line));
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    return { code: 1, out: lines.join('\n').trim(), err: `refused: ${error.message}` };
+  }
+  return { code: 0, out: lines.join('\n').trim(), err: '' };
+};
 
-/** A bare origin whose main has the catalog and the archive of M1, and two clones of it. */
+/**
+ * A bare origin whose main has the catalog and the archive of M1, and two clones of it. It is
+ * built with git once; every case gets a copy of its own, with the clones pointed at the copied
+ * origin, so a case starts no git process before its first command.
+ */
+let template: string | undefined;
 function chains() {
+  template ??= build();
+  const base = mkdtempSync(join(tmpdir(), 'coord-selftest-'));
+  dirs.push(base);
+  cpSync(template, base, { recursive: true });
+  const [one, two] = ['one', 'two'].map((name) => join(base, name)) as [string, string];
+  for (const clone of [one, two]) {
+    const config = join(clone, '.git', 'config');
+    writeFileSync(config, readFileSync(config, 'utf8').replaceAll(template, base));
+  }
+  return { one, two };
+}
+function build() {
   const base = mkdtempSync(join(tmpdir(), 'coord-selftest-'));
   dirs.push(base);
   const origin = join(base, 'origin.git');
@@ -782,17 +820,33 @@ function chains() {
   sh(one, 'add', '.');
   sh(one, 'commit', '--quiet', '-m', 'catalog');
   sh(one, 'push', '--quiet', 'origin', 'HEAD:main');
-  const two = join(base, 'two');
-  sh(base, 'clone', '--quiet', origin, two);
-  return { one, two };
+  sh(base, 'clone', '--quiet', origin, join(base, 'two'));
+  return base;
 }
 
 describe('two chains on one repository', () => {
+  it('runs as a program in the clone it is started in', () => {
+    const { one } = chains();
+    // Before any chain has written, the board is read as it will start, and nothing is created.
+    expect(program(one, 'board')).toMatchObject({
+      code: 0,
+      out: expect.stringContaining('a  has not joined the board'),
+    });
+    expect(sh(one, 'ls-remote', 'origin', 'refs/heads/claude/coord')).toBe('');
+    expect(program(one, 'claim', 'A1')).toMatchObject({
+      code: 1,
+      err: expect.stringMatching(/^refused: name your chain with --chain/),
+    });
+    expect(program(one, 'beat', '--chain', 'a')).toMatchObject({
+      code: 0,
+      out: expect.stringMatching(/^chain a heard from at /),
+    });
+    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('1');
+    expect(sh(one, 'status', '--porcelain')).toBe('');
+  });
+
   it('share one board through the branch, and only one of them gets a track', () => {
     const { one, two } = chains();
-    // Before any chain has written, the board is read as it will start, and nothing is created.
-    expect(coord(one, 'board').out).toContain('a  has not joined the board');
-    expect(sh(one, 'ls-remote', 'origin', 'refs/heads/claude/coord')).toBe('');
     expect(coord(one, 'claim', 'A1')).toMatchObject({
       code: 1,
       err: expect.stringMatching(/^refused: name your chain with --chain/),
@@ -807,6 +861,16 @@ describe('two chains on one repository', () => {
       err: expect.stringMatching(/^refused: A1 is claimed by chain a/),
     });
     expect(coord(two, 'claim', 'B1', '--chain', 'b').code).toBe(0);
+    expect(coord(one, 'board').out).toContain('A1     claimed  no branch yet');
+    // The working trees were never touched, and the branch shares nothing with main.
+    expect(sh(one, 'status', '--porcelain')).toBe('');
+    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('4');
+    expect(() => sh(one, 'merge-base', 'origin/main', 'origin/claude/coord')).toThrow();
+  });
+
+  it('carry an order, a part number and the lane from one clone to the other', () => {
+    const { one, two } = chains();
+    expect(coord(two, 'claim', 'B1', '--chain', 'b').code).toBe(0);
     expect(coord(two, 'order', 'finish the launch items first', '--chain', 'b').out).toBe(
       'order 1 recorded for every chain',
     );
@@ -820,11 +884,7 @@ describe('two chains on one repository', () => {
     const text = coord(one, 'board').out;
     expect(text).toContain('1. pull request 5  B1  chain b');
     expect(text).toContain('a  heard from 0.0 h ago; orders read 1 of 1');
-    expect(text).toContain('A1     claimed  no branch yet');
-    // The working trees were never touched, and the branch shares nothing with main.
-    expect(sh(one, 'status', '--porcelain')).toBe('');
-    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('8');
-    expect(() => sh(one, 'merge-base', 'origin/main', 'origin/claude/coord')).toThrow();
+    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('5');
   });
 
   it('reads a later part from its own file, and reports what is left', () => {

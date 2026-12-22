@@ -1,0 +1,53 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The form of the page's sample, there for `totalBudget`.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "dailyMinor": 300
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "serviceErrorCode": 10007,
+      "code": "FIELD_VALUE_TOO_LOW",
+      "message": "/Campaign/dailyBudget/amount value 3.0 can't be lower than 10.00",
+      "status": 400,
+      "errorDetailType": "com.linkedin.common.error.BadRequest",
+      "errorDetails": {
+        "inputErrors": [
+          {
+            "code": "FIELD_VALUE_TOO_LOW",
+            "description": "/Campaign/dailyBudget/amount value 3.0 can't be lower than 10.00",
+            "minValue": "10.00",
+            "input": {
+              "inputPath": {
+                "fieldPath": "/Campaign/dailyBudget/amount"
+              },
+              "value": {
+                "decimalValue": "3.0"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "FIELD_VALUE_TOO_LOW",
+      "message": "/Campaign/dailyBudget/amount value 3.0 can't be lower than 10.00",
+      "retryAfterMs": null,
+      "field": "/Campaign/dailyBudget/amount",
+      "outcome": "not_applied"
+    }
+  }
+}
