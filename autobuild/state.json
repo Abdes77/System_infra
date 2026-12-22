@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:07:47Z",
   "runner": "01LiNex2UYkiYGWBn1cqxMM9",
   "lean": true,
-  "current": {
-    "id": "TADNS02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "7b5e1e7bfb3c303ac9a08f62e4aa12154233eac2",
-    "issued": false,
-    "issued_at": "2026-12-22T01:26:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADNS01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TADNS02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T01:36:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADNS02b": {
       "status": "todo",
@@ -73,13 +68,5 @@
     "TADNS10"
   ],
   "watchdog": "trig_014XaHadsYErrBbBFPEnd7Yd",
-  "runner_started_at": "2026-12-22T00:07:49Z",
-  "last_failure": {
-    "id": "TADNS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tadn-checks.mjs report TADNS02 'Limits:' 'Corrected:' 'Rule 14:'\" exited with code 1 (twice in a row). Last output:\ntadn-checks report: 1 problem(s)\n  autobuild/reports/TADNS02.md: no line that starts with \"Limits:\"",
-    "log": "autobuild/logs/TADNS02.build.1.log",
-    "at": "2026-12-22T01:26:04Z"
-  }
+  "runner_started_at": "2026-12-22T00:07:49Z"
 }
