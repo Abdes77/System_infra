@@ -278,21 +278,28 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
   return summary;
 }
 
+/** A loop of ticks `startFleetTicks` started: the fleet tick's, the rollout tick's (T11ES01b). */
+export interface TickLoop {
+  stop(): Promise<void>;
+}
+
 /**
- * The one stop handle of the staff worker and its fleet ticks, for `stopOnSignal`. The worker's
+ * The one stop handle of the staff worker and its loops of ticks, for `stopOnSignal`. The worker's
  * `stop()` is called first, before anything is awaited, so it takes no new job at once (what
- * `stopOnSignal` expects on an uncaught exception); the ticks stop beside it, and the handle
- * resolves when both ended. Stopping them one after the other would let the worker claim jobs for
- * as long as the running tick takes, then add the worker's grace on top.
+ * `stopOnSignal` expects on an uncaught exception); the loops stop beside it, and the handle
+ * resolves when all ended. Stopping them one after the other would let the worker claim jobs for
+ * as long as the running tick takes, then add the worker's grace on top. `ticks` is one loop, a
+ * list of loops, or null (none, as under FLEET_TICKS=off).
  */
 export function withFleetTicks(
   worker: WorkerHandle,
-  ticks: { stop(): Promise<void> } | null,
+  ticks: TickLoop | readonly TickLoop[] | null,
 ): WorkerHandle {
+  const loops: readonly TickLoop[] = ticks === null ? [] : 'stop' in ticks ? [ticks] : ticks;
   return {
     id: worker.id,
     async stop() {
-      const stopping = [worker.stop(), ...(ticks ? [ticks.stop()] : [])];
+      const stopping = [worker.stop(), ...loops.map((loop) => loop.stop())];
       const results = await Promise.allSettled(stopping);
       const failed = results.find((r) => r.status === 'rejected');
       if (failed) throw failed.reason;
@@ -304,11 +311,16 @@ export function withFleetTicks(
  * The staff worker's ticks: one tick of `budgetMs` every `everyMs`, never two at once in this
  * process (the next one starts `everyMs` after the start of the last, or at once when the last
  * took longer). `stop()` ends the timer and waits for
- * a running tick; it is safe to call again.
+ * a running tick; it is safe to call again. `tick` is any budgeted tick (default `runFleetTick`;
+ * the staff worker's second loop runs `runRolloutTick`).
  */
 export function startFleetTicks(
-  opts: { everyMs?: number; budgetMs?: number; tick?: typeof runFleetTick } = {},
-): { stop(): Promise<void> } {
+  opts: {
+    everyMs?: number;
+    budgetMs?: number;
+    tick?: (options: { budgetMs: number }) => Promise<unknown>;
+  } = {},
+): TickLoop {
   const everyMs = opts.everyMs ?? FLEET_WORKER_EVERY_MS;
   const budgetMs = opts.budgetMs ?? FLEET_WORKER_BUDGET_MS;
   const tick = opts.tick ?? runFleetTick;
