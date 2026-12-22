@@ -255,10 +255,12 @@ describe('cross-cutting attacks', () => {
       const sent = [w.b.ids.recordId, w.b.draftTypeId, w.b.ids.typeId];
       expect(leaksOf(answer.data, w.b, answer.status === 200 ? [] : sent), path).toEqual([]);
     }
-    // Control: A's preview knows A's own draft-only type (no role has rights on it: 403), the
-    // published configuration does not (404).
+    // Control: A's draft holds A's own draft-only type; a record call for it is NOT_FOUND in the
+    // preview as without it (records are answered from the published configuration).
+    const drafted = await callAs(app, preview, 'builder.draftGet', undefined);
+    expect(JSON.stringify(drafted.data)).toContain(w.a.draftTypeId);
     const own = await callAs(app, preview, 'records.list', { typeId: w.a.draftTypeId });
-    expect(own.status, JSON.stringify(own.data)).toBe(403);
+    expect(own.status, JSON.stringify(own.data)).toBe(404);
     const published = await callAs(app, asA(), 'records.list', { typeId: w.a.draftTypeId });
     expect(published.status, JSON.stringify(published.data)).toBe(404);
     await expectBUnchanged();

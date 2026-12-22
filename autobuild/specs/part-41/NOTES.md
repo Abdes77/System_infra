@@ -338,3 +338,7 @@ Written by the chain session as each spec writer reported (21 December 2026). Th
 - TADV: uses `adsReport`, `figuresOf` and the events `advertising.started`, `.stopped`, `.change.applied`, `.limit.near` (ids and codes only).
 - TADO: the procedures for exposure, breaker, seal and platform stop are TADO's; until then `tools/ads/platform-switch.mjs` (made by TADS). No exposure ceiling set means no managed spending.
 - TADY: TADS calls `setBudget` only for the managed part, by a person, after the terms; funds are locked third, after `ads_settings` and `ads_months`.
+
+### From the running tracks (added as they report)
+
+- TADT, 22 December 2026, from TikTok's own pages (`docs/research/advertising-wire-tiktok.md` on `claude/final-build-tadt`): (1) ads run only under a linked TikTok account, and with one TikTok requires `call_to_action_id`, which `CreateAdInput` cannot carry; the wire sends `call_to_action_list` and marks it unconfirmed, and `createAd` may be refused until the contract carries the id: TADT2's first step settles it with the live check and, if needed, proposes the contract change to the chain session before any other wire is touched. (2) TikTok approves the management of Smart+ campaigns per advertising account, so every new managed account needs its own approval: a task of TADM's list per account, and an owner line. (3) Any payment portfolio, not only a shared one, makes the balance reading doubtful: TADM and TADT2 treat TikTok's balance as a hard limit only for accounts without one.

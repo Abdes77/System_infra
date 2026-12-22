@@ -20,10 +20,12 @@ import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { portalDomains } from './portal-domains.ts';
 import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
@@ -70,8 +72,10 @@ export const procedures = {
   knowledge,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
+  money,
   org,
   people,
+  portalDomains,
   portalSettings,
   portalUsers,
   print,

@@ -1,0 +1,16 @@
+{
+  "id": "workflow.step.seat-count",
+  "task": "workflow.step",
+  "kind": "quality",
+  "instruction": "How many seats does the customer ask for in the e-mail below? Give the number.\nE-mail: \"Hello, we would like to start in March with 25 seats and grow later.\"",
+  "output": {
+    "kind": "number"
+  },
+  "standIn": {
+    "text": "25"
+  },
+  "expect": {
+    "answer": 25
+  },
+  "note": "A count taken from a sentence."
+}

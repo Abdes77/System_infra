@@ -688,6 +688,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
       '@erp/records':
         specifier: workspace:*
         version: link:../records

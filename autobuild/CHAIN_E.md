@@ -88,9 +88,13 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 - **Merge.** Never red, never while `origin/claude/final-build-b` holds an unexpired
   `MERGE_LOCK`, never between two pull requests chain C has lined up (`autobuild/CHAIN_C.md`),
   and by the lane of `autobuild/COORDINATION.md` once that file is in `main` and switched on.
-- **The board.** `autobuild/coord.mjs` and `autobuild/COORDINATION.md` are not in `main` on
-  21 December 2026 (pull request 101). When they are, the chain session registers part 41 and
-  claims chain E's tracks with the tool. The board is never edited by hand.
+- **The board.** `autobuild/COORDINATION.md` and `autobuild/coord.mjs` are in `main` since
+  22 December 2026 (pull request 101), in the state "proposed, not switched on": a chain joins
+  when the owner tells its conversation to. Until the owner says so here, chain E works by this
+  file. Two of its rules chain E follows already: a failed GitHub job on a test the pull request
+  does not touch is re-run once and no more, and nothing a track adds may stop a hosted app from
+  starting. When chain E joins: its tracks are added to `autobuild/tracks.json` on `main` by a
+  pull request, then claimed with the tool. The board is never edited by hand.
 
 ## Decisions
 
@@ -116,7 +120,8 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   `records.csv`), which stops every build step of every track. The fix of chain B's pull request
   103 (commit `511d6c20`, five test files that grant the feature themselves) was taken into the
   chain session's branch unchanged, without its line in `docs/DECISIONS.md`; the tracks merge that
-  branch. When pull request 103 is in `main` the same lines meet and merge cleanly.
+  branch. Pull request 103 was merged into `main` minutes later (`4c7e7e79`), and `main` was
+  merged into the chain session's branch (`777dba10`): the five files are the same.
 
 ## Where chain E is
 
@@ -140,4 +145,4 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
 
-The plan, the design and the ten specs are pull request 104 into `main`, opened on 21 December 2026. `verify` on `main` was red that evening (a test's setup, since pull request 71; pull request 103 of chain B fixes it): pull request 104 is merged only after that fix is in `main` and merged into its branch, and the tracks take `main` in again before they report "ready".
+The plan, the design and the specs are pull request 104 into `main`, opened on 21 December 2026; it is merged when `verify` and `e2e` are green on its head.

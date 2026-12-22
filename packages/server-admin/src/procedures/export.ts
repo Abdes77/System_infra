@@ -31,6 +31,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLATFORM_TABLES = [
   { table: 'tenants', column: 'id', order: 'id' },
   { table: 'tenant_domains', column: 'tenant_id', order: 'hostname' },
+  { table: 'portal_domains', column: 'tenant_id', order: 'hostname' },
   { table: 'tenant_overrides', column: 'tenant_id', order: 'tenant_id' },
   { table: 'tenant_billing', column: 'tenant_id', order: 'tenant_id' },
   { table: 'usage_daily', column: 'tenant_id', order: 'day, metric' },
