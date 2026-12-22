@@ -26,9 +26,12 @@ export function jsonNumberText(source: string): string | null {
   return /^-?\d+$/.test(source) && !Number.isSafeInteger(value) ? source : numberText(value);
 }
 
-/** At most `max` UTF-16 units of a text, never ending in half a surrogate pair. */
+/**
+ * At most `max` UTF-16 units of a text, never ending in half a surrogate pair. A cut text is a copy,
+ * since a slice would keep the whole of a long one in memory.
+ */
 export function cutText(text: string, max: number): string {
   if (text.length <= max) return text;
   const splits = /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(Math.max(max - 1, 0), max + 1));
-  return text.slice(0, splits ? max - 1 : max);
+  return Buffer.from(text.slice(0, splits ? max - 1 : max), 'utf16le').toString('utf16le');
 }
