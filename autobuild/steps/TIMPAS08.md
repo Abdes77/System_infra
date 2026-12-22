@@ -19,11 +19,13 @@ What the reviews left open is settled, the limits hold at their edges, and the c
 
 - `packages/intake/**` (track TIMPK's; never a stand-in for it either), `packages/server/src/adapters/model.ts`,
   `docs/contracts/**`, `**/test/contract/**`, `apps/**`, `templates/**`. No migration, online step, procedure or screen.
+- **Do not open packages/intake/test/fixtures/held-out/** or **fixtures/fresh/**, nor print a cell, header, id or miss of them, and change nothing for a figure of theirs.
 - An existing test, case or check: the gate refuses a removed or changed line in them. Your reviewer may correct one that is wrong and names it under `Tests corrected:` in the review report. `packages/server/src/ai/**`, the other tasks' cases, eval.test.ts, builder.test.ts.
 
 ## Interfaces
 
 - **First** compare the package's exports with what these files import. A name that is gone or changed: adapt here, say so under `Package changes:`.
+- **If ai-map-types.ts still has the mark `TIMPKS09E replaces this`**: replace that function by the call of `proposePlan` with `types`, first of all; its tests pass unchanged.
 - Every line under `Left for TIMPAS08:` gets an answer in the report: repaired (with the test) or not, with the reason. Every test finding likewise.
 - **Limits at their edge**, each one below, at and above: 12 columns asked, 60,000 characters, names of 200, 20 rows, 5 examples of 80 characters, 50 objects, 200 fields, 2,000 map entries, the plan's byte limit, 50 entries of `stillToAsk`, 500 positions in `done.dates`, `timeLimitMs` of 0, −1, NaN, 19,999, 20,000, 20,001, and 5,000 ms left after the rules.
 - **Reliability**: two calls at once for one tenant (usage of both counted, no shared state between them); the reader of the tenant's state fails for one and not for the other; no timer or listener stays behind after a call (100 calls, counted).
@@ -54,7 +56,7 @@ What the reviews left open is settled, the limits hold at their edges, and the c
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
 - `pnpm test packages/server/test/intake packages/server/test/ai-eval tools/kpi/test/intake-map.test.ts` passes, with at least 12 new tests titled `limit:` or `reliable:` in `ai-map-limits.test.ts`
 - `node tools/kpi/intake-map.mjs --print --gate` exits 0
-- the report has `Settled:` (each open line and its answer), `Package changes:`, `Time:` and `Left open:`
+- the report has `Settled:` (each open line and its answer), `Package changes:`, `Fresh:` (what `intake-map-fresh.test.ts` prints now, beside TIMPAS06B's; a difference with its cause, never repaired for the figure), `Time:` and `Left open:`
 
 ## Out of scope
 

@@ -44,9 +44,42 @@ applied in another form than the critic's first proposal (A5, A8, A11, B5); the 
 | B9 | TIMPAS09's review adds little | Accepted. Review opus, medium. |
 | B10 | TIMPAS06 is too big | Accepted. TIMPAS06 (run and readings, sonnet, high) and TIMPAS06B (ceiling and tuning, opus, high). |
 | B11 | `none` sends counts | Accepted, with A9. |
-| B12 | `source` cannot be computed | Accepted. `goOn.source`, a `goes on:` test (TIMPAS04). |
+| B12 | `source` cannot be computed | Accepted. `goOn.source`, a `goes on:` test (TIMPAS04). Now optional, see C4. |
 | B13 | A repeated reading cannot be recovered | Accepted. TIMPAS09: delete this step's own earlier row first. |
 | B14 | "Added lines only" has no command | Accepted. TIMPAS01's gate, against the commit before the step instead of a fixed one, so that a merge of `main` does no harm. |
+
+## Rulings of the chain session
+
+After the review the chain session answered on the call. TIMPAS01 (TIMPAS01A since a replan) was under build and is unchanged.
+
+| # | Ruling | Where |
+| --- | --- | --- |
+| C1 | `stillToAsk` as `{ table, from }[]`; the core stores it unread and looks only at whether it is empty | SPEC Q40.64, TIMPAS02 `ToAsk`, TIMPAS04 contract 1 |
+| C2 | Failed tables count as asked and are reported in `dropped` | TIMPAS04 `Unfinished`: `not_finished` (asked, no result), `not_asked` (the call stopped before the model) |
+| C3 | Withholding is TIMPA's alone; no value of any row leaves at `none` | TIMPAS02 "What is sent", three tests `samples: none`, report line `At none:`; TIMPAS04 on the request that was sent; TIMPAS07 attack 2. Options' labels of `targets` are the customer's set-up and are sent; the kind of a column is the one thing read off cells, as design part-40-core 4.4 says |
+| C4 | `goOn` works from `{ plan, stillToAsk }` alone | TIMPAS04 `openOf`, `readToAsk`, `done` on the first entry; TIMPAS06 runs every case that way. Replaces A10's and B12's need of `open` and `source` |
+| C5 | `goOn: { plan }` is a first call; what a profile or person settled stays | TIMPAS04 contract 1 and "What is open"; TIMPAS02 `askableColumns` (only a new field as rule O8 writes it is the rules' own), TIMPAS03 rule 1 |
+
+## After TIMPKS09D
+
+| # | Fact or ruling | Where |
+| --- | --- | --- |
+| D1 | `proposePlan` is merged before TIMPAS03 | TIMPAS03 on; no merge after TIMPAS05, the one before TIMPAS08 stays (see E1 for TIMPKS09E). Replaces part of B2 |
+| D2 | What the briefs had wrong about it | A date question is asked on a new field too, and from two alternatives on; a reference is unresolved whatever the reason of the match; a table without data, unnamed or of a repeated name is `type_unknown`; a repeated column name means its first column; a new field is shared between tables of a type only when equal (TIMPAS03 rules 2, 3, 5, 6; TIMPAS04 `openOf`). `openOf` so written was tried in a scratch folder against `proposePlan` on the 40 open tables, alone and three a file, with and without new fields: 156 of 156 equal |
+| D3 | The figures to plan with | The code has the limits 0.5 and 0.1 (`O1 outcome: FALLBACK`): fresh tables 33.3 % right, 1.6 % wrong, type 47.6 %. 49.2 % and 66.6 % belong to 0.45 and 0.05, which were taken back there and come again with TIMPKS09E. Nothing asserts a share or a limit, so both pairs hold |
+| D4 | Cases like an unknown file | TIMPAS05: 12 files more, tests `shape:`; 54 quality cases |
+| D5 | The fresh tables are measured, never tuned on | TIMPAS06 does not run on them; TIMPAS06B once, after its tuning, in a test of its own that asserts no share; TIMPAS08 and 09 repeat the figure |
+| D6 | More calls per file | TIMPAS06B `Calls per file:`; the size of 12 columns stays |
+| D7 | Models | Reviews of TIMPAS08 and TIMPAS09 opus, high (replaces B8's rule for them and B9). The steps keep their models: TIMPAS03 to 07 use two packages or guard the tenant's data, and none is dearer than opus, high |
+
+## A type given by the caller (TIMPKS09E)
+
+| # | Ruling | Where |
+| --- | --- | --- |
+| E1 | `proposePlan` gets `types`; we write no second copy of its rules | TIMPAS03B `settleTypes`. Merge before it; TIMPAS04 is of kind `integrate` and stops the run for that, TIMPAS05 no longer |
+| E2 | What can go first goes first | Order 03, 05, 04, 03B. The old TIMPAS03 is split where a function ends: `mergeProposal` fills tables that have a type (`no_type` else, for good), `settleTypes` gives one. No stub: until 03B an open type stays open, and nobody calls `proposeWithModel` before TIMPS1. TIMPAS06 needs 03B, since cases without a type cannot pass before |
+| E3 | If TIMPKS09E is not pushed when nothing else is left | The fallback in TIMPAS03B, one marked function behind the same shape; TIMPAS08's gate refuses the mark |
+| E4 | No share, no limit value in a test | TIMPAS05 `shape:` by counts of clear cases; TIMPAS06B's ceiling tests check each right answer, shares are printed. Replaces D4's shares. KIMP2's own targets and the 85 % of a quality case stay: they count only what was asked |
 
 ## Warnings of `validate`
 

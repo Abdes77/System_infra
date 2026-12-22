@@ -1,7 +1,7 @@
 # TIMPAS04 · The call
 
-Needs from TIMPK: `proposePlan({ tables: { table, profiles }[], targets, dictionary, hints? }) → { plan, open }`, step TIMPKS09 (which brings
-TIMPKS07 and TIMPKS08 with it). It was merged after TIMPAS05 (its report, `Plan changes needed:`).
+Needs from TIMPK: `proposePlan({ tables: { table, profiles }[], targets, dictionary, hints? }) → { plan, open }` (TIMPKS09D), here since
+the merge before TIMPAS03.
 
 ## Outcome
 
@@ -24,6 +24,7 @@ model or the credit does, the caller gets a valid plan and never an error for th
 
 - `packages/intake/**` (track TIMPK's; never a stand-in for it either), `packages/server/src/adapters/model.ts`,
   `docs/contracts/**`, `**/test/contract/**`, `apps/**`, `templates/**`. No migration, online step, procedure or screen.
+- **Do not open packages/intake/test/fixtures/held-out/** or **fixtures/fresh/**, nor print a cell, header, id or miss of them.
 - `packages/server/src/ai/**`; ai-map-request.ts, ai-map-answer.ts and their tests, unless a fault shows: then the smallest repair with a test, under `Deviations`.
 
 ## Interfaces
@@ -52,11 +53,11 @@ export function readToAsk(stored: unknown, tables: readonly MapTable[]): ToAsk[]
 2. **Tables and profiles are passed whole**, all rows, all examples and formats, at every `samples` value. This function alone withholds; a caller that strips them loses choices, references, ids and number signs. At the setting `off` the caller does not call.
 3. **What was asked and failed counts as asked**: it is not in `stillToAsk` (it would repeat for ever) but in `dropped`, with a code, so that the person can be told which tables the AI did not finish. `dropped` and `taken` are those of this one call.
 
-**What is open, read off a plan** (`openOf`, when `goOn.open` is absent; in the order of TIMPK's rule O9)
-- `type_unknown`: a table with data that no plan object names.
-- A column with data that no field, `sourceId` or currency of its object reads: `reference_unresolved` when `matchHeaders` gives it (reason `key`, `label` or `concept`) a reference field nothing fills, else `column_unmatched`.
-  One that only another table's reference reads is still unmatched. The rules' own new fields are not in `open`; `askableColumns` finds them.
-- `date_order`: a `date` or `dateTime` field whose profile has `dateAlternatives` and whose format is the first of them, for so the rules write it; not when `done.dates` names it. Any other format was chosen by somebody.
+**What is open, read off a plan** (`openOf`, when `goOn.open` is absent; in the order of TIMPK's rule O9, as `openColumns` of propose.ts has it; tried on the 40 open tables, alone and three a file: equal every time)
+- `type_unknown`: every table that no plan object names, one without data too, and the second table of a repeated name.
+- A column with data that no field, `sourceId` or currency of its object reads: `reference_unresolved` when `matchHeaders` gives it, for whatever reason, a reference field nothing fills, else `column_unmatched`.
+  A plan means the first column of a repeated name, so a later one is `column_unmatched`. One that only another table's reference reads is still unmatched. The rules' own new fields are not in `open`; `askableColumns` finds them.
+- `date_order`: a field, **a new one too**, with a `date` or `dateTime` transform whose profile has two or more `dateAlternatives` and whose format is the first of them, for so the rules write it; not when `done.dates` names it. Any other format was chosen by somebody.
 - What a plan cannot show, each a line in the header: a first alternative that a person or profile confirmed, a new field a person kept as the rules made it, a column left out on purpose. These may be asked; what changes is in `taken`.
 
 **What travels in `stillToAsk`** beside `{ table, from, type? }`: `done` on its first entry. `ai`: an item was taken in some call. `dates`: date questions the model answered with the pattern that stood, as table
@@ -64,7 +65,7 @@ name and column positions, at most 500. No header and no cell. An empty list car
 **It comes back from a store, so `readToAsk` checks it** (zod, entry by entry): a table of the file, not named twice, name up to 200 characters; `from` a whole number from 0 to its last column. An entry that does not fit is left out, a `done` that does not fit alone; unknown members fall away.
 What is no list, `null` too, is an empty one: done, never "nothing asked yet".
 
-**Order.** The clock starts on entry and `timeLimitMs` covers everything, the rules too: 20,000 when absent, not a positive number or larger (a hosted function ends after 30 s, and the rules may take 10 s).
+**Order.** The clock starts on entry and `timeLimitMs` covers everything, the rules too: 20,000 when absent, not a positive number or larger (a hosted function ends after 30 s, and the rules took 0.4 to 3.8 s for 500 columns).
 1. Without `goOn`: `proposePlan`; with it the rules do not run and its plan stands wherever the turn fails. Entries of `goOn.open` for tables or columns that are not in the file are left out.
 2. `readToAsk`, `openOf`, `buildMapRequest` (all pure). `asked` empty: the plan, `stillToAsk` empty, nothing counted.
 3. Less than `MIN_TURN_MS` (5,000) left. Without `goOn`: no turn, `stillToAsk` full, and the next call skips the rules. With `goOn`: the turn is made with what is left, so a caller that repeats always ends.
@@ -73,7 +74,7 @@ What is no list, `null` too, is an empty one: done, never "nothing asked yet".
 5. `intakeAiHooks.ready(route, 'intake.map')`, by default `textModelReady`: false without a model setting, so the stand-in never answers a customer.
 6. `quotaRefusal(…, 'ai.tokens_month')`, then `countDaily` last, so a refused call uses up no allowance. Count `ai_requests` 1 a turn.
 7. **One `askModel` call**: task `intake.map`, `tools: {}`, no `toolChoice`, `output: mapAnswerSchema`, `maxRetries: 0`, `timeoutMs`, `abortSignal`.
-8. `readMapAnswer`, `mergeProposal`; `source` is `rules+ai` once an item was taken now, else `goOn.source`, else by `done.ai`, else `rules`.
+8. `readMapAnswer`, `mergeProposal` (an open type stays open until TIMPAS03B puts its function between the two; nobody calls `proposeWithModel` before TIMPS1); `source` is `rules+ai` once an item was taken now, else `goOn.source`, else by `done.ai`, else `rules`.
 
 **How each ending is answered**
 
@@ -131,8 +132,8 @@ Without `counters` of the caller, write your own with `writeUsage` and add them 
 - `asks:` one turn at most (counted with `setModelTurnListenerForTests`); a tenant with `ai.route_eu` stays on `eu` when the caller says `default`; another tenant's feature or credit has no effect; `samples: 'none'` puts no value of any row into the request that was sent, on the first and on a later call; a file with only unaskable names uses no allowance
 - `usage:` each of the three estimates, the counters written once, a failed write
 - `live:` with a stubbed `fetch`: one HTTP request on a 529 and on a 429, the schema in `output_config.format`, no tool, the time limit reaches the request, usage of a misfit answer counted; two requests only with a fallback model set
-- the report has `Retries:`, `Interface:` (the contract above as built) and `For TIMPS1:` (how its port maps to it)
+- the report has `Retries:`, `Interface:` (the contract above as built), `For TIMPS1:` (how its port maps to it) and `Plan changes needed:` with this line, word for word (kind `integrate`: the run stops here for it), and any later brief that no longer fits: `- before TIMPAS03B: merge origin/claude/final-build-timpk (TIMPKS09E, without its run files) if it is pushed, then node autobuild/ab.mjs next; if not, next all the same: TIMPAS03B has its fallback.`
 
 ## Out of scope
 
-- A procedure, saving the plan, the customer's setting (TIMPS1). Running the evaluation (TIMPAS06).
+- Settling a table's type (TIMPAS03B). A procedure, saving the plan, the customer's setting (TIMPS1). Running the evaluation (TIMPAS06).

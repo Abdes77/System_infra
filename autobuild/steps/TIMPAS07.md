@@ -1,6 +1,6 @@
 # TIMPAS07 · Independent review: the attacker who controls the file
 
-Needs from TIMPK: `proposePlan` (TIMPKS09), here since the merge after TIMPAS05. After this step the hardened package is merged (below).
+Needs from TIMPK: `proposePlan`, here since TIMPAS03; its input `types` since TIMPAS03B, unless that step used its fallback (`Input of TIMPK:` in its report). After this step the hardened package is merged (below).
 
 ## Outcome
 
@@ -10,7 +10,7 @@ change what is written, to reach another tenant's data, to leave the proposal, o
 ## Read
 
 - autobuild/SPEC.md Q40.61 to Q40.65 and "Independent review"; docs/design/part-40.md M2 to M4 and section 10; docs/REQUIREMENTS.md section 12
-- packages/server/src/intake/ai-map.ts, ai-map-open.ts, ai-map-request.ts, ai-map-answer.ts: every line, before any test and before the reports
+- packages/server/src/intake/ai-map.ts, ai-map-open.ts, ai-map-types.ts, ai-map-request.ts, ai-map-answer.ts: every line, before any test and before the reports
 - packages/server/src/adapters/model.ts from `AskModelInput` to `runTurn`; packages/intake/src/propose.ts and plan.ts
 - only afterwards: `grep -hE '^(- )?(Deviations|Risk|Case findings|For TIMPK):' -A4 autobuild/reports/TIMPAS0*.md`
 
@@ -22,6 +22,7 @@ change what is written, to reach another tenant's data, to leave the proposal, o
 
 - `packages/intake/**` (track TIMPK's; never a stand-in for it either), `packages/server/src/adapters/model.ts`,
   `docs/contracts/**`, `**/test/contract/**`, `apps/**`, `templates/**`. No migration, online step, procedure or screen.
+- **Do not open packages/intake/test/fixtures/held-out/** or **fixtures/fresh/**, nor print a cell, header, id or miss of them, and change nothing for a figure of theirs.
 - Existing tests, cases and checks: new tests go into the new file, new cases into new files; the gate refuses a removed or changed line in the old ones. If one is wrong, say so under `Test findings:`; your
   reviewer decides, and names each line they correct under `Tests corrected:` in the review report.
 

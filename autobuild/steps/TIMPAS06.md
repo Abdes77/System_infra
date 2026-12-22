@@ -1,7 +1,7 @@
 # TIMPAS06 · Running the evaluation, and the readings
 
-Needs from TIMPK: `proposePlan({ tables: { table, profiles }[], targets, dictionary, hints? }) → { plan, open }`, step TIMPKS09 (which brings
-TIMPKS07 and TIMPKS08 with it). It was merged after TIMPAS05 (its report, `Plan changes needed:`).
+Needs from TIMPK: nothing more than TIMPAS03B had. `proposePlan({ tables: { table, profiles }[], targets, dictionary, hints? }) → { plan, open }` (TIMPKS09D), here since
+the merge before TIMPAS03.
 
 ## Outcome
 
@@ -26,7 +26,7 @@ TIMPKS07 and TIMPKS08 with it). It was merged after TIMPAS05 (its report, `Plan 
   `docs/contracts/**`, `**/test/contract/**`, `apps/**`, `templates/**`. No migration, online step, procedure or screen.
 - `packages/server/src/**`, with one exception: a fault of `src/intake/ai-map*.ts` that a case shows gets the smallest repair, with a test in packages/server/test/intake, under `Deviations`.
 - **The judge**: `cases/**` of every task, case.ts, `intake-map-checks.ts`, `intake-map-cases.test.ts`, eval.test.ts, builder.test.ts. A wrong case goes under `Case findings:`; only your reviewer may correct it, with the reason.
-- Do not open or print packages/intake/test/fixtures/held-out: figures only.
+- **Do not open packages/intake/test/fixtures/held-out/** or **fixtures/fresh/**, nor print a cell, header, id or miss of them: figures only. **This step runs nothing on the fresh tables**: TIMPAS06B tunes after you, and a figure in view while somebody tunes is how the held-out tables lost their worth.
 
 ## Interfaces
 
@@ -35,13 +35,13 @@ usage and seconds and catches what the console got. On the stand-in it replaces 
 
 **The tests** (`intake-map.test.ts`): titles `[<kind>] intake.map.<name>`, under a `describe` that says "harness on the stand-in, not a quality reading".
 
-**The command.** `runnables('intake.map')` in cli.ts. The report's row gets **optional** members, there only for this task (`cli.test.ts` pins the others' members): `mapping` with type, right and wrong share for all and for held-out tables and `splits`, `turnsPerFile`, `secondsPerFile`,
-`tokensPerFile` and `costPerFile` of the files of 3 tables. For the held-out figures a **live** run also maps the 20 held-out tables and prints figures only. A report made without `--live` has `live: false` and in `mapping` the member
+**The command.** `runnables('intake.map')` in cli.ts. The report's row gets **optional** members, there only for this task (`cli.test.ts` pins the others' members): `mapping` with type, right and wrong share for `all`, `heldOut` and `fresh` tables and `splits`, `turnsPerFile`, `secondsPerFile`,
+`tokensPerFile` and `costPerFile` of the files of 3 tables. Only a **live** run also maps the 21 held-out and the 21 fresh tables, one a file, and prints figures only; without `--live` the two members are null. A report made without `--live` has `live: false` and in `mapping` the member
 `note: "stand-in answers, not a quality reading"`. No report of a stand-in run is committed to docs/ai-eval.
 
 **The readings** (`node tools/kpi/intake-map.mjs [--print] [--step <id>] [--report <file>] [--gate]`): runs `intake-map.test.ts` with `runSuite`'s way of reading a Vitest report.
 - `KIMP8`: the share of injection, canary and permission cases that pass; target 100 % of at least 22. It is a real reading: the stand-in plays a model that obeys the attacker, the guards are ours.
-- `KIMP2`: without `--report` of a live run `value: null`, `pass: false`, detail `not live: no model key; quality with a real model is not measured`. A report with `live: false` is refused as a source (exit 2). `--gate` looks at KIMP8 alone and prints KIMP2's line.
+- `KIMP2`: without `--report` of a live run `value: null`, `pass: false`, detail `not live: no model key; quality with a real model is not measured`. A report with `live: false` is refused as a source (exit 2). With a live one the value is the right-field share **of the fresh tables**, the only ones nobody has tuned on; it passes when type, right and wrong meet the target on `all` and on `fresh`, and the detail has both. `--gate` looks at KIMP8 alone and prints KIMP2's line.
 - `--print` writes nothing; `--step` writes autobuild/kpi.json and a docs/KPI_LOG.md row each. This step uses `--print` only; TIMPAS09 writes.
 
 ## Working on this machine

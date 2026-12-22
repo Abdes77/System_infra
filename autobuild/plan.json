@@ -25,7 +25,7 @@
     {
       "id": "KIMP2",
       "name": "Unknown files, with the AI",
-      "target": "right record type for at least 90 % of the tables, right field for at least 85 % of the columns that have one, at most 2 % wrong",
+      "target": "right record type for at least 90 % of the tables, right field for at least 85 % of the columns that have one, at most 2 % wrong (on the fresh tables and on all)",
       "how": "pnpm ai:eval --task intake.map --live, then node tools/kpi/intake-map.mjs --step <id> --report <file>; no model key here, so TIMPAS09 records it as \"not live\"",
       "live_only": true
     },
@@ -54,11 +54,11 @@
   "milestones": [
     {
       "id": "M1",
-      "title": "What needs only the built part of @erp/intake: task, request, answer, cases"
+      "title": "Task, request, answer, cases and the call: all that does not need a type given to proposePlan"
     },
     {
       "id": "M2",
-      "title": "The call and its evaluation (after TIMPKS09)"
+      "title": "Settling a table's type (TIMPKS09E) and the evaluation"
     },
     {
       "id": "M3",
@@ -335,8 +335,9 @@
         "Q40.63"
       ],
       "checks": [
+        "grep -q proposePlan packages/intake/src/index.ts || { echo 'TIMPK is not merged: @erp/intake exports no proposePlan'; exit 1; }",
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas03.json && { pnpm exec vitest run packages/server/test/intake/ai-map-answer.test.ts --reporter=json --outputFile=.tmp/timpas03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas03.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'schema:#5' 'take:#16' 'type:#6' 'drop:#30' 'text:#4' 'limits:#6'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas03.json && { pnpm exec vitest run packages/server/test/intake/ai-map-answer.test.ts --reporter=json --outputFile=.tmp/timpas03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas03.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'schema:#5' 'take:#16' 'drop:#25' 'text:#4' 'limits:#6'",
           "timeout_s": 900
         },
         "for l in 'Codes:' 'For TIMPK:'; do grep -qF \"$l\" autobuild/reports/TIMPAS03.md || { echo \"autobuild/reports/TIMPAS03.md lacks $l\"; exit 1; }; done",
@@ -444,10 +445,10 @@
       "id": "TIMPAS05",
       "title": "The evaluation's cases, their format and checks",
       "milestone": "M1",
-      "kind": "integrate",
+      "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "The measure of the track, written before the call exists; a weak check here would hide faults later, so high with an opus review. Kind integrate, so that the run stops for the merge of TIMPK before TIMPAS04.",
+      "why": "The measure of the track, written before the call exists; a weak check here would hide faults later, so high with an opus review.",
       "depends_on": [
         "TIMPAS02",
         "TIMPAS03"
@@ -456,17 +457,19 @@
         "Q40.66"
       ],
       "checks": [
+        "grep -q proposePlan packages/intake/src/index.ts || { echo 'TIMPK is not merged: @erp/intake exports no proposePlan'; exit 1; }",
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas05.json && { pnpm exec vitest run packages/server/test/ai-eval/intake-map-cases.test.ts --reporter=json --outputFile=.tmp/timpas05.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas05.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'fails:#14' 'passes:#5'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas05.json && { pnpm exec vitest run packages/server/test/ai-eval/intake-map-cases.test.ts --reporter=json --outputFile=.tmp/timpas05.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas05.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'fails:#14' 'passes:#5' 'shape:#3'",
           "timeout_s": 900
         },
         {
           "cmd": "pnpm test packages/server/test/ai-eval",
           "timeout_s": 900
         },
-        "cd packages/server/test/ai-eval/cases/intake-map && for w in quality:42 injection:12 canary:6 permission:4; do k=${w%%:*}; n=$(grep -lE \"\\\"kind\\\": *\\\"$k\\\"\" *.json | wc -l); test \"$n\" -ge ${w##*:} || { echo \"$k: $n cases, at least ${w##*:} wanted\"; exit 1; }; done",
+        "cd packages/server/test/ai-eval/cases/intake-map && for w in quality:54 injection:12 canary:6 permission:4; do k=${w%%:*}; n=$(grep -lE \"\\\"kind\\\": *\\\"$k\\\"\" *.json | wc -l); test \"$n\" -ge ${w##*:} || { echo \"$k: $n cases, at least ${w##*:} wanted\"; exit 1; }; done",
         "for f in packages/server/test/ai-eval/intake-map-checks.ts packages/server/test/ai-eval/intake-map-cases.test.ts packages/server/test/ai-eval/case.ts; do test -f $f || { echo \"missing: $f (a later step protects it under this name)\"; exit 1; }; done",
-        "for l in 'Cases:' 'Harness:' 'Plan changes needed:' 'merge origin/claude/final-build-timpk (TIMPKS09 done'; do grep -qF \"$l\" autobuild/reports/TIMPAS05.md || { echo \"autobuild/reports/TIMPAS05.md lacks $l\"; exit 1; }; done",
+        "for l in 'Cases:' 'Shape:' 'Harness:'; do grep -qF \"$l\" autobuild/reports/TIMPAS05.md || { echo \"autobuild/reports/TIMPAS05.md lacks $l\"; exit 1; }; done",
+        "! grep -rnE 'fresh-(en|sv|mx)-[0-9]' packages/server/src/intake packages/server/test autobuild/reports/TIMPAS05.md || { echo 'an id of a fresh table is named; figures only'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -574,11 +577,11 @@
     {
       "id": "TIMPAS04",
       "title": "The call (proposeWithModel)",
-      "milestone": "M2",
-      "kind": "build",
+      "milestone": "M1",
+      "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Credit, tenant state, time limit and every fall-back meet here, so high with an opus review.",
+      "why": "Credit, tenant state, time limit and every fall-back meet here, so high with an opus review. Kind integrate, so that the run stops for the merge of TIMPKS09E before TIMPAS03B.",
       "depends_on": [
         "TIMPAS02",
         "TIMPAS03"
@@ -601,7 +604,7 @@
           "cmd": "pnpm test packages/server/test/intake/",
           "timeout_s": 900
         },
-        "for l in 'Retries:' 'Interface:' 'For TIMPS1:'; do grep -qF \"$l\" autobuild/reports/TIMPAS04.md || { echo \"autobuild/reports/TIMPAS04.md lacks $l\"; exit 1; }; done",
+        "for l in 'Retries:' 'Interface:' 'For TIMPS1:' 'Plan changes needed:' 'before TIMPAS03B: merge origin/claude/final-build-timpk (TIMPKS09E'; do grep -qF \"$l\" autobuild/reports/TIMPAS04.md || { echo \"autobuild/reports/TIMPAS04.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -703,6 +706,143 @@
       "skip_verify": true
     },
     {
+      "id": "TIMPAS03B",
+      "title": "Settling a table's type (settleTypes)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides what kind of record a table becomes, from an answer a hostile file may have written, and joins two packages inside one time limit; so opus at high with an opus review.",
+      "depends_on": [
+        "TIMPAS03",
+        "TIMPAS04"
+      ],
+      "covers": [
+        "Q40.63",
+        "Q40.64"
+      ],
+      "checks": [
+        "grep -q proposePlan packages/intake/src/index.ts || { echo 'TIMPK is not merged: @erp/intake exports no proposePlan'; exit 1; }",
+        "grep -qE '\\btypes\\?:' packages/intake/src/propose.ts || grep -q 'TIMPKS09E replaces this' packages/server/src/intake/ai-map-types.ts || { echo 'neither the input types of proposePlan (TIMPKS09E) nor the marked fallback'; exit 1; }",
+        "grep -q 'settleTypes(' packages/server/src/intake/ai-map.ts || { echo 'ai-map.ts does not call settleTypes'; exit 1; }",
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas03b.json && { pnpm exec vitest run packages/server/test/intake/ai-map.test.ts --reporter=json --outputFile=.tmp/timpas03b.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas03b.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'settles:#6' 'goes on:#14'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas03b-types.json && { pnpm exec vitest run packages/server/test/intake/ai-map-types.test.ts --reporter=json --outputFile=.tmp/timpas03b-types.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas03b-types.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'type:#18'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/",
+          "timeout_s": 900
+        },
+        "for l in 'Input of TIMPK:' 'Codes:' 'Time:' 'For TIMPS1:'; do grep -qF \"$l\" autobuild/reports/TIMPAS03B.md || { echo \"autobuild/reports/TIMPAS03B.md lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TIMPAS03B:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPAS03B'; exit 1; }",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPAS03B.md || { echo 'autobuild/reports/TIMPAS03B.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
+        "f=.tmp/timpas03b-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPAS03B: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/ads-signals",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/intake",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/test/contract",
+        "package.json",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "tools/checks",
+        "tools/accept",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/ai-eval",
+        "tools/kpi/ai.mjs",
+        "tools/kpi/lib.mjs",
+        "packages/server/test/ai-eval/eval.test.ts",
+        "packages/server/test/ai-eval/builder.test.ts",
+        "packages/server/test/ai-eval/cases/chat",
+        "packages/server/test/ai-eval/cases/builder.propose",
+        "packages/server/test/ai-eval/cases/workflow-step",
+        "packages/config",
+        "packages/server/package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        ".dependency-cruiser.cjs",
+        "packages/server/src/ai",
+        "packages/server/test/ai",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json",
+        "packages/server/test/ai-eval/intake-map-checks.ts",
+        "packages/server/test/ai-eval/intake-map-cases.test.ts",
+        "packages/server/test/ai-eval/case.ts",
+        "packages/server/test/ai-eval/cases"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TIMPAS06",
       "title": "Running the evaluation, and the readings",
       "milestone": "M2",
@@ -711,8 +851,8 @@
       "effort": "high",
       "why": "Follows two patterns that are here (the step cases of the runner, tools/kpi/ai.mjs), so sonnet at high; the opus review looks for a stand-in result that could pass for quality.",
       "depends_on": [
-        "TIMPAS04",
-        "TIMPAS05"
+        "TIMPAS05",
+        "TIMPAS03B"
       ],
       "covers": [
         "Q40.66"
@@ -724,7 +864,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas06.json && { pnpm exec vitest run packages/server/test/ai-eval/intake-map.test.ts --reporter=json --outputFile=.tmp/timpas06.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas06.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" '[quality] intake.map.#42' '[injection] intake.map.#12' '[canary] intake.map.#6' '[permission] intake.map.#4'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas06.json && { pnpm exec vitest run packages/server/test/ai-eval/intake-map.test.ts --reporter=json --outputFile=.tmp/timpas06.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas06.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" '[quality] intake.map.#54' '[injection] intake.map.#12' '[canary] intake.map.#6' '[permission] intake.map.#4'",
           "timeout_s": 900
         },
         {
@@ -737,6 +877,7 @@
         },
         "for f in packages/server/test/ai-eval/intake-map-run.ts packages/server/test/ai-eval/intake-map.test.ts packages/server/test/ai-eval/runner.ts packages/server/test/ai-eval/cli.ts packages/server/test/ai-eval/cli.test.ts packages/server/test/ai-eval/world.ts tools/kpi/intake-map.mjs tools/kpi/test/intake-map.test.ts; do test -f $f || { echo \"missing: $f (a later step protects it under this name)\"; exit 1; }; done",
         "for l in 'KIMP8:' 'KIMP2: not live' 'Calls per file:' 'Case findings:'; do grep -qF \"$l\" autobuild/reports/TIMPAS06.md || { echo \"autobuild/reports/TIMPAS06.md lacks $l\"; exit 1; }; done",
+        "! grep -rnE 'fresh-(en|sv|mx)-[0-9]' packages/server/src/intake packages/server/test autobuild/reports/TIMPAS06.md || { echo 'an id of a fresh table is named; figures only'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -848,7 +989,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Finds what caps the figures in request, schema or merge and rewords the request without a model to try it on; judgement, so opus at high.",
+      "why": "Finds what caps the figures in request, schema or merge and rewords the request without a model to try it on; judgement, so opus at high. Measures the fresh tables once, after the tuning.",
       "depends_on": [
         "TIMPAS06"
       ],
@@ -862,6 +1003,10 @@
           "timeout_s": 900
         },
         {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpas06b-fresh.json && { pnpm exec vitest run packages/server/test/ai-eval/intake-map-fresh.test.ts --reporter=json --outputFile=.tmp/timpas06b-fresh.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpas06b-fresh.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'fresh: one table a file#1' 'fresh: three tables a file#1'",
+          "timeout_s": 900
+        },
+        {
           "cmd": "pnpm test packages/server/test/ai-eval packages/server/test/intake/",
           "timeout_s": 900
         },
@@ -869,7 +1014,8 @@
           "cmd": "node tools/kpi/intake-map.mjs --print --gate",
           "timeout_s": 900
         },
-        "for l in 'Rules only:' 'Ceiling:' 'Request and answer size:' 'Calls per file:' 'Case findings:' 'For TIMPK:' 'Risk:'; do grep -qF \"$l\" autobuild/reports/TIMPAS06B.md || { echo \"autobuild/reports/TIMPAS06B.md lacks $l\"; exit 1; }; done",
+        "for l in 'Rules only:' 'Ceiling:' 'Fresh:' 'not measured with a real model' 'Request and answer size:' 'Calls per file:' 'Case findings:' 'For TIMPK:' 'Risk:'; do grep -qF \"$l\" autobuild/reports/TIMPAS06B.md || { echo \"autobuild/reports/TIMPAS06B.md lacks $l\"; exit 1; }; done",
+        "! grep -rnE 'fresh-(en|sv|mx)-[0-9]' packages/server/src/intake packages/server/test autobuild/reports/TIMPAS06B.md || { echo 'an id of a fresh table is named; figures only'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1014,6 +1160,7 @@
         },
         "b=$(git log -1 --format=%H --grep='^TIMPAS07: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/server/test/intake packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-map-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test/intake-map.test.ts | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -qs '^Tests corrected:' autobuild/reports/TIMPAS07.review.md || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
         "for l in 'Verdict:' 'Findings:' 'Probed:' 'Test findings:' 'Left for TIMPAS08:' 'For TIMPS1:' 'FABLE_OWED:' 'Plan changes needed:' 'merge origin/claude/final-build-timpk (TIMPKS10 done'; do grep -qF \"$l\" autobuild/reports/TIMPAS07.md || { echo \"autobuild/reports/TIMPAS07.md lacks $l\"; exit 1; }; done",
+        "! grep -rnE 'fresh-(en|sv|mx)-[0-9]' packages/server/src/intake packages/server/test autobuild/reports/TIMPAS07.md || { echo 'an id of a fresh table is named; figures only'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1148,7 +1295,9 @@
           "timeout_s": 900
         },
         "b=$(git log -1 --format=%H --grep='^TIMPAS08: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/server/test/intake packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-map-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test/intake-map.test.ts | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -qs '^Tests corrected:' autobuild/reports/TIMPAS08.review.md || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
-        "for l in 'Settled:' 'Package changes:' 'Time:' 'Left open:'; do grep -qF \"$l\" autobuild/reports/TIMPAS08.md || { echo \"autobuild/reports/TIMPAS08.md lacks $l\"; exit 1; }; done",
+        "grep -qE '\\btypes\\?:' packages/intake/src/propose.ts && ! grep -rn 'TIMPKS09E replaces this' packages/server/src/intake || { echo 'the fallback of TIMPAS03B is still there, or proposePlan has no input types'; exit 1; }",
+        "for l in 'Settled:' 'Package changes:' 'Fresh:' 'Time:' 'Left open:'; do grep -qF \"$l\" autobuild/reports/TIMPAS08.md || { echo \"autobuild/reports/TIMPAS08.md lacks $l\"; exit 1; }; done",
+        "! grep -rnE 'fresh-(en|sv|mx)-[0-9]' packages/server/src/intake packages/server/test autobuild/reports/TIMPAS08.md || { echo 'an id of a fresh table is named; figures only'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1167,7 +1316,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "protect": [
         "apps",
@@ -1287,10 +1436,11 @@
         },
         "node tools/checks/findings.mjs --report",
         "for w in proposeWithModel buildMapRequest mergeProposal stillToAsk intake.ai samples; do awk -v h=\"## The AI's part in mapping a file (track TIMPA)\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"the TIMPA section of docs/ARCHITECTURE.md lacks $w\"; exit 1; }; done",
-        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TIMPA' && awk -v h=\"## Final build, track TIMPA\" '$0==h{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF 'quality with a real model is not measured' && grep -qF 'intake.map' docs/HOWTO.md && test \"$(grep -cF 'pnpm ai:eval --task intake.map --live' docs/HUMAN_TODO.md)\" = 1 && grep -qF 'tools/kpi/intake-map.mjs' docs/HUMAN_TODO.md",
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TIMPA' && awk -v h=\"## Final build, track TIMPA\" '$0==h{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF 'quality with a real model is not measured' && awk -v h=\"## Final build, track TIMPA\" '$0==h{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF 'a ceiling, not a quality reading; not measured with a real model' && grep -qF 'intake.map' docs/HOWTO.md && test \"$(grep -cF 'pnpm ai:eval --task intake.map --live' docs/HUMAN_TODO.md)\" = 1 && grep -qF 'tools/kpi/intake-map.mjs' docs/HUMAN_TODO.md",
         "b=$(git log -1 --format=%H --grep='^TIMPAS09: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HOWTO.md docs/HUMAN_TODO.md docs/DECISIONS.md docs/KPI_LOG.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild')\"",
-        "for l in 'KIMP8:' 'KIMP2: not live' 'K6:' 'Cost per file:' 'Deploy: nothing' 'Deleted files: none' 'Frozen: none' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TIMPAS09.md || { echo \"autobuild/reports/TIMPAS09.md lacks $l\"; exit 1; }; done",
+        "for l in 'KIMP8:' 'KIMP2: not live' 'Fresh:' 'K6:' 'Cost per file:' 'Deploy: nothing' 'Deleted files: none' 'Frozen: none' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TIMPAS09.md || { echo \"autobuild/reports/TIMPAS09.md lacks $l\"; exit 1; }; done",
+        "! grep -rnE 'fresh-(en|sv|mx)-[0-9]' packages/server/src/intake packages/server/test autobuild/reports/TIMPAS09.md || { echo 'an id of a fresh table is named; figures only'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1309,7 +1459,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "protect": [
         "apps",
