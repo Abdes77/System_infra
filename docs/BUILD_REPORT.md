@@ -4477,6 +4477,8 @@ Deploy: nothing
 | --- | --- |
 | `pnpm verify` (TADGS16a) | second run exit 0 in 1773.3 s: 1,532 test files passed and 26 skipped, 60,587 tests passed and 48 skipped. The first run failed on one time limit of this package (222.7 ms against 200 ms under load), repaired in TADGS15c |
 | `pnpm verify` (TADGS15c) | exit 0 in 1720 s: 1,532 test files passed and 26 skipped, 60,593 tests passed and 48 skipped |
+| `pnpm verify` (closing, on main 6befe96f) | exit 0 in 1,695 s: 1,532 test files passed and 26 skipped, 60,593 tests passed and 48 skipped |
+| `pnpm test:e2e` (closing, on main 6befe96f) | exit 0: 190 of 190 passed; 2,155 s by the clock with the build and start of the servers |
 | `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` (TADGS16a) | all pass on the second run; the first failed on `frozen:reviewed` only, because the clone was shallow |
 | `pnpm check:licences` (TADGS16a) | `licences ok: 809 packages` |
 | `pnpm kpi:k6` (TADGS16a; the target's command is `pnpm kpi:k6 --gate`, the same measurement, which also exits 1 on a missed target) | navigation p95 85.5 ms, shell 319.71 kB gzip, target met |
@@ -4513,8 +4515,8 @@ Open low points (`autobuild/archive/TADG/reports/TADGS15b.md` and its review, TA
 Not verified: **nothing was sent to Google.** There is no account, project or token. `WIRE_NOTES` has
 `confirmed: false` for all 33 operations, above all because no page of Google shows a whole error as REST sends
 it; the unconfirmed shapes are section 7 of `docs/research/advertising-wire-google.md` and
-`docs/HUMAN_TODO.md`, TADG-1. `pnpm test:e2e` was not run by this track's acceptance, and the full
-`pnpm verify` runs again at the track's closing. The second looks listed for TADG in `autobuild/FABLE_OWED.md`
+`docs/HUMAN_TODO.md`, TADG-1. `pnpm test:e2e` and the full
+`pnpm verify` ran at the track's closing (table above). The second looks listed for TADG in `autobuild/FABLE_OWED.md`
 are still owed.
 
 What other tracks must know (the details are in `WIRE_NOTES`):
