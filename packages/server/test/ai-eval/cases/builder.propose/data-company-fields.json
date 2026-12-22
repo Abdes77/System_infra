@@ -1,0 +1,69 @@
+{
+  "id": "builder.data-company-fields",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "data",
+  "input": {
+    "description": "On companies we need a VAT number and the year the company was founded.",
+    "focus": "data"
+  },
+  "expect": {
+    "opsMin": 2,
+    "kindsAny": ["field"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "record_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:vat_number",
+                  "kind": "field",
+                  "key": "x_vat_number",
+                  "body": {
+                    "typeId": "{{type.company}}",
+                    "type": "text",
+                    "name": {
+                      "en": "VAT number"
+                    },
+                    "order": 90
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:founded_year",
+                  "kind": "field",
+                  "key": "x_founded_year",
+                  "body": {
+                    "typeId": "{{type.company}}",
+                    "type": "number",
+                    "name": {
+                      "en": "Founded in"
+                    },
+                    "order": 100
+                  }
+                }
+              }
+            ],
+            "summary": "Adds the fields VAT number and Founded in to companies."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "Two new fields on a record type of the template."
+}

@@ -1,0 +1,146 @@
+{
+  "id": "builder.page-company-list",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "all",
+  "input": {
+    "description": "Make a page Key accounts that lists our companies with name, industry, size and owner, sorted by name. Clicking a company opens it on its own page with the same details.",
+    "focus": "any"
+  },
+  "expect": {
+    "opsMin": 2,
+    "kindsAny": ["page"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {}
+        },
+        {
+          "name": "block_types",
+          "input": {}
+        },
+        {
+          "name": "record_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:key_accounts",
+                  "kind": "page",
+                  "key": "x_key_accounts",
+                  "body": {
+                    "title": {
+                      "en": "Key accounts"
+                    },
+                    "params": [],
+                    "vars": [],
+                    "root": {
+                      "id": "new:accounts_list",
+                      "type": "list",
+                      "v": 1,
+                      "settings": {
+                        "typeId": "{{type.company}}",
+                        "columns": [
+                          {
+                            "field": "{{field.company.name}}"
+                          },
+                          {
+                            "field": "{{field.company.industry}}"
+                          },
+                          {
+                            "field": "{{field.company.size}}"
+                          },
+                          {
+                            "field": "{{field.company.owner}}"
+                          }
+                        ],
+                        "sort": [
+                          {
+                            "field": "{{field.company.name}}",
+                            "dir": "asc"
+                          }
+                        ],
+                        "pageSize": 50,
+                        "userFilter": true
+                      },
+                      "on": {
+                        "rowClick": {
+                          "do": "openPage",
+                          "pageId": "new:key_account",
+                          "params": {
+                            "item": {
+                              "field": "id"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:key_account",
+                  "kind": "page",
+                  "key": "x_key_account",
+                  "body": {
+                    "title": {
+                      "en": "Key account"
+                    },
+                    "params": [
+                      {
+                        "name": "item",
+                        "type": "id",
+                        "required": true
+                      }
+                    ],
+                    "vars": [],
+                    "root": {
+                      "id": "new:account_detail",
+                      "type": "detail",
+                      "v": 1,
+                      "settings": {
+                        "typeId": "{{type.company}}",
+                        "recordId": {
+                          "var": "page.item"
+                        },
+                        "sections": [
+                          {
+                            "title": {
+                              "en": "Company"
+                            },
+                            "fields": [
+                              "{{field.company.name}}",
+                              "{{field.company.industry}}",
+                              "{{field.company.size}}",
+                              "{{field.company.owner}}"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "summary": "Adds the page Key accounts, a list of companies sorted by name, and the page a click opens."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "A list and a detail page that name each other by placeholder; a pages-only member is shown no record type, so the member holds all three grants."
+}
