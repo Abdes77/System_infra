@@ -1,0 +1,158 @@
+// The tenant's plan follows its Stripe subscription whichever side changed it (T06BS08a; design
+// part 6, 2.16; KPI KB1): after `billing.change`, and separately after a
+// `customer.subscription.updated` the stand-in sends for a change made at Stripe, the tenant's
+// `platform.tenants.plan_key` is the plan whose key is the price's lookup key, and `me.get` shows
+// that plan's features on the next request of the same app (its cached tenant state is dropped).
+// A lookup key no plan has leaves the plan as it is. The plugin's plan list is `plans_public`,
+// kept five minutes. The time across processes (a 30 s cache) is plan-follows.slow.test.ts.
+import type { PlatformApi, PublicPlan } from '@erp/db';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { PLAN_LIST_TTL_MS, pluginPlans } from '../../src/billing/index.ts';
+import { signInAs, testApp } from '../../src/testing.ts';
+import {
+  type BillingRig,
+  billingRig,
+  ensureStandardPlan,
+  grantSelfService,
+  type PaidTenant,
+  paidTenant,
+  planKeyOf,
+  testPlan,
+} from './support.ts';
+
+let rig: BillingRig;
+let paid: PaidTenant;
+let owner = { cookie: '' };
+let plus = '';
+let other = '';
+/** One app for the whole file: its tenant-state cache is what must be dropped. */
+const app = testApp();
+
+const featuresNow = async (): Promise<string[]> => {
+  const res = await app.as(owner, paid.host).call('me.get');
+  expect(res.status).toBe(200);
+  return (res.data as { features: string[] }).features;
+};
+
+beforeAll(async () => {
+  rig = await billingRig();
+  vi.stubEnv('STRIPE_SECRET_KEY', '');
+  vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
+  await ensureStandardPlan();
+  // A second plan with a price at the stand-in and other features than `standard`'s test plan.
+  plus = await testPlan(rig, 'pfplus', {
+    unitAmount: 2500,
+    features: ['core', 'builder', 'calendar.view'],
+  });
+  other = await testPlan(rig, 'pfother', {
+    unitAmount: 2000,
+    features: ['core', 'builder', 'records.history'],
+  });
+  paid = await paidTenant(rig, 2);
+  await grantSelfService(paid.tenantId);
+  owner = await signInAs(paid.ownerEmail, paid.host);
+}, 60_000);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rig?.close();
+});
+
+describe('the plan follows the subscription', () => {
+  it('after billing.change: plan_key and the features of me.get on the next request', async () => {
+    // The app has the tenant's state cached (30 s) before the change.
+    const before = await featuresNow();
+    expect(before).not.toContain('calendar.view');
+    expect(await planKeyOf(paid.tenantId)).toBe('standard');
+    const changed = Date.now();
+    const res = await app.as(owner, paid.host).call('billing.change', {
+      planKey: plus,
+      seats: 2,
+      prorationDate: Math.floor(Date.now() / 1000),
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await planKeyOf(paid.tenantId)).toBe(plus);
+    const after = await featuresNow();
+    const ms = Date.now() - changed;
+    expect(after).toContain('calendar.view');
+    expect(after).toContain('billing.self_service');
+    console.log(`KB1 billing.change -> features (same process): ${ms} ms`);
+  });
+
+  it('after a customer.subscription.updated sent by the stand-in for a change made at Stripe', async () => {
+    expect(await featuresNow()).not.toContain('records.history');
+    const sub = await rig.stripe.subscriptions.retrieve(paid.subscriptionId);
+    const price = (await rig.stripe.prices.list({ lookup_keys: [other], limit: 1 })).data[0];
+    const changed = Date.now();
+    // The portal or the Stripe dashboard: the stand-in sends the event to the app.
+    await rig.stripe.subscriptions.update(paid.subscriptionId, {
+      items: [{ id: sub.items.data[0]?.id as string, price: price?.id as string, quantity: 2 }],
+      proration_behavior: 'create_prorations',
+    });
+    expect(await planKeyOf(paid.tenantId)).toBe(other);
+    const after = await featuresNow();
+    const ms = Date.now() - changed;
+    expect(after).toContain('records.history');
+    expect(after).not.toContain('calendar.view');
+    console.log(`KB1 customer.subscription.updated -> features (same process): ${ms} ms`);
+  });
+
+  it('a lookup key no plan has leaves the plan as it is', async () => {
+    const res = await fetch(`${rig.mock.url}/mock/prices`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ lookup_key: 'pf-no-such-plan', unit_amount: 500 }),
+    });
+    const price = (await res.json()) as { id: string };
+    const sub = await rig.stripe.subscriptions.retrieve(paid.subscriptionId);
+    await rig.stripe.subscriptions.update(paid.subscriptionId, {
+      items: [{ id: sub.items.data[0]?.id as string, price: price.id, quantity: 2 }],
+      proration_behavior: 'none',
+    });
+    expect(await planKeyOf(paid.tenantId)).toBe(other);
+    expect(await featuresNow()).toContain('records.history');
+  });
+});
+
+describe("the plugin's plan list", () => {
+  const plan = (key: string): PublicPlan => ({
+    key,
+    name: key,
+    description: {},
+    seatMin: 1,
+    seatMax: null,
+    sort: 0,
+    features: [],
+    limits: {},
+  });
+
+  it('is the public plans, matched by lookup key, read at most once per five minutes', async () => {
+    let calls = 0;
+    let list = [plan('standard'), plan('plus')];
+    const platform = {
+      plans_public: async () => {
+        calls += 1;
+        return list;
+      },
+    } as unknown as PlatformApi;
+    let now = 1_000_000;
+    const plans = pluginPlans({ platform }, PLAN_LIST_TTL_MS, () => now);
+    expect(await plans()).toEqual([
+      { name: 'standard', lookupKey: 'standard' },
+      { name: 'plus', lookupKey: 'plus' },
+    ]);
+    list = [plan('standard')];
+    now += PLAN_LIST_TTL_MS - 1;
+    expect(await plans()).toHaveLength(2);
+    expect(calls).toBe(1);
+    now += 1;
+    expect(await plans()).toEqual([{ name: 'standard', lookupKey: 'standard' }]);
+    expect(calls).toBe(2);
+    expect(PLAN_LIST_TTL_MS).toBe(5 * 60_000);
+  });
+
+  it('reads the plans of the database by default', async () => {
+    const keys = (await pluginPlans()()).map((p) => p.name);
+    expect(keys).toContain(plus);
+    expect(keys).toContain(other);
+  });
+});

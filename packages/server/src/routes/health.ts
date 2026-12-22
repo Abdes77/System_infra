@@ -1,9 +1,22 @@
 // `GET /api/health`: answers on every hostname, before any tenant is resolved. It checks the
-// settings (`settingsRefusal`: 503 `deploy-mode-invalid`, `tenant-domain-invalid` or
-// `hosting-cname-missing`) and that the process connects with a safe database role
+// settings (`settingsRefusal`: 503 `deploy-mode-invalid`, `tenant-domain-invalid`,
+// `hosting-cname-missing` or `ai-task-overrides-invalid`) and that the process connects with a safe database role
 // (assertSafeDbRole), cached for 60 s, and asks the database (`select 1`, `pingDb`) on every call, so an outage shows at once.
+//
+// `GET /api/health/ready`: answers on every hostname without a session, `200 {"status":"ready"}`
+// or `503 {"status":"not_ready"}`; the holder of `CRON_SECRET` also gets the codes of the
+// verdict (`{"status":…,"codes":[…]}`). One evaluation of the facts (`health/facts.ts`) serves
+// the app for 15 s. Never cached by anyone else, never a tenant row, a secret or a variable name.
 import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import { settingsRefusal } from '../domain.ts';
+import { gatherReadinessFacts } from '../health/facts.ts';
+import {
+  createReadinessCache,
+  type ReadinessFacts,
+  type ReadinessVerdict,
+  readinessVerdict,
+} from '../health/readiness.ts';
+import { givenSecret, secretMatches } from './cron-secret.ts';
 import type { RouteModule } from './types.ts';
 
 export const HEALTH_TTL_MS = 60_000;
@@ -69,3 +82,28 @@ export function healthRouteWith(ping: () => Promise<void> = () => pingDb('client
 }
 
 export const healthRoute: RouteModule = healthRouteWith();
+
+/** The readiness route with its own `gather` and clock (defaults: the real facts, `Date.now`). */
+export function readinessRouteWith(
+  gather: () => Promise<ReadinessFacts> = () => gatherReadinessFacts(),
+  now: () => number = Date.now,
+): RouteModule {
+  return {
+    name: 'health-ready',
+    stage: 'open',
+    mount(app) {
+      // Per app, so two apps in one process (tests) never share an answer.
+      const verdict = createReadinessCache<ReadinessVerdict>({
+        evaluate: async () => readinessVerdict(await gather()),
+        now,
+      });
+      app.get('/api/health/ready', async (c) => {
+        const { ready, codes } = await verdict();
+        const status = ready ? 'ready' : 'not_ready';
+        const holder = secretMatches(givenSecret((name) => c.req.header(name)));
+        c.header('cache-control', 'no-store');
+        return c.json(holder ? { status, codes } : { status }, ready ? 200 : 503);
+      });
+    },
+  };
+}

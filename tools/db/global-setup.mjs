@@ -76,6 +76,45 @@ function setTestRecordDefaults(target) {
 }
 
 /**
+ * The flag `logs` of this run's test databases: `LOGS_TEST_FLAG`, `legacy` (the default) or `v2`
+ * (`pnpm test:logs-v2`); any other value is refused, so a typo never runs the suite on a state
+ * nobody asked for.
+ */
+export function logsTestFlag(env = process.env) {
+  const value = env.LOGS_TEST_FLAG ?? '';
+  if (value === '') return 'legacy';
+  if (value === 'legacy' || value === 'v2') return value;
+  throw new Error(`LOGS_TEST_FLAG must be "legacy" or "v2", not "${value}"`);
+}
+
+/**
+ * Sets `lifecycle.settings` `logs` of one database to `value`, as the local superuser. A database
+ * without the table (before migration 1120) is left alone.
+ */
+export function setLogsFlagOf(db, value) {
+  if (value !== 'legacy' && value !== 'v2') throw new Error(`unknown logs flag "${value}"`);
+  psql(
+    `do $$ begin
+       if to_regclass('lifecycle.settings') is not null then
+         update lifecycle.settings set value = '${value}', updated_at = now()
+          where key = 'logs' and value <> '${value}';
+       end if;
+     end $$`,
+    { db },
+  );
+}
+
+/**
+ * Sets the flag `logs` of every tenant database of the run (`test`, `split`) to `LOGS_TEST_FLAG`
+ * (default `legacy`; decision "Final build, track T11A"): the shared test databases do not
+ * depend on whether they held an audit row when `1120` ran.
+ */
+function setTestLogsFlag(target) {
+  const value = logsTestFlag();
+  for (const db of testTenantDatabases(target)) setLogsFlagOf(db, value);
+}
+
+/**
  * Deletes pointers older than `olderThanMinutes` from `jobs.due` of the test tenant databases,
  * as the local superuser: tests write a pointer with every change and nothing consumes them.
  * A database without the table is left alone.
@@ -228,6 +267,9 @@ export async function buildScratchTemplate() {
         env[key] = url.toString();
       }
       await migrate({ env, log: () => {}, retryPauseMs: 50 });
+      // Migrated from empty, it says `v2`; its copies write as the shared databases of the run do
+      // (the flag is part of the template's name, `scratchTemplateName`).
+      setLogsFlagOf(building, logsTestFlag());
       psql(`alter database "${building}" rename to "${name}"`);
       psql(`alter database "${name}" with allow_connections false`);
     } catch (error) {
@@ -252,6 +294,7 @@ async function prepare() {
   // so no test file migrates it (docs/DECISIONS.md, TS6AS05a).
   run('pnpm', ['db:migrate', '--target', 'multi']);
   setTestRecordDefaults(target);
+  setTestLogsFlag(target);
   pruneTestPointers(target);
   pruneScratchQueues(target);
   try {

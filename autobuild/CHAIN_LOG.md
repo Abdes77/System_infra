@@ -199,3 +199,32 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-17 13:55 UTC: OWNER (approved in this session): scope adds scaling groups. 12 of 14 places used: starting TS7D and TS9M now; TS6A, TS7A, TS9A, TS10A start as places free.
 - 2026-12-17 19:55 UTC: TS7D PR 52 ready (head 9f8a0a03, verify+e2e green); independent review OK TO MERGE, three SHOULD items added to TS7E's spec; merge request sent.
 - 2026-12-17 19:58 UTC: TS7D merged (0d894360, PR 52). Budget rule added to CHAIN.md (no suite dropped; lower measured timeouts, >=1.5x margin).
+- 2026-12-17 20:00 UTC: started TS6A (place freed by TS7D).
+- 2026-12-17 22:05 UTC: TOBX PR 53 ready; verify flake in implies.test.ts rerun once, green; merge request sent; FINDINGS line added.
+- 2026-12-17 22:10 UTC: TOBX merged (06469154, PR 53). The two test repairs (implies.test.ts flake, security tests isolated) are TS10A's first step.
+- 2026-12-17 22:12 UTC: started TS10A (place freed by TOBX; first step the two test repairs).
+- 2026-12-18 04:05 UTC: TS9M PR 57 ready (head 8f09aef6, green); merge request sent. TSET PR 59 told to merge main. T07D PR 58 re-merging main. TDSN told to repair warm-start regression before acceptance.
+- 2026-12-18 04:08 UTC: TS9M merged (7b85c570, PR 57). tenant-restore cli.test.ts flake handed to TS10A's repairs.
+- 2026-12-18 04:10 UTC: started TS7A (place freed by TS9M).
+- 2026-12-18 04:30 UTC: T07D PR 58 independent review DO NOT MERGE (MUST: currency_mix refusal leaks hidden field; SHOULD: rule path, findings.mjs check weakened, §6.2 wording). Sent to T07D for repair.
+- 2026-12-18 05:16 UTC: TDSN moved to a fresh container (session_016VpDmmVVFCQm8fLGDx3LCA): old container's verify 1,283 s on a clean DB. Continues at TDSNS14a attempt 2.
+- 2026-12-18 06:15 UTC: TSET PR 59 ready (head b56381db, green); independent review OK TO MERGE; merge request sent.
+- 2026-12-18 06:20 UTC: TSET merged (83b8b561, PR 59). findings.mjs --schema failure on main (T21B, chain B) routed by the owner's conversation to chain B; not repaired here.
+- 2026-12-18 06:22 UTC: started TS9A (place freed by TSET). All startable scaling tracks now running.
+- 2026-12-18 06:35 UTC: T07D repair independently reviewed: OK TO MERGE. Waiting for T07D's new head after its main merge.
+- 2026-12-18 06:50 UTC: TOAU PR 60 independent review OK TO MERGE; S1 (refresh token loss) and S2 (connectors.core on refresh) sent to TOAU with its main merge.
+- 2026-12-18 07:42 UTC: TEVL merged (18577652, PR 61). constructor own-key fix added to TEVL2's spec. Local verify now ~998 s: owner's conversation asks for a TVSP2 (verify speed).
+- 2026-12-18 07:45 UTC: TVSP2 prepared (verify speed second pass, merge session's request); starts at the next free place.
+- 2026-12-18 07:47 UTC: TINB3 (11/12 done) moved to a fresh container (session_016VpDmjsqMwdUSDXVF3FMCR): old container's verify over 1,000 s.
+- 2026-12-18 08:45 UTC: T07D merged (6f44455e, PR 58). config.resolved hidden-field-id leak assigned to TS10A as MUST; 40P01 lock-probe flake in FINDINGS. Chain B's T10D, TF14, T12D now have T07D in main.
+- 2026-12-18 09:15 UTC: OWNER (in this session): stop pausing for small things; leave them as FINDINGS notes and keep going. All tracks told; TINT resumed.
+- 2026-12-18 09:38 UTC: started TVSP2 (owner approved the session in this chat).
+- 2026-12-18 10:15 UTC: TOAU merged (fbd81254, PR 60). TOAUS09 constraint added to TINT2's spec. TVSP2 already running (owner approved in this session).
+- 2026-12-18 11:50 UTC: TDSN merged (e93fa277, PR 65).
+- 2026-12-18 13:10 UTC: TSCH PR 69 ready, merge request sent. Finding-id rule added to CHAIN.md.
+- 2026-12-18 13:12 UTC: TSCH merged (3ef3e066, PR 69). Worker tenant-claim check sent to TS10A as MUST.
+- 2026-12-18 15:20 UTC: merge lock set for T10B (until 17:18 UTC); other merge requests held.
+- 2026-12-18 16:35 UTC: T10B merged (51dc3a2d, PR 62). Merge lock to TKNW until 19:33 UTC.
+- 2026-12-18 17:32 UTC: TKNW merged (1159e0a3, PR 66). Lock to TINB3 until 20:30 UTC.
+- 2026-12-18 18:45 UTC: TINB3 merged (a9432d0e, PR 68). Lock released.
+- 2026-12-18 18:47 UTC: started TINB4, TSCH2, TKNW2 (TINB3 merged).

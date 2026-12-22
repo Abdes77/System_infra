@@ -67,6 +67,7 @@ date-time type) holding an ISO instant with `Z` or an offset.
 - The component reads data only through the hooks of `@erp/blocks`: `useRecords` (pages,
   `hasMore`, `loadMore`), `useRecord`, `useTotals`, `useLabels`, `useAction`, `usePageScope`.
   No API client, no fetch, no TanStack Query.
+- `useRecords` and `useTotals` also take a view by id (`{ viewId, filter?, limit? }`, `{ viewId, filter? }`); `useView(viewId)` gives its columns, grouping and measures; a view that is not given answers `view_unavailable` (HOWTO.md, "Use a view in a block"). The `viewId` setting of `list`, `board`, `chart` and `figure` (with their version raise and the text "This view is not available to you") is deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, track T09B).
 - Filtering, sorting, paging and totals happen on the server. The store only knows the user
   and the time: bind `page.<name>` and `vars.<name>` values first (`bindScope` in
   `list/query.ts`).

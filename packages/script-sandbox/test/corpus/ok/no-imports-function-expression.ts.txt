@@ -1,0 +1,5 @@
+// No import at all: the default export is an anonymous function expression.
+export default function (ctx: { input: unknown }) {
+  const values = Array.isArray(ctx.input) ? ctx.input : [];
+  return values.filter((v): v is number => typeof v === 'number').reduce((a, b) => a + b, 0);
+}

@@ -1,0 +1,360 @@
+{
+  "version": 1,
+  "project": "erp-final-T08D",
+  "branch": "claude/final-build-t08d",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "max_attempts": 4,
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewysvqpXLL4idgaVkmx",
+  "requirements": {
+    "Q8.40": "Logic of the Workflows section: five starting points as bodies passing workflowBodySchema, duplicate with fresh step ids from an injected id function, builder.draftApply operations of kind workflow (add, update, remove, duplicate) through the existing draft source and rev, list data of the draft's workflows",
+    "Q8.41": "Next five run times of a schedule trigger in its time zone, from nextRunAt (no second schedule calculation)",
+    "Q8.42": "Pure tree edit model in @erp/workflow: lanes, insert at a position (caller's ids), move up and down within a lane, remove with its lanes and the count; every edit of a body without treeIssues keeps it without treeIssues (1,000 seeded random edits)",
+    "Q8.44": "Step types Add step offers for the tenant's feature keys, through stepTypes() and workflowFeatureUnits",
+    "Q8.45": "The draft's workflows a button can run (button trigger, block's record type or none) and the runWorkflow action shape the runtime runs (no record operand for a workflow without a type)",
+    "Q8.46": "Draft issues by workflow, body issues by workflow, trigger and step; a refused publish (run_as_exceeds, invalid_formula, missing_ref, too_many_active) read into the workflow id, the missing rights and the body paths as data",
+    "Q8.48": "docs/ARCHITECTURE.md and docs/HOWTO.md gain lines; autobuild/UI_DEFERRED.md names the logic module each deferred T08D screen (old T08DS0x) draws; docs/DECISIONS.md one line per choice"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks, unchanged (no table, no procedure)",
+      "how": "pnpm accept:run --only kpi:k1,kpi:k2 --strict (pass = pnpm kpi:k1 --gate)",
+      "step": "T08DS06"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %, unchanged",
+      "how": "pnpm accept:run --only kpi:k1,kpi:k2 --strict (pass = pnpm kpi:k2 --gate)",
+      "step": "T08DS06"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "not worse than the reading in autobuild/kpi.json before the track (51.8 ms, 299.52 kB gzip)",
+      "how": "K6_STEP=T08DS06 pnpm accept:run --only kpi:k6",
+      "step": "T08DS06"
+    },
+    {
+      "id": "KT",
+      "name": "Editor logic tests",
+      "target": "100 % pass, the 1,000 random edits included, that file under 2 s of test time",
+      "how": "the editor test files in .tmp/verify/vitest.json of each gate verify; suite workflow-format; the timing check of T08DS01",
+      "step": "T08DS06"
+    },
+    {
+      "id": "KE2E",
+      "name": "Browser suite",
+      "target": "0 new browser or accessibility tests (scope rule)",
+      "how": "git diff and git status of e2e/ against the merge base print nothing",
+      "step": "T08DS06"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Editor logic in @erp/workflow/editor: tree model, starters and offers"
+    },
+    {
+      "id": "M2",
+      "title": "Builder model: draft side and issue side"
+    },
+    {
+      "id": "M3",
+      "title": "Documents and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T08DS01",
+      "title": "Step tree edit model in @erp/workflow/editor with the 1,000 random edits test",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The lane model and the refusal rules decide whether every edit keeps the tree valid, which later screens and the engine's acceptance rely on; opus at high with the contract fixed in the brief, the seeded random-edit oracle as the check, and an opus review at high for the subtle cases (branching steps last in a lane, record names left dangling).",
+      "depends_on": [],
+      "covers": [
+        "Q8.42"
+      ],
+      "checks": [
+        "node -e \"const r=require('./.tmp/verify/vitest.json');let bad=0;for(const f of process.argv.slice(1)){const t=r.testResults.find(x=>x.name.endsWith('/'+f));if(!t||t.status!=='passed'||t.assertionResults.length===0){console.error('not collected or not passed: '+f);bad=1}}process.exit(bad)\" packages/workflow/test/editor/tree.test.ts packages/workflow/test/editor/tree-random.test.ts",
+        "pnpm vitest run packages/workflow/test/editor/tree-random.test.ts --reporter=json --outputFile=.tmp/t08d-random.json >/dev/null && node -e \"const r=require('./.tmp/t08d-random.json');const ms=r.testResults.flatMap(t=>t.assertionResults).reduce((a,x)=>a+(x.duration||0),0);console.log('random edits: '+ms.toFixed(0)+' ms');process.exit(r.success&&ms<2000?0:1)\"",
+        "node -e \"const p=require('./packages/workflow/package.json');process.exit(p.exports['./editor']==='./src/editor/index.ts'?0:1)\"",
+        "grep -q 'workflow-browser-core' .dependency-cruiser.cjs && ! grep -qE 'export[[:space:]]*\\*' packages/workflow/src/editor/index.ts",
+        "! grep -rhoE \"from '[^']*src/editor/[^']*'\" packages/workflow/test/editor | grep -v \"src/editor/index.ts'\"",
+        "grep -q 'T08DS01: ' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/workflow/src/index.ts",
+        "packages/workflow/test/canonical.test.ts",
+        "packages/workflow/test/corpus.test.ts",
+        "packages/workflow/test/exports.test.ts",
+        "packages/workflow/test/issues.test.ts",
+        "packages/workflow/test/refs.test.ts",
+        "packages/workflow/test/registry.test.ts",
+        "packages/workflow/test/schedule.test.ts",
+        "packages/workflow/test/schema.test.ts",
+        "packages/workflow/test/scope.test.ts",
+        "packages/workflow/test/simulate.test.ts",
+        "packages/workflow/test/template.test.ts",
+        "packages/workflow/test/tree.test.ts",
+        "packages/workflow/test/gen.ts",
+        "packages/workflow/test/corpus"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08DS02",
+      "title": "Starting points, step starters, duplicate, next runs and offers in @erp/workflow/editor",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Small pure functions over the existing format (nextRunAt, workflowFeatureUnits, stepTargets, the step schemas) with every behaviour pinned by literal expectations in the brief; opus at medium is enough, reviewed by opus at medium.",
+      "depends_on": [
+        "T08DS01"
+      ],
+      "covers": [
+        "Q8.40",
+        "Q8.41",
+        "Q8.44"
+      ],
+      "checks": [
+        "node -e \"const r=require('./.tmp/verify/vitest.json');let bad=0;for(const f of process.argv.slice(1)){const t=r.testResults.find(x=>x.name.endsWith('/'+f));if(!t||t.status!=='passed'||t.assertionResults.length===0){console.error('not collected or not passed: '+f);bad=1}}process.exit(bad)\" packages/workflow/test/editor/starters.test.ts packages/workflow/test/editor/duplicate.test.ts packages/workflow/test/editor/next-runs.test.ts packages/workflow/test/editor/offers.test.ts",
+        "grep -q 'T08DS02: ' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/workflow/src/canonical.ts",
+        "packages/workflow/src/index.ts",
+        "packages/workflow/src/issues.ts",
+        "packages/workflow/src/limits.ts",
+        "packages/workflow/src/next.ts",
+        "packages/workflow/src/refs.ts",
+        "packages/workflow/src/registry.ts",
+        "packages/workflow/src/schedule.ts",
+        "packages/workflow/src/schema.ts",
+        "packages/workflow/src/scope.ts",
+        "packages/workflow/src/shapes.ts",
+        "packages/workflow/src/simulate.ts",
+        "packages/workflow/src/template.ts",
+        "packages/workflow/src/tree.ts",
+        "packages/workflow/src/trigger.ts",
+        "packages/workflow/src/types.ts",
+        "packages/workflow/src/steps",
+        "packages/workflow/test/canonical.test.ts",
+        "packages/workflow/test/corpus.test.ts",
+        "packages/workflow/test/exports.test.ts",
+        "packages/workflow/test/issues.test.ts",
+        "packages/workflow/test/refs.test.ts",
+        "packages/workflow/test/registry.test.ts",
+        "packages/workflow/test/schedule.test.ts",
+        "packages/workflow/test/schema.test.ts",
+        "packages/workflow/test/scope.test.ts",
+        "packages/workflow/test/simulate.test.ts",
+        "packages/workflow/test/template.test.ts",
+        "packages/workflow/test/tree.test.ts",
+        "packages/workflow/test/gen.ts",
+        "packages/workflow/test/corpus",
+        "packages/workflow/src/editor/tree.ts",
+        "packages/workflow/test/editor/tree.test.ts",
+        "packages/workflow/test/editor/tree-random.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T08DS03",
+      "title": "Builder workflow model, draft side: operations, list rows, button choices",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Draft operations and list data on the builder's existing source, op types, key helpers and action constructor, with the key rule and the run-action rule fixed in the brief and applyOps/runAction as the oracles; opus at medium, reviewed by opus at medium.",
+      "depends_on": [
+        "T08DS02"
+      ],
+      "covers": [
+        "Q8.40",
+        "Q8.45"
+      ],
+      "checks": [
+        "node -e \"const r=require('./.tmp/verify/vitest.json');let bad=0;for(const f of process.argv.slice(1)){const t=r.testResults.find(x=>x.name.endsWith('/'+f));if(!t||t.status!=='passed'||t.assertionResults.length===0){console.error('not collected or not passed: '+f);bad=1}}process.exit(bad)\" packages/builder/test/workflow-editor/ops.test.ts packages/builder/test/workflow-editor/list.test.ts packages/builder/test/workflow-editor/button.test.ts",
+        "node -e \"const p=require('./packages/builder/package.json');process.exit(p.dependencies['@erp/workflow']==='workspace:*'?0:1)\"",
+        "test -z \"$(find packages/builder/src/workflow-editor -name '*.tsx')\"",
+        "grep -q 'T08DS03: ' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/workflow",
+        ".dependency-cruiser.cjs",
+        "packages/builder/src/store.ts",
+        "packages/builder/src/source.ts",
+        "packages/builder/src/schema-editor/model.ts",
+        "packages/builder/src/roles-editor/model.ts",
+        "packages/builder/src/forms/ActionEditor.tsx",
+        "packages/builder/src/sections.ts",
+        "packages/builder/test/access",
+        "packages/builder/test/forms",
+        "packages/builder/test/page-editor",
+        "packages/builder/test/preview",
+        "packages/builder/test/puck",
+        "packages/builder/test/roles-editor",
+        "packages/builder/test/schema-editor",
+        "packages/builder/test/store",
+        "packages/builder/test/theme-editor",
+        "packages/builder/test/versions"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T08DS04",
+      "title": "Builder workflow model, issue side: issue places and publish refusals",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads formats written elsewhere (the run_as_exceeds, invalid_formula, missing_ref and too_many_active issues of publish-check.ts, the draft issue paths of stack.ts) and is proven against the real workflowPublishIssues; opus at high, reviewed by opus at high because a misread shape would only show once the deferred screen exists.",
+      "depends_on": [
+        "T08DS03"
+      ],
+      "covers": [
+        "Q8.46"
+      ],
+      "checks": [
+        "node -e \"const r=require('./.tmp/verify/vitest.json');let bad=0;for(const f of process.argv.slice(1)){const t=r.testResults.find(x=>x.name.endsWith('/'+f));if(!t||t.status!=='passed'||t.assertionResults.length===0){console.error('not collected or not passed: '+f);bad=1}}process.exit(bad)\" packages/builder/test/workflow-editor/issues.test.ts packages/builder/test/workflow-editor/refusals.test.ts packages/server/test/workflows/publish-refusal-reader.test.ts",
+        "test -z \"$(find packages/builder/src/workflow-editor -name '*.tsx')\"",
+        "grep -q 'T08DS04: ' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/workflow",
+        ".dependency-cruiser.cjs",
+        "packages/builder/src/store.ts",
+        "packages/builder/src/source.ts",
+        "packages/builder/src/schema-editor/model.ts",
+        "packages/builder/src/roles-editor/model.ts",
+        "packages/builder/src/forms/ActionEditor.tsx",
+        "packages/builder/src/sections.ts",
+        "packages/builder/test/access",
+        "packages/builder/test/forms",
+        "packages/builder/test/page-editor",
+        "packages/builder/test/preview",
+        "packages/builder/test/puck",
+        "packages/builder/test/roles-editor",
+        "packages/builder/test/schema-editor",
+        "packages/builder/test/store",
+        "packages/builder/test/theme-editor",
+        "packages/builder/test/versions",
+        "packages/builder/src/workflow-editor/list.ts",
+        "packages/builder/src/workflow-editor/ops.ts",
+        "packages/builder/src/workflow-editor/button.ts",
+        "packages/builder/test/workflow-editor/ops.test.ts",
+        "packages/builder/test/workflow-editor/list.test.ts",
+        "packages/builder/test/workflow-editor/button.test.ts",
+        "packages/server/src",
+        "packages/server/test/workflows/publish-check.test.ts",
+        "packages/server/test/workflows/trigger-reads.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08DS05",
+      "title": "Documents: architecture section, how-to lines, deferred screens' logic modules, decisions",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Added sections and lines written from the step reports and the exports, with headings and names fixed in the brief; opus at medium (no sonnet or fable in this run), no code so no verify, reviewed by opus at medium because greps check only the form.",
+      "depends_on": [
+        "T08DS04"
+      ],
+      "covers": [
+        "Q8.48"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "pnpm check",
+        "grep -q \"^### The workflow editor's logic (track T08D)\" docs/ARCHITECTURE.md",
+        "for n in workflowTreeInsert workflowStarterBody workflowDuplicateBody workflowScheduleNextRuns workflowPublishRefusals workflowButtonChoices; do grep -q \"$n\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md does not name $n\"; exit 1; }; done",
+        "grep -q '^### T08D: the logic each deferred screen draws' autobuild/UI_DEFERRED.md",
+        "grep -q 'workflowStarterStep' docs/HOWTO.md && node tools/checks/owner-docs.mjs",
+        "test $(grep -c '^- T08D: ' docs/DECISIONS.md) -ge 8",
+        "B=$(git log -1 --format=%H --grep='^T08DS04: ') && test -n \"$B\" && git diff --numstat $B -- docs/ARCHITECTURE.md docs/HOWTO.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "tools",
+        "templates",
+        "e2e",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T08DS06",
+      "title": "Acceptance: K1 and K2 gates, K6, editor tests, nothing outside the scope",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Runs the measurements once and reports them honestly; no design left, so medium; no review because the checks rerun the K1/K2 gates, read the recorded results and guard the scope, and the protected paths keep it from changing what it measures.",
+      "depends_on": [
+        "T08DS05"
+      ],
+      "covers": [
+        "Q8.40",
+        "Q8.41",
+        "Q8.42",
+        "Q8.44",
+        "Q8.45",
+        "Q8.46",
+        "Q8.48"
+      ],
+      "checks": [
+        "node -e \"const r=require('./.tmp/verify/vitest.json');let bad=0;for(const f of process.argv.slice(1)){const t=r.testResults.find(x=>x.name.endsWith('/'+f));if(!t||t.status!=='passed'||t.assertionResults.length===0){console.error('not collected or not passed: '+f);bad=1}}process.exit(bad)\" packages/workflow/test/editor/tree.test.ts packages/workflow/test/editor/tree-random.test.ts packages/workflow/test/editor/starters.test.ts packages/workflow/test/editor/duplicate.test.ts packages/workflow/test/editor/next-runs.test.ts packages/workflow/test/editor/offers.test.ts packages/builder/test/workflow-editor/ops.test.ts packages/builder/test/workflow-editor/list.test.ts packages/builder/test/workflow-editor/button.test.ts packages/builder/test/workflow-editor/issues.test.ts packages/builder/test/workflow-editor/refusals.test.ts packages/server/test/workflows/publish-refusal-reader.test.ts",
+        {
+          "cmd": "pnpm accept:run --only kpi:k1,kpi:k2 --strict",
+          "timeout_s": 900
+        },
+        "T=$(git log -1 --format=%ct --grep='^T08DS05: ') node -e \"const r=require('./docs/acceptance/suites.json');const t0=Number(process.env.T)*1000;const want={'workflow-format':['pass'],'frozen:reviewed':['pass'],'e2e-gate:reviewed':['pass'],'kpi:k1':['pass'],'kpi:k2':['pass'],'kpi:k6':['pass','missed']};let bad=!t0;for(const [id,ok] of Object.entries(want)){const e=r.find(x=>x.id===id);if(!e||!ok.includes(e.result)||Date.parse(e.at)<t0){console.error('suite',id,e?e.result+' at '+e.at:'missing');bad=1}}process.exit(bad?1:0)\"",
+        "B=$(git merge-base origin/main HEAD) && test -z \"$(git diff --name-only $B -- e2e packages/db/migrations packages/api-contract packages/config/src/features.ts packages/i18n/locales packages/builder/src/forms/ActionEditor.tsx packages/builder/src/sections.ts)\" && test -z \"$(git status --porcelain --untracked-files=all -- e2e packages/db/migrations packages/api-contract packages/i18n/locales)\"",
+        "test -z \"$(find packages/builder/src/workflow-editor packages/workflow/src/editor -name '*.tsx')\"",
+        "for k in K1 K2 K6 KT; do grep -qE \"\\| T08DS06 \\| $k \\|\" docs/KPI_LOG.md || { echo \"no KPI_LOG row for $k\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/workflow/src",
+        "packages/builder/src",
+        "packages/server/src",
+        "tools",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "review": null
+    }
+  ]
+}

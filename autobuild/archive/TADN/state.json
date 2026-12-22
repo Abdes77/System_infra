@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T00:07:47Z",
+  "runner": "01LiNex2UYkiYGWBn1cqxMM9",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TADNS01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T01:13:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADNS02": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T01:36:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADNS02b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:09:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADNS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:31:26Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "TADNS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:58:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADNS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:45:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADNS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T05:00:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADNS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T06:06:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADNS09": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T06:56:27Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "TADNS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:05:21Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TADNS01",
+    "TADNS02",
+    "TADNS02b",
+    "TADNS03",
+    "TADNS05",
+    "TADNS06",
+    "TADNS07",
+    "TADNS08",
+    "TADNS09",
+    "TADNS10"
+  ],
+  "watchdog": "trig_014XaHadsYErrBbBFPEnd7Yd",
+  "runner_started_at": "2026-12-22T00:07:49Z",
+  "finished_at": "2026-12-22T07:05:26Z"
+}

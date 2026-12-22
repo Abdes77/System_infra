@@ -31,7 +31,7 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T05 | T05S14 | Client sign-in pages: the tenant's sign-in page offering the methods its policy accepts, with the "Stay signed in" box (unticked, remembered on the device); password, second-factor (authenticator, backup code) and passkey screens; the platform login page taking `workspace`, `method` and `next`; Passkey, Google and Microsoft buttons leading to the platform address; tenant logo and colours with the line `auth:securedBy` | `GET /api/signin/options`; the Better Auth routes of design section 4.4 (email code, password, two-factor, passkey, social); `tenants.handoff` |
 | T05 | T05S15 | Account page on the platform address (password, authenticator, backup codes, passkeys, linked accounts, devices with end and end-all-others); tenant settings page for the sign-in policy with the dry-run count; the member action "sign out of the workspace"; the user-menu link to the account page; admin app: staff passkey button and list, "Remove authenticator" action | `signin.account`, `signin.devices`, `signin.deviceEnd`, `signin.devicesEndOthers`, `me.get` (`signIn.accountUrl`), `signin.policyGet`, `signin.policySet` (`dryRun`), `signin.sessionsEnd`; admin `signin.authenticatorRemove`; the staff passkey routes |
 | T05 | T05S16 | Accessibility scans and browser suites for the screens of T05S14 and T05S15 | those of old T05S14 and T05S15 |
-| T06B | T06BS05 | Staff routes `plans`, `billing-policies` and `trials` (list and edit plans, billing policies and trial offers for the three scopes, extend a trial with a reason) and the new fields in the tenant's plan and billing views | admin `plans.list`, `plans.get`, `plans.save`, `plans.setFeature`, `plans.setLimit`, `billingPolicies.list`, `billingPolicies.save`, `trials.offers.list`, `trials.offers.save`, `trials.offers.end`, `trials.extend` |
+| T06B | T06BS05 | (Built on 19 December 2026 at the owner's request: `/plans` and `/plans/$planKey` with `plans.list`, `plans.get`, `plans.setFeature`; the rest of this row stays deferred.) Staff routes `plans`, `billing-policies` and `trials` (list and edit plans, billing policies and trial offers for the three scopes, extend a trial with a reason) and the new fields in the tenant's plan and billing views | admin `plans.list`, `plans.get`, `plans.save`, `plans.setFeature`, `plans.setLimit`, `billingPolicies.list`, `billingPolicies.save`, `trials.offers.list`, `trials.offers.save`, `trials.offers.end`, `trials.extend`, `overrides.setStage` |
 | T06B | T06BS10 | Client billing page with `billing.self_service`: public plans, seat field, change preview, confirm step; days left of a trial for `manageMembers` holders and "add payment" for the billing user; signup pages showing the offer's terms and the six-digit code step of a card-less trial | `billing.status`, `billing.plans`, `billing.preview`, `billing.change`, `billing.checkout`, `billing.portal`, `signup.start` (`offer`), `signup.verify` |
 | T06C | T06CS07 | Client view `/settings/usage`: mode, used and limit for each quota and rate | `limits.status` |
 | T06C | T06CS08 | Import dialog: starts an import, shows progress every 2 seconds and the errors, can cancel (browser test with 1,000 rows) | `records.importStart`, `records.importStatus`, `records.importCancel` |
@@ -98,10 +98,10 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T13D | T13DS08 (part) | Chat block: conversation list (a select on narrow screens), "New conversation", delete with confirmation, closed and withheld states (`records:chat.history.*`), the parts `RecordChip` (`useLabels`), `PartTable` (`useRecord`, "not available"), `PartChart` (`useTotals`, chart renderer) rendered through `markup.ts`; `e2e/ai-history.spec.ts`, `e2e/ai-rendering.spec.ts` (cases 5, 6); the block in the `e2e/a11y` scans | `ai.converse`, `ai.conversationList`, `ai.conversationGet`, `ai.conversationRemove` |
 | T13E | T13ES04 (part), T13ES05 (part), T13ES07 (part) | Builder `assist/AssistPanel.tsx` and `validate.ts`: description box, focus choice (page, data, workflow, any; open page as `pageId`), summary, issues, the proposed document read-only in the preview, "Apply" (only when every proposed block's settings pass) and "Discard"; the same panel for staff templates; `e2e/ai-builder.spec.ts`, `e2e/admin/template-assist.spec.ts`, both panels in the `e2e/a11y` scans | `aiBuilder.propose` through `DraftSource.propose`; admin `templates.aiPropose`; `builder.draftGet` |
 | T13F | T13FS03 | The AI step's form in the workflow editor: instruction (template editor with formula help), output kind, options or maximum length, `saveAs`; only with `workflows.ai`; catalog keys `workflowEditor:steps.ai.*`; browser test that builds and publishes a workflow with the step and sees its run's output; the form in the `e2e/a11y` scans | builder draft source, `workflows.check`, `workflows.runGet` |
-| T14E | T14ES10 | Money input: currency rule and currency select; the converted amount beside a foreign value in the input and the detail block (`money:converted`, `money:staleRate`) | `useMoney` → `money.context`, `money.rates.table` |
-| T14E | T14ES11 | `convertMoney` setting in `figure`, `chart`, `board` and `list` (where it totals money); `docs/BLOCKS.md` | `useTotals` with `convert`, `money.rates.table` |
-| T14E | T14ES12 | Client `/settings/company` (legal entities, the default entity), lazy, menu entry with the feature and `customize`; `e2e/money-company.spec.ts`; accessibility scan | `money.context`, `money.entities.*` |
-| T14E | T14ES13 | Client `/settings/currencies` (enable currencies, enter manual rates), lazy, menu entry; `e2e/money-currencies.spec.ts` (enable a currency, enter a rate, a figure with `convertMoney`, a converted amount in a form); accessibility scan | `money.currencies.*`, `money.rates.list`, `money.rates.*` (manual rates), `money.rates.table` |
+| T14E | old T14ES10 | Money input: currency rule and currency select; the converted amount beside a foreign value in the input and the detail block (`money:converted`, `money:staleRate`) | `useMoney` → `money.context`, `money.rates.table` |
+| T14E | old T14ES11 | `convertMoney` setting in `figure`, `chart`, `board` and `list` (where it totals money); `docs/BLOCKS.md` | `useTotals` with `convert`, `money.rates.table` |
+| T14E | old T14ES12 | Client `/settings/company` (legal entities, the default entity), lazy, menu entry with the feature and `customize`; `e2e/money-company.spec.ts`; accessibility scan | `money.context`, `money.entities.*` |
+| T14E | old T14ES13 | Client `/settings/currencies` (enable currencies, enter manual rates), lazy, menu entry; `e2e/money-currencies.spec.ts` (enable a currency, enter a rate, a figure with `convertMoney`, a converted amount in a form); accessibility scan | `money.currencies.*`, `money.rates.list`, `money.rates.*` (manual rates), `money.rates.table` |
 | T14F | T14FS03 (part) | `legalEntity` input and value widgets, the list block's `FilterEditor.tsx` and group labels for the type, the money input taking the base currency of the entity chosen in the form's first `legalEntity` field | `money.context`, `useMoney` |
 | T14F | T14FS04 (part) | Schema editor offers the `legalEntity` type in `FieldForm.tsx` and `model.ts` only with `money.entities` | `builder.draftApply` |
 | T14F | T14FS05 | `e2e/money-entity-field.spec.ts` (add the field, a record on a second entity, the money currency follows, filter and group) | as above |
@@ -194,6 +194,7 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | TF14 | TF14S11 (part), TF14S12 (part) | Builder section `translations` (feature `languages.editor`): grid editing a target language beside a source language, read-only rows without grant, missing-label counts in the section and the publish dialog, export and import of rows as JSON and CSV; `LocalizedTextEditor` showing the default language first | builder draft source (`update` batches of at most 200), `DraftSource.languages` |
 | TF14 | TF14S13 | Admin `/languages` and `/languages/$tag` (design 4.9): list with counts, add, publish, unpublish, machine label, versions and rollback; editor with source, namespace and filter pickers, one box per plural category, review marks, "Draft the missing texts"; the tenant's languages tab | admin `languages.list`, `add`, `publish`, `unpublish`, `rollback`, `setMachineLabel`, `versions`; `translations.rows`, `save`, `export`, `import`, `preview`, `draft`; `tenantLanguages.get`, `tenantLanguages.set` |
 | TF14 | TF14S17 | Browser suites `e2e/languages-added.spec.ts`, `e2e/languages-arabic.spec.ts`, `e2e/languages-user.spec.ts`, `e2e/builder-translations.spec.ts`, `e2e/admin/languages.spec.ts`; accessibility scans of the five new screens in `en` and `ar-XB` | as above |
+| T10B | T10BS03 (part) | The issues of a calculated column shown under the column in the builder preview; the formula parser loaded lazily in the browser (as the formula editor does) | `builder.draftApply`, `print.preview` |
 
 Country packs re-cut (9 December 2026, autobuild/designs/recut-country-packs.md): the rows below are added; for T15K, T17I, T17V and T18L they replace the earlier rows of the same steps (T17V is removed, its screen part moves to T18V).
 
@@ -237,3 +238,86 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB, as they st
 | TINB | TINBS11 | Inbox page (owner, 10 December 2026): leads, not conversations, newest message first; each lead with the icons of every platform it used, the latest message, the unread count; filters by channel, assignee, unread; paging | `inbox.leads.list` |
 | TINB | TINBS11 | Lead view: the lead's conversations on all platforms as one timeline (each message with its platform icon, direction, author, delivery state); a reply box that answers on the latest platform or a chosen one; mark read; status and assignee of each conversation; "Retry" on a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
 | TINB | TINBS11 | Test channel console: send a message as a customer and see the answer | `inbox.test.receive`, `inbox.messages.list` |
+
+### Track T05 (every sign-in method), added at planning
+
+Parts of design sections 4.7, 4.8 and 9.2 of `docs/design/part-05.md` that the rows T05S14 to T05S16 above do not name one by one. The procedures and routes they call are built and tested by the track.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| T05 | T05S09 | `apps/client/src/passkey.ts`, the only importer of `@simplewebauthn/browser` (in the catalog, no package uses it yet), loaded by a static split path only from the platform's login and account views so the shell does not grow (K6) | `/api/auth/passkey/*` routes |
+| T05 | T05S08a, T05S08b | `login-second-factor.tsx`: the authenticator or backup code step after an emailed code or password, and the enrolment of an enrolment-only session (QR code and secret, first code, then the ten backup codes shown once) | `/api/auth/two-factor/enable`, `/verify-totp`, `/verify-backup-code`; `GET /api/signin/options` (`session: 'pending'`) |
+| T05 | T05S07 | `login-password.tsx`: address, emailed code, new password (12 to 128 characters, not the address), "setting a password signs you out everywhere" | `/api/auth/email-otp/request-password-reset`, `/email-otp/reset-password`, `/sign-in/email` |
+| T05 | T05S13 | The platform login page shows a refused Google or Microsoft sign-in from the library's error redirect (`onAPIError.errorURL` = `/login`): R-A names the other methods; an unverified address says so | `GET /api/auth/callback/google`, `/callback/microsoft`; `GET /api/signin/options` |
+| T05 | T05S04 | The client shell answers `SIGNIN_REQUIRED`: reason `second-factor` leads to the enrolment, `fresh` to `/login?next=<path>`, `policy` shows what the workspace accepts (`methods`, `secondFactor`) | every procedure (`SIGNIN_REQUIRED`), `tenants.handoff` |
+| T05 | T05S16 | Catalog texts `auth:*` and `settings:*` in `packages/i18n/locales/en.json` for the screens above, logical `start`/`end` layout, and the literal-text and logical-CSS scans of them (Q5.25) | none |
+| T05 | T05S16 | Browser specs of design 9.2: `e2e/signin-password.spec.ts`, `signin-second-factor.spec.ts`, `signin-passkey.spec.ts` (Chromium virtual authenticator), `signin-social.spec.ts` (stand-in on port 12112, which `tools/dev/stack.mjs` then also starts for `e2e`), `signin-policy.spec.ts`, `signin-account.spec.ts`, `e2e/admin/passkey.spec.ts`, and `e2e/a11y` scans of the new screens, within the browser suite's time cap | as in rows T05S14 and T05S15 |
+
+### Track TINB3 (AI replies and takeover), added by TINB3S12
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB3, as they stand there (owner rule of 9 December 2026, builder rule 16), and the `UI_DEFERRED:` lines of the step reports (TINB3S08's two lines are the two spec rows; TINB3S04 adds one). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TINB3 | TINB3S08 | AI settings: on or off, persona, hours, prices, topics to avoid, handoff rules; mode per channel | `inbox.ai.settings.get`, `.set`, `inbox.channels.update` |
+| TINB3 | TINB3S08 | In the conversation view: AI state, "Take over", "Give back", drafts with approve, edit and discard | `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft`, `.discardDraft` |
+| TINB3 | TINB3S04 | In the same AI settings screen: the trade of the playbook (`playbook.trade`: roofing, hvac, plumbing, electrical, remodeling or other) and the switch `playbook.usePriceNorms` ("let the AI quote the trade's typical price ranges") | `inbox.ai.settings.get`, `inbox.ai.settings.set` |
+### Track TOAU (OAuth connections), added by TOAUS12
+
+The row of "Screens for later" in `autobuild/SPEC.md` of track TOAU (owner rule of 9 December 2026, builder rule 16). The procedures it calls are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TOAU | TOAUS04 | On a connection: "Connect with <vendor>", status, expiry, reconnect after a failure | connections.oauth.start, connections.oauth.status |
+
+### Track TSET (module settings registry), added by TSETS07
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TSET, as they stand there (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TSET | TSETS07 | A generic settings form per module drawn from the declarations (kind, limits, options, units), showing which layer each value comes from (default, preset, workspace), the inherited value, with save (version check) and reset | `settings.module.get`, `settings.module.set`, `settings.module.reset` |
+| TSET | TSETS07 | Staff: presets per plan and named presets, per module, with the values validated against the declarations; give one workspace a named preset | `staff.settingPresets.list`, `.set`, `.remove`, `.assign` |
+
+### T08D: the logic each deferred screen draws (chain B, 18 December 2026)
+
+Track T08D built in chain B the pure logic under its deferred screens (`docs/ARCHITECTURE.md`,
+"The workflow editor's logic (track T08D)"). The screens of the rows above, written here as old
+step ids, will draw these modules. `@erp/workflow/editor` is `packages/workflow/src/editor/`; the
+builder's modules are `packages/builder/src/workflow-editor/`.
+
+| Screen (old id) | Module(s) | Exported functions it calls |
+| --- | --- | --- |
+| old T08DS01 (section "Workflows": list, new, duplicate, remove) | builder `list.ts`, `ops.ts`, `issues.ts`; `@erp/workflow/editor` `starters.ts`, `offers.ts`, `duplicate.ts` | `workflowListRows`, `workflowObjectsOf`, `workflowDraftIssuesById`, `workflowStarterKindsOffered`, `workflowStarterBody`, `workflowAddOps`, `workflowTakenKeys`, `workflowKey`, `workflowDuplicateOps` (through `workflowDuplicateBody`), `workflowRemoveOps`, sent with `DraftStore.applyOps` (`builder.draftApply` with the draft's `rev`) |
+| old T08DS02 (trigger forms, next five run times, run-as picker) | `@erp/workflow/editor` `schedule.ts`; builder `ops.ts`, `issues.ts` | `workflowScheduleNextRuns`, `workflowUpdateOps`, `workflowIssuePlaces` (trigger issues); the forms themselves have no pure model of this run |
+| old T08DS03 (step tree) | `@erp/workflow/editor` `tree.ts`, `offers.ts`, `starters.ts`; builder `ops.ts` | `workflowTreeLanes`, `workflowTreeInsert`, `workflowTreeMove`, `workflowTreeRemoval`, `workflowTreeRemove`, `workflowStepTypesOffered`, `workflowStarterStep`, `workflowUpdateOps` |
+| old T08DS04 (`FormulaInput`, `TemplateInput`, `AuthorTextInput`) | what exists: `@erp/workflow` (`parseTemplate`), the procedure `workflows.check`; builder `issues.ts` | `parseTemplate`, `workflows.check`, `workflowIssuePlaces`; no pure model was built for these inputs in this run |
+| old T08DS05 to old T08DS07 (step forms, `RecipientsPicker`, `ConnectionPicker`) | what exists: `@erp/workflow/editor` `starters.ts` (step starters), `@erp/workflow` (`parseTemplate`), the procedure `workflows.check`; builder `issues.ts`, `ops.ts` | `workflowStarterStep`, `parseTemplate`, `workflows.check`, `workflowIssuePlaces`, `workflowUpdateOps`; no pure model was built for the step forms in this run |
+| old T08DS08 ("Run a workflow" action, draft issues, refused publish) | builder `button.ts`, `issues.ts` | `workflowButtonChoices`, `workflowRunAction`, `workflowDraftIssuesById`, `workflowIssuePlaces`, `workflowValidationIssues`, `workflowPublishRefusals` (after `source.publish` refuses) |
+| old T08DS09 (browser and accessibility suites) | all of the above | the functions of old T08DS01 to old T08DS08; the unit tests of `packages/workflow/test/editor/` and `packages/builder/test/workflow-editor/` already prove the logic |
+### Track TSCH (scheduling), added by TSCHS10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TSCH | TSCHS10 | Scheduling settings: meeting hours by weekday, zone, lengths, buffers, limits; Calendly connection | `schedule.settings.get`, `schedule.settings.set`, `schedule.settings.bind`, `schedule.calendly.connect`, `schedule.calendly.disconnect`, `connections.*` |
+| TSCH | TSCHS10 | Book a meeting: free slots by day, pick one, customer details | `schedule.slots`, `schedule.book` |
+| TSCH | TSCHS10 | Upcoming bookings with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
+
+Design packs (track TDSN, 11 December 2026):
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TDSN | TDSNS09 | (Built on 19 December 2026 from the owner's mockup 27: `/design`.) Admin app: a Design page for staff holding design.manage that lists the built-in packs by their catalog names with a preview of their colours, shows and sets the platform default, and applies it live. | design.platformGet, design.platformSet |
+| TDSN | TDSNS08 | (Built on 19 December 2026 from the owner's mockup 28: `/settings/design`, with the mode.) Client app: Settings, Design, for members with customize in a workspace with design.packs: choose a pack or "the platform default", optionally its light or dark mode; the app switches live by refetching `['branding']`. | design.settingsGet, design.settingsSet |
+
+### Track TKNW (knowledge base), added by TKNWS13b
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TKNW | TKNWS13b | Knowledge page: the facts by category, edit, archive, pin, reorder, add by hand; each website fact with its quote and page | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update`, `knowledge.items.archive`, `knowledge.items.pin` (`knowledge.items.*`) |
+| TKNW | TKNWS13b | Website source: address, "Read the site now", status, last run, pages found, error | `knowledge.sources.list`, `knowledge.sources.add`, `knowledge.sources.crawl`, `knowledge.sources.remove` (`knowledge.sources.*`) |
+| TKNW | TKNWS13b | A search box to try what the AI would find for a question | `knowledge.search` |

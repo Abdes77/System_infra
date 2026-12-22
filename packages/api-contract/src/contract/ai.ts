@@ -19,9 +19,10 @@ export const ai = {
    * Answers the last (user) message from records the caller may read. `stopped` is `step_limit`
    * when the model used all six steps without a final text (then `answer` is empty). A tenant
    * past its daily limit (`limits.aiRequests`, default 200) gets `VALIDATION` with the issue
-   * `{ path: 'aiRequests', code: 'daily_limit' }`.
+   * `{ path: 'aiRequests', code: 'daily_limit' }`. A tenant whose AI tokens of the month reached
+   * its quota `ai.tokens_month` gets `QUOTA_EXCEEDED` (when limits are enforced).
    */
-  ask: procedure({ ...chat, effect: 'spend' })
+  ask: procedure({ ...chat, effect: 'spend', quota: 'ai.tokens_month' })
     .input(z.object({ messages: z.array(askMessageSchema).min(1).max(ASK_MAX_MESSAGES) }))
     .output(
       z.object({

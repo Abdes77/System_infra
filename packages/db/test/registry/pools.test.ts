@@ -49,8 +49,13 @@ const RE = id('re'); // restore
 const W = id('w'); // shared: its credential is sealed with a wrong password, then corrected
 const ROT = id('rot'); // shared: reached as a login role of this file, whose password rotates
 
-/** The login role of the rotation case: `<prefix><unix seconds>_<random>`, dropped at the end. */
-const ROLE_PREFIX = 'erp_ts6a_pools_';
+/**
+ * The login role of the rotation case: `<prefix><unix seconds>_<random>`, dropped at the end. Never
+ * `erp_…`: roles belong to the whole server, and `probeIsolation` and grants.test.ts, which run
+ * beside this file, take every `erp_` login role for one of the platform's (a member of
+ * erp_client is a defect there).
+ */
+const ROLE_PREFIX = 'ts6a_pools_';
 const rotRole = `${ROLE_PREFIX}${Math.floor(Date.now() / 1000)}_${randomBytes(4).toString('hex')}`;
 
 let scratch = '';
@@ -150,7 +155,7 @@ beforeAll(async () => {
   const stale = superuserSql(
     `select rolname from pg_roles
       where rolname ~ '^${ROLE_PREFIX}[0-9]+_[0-9a-f]+$'
-        and split_part(rolname, '_', 4)::bigint < extract(epoch from now()) - 900`,
+        and split_part(rolname, '_', 3)::bigint < extract(epoch from now()) - 900`,
   )
     .split('\n')
     .filter(Boolean);

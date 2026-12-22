@@ -10,6 +10,8 @@ import {
   PARAM_TYPES,
   type ResolvedNavItem,
   VERSION_SOURCES,
+  VIEW_PERIODS,
+  viewObjectBodySchema,
   workflowObjectBodySchema,
 } from '@erp/config';
 import { GRANT_KEYS, ROLE_VARIABLES, VIA_BRANCHES_MAX } from '@erp/permissions';
@@ -106,12 +108,27 @@ export const recordTypeBodySchema = z.object({
   storage: storageKindSchema,
   table: z.string().optional(),
   labelFieldId: z.string().optional(),
+  /** Part 7 (configuration.md §2.2): formulas a record must satisfy to be saved. */
+  rules: z
+    .array(
+      z.object({
+        id: z.string(),
+        check: z.string(),
+        message: localizedTextSchema,
+        fieldId: z.string().optional(),
+      }),
+    )
+    .optional(),
 });
 export const fieldOptionSchema = z.object({ id: z.string(), label: localizedTextSchema });
 /** `autoNumber` of a field (configuration.md §2.3); its limits are judged by `@erp/config`. */
 export const autoNumberSchema = z.object({
   prefix: z.string().optional(),
   digits: z.number().optional(),
+  // Part 7 (configuration.md §2.3): the number patterns.
+  pattern: z.string().optional(),
+  dateFieldId: z.string().optional(),
+  perFieldId: z.string().optional(),
 });
 /**
  * Every member of configuration.md §2.3, so that a body read with `builder.draftGet` comes back
@@ -127,10 +144,15 @@ export const fieldBodySchema = z.object({
   column: z.string().optional(),
   options: z.array(fieldOptionSchema).optional(),
   targetTypeId: z.string().optional(),
+  // Part 3 (configuration.md §2.3).
   unique: z.boolean().optional(),
   onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
   autoNumber: autoNumberSchema.optional(),
   orgUnitDefault: z.literal('creator').optional(),
+  // Part 7 (configuration.md §2.3): the formulas of a field.
+  computed: z.object({ formula: z.string(), stored: z.boolean().optional() }).optional(),
+  defaultValue: z.object({ formula: z.string() }).optional(),
+  showWhen: z.object({ formula: z.string() }).optional(),
 });
 export const navItemBodySchema = z.object({
   label: localizedTextSchema,
@@ -217,8 +239,12 @@ export const themeBodySchema = z.object({
  */
 export const workflowBodySchema = workflowObjectBodySchema;
 /**
- * The first form that accepts a body gives it. The workflow's strict form comes before the
- * theme's, whose members are all optional and would strip a workflow body to `{}`.
+ * Part 9 (configuration.md §2.11): the body of a view, the strict schema of `@erp/config`.
+ */
+export const viewBodySchema = viewObjectBodySchema;
+/**
+ * The first form that accepts a body gives it. The strict forms of the workflow and the view come
+ * before the theme's, whose members are all optional and would strip such a body to `{}`.
  */
 export const objectBodySchema = z.union([
   recordTypeBodySchema,
@@ -227,6 +253,7 @@ export const objectBodySchema = z.union([
   pageBodySchema,
   roleBodySchema,
   workflowBodySchema,
+  viewBodySchema,
   themeBodySchema,
 ]);
 
@@ -243,6 +270,7 @@ const kinds = {
   role: roleBodySchema,
   theme: themeBodySchema,
   workflow: workflowBodySchema,
+  view: viewBodySchema,
 } as const;
 const live = <K extends keyof typeof kinds>(kind: K) =>
   z.object({
@@ -264,6 +292,7 @@ export const liveObjectSchema = z.discriminatedUnion('kind', [
   live('role'),
   live('theme'),
   live('workflow'),
+  live('view'),
 ]);
 export const tombstoneSchema = z.object({
   id: z.string(),
@@ -290,6 +319,7 @@ export const newObjectSchema = z.discriminatedUnion('kind', [
   fresh('role'),
   fresh('theme'),
   fresh('workflow'),
+  fresh('view'),
 ]);
 export const draftOpSchema = z.union([
   z.object({ op: z.literal('add'), object: newObjectSchema }),
@@ -305,6 +335,8 @@ export const issueSchema = z.object({
   path: z.string(),
   code: z.string(),
   message: z.string().optional(),
+  /** The record type rule that refused a save (`rule_failed`, `rule_error`). */
+  ruleId: z.string().optional(),
 });
 
 // ---------- resolveConfig (configuration.md §5) ----------
@@ -321,6 +353,8 @@ export const resolvedFieldSchema = fieldBodySchema.extend({
   id: z.string(),
   key: z.string(),
   readonly: z.boolean(),
+  /** A preview only: a field only the draft has, drawn empty (configuration.md §8.3). */
+  unpublished: z.literal(true).optional(),
   /** `reference` and `multiReference`: what a delete of the target does (records.md §6.10). */
   onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
 });
@@ -358,6 +392,34 @@ export const resolvedRoleSchema = z.object({
   key: z.string(),
   name: localizedTextSchema,
 });
+/** Part 9: a grouping of a view, `RecordGroupBy` of `@erp/blocks`. */
+const resolvedViewGroupSchema = z.object({
+  field: z.string(),
+  period: z.enum(VIEW_PERIODS).optional(),
+});
+/**
+ * Part 9 (configuration.md §5.11): a view kept for the user, its body as stored without `roles`.
+ * Shapes only: what is kept is decided by `resolveConfig`.
+ */
+export const resolvedViewSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: localizedTextSchema,
+  typeId: z.string(),
+  filter: exprSchema.optional(),
+  sort: z.array(z.object({ field: z.string(), dir: z.enum(['asc', 'desc']) })).optional(),
+  columns: z.array(z.string()).optional(),
+  groupBy: resolvedViewGroupSchema.optional(),
+  thenBy: resolvedViewGroupSchema.optional(),
+  measures: z
+    .array(
+      z.union([
+        z.object({ fn: z.literal('count') }),
+        z.object({ fn: z.enum(['sum', 'avg']), field: z.string() }),
+      ]),
+    )
+    .optional(),
+});
 export const resolvedConfigSchema = z.object({
   recordTypes: z.array(resolvedRecordTypeSchema),
   navigation: z.array(resolvedNavItemSchema),
@@ -366,6 +428,7 @@ export const resolvedConfigSchema = z.object({
   heldRoleIds: z.array(z.string()),
   grants: grantsSchema,
   homePageId: z.string().optional(),
+  views: z.array(resolvedViewSchema).optional(),
 });
 
 // ---------- versions and the draft (configuration.md §7) ----------

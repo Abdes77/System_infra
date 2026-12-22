@@ -1,0 +1,72 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page has user_tasks as a list of strings without naming its values; these are the names of the tasks elsewhere. Without MANAGE or ADVERTISE the account cannot be changed by us.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "act_1005",
+          "account_id": "1005",
+          "name": "Example Read Only",
+          "currency": "USD",
+          "timezone_name": "America/New_York",
+          "account_status": 1,
+          "spend_cap": "0",
+          "amount_spent": "0",
+          "user_tasks": ["ANALYZE"]
+        },
+        {
+          "id": "act_1006",
+          "account_id": "1006",
+          "name": "Example Advertiser",
+          "currency": "USD",
+          "timezone_name": "America/New_York",
+          "account_status": 1,
+          "spend_cap": "0",
+          "amount_spent": "0",
+          "user_tasks": ["ADVERTISE", "ANALYZE"]
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "accountId": "1005",
+        "managerId": null,
+        "name": "Example Read Only",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "usable": false,
+        "payable": null,
+        "cap": null
+      },
+      {
+        "accountId": "1006",
+        "managerId": null,
+        "name": "Example Advertiser",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "usable": true,
+        "payable": null,
+        "cap": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

@@ -1,17 +1,19 @@
 // pnpm db:migrate [--target dev|test|split|e2e|perf|rehearsal] [--extra <kind>=<file>]: applies
 // packages/db/migrations/platform to the platform database and packages/db/migrations/tenant to
 // every tenant database, as erp_migrator, in file order, each file in one transaction. See
-// docs/ARCHITECTURE.md §15. `--extra tenant=<file>` (repeatable) adds one more file of that kind
-// after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`, which never
-// belongs in packages/db/migrations. After the tenant files of a tenant database the run writes
-// that database's own id (`hosting.settings`, design part 30, 2.5) and stops with
-// DatabaseIdentityError when the database already holds another one.
+// docs/ARCHITECTURE.md §15. After the files of a tenant database the run writes that database's
+// own id (`hosting.settings`, design part 30, 2.5), stops with DatabaseIdentityError when the
+// database already holds another one, and then tops up the parts of the dated tables as their
+// owner (`maintainDatedPartsOn`, part 11). `--extra tenant=<file>` (repeatable) adds one more file
+// of that kind after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`,
+// which never belongs in packages/db/migrations.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { DatabaseIdentityError } from './contract.ts';
+import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
 
 export type MigrationKind = 'platform' | 'tenant';
@@ -315,6 +317,30 @@ interface PlannedDatabase {
   databaseId?: string;
 }
 
+/**
+ * The owner run of the dated parts (docs/design/part-11.md 2.5; T11AS02a) on the runner's own
+ * connection, after the files of a tenant database and inside its advisory lock, when the
+ * database has the registry: every release tops the parts up. One log line per action, nothing
+ * when there is nothing to do; an error ends the command with its reason (the files stay recorded).
+ */
+async function maintainParts(sql: postgres.Sql, database: string, s: Settings): Promise<void> {
+  const [row] = await sql.unsafe(
+    `select pg_catalog.to_regclass('lifecycle.dated_tables') is not null as present`,
+  );
+  if (!row?.present) return;
+  let actions: Awaited<ReturnType<typeof maintainDatedPartsOn>>;
+  try {
+    actions = await maintainDatedPartsOn(sql);
+  } catch (e) {
+    const err = e as { message?: unknown; detail?: unknown };
+    const detail = typeof err.detail === 'string' && err.detail ? ` (${err.detail})` : '';
+    throw new Error(`parts ${database}: ${String(err.message ?? e)}${detail}`, { cause: e });
+  }
+  for (const action of actions) {
+    s.log(`migrate: parts ${database}: ${formatDatedPartAction(action)}`);
+  }
+}
+
 async function migrateDatabase(
   url: string,
   { groups, databaseId }: PlannedDatabase,
@@ -357,6 +383,9 @@ async function migrateDatabase(
       }
       // After the tenant files, still under the lock: the database's own id.
       if (databaseId !== undefined) await writeDatabaseIdentity(sql, url, databaseId);
+      if (groups.some((g) => g.kind === 'tenant' && g.files.length > 0)) {
+        await maintainParts(sql, database, s);
+      }
     });
   } finally {
     await sql.end({ timeout: 5 });

@@ -1,0 +1,645 @@
+{
+  "version": 1,
+  "project": "erp-final-TEVL",
+  "branch": "claude/final-build-tevl",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmo4xBKBTBDsTxVCpHR",
+  "requirements": {
+    "Q37.100": "packages/ai-evals (@erp/ai-evals) exists, layout and dependency checks updated; it imports neither @erp/server nor @erp/db",
+    "Q37.101": "Ports ModelPort (turn({ system, messages, tools }) -> { text, toolCalls, tokens, model }) bound to the platform adapter askModel, BotPort (reply -> { text, actions }), Clock; stand-in customer and stand-in judge need no model",
+    "Q37.102": "Scenario types, matrix (scenario x persona x profile) and oracle, domain-free (home-services values left to TEVL2)",
+    "Q37.103": "Simulated customer and conversation driver (turn limits, wall clock, transcript), ported",
+    "Q37.104": "Rule checks, rubric, judge (strict structured answer, reasons), score; the source checks, judge and score tests pass with stand-ins",
+    "Q37.105": "Runner (concurrency, per-conversation ceiling, retries), summary, verdict, baseline comparison with tolerances; results as JSON files in a folder the caller names (T13C file shape where fields match)",
+    "Q37.106": "Markdown and static HTML report files (generated documents, not app screens), ported",
+    "Q37.107": "Judge calibration with probes against labelled transcripts, ported",
+    "Q37.108": "pnpm test packages/ai-evals runs a full stand-in suite in under 30 s; THIRD_PARTY.md rows"
+  },
+  "kpis": [
+    {
+      "id": "KE1",
+      "name": "Library",
+      "target": "every ported test passes; pnpm test packages/ai-evals (incl. a 20-scenario stand-in run) finishes in at most 30 s",
+      "how": "pnpm test packages/ai-evals, timed as a whole; test/suite.test.ts asserts the 20-scenario duration",
+      "step": "TEVLS06"
+    },
+    {
+      "id": "KE2",
+      "name": "Baseline",
+      "target": "a run equal to its baseline passes (exit 0); one with a worse score beyond tolerance fails with exit code 1",
+      "how": "pnpm test packages/ai-evals/test/baseline.test.ts",
+      "step": "TEVLS06"
+    },
+    {
+      "id": "KEB",
+      "name": "Browser suite",
+      "target": "0 new tests",
+      "how": "git diff --stat $(git merge-base origin/main HEAD) -- e2e is empty",
+      "step": "TEVLS06"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Decision, package, ports and the platform adapter"
+    },
+    {
+      "id": "M2",
+      "title": "Scenarios, simulation and grading"
+    },
+    {
+      "id": "M3",
+      "title": "Runs, baseline and reports"
+    },
+    {
+      "id": "M4",
+      "title": "Independent review, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TEVLS01",
+      "title": "Rule-14 decision, package skeleton, ports, scenario and transcript types, checks registered",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Registers a new package in the layout and import rules and fixes the port and scenario/transcript types that every later step (run one after another) builds against; judgment on a clear brief, so opus at high, reviewed at high.",
+      "depends_on": [],
+      "covers": [
+        "Q37.100",
+        "Q37.101"
+      ],
+      "checks": [
+        "pnpm test packages/ai-evals/test/imports.test.ts packages/ai-evals/test/ports.test.ts",
+        "test $(grep -c '^- TEVLS01:' docs/DECISIONS.md) -ge 4 && grep -q '^- TEVLS01:.*reuse existing askModel model adapter instead of port' docs/DECISIONS.md && grep -q '^- TEVLS01:.*reuse existing AI SDK' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS01b",
+      "title": "askModel: optional structured output, output-token limit, usage and model (additive) and its binding to ModelPort",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A small additive change to the platform model adapter against a precise list and the existing model.test.ts pattern; sonnet at high, and an opus review at high guards the shared chat adapter against any behaviour change.",
+      "depends_on": [
+        "TEVLS01"
+      ],
+      "covers": [
+        "Q37.101"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/ai/model.test.ts packages/server/test/ai/ai.test.ts packages/ai-evals/test/ask-model-binding.test.ts",
+        "grep -q '^- TEVLS01b:.*reuse existing askModel' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "packages/ai-evals/src/ports.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS02",
+      "title": "Scenario matrix, oracle, simulated customer and conversation driver",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A port with real adaptation: the domain-free matrix and oracle, a structured customer move with stand-in fallback, and the driver state machine (clock, turn limit, ceiling, bot errors) that KE1 rests on; opus at high, reviewed at high.",
+      "depends_on": [
+        "TEVLS01b"
+      ],
+      "covers": [
+        "Q37.101",
+        "Q37.102",
+        "Q37.103"
+      ],
+      "checks": [
+        "pnpm test packages/ai-evals/test/scenarios.test.ts packages/ai-evals/test/customer.test.ts packages/ai-evals/test/conversation.test.ts",
+        "! grep -rniwE 'zip|plumb\\w*|roof\\w*|lead_field|assessLead|emergency_handling' packages/ai-evals/src"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "packages/ai-evals/src/ports.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS03",
+      "title": "Grading: grade types, rule checks, rubric, judge, score and stand-in judge",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The judge decides what a score means: a generic rubric, the structured answer through the port, evidence quotes and score caps are judgment work, so opus at high, reviewed at high.",
+      "depends_on": [
+        "TEVLS01b"
+      ],
+      "covers": [
+        "Q37.101",
+        "Q37.104"
+      ],
+      "checks": [
+        "pnpm test packages/ai-evals/test/checks.test.ts packages/ai-evals/test/judge.test.ts packages/ai-evals/test/score.test.ts",
+        "! grep -rniwE 'zip|plumb\\w*|roof\\w*|lead_field|assessLead|emergency_handling' packages/ai-evals/src"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "packages/ai-evals/src/ports.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS03b",
+      "title": "Judge calibration: probes and calibrateJudge",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Hand-labelled probes must really separate a good judge from a bad one, which is judgment; small, so its own step keeps TEVLS03 to one sitting; opus at high, reviewed at high.",
+      "depends_on": [
+        "TEVLS03"
+      ],
+      "covers": [
+        "Q37.107"
+      ],
+      "checks": [
+        "pnpm test packages/ai-evals/test/calibrate.test.ts",
+        "! grep -rniwE 'zip|plumb\\w*|roof\\w*|lead_field|assessLead|emergency_handling' packages/ai-evals/src"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "packages/ai-evals/src/ports.ts",
+        "packages/ai-evals/test/judge.test.ts",
+        "packages/ai-evals/test/score.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS04",
+      "title": "Runs: runner, summary, run rows and result files; KE1 suite test",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency, the per-conversation ceiling, conversation replay and the 20-scenario timing decide KE1; opus at high, reviewed at high.",
+      "depends_on": [
+        "TEVLS02",
+        "TEVLS03"
+      ],
+      "covers": [
+        "Q37.105",
+        "Q37.108"
+      ],
+      "checks": [
+        "pnpm test packages/ai-evals/test/suite.test.ts packages/ai-evals/test/runner.test.ts packages/ai-evals/test/files.test.ts",
+        "grep -q '^- TEVLS04:.*conversation replay' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "packages/ai-evals/src/ports.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS04b",
+      "title": "Verdict, baseline comparison and compare command; KE2 test",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The baseline tolerances and exit codes are what KE2 and every later regression gate rely on; opus at high, reviewed at high.",
+      "depends_on": [
+        "TEVLS04"
+      ],
+      "covers": [
+        "Q37.105"
+      ],
+      "checks": [
+        "pnpm test packages/ai-evals/test/baseline.test.ts packages/ai-evals/test/verdict.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "packages/ai-evals/src/ports.ts",
+        "packages/ai-evals/test/suite.test.ts",
+        "packages/ai-evals/src/run/runner.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS04c",
+      "title": "Reports: Markdown and static HTML report files; the how-to example as a test",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Rendering a fixed RunResult into two text formats, following the source files and the TEVLS04/04b types, with the ported report test as proof; sonnet at medium, and the opus review at high checks escaping and that nothing becomes a screen.",
+      "depends_on": [
+        "TEVLS04b"
+      ],
+      "covers": [
+        "Q37.106"
+      ],
+      "checks": [
+        "pnpm test packages/ai-evals/test/report.test.ts packages/ai-evals/test/howto-example.test.ts",
+        "! grep -nE '(margin|padding|border)-(left|right)|text-align:[[:space:]]*(left|right)|(^|[^-[:alnum:]_])(left|right)[[:space:]]*:|<script|https?://' packages/ai-evals/src/report/html.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "packages/ai-evals/src/ports.ts",
+        "packages/ai-evals/src/run",
+        "packages/ai-evals/test/baseline.test.ts",
+        "packages/ai-evals/test/suite.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS05",
+      "title": "Independent review of the whole track: model calls, secrets, package boundary, licences, duplicates",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The owner wants an agent that saw none of the work to read the whole diff on opus at high (never Fable); its own repairs get a fresh opus review at high.",
+      "depends_on": [
+        "TEVLS04c"
+      ],
+      "covers": [
+        "Q37.100"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed TEVLS05",
+        "node tools/checks/findings.mjs --schema",
+        "for h in 'Model calls' 'Secrets in results' 'Package boundary' 'Licences and copied files' 'Duplicates of main'; do grep -q \"^## $h\" autobuild/reports/TEVLS05.md || { echo \"report section missing: $h\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        ".dependency-cruiser.cjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS06",
+      "title": "Acceptance: accept:run of the track, KE1, KE2, browser suite untouched",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "high",
+      "skip_verify": true,
+      "why": "Running and recording with long waits; sonnet at high suffices because every reading is a command the gate repeats (accept:run includes verify, so the global verify is skipped); the opus review at high checks the readings against the commands without rerunning accept:run.",
+      "depends_on": [
+        "TEVLS05"
+      ],
+      "covers": [
+        "Q37.100",
+        "Q37.101",
+        "Q37.102",
+        "Q37.103",
+        "Q37.104",
+        "Q37.105",
+        "Q37.106",
+        "Q37.107",
+        "Q37.108"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest --strict",
+          "timeout_s": 7200
+        },
+        "s=$(date +%s); pnpm test packages/ai-evals || exit 1; e=$(( $(date +%s) - s )); echo \"ai-evals tests: ${e} s\"; test $e -le 30",
+        "pnpm test packages/ai-evals/test/baseline.test.ts",
+        "test -z \"$(git diff --stat $(git merge-base origin/main HEAD) -- e2e)\"",
+        "node tools/checks/kpi-log.mjs KE1 && node tools/checks/kpi-log.mjs KE2 && node tools/checks/kpi-log.mjs KEB",
+        "node tools/checks/findings.mjs --schema",
+        "for i in 01 01b 02 03 03b 04 04b 04c 05; do test -s autobuild/reports/TEVLS$i.review.md || { echo \"missing review of TEVLS$i\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "packages/ai-evals/src",
+        "packages/server/src",
+        "packages/ai-evals/test/baseline.test.ts",
+        "packages/ai-evals/test/suite.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TEVLS07",
+      "title": "Documents: architecture, how-to, build report, THIRD_PARTY complete",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists and greps check; sonnet at medium; an opus review at high reads the documents against the code, which is protected here.",
+      "depends_on": [
+        "TEVLS06"
+      ],
+      "covers": [
+        "Q37.108"
+      ],
+      "checks": [
+        "grep -q '^## Evaluate an AI feature with @erp/ai-evals' docs/HOWTO.md && grep -q '^## Final build, track TEVL' docs/BUILD_REPORT.md && grep -q '^## AI evaluation toolkit (track TEVL)' docs/ARCHITECTURE.md",
+        "grep -q 'howto-example.test.ts' docs/HOWTO.md && git diff -U0 HEAD -- docs/ARCHITECTURE.md | grep '^+' | grep -q 'ai-evals'",
+        "for f in src/scenarios/matrix.ts src/grade/judge.ts src/run/baseline.ts src/calibration/calibrate.ts src/report/html.ts; do grep -q \"packages/ai-evals/$f\" THIRD_PARTY.md || { echo \"THIRD_PARTY row missing: $f\"; exit 1; }; done",
+        "node tools/checks/owner-docs.mjs",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    }
+  ]
+}

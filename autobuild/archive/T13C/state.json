@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T23:15:03Z",
+  "runner": "01LiNex1Qh461Ns8HtFFoqWD",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T13CS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T00:10:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13CS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:15:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13CS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T02:04:53Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13CS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:09:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13CS05": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-18T04:32:40Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13CS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T05:37:50Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13CS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T07:35:20Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13CS08": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:live ai",
+          "missing": [
+            "AI_BEDROCK_REGION",
+            "AI_BEDROCK_MODEL",
+            "AI_BEDROCK_ACCESS_KEY_ID",
+            "AI_BEDROCK_SECRET_ACCESS_KEY"
+          ]
+        }
+      ],
+      "done_at": "2026-12-18T08:58:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13CS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T10:50:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13CS10": {
+      "status": "blocked",
+      "attempts": 3,
+      "rescued": true,
+      "retried": true,
+      "partial_work": "autobuild/failed/T13CS10.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. # T13CS10 report: acceptance of track T13C (attempt 3)",
+      "blocked_at": "2026-12-18T13:53:55Z"
+    },
+    "T13CS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T14:44:02Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T13CS01",
+    "T13CS02",
+    "T13CS03",
+    "T13CS04",
+    "T13CS05",
+    "T13CS06",
+    "T13CS07",
+    "T13CS08",
+    "T13CS09",
+    "T13CS10",
+    "T13CS11"
+  ],
+  "watchdog": "trig_0166YqkmHytnNpM662ob66Ag",
+  "runner_started_at": "2026-12-17T23:15:07Z",
+  "last_failure": {
+    "id": "T13CS10",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T13CS10.md) says:\n# T13CS10 report: acceptance of track T13C (attempt 3)\n\nI ran checks 1 to 7 of `autobuild/plan.json` here, one at a time. I copied each command from the\nplan and ran it through `bash -c` in the repository root. Checks 1 to 6 exit 0. **Check 7 exits 1\ntwice in a row**, so this is not a flake. I left checks 8 to 13 to the gate and did not run\n`pnpm accept:run` again.\n\n## Blocking item: check 7 (`node autobuild/checks/t13c-suites.mjs`)\n\nRun 1: exit 1, 0.1 s. Run 2: exit 1, 0.1 s. This is the full output of both runs (it is shorter\nthan thirty lines):\n\n```\nT13C suites check failed:\n  - suite kpi:k7: timeout raised from 90 to 120\n  - suite views-resolve was dropped\n```\n\n**Cause, found by reading only.** The check compares `tools/accept/suites.json` with\n`origin/main`'s copy.\n\n- `origin/main` has moved on since this branch's merge base. It is now `3ef3e066`\n  (\"Merge pull request #69 from Abdes77/claude/final-build-tsch\", 2026-12-18 13:08 UTC). The merge\n  base is `06469154`, and HEAD is `ff8969a1`.\n- `git diff 06469154 origin/main -- tools/accept/suites.json` shows two changes from other tracks\n  on main:\n  - suite `views-resolve` (T09BS02, timeout 30) was added;\n  - the `kpi:k7` timeou",
+    "log": null,
+    "at": "2026-12-18T13:53:55Z"
+  },
+  "finished_at": "2026-12-18T14:44:06Z"
+}

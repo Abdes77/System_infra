@@ -9,7 +9,8 @@
 // the census names only keys of `AUTH_KEYS`. The last case states the residual chain the contract
 // admits (F-01 residual): `sweep_tenants` gives every tenant id, and with it the keyed functions
 // read another tenant's members and change the rows those keys reach; the tables themselves stay
-// closed.
+// closed. The cases `signin: 15.` and `signin: 16.` are those of docs/design/part-05.md 5.2 for
+// the tables and functions of the sign-in methods (migrations 0500 and 0501, T05S02).
 // Fixtures are written as erp_migrator; every id comes from newId().
 import './faults.ts';
 import { readFileSync } from 'node:fs';
@@ -212,6 +213,9 @@ describe('the platform database, as erp_client', () => {
 });
 
 describe('the keyed sign-in functions, as erp_client (F-01)', () => {
+  // Since T05S03b `AUTH_KEYS` names every keyed function of migration 0501 too (the models
+  // `passkey` and `twoFactor` and the new `account` keys): the list of functions not yet keyed
+  // that T05S02 kept here is empty and gone.
   it('the functions of tenancy §1.3, of AUTH_KEYS and of the catalog are one set', () => {
     const text = readFileSync(
       new URL('../../../../docs/contracts/tenancy.md', import.meta.url),
@@ -223,8 +227,9 @@ describe('the keyed sign-in functions, as erp_client (F-01)', () => {
       ...new Set([...clause.matchAll(/platform_api\.(auth_[a-z][a-z_]*)/g)].map((m) => m[1])),
     ].sort();
     const inCatalog = functions.map((f) => f.name).sort();
-    expect(written).toEqual(authFunctions());
-    expect(inCatalog).toEqual(authFunctions());
+    const keyed = authFunctions();
+    expect(written).toEqual(keyed);
+    expect(inCatalog).toEqual(keyed);
     expect(functions.filter((f) => !f.client).map((f) => f.name)).toEqual([]);
   });
 
@@ -301,6 +306,10 @@ describe('the keyed sign-in functions, as erp_client (F-01)', () => {
       ['auth_organization_update', ['uuid', 'jsonb'], [a.tenantId]],
       ['auth_member_update', ['uuid', 'jsonb'], [a.memberIds[1]]],
       ['auth_invitation_update', ['uuid', 'jsonb', 'text'], [a.invitationId]],
+      // Migration 0501 (T05S02): the patch is refused before any row is looked at.
+      ['auth_passkey_update', ['uuid', 'jsonb'], [newId()]],
+      ['auth_two_factor_update', ['uuid', 'jsonb'], [newId()]],
+      ['auth_account_update', ['uuid', 'jsonb'], [newId()]],
     ];
     expect(updates.map((u) => u[0]).sort()).toEqual(
       functions.filter((f) => f.name.endsWith('_update')).map((f) => f.name),
@@ -373,6 +382,229 @@ describe('the keyed sign-in functions, as erp_client (F-01)', () => {
       'auth_invitation_list',
     );
     expect(invitations.map((i) => String(i.id))).toEqual([a.invitationId]);
+  });
+});
+
+describe('the sign-in methods (T05S02, design 5.2)', () => {
+  /** A session of A's first user written as erp_migrator, with the given limits. */
+  async function limitedSession(o: {
+    support?: boolean;
+    idleSeconds?: number | null;
+    absoluteIn?: number | null;
+    expiresIn: number;
+  }): Promise<{ id: string; token: string }> {
+    const id = newId();
+    const token = `k1-limits-${newId()}`;
+    await asMigrator(
+      `insert into auth.session (id, expires_at, token, updated_at, user_id, tenant_id,
+                                 support_staff_id, handoff_id, idle_seconds, absolute_expires_at)
+       values ($1::uuid, now() + $2::interval, $3, now(), $4::uuid, $5::uuid, $6::uuid, $7::uuid,
+               $8::int, now() + $9::interval)`,
+      [
+        id,
+        `${o.expiresIn} seconds`,
+        token,
+        a.userIds[0],
+        a.tenantId,
+        o.support ? newId() : null,
+        o.support ? newId() : null,
+        o.idleSeconds ?? null,
+        o.absoluteIn == null ? null : `${o.absoluteIn} seconds`,
+      ],
+    );
+    return { id, token };
+  }
+  const expiry = async (id: string): Promise<number> =>
+    new Date(
+      String(
+        (await asMigrator('select expires_at from auth.session where id = $1::uuid', [id]))[0]
+          ?.expires_at,
+      ),
+    ).getTime();
+
+  it('signin: 15. auth_session_update cannot raise expires_at past the limits; a patch naming one of the six new columns fails; signin_session_touch on a support session or an unknown token returns null', async () => {
+    const later = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    // The idle limit: one hour from now at most.
+    const idle = await limitedSession({ idleSeconds: 3600, expiresIn: 1800 });
+    let out = await callAsClient(
+      'auth_session_update',
+      ['text', 'jsonb'],
+      [idle.token, JSON.stringify({ expires_at: later })],
+      true,
+    );
+    expect(out.code).toBeNull();
+    expect(await expiry(idle.id)).toBeLessThanOrEqual(Date.now() + 3_600_000);
+    // The total limit: never past absolute_expires_at.
+    const total = await limitedSession({ absoluteIn: 7200, expiresIn: 3600 });
+    out = await callAsClient(
+      'auth_session_update',
+      ['text', 'jsonb'],
+      [total.token, JSON.stringify({ expires_at: later })],
+      true,
+    );
+    expect(out.code).toBeNull();
+    expect(await expiry(total.id)).toBeLessThanOrEqual(Date.now() + 7_200_000);
+    // None of the six new columns is writable by patch.
+    const patches: Row = {
+      methods: ['passkey'],
+      authenticated_at: new Date().toISOString(),
+      remember: true,
+      idle_seconds: 31_536_000,
+      absolute_expires_at: later,
+      pending: null,
+    };
+    const accepted: string[] = [];
+    for (const [column, v] of Object.entries(patches)) {
+      const r = await callAsClient(
+        'auth_session_update',
+        ['text', 'jsonb'],
+        [idle.token, JSON.stringify({ [column]: v })],
+        true,
+      );
+      if (!/AUTH_COLUMN_NOT_WRITABLE/.test(r.message ?? '')) accepted.push(column);
+    }
+    expect(accepted).toEqual([]);
+    // The touch skips a support session and an unknown token.
+    const support = await limitedSession({ support: true, expiresIn: 60 });
+    const before = await expiry(support.id);
+    for (const token of [support.token, `k1-unknown-${newId()}`]) {
+      const r = await callAsClient('signin_session_touch', ['text'], [token], true);
+      expect(r.code, token).toBeNull();
+      expect(r.rows[0]?.signin_session_touch, token).toBeNull();
+    }
+    expect(await expiry(support.id)).toBe(before);
+  });
+
+  it('signin: 16. as erp_client every verb on auth.two_factor, auth.passkey and staff.passkey fails with 42501; no new function returns rows without its key; auth_account_insert refuses another provider and stores no token', async () => {
+    const refused: Record<string, string | null> = {};
+    for (const table of ['auth.two_factor', 'auth.passkey', 'staff.passkey']) {
+      for (const verb of VERBS) {
+        refused[`${verb} ${table}`] = (await asClient(statement(verb, table, 'id'))).code;
+      }
+    }
+    expect(
+      Object.values(refused).every((code) => code === DENIED),
+      JSON.stringify(refused),
+    ).toBe(true);
+    // The functions of migration 0501 that are not `auth_*` (those are covered above), called
+    // without their key: nothing comes back, nothing is counted.
+    const NO_ROW: [string, string[], unknown[]][] = [
+      ['signin_sessions_of_user', ['uuid'], [null]],
+      ['signin_handoff_proof', ['uuid'], [null]],
+    ];
+    const NOTHING: [string, string[], unknown[], unknown][] = [
+      ['signin_session_touch', ['text'], [null], null],
+      ['signin_session_touch', ['text'], [''], null],
+      ['signin_session_touch', ['text'], ['%'], null],
+      ['signin_session_add_passkey', ['text'], [null], false],
+      ['signin_session_add_passkey', ['text'], ['%'], false],
+      ['signin_session_end_one', ['uuid', 'uuid'], [null, null], false],
+      ['signin_sessions_end_others', ['uuid', 'text'], [null, null], 0],
+      ['signin_sessions_end_weak', ['uuid', 'text'], [null, null], 0],
+      ['signin_sessions_end_in_tenant', ['uuid', 'uuid'], [a.userIds[0], null], 0],
+      ['signin_sessions_end_in_tenant', ['uuid', 'uuid'], [null, a.tenantId], 0],
+      [
+        'signin_sessions_apply_policy',
+        ['uuid', 'text[]', 'boolean', 'int', 'int', 'int', 'text', 'boolean'],
+        [null, '{passkey}', true, 900, null, 3600, null, false],
+        0,
+      ],
+      ['signin_invitation_open', ['uuid', 'text'], [a.tenantId, null], false],
+      ['signin_invitation_open', ['uuid', 'text'], [a.tenantId, '%'], false],
+      [
+        'signin_invitation_open',
+        ['uuid', 'text'],
+        [null, `k1.a.invitee.${RUN}@example.test`],
+        false,
+      ],
+    ];
+    const answered: string[] = [];
+    for (const [name, types, values] of NO_ROW) {
+      const r = await callAsClient(name, types, values, true);
+      if (r.code !== null || r.rows.length > 0) answered.push(`${name}: ${JSON.stringify(r)}`);
+    }
+    for (const [name, types, values, want] of NOTHING) {
+      const r = await callAsClient(name, types, values, true);
+      const got = r.rows[0]?.[name];
+      if (r.code !== null || got !== want) {
+        answered.push(`${name}(${JSON.stringify(values)}): ${r.message ?? JSON.stringify(got)}`);
+      }
+    }
+    // A hand-off needs an active tenant.
+    const handoff = await callAsClient(
+      'signin_handoff_create',
+      ['uuid', 'uuid', 'text[]', 'timestamptz', 'boolean'],
+      [a.userIds[0], null, '{email-code}', new Date().toISOString(), false],
+      true,
+    );
+    if (!/TENANT_NOT_FOUND/.test(handoff.message ?? '')) {
+      answered.push(`signin_handoff_create: ${JSON.stringify(handoff)}`);
+    }
+    expect(answered).toEqual([]);
+    // The control: the invitation of A is open for its address, and A's sessions are listed.
+    const open = await callAsClient(
+      'signin_invitation_open',
+      ['uuid', 'text'],
+      [a.tenantId, `K1.A.Invitee.${RUN}@example.test`],
+    );
+    expect(open.rows[0]?.signin_invitation_open).toBe(true);
+
+    // auth_account_insert: another provider is refused; the token columns and scope stay null.
+    for (const provider of ['github', 'apple', '']) {
+      const r = await callAsClient(
+        'auth_account_insert',
+        ['jsonb'],
+        [
+          JSON.stringify({
+            id: newId(),
+            account_id: `k1-${provider}`,
+            provider_id: provider,
+            user_id: a.userIds[1],
+            updated_at: new Date().toISOString(),
+          }),
+        ],
+        true,
+      );
+      expect(r.message, provider).toMatch(/AUTH_PROVIDER_NOT_ALLOWED/);
+    }
+    const id = newId();
+    const inserted = await callAsClient(
+      'auth_account_insert',
+      ['jsonb'],
+      [
+        JSON.stringify({
+          id,
+          account_id: `k1-google-${RUN}`,
+          provider_id: 'google',
+          user_id: a.userIds[1],
+          access_token: 'k1-at',
+          refresh_token: 'k1-rt',
+          id_token: 'k1-it',
+          access_token_expires_at: new Date().toISOString(),
+          refresh_token_expires_at: new Date().toISOString(),
+          scope: 'openid',
+          updated_at: new Date().toISOString(),
+        }),
+      ],
+      true,
+    );
+    expect(inserted.code).toBeNull();
+    const [stored] = await asMigrator(
+      `select access_token, refresh_token, id_token, access_token_expires_at,
+              refresh_token_expires_at, scope, password
+         from auth.account where id = $1::uuid`,
+      [id],
+    );
+    expect(stored).toEqual({
+      access_token: null,
+      refresh_token: null,
+      id_token: null,
+      access_token_expires_at: null,
+      refresh_token_expires_at: null,
+      scope: null,
+      password: null,
+    });
+    await asMigrator('delete from auth.account where id = $1::uuid', [id]);
   });
 });
 

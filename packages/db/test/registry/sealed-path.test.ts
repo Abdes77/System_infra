@@ -15,14 +15,20 @@
 // gets them. The cases run in order on one tenant.
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkCredentialUrl, setCredential } from '../../../../tools/db/databases.mjs';
+import { expireFeed, readFeedHeads } from '../../src/change-feed.ts';
 import {
   type Change,
   type OnlineStep,
   SealError,
   UnknownDatabaseError,
 } from '../../src/contract.ts';
+import {
+  datedPartsDatabaseIds,
+  datedPartsStatus,
+  maintainDatedParts,
+} from '../../src/dated-parts.ts';
 import { type Env, loadDbEnv } from '../../src/env.ts';
 import { probeIsolation } from '../../src/isolation-probe.ts';
 import { runOnline } from '../../src/online.ts';
@@ -299,6 +305,30 @@ describe('a tenant database reached only through sealed credentials (target mult
       ['main', []],
     ]);
     expect(report.ok).toBe(true);
+  });
+
+  it("5b. the change feed's heads and expiry and the dated parts' status and owner run reach b (TS6A merge of main)", async () => {
+    expect(await datedPartsDatabaseIds({ env })).toEqual(['b', 'main']);
+    const parts = await datedPartsStatus('b', { env });
+    expect(new Set(parts.map((p) => p.parent)).size).toBeGreaterThan(0);
+    // The run after the migrations made every part: the owner run has nothing left to create.
+    const actions = await maintainDatedParts('b', { env });
+    expect(actions.filter((a) => a.action === 'created')).toEqual([]);
+    // The two feed calls read the process environment: that of this file for the case, with every
+    // other URL (the `_B` ones of a split run) empty.
+    try {
+      for (const name of Object.keys(process.env).filter((n) => /DATABASE_URL/.test(n))) {
+        vi.stubEnv(name, '');
+      }
+      for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value ?? '');
+      const { horizon, heads } = await readFeedHeads('b', null);
+      expect(horizon).toBeGreaterThan(0n);
+      // The tenant of this file wrote to b (case 1), so b's ticks hold it.
+      expect(heads.has(tenantId())).toBe(true);
+      await expireFeed('b');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('6. purgeTenantData as admin empties the rows of the tenant on b and leaves its hosting row', async () => {

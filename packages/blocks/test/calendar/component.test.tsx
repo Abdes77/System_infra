@@ -239,7 +239,7 @@ describe('calendar block: queries', () => {
       ...runtime.runtime,
       useRecords(query) {
         const state = base(query);
-        if (query.typeId !== MEETING) return state;
+        if (!('typeId' in query) || query.typeId !== MEETING) return state;
         return { ...state, rows: cached, hasMore: true, loadMore: () => runtime.loadMore(MEETING) };
       },
     };

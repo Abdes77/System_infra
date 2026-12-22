@@ -1,0 +1,259 @@
+// T11AS08: the job `lifecycle.sweep` (docs/design/part-11.md 2.8), run through `lifecycleSweepRun`
+// with the context the runner gives. A run deletes, in batches of 1,000 within its time, rows of
+// the old outbox older than 14 days that are processed or failed (`attempts >= 10`) and rows of
+// `jobs_done` older than 15 days whose event is in neither outbox table; it keeps everything else.
+// Each batch that deleted rows is one commit (audit `lifecycle.sweep`, event `lifecycle.swept`
+// with the counts); a run with nothing to sweep writes no audit row and no event; `again` while
+// rows remain. Another tenant's rows are never touched. Under `pnpm test:logs-v2` the commits
+// write to the v2 tables; the counts below read both.
+import { commitChange, getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
+import { resetJobs } from '@erp/jobs/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { registerServerJobs } from '../../src/index.ts';
+import {
+  LIFECYCLE_SWEEP_JOB,
+  lifecycleSweepRun,
+  SWEEP_BATCH,
+} from '../../src/jobs/lifecycle-sweep.ts';
+
+const DAY = 86_400_000;
+const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+
+let t: TestTenant;
+let other: TestTenant;
+
+/** The context of one run, as the runner gives it; its commits through commitChange. */
+function runContext(tenantId: string): JobContext {
+  const db = getTenantDb(tenantId);
+  return {
+    job: LIFECYCLE_SWEEP_JOB,
+    tenantId,
+    attempt: 1,
+    lastAttempt: false,
+    signal: new AbortController().signal,
+    db,
+    actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
+    idempotencyKey: `${LIFECYCLE_SWEEP_JOB}:${tenantId}:test`,
+    commit: (change) => commitChange(db, change),
+  };
+}
+
+/** Runs `sql` in the tenant as the admin role, committed. */
+async function inTenant<T>(tt: TestTenant, sql: string, params: unknown[] = []): Promise<T[]> {
+  return withConn('admin', tt.target, async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tt.tenantId]);
+    const rows = await c.query(sql, params);
+    await c.query('commit');
+    return rows as T[];
+  });
+}
+
+interface OldRow {
+  ageDays: number;
+  attempts?: number;
+  processed: boolean;
+}
+/** Rows of the old outbox; their ids. */
+async function oldOutbox(tt: TestTenant, rows: OldRow[]): Promise<string[]> {
+  const ids = rows.map(() => newId());
+  await inTenant(
+    tt,
+    `insert into tenant.outbox (tenant_id, id, topic, payload, created_at, available_at, attempts, processed_at)
+     select $1::uuid, r.id, 'sweeptest.x', '{}'::jsonb, r.at, r.at, r.attempts,
+            case when r.processed then r.at end
+       from unnest($2::uuid[], $3::timestamptz[], $4::int[], $5::boolean[]) as r(id, at, attempts, processed)`,
+    [
+      tt.tenantId,
+      ids,
+      rows.map((r) => ago(r.ageDays)),
+      rows.map((r) => r.attempts ?? 0),
+      rows.map((r) => r.processed),
+    ],
+  );
+  return ids;
+}
+/** Rows of jobs_done for `outboxIds`, done `ageDays` ago. */
+async function jobsDone(tt: TestTenant, outboxIds: string[], ageDays: number): Promise<void> {
+  await inTenant(
+    tt,
+    `insert into tenant.jobs_done (tenant_id, outbox_id, job, done_at)
+     select $1::uuid, i, 'sweeptest.job', $3::timestamptz from unnest($2::uuid[]) as i`,
+    [tt.tenantId, outboxIds, ago(ageDays)],
+  );
+}
+/** One row of outbox_v2 (today's part); its id. */
+async function v2Event(tt: TestTenant): Promise<string> {
+  const id = newId();
+  await inTenant(
+    tt,
+    `insert into tenant.outbox_v2 (tenant_id, id, topic, payload, processed_at)
+     values ($1::uuid, $2::uuid, 'sweeptest.x', '{}'::jsonb, now())`,
+    [tt.tenantId, id],
+  );
+  return id;
+}
+
+const outboxIds = async (tt: TestTenant) =>
+  (
+    await inTenant<{ id: string }>(
+      tt,
+      `select id::text as id from tenant.outbox where topic = 'sweeptest.x'`,
+    )
+  )
+    .map((r) => r.id)
+    .sort();
+const doneIds = async (tt: TestTenant) =>
+  (
+    await inTenant<{ id: string }>(
+      tt,
+      `select outbox_id::text as id from tenant.jobs_done where job = 'sweeptest.job'`,
+    )
+  )
+    .map((r) => r.id)
+    .sort();
+/** The audit details of the sweep's commits, in both audit tables, oldest first. */
+const audits = (tt: TestTenant) =>
+  inTenant<{ detail: unknown }>(
+    tt,
+    `select detail from (select id, detail from tenant.audit_log where action = 'lifecycle.sweep'
+                         union all
+                         select id, detail from tenant.audit_log_v2 where action = 'lifecycle.sweep') a
+      order by id`,
+  );
+/** The payloads of the sweep's events, in both outbox tables, oldest first. */
+const events = (tt: TestTenant) =>
+  inTenant<{ payload: unknown }>(
+    tt,
+    `select payload from (select id, payload from tenant.outbox where topic = 'lifecycle.swept'
+                          union all
+                          select id, payload from tenant.outbox_v2 where topic = 'lifecycle.swept') e
+      order by id`,
+  );
+/** Removes the rows of this file's topics (the old outbox, jobs_done). */
+const clear = async (tt: TestTenant) => {
+  await inTenant(tt, `delete from tenant.jobs_done where job = 'sweeptest.job'`);
+  await inTenant(tt, `delete from tenant.outbox where topic = 'sweeptest.x'`);
+};
+
+beforeAll(async () => {
+  t = await createTestTenant();
+  other = await createTestTenant();
+}, 60_000);
+
+afterAll(async () => {
+  if (t) await purgeTenant(t.tenantId);
+  if (other) await purgeTenant(other.tenantId);
+}, 30_000);
+
+describe('lifecycle.sweep', () => {
+  it('is registered on queue bulk with feature core and a daily schedule', () => {
+    resetJobs();
+    registerServerJobs();
+    const job = jobByName(LIFECYCLE_SWEEP_JOB);
+    expect(job?.queue).toBe('bulk');
+    expect(job?.feature).toBe('core');
+    const schedule = registeredSchedules().find((s) => s.name === LIFECYCLE_SWEEP_JOB);
+    expect(schedule?.everySeconds).toBe(86400);
+    resetJobs();
+  });
+
+  it('deletes only what is old and done; keeps the rest and every row of another tenant', async () => {
+    const plant = async (tt: TestTenant) => {
+      const [processed, failed, pending, recent] = await oldOutbox(tt, [
+        { ageDays: 20, processed: true },
+        { ageDays: 20, attempts: 10, processed: false },
+        { ageDays: 20, attempts: 3, processed: false },
+        { ageDays: 2, processed: true },
+      ]);
+      const gone = newId();
+      const recentGone = newId();
+      const inV2 = await v2Event(tt);
+      await jobsDone(tt, [gone, inV2, pending as string], 20);
+      await jobsDone(tt, [recentGone], 2);
+      return { processed, failed, pending, recent, gone, recentGone, inV2 };
+    };
+    const mine = await plant(t);
+    await plant(other);
+    const otherBefore = { outbox: await outboxIds(other), done: await doneIds(other) };
+    const auditsBefore = (await audits(t)).length;
+
+    const result = await lifecycleSweepRun(runContext(t.tenantId));
+    expect(result).toBeUndefined();
+    expect(await outboxIds(t)).toEqual([mine.pending, mine.recent].sort());
+    expect(await doneIds(t)).toEqual([mine.inV2, mine.pending, mine.recentGone].sort());
+    const written = (await audits(t)).slice(auditsBefore);
+    expect(written.map((a) => a.detail)).toEqual([{ outbox: 2, jobsDone: 1 }]);
+    expect((await events(t)).map((e) => e.payload)).toEqual([{ outbox: 2, jobsDone: 1 }]);
+
+    // The other tenant's rows are all there.
+    expect({ outbox: await outboxIds(other), done: await doneIds(other) }).toEqual(otherBefore);
+    expect(await audits(other)).toEqual([]);
+
+    // Nothing left to sweep: no audit row, no event.
+    expect(await lifecycleSweepRun(runContext(t.tenantId))).toBeUndefined();
+    expect((await audits(t)).length).toBe(auditsBefore + 1);
+    expect(await events(t)).toHaveLength(1);
+    await clear(t);
+    await clear(other);
+  }, 60_000);
+
+  it('a jobs_done row freed by the outbox delete goes in the same batch', async () => {
+    const [processed] = await oldOutbox(t, [{ ageDays: 20, processed: true }]);
+    await jobsDone(t, [processed as string], 20);
+    const auditsBefore = (await audits(t)).length;
+    expect(await lifecycleSweepRun(runContext(t.tenantId))).toBeUndefined();
+    expect(await outboxIds(t)).toEqual([]);
+    expect(await doneIds(t)).toEqual([]);
+    expect((await audits(t)).slice(auditsBefore).map((a) => a.detail)).toEqual([
+      { outbox: 1, jobsDone: 1 },
+    ]);
+    await clear(t);
+  }, 60_000);
+
+  it('2,500 sweepable rows take three batches and again twice', async () => {
+    const outbox = await oldOutbox(
+      t,
+      Array.from({ length: 1500 }, () => ({ ageDays: 15, processed: true })),
+    );
+    await jobsDone(
+      t,
+      Array.from({ length: 1000 }, () => newId()),
+      16,
+    );
+    const auditsBefore = (await audits(t)).length;
+    const results = [];
+    // A budget of 0: one batch per run.
+    for (let i = 0; i < 4; i++) {
+      results.push(await lifecycleSweepRun(runContext(t.tenantId), { budgetMs: 0 }));
+    }
+    expect(results).toEqual([
+      { again: { afterSeconds: 1 } },
+      { again: { afterSeconds: 1 } },
+      undefined,
+      undefined,
+    ]);
+    const details = (await audits(t)).slice(auditsBefore).map((a) => a.detail);
+    expect(details).toEqual([
+      { outbox: SWEEP_BATCH, jobsDone: 0 },
+      { outbox: 500, jobsDone: 500 },
+      { outbox: 0, jobsDone: 500 },
+    ]);
+    expect(outbox).toHaveLength(1500);
+    expect(await outboxIds(t)).toEqual([]);
+    expect(await doneIds(t)).toEqual([]);
+
+    // With its own time, one run takes every batch.
+    await oldOutbox(
+      t,
+      Array.from({ length: 2500 }, () => ({ ageDays: 15, processed: true })),
+    );
+    const before = (await audits(t)).length;
+    expect(await lifecycleSweepRun(runContext(t.tenantId))).toBeUndefined();
+    expect((await audits(t)).length - before).toBe(3);
+    expect(await outboxIds(t)).toEqual([]);
+  }, 120_000);
+});

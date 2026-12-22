@@ -1,5 +1,5 @@
 {
-  "about": "Version 2 of the apps template: changes the settings of the list node, adds the field priority, removes the navigation item admin, changes the rule of the role agent and the primary colour of the theme; its workflow is the one of version 1.",
+  "about": "Version 2 of the apps template: changes the settings of the list node, adds the field priority, removes the navigation item admin, changes the rule of the role agent and the primary colour of the theme; its workflow and its view are the ones of version 1.",
   "templateId": "0190f100-0000-7000-8000-00000000a004",
   "version": 2,
   "doc": {
@@ -454,6 +454,42 @@
               },
               "record": "trigger"
             }
+          ]
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003e01",
+        "kind": "view",
+        "key": "open_tickets",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Open tickets",
+            "de": "Offene Tickets"
+          },
+          "typeId": "0190f100-0000-7000-8000-000000003101",
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "eq",
+              "left": {
+                "field": "0190f100-0000-7000-8000-000000003202"
+              },
+              "right": {
+                "value": "open"
+              }
+            }
+          },
+          "sort": [
+            {
+              "field": "createdAt",
+              "dir": "desc"
+            }
+          ],
+          "columns": [
+            "0190f100-0000-7000-8000-000000003201",
+            "0190f100-0000-7000-8000-000000003202",
+            "createdAt"
           ]
         }
       }

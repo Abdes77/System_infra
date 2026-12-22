@@ -1,0 +1,7 @@
+// expect: import_not_allowed line 2 column 1
+import { x } from 'y';
+export const a = 1;
+export default () => {
+  const m = require('m');
+  return [m, x, eval('1')];
+};

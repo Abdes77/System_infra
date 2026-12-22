@@ -1,0 +1,33 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/videoads/fbvideoads",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "expired is one of the four states and an end from which no video comes: as running it would be waited for without end. The page shows it for a video uploaded in steps; that one uploaded by link has the same states it does not say.",
+  "input": {
+    "id": "8001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "status": {
+        "video_status": "expired",
+        "uploading_phase": {
+          "status": "not_started"
+        },
+        "processing_phase": {
+          "status": "not_started"
+        },
+        "publishing_phase": {
+          "status": "not_started"
+        }
+      },
+      "id": "8001"
+    }
+  },
+  "value": {
+    "state": "failed"
+  }
+}

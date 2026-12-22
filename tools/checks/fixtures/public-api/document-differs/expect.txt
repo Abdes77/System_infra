@@ -1,0 +1,1 @@
+differs from what the generator writes; run `pnpm api:openapi`, then commit `packages/api-contract/openapi/v1.json`

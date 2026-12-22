@@ -173,9 +173,38 @@ export interface FieldDef {
   /** `reference` and `multiReference`: what happens when the target record is deleted. */
   onDelete?: 'clear' | 'block' | 'cascade';
   /** `text` only: the store numbers new records, `<prefix><number padded to digits>`. */
-  autoNumber?: { prefix?: string; digits?: number };
+  autoNumber?: {
+    prefix?: string;
+    digits?: number;
+    /** A number pattern (docs/design/part-07.md 2.27); never together with `prefix` or `digits`. */
+    pattern?: string;
+    /** A `date` field of the type whose value the pattern's date parts read. */
+    dateFieldId?: string;
+    /** A `choice` or `reference` field of the type: one counter per value. */
+    perFieldId?: string;
+  };
+  /**
+   * The value is computed by a formula; `type` is the result type, one of `text`, `number`,
+   * `money`, `boolean`, `date`, `dateTime` (docs/design/part-07.md 2.20, 2.21). `stored: true`
+   * keeps a value that reads other records in the record (mode `job`).
+   */
+  computed?: { formula: string; stored?: boolean };
+  /** A formula that gives the value of a new record that has none. */
+  defaultValue?: { formula: string };
+  /** A boolean formula: the field is shown when it is true. */
+  showWhen?: { formula: string };
   /** `orgUnit` only: `create` fills an empty value with the creator's primary unit (§6.8). */
   orgUnitDefault?: 'creator';
+}
+/** A rule of a record type: `check` is a boolean formula that must hold for a record to be saved. */
+export interface RecordRuleDef {
+  /** A lower-case UUID, unique within the type. */
+  id: string;
+  check: string;
+  /** The configuration's language map; the store never reads it. */
+  message: Record<string, string>;
+  /** The field the message is shown at. */
+  fieldId?: string;
 }
 export interface RecordTypeDef {
   id: string;
@@ -187,6 +216,8 @@ export interface RecordTypeDef {
   /** A text-class field whose value is the label of a record (`store.labels`). */
   labelFieldId?: string;
   fields: FieldDef[];
+  /** At most 50 (docs/design/part-07.md 4.6). */
+  rules?: RecordRuleDef[];
 }
 /** The record types and fields a store works with. */
 export interface SchemaView {
@@ -371,6 +402,11 @@ export interface TotalsQuery {
   typeId: string;
   filter?: Expr;
   groupBy?: GroupBy;
+  /**
+   * A second grouping (records.md §6.7) with the rules of `groupBy`, which it needs: the groups
+   * are then pairs of `key` and `key2`.
+   */
+  thenBy?: GroupBy;
   measures: Measure[];
   scope?: QueryScope;
   /**
@@ -378,22 +414,36 @@ export interface TotalsQuery {
    * 10,000. The API schema has no such key, so no request can set it.
    */
   exactCount?: boolean;
+  /**
+   * For server code only (records.md §6.7, design part-14 D9): each money entry also carries
+   * `count` and, for `avg`, `sum`. The API schema has no such key, so no request can set it.
+   */
+  moneyCounts?: boolean;
 }
 export interface MoneyTotal {
   currency: string;
   amount: number;
+  /** With `moneyCounts` only: the rows with a value in this currency. */
+  count?: number;
+  /** With `moneyCounts` on an `avg` only: the exact sum of those rows, in minor units. */
+  sum?: number;
 }
 /** A count or a number total; `null` for an average of nothing; money per currency. */
 export type MeasureValue = number | null | MoneyTotal[];
 export interface TotalsGroup {
   /** The group value; a period is its first day `YYYY-MM-DD`; `null` for rows without a value. */
   key: string | number | boolean | null;
+  /** The value of the second grouping, in the forms of `key`; present exactly with `thenBy`. */
+  key2?: string | number | boolean | null;
   /** One per measure, in the order of the query. */
   values: MeasureValue[];
 }
 export interface TotalsResult {
   groups: TotalsGroup[];
-  /** True when more than `TOTALS_GROUPS_MAX` groups exist and only the first are returned. */
+  /**
+   * True when more than `TOTALS_GROUPS_MAX` groups (pairs with `thenBy`) exist and only the first
+   * are returned.
+   */
   truncated: boolean;
   /**
    * Present (true) only on a result without `groupBy` whose every `count` value is capped at
@@ -460,10 +510,56 @@ export interface HistoryOptions {
   /** 1 to `HISTORY_LIMIT_MAX`; default `HISTORY_LIMIT_DEFAULT`. */
   limit?: number;
 }
+/** The options of `store.totals`. */
+export interface TotalsOptions {
+  /**
+   * Computed now, never answered from the totals memory (design part-06 2.6): the browser asks so
+   * for 5 seconds after its own write. Without a memory every total is computed anyway.
+   */
+  fresh?: boolean;
+}
+/** The tenant's highest known change tick (`FeedHeads.headOf`); null when none is known. */
+export type TotalsHead = bigint | null;
+/**
+ * The totals memory (`createTotalsMemory`, `store/totals-memory.ts`; design part-06 2.6): results
+ * per key, which `store/totals.ts` builds. Shared between stores only through the key.
+ */
+export interface TotalsMemory {
+  /** The kept result of `key`, or undefined when there is none or it is stale (it is dropped). */
+  read(key: string, head: TotalsHead): TotalsResult | undefined;
+  /** Keeps `result` under `key`, written at the tenant's `head`. */
+  write(key: string, head: TotalsHead, result: TotalsResult): void;
+  /**
+   * The kept result of `key`; else the computation of `key` already in flight; else `compute()`,
+   * kept under `key` at `head` when it succeeds. A failure is not kept; every waiter gets it.
+   */
+  run(key: string, head: TotalsHead, compute: () => Promise<TotalsResult>): Promise<TotalsResult>;
+  /**
+   * Forgets every kept result whose key starts with `prefix`, and keeps nothing of the
+   * computations of such keys in flight (their waiters still get their result).
+   */
+  forget(prefix: string): void;
+  /** Forgets every kept result (`forget('')`). */
+  clear(): void;
+  /** The number of kept entries, stale ones included until they are read. */
+  readonly size: number;
+}
+/** `RecordStoreDeps.totals`: the memory a store keeps its totals in, and what keys them. */
+export interface RecordStoreTotals {
+  memory: TotalsMemory;
+  /** The tenant's head now, from memory only (never a statement). */
+  head: () => TotalsHead;
+  /** The configuration version the store's schema and policy were resolved from; in the key. */
+  version: number;
+}
 export interface RecordStore {
   list(q: ListQuery): Promise<ListResult>;
   get(typeId: string, id: string): Promise<RecordRow | null>;
-  totals(q: TotalsQuery): Promise<TotalsResult>;
+  /**
+   * records.md §6.7. With `RecordStoreDeps.totals` an equal total of a caller with an equal key
+   * may come from memory (at most 60 s old); `fresh: true` always computes.
+   */
+  totals(q: TotalsQuery, options?: TotalsOptions): Promise<TotalsResult>;
   labels(typeId: string, ids: string[]): Promise<Record<string, string>>;
   /**
    * permissions.md §5: the records among `ids` the caller may read, without hidden fields, in
@@ -479,7 +575,37 @@ export interface RecordStore {
    * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
    */
   history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
+  /**
+   * records.md §1.9, docs/design/part-07.md 2.21, 4.7: for at most `GET_MANY_IDS_MAX` ids, the
+   * values of the type's fields computed on read (`read`), and of its `job` fields that are not
+   * ready (their stored value, `stale: true`), of the records the caller may read, computed under
+   * the caller's permissions. All of them, or those among `fieldIds`; an id the caller may not
+   * read is absent, and a field hidden from the caller is never computed nor answered.
+   */
+  computed(typeId: string, ids: string[], fieldIds?: string[]): Promise<ComputedValues>;
+  /**
+   * records.md §1.9, docs/design/part-07.md 4.7, 10.3: recomputes now, as the system, the `job`
+   * fields (values from other records) of the records among `ids` (at most `GET_MANY_IDS_MAX`)
+   * that the caller may read (`getMany`), with the `save` fields that read them, in one
+   * `commitChange`. Ids the caller may not read are skipped without a sign; more than 200 ids is
+   * a `ValidationError`. No version, history row or `record.*` event. A record that still counts
+   * a source moved to one of them in a stored rollup is recomputed in the same change.
+   */
+  recompute(typeId: string, ids: string[]): Promise<void>;
 }
+/**
+ * One value of `RecordStore.computed`: `null` for no value; `partial` when something the reader
+ * may not see was left out of its inputs; `error` the formula's evaluation error; `stale` for the
+ * stored value of a `job` field that is being recalculated.
+ */
+export interface ComputedValue {
+  value: FieldValue | null;
+  partial: boolean;
+  error?: string;
+  stale?: boolean;
+}
+/** `RecordStore.computed`: record id to field id to its value. */
+export type ComputedValues = Record<string, Record<string, ComputedValue>>;
 export interface RecordStoreDeps {
   db: TenantDb;
   schema: SchemaView;
@@ -492,6 +618,11 @@ export interface RecordStoreDeps {
    * the user has none, absent when the caller did not load it (the store then reads it).
    */
   actorOrgUnitId?: string | null;
+  /**
+   * The totals memory (design part-06 2.6); absent: every total is computed. Given only by a
+   * request of a tenant with `changes.feed` that is not a preview.
+   */
+  totals?: RecordStoreTotals;
 }
 
 export class NotFoundError extends Error {

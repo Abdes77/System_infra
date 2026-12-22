@@ -19,6 +19,10 @@
 // (`stats.records`: host, type, id, version, values; `laterWrite` when an update of it got no good
 // answer, so a higher version than the kept one may be stored): `pnpm rehearse:split` compares
 // them with the rows of `tenant.records_v2` (`compareRecords` of tools/rehearse/lib.mjs).
+//
+// It also counts its writes per host (`stats.writes`: `ok`, the creates and updates answered 2xx,
+// each one audit row; `unknown`, those without a good answer, which may have been stored all the
+// same): `pnpm rehearse:logs` compares them with the audit rows of its users (KL1).
 import { Agent } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { apiSession } from './lib.mjs';
@@ -166,7 +170,7 @@ export async function prepare(session) {
  * `stop()`, which resolves to the totals once every open request has ended.
  */
 export function createLoad(states, { rate = 60, label = 'load' } = {}) {
-  const stats = { total: 0, failed: 0, byOp: {}, byBuild: {}, failures: [] };
+  const stats = { total: 0, failed: 0, byOp: {}, byBuild: {}, failures: [], writes: {} };
   /** Per `host id`: the last answer for the record (the highest version answered). */
   const seen = new Map();
   const latencies = [];
@@ -217,6 +221,15 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
     });
   }
 
+  /** A create or update of `state`'s host ended: `ok` when it was answered 2xx. */
+  function wrote(state, ok) {
+    const host = state.session.host;
+    if (!stats.writes[host]) stats.writes[host] = { ok: 0, unknown: 0 };
+    const w = stats.writes[host];
+    if (ok) w.ok++;
+    else w.unknown++;
+  }
+
   /** An update of `id` got no good answer: it may have been stored all the same. */
   function writeUnknown(state, id) {
     const known = seen.get(`${state.session.host} ${id}`);
@@ -230,6 +243,7 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
     const t0 = performance.now();
     const took = () => performance.now() - t0;
     let taken = null;
+    let writing = false;
     try {
       let r;
       if (op === 'list') {
@@ -244,12 +258,15 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
         r = await session.call('config.resolved');
       } else if (op === 'update' && state.idle.length > 0) {
         taken = state.idle.shift();
+        writing = true;
         r = await session.call('records.update', {
           typeId: state.writtenType,
           id: taken.id,
           expectedVersion: taken.version,
           values: { [state.nameField]: `${label} ${n} changed` },
         });
+        writing = false;
+        wrote(state, isOk(r.status));
         if (isOk(r.status)) {
           state.idle.push({ id: taken.id, version: r.data.version });
           remember(state, r.data);
@@ -259,10 +276,13 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
         taken = null;
       } else {
         // `create`, and `update` while no record of this load is idle.
+        writing = true;
         r = await session.call('records.create', {
           typeId: state.writtenType,
           values: { [state.nameField]: `${label} ${n}` },
         });
+        writing = false;
+        wrote(state, isOk(r.status));
         if (isOk(r.status)) {
           state.idle.push({ id: r.data.id, version: r.data.version });
           remember(state, r.data);
@@ -276,6 +296,7 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
         at,
       );
     } catch (error) {
+      if (writing) wrote(state, false);
       if (taken) {
         writeUnknown(state, taken.id);
         state.idle.push(taken);

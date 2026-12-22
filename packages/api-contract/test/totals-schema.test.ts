@@ -14,10 +14,23 @@ describe('totals schemas', () => {
   });
 
   it('is the input schema of records.totals', () => {
-    const def = (contract.records.totals as unknown as { '~orpc': { inputSchema: unknown } })[
-      '~orpc'
-    ];
-    expect(def.inputSchema).toBe(schemas.totalsQuerySchema);
+    const def = (
+      contract.records.totals as unknown as {
+        '~orpc': { inputSchema: { shape: Record<string, unknown>; parse(v: unknown): unknown } };
+      }
+    )['~orpc'];
+    // The query's keys and `fresh` (design part-06 4.1), each with the query's own schema.
+    const shape = def.inputSchema.shape;
+    expect(Object.keys(shape).sort()).toEqual(
+      [...Object.keys(schemas.totalsQuerySchema.shape), 'fresh'].sort(),
+    );
+    for (const [key, schema] of Object.entries(schemas.totalsQuerySchema.shape)) {
+      expect(shape[key], key).toBe(schema);
+    }
+    // A request still cannot lift the count cap; `fresh` is kept.
+    const parsed = def.inputSchema.parse({ ...query, exactCount: true, fresh: true });
+    expect(parsed).toEqual({ ...query, fresh: true });
+    expect('exactCount' in (parsed as object)).toBe(false);
   });
 
   it('keeps capped: true on the result and refuses any other value', () => {

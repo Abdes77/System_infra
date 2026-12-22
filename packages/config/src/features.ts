@@ -156,9 +156,19 @@ export const FEATURES = [
       'Comments on a record with replies and @mentions, and the timeline of comments and entries; off unless granted',
   },
   {
+    key: 'records.formulas',
+    description:
+      'Computed fields, default values, show-when conditions, validation rules and number patterns: editing them and the formula procedures; off unless granted',
+  },
+  {
     key: 'email.domains',
     description:
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
+  },
+  {
+    key: 'design.packs',
+    description:
+      'A workspace chooses its own design pack instead of the platform default; off unless granted',
   },
   {
     key: 'print.templates',
@@ -188,6 +198,114 @@ export const FEATURES = [
     key: 'tenant_restore',
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
+  },
+  {
+    key: 'billing.self_service',
+    description:
+      "The billing user changes the workspace's plan and seats in the app: the public plans with their prices, a preview of the amount, the change; off unless granted",
+  },
+  {
+    key: 'signin.methods',
+    description:
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+  },
+  {
+    key: 'signin.policy',
+    description:
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+  },
+  {
+    key: 'offline.use',
+    description:
+      "Use the app without a connection: an enrolled device keeps the tenant's working sets and the user's changes for a set number of days and sends the changes when the connection returns; off unless granted",
+  },
+  {
+    key: 'views.core',
+    description: 'Saved views over one record type, used by blocks; off unless granted',
+  },
+  {
+    key: 'settings.module',
+    description:
+      'Module settings: read and change the typed settings modules declare, per workspace; off unless granted',
+  },
+  {
+    key: 'connectors.oauth',
+    description:
+      'OAuth 2 sign-in of connections to outside systems (authorization code with PKCE, client credentials, refresh); off unless granted',
+  },
+  {
+    key: 'schedule.core',
+    description:
+      'Meeting scheduling: the booking binding, meeting rules, free slots and bookings; off unless granted',
+  },
+  {
+    key: 'schedule.calendly',
+    description:
+      'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
+  },
+  {
+    key: 'reports.pages',
+    description:
+      'Report pages: parameters, tables, pivot tables, charts, comparisons and lists of totals; off unless granted',
+  },
+  {
+    key: 'reports.export',
+    description:
+      'Exports of a report page to a PDF or a spreadsheet, made in a job and kept in "My files"; off unless granted',
+  },
+  {
+    key: 'knowledge.core',
+    description:
+      'The knowledge base: facts about the business kept by administrators and read by AI features; off unless granted',
+  },
+  {
+    key: 'knowledge.crawl',
+    description: "Reading the workspace's own website into knowledge facts; off unless granted",
+  },
+  {
+    key: 'inbox.ai.reply',
+    description:
+      'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
+  },
+  {
+    key: 'api.keys',
+    description:
+      'The API reference page and, with T09A, API keys, the public API under /api/v1 and the apiKeys.* procedures; off unless granted',
+  },
+  {
+    key: 'changes.feed',
+    description:
+      'The change feed: a signed-in member asks what changed since their cursor and learns only what their own rights let them see, instead of re-reading every list; off unless granted',
+  },
+  {
+    key: 'portal',
+    description:
+      "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
+  },
+  {
+    key: 'portal.domains',
+    description: "The portal on the tenant's own domain names; off unless granted",
+  },
+  {
+    key: 'ai.route_eu',
+    description:
+      'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
+  },
+  { key: 'workflows.ai', description: 'The AI step in workflows; off unless granted' },
+  {
+    key: 'money.entities',
+    description:
+      'Several legal entities in one workspace: the settings page of the legal entities and the legal-entity field type; off unless granted',
+  },
+  {
+    key: 'money.currencies',
+    description:
+      'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
+  },
+  {
+    key: 'ai.builder',
+    description:
+      'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

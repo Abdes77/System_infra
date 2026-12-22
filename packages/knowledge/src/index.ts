@@ -1,0 +1,56 @@
+// @erp/knowledge stands alone: pure functions for the knowledge base, no `@erp/*` package, no `node:`
+// module, no network, no database. Relative imports name their file with the `.ts` extension. Add
+// each new name here by name, never as a star export.
+
+export type { KnowledgeCategory } from './categories.ts';
+export { CORE_CATEGORIES, isKnowledgeCategory, KNOWLEDGE_CATEGORIES } from './categories.ts';
+export type { DropReason, ExtractedFact, PageForFacts, VerifiedFacts } from './extract.ts';
+export {
+  MAX_FACT_TITLE,
+  MAX_FACTS_PER_PAGE,
+  MAX_QUOTE,
+  MAX_WEBSITE_FACT_CONTENT,
+  MIN_QUOTE_WORDS,
+  moneyAmounts,
+  quoteIsOnPage,
+  verifyFacts,
+} from './extract.ts';
+export {
+  isCrawlable,
+  MAX_DEPTH,
+  MAX_LINKS_PER_PAGE,
+  MAX_PAGES,
+  orderFrontier,
+  pageKey,
+  pagePriority,
+  sameSite,
+  siteHosts,
+  toHttps,
+} from './frontier.ts';
+export type { PageContent } from './html.ts';
+export { extractPage } from './html.ts';
+export type { RankRow } from './rank.ts';
+export {
+  askedCategories,
+  byDisplayOrder,
+  INTENT_BONUS,
+  PER_INTENT,
+  rankFacts,
+  searchTerms,
+} from './rank.ts';
+export type { RobotsRules } from './robots.ts';
+export {
+  ALLOW_ALL,
+  DISALLOW_ALL,
+  ROBOTS_AGENT,
+  robotsForStatus,
+  robotsRules,
+} from './robots.ts';
+export {
+  cleanLine,
+  cleanText,
+  comparable,
+  looksLikeInstruction,
+  shortHash,
+  slug,
+} from './text.ts';

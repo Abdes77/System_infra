@@ -4,26 +4,10 @@
 // answers are `202 { runId }`, `413` for a body over 64 kB, `429` past 120 calls a minute of the
 // endpoint, and for every other refusal the same `404` the API gives an unknown path, so a prober
 // learns nothing (`receiveHook` of ../workflows/hooks.ts).
-import { fail, tooLarge } from '../middleware/errors.ts';
+import { fail, tooLarge, tooManyRequests } from '../middleware/errors.ts';
 import { SIGNATURE_HEADER } from '../workflows/hook-signature.ts';
 import { receiveHook } from '../workflows/hooks.ts';
 import type { RouteModule } from './types.ts';
-
-/** `429`: the endpoint took its calls of this minute. */
-function tooMany(requestId: string): Response {
-  const body = {
-    json: { defined: false, code: 'TOO_MANY_REQUESTS', status: 429, message: 'Too many requests' },
-    meta: [],
-  };
-  return new Response(JSON.stringify(body), {
-    status: 429,
-    headers: {
-      'content-type': 'application/json',
-      'retry-after': '60',
-      'x-request-id': requestId,
-    },
-  });
-}
 
 export const hooksRoute: RouteModule = {
   name: 'hooks',
@@ -51,7 +35,7 @@ export const hooksRoute: RouteModule = {
         case 413:
           return tooLarge(requestId);
         case 429:
-          return tooMany(requestId);
+          return tooManyRequests(requestId, 60);
         default:
           return fail(c, 'NOT_FOUND');
       }

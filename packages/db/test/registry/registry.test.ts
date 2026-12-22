@@ -177,7 +177,7 @@ describe('databaseUrl', () => {
     const error = await rejection(databaseUrl(id('zz'), 'client', env));
     expect(error).toBeInstanceOf(UnknownDatabaseError);
     expect(error).toMatchObject({ code: 'UNKNOWN_DATABASE', databaseId: id('zz') });
-    expect(error.message).toBe(`unknown tenant database "${id('zz')}"`);
+    expect(error.message).toBe(`no tenant database "${id('zz')}" is configured`);
     // Names of the prototype are no environment ids.
     expect(await rejection(databaseUrl('constructor', 'client', env))).toBeInstanceOf(
       UnknownDatabaseError,
@@ -206,6 +206,29 @@ describe('tenantDatabaseIds', () => {
     expect(await databaseUrl(S, 'admin', env)).toBe(before);
     forgetCredential(S, 'admin', env);
     expect(await databaseUrl(S, 'admin', env)).toBe(sealed[`${S}:admin`]?.url);
+  });
+
+  it('asks for the credentials one at a time, on one platform connection', async () => {
+    const more = Array.from({ length: 6 }, (_, i) => id(`q${i}`));
+    await migrator?.unsafe(
+      `insert into platform.databases (id, region, kind, host, state)
+       select q, 'eu', 'shared', 'local', 'active' from unnest($1::text[]) as q`,
+      [more as never],
+    );
+    try {
+      const { lines } = await skippedLines(() => tenantDatabaseIds({ role: 'admin', env }));
+      expect(lines).toHaveLength(1);
+      for (const q of more) expect(lines[0]).toContain(q);
+      const open = await migrator?.unsafe(
+        `select count(*)::int as n from pg_stat_activity
+          where datname = current_database() and usename = 'erp_admin'`,
+      );
+      expect(open?.[0]?.n).toBe(1);
+    } finally {
+      await migrator?.unsafe('delete from platform.databases where id = any($1::text[])', [
+        more as never,
+      ]);
+    }
   });
 
   it('filters by kind, state and region and still holds the environment ids', async () => {

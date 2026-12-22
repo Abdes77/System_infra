@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adspixels",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Made up to test us: the page always has the id. A success alone names no dataset, and one may exist, so the outcome is open. Code and text are ours.",
+  "input": {
+    "name": "Example results",
+    "kind": "won"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: id is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

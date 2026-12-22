@@ -1,0 +1,454 @@
+// Reading one website page by page through the gate for outgoing calls (docs/design/part-37.md
+// M2; autobuild/SPEC.md Q37.5), in short slices a job can resume. Reusable apart from the
+// knowledge source and its job: it names no table and keeps its state in a `CrawlPageStore` the
+// caller provides (the job `knowledge.crawl` keeps it in `tenant.knowledge_crawl_pages`).
+//
+// Every call goes through the gate the caller gives, with the site policy (`sitePolicy`): the
+// site's host and its `www.` twin, no redirect followed by the gate. `readPage` follows
+// `Location` itself, at most `MAX_REDIRECT_HOPS` hops, and each hop is first checked by the gate
+// (refused: `off_site`, nothing asked) and by the robots.txt of its own host (`disallowed`,
+// nothing asked). robots.txt is read lazily per host, at most once a slice; a failure on the
+// start host blocks the run, one on its twin fails only the twin's pages.
+//
+// A slice ends after `slicePages` pages, before a call that could pass `sliceMs` (the gate takes
+// no abort signal, so a call starts only while elapsed + its timeout + 1 s fits), before a call
+// whose answer could pass `maxBytes`, or once the signal is aborted. A page cut off by the end of
+// a slice stays queued and is read again by the next slice, unless it was the slice's first page:
+// that one is recorded `failed` (`timeout`), so every slice moves the run on.
+// Adapted from `readRobots` and `readPage` of packages/knowledge/src/crawl/job.ts of the owner's
+// repository (THIRD_PARTY.md): the fetch is the gate, the frontier lives in the store.
+import { createHash } from 'node:crypto';
+import {
+  type Egress,
+  EgressError,
+  type EgressPolicy,
+  type EgressRequest,
+  type EgressResponse,
+} from '@erp/egress';
+import {
+  ALLOW_ALL,
+  extractPage,
+  isCrawlable,
+  MAX_DEPTH,
+  MAX_LINKS_PER_PAGE,
+  MAX_PAGES,
+  orderFrontier,
+  type PageContent,
+  pageKey,
+  type RobotsRules,
+  robotsRules,
+  toHttps,
+} from '@erp/knowledge';
+import type { Site } from './site.ts';
+
+/** `Location` is followed at most this many times for one page. */
+export const MAX_REDIRECT_HOPS = 3;
+/** A source remembers at most this many pages (rows of the store). */
+export const MAX_SOURCE_PAGES = 300;
+/** The longest page address the store keeps. */
+export const MAX_PAGE_URL = 300;
+/** A page with less text than this states nothing worth extracting. */
+export const MIN_PAGE_CHARS = 200;
+/** The code of a robots.txt that answered with a server error. */
+export const ROBOTS_UNAVAILABLE = 'robots_unavailable';
+/** A call starts only while elapsed + its timeout + this margin fits the slice. */
+const CALL_MARGIN_MS = 1000;
+/** The gate's own default when a policy names no timeout or size. */
+const GATE_DEFAULT_TIMEOUT_MS = 10_000;
+const GATE_DEFAULT_MAX_BYTES = 1_048_576;
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+/** The gate's codes of a call that may end after part of the answer was read. */
+const BYTES_READ_ON_ERROR: ReadonlySet<string> = new Set([
+  'response_too_large',
+  'timeout',
+  'connect_failed',
+]);
+
+export interface CrawlLimits {
+  /** Pages one run reads at most. */
+  maxPages: number;
+  /** Links are followed this many steps from the start page. */
+  maxDepth: number;
+  /** Pages one slice reads at most. */
+  slicePages: number;
+  /** One slice ends within this time. */
+  sliceMs: number;
+  /** The answers of one slice hold at most this many bytes. */
+  maxBytes: number;
+}
+
+export const DEFAULT_CRAWL_LIMITS: Readonly<CrawlLimits> = {
+  maxPages: MAX_PAGES,
+  maxDepth: MAX_DEPTH,
+  slicePages: 8,
+  sliceMs: 14_000,
+  maxBytes: 16_777_216,
+};
+
+/** A page of the frontier: its address, the hash of its key, its depth and its last content. */
+export interface CrawlPage {
+  url: string;
+  /** sha256 (lower-case hex) of `pageKey(url)`. */
+  urlHash: string;
+  depth: number;
+  /** The content hash of the text last read; null when it was never read. */
+  contentHash: string | null;
+}
+
+/** A link a read page adds to the frontier. */
+export interface CrawlLink {
+  url: string;
+  urlHash: string;
+  depth: number;
+}
+
+/** What became of one page. */
+export type PageOutcome =
+  | {
+      state: 'read' | 'unchanged';
+      /** The address the page was read at, after its redirects. */
+      finalUrl: string;
+      content: PageContent;
+      /** sha256 (lower-case hex) of the title, the description and the text. */
+      contentHash: string;
+    }
+  | { state: 'disallowed' }
+  | { state: 'off_site' }
+  /** `http_error`, `not_html`, `too_many_redirects`, `robots_unavailable` or the gate's code. */
+  | { state: 'failed'; code: string };
+
+/** The robots.txt rules of a host, or why they could not be read. */
+export type RobotsVerdict = RobotsRules | { failed: string };
+
+/**
+ * Where a crawl keeps its frontier and each page's state. `record` is one write: the page's
+ * outcome and its new links (a link already known is kept as it is); it resolves to the number
+ * of links that were new.
+ */
+export interface CrawlPageStore {
+  /** The pages of this run still waiting. */
+  queued(): Promise<CrawlPage[]>;
+  /** The pages this run has recorded so far. */
+  fetched(): Promise<number>;
+  /** Every page the source remembers (at most `MAX_SOURCE_PAGES`). */
+  known(): Promise<number>;
+  record(page: CrawlPage, outcome: PageOutcome, links: CrawlLink[]): Promise<number>;
+}
+
+export interface ReadPageOptions {
+  gate: Egress;
+  policy: EgressPolicy;
+  userAgent: string;
+  /** The robots.txt rules of a host the policy allows; may throw to end the slice. */
+  robotsFor(host: string): Promise<RobotsVerdict>;
+  /** The content hash last read for this page: the same hash again is `unchanged`. */
+  knownHash?: string | null;
+}
+
+export interface CrawlSliceOptions {
+  gate: Egress;
+  policy: EgressPolicy;
+  userAgent: string;
+  signal?: AbortSignal;
+  limits?: Partial<CrawlLimits>;
+}
+
+export interface CrawlSliceResult {
+  /** True when nothing is left to read in this run (or the run is blocked). */
+  finished: boolean;
+  /** The pages this slice recorded. */
+  fetched: number;
+  /** Set when the start host's robots.txt could not be read: the gate's code or `robots_unavailable`. */
+  blocked?: string;
+}
+
+/** sha256 of a text, lower-case hex. */
+function sha256(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+/** The `url_hash` of a page key. */
+export function pageHash(key: string): string {
+  return sha256(key);
+}
+
+/** The content hash of a page: its title, description and text. */
+export function contentHashOf(content: PageContent): string {
+  return sha256(JSON.stringify([content.title, content.description, content.text]));
+}
+
+function textOf(res: EgressResponse): string {
+  const charset = /charset\s*=\s*"?([^";\s]+)/i.exec(res.headers['content-type'] ?? '')?.[1];
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(charset ?? 'utf-8');
+  } catch {
+    decoder = new TextDecoder('utf-8');
+  }
+  return decoder.decode(res.body);
+}
+
+/** No type at all is read as a page; otherwise only HTML and XHTML. */
+function isHtml(type: string | undefined): boolean {
+  if (type === undefined || type.trim() === '') return true;
+  return /^\s*(?:text\/html|application\/xhtml\+xml)\b/i.test(type);
+}
+
+/** The next hop of a redirect, as `https:`, without a fragment; null when it does not parse. */
+function nextHop(location: string, from: string): string | null {
+  try {
+    const url = new URL(location, from);
+    url.hash = '';
+    return toHttps(url.toString());
+  } catch {
+    return null;
+  }
+}
+
+function pageHeaders(userAgent: string): Record<string, string> {
+  return { 'user-agent': userAgent, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1' };
+}
+
+/**
+ * Reads one page through the gate. Each hop is checked by the gate against the policy and by the
+ * robots.txt of its own host before it is asked; `Location` is followed at most
+ * `MAX_REDIRECT_HOPS` times. An `EgressError` is the page's `failed` outcome with the gate's
+ * code; any other error (one thrown by `robotsFor` or the gate's caller) is thrown on.
+ */
+export async function readPage(url: string, options: ReadPageOptions): Promise<PageOutcome> {
+  const { gate, policy } = options;
+  let current = url;
+  for (let hop = 0; ; hop++) {
+    const checked = gate.check(current, policy);
+    if (!checked.ok) return { state: 'off_site' };
+    const robots = await options.robotsFor(checked.host);
+    if ('failed' in robots) return { state: 'failed', code: robots.failed };
+    const target = new URL(current);
+    if (!robots.allows(`${target.pathname}${target.search}`)) return { state: 'disallowed' };
+    let res: EgressResponse;
+    try {
+      res = await gate.request(
+        { method: 'GET', url: current, headers: pageHeaders(options.userAgent) },
+        policy,
+      );
+    } catch (error) {
+      if (error instanceof EgressError) return { state: 'failed', code: error.code };
+      throw error;
+    }
+    if (REDIRECTS.has(res.status)) {
+      const location = res.headers.location;
+      if (location === undefined || location.trim() === '') {
+        return { state: 'failed', code: 'http_error' };
+      }
+      if (hop >= MAX_REDIRECT_HOPS) return { state: 'failed', code: 'too_many_redirects' };
+      const next = nextHop(location, current);
+      if (next === null) return { state: 'off_site' };
+      current = next;
+      continue;
+    }
+    if (res.status < 200 || res.status >= 300) return { state: 'failed', code: 'http_error' };
+    if (!isHtml(res.headers['content-type'])) return { state: 'failed', code: 'not_html' };
+    const content = extractPage(textOf(res), current);
+    const contentHash = contentHashOf(content);
+    return {
+      state: options.knownHash === contentHash ? 'unchanged' : 'read',
+      finalUrl: current,
+      content,
+      contentHash,
+    };
+  }
+}
+
+/** The slice is over (time, bytes or signal): the page under way stays queued. */
+class SliceOver extends Error {
+  constructor() {
+    super('crawl slice over');
+    this.name = 'SliceOver';
+  }
+}
+
+/** The start host's robots.txt could not be read: the run stops with this code. */
+class CrawlBlocked extends Error {
+  readonly code: string;
+  constructor(code: string) {
+    super(`crawl blocked: ${code}`);
+    this.name = 'CrawlBlocked';
+    this.code = code;
+  }
+}
+
+/** The other host of a site's pair: `www.<host>` or the host without `www.`. */
+function twinOf(host: string): string {
+  return host.startsWith('www.') ? host.slice(4) : `www.${host}`;
+}
+
+/** The links of a read page that join the frontier, at depth + 1, each once. */
+function linksOf(site: Site, page: CrawlPage, content: PageContent, maxDepth: number) {
+  const depth = page.depth + 1;
+  if (depth > maxDepth) return [];
+  const out: CrawlLink[] = [];
+  const seen = new Set<string>([page.urlHash]);
+  for (const raw of content.links) {
+    if (out.length >= MAX_LINKS_PER_PAGE) break;
+    if (!isCrawlable(raw, site.url)) continue;
+    const url = toHttps(raw);
+    if (url.length > MAX_PAGE_URL) continue;
+    const key = pageKey(url);
+    if (key === null) continue;
+    const urlHash = pageHash(key);
+    if (seen.has(urlHash)) continue;
+    seen.add(urlHash);
+    out.push({ url, urlHash, depth });
+  }
+  return out;
+}
+
+/**
+ * Reads the next pages of a site's run, in `orderFrontier` order, recording each in `store`.
+ * The first slice of a run that has no page yet starts with the site's start page. Ends with
+ * `finished: true` when no page is left or the run read `maxPages`, or with `blocked` when the
+ * start host's robots.txt failed (an `EgressError`: its code; a 5xx: `robots_unavailable`).
+ */
+export async function crawlSlice(
+  site: Site,
+  store: CrawlPageStore,
+  options: CrawlSliceOptions,
+): Promise<CrawlSliceResult> {
+  const limits: CrawlLimits = { ...DEFAULT_CRAWL_LIMITS, ...options.limits };
+  const { policy, userAgent, signal } = options;
+  const started = performance.now();
+  const callMs = (policy.timeoutMs ?? GATE_DEFAULT_TIMEOUT_MS) + CALL_MARGIN_MS;
+  const answerBytes = policy.maxResponseBytes ?? GATE_DEFAULT_MAX_BYTES;
+  let bytes = 0;
+
+  // The caller's gate, with the slice's limits checked before every call.
+  const gate: Egress = {
+    check: (url, p) => options.gate.check(url, p),
+    async request(req: EgressRequest, p: EgressPolicy) {
+      if (signal?.aborted) throw new SliceOver();
+      if (performance.now() - started + callMs > limits.sliceMs) throw new SliceOver();
+      if (bytes + answerBytes > limits.maxBytes) throw new SliceOver();
+      try {
+        const res = await options.gate.request(req, p);
+        bytes += res.body.byteLength;
+        return res;
+      } catch (error) {
+        // The gate may have read up to the limit before it gave up on the answer: too large, cut
+        // off by the call's timeout or by the connection mid-body. The slice counts the whole
+        // limit, so its bytes stay within `maxBytes` whatever the calls ended with (F-35).
+        if (error instanceof EgressError && BYTES_READ_ON_ERROR.has(error.code)) {
+          bytes += answerBytes;
+        }
+        throw error;
+      }
+    },
+  };
+
+  const startHost = site.host.toLowerCase();
+  const robots = new Map<string, Promise<RobotsVerdict>>();
+
+  async function fetchRobots(host: string, follow: boolean): Promise<RobotsVerdict> {
+    let res: EgressResponse;
+    try {
+      res = await gate.request(
+        {
+          method: 'GET',
+          url: `https://${host}/robots.txt`,
+          headers: { 'user-agent': userAgent, accept: 'text/plain' },
+        },
+        policy,
+      );
+    } catch (error) {
+      if (error instanceof EgressError) return { failed: error.code };
+      throw error;
+    }
+    if (res.status >= 200 && res.status < 300) return robotsRules(textOf(res));
+    if (REDIRECTS.has(res.status)) {
+      // The common case: one host of the pair sends robots.txt to the other. Any other redirect
+      // reaches no robots.txt of this host, which RFC 9309 lets a crawler read as none.
+      const twin = twinOf(host);
+      const next = nextHop(res.headers.location ?? '', `https://${host}/robots.txt`);
+      if (follow && next !== null && next === `https://${twin}/robots.txt`) {
+        return rulesOf(twin, false);
+      }
+      return ALLOW_ALL;
+    }
+    if (res.status >= 400 && res.status < 500) return ALLOW_ALL;
+    return { failed: ROBOTS_UNAVAILABLE };
+  }
+
+  function rulesOf(host: string, follow: boolean): Promise<RobotsVerdict> {
+    let verdict = robots.get(host);
+    if (verdict === undefined) {
+      verdict = fetchRobots(host, follow);
+      robots.set(host, verdict);
+      // A slice cut short before the answer asks again in the next slice, never in this one.
+      verdict.catch(() => {});
+    }
+    return verdict;
+  }
+
+  async function robotsFor(host: string): Promise<RobotsVerdict> {
+    const verdict = await rulesOf(host, true);
+    if ('failed' in verdict && host === startHost) throw new CrawlBlocked(verdict.failed);
+    return verdict;
+  }
+
+  let recorded = 0;
+  // The page under way, so a slice that cannot finish even its first page still moves on.
+  let current: CrawlPage | undefined;
+  try {
+    let fetched = await store.fetched();
+    for (;;) {
+      if (fetched >= limits.maxPages) return { finished: true, fetched: recorded };
+      const queued = await store.queued();
+      let page: CrawlPage | undefined;
+      // The start page of a run's first slice is no row yet: its own row counts against the cap.
+      let seeded = 0;
+      if (queued.length > 0) {
+        page = orderFrontier(queued)[0];
+      } else if (fetched === 0) {
+        seeded = 1;
+        const key = pageKey(site.url);
+        if (key !== null)
+          page = { url: site.url, urlHash: pageHash(key), depth: 0, contentHash: null };
+      }
+      if (page === undefined) return { finished: true, fetched: recorded };
+      if (recorded >= limits.slicePages || signal?.aborted) {
+        return { finished: false, fetched: recorded };
+      }
+      current = page;
+      const outcome = await readPage(page.url, {
+        gate,
+        policy,
+        userAgent,
+        robotsFor,
+        knownHash: page.contentHash,
+      });
+      let links: CrawlLink[] = [];
+      if (outcome.state === 'read' || outcome.state === 'unchanged') {
+        const room = Math.max(0, MAX_SOURCE_PAGES - seeded - (await store.known()));
+        links = linksOf(site, page, outcome.content, limits.maxDepth).slice(0, room);
+      }
+      current = undefined;
+      await store.record(page, outcome, links);
+      recorded++;
+      fetched++;
+    }
+  } catch (error) {
+    if (error instanceof SliceOver) {
+      // A first page that does not fit a whole slice (slow robots.txt and redirect hops) would
+      // be first again in every next slice, and the run would never end: it fails as `timeout`.
+      if (recorded === 0 && current !== undefined && !signal?.aborted) {
+        await store.record(current, { state: 'failed', code: 'timeout' }, []);
+        return { finished: false, fetched: 1 };
+      }
+      return { finished: false, fetched: recorded };
+    }
+    if (error instanceof CrawlBlocked) {
+      return { finished: true, fetched: recorded, blocked: error.code };
+    }
+    throw error;
+  }
+}

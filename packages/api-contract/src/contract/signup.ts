@@ -1,9 +1,11 @@
 // `signup` on `app.<domain>`, for a signed-in user (their address is the owner's): start a signup
-// with its checkout, then follow it to the workspace.
+// with its checkout (or, for a card-less trial, its six-digit code and `verify`), then follow it
+// to the workspace.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
-export const SIGNUP_STATUSES = ['started', 'paid', 'provisioned'] as const;
+/** `trial`: a card-less trial whose address was proven, waiting for its workspace. */
+export const SIGNUP_STATUSES = ['started', 'paid', 'trial', 'provisioned'] as const;
 
 export const signup = {
   start: procedure({ feature: 'core', scope: 'app', effect: 'change' })
@@ -17,9 +19,29 @@ export const signup = {
         seats: z.number().int().optional(),
         /** The plan; the default plan when absent. */
         planKey: z.string().optional(),
+        /** A campaign code (`?offer=` of the link); trimmed and lower-cased. */
+        offer: z.string().trim().toLowerCase().max(40).optional(),
       }),
     )
-    .output(z.object({ signupId: z.string(), checkoutUrl: z.string() })),
+    .output(
+      z.object({
+        signupId: z.string(),
+        /** Where the browser goes next; absent for a card-less trial (`verify` is true). */
+        checkoutUrl: z.string().optional(),
+        /** The trial the signup got: a plan, prospect or campaign offer. Absent: no trial. */
+        trial: z.object({ days: z.number().int(), cardRequired: z.boolean() }).optional(),
+        /** Whether a six-digit code must be checked next (a card-less trial). */
+        verify: z.boolean().optional(),
+      }),
+    ),
+  /**
+   * Checks the six-digit code of a card-less trial. A wrong code answers `ok: false` and counts;
+   * after five wrong codes none is accepted. The right code answers `ok: true`: the trial starts,
+   * or (refused) the signup goes on as a paid one and `status` gives its `checkoutUrl`.
+   */
+  verify: procedure({ feature: 'core', scope: 'app', effect: 'change' })
+    .input(z.object({ signupId: z.string(), code: z.string().max(20) }))
+    .output(z.object({ ok: z.boolean() })),
   status: procedure({ feature: 'core', scope: 'app', effect: 'read' })
     .input(z.object({ signupId: z.string() }))
     .output(
@@ -29,6 +51,8 @@ export const signup = {
         host: z.string().nullable(),
         /** A hand-off into the new workspace once it is provisioned. */
         handoffUrl: z.string().nullable(),
+        /** A started signup whose card-less trial was refused: the Checkout to pay instead. */
+        checkoutUrl: z.string().optional(),
       }),
     ),
 };

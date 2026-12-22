@@ -6,11 +6,13 @@
 // the patches of overrides and their merge (T04S14) are in `./merge`. The kind `workflow` (part 8,
 // T08CS01) is checked by `workflowObjectBodySchema`, the body schema of `@erp/workflow`; its formulas
 // and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser. What of a
-// body needs `access.rules` (T12CS06) is in `./access-rules`.
+// body needs `access.rules` (T12CS06) is in `./access-rules`. The kind `view` (part 9, T09BS01) is
+// checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names.
 
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
 export { planUpgrade } from './diff.ts';
+export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
 export * from './features.ts';
 export {
   changeIssues,
@@ -22,6 +24,9 @@ export {
   rolesOf,
   stackIssues,
   toSchemaView,
+  type ViewFieldRef,
+  viewFieldRefs,
+  viewObjectBodySchema,
   workflowObjectBodySchema,
 } from './format/index.ts';
 export {

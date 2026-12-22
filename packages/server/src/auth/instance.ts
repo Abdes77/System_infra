@@ -1,14 +1,26 @@
-// createAuth(deps): the client sign-in instance (docs/contracts/tenancy.md §6.1 and §7,
+// createAuth(deps): the client sign-in instance (docs/contracts/tenancy.md §6.1, §6.4 and §7,
 // docs/ARCHITECTURE.md sections 11 and 12): Better Auth with the email-code, organization and
-// Stripe plugins on schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
-// newId(). Users cannot create organizations; the library's roles are never read by the product.
+// Stripe plugins on schema `auth`. Six-digit codes stored hashed, host-only cookies, ids from
+// newId(). A session lasts as its row says (./signin-session.ts): the library's own renewal is
+// off and only `signin_session_touch` extends a session. Users cannot create organizations; the
+// library's roles are never read by the product.
+// The plugins of every sign-in method (docs/design/part-05.md 4.2: two-factor, passkey, generic
+// OAuth for Google and Microsoft; email and password with sign-up off) are always mounted, so every
+// route the instance will serve is registered and classified (./allow-list.ts); `authRouter`
+// lets none of them through until its method is built and switched on (./router.ts). Google and
+// Microsoft are configured only when `deployedMethods()` holds them (`oauthProviders` of
+// ./signin-providers.ts, the one file that names their addresses); the rules against account
+// takeover of design 2.13 are hooks of ./signin-hooks.ts (`guardSocialStart`, `socialStartAfter`,
+// `providerUserCreate`, `providerAccountCreate`, R-A in the session hook). The second factor's own
+// step cookie, enrolment and notices live in ./signin-hooks.ts and ./signin-step.ts.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { passkey } from '@better-auth/passkey';
 import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
-import { betterAuth } from 'better-auth';
+import { type BetterAuthPlugin, betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { emailOTP, organization } from 'better-auth/plugins';
+import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plugins';
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
 import { scrubSecrets } from '../adapters/scrub.ts';
@@ -16,15 +28,60 @@ import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
-import { signInCodeMessage } from '../emails/index.ts';
+import { passwordCodeMessage, securityNoticeMessage, signInCodeMessage } from '../emails/index.ts';
 import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
+import { afterAnswer } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
-import { limitCodeRequests, rateLimitStorage, SEND_CODE_PATH } from './rate-limit.ts';
-import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
+import {
+  clearPasswordTries,
+  limitCodeRequests,
+  limitPasswordTries,
+  PASSWORD_CODE_PATH,
+  rateLimitStorage,
+  SEND_CODE_PATH,
+} from './rate-limit.ts';
+import {
+  gateSession,
+  guardBodies,
+  guardPasskey,
+  guardSecondFactor,
+  guardSocialStart,
+  hostOf,
+  PASSWORD_LENGTH,
+  PASSWORD_RESET_ROUTE,
+  type PasskeyHookContext,
+  passkeyAfter,
+  passwordRules,
+  providerAccountCreate,
+  providerUserCreate,
+  type SecondFactorHookContext,
+  type SessionAdapter,
+  type SessionLookupContext,
+  secondFactorAfter,
+  sendSecurityNotice,
+  sessionCreateHooks,
+  socialStartAfter,
+  tenantOfHost,
+} from './signin-hooks.ts';
+import { deployedMethods } from './signin-methods.ts';
+// A cycle (./signin-providers.ts reads LOCAL_ENVS of this file): both sides read the other's
+// exports only inside functions, never while the modules load.
+import { oauthProviders } from './signin-providers.ts';
+import { widenTwoFactorAfter } from './two-factor.ts';
+import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
 
 const DAY = 24 * 60 * 60;
+/**
+ * How long an unused session lasts where every session "stays signed in" (the legacy policy and
+ * a row from before the release, design 2.5 and 3.1). The row decides: the session hook sets
+ * `expires_at` from the host's policy, and only `signin_session_touch` moves it.
+ */
 export const SESSION_SECONDS = 30 * DAY;
+/** The lifetime of the session cookie and the library's default expiry (design 2.8). */
+export const SESSION_COOKIE_SECONDS = 90 * DAY;
+/** A step-up needs a sign-in no older than this (design 2.7, the library's `freshAge`). */
+export const SIGNIN_FRESH_SECONDS = 15 * 60;
 export const CODE_SECONDS = 10 * 60;
 /** A support sign-in lasts at most one hour from its redemption and is never extended. */
 export const SUPPORT_SESSION_SECONDS = 60 * 60;
@@ -63,7 +120,7 @@ interface HookContext {
 const appDomain = (): string => domainOf('localhost');
 
 /** The environments that run only on a developer's machine or in CI, never hosted. */
-const LOCAL_ENVS = new Set(['development', 'test']);
+export const LOCAL_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
 
 /**
  * AUTH_SECRET; a fixed, public secret only in a local environment. Hosted ones (production,
@@ -83,25 +140,51 @@ export function secureCookies(): boolean {
   return !(domain === 'localhost' || domain.endsWith('.localhost'));
 }
 
-/** The hostname of the request a hook runs for, or null for a call from server code. */
-function hostOf(ctx: HookContext | null | undefined): string | null {
-  if (ctx?.request) return new URL(ctx.request.url).host;
-  return ctx?.headers?.get('host') ?? null;
+/**
+ * `AuthDeps.workspace` as it is compared: both names by `normaliseHost`. Throws when either is
+ * blank or both are one host (`createApp` checks the rest of its option before it builds one).
+ */
+function aliasOf(workspace: AuthWorkspace | undefined): AuthWorkspace | null {
+  if (!workspace) return null;
+  const host = normaliseHost(workspace.host ?? '');
+  const tenantHost = normaliseHost(workspace.tenantHost ?? '');
+  if (host === '' || tenantHost === '') throw new Error('createAuth: workspace host is blank');
+  if (host === tenantHost) throw new Error('createAuth: workspace host is its tenant host');
+  return { host, tenantHost };
 }
 
 /**
- * §6.1: the tenant `resolveTenant` gives for the request's hostname (none on app.<domain>), through
- * `resolveWorkspace`, so a platform host of test hosting never carries one.
+ * The tenant of a request's hostname for one instance. Without an alias, §6.1 (`tenantOfHost`).
+ * On the workspace's instance (design part 19, 2.36) only the workspace host has one: the tenant
+ * of `tenantHost`, unless the workspace host is itself some tenant's address (the host stage then
+ * serves nothing there either); every other hostname has none, so a session or a code of the
+ * instance can name no other tenant.
  */
-async function tenantOfHost(host: string): Promise<string | null> {
-  return (await resolveWorkspace(host))?.tenantId ?? null;
+function tenantResolver(alias: AuthWorkspace | null): (host: string) => Promise<string | null> {
+  if (!alias) return tenantOfHost;
+  return async (host) => {
+    if (normaliseHost(host) !== alias.host) return null;
+    if ((await resolveWorkspace(alias.host)) !== null) return null;
+    return tenantOfHost(alias.tenantHost);
+  };
 }
 
 /** The route a code is redeemed on (allow-listed). */
 const SIGN_IN_CODE_PATH = '/sign-in/email-otp';
 
+/** The routes that create or spend an emailed code: each sweeps the expired codes first. */
+const CODE_ROUTES: readonly string[] = [
+  SEND_CODE_PATH,
+  SIGN_IN_CODE_PATH,
+  PASSWORD_CODE_PATH,
+  PASSWORD_RESET_ROUTE,
+];
+
 /** The route a signed-in user accepts an invitation through (allow-listed). */
 const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
+
+/** The route the client reads its session through (allow-listed). */
+const GET_SESSION_PATH = '/get-session';
 
 /** What the before hook reads of the library's endpoint context. */
 interface InvitationLookup {
@@ -128,21 +211,29 @@ interface InvitationLookup {
  * stage (`billing_stage`, docs/design/part-01.md 4.2) takes no new member either: a new member
  * changes the bill.
  *
- * `sessionTenant` gives the tenant the request's session was issued for (null on app.<domain>),
- * or undefined without a session: the library then answers 401 itself.
+ * `sessionOf` gives the tenant the request's session was issued for (null on app.<domain>) and
+ * its host, or undefined without a session: the library then answers 401 itself. `tenantOf` is
+ * the instance's tenant of a hostname. On the workspace's instance (`alias`, design part 19, 2.36)
+ * only a session issued on the workspace host may accept: any other, and one the instance does not
+ * show (undefined), is refused with 401 before the library reads the cookie itself.
  */
 async function refuseForeignInvitation(
   ctx: HookContext & InvitationLookup,
-  sessionTenant: (ctx: HookContext) => Promise<string | null | undefined>,
+  sessionOf: (ctx: HookContext) => Promise<SessionOrigin | undefined>,
+  tenantOf: (host: string) => Promise<string | null>,
+  alias: AuthWorkspace | null,
 ): Promise<void> {
   const requestHost = hostOf(ctx);
-  if (requestHost !== null) {
-    const issuedFor = await sessionTenant(ctx);
-    if (issuedFor !== undefined && issuedFor !== (await tenantOfHost(requestHost))) {
-      throw new APIError('UNAUTHORIZED', {
-        message: 'the session was issued for another address',
-      });
-    }
+  const issued = requestHost !== null || alias ? await sessionOf(ctx) : undefined;
+  const foreign =
+    (alias !== null && issued?.host !== alias.host) ||
+    (requestHost !== null &&
+      issued !== undefined &&
+      issued.tenantId !== (await tenantOf(requestHost)));
+  if (foreign) {
+    throw new APIError('UNAUTHORIZED', {
+      message: 'the session was issued for another address',
+    });
   }
   const invitationId = (ctx.body as { invitationId?: unknown } | undefined)?.invitationId;
   // The id is looked up exactly as the library will look it up (the same adapter, which reads a
@@ -155,7 +246,7 @@ async function refuseForeignInvitation(
   });
   if (!invitation) return;
   const host = hostOf(ctx);
-  if (host !== null && invitation.organizationId !== (await tenantOfHost(host))) {
+  if (host !== null && invitation.organizationId !== (await tenantOf(host))) {
     throw new APIError('FORBIDDEN', {
       message: 'an invitation is accepted on the host of its workspace',
     });
@@ -168,16 +259,77 @@ async function refuseForeignInvitation(
   }
 }
 
+/** The tenant (null on app.<domain>) and normalised host a session was issued for. */
+interface SessionOrigin {
+  tenantId: string | null;
+  host: string | null;
+}
+
+/**
+ * Whether a value `/get-session` returned is a session issued on another host than `aliasHost`
+ * (no session and an error are left as they are).
+ */
+function foreignSession(returned: unknown, aliasHost: string): boolean {
+  if (!returned || typeof returned !== 'object' || returned instanceof Error) return false;
+  const session = (returned as { session?: { host?: string | null } | null }).session;
+  if (!session) return false;
+  return (session.host ?? null) !== aliasHost;
+}
+
 function originOf(request: Request | undefined): string {
   if (request) return new URL(request.url).origin;
   return `${secureCookies() ? 'https' : 'http'}://${platformAppHost('localhost')}`;
 }
 
-function build(deps: AuthDeps) {
+/**
+ * The origin of the platform address with the port `APP_DOMAIN` names (a local stack sets
+ * `localhost:<port>`): the origin passkey ceremonies are bound to (design 2.11).
+ */
+export function platformOrigin(): string {
+  const port = /:(\d+)\.?$/.exec((process.env.APP_DOMAIN ?? '').trim())?.[1];
+  return `${originOf(undefined)}${port ? `:${port}` : ''}`;
+}
+
+/** The passkey relying party: the host of the platform address without its port (design 2.11). */
+export function passkeyRpId(): string {
+  return platformAppHost('localhost');
+}
+
+/**
+ * The after hook of the second factor (./signin-hooks.ts, `secondFactorAfter`) as a plugin: the
+ * instance's own after hook runs before every plugin's, so only a plugin listed after the
+ * two-factor plugin sees the challenge that plugin answers with.
+ */
+function secondFactorPlugin(
+  sendNotice: NonNullable<AuthDeps['sendNotice']>,
+  tenantOf: (host: string) => Promise<string | null>,
+) {
+  return {
+    id: 'erp-second-factor',
+    hooks: {
+      after: [
+        {
+          matcher: () => true,
+          handler: createAuthMiddleware(async (ctx) => {
+            await secondFactorAfter(
+              ctx as unknown as SecondFactorHookContext,
+              sendNotice,
+              tenantOf,
+            );
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin;
+}
+
+function build(deps: AuthDeps, alias: AuthWorkspace | null) {
+  const tenantOf = tenantResolver(alias);
   const self: {
     instance?: {
       api: { getSession: (input: never) => Promise<unknown> };
       $context: Promise<{
+        internalAdapter: SessionAdapter;
         adapter: {
           update(input: {
             model: string;
@@ -209,28 +361,55 @@ function build(deps: AuthDeps) {
   }
 
   /**
-   * The tenant the session of a request was issued for (null on app.<domain>); undefined when
-   * the request carries no session. Read as `getSession` of ./index.ts reads it, never refreshed.
+   * The tenant (null on app.<domain>) and host the session of a request was issued for; undefined
+   * when the request carries no session, or one this instance does not show (on the workspace's
+   * instance, a session of another host). Read as `getSession` of ./index.ts reads it, never
+   * refreshed.
    */
-  async function sessionTenantOf(ctx: HookContext): Promise<string | null | undefined> {
+  async function sessionOriginOf(ctx: HookContext): Promise<SessionOrigin | undefined> {
     const headers = new Headers(ctx.headers ?? ctx.request?.headers);
     if (!headers.get('cookie') || !self.instance) return undefined;
     if (ctx.request) headers.set('host', new URL(ctx.request.url).host);
-    type Found = { session?: { tenantId?: string | null } } | null;
+    type Found = { session?: { tenantId?: string | null; host?: string | null } } | null;
     const input = { headers, query: { disableRefresh: true } } as never;
     const found = (await self.instance.api.getSession(input)) as Found;
-    return found?.session ? (found.session.tenantId ?? null) : undefined;
+    if (!found?.session) return undefined;
+    return { tenantId: found.session.tenantId ?? null, host: found.session.host ?? null };
   }
 
   const sendCode =
     deps.sendCode ??
-    (async ({ email, code, tenantId }: { email: string; code: string; tenantId: string | null }) =>
-      sendEmail({
-        ...(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })),
+    (async ({
+      email,
+      code,
+      tenantId,
+      kind,
+    }: {
+      email: string;
+      code: string;
+      tenantId: string | null;
+      kind?: 'sign-in' | 'password';
+    }) => {
+      const props = { code, minutes: CODE_SECONDS / 60 };
+      await sendEmail({
+        ...(kind === 'password'
+          ? await passwordCodeMessage(email, props)
+          : await signInCodeMessage(email, props)),
         platform: true,
         // Counted as `emails_sent` of the host's tenant; none on app.<domain>.
         ...(tenantId ? { tenantId } : {}),
-      }));
+      });
+    });
+  // Design 4.3: the notices about the person's own sign-in, platform mail like the codes.
+  const sendNotice: NonNullable<AuthDeps['sendNotice']> =
+    deps.sendNotice ??
+    (async ({ email, notice, tenantId }) => {
+      await sendEmail({
+        ...(await securityNoticeMessage(email, { notice, at: new Date() })),
+        platform: true,
+        ...(tenantId ? { tenantId } : {}),
+      });
+    });
   // The member limit is the tenant's seat limit: the subscription's quantity, capped by
   // `limits.seats` of its plan and overrides.
   const seatLimit =
@@ -245,6 +424,24 @@ function build(deps: AuthDeps) {
   // reached through `auth_counter_hit`.
   const limitsDb = authDb();
 
+  // The methods switched on when the instance is built: only they get their providers.
+  const deployed = deployedMethods(process.env, deps.builtMethods);
+
+  const internalAdapterOf = async (): Promise<SessionAdapter> => {
+    if (!self.instance) throw new Error('auth: the instance is not built yet');
+    return (await self.instance.$context).internalAdapter;
+  };
+  const sessionHooks = sessionCreateHooks(deps, internalAdapterOf, tenantOf);
+
+  // Google and Microsoft (design 2.13): configured when the instance is built, offered while they
+  // are also switched on (`guardSocialStart`, rule 5).
+  const providers = oauthProviders(deployed);
+  const configured = providers.map((p) => p.providerId);
+  const offeredProviders = (): string[] => {
+    const now = deployedMethods(process.env, deps.builtMethods);
+    return configured.filter((p) => now.includes(p));
+  };
+
   const instance = betterAuth({
     appName: 'ERP',
     secret: authSecret(),
@@ -254,8 +451,9 @@ function build(deps: AuthDeps) {
     baseURL: { allowedHosts: ['*'], protocol: 'auto', fallback: originOf(undefined) },
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
     // No table SQL: every row of `auth` is reached through a keyed function (F-01,
-    // ./adapter-functions.ts). Support sessions keep their expiry: `auth_session_update` never
-    // moves it later, so the refresh below (`updateAge`) cannot extend them.
+    // ./adapter-functions.ts). The library never extends a session (`disableSessionRefresh`
+    // below); `auth_session_update` caps a raise of `expires_at` all the same, and never moves a
+    // support session's later.
     database: functionAdapter(),
     // The library's clean-up asks for expired rows by expiry alone, which no key serves; the code
     // routes delete them through `auth_verification_delete_expired` instead (hook below).
@@ -270,7 +468,32 @@ function build(deps: AuthDeps) {
           ...args.map((a) => scrubSecrets(String(a))),
         ),
     },
-    emailAndPassword: { enabled: false },
+    // Design 2.12: a password exists only for a proven address and is set only with an emailed
+    // code; nobody signs up with one. Its routes stay behind the router until `password` is built.
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      requireEmailVerification: true,
+      minPasswordLength: PASSWORD_LENGTH.min,
+      maxPasswordLength: PASSWORD_LENGTH.max,
+      revokeSessionsOnPasswordReset: true,
+    },
+    // Design 2.13: a known Google or Microsoft account is found by its subject id (the library's
+    // own lookup by provider and account id comes first). A provider's account links to a person
+    // only by the library's own rule: the provider asserted the address as verified and the local
+    // address is verified too (rules 1 and 3); no provider is trusted without that, and no address
+    // other than the person's own is linked. No provider token is ever written back on a sign-in
+    // (rule 4; `auth_account_insert` stores none in the first place).
+    account: {
+      accountLinking: {
+        enabled: true,
+        requireLocalEmailVerified: true,
+        allowDifferentEmails: false,
+      },
+      updateAccountOnSignIn: false,
+    },
+    // A failed Google or Microsoft sign-in lands on the platform's sign-in page.
+    onAPIError: { errorURL: `${platformOrigin()}/login` },
     // Limits per client address and path, on in every environment and counted in the database,
     // so every function instance on the host shares them (./rate-limit.ts). Answers above a
     // limit are 429.
@@ -281,12 +504,22 @@ function build(deps: AuthDeps) {
       customRules: {
         '/email-otp/send-verification-otp': { window: 600, max: 5 },
         '/sign-in/email-otp': { window: 600, max: 10 },
+        // Design 4.2: the routes of the other methods.
+        '/sign-in/email': { window: 60, max: 10 },
+        '/email-otp/request-password-reset': { window: 600, max: 5 },
+        '/email-otp/reset-password': { window: 60, max: 10 },
+        '/two-factor/*': { window: 60, max: 10 },
+        '/passkey/verify-authentication': { window: 60, max: 20 },
+        '/sign-in/social': { window: 60, max: 20 },
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
+    // Design 2.8: the library's renewal is off; each row carries its own limits, set by the hook
+    // below, and `signin_session_touch` (./signin-session.ts) is the only thing that extends it.
     session: {
-      expiresIn: SESSION_SECONDS,
-      updateAge: DAY,
+      expiresIn: SESSION_COOKIE_SECONDS,
+      disableSessionRefresh: true,
+      freshAge: SIGNIN_FRESH_SECONDS,
       additionalFields: {
         tenantId: { type: 'string', required: false, input: false },
         supportStaffId: { type: 'string', required: false, input: false },
@@ -294,6 +527,14 @@ function build(deps: AuthDeps) {
         // The normalised hostname the session was created on (design 2.7): deactivating a custom
         // domain ends the sessions of that name. Set by the hook below only.
         host: { type: 'string', required: false, input: false },
+        // Design 3.1 and 4.2: how and when the person proved who they are, and the session's own
+        // limits. Set by the hook below only; no request input reaches them.
+        methods: { type: 'string[]', required: false, input: false },
+        authenticatedAt: { type: 'date', required: false, input: false },
+        remember: { type: 'boolean', required: false, input: false },
+        idleSeconds: { type: 'number', required: false, input: false },
+        absoluteExpiresAt: { type: 'date', required: false, input: false },
+        pending: { type: 'string', required: false, input: false },
       },
     },
     advanced: {
@@ -306,40 +547,59 @@ function build(deps: AuthDeps) {
       ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
     },
     databaseHooks: {
-      session: {
+      // §6.1 and design 4.2 (./signin-hooks.ts): the tenant and host of the session, then how
+      // and when the person proved who they are and the session's limits; R-A and the host's
+      // policy refuse; the after hook deletes a session that raced a policy change.
+      session: { create: sessionHooks },
+      // Design 2.13 rule 1: no person from an address the provider did not verify; rule 6 (R-A):
+      // no Google or Microsoft account linked to a person who has an authenticator.
+      user: { create: { before: async (user, ctx) => providerUserCreate(user, ctx) } },
+      account: {
         create: {
-          // §6.1: the tenant of the hostname the session is issued on; nothing else sets it. The
-          // session also records that hostname as `resolveTenant` compares it (lower case, no
-          // port, no trailing dot), so `domain_deactivate` finds the sessions of a custom domain.
-          // A request's own host always wins; only server code without a request (the hand-off,
-          // ./handoff.ts) gives the tenant and host itself; a server call gives none: null.
-          before: async (session, ctx) => {
-            const requestHost = hostOf(ctx as HookContext | null);
-            const given = session as { tenantId?: string | null; host?: string | null };
-            const tenantId = requestHost
-              ? await tenantOfHost(requestHost)
-              : (given.tenantId ?? null);
-            const named = requestHost ?? given.host ?? null;
-            const host = named ? normaliseHost(named) || null : null;
-            return { data: { ...session, tenantId, host } };
-          },
+          before: async (account, ctx) => providerAccountCreate(account, ctx, internalAdapterOf),
         },
       },
     },
     hooks: {
-      // At most five sign-in codes an hour for one address, from any client address. An
+      // At most five codes an hour for one address (sign-in codes and the codes that set a
+      // password together), from any client address. A Google or Microsoft sign-in starts only
+      // with a provider that is offered and a path to return to (`guardSocialStart`, design 2.13
+      // rule 5); its start writes the step cookie (`socialStartAfter`). The bodies the product
+      // never sends are
+      // refused; a new password is checked before its code is spent; at most ten wrong passwords
+      // an hour for one address (./signin-hooks.ts, ./rate-limit.ts, design 2.12 and 4.3). A
+      // session without its person's second factor, and an enrolment-only session outside
+      // enrolment, reach no route that works inside a session (`gateSession`); passkeys are
+      // registered and deleted only in a full, fresh session of the platform address, never in a
+      // support session (`gateSession`, `guardPasskey`). An
       // invitation is accepted only on its workspace's host. The Stripe webhook is answered
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
+        guardBodies(ctx);
+        guardSocialStart(ctx, offeredProviders());
+        passwordRules(ctx);
+        await gateSession(ctx as unknown as SessionLookupContext);
+        await guardSecondFactor(
+          ctx as unknown as SessionLookupContext,
+          tenantOf,
+          alias?.host ?? null,
+        );
+        await guardPasskey(
+          ctx as unknown as SessionLookupContext,
+          deployedMethods(process.env, deps.builtMethods),
+          tenantOf,
+          alias?.host ?? null,
+        );
         await limitCodeRequests(ctx, limitsDb, 'auth');
-        if (ctx.path === SEND_CODE_PATH || ctx.path === SIGN_IN_CODE_PATH) {
-          await sweepExpiredVerifications(limitsDb);
-        }
+        await limitPasswordTries(ctx, limitsDb, 'auth');
+        if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await refuseForeignInvitation(
             ctx as unknown as HookContext & InvitationLookup,
-            sessionTenantOf,
+            sessionOriginOf,
+            tenantOf,
+            alias,
           );
           return;
         }
@@ -352,8 +612,21 @@ function build(deps: AuthDeps) {
           throw new APIError(status, { message: error.message });
         }
       }),
-      // Leaving has no hook of its own in the organization plugin.
+      // A right password forgets the address's count of wrong ones; a password set is told to
+      // the person; a registered passkey joins the registering session's methods and a passkey
+      // added or removed is told to the person. Leaving has no hook of its own in the
+      // organization plugin. On the workspace's instance a session issued on another host is no
+      // session (design part 19, 2.36): `/get-session`, for the client and for server calls
+      // (`getSession` of ./index.ts), answers null for it.
       after: createAuthMiddleware(async (ctx) => {
+        if (alias && ctx.path === GET_SESSION_PATH) {
+          if (foreignSession(ctx.context.returned, alias.host)) return ctx.json(null);
+          return;
+        }
+        await clearPasswordTries(ctx, limitsDb, 'auth');
+        socialStartAfter(ctx);
+        await sendSecurityNotice(ctx, sendNotice, tenantOf);
+        await passkeyAfter(ctx as unknown as PasskeyHookContext, sendNotice, tenantOf);
         if (ctx.path !== '/organization/leave') return;
         const left = ctx.context.returned as
           | { id?: string; organizationId?: string; userId?: string }
@@ -376,11 +649,24 @@ function build(deps: AuthDeps) {
         storeOTP: 'hashed',
         disableSignUp: false,
         async sendVerificationOTP({ email, otp, type }, ctx) {
-          // Only sign-in codes are delivered: the product has no passwords and no email change.
-          if (type !== 'sign-in') return;
+          // Sign-in codes are delivered, and the codes that set a password (design 2.12) only
+          // when asked for by the password route the router lets through once `password` is on
+          // (asked for at the code route, such a code is not sent, as before). The product has no
+          // email change and no other kind of code.
+          const path = (ctx as { path?: string } | undefined)?.path;
+          const passwordCode = type === 'forget-password' && path === PASSWORD_CODE_PATH;
+          if (type !== 'sign-in' && !passwordCode) return;
           const host = hostOf(ctx as HookContext | undefined);
-          const tenantId = host ? await tenantOfHost(host) : null;
-          await sendCode({ email, code: otp, tenantId });
+          const tenantId = host ? await tenantOf(host) : null;
+          const kind = passwordCode ? 'password' : 'sign-in';
+          // The password code goes to a known address only: its delivery never holds the answer,
+          // so the answer's time does not tell a known address from an unknown one (T05S14a F3).
+          // The sign-in code goes to every address and is awaited as before.
+          if (passwordCode) {
+            afterAnswer('password code', () => sendCode({ email, code: otp, tenantId, kind }));
+            return;
+          }
+          await sendCode({ email, code: otp, tenantId, kind });
         },
       }),
       organization({
@@ -511,6 +797,25 @@ function build(deps: AuthDeps) {
         },
       }),
       billingPlugin(deps.billing),
+      // Design 2.10: the authenticator; its sign-in challenge also runs after the emailed code.
+      widenTwoFactorAfter(twoFactor({ issuer: 'ERP', allowPasswordless: true }), SIGN_IN_CODE_PATH),
+      // Design 2.11: passkeys of the platform address. `rpID` and `origin` are fixed because the
+      // instance answers any host (library fact L2), and user verification is required at
+      // registration and sign-in (L3), so a passkey counts as both factors. The column
+      // `credential_id` is mapped by the adapter (./adapter-functions.ts), which names the
+      // library's `credentialID` field. Our own gate (`gateSession`) asks for a full sign-in no
+      // older than 15 minutes before the library's own checks.
+      passkey({
+        rpID: passkeyRpId(),
+        rpName: 'ERP',
+        origin: platformOrigin(),
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      }),
+      // Design 2.13: Google and Microsoft (see `oauthProviders`); no provider when neither is on.
+      genericOAuth({ config: providers }),
+      // Design 2.10 and 4.3: the step cookie, the end of weak sessions at enrolment and the
+      // authenticator notices. Last, so its after hook sees the two-factor plugin's challenge.
+      secondFactorPlugin(sendNotice, tenantOf),
     ],
   });
   self.instance = instance;
@@ -520,13 +825,18 @@ function build(deps: AuthDeps) {
 export type ClientAuthInstance = ReturnType<typeof build>;
 
 const instances = new WeakMap<ClientAuth, ClientAuthInstance>();
+const depsByAuth = new WeakMap<ClientAuth, AuthDeps>();
+
+/** The workspace address each instance was made for (`AuthDeps.workspace`), normalised; null: none. */
+const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
 
 /**
  * Builds the client instance. The returned object is the library's handler and endpoints, each
  * run inside the request scope that tells the change hooks who acts.
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
-  const instance = build(deps);
+  const alias = aliasOf(deps.workspace);
+  const instance = build(deps, alias);
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>
@@ -544,7 +854,34 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
     api,
   };
   instances.set(auth, instance);
+  depsByAuth.set(auth, deps);
+  aliases.set(auth, alias);
   return auth;
+}
+
+/**
+ * The deps a `ClientAuth` was made with (the router reads `builtMethods` and `tenantFeatures`);
+ * none for an object `createAuth` did not make.
+ */
+export function depsOf(auth: ClientAuth): AuthDeps {
+  return depsByAuth.get(auth) ?? {};
+}
+
+/**
+ * The workspace address an instance made by `createAuth` serves (both names normalised), or null
+ * for an instance of every hostname (and for an object `createAuth` did not make).
+ */
+export function workspaceOf(auth: ClientAuth): AuthWorkspace | null {
+  return aliases.get(auth) ?? null;
+}
+
+/**
+ * The tenant of a request's hostname as the instance reads it (`tenantResolver`): on the
+ * workspace's instance only its workspace host has one. The router reads a tenant's sign-in policy
+ * by it, as the session hook does.
+ */
+export function tenantOfHostFor(auth: ClientAuth): (host: string) => Promise<string | null> {
+  return tenantResolver(workspaceOf(auth));
 }
 
 /** The typed library instance behind a `ClientAuth` made by `createAuth`. */

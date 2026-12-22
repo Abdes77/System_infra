@@ -9,10 +9,12 @@
       "!.tmp",
       "!autobuild",
       "!contracts",
+      "!packages/api-contract/openapi",
       "!docs",
       "!.claude",
       "!**/*.md",
       "!tools/checks/fixtures",
+      "!packages/server/src/ai/block-catalogue.json",
       "!pnpm-lock.yaml"
     ]
   },

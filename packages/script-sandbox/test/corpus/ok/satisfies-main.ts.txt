@@ -1,0 +1,4 @@
+import type { ScriptMain } from '@erp/script-sdk';
+
+// A parenthesised arrow checked against the SDK's type; no await, no async.
+export default ((ctx) => ({ tenant: ctx.tenant.id, ünïcode: 'ü 日本 ✓' })) satisfies ScriptMain;

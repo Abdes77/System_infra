@@ -49,6 +49,8 @@ describe('sources of packages/tax/src', () => {
       'countries.ts',
       'determine.ts',
       'index.ts',
+      'nexus.ts',
+      'sale.ts',
       'starter.ts',
       'types.ts',
       'vat-number.ts',

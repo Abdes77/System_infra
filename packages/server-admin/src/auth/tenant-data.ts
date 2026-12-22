@@ -50,6 +50,26 @@ export async function exportAuthRows(conn: SqlRunner, tenantId: string): Promise
 }
 
 /**
+ * The Stripe subscriptions of the tenant that may still charge: every `auth.subscription` row of
+ * it with a `stripe_subscription_id` whose status is not `canceled`. `deleteTenant` cancels each
+ * at Stripe before it deletes anything (design part-06 4.3).
+ */
+export async function openStripeSubscriptionIds(
+  conn: SqlRunner,
+  tenantId: string,
+): Promise<string[]> {
+  const rows = await conn.query<{ stripe_subscription_id: string }>(
+    `select stripe_subscription_id from auth.subscription
+      where reference_id = $1::uuid
+        and stripe_subscription_id is not null and stripe_subscription_id <> ''
+        and status is distinct from 'canceled'
+      order by id`,
+    [tenantId],
+  );
+  return [...new Set(rows.map((r) => r.stripe_subscription_id))];
+}
+
+/**
  * Removes the sign-in rows of the tenant on `conn` (call it inside the transaction that removes
  * the platform rows): its subscriptions first (they reference the organization), then invitations,
  * members, sessions issued for it and the organization. A user who then belongs to no tenant, who

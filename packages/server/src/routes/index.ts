@@ -5,15 +5,22 @@ import { emailEventsRoute } from './email-events.ts';
 import { filesRoute } from './files.ts';
 import { filesLocalRoute } from './files-local.ts';
 import { handoffRoute } from './handoff.ts';
-import { healthRoute } from './health.ts';
+import { healthRoute, readinessRouteWith } from './health.ts';
 import { hooksRoute } from './hooks.ts';
 import { inboxHooksRoute } from './inbox-hooks.ts';
 import { manifestRoute } from './manifest.ts';
+import { oauthCallbackRoute } from './oauth-callback.ts';
+import { openapiRoute } from './openapi.ts';
+import { scheduleHooksRoute } from './schedule-hooks.ts';
+import { signinOptionsRoute } from './signin.ts';
 import type { RouteModule } from './types.ts';
 
 export type { RouteModule } from './types.ts';
+/** `GET /api/health/ready` with the real facts. */
+export const readinessRoute: RouteModule = readinessRouteWith();
 export const routes: readonly RouteModule[] = [
   healthRoute,
+  readinessRoute,
   cronRoute(),
   emailEventsRoute(),
   filesRoute,
@@ -22,4 +29,8 @@ export const routes: readonly RouteModule[] = [
   hooksRoute,
   inboxHooksRoute(),
   manifestRoute,
+  signinOptionsRoute,
+  oauthCallbackRoute,
+  scheduleHooksRoute(),
+  openapiRoute,
 ];

@@ -18,6 +18,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -149,15 +150,26 @@ export const tenantDomains = platformSchema.table(
   (t) => [check('tenant_domains_hostname_lower', sql`${t.hostname} = lower(${t.hostname})`)],
 );
 
-export const tenantOverrides = platformSchema.table('tenant_overrides', {
-  tenantId: uuid('tenant_id')
-    .primaryKey()
-    .references(() => tenants.id),
-  features: jsonb('features').notNull().default({}),
-  limits: jsonb('limits').notNull().default({}),
-  graceDays: integer('grace_days').notNull().default(14),
-  graceUntil: at('grace_until'),
-});
+export const tenantOverrides = platformSchema.table(
+  'tenant_overrides',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id),
+    features: jsonb('features').notNull().default({}),
+    limits: jsonb('limits').notNull().default({}),
+    graceDays: integer('grace_days'),
+    graceUntil: at('grace_until'),
+    /** The named settings preset staff assigned to the tenant (track TSET, migration 3791). */
+    settingPreset: text('setting_preset'),
+  },
+  (t) => [
+    check(
+      'tenant_overrides_setting_preset_check',
+      sql`${t.settingPreset} ~ '^[a-z][a-z0-9_-]{0,39}$'`,
+    ),
+  ],
+);
 
 export const tenantBilling = platformSchema.table('tenant_billing', {
   tenantId: uuid('tenant_id')
@@ -272,6 +284,24 @@ export const billingEvents = platformSchema.table('billing_events', {
 });
 
 /**
+ * The platform's default design pack (migration 0060, QDSN.3): one row at most (`id` is always
+ * true); no row means `default`. `updatedBy` is the staff id of the last change.
+ */
+export const designSettings = platformSchema.table(
+  'design_settings',
+  {
+    id: boolean('id').primaryKey().default(true),
+    pack: text('pack').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    check('design_settings_id_check', sql`${t.id}`),
+    check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
+  ],
+);
+
+/**
  * A provider's account id held by one tenant's inbox channel (track TINB, migration 3600):
  * reached by erp_client only through `platform_api.inbox_route_*`.
  */
@@ -291,5 +321,250 @@ export const inboxRoutes = platformSchema.table(
     check('inbox_routes_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     check('inbox_routes_external_id_len', sql`char_length(${t.externalId}) between 1 and 320`),
     index('inbox_routes_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * Staff-authored scripts (docs/design/part-19.md 3.1, migration 1900). The tenant side reads them
+ * only through platform functions that never return code. Deleted with the tenant (cascade).
+ */
+export const scripts = platformSchema.table(
+  'scripts',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    purpose: text('purpose').notNull(),
+    activeVersionId: uuid('active_version_id'),
+    killedAt: at('killed_at'),
+    killedBy: uuid('killed_by'),
+    killReason: text('kill_reason'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by').notNull(),
+  },
+  (t) => [
+    unique().on(t.tenantId, t.key),
+    check('scripts_key_check', sql`${t.key} ~ '^[a-z][a-z0-9_]{1,39}$'`),
+    check('scripts_name_check', sql`char_length(${t.name}) between 1 and 100`),
+    check('scripts_purpose_check', sql`char_length(${t.purpose}) between 1 and 1000`),
+    check('scripts_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
+/** One version of a script (docs/design/part-19.md 3.1); `member_id` is the staff member. */
+export const scriptVersions = platformSchema.table(
+  'script_versions',
+  {
+    id: uuid('id').primaryKey(),
+    scriptId: uuid('script_id')
+      .notNull()
+      .references(() => scripts.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id').notNull(),
+    number: integer('number').notNull(),
+    state: text('state').notNull(),
+    source: text('source').notNull(),
+    compiled: text('compiled'),
+    sha256: text('sha256'),
+    diagnostics: jsonb('diagnostics').notNull().default(sql`'[]'`),
+    sdkVersion: integer('sdk_version').notNull().default(1),
+    roleKey: text('role_key'),
+    roleId: uuid('role_id'),
+    roleHash: text('role_hash'),
+    connections: jsonb('connections').notNull().default(sql`'[]'`),
+    limits: jsonb('limits').notNull().default(sql`'{}'`),
+    authorId: uuid('author_id').notNull(),
+    authorName: text('author_name').notNull(),
+    memberId: uuid('member_id'),
+    submittedAt: at('submitted_at'),
+    approval: text('approval'),
+    approvedBy: uuid('approved_by'),
+    approvedName: text('approved_name'),
+    approvedAt: at('approved_at'),
+    flagged: boolean('flagged').notNull().default(false),
+    activatedAt: at('activated_at'),
+    refusedCode: text('refused_code'),
+    refusedDetail: jsonb('refused_detail'),
+    restoredFrom: uuid('restored_from'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.scriptId, t.number),
+    check('script_versions_number_check', sql`${t.number} >= 1`),
+    check(
+      'script_versions_state_check',
+      sql`${t.state} in ('draft', 'submitted', 'approved', 'active', 'superseded', 'refused', 'withdrawn')`,
+    ),
+    check('script_versions_source_check', sql`octet_length(${t.source}) <= 102400`),
+    check(
+      'script_versions_compiled_check',
+      sql`${t.compiled} is null or octet_length(${t.compiled}) <= 204800`,
+    ),
+    check('script_versions_approval_check', sql`${t.approval} in ('second_staff', 'step_up')`),
+    uniqueIndex('script_versions_open_idx')
+      .on(t.scriptId)
+      .where(sql`${t.state} in ('draft', 'submitted', 'approved')`),
+    index('script_versions_tenant_idx').on(t.tenantId, t.scriptId),
+  ],
+);
+
+/** The staff block on a tenant's scripts (docs/design/part-19.md 3.1). */
+export const scriptTenantPolicy = platformSchema.table(
+  'script_tenant_policy',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    blocked: boolean('blocked').notNull(),
+    reason: text('reason').notNull(),
+    setBy: uuid('set_by').notNull(),
+    setAt: at('set_at').notNull().defaultNow(),
+  },
+  (t) => [check('script_tenant_policy_reason_check', sql`length(btrim(${t.reason})) >= 10`)],
+);
+
+/** One row, `(1, null)`: when the two-person rule began (docs/design/part-19.md 3.1). */
+export const scriptSettings = platformSchema.table(
+  'script_settings',
+  {
+    id: integer('id').primaryKey(),
+    twoPersonSince: at('two_person_since'),
+  },
+  (t) => [check('script_settings_id_check', sql`${t.id} = 1`)],
+);
+
+/** Sandbox copies of active versions; no foreign key, it outlives a deleted tenant. */
+export const scriptDeployments = platformSchema.table(
+  'script_deployments',
+  {
+    name: text('name').primaryKey(),
+    tenantId: uuid('tenant_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    deployedAt: at('deployed_at').notNull().defaultNow(),
+    removedAt: at('removed_at'),
+  },
+  (t) => [index('script_deployments_live_idx').on(t.deployedAt).where(sql`${t.removedAt} is null`)],
+);
+
+/** Queued work on scripts: activation, test runs, notices; no foreign key (design 3.1). */
+export const scriptOperations = platformSchema.table(
+  'script_operations',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull(),
+    scriptId: uuid('script_id'),
+    versionId: uuid('version_id'),
+    kind: text('kind').notNull(),
+    state: text('state').notNull().default('queued'),
+    requestedBy: uuid('requested_by').notNull(),
+    payload: jsonb('payload').notNull().default(sql`'{}'`),
+    cursor: jsonb('cursor').notNull().default(sql`'{}'`),
+    result: jsonb('result'),
+    errorCode: text('error_code'),
+    attempts: integer('attempts').notNull().default(0),
+    leaseUntil: at('lease_until'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    startedAt: at('started_at'),
+    finishedAt: at('finished_at'),
+  },
+  (t) => [
+    check('script_operations_kind_check', sql`${t.kind} in ('activate', 'test', 'notice')`),
+    check(
+      'script_operations_state_check',
+      sql`${t.state} in ('queued', 'running', 'done', 'failed')`,
+    ),
+    check(
+      'script_operations_result_check',
+      sql`${t.result} is null or octet_length(${t.result}::text) <= 131072`,
+    ),
+    index('script_operations_due_idx').on(t.state, t.createdAt),
+    index('script_operations_tenant_idx').on(t.tenantId, t.createdAt.desc()),
+  ],
+);
+
+/**
+ * OAuth flows in progress (track TOAU, migration 3741): the SHA-256 of a one-time state and the
+ * sealed PKCE verifier, ten minutes long; reached by erp_client only through
+ * `platform_api.oauth_state_*`.
+ */
+export const oauthStates = platformSchema.table(
+  'oauth_states',
+  {
+    stateHash: text('state_hash').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    connectionId: uuid('connection_id').notNull(),
+    codeVerifierBox: jsonb('code_verifier_box').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('oauth_states_hash_check', sql`${t.stateHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'oauth_states_box_check',
+      sql`jsonb_typeof(${t.codeVerifierBox}) = 'object' and octet_length(${t.codeVerifierBox}::text) <= 2048`,
+    ),
+    index('oauth_states_tenant_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+/**
+ * One setting of a preset (track TSET, migration 3791): `plan:<plan key>` or a named preset,
+ * written by staff; reached by erp_client only through `platform_api.module_setting_presets_of`.
+ */
+export const moduleSettingPresets = platformSchema.table(
+  'module_setting_presets',
+  {
+    preset: text('preset').notNull(),
+    module: text('module').notNull(),
+    key: text('key').notNull(),
+    value: jsonb('value').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.preset, t.module, t.key] }),
+    check(
+      'module_setting_presets_preset_check',
+      sql`${t.preset} ~ '^plan:[!-~]{1,64}$' or ${t.preset} ~ '^[a-z][a-z0-9_-]{0,39}$'`,
+    ),
+    check('module_setting_presets_module_check', sql`${t.module} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'module_setting_presets_key_check',
+      sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)*$'`,
+    ),
+    check('module_setting_presets_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+  ],
+);
+
+/**
+ * A Calendly route key held by one tenant's scheduling connection (track TSCH, migration 3722):
+ * reached by erp_client only through `platform_api.schedule_route_*`.
+ */
+export const scheduleHookRoutes = platformSchema.table(
+  'schedule_hook_routes',
+  {
+    kind: text('kind').notNull(),
+    externalId: text('external_id').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    connectionId: uuid('connection_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.externalId] }),
+    check('schedule_hook_routes_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'schedule_hook_routes_external_id_len',
+      sql`char_length(${t.externalId}) between 1 and 320`,
+    ),
+    index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
 );

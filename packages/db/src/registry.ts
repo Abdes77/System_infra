@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import type { DatabaseEntry, DatabaseKind, DatabaseState, DbRole } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
-import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { commandEnv, type Env, loadDbEnv, platformUrlOf, tenantUrlOf } from './env.ts';
 import { platformApi } from './platform-api.ts';
 import { credentialAad, loadSecretKeys, openSecret } from './seal.ts';
 import { scrubUrlError } from './url-scrub.ts';
@@ -92,8 +92,12 @@ function cached<T>(
   return value;
 }
 
-/** The URLs of `role` from the environment, as `tenantPool` reads them. */
-const envOf = (role: DbRole, env?: Env) => loadDbEnv(role, commandEnv(undefined, env));
+/**
+ * The platform URL of `role` from the environment, read by name: the request path asks for it on
+ * every tenant transaction, so no lookup scans the environment (`platformUrlOf`, KL1).
+ */
+const platformOf = (role: DbRole, env?: Env): string =>
+  platformUrlOf(role, commandEnv(undefined, env));
 
 /** `run()` with any database URL and the password of `url` taken out of its error. */
 async function scrubbing<T>(url: string, run: () => Promise<T>): Promise<T> {
@@ -112,7 +116,7 @@ async function scrubbing<T>(url: string, run: () => Promise<T>): Promise<T> {
 export async function listDatabases(opts: ListDatabasesOptions = {}): Promise<DatabaseEntry[]> {
   const role = opts.role ?? currentDbRole();
   if (role === 'dispatch') return [];
-  const { platformUrl } = envOf(role, opts.env);
+  const platformUrl = platformOf(role, opts.env);
   const entries = await cached(lists, `${platformUrl}\0${role}`, REGISTRY_LIST_TTL_MS, () =>
     scrubbing(platformUrl, async () => {
       const list = await platformApi(role, opts.env).databases_list();
@@ -133,7 +137,7 @@ export function knownDatabaseKind(
   env?: Env,
 ): DatabaseKind | undefined {
   if (role === 'dispatch') return undefined;
-  return kinds.get(credentialKey(envOf(role, env).platformUrl, databaseId, role));
+  return kinds.get(credentialKey(platformOf(role, env), databaseId, role));
 }
 
 const credentialKey = (platformUrl: string, databaseId: string, role: DbRole): string =>
@@ -158,7 +162,7 @@ function ringDigest(env?: Env): string {
 
 /** The key of an opened credential: the platform URL, the database id, the role and the ring. */
 const openedKey = (databaseId: string, role: DbRole, env?: Env): string =>
-  `${credentialKey(envOf(role, env).platformUrl, databaseId, role)}\0${ringDigest(env)}`;
+  `${credentialKey(platformOf(role, env), databaseId, role)}\0${ringDigest(env)}`;
 
 /**
  * The opened credential of `role` for `databaseId`, or null when the role has none there. Only
@@ -167,7 +171,7 @@ const openedKey = (databaseId: string, role: DbRole, env?: Env): string =>
  * a malformed key ring throws `DbEnvError` before the platform is asked.
  */
 function credentialOf(databaseId: string, role: DbRole, env?: Env): Promise<string | null> {
-  const { platformUrl } = envOf(role, env);
+  const platformUrl = platformOf(role, env);
   return cached(
     credentials,
     openedKey(databaseId, role, env),
@@ -195,10 +199,9 @@ export function forgetCredential(databaseId: string, role: DbRole, env?: Env): v
   credentials.delete(openedKey(databaseId, role, env));
 }
 
-/** The URL the environment of `role` names for `databaseId`, else undefined. */
+/** The URL the environment of `role` names for `databaseId` (any case), else undefined. */
 export function environmentUrl(databaseId: string, role: DbRole, env?: Env): string | undefined {
-  const { tenantUrls } = envOf(role, env);
-  return Object.hasOwn(tenantUrls, databaseId) ? tenantUrls[databaseId] : undefined;
+  return tenantUrlOf(role, databaseId, commandEnv(undefined, env));
 }
 
 /**
@@ -243,7 +246,7 @@ export async function databaseUrl(databaseId: string, role: DbRole, env?: Env): 
  */
 export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Promise<string[]> {
   const role = opts.role ?? currentDbRole();
-  const envIds = Object.keys(envOf(role, opts.env).tenantUrls);
+  const envIds = Object.keys(loadDbEnv(role, commandEnv(undefined, opts.env)).tenantUrls);
   const ids = new Set(envIds);
   if (role !== 'dispatch') {
     const kinds = opts.kinds ?? ['shared', 'dedicated'];
@@ -257,12 +260,15 @@ export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Pr
           !ids.has(entry.id),
       )
       .map((entry) => entry.id);
-    const found = await Promise.all(wanted.map((id) => credentialOf(id, role, opts.env)));
+    // One at a time, on one platform connection: asked together, a list longer than the process's
+    // platform pool took all four of its connections from the requests beside it and kept them
+    // open for 20 s (the split runs that met PostgreSQL's connection limit, docs/DECISIONS.md
+    // "TS6A merge of main").
     const skipped: string[] = [];
-    wanted.forEach((id, i) => {
-      if (found[i] === null) skipped.push(id);
+    for (const id of wanted) {
+      if ((await credentialOf(id, role, opts.env)) === null) skipped.push(id);
       else ids.add(id);
-    });
+    }
     if (skipped.length > 0) {
       console.warn(`db.registry_skipped ${JSON.stringify({ ids: skipped, role })}`);
     }

@@ -1,0 +1,281 @@
+// `plans.*` (docs/design/part-06.md 2.14 and 4.3, requirements Q6.33 and Q6.46): staff manage the
+// plans as data. Reads need `tenants.read`; writes need `plans.write`. Each write is one
+// transaction of `authDb('admin')` with its `platform.staff_audit` row (target `plan:<key>`), as
+// `overrides.ts` does, and answers with the plan after the change. A plan keeps its key for ever:
+// `save` with a new key makes a new plan. A plan that has tenants cannot be retired (`CONFLICT`,
+// reason `plan_in_use`). An unknown plan is `VALIDATION` (`unknown_plan`), as `overrides.setPlan`
+// answers it. The client server reads plans with its own short caches, so a change reaches it
+// within their time.
+import type { Plan } from '@erp/api-contract-admin';
+import { FEATURES, type FeatureInfo } from '@erp/config';
+import { authDb, type SqlRunner } from '@erp/db';
+import { storableText } from '../audit.ts';
+import type { AdminContext } from './base.ts';
+import { impl } from './base.ts';
+import { LIMIT_KEY } from './limit-key.ts';
+
+/** The pattern of a plan key and of a billing policy key (design 3.3). */
+export const PLAN_KEY = /^[a-z][a-z0-9_-]{0,39}$/;
+/** The feature of the staff API; no plan has it. */
+const STAFF_FEATURE = 'admin.core';
+/**
+ * The entitlement of the platform owner's own workspace: switched on by an override only, never
+ * given to a plan (its description in FEATURES, docs/DECISIONS.md "OWNER: `staff` entitlement").
+ */
+const OVERRIDE_ONLY_FEATURE = 'staff';
+/** A language tag of a description: `en`, `nl`, `pt-BR`. */
+const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
+const NAME_MAX = 200;
+const DESCRIPTION_MAX = 2000;
+/** The range of a PostgreSQL `int`. */
+const INT_MIN = -2_147_483_648;
+const INT_MAX = 2_147_483_647;
+const SEATS_MAX = 1_000_000;
+
+export interface Issue {
+  path: string;
+  code: string;
+}
+type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/** Throws `VALIDATION` with every issue found. */
+export function refuse(errors: unknown, issues: Issue[]): void {
+  if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } });
+}
+/** Throws `CONFLICT` with `reason`. */
+export function conflict(errors: unknown, reason: string): never {
+  throw (errors as Raise).CONFLICT?.({ data: { reason } });
+}
+
+/** A name as a `text` column holds it: NUL characters out, trimmed. */
+export const cleanName = (text: string): string =>
+  storableText(text.replaceAll('\u0000', '')).trim();
+
+const json = <T>(value: unknown, fallback: T): T => {
+  if (value === null || value === undefined) return fallback;
+  return (typeof value === 'string' ? JSON.parse(value) : value) as T;
+};
+
+type PlanRow = {
+  key: string;
+  name: string;
+  description: unknown;
+  status: 'active' | 'retired';
+  public: boolean;
+  sort: number;
+  seat_min: number;
+  seat_max: number | null;
+  billing_policy: string | null;
+  limits: unknown;
+  features: string[] | null;
+  tenant_count: number;
+};
+
+const PLAN_SELECT = `
+  select p.key, p.name, p.description, p.status, p.public, p.sort, p.seat_min, p.seat_max,
+         p.billing_policy, p.limits,
+         coalesce((select array_agg(f.feature_key order by f.feature_key)
+                     from platform.plan_features f where f.plan_key = p.key), '{}') as features,
+         (select count(*)::int from platform.tenants t where t.plan_key = p.key) as tenant_count
+    from platform.plans p`;
+
+const toPlan = (row: PlanRow): Plan => ({
+  key: row.key,
+  name: row.name,
+  description: json<Record<string, string>>(row.description, {}),
+  status: row.status,
+  public: row.public,
+  sort: row.sort,
+  seatMin: row.seat_min,
+  seatMax: row.seat_max,
+  billingPolicy: row.billing_policy,
+  features: row.features ?? [],
+  limits: json<Record<string, number>>(row.limits, {}),
+  tenantCount: Number(row.tenant_count),
+});
+
+/** Every plan, by `sort` then key. */
+export async function listPlans(conn: SqlRunner = authDb('admin')): Promise<Plan[]> {
+  const rows = await conn.query<PlanRow>(`${PLAN_SELECT} order by p.sort, p.key`);
+  return rows.map(toPlan);
+}
+
+/** One plan, or null. */
+export async function readPlan(
+  key: string,
+  conn: SqlRunner = authDb('admin'),
+): Promise<Plan | null> {
+  const [row] = await conn.query<PlanRow>(`${PLAN_SELECT} where p.key = $1`, [key]);
+  return row ? toPlan(row) : null;
+}
+
+/** The plan of `key`, or `VALIDATION` (`invalid_key` for a malformed key, else `unknown_plan`). */
+async function existing(errors: unknown, key: string): Promise<Plan> {
+  refuse(errors, PLAN_KEY.test(key) ? [] : [{ path: 'key', code: 'invalid_key' }]);
+  const plan = await readPlan(key);
+  if (!plan) refuse(errors, [{ path: 'key', code: 'unknown_plan' }]);
+  return plan as Plan;
+}
+
+/**
+ * Runs `change` in one admin transaction with the plan row locked, writes the audit row in it, and
+ * answers with the plan after the change. An unknown plan is `VALIDATION` (`unknown_plan`).
+ */
+async function changingPlan(
+  context: Pick<AdminContext, 'audit'>,
+  errors: unknown,
+  key: string,
+  change: (tx: SqlRunner) => Promise<void>,
+): Promise<Plan> {
+  await authDb('admin').transaction(async (tx) => {
+    const [found] = await tx.query('select 1 from platform.plans where key = $1 for update', [key]);
+    if (!found) refuse(errors, [{ path: 'key', code: 'unknown_plan' }]);
+    await change(tx);
+    await context.audit.record(tx, { target: `plan:${key}` });
+  });
+  return existing(errors, key);
+}
+
+const inInt = (n: number, min = INT_MIN, max = INT_MAX): boolean => n >= min && n <= max;
+
+/** The issues of a `plans.save` input, each with its field. */
+export function planSaveIssues(input: {
+  key: string;
+  name: string;
+  description: Record<string, string>;
+  sort: number;
+  seatMin: number;
+  seatMax: number | null;
+  billingPolicy: string | null;
+}): Issue[] {
+  const issues: Issue[] = [];
+  if (!PLAN_KEY.test(input.key)) issues.push({ path: 'key', code: 'invalid_key' });
+  const name = cleanName(input.name);
+  if (name === '') issues.push({ path: 'name', code: 'required' });
+  else if (name.length > NAME_MAX) issues.push({ path: 'name', code: 'too_long' });
+  for (const [tag, text] of Object.entries(input.description)) {
+    if (!LANGUAGE_TAG.test(tag))
+      issues.push({ path: `description.${tag}`, code: 'invalid_language' });
+    else if (text.length > DESCRIPTION_MAX)
+      issues.push({ path: `description.${tag}`, code: 'too_long' });
+  }
+  if (!inInt(input.sort)) issues.push({ path: 'sort', code: 'out_of_range' });
+  if (!inInt(input.seatMin, 1, SEATS_MAX)) issues.push({ path: 'seatMin', code: 'out_of_range' });
+  if (input.seatMax !== null && !inInt(input.seatMax, Math.max(1, input.seatMin), SEATS_MAX)) {
+    issues.push({ path: 'seatMax', code: 'out_of_range' });
+  }
+  if (input.billingPolicy !== null && !PLAN_KEY.test(input.billingPolicy)) {
+    issues.push({ path: 'billingPolicy', code: 'unknown_policy' });
+  }
+  return issues;
+}
+
+export const plansList = impl.plans.list.handler(async () => ({ plans: await listPlans() }));
+
+export const plansGet = impl.plans.get.handler(async ({ input, errors }) =>
+  existing(errors, input.key),
+);
+
+export const plansSave = impl.plans.save.handler(async ({ input, context, errors }) => {
+  refuse(errors, planSaveIssues(input));
+  const description = Object.fromEntries(
+    Object.entries(input.description).map(([tag, text]) => [tag, storableText(text)]),
+  );
+  await authDb('admin').transaction(async (tx) => {
+    if (input.billingPolicy !== null) {
+      const [policy] = await tx.query(
+        'select 1 from platform.billing_policy where key = $1 for key share',
+        [input.billingPolicy],
+      );
+      if (!policy) refuse(errors, [{ path: 'billingPolicy', code: 'unknown_policy' }]);
+    }
+    // The lock waits for a tenant being put on the plan (its foreign key takes a key-share lock),
+    // so the count below sees it.
+    await tx.query('select 1 from platform.plans where key = $1 for update', [input.key]);
+    if (input.status === 'retired') {
+      const [inUse] = await tx.query('select 1 from platform.tenants where plan_key = $1 limit 1', [
+        input.key,
+      ]);
+      if (inUse) conflict(errors, 'plan_in_use');
+    }
+    await tx.query(
+      `insert into platform.plans
+              (key, name, description, public, sort, seat_min, seat_max, billing_policy, status)
+       values ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9)
+       on conflict (key) do update
+          set name = excluded.name, description = excluded.description,
+              public = excluded.public, sort = excluded.sort, seat_min = excluded.seat_min,
+              seat_max = excluded.seat_max, billing_policy = excluded.billing_policy,
+              status = excluded.status`,
+      [
+        input.key,
+        cleanName(input.name),
+        JSON.stringify(description),
+        input.public,
+        input.sort,
+        input.seatMin,
+        input.seatMax,
+        input.billingPolicy,
+        input.status,
+      ],
+    );
+    await context.audit.record(tx, { target: `plan:${input.key}` });
+  });
+  return existing(errors, input.key);
+});
+
+/**
+ * Gives the plan the feature (`on`) or takes it away, on `tx`. A key of FEATURES that is missing
+ * from `platform.features` (the seed has not run since the key was added) gets its row first, with
+ * the description the seed writes.
+ */
+export async function setPlanFeature(
+  tx: SqlRunner,
+  planKey: string,
+  feature: FeatureInfo,
+  on: boolean,
+): Promise<void> {
+  await tx.query(
+    'insert into platform.features (key, description) values ($1, $2) on conflict do nothing',
+    [feature.key, feature.description],
+  );
+  await tx.query(
+    on
+      ? `insert into platform.plan_features (plan_key, feature_key) values ($1, $2)
+         on conflict do nothing`
+      : 'delete from platform.plan_features where plan_key = $1 and feature_key = $2',
+    [planKey, feature.key],
+  );
+}
+
+export const plansSetFeature = impl.plans.setFeature.handler(async ({ input, context, errors }) => {
+  const feature = FEATURES.find((f) => f.key === input.feature && f.key !== STAFF_FEATURE);
+  refuse(errors, [
+    ...(PLAN_KEY.test(input.key) ? [] : [{ path: 'key', code: 'invalid_key' }]),
+    ...(feature ? [] : [{ path: 'feature', code: 'unknown_feature' }]),
+    ...(input.on && input.feature === OVERRIDE_ONLY_FEATURE
+      ? [{ path: 'feature', code: 'override_only' }]
+      : []),
+  ]);
+  const info = feature as FeatureInfo;
+  return changingPlan(context, errors, input.key, (tx) =>
+    setPlanFeature(tx, input.key, info, input.on),
+  );
+});
+
+export const plansSetLimit = impl.plans.setLimit.handler(async ({ input, context, errors }) => {
+  refuse(errors, [
+    ...(PLAN_KEY.test(input.key) ? [] : [{ path: 'key', code: 'invalid_key' }]),
+    ...(LIMIT_KEY.test(input.limitKey) ? [] : [{ path: 'limitKey', code: 'invalid_key' }]),
+    ...(input.value !== null && input.value < 0 ? [{ path: 'value', code: 'out_of_range' }] : []),
+  ]);
+  return changingPlan(context, errors, input.key, async (tx) => {
+    await tx.query(
+      input.value === null
+        ? 'update platform.plans set limits = limits - $2::text where key = $1'
+        : `update platform.plans set limits = limits || jsonb_build_object($2::text, $3::bigint)
+            where key = $1`,
+      input.value === null ? [input.key, input.limitKey] : [input.key, input.limitKey, input.value],
+    );
+  });
+});

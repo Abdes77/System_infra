@@ -102,9 +102,9 @@ describe('imports of packages/formula', () => {
   };
   const entries = Object.values(pkg.exports).map((p) => posix.normalize(p));
 
-  it('has the seven entries', () => {
+  it('has the eight entries', () => {
     expect(Object.keys(pkg.exports).sort()).toEqual(
-      ['.', './check', './eval', './expr', './functions', './parse', './print'].sort(),
+      ['.', './check', './dates', './eval', './expr', './functions', './parse', './print'].sort(),
     );
   });
 

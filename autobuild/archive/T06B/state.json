@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T11:19:41Z",
+  "runner": "01LiNex2SeeRDMTCN924mPou",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T06BS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T14:45:40Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:07:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS02b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:33:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:54:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:24:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T21:49:30Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS05": {
+      "status": "done",
+      "attempts": 3,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-18T01:03:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T02:07:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:39:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T05:03:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T06:09:47Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T06BS08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T07:49:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T08:55:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS09": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T06BS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T16:02:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS12": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T06BS13": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-18T20:15:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T06BS14": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "T06BS09a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T12:43:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS09b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T14:00:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS12a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T19:06:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06BS14a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T20:22:32Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T06BS01",
+    "T06BS02a",
+    "T06BS02b",
+    "T06BS03",
+    "T06BS04a",
+    "T06BS04b",
+    "T06BS05",
+    "T06BS06",
+    "T06BS07a",
+    "T06BS07b",
+    "T06BS10",
+    "T06BS08a",
+    "T06BS08b",
+    "T06BS09a",
+    "T06BS09b",
+    "T06BS11",
+    "T06BS12a",
+    "T06BS13",
+    "T06BS14a"
+  ],
+  "watchdog": "trig_0173jXZNPPEaMPrKuGiHeRcx",
+  "runner_started_at": "2026-12-17T13:33:21Z",
+  "last_failure": {
+    "id": "T06BS14",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T06BS14.md) says:\nThe documents are written and every check passes except the first \"Done when\" item, which cannot hold: the history that the gate command reads already contains removed `docs/` lines that this step did not write and cannot change.\n\n## Done when\n\n- Gate command (`git log --no-merges -p <plan commit>..HEAD -- docs ...` with removed lines): FAILS, and it failed the same way before this step's work, because it only reads commits (this step's edits are uncommitted). Per commit, removed lines outside the excluded paths and outside `-| \\`` rows, plan commit `66c0a5da`:\n  - `cdedfb38` (TVSP close: leave one CPU to PostgreSQL): 4 lines of `docs/ARCHITECTURE.md`\n  - `a4125877` (TVSP close: readings after the repair): 3 lines of `docs/BUILD_REPORT.md`\n  - `a40a9cfa` (T06BS11): 1 line of `docs/BUILD_REPORT.md` (\"- Security: 28 findings, ...\")\n  - every other commit in the range: 0.\n  The TVSP commits belong to another track's work that lies between the plan commit and HEAD; T06BS11's line is the track's own earlier step. A later commit cannot take a removal out of `git log -p`; only rewriting history could, which is the orchestrator's. The gate's range or its commit selection needs correcting (",
+    "log": null,
+    "at": "2026-12-18T20:21:38Z"
+  },
+  "finished_at": "2026-12-18T20:22:39Z"
+}

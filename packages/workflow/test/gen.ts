@@ -36,6 +36,7 @@ export const STEP_TYPES = [
   'approval',
   'wait',
   'callConnector',
+  'ai',
 ] as const;
 type StepType = (typeof STEP_TYPES)[number];
 
@@ -244,6 +245,23 @@ export function genBody(seed: number): WorkflowBody {
           saved += 1;
           step.saveAs = `call${saved}`;
         }
+        break;
+      }
+      case 'ai': {
+        step.instruction = template(r);
+        const kind = pick(r, ['text', 'choice', 'number'] as const);
+        if (kind === 'choice') {
+          step.output = {
+            kind,
+            options: many(r, 1, chance(r, 0.1) ? 19 : 4, (i) => `Option ${i}`).concat(
+              chance(r, 0.1) ? ['x'.repeat(80)] : [],
+            ),
+          };
+        } else if (kind === 'text' && chance(r, 0.5)) {
+          step.output = { kind, maxChars: int(r, 1, 4000) };
+        } else step.output = { kind };
+        saved += 1;
+        step.saveAs = `ai${saved}`;
         break;
       }
     }

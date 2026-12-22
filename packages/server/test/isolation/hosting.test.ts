@@ -13,7 +13,7 @@
 // run's template whose own id is another one, through the environment of this worker only, and
 // drops the copy afterwards. `hosting.settings` of the shared databases is never touched.
 import './faults.ts';
-import { DatabaseMismatchError } from '@erp/db';
+import { AUDIT_LOG_SOURCE, DatabaseMismatchError, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type SqlRunner, tenantDatabases, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -103,6 +103,22 @@ async function call(
   return { status: res.status, code, retryAfter: res.headers.get('retry-after'), text };
 }
 
+/**
+ * The inputs of the procedures that refuse `{}` before they reach the tenant's database: a poll of
+ * the change feed loads the member's access only once its input is valid (`meta.access: 'lazy'`).
+ */
+const INPUTS: Record<string, unknown> = { 'changes.since': { cursor: null } };
+
+/** Calls every procedure of `list` once as `side`, at most eight at a time; in order. */
+async function callEach(side: Side, list: readonly ContractProcedure[]): Promise<Answer[]> {
+  const answers: Answer[] = [];
+  for (let i = 0; i < list.length; i += 8) {
+    const some = list.slice(i, i + 8);
+    answers.push(...(await Promise.all(some.map((p) => call(side, p.name, INPUTS[p.name])))));
+  }
+  return answers;
+}
+
 /** Runs `fn` as `role` on the shared tenant database with the tenant set; rolled back. */
 async function inTenant<T>(
   role: 'migrator' | 'client',
@@ -143,12 +159,15 @@ async function rowOf(tenantId: string): Promise<Record<string, unknown> | null> 
   return row ?? null;
 }
 
-/** What a tenant has written: its audit rows, outbox entries and unread notifications. */
+/**
+ * What a tenant has written: its audit rows and outbox entries (in the old and the dated tables,
+ * whichever the flag of part 11 names) and unread notifications.
+ */
 async function writtenBy(tenantId: string): Promise<Record<string, string>> {
   const [row] = await inTenant('migrator', tenantId, (c) =>
     c.query(
-      `select (select count(*) from tenant.audit_log where tenant_id = $1::uuid)::text as audit,
-              (select count(*) from tenant.outbox where tenant_id = $1::uuid)::text as outbox,
+      `select (select count(*) from ${AUDIT_LOG_SOURCE} l where l.tenant_id = $1::uuid)::text as audit,
+              (select count(*) from ${OUTBOX_SOURCE} o where o.tenant_id = $1::uuid)::text as outbox,
               (select count(*) from tenant.notifications
                 where tenant_id = $1::uuid and read_at is null)::text as unread`,
       [tenantId],
@@ -222,12 +241,8 @@ describe('hosting: the hosting check through the client API (design part 30, 5.1
     await setState(a.tenantId, 'moved');
     const before = await writtenBy(a.tenantId);
     const bRow = await rowOf(b.tenantId);
-    const answers: Answer[] = [];
-    for (const p of TENANT_PROCEDURES) {
-      const answer = await call(a, p.name);
-      expectMoving(answer, p.name);
-      answers.push(answer);
-    }
+    const answers = await callEach(a, TENANT_PROCEDURES);
+    for (const [i, p] of TENANT_PROCEDURES.entries()) expectMoving(answers[i] as Answer, p.name);
     // A real read and a real write with a valid input.
     answers.push(await call(a, 'notifications.list'));
     answers.push(await call(a, 'notifications.markRead', { all: true, read: true }));
@@ -250,12 +265,8 @@ describe('hosting: the hosting check through the client API (design part 30, 5.1
     async (state) => {
       await setState(a.tenantId, state);
       const before = await writtenBy(a.tenantId);
-      const answers: Answer[] = [];
-      for (const p of TENANT_PROCEDURES) {
-        const answer = await call(a, p.name);
-        expectMoving(answer, p.name);
-        answers.push(answer);
-      }
+      const answers = await callEach(a, TENANT_PROCEDURES);
+      for (const [i, p] of TENANT_PROCEDURES.entries()) expectMoving(answers[i] as Answer, p.name);
       expectNothingOf(b, answers);
       expect(await writtenBy(a.tenantId)).toEqual(before);
       expect(await rowOf(a.tenantId)).toMatchObject({ state, moved_to: null });
@@ -267,15 +278,16 @@ describe('hosting: the hosting check through the client API (design part 30, 5.1
 
   it('hosting: 4. read_only refuses every change procedure and serves every read procedure as an active tenant is served', async () => {
     // What each read answers while A is active (inputs are `{}`: a read may refuse its input).
-    const served = new Map<string, number>();
-    for (const p of TENANT_PROCEDURES.filter(isRead)) {
-      served.set(p.name, (await call(a, p.name)).status);
-    }
+    const reads = TENANT_PROCEDURES.filter(isRead);
+    const whenActive = await callEach(a, reads);
+    const served = new Map(reads.map((p, i) => [p.name, whenActive[i]?.status]));
+    expect(served.get('changes.since')).toBe(200);
     await setState(a.tenantId, 'read_only');
     const before = await writtenBy(a.tenantId);
     const moving: string[] = [];
-    for (const p of TENANT_PROCEDURES) {
-      const answer = await call(a, p.name);
+    const answers = await callEach(a, TENANT_PROCEDURES);
+    for (const [i, p] of TENANT_PROCEDURES.entries()) {
+      const answer = answers[i] as Answer;
       expectNothingOf(b, [answer]);
       if (isRead(p)) {
         expect({ procedure: p.name, status: answer.status }).toEqual({
@@ -309,8 +321,10 @@ describe('hosting: the hosting check through the client API (design part 30, 5.1
 
   it('hosting: 5. no read procedure inserts a row for a tenant without one; the first change inserts active', async () => {
     await setState(a.tenantId, null);
-    for (const p of TENANT_PROCEDURES.filter(isRead)) {
-      const answer = await call(a, p.name);
+    const reads = TENANT_PROCEDURES.filter(isRead);
+    const answers = await callEach(a, reads);
+    for (const [i, p] of reads.entries()) {
+      const answer = answers[i] as Answer;
       expect(answer.code, p.name).not.toBe('TENANT_MOVING');
       expectNothingOf(b, [answer]);
     }
@@ -556,8 +570,8 @@ describe('hosting: a route to a database that is not the one it names', () => {
     const [counts] = await inTenant('migrator', a.tenantId, (c) =>
       c.query(
         `select (select count(*) from hosting.tenants)::int as hosting,
-                (select count(*) from tenant.audit_log where tenant_id = $1::uuid)::int as audit,
-                (select count(*) from tenant.outbox where tenant_id = $1::uuid)::int as outbox`,
+                (select count(*) from ${AUDIT_LOG_SOURCE} l where l.tenant_id = $1::uuid)::int as audit,
+                (select count(*) from ${OUTBOX_SOURCE} o where o.tenant_id = $1::uuid)::int as outbox`,
         [a.tenantId],
       ),
     );

@@ -13,6 +13,10 @@
 // back short, and more than 200 values of an array key are sent in chunks of 200, so no row is
 // cut off at 200.
 //
+// The sign-in methods (migration 0501, docs/design/part-05.md 3.2): `passkey` like the others;
+// `twoFactor` is changed by its id without a read (no function reads it by id) and its atomic
+// changes go to `auth_two_factor_increment`; `account` inserts only the three providers.
+//
 // The staff instance keeps the SQL adapter of ./adapter.ts (schema `staff`, role `erp_admin`).
 import { type AuthDb, authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -22,7 +26,7 @@ import {
   createAdapterFactory,
   type DBAdapterDebugLogOption,
 } from 'better-auth/adapters';
-import { keyUuid, snakeCase, UUID_COLUMNS } from './adapter.ts';
+import { FIELD_COLUMNS, keyUuid, snakeCase, UUID_COLUMNS } from './adapter.ts';
 import { type AuthKey, type AuthModelKeys, authModel, recordAuthCall } from './keys.ts';
 
 type Clause = {
@@ -64,6 +68,23 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FUNCTION = /^auth_[a-z_]+$/;
 
 const camelCase = (name: string): string => name.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
+
+// Library fields whose column is not their snake case (`credentialID`): FIELD_COLUMNS of
+// ./adapter.ts, shared with the SQL adapter of the staff instance.
+const COLUMN_FIELDS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(FIELD_COLUMNS).map(([field, column]) => [column, field]),
+);
+
+/** The column of a library field: its snake case, or the mapping above. */
+export const columnOf = (field: string): string =>
+  Object.hasOwn(FIELD_COLUMNS, field) ? (FIELD_COLUMNS[field] as string) : snakeCase(field);
+
+/** The library field of a column: its camel case, or the mapping above. */
+const fieldOf = (column: string): string =>
+  Object.hasOwn(COLUMN_FIELDS, column) ? (COLUMN_FIELDS[column] as string) : camelCase(column);
+
+/** The providers an `account` row may name (`auth_account_insert` refuses any other). */
+export const ACCOUNT_PROVIDERS: readonly string[] = ['credential', 'google', 'microsoft'];
 const isUuidColumn = (column: string): boolean => UUID_COLUMNS.has(column);
 const validFor = (column: string, value: unknown): boolean =>
   !isUuidColumn(column) || value === null || (typeof value === 'string' && UUID.test(value));
@@ -77,7 +98,7 @@ function whereFor(model: string, where: Clause[] | undefined): Clause[] {
   if (!where) return [];
   if (model !== 'verification') return where;
   return where.map((c) =>
-    snakeCase(c.field) !== 'id'
+    columnOf(c.field) !== 'id'
       ? c
       : {
           ...c,
@@ -128,7 +149,7 @@ function like(text: string, s: string, operator: string): boolean {
 
 /** One condition on one row, as `condition()` of ./adapter.ts decides it in SQL. */
 export function matches(row: Row, c: Clause): boolean {
-  const column = snakeCase(c.field);
+  const column = columnOf(c.field);
   const v = row[column];
   const insensitive = c.mode === 'insensitive';
   switch (c.operator) {
@@ -193,7 +214,7 @@ export function matchesAll(row: Row, where: Clause[]): boolean {
 
 /** `order by <field> asc|desc`: nulls last ascending and first descending, as PostgreSQL does. */
 function sortRows(rows: Row[], sortBy: { field: string; direction: 'asc' | 'desc' }): Row[] {
-  const column = snakeCase(sortBy.field);
+  const column = columnOf(sortBy.field);
   const sign = sortBy.direction === 'desc' ? -1 : 1;
   return [...rows].sort((a, b) => {
     const x = a[column];
@@ -206,11 +227,11 @@ function sortRows(rows: Row[], sortBy: { field: string; direction: 'asc' | 'desc
 }
 
 function rowOut(row: Row, select?: string[]): Data {
-  const keep = select && select.length > 0 ? new Set(select.map(snakeCase)) : null;
+  const keep = select && select.length > 0 ? new Set(select.map(columnOf)) : null;
   const out: Data = {};
   for (const [k, v] of Object.entries(row)) {
     if (keep && !keep.has(k)) continue;
-    out[camelCase(k)] = v;
+    out[fieldOf(k)] = v;
   }
   return out;
 }
@@ -224,7 +245,7 @@ function jsonOf(data: Data): Data {
   const out: Data = {};
   for (const [k, v] of Object.entries(data)) {
     if (v === undefined) continue;
-    out[snakeCase(k)] = v instanceof Date ? v.toISOString() : v;
+    out[columnOf(k)] = v instanceof Date ? v.toISOString() : v;
   }
   return out;
 }
@@ -277,12 +298,12 @@ function pickKey(spec: AuthModelKeys, where: Clause[]): Keyed | null {
   for (const c of where) {
     if (c.connector === 'OR') continue;
     if (c.operator !== 'eq' && c.operator !== 'in') continue;
-    const column = snakeCase(c.field);
+    const column = columnOf(c.field);
     const key = spec.keys[column];
     if (!key?.rows) continue;
     // Rows that come back without a column cannot answer a condition on it (a session read by
     // its user has no token, so `token <> x` would hold for every row): another key, or none.
-    if (key.withheld && where.some((w) => key.withheld?.includes(snakeCase(w.field)))) continue;
+    if (key.withheld && where.some((w) => key.withheld?.includes(columnOf(w.field)))) continue;
     // `eq null` asks for rows without a value, which no function serves: not a key condition.
     if (c.value === null || c.value === undefined) continue;
     const given = Array.isArray(c.value) ? c.value : [c.value];
@@ -327,7 +348,9 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
         supportsJSON: false,
         supportsDates: true,
         supportsBooleans: true,
-        supportsArrays: false,
+        // The session's `methods` (`text[]`, docs/design/part-05.md 3.1) go to the functions as a
+        // JSON array, which `jsonb_populate_record` stores as an array (a JSON text would not).
+        supportsArrays: true,
         customIdGenerator: () => newId(),
         transaction: inTransaction
           ? false
@@ -347,7 +370,7 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
             fields = {};
           }
           for (const [name, attr] of Object.entries(fields)) {
-            if (attr?.type === 'date') out.add(snakeCase(attr.fieldName ?? name));
+            if (attr?.type === 'date') out.add(columnOf(attr.fieldName ?? name));
           }
           return out;
         };
@@ -502,13 +525,16 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
             }
             return { rows: typed(model, gone), count: gone.length + n };
           }
-          const values = rows.map((r) => r[writes.key]).filter((v) => !isNull(v));
+          const by = writes.deleteBy ?? writes.key;
+          const values = [
+            ...new Set(rows.map((r) => r[by]).filter((v) => !isNull(v))),
+          ] as unknown[];
           if (model === 'verification') {
             for (const part of chunks(values, AUTH_PAGE)) {
               gone.push(...(await callRows(sql, writes.delete, ['uuid[]'], [part])));
             }
           } else {
-            const cast = isUuidColumn(writes.key) ? 'uuid' : 'text';
+            const cast = isUuidColumn(by) ? 'uuid' : 'text';
             for (const value of values) {
               gone.push(...(await callRows(sql, writes.delete, [cast], [value])));
             }
@@ -520,10 +546,75 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
         const patchOf = (update: Data): Data =>
           Object.fromEntries(Object.entries(update).filter(([, v]) => v !== undefined));
 
+        /**
+         * The id of a `twoFactor` row a write names: the one AND `eq` on `id` with a uuid. No
+         * function reads the table by id, so the write goes straight to the row's function, which
+         * decides every further condition itself. Null when the query names no such id.
+         */
+        const twoFactorId = (where: Clause[]): string | null => {
+          const ids = where.filter((c) => columnOf(c.field) === 'id');
+          const [only] = ids;
+          if (ids.length !== 1 || !only || only.connector === 'OR' || only.operator !== 'eq') {
+            return null;
+          }
+          return typeof only.value === 'string' && UUID.test(only.value)
+            ? only.value.toLowerCase()
+            : null;
+        };
+
+        /**
+         * `incrementOne` on `twoFactor` as one call of `auth_two_factor_increment`: the conditions
+         * beside the id are those the function knows (`failed_verification_count >= n`,
+         * `locked_until <= t`, `backup_codes = the value read`); any other is refused unsent.
+         */
+        const incrementTwoFactor = async (
+          where: Clause[],
+          increment: Record<string, number>,
+          set: Data,
+        ): Promise<Row | null> => {
+          const id = twoFactorId(where);
+          if (id === null) {
+            throw new AuthKeyRequiredError(
+              'twoFactor',
+              'incrementOne',
+              where.map((c) => `${c.field} ${c.operator}`),
+            );
+          }
+          const when: Data = {};
+          for (const c of where) {
+            const column = columnOf(c.field);
+            if (column === 'id') continue;
+            const known =
+              c.connector !== 'OR' &&
+              !isNull(c.value) &&
+              ((column === 'failed_verification_count' && c.operator === 'gte') ||
+                (column === 'locked_until' && c.operator === 'lte') ||
+                (column === 'backup_codes' && c.operator === 'eq'));
+            if (!known) throw new AuthWriteNotAllowedError('twoFactor', 'incrementOne');
+            const name = column === 'backup_codes' ? column : `${column}_${c.operator}`;
+            when[name] = c.value instanceof Date ? c.value.toISOString() : c.value;
+          }
+          const by = jsonOf(increment);
+          if (Object.keys(by).some((k) => k !== 'failed_verification_count')) {
+            throw new AuthWriteNotAllowedError('twoFactor', 'incrementOne');
+          }
+          recordAuthCall('twoFactor', 'incrementOne', 'id');
+          const after = await callRows(
+            sql,
+            'auth_two_factor_increment',
+            ['uuid', 'jsonb', 'jsonb', 'jsonb'],
+            [id, by, jsonOf(set), when],
+          );
+          return typed('twoFactor', after)[0] ?? null;
+        };
+
         return {
           async create({ model, data }) {
             const writes = specOf(model, 'create').writes;
             if (!writes?.insert) throw new AuthWriteNotAllowedError(model, 'create');
+            if (model === 'account' && !ACCOUNT_PROVIDERS.includes(String(data.providerId))) {
+              throw new AuthWriteNotAllowedError(model, 'create');
+            }
             recordAuthCall(model, 'create', writes.key);
             const row: Data =
               model === 'verification' && (data as Data).id !== undefined
@@ -552,7 +643,7 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
               only &&
               only.connector !== 'OR' &&
               only.operator === 'eq' &&
-              snakeCase(only.field) === 'organization_id' &&
+              columnOf(only.field) === 'organization_id' &&
               typeof only.value === 'string' &&
               UUID.test(only.value)
             ) {
@@ -568,6 +659,21 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
             const clauses = whereFor(model, where);
             const writes = specOf(model, 'update').writes;
             if (!writes?.update) throw new AuthWriteNotAllowedError(model, 'update');
+            if (model === 'twoFactor') {
+              const id = twoFactorId(clauses);
+              if (id === null || clauses.length !== 1) {
+                throw new AuthKeyRequiredError(
+                  model,
+                  'update',
+                  clauses.map((c) => `${c.field} ${c.operator}`),
+                );
+              }
+              recordAuthCall(model, 'update', 'id');
+              const patch = patchOf(update as Data);
+              if (Object.keys(patch).length === 0) return null;
+              const after = await writeRow(model, 'update', { id }, patch);
+              return (after ? rowOut(after) : null) as never;
+            }
             const [target] = await matching(model, clauses, 'update');
             if (!target) return null;
             const patch = patchOf(update as Data);
@@ -616,6 +722,10 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
             const clauses = whereFor(model, where);
             const writes = specOf(model, 'incrementOne').writes;
             if (!writes?.update) throw new AuthWriteNotAllowedError(model, 'incrementOne');
+            if (model === 'twoFactor') {
+              const after = await incrementTwoFactor(clauses, increment, patchOf(set ?? {}));
+              return (after ? rowOut(after) : null) as never;
+            }
             // Only `invitation` changes atomically (its status is compared again by the function);
             // a counter increment would be a read and a write apart.
             if (Object.keys(increment).length > 0 || model !== 'invitation') {
@@ -644,7 +754,7 @@ function memberUser(where: Clause[]): string | null {
     (w) =>
       w.connector !== 'OR' &&
       w.operator === 'eq' &&
-      snakeCase(w.field) === 'user_id' &&
+      columnOf(w.field) === 'user_id' &&
       typeof w.value === 'string' &&
       UUID.test(w.value),
   );
