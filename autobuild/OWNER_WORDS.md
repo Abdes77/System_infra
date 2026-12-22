@@ -166,3 +166,10 @@ My reading (mine, not his words):
 - 1: For every tested thing, automations included, staff can choose between "AI tests and shows staff, staff decide" and "AI applies the winner itself". Which of the two an automation starts on: still not said; asked once more.
 - 2: There is a list of things the AI must never do whatever a test says (for example above a customer's budget, under a price floor). Staff write and change that list in the staff settings.
 - 3: A customer's website is not for one purpose. It adapts to what the business needs: presenting the company, taking leads into the CRM, bookings, selling online. (My reading: the same pre-built parts, switched on per business.)
+
+## Message 19 (verbatim) — which mode things start in
+Question put: which mode should everything start in before staff touch the setting: "show staff first", or "the AI applies the winner by itself". Also stated to him as taken for settled unless he says otherwise: the AI starts the tests itself, staff do not have to launch them; no automation is tested first, all get this as they are built.
+
+"Show staff first except for automation."
+
+My reading (mine, not his words): prices, plans, offers, websites and text start on "the AI tests and shows staff, staff decide". Automations start on "the AI applies the winning version by itself" (as in message 16: guards, and the previous version put back as soon as a problem is seen). Staff can switch either one to the other mode. He did not object to the two points taken for settled.
