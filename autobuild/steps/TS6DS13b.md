@@ -1,0 +1,63 @@
+# TS6DS13b · A move of 1,000,000 records meets its targets
+
+Group 2.
+
+## Outcome
+
+KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired until they do (Q30.64).
+
+- `pnpm kpi:move --gate --log` at 1,000,000 records. It takes long: start it in the background, wait for it, and
+  stop everything you started. Run it again only after a repair; try a repair first with `--records 100000`.
+- When a target is missed, measure where the time goes before changing anything. Allowed: query plans, lanes,
+  batch sizes, policies, when the last rounds and the online pass run. Not allowed: fewer rows checked, a weaker
+  check, a changed target, more load on the other tenants than the throttle gives.
+- `estimateWindow` against the real window: off by more than a factor of two, repair
+  `packages/db/src/copy/plan.ts`.
+
+## Read
+
+- `autobuild/reports/TS6DS13a.md`; `tools/kpi/move.mjs`
+- `packages/db/src/copy/*.ts`
+
+## Owns
+
+- repairs in `packages/db/src/copy/**` with their cases in `packages/db/test/copy/**`; `docs/KPI_LOG.md`,
+  `autobuild/kpi.json` (written by the command)
+
+## Done when
+
+- `pnpm kpi:move --gate --log` exited 0 with 1,000,000 records after the last change of the engine; the report
+  has the three readings, the machine, bulk time, rounds, the parts of the window and the estimate beside the
+  real window
+- `node tools/checks/kpi-log.mjs KDB5`, `KDB6` and `KDB7` pass; `autobuild/kpi.json` holds the full reading (the
+  gate checks its size and time; run nothing smaller after it that writes the file)
+- `pnpm test packages/db/test/copy packages/db/test/hosting` passes, no case over 5 s
+- the report names each repair with the time before and after, or says "none needed"
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0`
+
+## Out of scope
+
+- The command's own verdicts (TS6DS13a); the suites (TS6DS13c).
+
+## Rules of every step of this plan
+
+- Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
+- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
+  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
+  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
+  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
+  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
+  checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
+  0` alone on its line. The gate looks for one of the two.
+- Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
+- No new screen and no new browser test (owner, 9 December 2026).
+- A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
+  TS6D`.
+- Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.
+
+## For the reviewer
+
+Do not run the full size again unless you changed the engine; read the logged output, and check that each repair
+keeps the verification whole: every row, both sides, the same buckets.

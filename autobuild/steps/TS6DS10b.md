@@ -1,0 +1,88 @@
+# TS6DS10b · The notice: the sweep and `hosting.notice`
+
+Group 2.
+
+## Outcome
+
+The tenant hears of its move: the event of the mail (TS6DS10a) is written for each due move, and the app can ask
+for the notice it will show (Q30.60, Q30.61; design 2.22, 4.4). No screen is built.
+
+- **Sweep** `hostingNoticeSweepJob()` in `packages/server/src/hosting/notice-sweep.ts`, one entry
+  `hosting-notice` of the `jobs` list in `packages/server/src/cron.ts` (before `fxFetchJob`, which stays last).
+  The route calls it once per tenant and minute, but it works for the whole installation: it follows
+  `feed/expire-job.ts` (process memory, cursor `hosting.notice`, at most once a minute, the tenant id ignored).
+  For each of `tenant_moves_due_notices(50)`: `commitChange` in **that move's tenant** as the system actor,
+  audit action and event `hosting.move_scheduled`, payload `{ moveId, windowAt, expectedMinutes }` as
+  `move-notice.ts` reads it (minutes null only for a move an hour old that nobody measured); then
+  `tenant_move_notice_sent(id, windowAt)` with the window that was announced: a reschedule in between stays due.
+  One tenant's failure (a tenant being moved, a database that does not answer) is one log line and the others go
+  on. A stop between the two calls writes a second event; the mail's key makes it one mail.
+- **Procedure** `hosting.notice`: `packages/api-contract/src/contract/hosting.ts`,
+  `packages/server/src/procedures/hosting.ts`; feature `core`, scope `tenant`, effect `read`, no input; output
+  `{ windowAt: string, expectedMinutes: number | null, state } | null` with the six states of design 4.4. It
+  asks `platformApi().tenant_move_notice(<the request's tenant>)` and reads no tenant data, so it works during
+  the window. Every signed-in member may call it.
+- **Texts** of the banner of design 2.22 in `packages/i18n/locales/en.json`, namespace `hosting` (`before` with
+  date, time and minutes, `before` without minutes, `during`), and `pnpm i18n:test-language`.
+- The inputs in `packages/server/test/isolation-inputs/hosting.ts`; the exported contract (`pnpm
+  contract:export`, `pnpm api:openapi` if the checks ask).
+
+## Read
+
+- `docs/design/part-30.md` 2.22, 4.4; `docs/HOWTO.md` "Set `effect` on a new procedure"
+- `packages/server/src/feed/expire-job.ts`, `packages/server/src/hosting/move-notice.ts`,
+  `packages/server/src/cron.ts`
+- `packages/api-contract/src/contract/limits.ts` and `packages/server/src/procedures/limits.ts` (a small read),
+  `packages/server/test/isolation-inputs/limits.ts`
+
+## Owns
+
+- the new files; added entries in the contract and procedure indexes, `cron.ts`, the catalog;
+  `packages/server/test/hosting/{notice,notice-sweep}.test.ts`
+
+## Done when
+
+- `pnpm test packages/server/test/hosting` passes:
+  - the sweep: one event in the right tenant and one mail per admin; a second run does nothing; a stop between
+    the two calls: still one mail; a rescheduled move notifies again, also when it is rescheduled between the
+    event and the mark; a failing tenant does not stop the next; two runs at once
+  - the procedure: null without a move, before the 24 hours, from `switched` on; the notice in between; only the
+    caller's tenant
+- `pnpm test packages/server/test/billing-stage/matrix.test.ts packages/server/test/background/cron.test.ts
+  packages/server/test/money/fx-fetch.test.ts` passes; no case over 5 s
+- `pnpm kpi:k1 --gate` exits 0 and covers `hosting.notice`
+- the report has a `UI_DEFERRED:` line for the banner (track, step, what it must do, `hosting.notice`, the
+  catalog keys)
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0`
+
+## Out of scope
+
+- The app during a real move (TS6DS10c).
+- The banner in `packages/runtime`, `e2e/hosting-move.spec.ts`, the accessibility scan (deferred: owner, 9
+  December 2026).
+
+## Rules of every step of this plan
+
+- Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
+- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
+  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
+  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
+  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
+  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
+  checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
+  0` alone on its line. The gate looks for one of the two.
+- Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
+- No new screen and no new browser test (owner, 9 December 2026).
+- A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
+  TS6D`.
+- Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.
+
+## For the reviewer
+
+Fable, high: a sweep that reads across tenants and writes into each, and a new tenant procedure. Check that each
+write goes to the tenant of its own move, that nothing of one move reaches another tenant's event, mail or log,
+and that the procedure's only tenant is the request's. **If the account's Fable usage is 70 % or more**, an Opus
+high review covers these points and runs the isolation cases `on.hosting.move_scheduled` and `hosting.notice`
+with the ids of B and C; the orchestrator then adds the line to `autobuild/FABLE_OWED.md`.

@@ -1,0 +1,103 @@
+# TS6DS08b · The command `pnpm db:move`, and the whole move in one run
+
+Group 2. Kind `integrate`: it runs everything built so far as one process and fixes the seams.
+
+## Outcome
+
+An operator schedules, plans, runs, watches and aborts moves from the terminal, like the other `db:` commands
+(Q30.59; design 2.17, 2.23).
+
+- **The rules of a schedule** live in one place, for the command and the staff API:
+  `packages/db/src/move-schedule.ts`, exported from `@erp/db`:
+  - `scheduleTenantMove(platform: SqlRunner, input, { clock, hasFiles, served? }): Promise<{ id } | { problems:
+    MoveProblem[] }>`, with the codes `same_database`, `target_not_active`, `target_full` (a shared target that
+    does not accept or holds `max_tenants`), `target_not_empty` (a dedicated target with a tenant),
+    `cross_region` (`crossRegionRefusal`), `too_soon` (window earlier than `notice_hours` from now),
+    `open_move`, `tenant_not_active`, `operation_open`, and `target_not_served` when the caller could look (the
+    command can read `jobs.workers` of the target; staff cannot, the preflight tells them later). The unique
+    index decides between two at once (`open_move`, not an error). The input may carry `expectedMinutes`.
+  - `rescheduleTenantMove`: only in `scheduled`, `copying`, `ready`; the same `too_soon` rule with the move's
+    own `notice_hours`; clears `notice_sent_at` and `error`, so the new time is announced.
+- **The command** `tools/db/move.mjs`, script `db:move`, made as `tools/db/databases.mjs` is (strict options,
+  `--target`, every other error scrubbed):
+  - `schedule --tenant --to --window <ISO UTC> --reason [--notice-hours n]`: measures first (`measureTenant`,
+    `estimateWindow`) and stores the minutes with the row, because the notice goes out within a minute; `plan
+    --id`: prints rows, bytes, refusals and minutes, and stores them
+  - `run --id [--now] [--keep-days n] [--rows-per-second n] [--max-active n]`; `abort --id`; `list [--open]`
+  - `drain --from --to --start <ISO> --per-hour n --reason`: the source's `accepts_new = false` first; one
+    scheduled move, measured, per active tenant without an open one, windows spread from the start, each with
+    its notice. It warns when a move's expected minutes are longer than the spread, and ends with how many
+    tenants still point at the source and of which status: closed ones leave by their deletion, and a database
+    with any tenant cannot be retired.
+  - `run --watch [--lead-hours 24]`, until a signal. One thing at a time, never a wait inside one move (`wait:
+    false`, `sliceMs`). Each turn does the first that applies: a move found in `read_only`, `verifying`,
+    `switching` or `switched` without its marks, or with `abort_requested`; a window that is due; a `ready` move
+    whose window is within 15 minutes; a `scheduled` or `copying` move inside the lead, earliest window first,
+    for a slice that ends before the next window; minutes for a move that staff scheduled without; a cleaning
+    that is due. A move that fails does not stop the others.
+  - `Ctrl-C` ends a run between batches; in the window it finishes or gives up the window first and says so.
+- `runMove` gets `rebuildPointers` of `packages/jobs/src/rebuild.ts` here. That function reads the process
+  environment: the command sets it as `tools/jobs/rebuild.ts` does (`rebuildEnv`), so it needs the client and
+  admin URLs too.
+- **No secret in any output**: no URL, password or sealed value in stdout, stderr or the `error` column.
+
+What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b.md`.
+
+## Read
+
+- `docs/design/part-30.md` 2.17, 2.23; the table named above
+- `tools/db/databases.mjs` and its test; `tools/jobs/rebuild.ts`; `packages/db/test/registry/no-leak.test.ts`
+- `packages/db/src/copy/index.ts`, `move.ts`, `plan.ts`, `clean.ts`; `packages/db/src/move-rules.ts`;
+  `packages/db/test/copy/kit.ts` (`scratchMulti`)
+
+## Owns
+
+- `tools/db/move.mjs`, `tools/db/test/move.test.ts`, `package.json` (`db:move`),
+  `packages/db/src/move-schedule.ts`, `packages/db/src/index.ts` (its two exports),
+  `packages/db/test/write-path/exports.test.ts` (their lines), `packages/db/test/copy/schedule.test.ts`; repairs
+  in `packages/db/src/copy/**`, each with a case
+
+## Interfaces
+
+- Provides `scheduleTenantMove`, `rescheduleTenantMove`, `MoveProblem` to TS6DS11a; the command to TS6DS13a and
+  the runbook.
+
+## Done when
+
+- `pnpm test packages/db/test/copy tools/db/test/move.test.ts packages/db/test/write-path` passes; every case
+  that drains, watches or changes a registry row runs on `scratchMulti()`, whose env the child process gets (no
+  `--target`): on `multi` it would move other files' tenants; no case over 5 s:
+  - `schedule.test.ts`: each code; two schedules at once give one move; a reschedule that is too soon; a drain's
+    spread
+  - the command as a child process: `schedule` stores minutes; `run --now` moves a tenant whose unprocessed
+    outbox events then run on the target; `abort`, `list`, a usage error for each command
+  - `run --watch`: two moves whose copies take longer than the gap between their windows both keep their
+    windows; a move left in `switching` and one left `switched` without its marks are finished first; `SIGTERM`
+    during the copy and a second run
+  - every line printed in these cases, and every `error` stored, holds no `postgres://`, no password and no
+    `v1.` value
+- the report has `Plan changes needed:` for the briefs TS6DS10b to TS6DS16, or "none"
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0`
+
+## Out of scope
+
+- The staff API (TS6DS11a), measuring (TS6DS13a), creating databases (TS6B). Never run it against a hosted
+  database.
+
+## Rules of every step of this plan
+
+- Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
+- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
+  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
+  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
+  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
+  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
+  checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
+  0` alone on its line. The gate looks for one of the two.
+- Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
+- No new screen and no new browser test (owner, 9 December 2026).
+- A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
+  TS6D`.
+- Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.

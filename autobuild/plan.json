@@ -1,0 +1,1556 @@
+{
+  "version": 1,
+  "project": "erp-final-TS6D",
+  "branch": "claude/final-build-ts6d",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 2,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkfeuYsHUHB2SzpoSG",
+  "last_step_before_merge": "TS6DS10a",
+  "notes": [
+    "The merge. Group 1 (field group: 1) needs nothing of TS6A or T11F; its last step is TS6DS10a. Order: when TS6DS10a's REVIEWER has ended, run `node autobuild/ab.mjs pause \"merge TS6A and T11F\"` BEFORE that review's gate; then run the gate (it works while paused, commits, and issues nothing); merge main with TS6A and T11F into the branch, pnpm install, pnpm db:setup; start one sonnet agent at medium with the prompt autobuild/steps/after-merge-check.md; have its corrections and any 'Plan changes needed:' written into the briefs (opus, high) and run replan; then resume. Kind integrate on TS6DS10a is the backstop: without the pause its gate still issues nothing until `next` is run. Never run `next` before the merge: TS6DS01a would be issued with the pre-merge commit as its base. Its first check proves the merge by four files.",
+    "No building on Fable. max_attempts is 2, because ab.mjs gives an opus step to fable from attempt 3. In rescue always replan (the same id is allowed), never `retry`: it runs on the strongest model. A sonnet step that failed is replanned with model opus, effort high.",
+    "Two exceptions to ORCHESTRATOR.md, both from COORDINATION.md section 13: a third review try of a step whose review is on opus runs on opus at high although ab.mjs prints fable; and every rewriting of a brief or the plan (rescue, milestone refresh, after the merge) is done by opus at high, not by the strongest model.",
+    "Fable reviews: TS6DS01b, TS6DS07b, TS6DS10b, TS6DS11a, TS6DS14. Read the account's Fable usage BEFORE the last gate of the step before each in plan order (TS6DS01a, TS6DS07a, TS6DS08b, TS6DS10c, TS6DS13c). At 70 % or more: pause, run that gate, set the next step's review.model to opus, replan, resume, and add the line to autobuild/FABLE_OWED.md; the brief says what the opus review covers. The plan cannot be edited once a step is issued.",
+    "After an integrate step (TS6DS10a, TS6DS01a, TS6DS08b, TS6DS11d) read its 'Plan changes needed:' before `next`.",
+    "Gates: CHAIN_C.md difference 8, in the order report lines, lint, typecheck, check, tests, KPI. Every step has skip_verify and needs the report line 'Verify: exit 0' of one full pnpm verify; a reviewer who changed something needs it too.",
+    "The 1,000,000-record move runs once in TS6DS13b, once in TS6DS15, and in TS6DS14 only if that step changed the engine."
+  ],
+  "requirements": {
+    "Q30.50": "Move rows: platform migration 3030 with platform.tenant_moves and three client functions; pnpm db:online refuses during a move; tenancy §3 and §8",
+    "Q30.51": "Every table with a tenant_id has a policy in MOVE_POLICIES; a test and the preflight fail for a missing one",
+    "Q30.52": "Copy transactions set the tenant and fixed settings, replica mode only on the target's writes; the preflight refuses unfit pairs of databases",
+    "Q30.53": "Bulk copy by primary key in batches of 5,000 with a saved cursor and a throttle; a killed run ends the same",
+    "Q30.54": "Catch-up rounds from the change log while the tenant works, until state ready; the whole-table size guard",
+    "Q30.55": "The window with its lock protocol, the final round, verification of every row, repair at most three rounds, or the window is abandoned",
+    "Q30.56": "The switch in the design's order; the queue rebuilt; stale processes reach the target; nobody is signed out",
+    "Q30.57": "Abort before the switch; cleaning in batches after seven days; the moved row stays",
+    "Q30.58": "registerMoveHook; a move to another region is refused while the tenant has stored files unless a hook handles it",
+    "Q30.59": "pnpm db:move with schedule, plan, run, abort, drain, list and --watch; no output carries a URL or a password",
+    "Q30.60": "The notice by email to the tenant's admins, once per window, again after a reschedule",
+    "Q30.61": "hosting.notice from 24 hours before the window until the switch; TENANT_MOVING during it; the banner texts (the banner itself is deferred)",
+    "Q30.62": "Staff procedures moves.list, schedule, reschedule, cancel with databases.move; two alert rules (the pages are deferred)",
+    "Q30.63": "The ten isolation cases of design 5.4 with canaries in both databases; K1 0 leaks",
+    "Q30.64": "pnpm kpi:move measures KDB5, KDB6 and KDB7 on a tenant of 1,000,000 records under load",
+    "Q30.65": "Documents: architecture, how-to, runbook, threat model, launch checklist, KPI log"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; every tenant table, procedure and job covered; the cases of design 5.4",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TS6DS15"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TS6DS15"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TS6DS15"
+    },
+    {
+      "id": "K3",
+      "name": "List page and grouped total",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k3",
+      "step": "TS6DS15"
+    },
+    {
+      "id": "K5",
+      "name": "As on main",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k5",
+      "step": "TS6DS15"
+    },
+    {
+      "id": "K6",
+      "name": "Shell size and navigation",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k6",
+      "step": "TS6DS15"
+    },
+    {
+      "id": "K7",
+      "name": "As on main",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k7",
+      "step": "TS6DS15"
+    },
+    {
+      "id": "KDB5",
+      "name": "Correctness of a move",
+      "target": "0 differing rows after a move under write load; canaries unchanged",
+      "how": "pnpm kpi:move --gate",
+      "step": "TS6DS13b"
+    },
+    {
+      "id": "KDB6",
+      "name": "Read-only window",
+      "target": "at most 300 s for 1,000,000 records on the build machine",
+      "how": "pnpm kpi:move --gate",
+      "step": "TS6DS13b"
+    },
+    {
+      "id": "KDB7",
+      "name": "Requests during a move",
+      "target": "0 failed of at least 5,000 of other tenants; 0 failed reads of the moving tenant; its writes refused only inside the window",
+      "how": "pnpm kpi:move --gate",
+      "step": "TS6DS13b"
+    },
+    {
+      "id": "E2E",
+      "name": "Browser and accessibility suites",
+      "target": "100 % pass; 0 serious findings; no new browser test",
+      "how": "pnpm test:e2e, pnpm test:a11y through pnpm accept:run --strict",
+      "step": "TS6DS15"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The copy engine on two databases, before the merge"
+    },
+    {
+      "id": "M2",
+      "title": "A move from schedule to cleaning"
+    },
+    {
+      "id": "M3",
+      "title": "Notice, staff and the neighbours of a move"
+    },
+    {
+      "id": "M4",
+      "title": "Isolation, measurement, hardening and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TS6DS02",
+      "title": "Every tenant table has a move policy (MOVE_POLICIES and its catalog test)",
+      "milestone": "M1",
+      "group": 1,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Classifying about 90 tables means reading their writers across packages, which decides how long every window is; the catalog test catches a gap and the Opus review a wrong class.",
+      "depends_on": [],
+      "covers": [
+        "Q30.51"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS02.md || { echo 'autobuild/reports/TS6DS02.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS02.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "b=$(git merge-base origin/main HEAD) && git diff --exit-code --stat $b -- docs package.json pnpm-lock.yaml .env.example packages/db/src/index.ts packages/db/src/contract.ts packages/db/src/env.ts packages/db/src/migrate.ts packages/db/src/platform-api.ts packages/db/src/tenant-db.ts packages/db/src/testing.ts packages/db/src/dated-parts.ts packages/db/src/logs.ts packages/db/src/storage.ts packages/db/src/snapshot.ts packages/db/src/snapshot-fake.ts packages/db/src/isolation-probe.ts packages/db/package.json packages/db/test/write-path/exports.test.ts packages/db/test/client-role.extras.json tools/db/lib.mjs tools/db/global-setup.mjs tools/contract-frozen.json packages/i18n/locales packages/db/migrations && test -z \"$(git ls-files -o --exclude-standard -- docs packages/db/migrations)\" || { echo 'a file the unmerged tracks change was touched'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy/policies.test.ts tools/checks/test/record-tables.test.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "packages/db/src/index.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/env.ts",
+        "packages/db/src/migrate.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/dated-parts.ts",
+        "packages/db/src/logs.ts",
+        "packages/db/src/storage.ts",
+        "packages/db/src/snapshot.ts",
+        "packages/db/src/snapshot-fake.ts",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/package.json",
+        "packages/db/test/write-path/exports.test.ts",
+        "packages/db/test/client-role.extras.json",
+        "tools/db/lib.mjs",
+        "tools/db/global-setup.mjs",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "packages/i18n/locales",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TS6DS03a",
+      "title": "Copy transactions, two rights for the migrator, and the comparison of two databases",
+      "milestone": "M1",
+      "group": 1,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The one file that keeps a copy inside its tenant, on the database; reviewed on Opus here, and read by the Fable reviews of TS6DS07b and TS6DS14 before anything in production uses it.",
+      "depends_on": [
+        "TS6DS02"
+      ],
+      "covers": [
+        "Q30.52"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS03a.md || { echo 'autobuild/reports/TS6DS03a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS03a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "b=$(git merge-base origin/main HEAD) && git diff --exit-code --stat $b -- docs package.json pnpm-lock.yaml .env.example packages/db/src/index.ts packages/db/src/contract.ts packages/db/src/env.ts packages/db/src/migrate.ts packages/db/src/platform-api.ts packages/db/src/tenant-db.ts packages/db/src/testing.ts packages/db/src/dated-parts.ts packages/db/src/logs.ts packages/db/src/storage.ts packages/db/src/snapshot.ts packages/db/src/snapshot-fake.ts packages/db/src/isolation-probe.ts packages/db/package.json packages/db/test/write-path/exports.test.ts packages/db/test/client-role.extras.json tools/db/lib.mjs tools/db/global-setup.mjs tools/contract-frozen.json packages/i18n/locales packages/db/migrations && test -z \"$(git ls-files -o --exclude-standard -- docs packages/db/migrations)\" || { echo 'a file the unmerged tracks change was touched'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm db:setup && node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/write-path",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "packages/db/src/index.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/env.ts",
+        "packages/db/src/migrate.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/dated-parts.ts",
+        "packages/db/src/logs.ts",
+        "packages/db/src/storage.ts",
+        "packages/db/src/snapshot.ts",
+        "packages/db/src/snapshot-fake.ts",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/package.json",
+        "packages/db/test/write-path/exports.test.ts",
+        "packages/db/test/client-role.extras.json",
+        "tools/db/lib.mjs",
+        "tools/db/global-setup.mjs",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "packages/i18n/locales",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TS6DS04",
+      "title": "Bulk copy: keyset batches, exact values, a cursor and a throttle",
+      "milestone": "M1",
+      "group": 1,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Resumable copying under row-level security with second unique indexes is database work where a subtle mistake loses a value; kill-and-resume tests and an Opus review check it.",
+      "depends_on": [
+        "TS6DS03a"
+      ],
+      "covers": [
+        "Q30.53"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS04.md || { echo 'autobuild/reports/TS6DS04.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS04.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "b=$(git merge-base origin/main HEAD) && git diff --exit-code --stat $b -- docs package.json pnpm-lock.yaml .env.example packages/db/src/index.ts packages/db/src/contract.ts packages/db/src/env.ts packages/db/src/migrate.ts packages/db/src/platform-api.ts packages/db/src/tenant-db.ts packages/db/src/testing.ts packages/db/src/dated-parts.ts packages/db/src/logs.ts packages/db/src/storage.ts packages/db/src/snapshot.ts packages/db/src/snapshot-fake.ts packages/db/src/isolation-probe.ts packages/db/package.json packages/db/test/write-path/exports.test.ts packages/db/test/client-role.extras.json tools/db/lib.mjs tools/db/global-setup.mjs tools/contract-frozen.json packages/i18n/locales packages/db/migrations && test -z \"$(git ls-files -o --exclude-standard -- docs packages/db/migrations)\" || { echo 'a file the unmerged tracks change was touched'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "packages/db/src/index.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/env.ts",
+        "packages/db/src/migrate.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/dated-parts.ts",
+        "packages/db/src/logs.ts",
+        "packages/db/src/storage.ts",
+        "packages/db/src/snapshot.ts",
+        "packages/db/src/snapshot-fake.ts",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/package.json",
+        "packages/db/test/write-path/exports.test.ts",
+        "packages/db/test/client-role.extras.json",
+        "tools/db/lib.mjs",
+        "tools/db/global-setup.mjs",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "packages/i18n/locales",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TS6DS05",
+      "title": "Catch-up rounds while the tenant works",
+      "milestone": "M1",
+      "group": 1,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Transaction horizons and concurrent writers: concurrency on the database, so Opus high with an Opus review; equality of both sides is the test.",
+      "depends_on": [
+        "TS6DS04"
+      ],
+      "covers": [
+        "Q30.54"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS05.md || { echo 'autobuild/reports/TS6DS05.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS05.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "b=$(git merge-base origin/main HEAD) && git diff --exit-code --stat $b -- docs package.json pnpm-lock.yaml .env.example packages/db/src/index.ts packages/db/src/contract.ts packages/db/src/env.ts packages/db/src/migrate.ts packages/db/src/platform-api.ts packages/db/src/tenant-db.ts packages/db/src/testing.ts packages/db/src/dated-parts.ts packages/db/src/logs.ts packages/db/src/storage.ts packages/db/src/snapshot.ts packages/db/src/snapshot-fake.ts packages/db/src/isolation-probe.ts packages/db/package.json packages/db/test/write-path/exports.test.ts packages/db/test/client-role.extras.json tools/db/lib.mjs tools/db/global-setup.mjs tools/contract-frozen.json packages/i18n/locales packages/db/migrations && test -z \"$(git ls-files -o --exclude-standard -- docs packages/db/migrations)\" || { echo 'a file the unmerged tracks change was touched'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "packages/db/src/index.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/env.ts",
+        "packages/db/src/migrate.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/dated-parts.ts",
+        "packages/db/src/logs.ts",
+        "packages/db/src/storage.ts",
+        "packages/db/src/snapshot.ts",
+        "packages/db/src/snapshot-fake.ts",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/package.json",
+        "packages/db/test/write-path/exports.test.ts",
+        "packages/db/test/client-role.extras.json",
+        "tools/db/lib.mjs",
+        "tools/db/global-setup.mjs",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "packages/i18n/locales",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TS6DS06",
+      "title": "Verification of every row, repair, and the engine as a whole",
+      "milestone": "M1",
+      "group": 1,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The check that makes a move right must itself be right; planted differences prove it and an Opus review reads the SQL.",
+      "depends_on": [
+        "TS6DS05"
+      ],
+      "covers": [
+        "Q30.55"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS06.md || { echo 'autobuild/reports/TS6DS06.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS06.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "b=$(git merge-base origin/main HEAD) && git diff --exit-code --stat $b -- docs package.json pnpm-lock.yaml .env.example packages/db/src/index.ts packages/db/src/contract.ts packages/db/src/env.ts packages/db/src/migrate.ts packages/db/src/platform-api.ts packages/db/src/tenant-db.ts packages/db/src/testing.ts packages/db/src/dated-parts.ts packages/db/src/logs.ts packages/db/src/storage.ts packages/db/src/snapshot.ts packages/db/src/snapshot-fake.ts packages/db/src/isolation-probe.ts packages/db/package.json packages/db/test/write-path/exports.test.ts packages/db/test/client-role.extras.json tools/db/lib.mjs tools/db/global-setup.mjs tools/contract-frozen.json packages/i18n/locales packages/db/migrations && test -z \"$(git ls-files -o --exclude-standard -- docs packages/db/migrations)\" || { echo 'a file the unmerged tracks change was touched'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "packages/db/src/index.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/env.ts",
+        "packages/db/src/migrate.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/dated-parts.ts",
+        "packages/db/src/logs.ts",
+        "packages/db/src/storage.ts",
+        "packages/db/src/snapshot.ts",
+        "packages/db/src/snapshot-fake.ts",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/package.json",
+        "packages/db/test/write-path/exports.test.ts",
+        "packages/db/test/client-role.extras.json",
+        "tools/db/lib.mjs",
+        "tools/db/global-setup.mjs",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "packages/i18n/locales",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TS6DS08a",
+      "title": "Sizes and the expected window of a move (measuring part of db:move plan)",
+      "milestone": "M1",
+      "group": 1,
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One file against a written formula with its tests named, on finished functions; the Opus review checks the arithmetic.",
+      "depends_on": [
+        "TS6DS06"
+      ],
+      "covers": [
+        "Q30.59"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS08a.md || { echo 'autobuild/reports/TS6DS08a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS08a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "b=$(git merge-base origin/main HEAD) && git diff --exit-code --stat $b -- docs package.json pnpm-lock.yaml .env.example packages/db/src/index.ts packages/db/src/contract.ts packages/db/src/env.ts packages/db/src/migrate.ts packages/db/src/platform-api.ts packages/db/src/tenant-db.ts packages/db/src/testing.ts packages/db/src/dated-parts.ts packages/db/src/logs.ts packages/db/src/storage.ts packages/db/src/snapshot.ts packages/db/src/snapshot-fake.ts packages/db/src/isolation-probe.ts packages/db/package.json packages/db/test/write-path/exports.test.ts packages/db/test/client-role.extras.json tools/db/lib.mjs tools/db/global-setup.mjs tools/contract-frozen.json packages/i18n/locales packages/db/migrations && test -z \"$(git ls-files -o --exclude-standard -- docs packages/db/migrations)\" || { echo 'a file the unmerged tracks change was touched'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy/plan.test.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "packages/db/src/index.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/env.ts",
+        "packages/db/src/migrate.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/dated-parts.ts",
+        "packages/db/src/logs.ts",
+        "packages/db/src/storage.ts",
+        "packages/db/src/snapshot.ts",
+        "packages/db/src/snapshot-fake.ts",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/package.json",
+        "packages/db/test/write-path/exports.test.ts",
+        "packages/db/test/client-role.extras.json",
+        "tools/db/lib.mjs",
+        "tools/db/global-setup.mjs",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "packages/i18n/locales",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TS6DS10a",
+      "title": "The mail that announces a move (LAST STEP BEFORE THE MERGE)",
+      "milestone": "M1",
+      "group": 1,
+      "kind": "integrate",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Follows the existing domain notices in one package with every test named; the generated isolation case and the Opus review catch a wrong recipient. Kind integrate only so that the run stops after it.",
+      "depends_on": [],
+      "covers": [
+        "Q30.60"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS10a.md || { echo 'autobuild/reports/TS6DS10a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS10a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "b=$(git merge-base origin/main HEAD) && git diff --exit-code --stat $b -- docs package.json pnpm-lock.yaml .env.example packages/db/src/index.ts packages/db/src/contract.ts packages/db/src/env.ts packages/db/src/migrate.ts packages/db/src/platform-api.ts packages/db/src/tenant-db.ts packages/db/src/testing.ts packages/db/src/dated-parts.ts packages/db/src/logs.ts packages/db/src/storage.ts packages/db/src/snapshot.ts packages/db/src/snapshot-fake.ts packages/db/src/isolation-probe.ts packages/db/package.json packages/db/test/write-path/exports.test.ts packages/db/test/client-role.extras.json tools/db/lib.mjs tools/db/global-setup.mjs tools/contract-frozen.json packages/i18n/locales packages/db/migrations && test -z \"$(git ls-files -o --exclude-standard -- docs packages/db/migrations)\" || { echo 'a file the unmerged tracks change was touched'; exit 1; }",
+        "grep -q 'Plan changes needed:' autobuild/reports/TS6DS10a.md",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/hosting/move-notice.test.ts packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "packages/db/src/index.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/env.ts",
+        "packages/db/src/migrate.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/dated-parts.ts",
+        "packages/db/src/logs.ts",
+        "packages/db/src/storage.ts",
+        "packages/db/src/snapshot.ts",
+        "packages/db/src/snapshot-fake.ts",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/package.json",
+        "packages/db/test/write-path/exports.test.ts",
+        "packages/db/test/client-role.extras.json",
+        "tools/db/lib.mjs",
+        "tools/db/global-setup.mjs",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "packages/i18n/locales",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TS6DS01a",
+      "title": "After the merge: policies of the new tables, the subpath @erp/db/copy, the decisions",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Small, but it fits group 1 to two merged tracks and changes the package's guarded entry points.",
+      "depends_on": [
+        "TS6DS06",
+        "TS6DS10a"
+      ],
+      "covers": [
+        "Q30.51"
+      ],
+      "checks": [
+        "for f in packages/db/migrations/tenant/3001_hosting.sql packages/db/migrations/tenant/1135_purge_batch.sql packages/db/src/registry.ts packages/server-admin/src/lifecycle/alert-rules.ts; do test -f $f || { echo \"$f is missing: main with TS6A and T11F is not merged\"; exit 1; }; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS01a.md || { echo 'autobuild/reports/TS6DS01a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS01a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "grep -q '^## Final build, track TS6D$' docs/DECISIONS.md && grep -q 'Plan changes needed:' autobuild/reports/TS6DS01a.md && grep -q '\"./copy\"' packages/db/package.json",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm db:migrate && pnpm db:migrate && node tools/checks/migrations.mjs",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/write-path packages/server/test/hosting/move-notice.test.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS01b",
+      "title": "Move rows and functions (platform 3030), and the owner tools that must wait",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A migration, three functions the client role may call and a frozen contract; Fable reviews it because it changes what the client role can reach.",
+      "depends_on": [
+        "TS6DS01a"
+      ],
+      "covers": [
+        "Q30.50"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS01b.md || { echo 'autobuild/reports/TS6DS01b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS01b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "node tools/checks/frozen.mjs && grep -q '^- CONTRACT.*TS6DS01b' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm db:migrate && pnpm db:migrate && node tools/checks/migrations.mjs",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy/moves-table.test.ts packages/db/test/migrate/online.test.ts packages/db/test/security packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/lifecycle/delete.test.ts tools/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/db/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS07a",
+      "title": "The runner from scheduled to ready: registry preflight, connections, rounds",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A resumable state machine over three databases; kill and race tests at each point and an Opus review.",
+      "depends_on": [
+        "TS6DS01b"
+      ],
+      "covers": [
+        "Q30.52",
+        "Q30.53",
+        "Q30.54"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS07a.md || { echo 'autobuild/reports/TS6DS07a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS07a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/write-path",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS07b",
+      "title": "The window, the verification and the switch",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Lock protocol, crash recovery and switch order decide which database serves a tenant: concurrency on Opus high, and the independent review of a tenant isolation change on Fable.",
+      "depends_on": [
+        "TS6DS07a"
+      ],
+      "covers": [
+        "Q30.55",
+        "Q30.56"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS07b.md || { echo 'autobuild/reports/TS6DS07b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS07b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/hosting",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS07c",
+      "title": "Abort, cleaning, and jobs that meet the window",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deletes a tenant's copy, where the wrong connection would delete live data; sums before and after prove it, Opus reviews it and the Fable review of TS6DS14 reads it.",
+      "depends_on": [
+        "TS6DS07b"
+      ],
+      "covers": [
+        "Q30.57"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS07c.md || { echo 'autobuild/reports/TS6DS07c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS07c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/jobs",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS09",
+      "title": "Hooks, and moves to another region",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A list, one rule and two exports in one package, given word for word; the call points in the state machine are built and tested by TS6DS07b. Opus reviews it.",
+      "depends_on": [
+        "TS6DS07b"
+      ],
+      "covers": [
+        "Q30.58"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS09.md || { echo 'autobuild/reports/TS6DS09.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS09.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/write-path",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS08b",
+      "title": "The command pnpm db:move, and the whole move in one run",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins the engine, the job rebuild and the schedule rules in one process across packages and repairs the seams; Opus reviews it.",
+      "depends_on": [
+        "TS6DS08a",
+        "TS6DS07c",
+        "TS6DS09"
+      ],
+      "covers": [
+        "Q30.59"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS08b.md || { echo 'autobuild/reports/TS6DS08b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS08b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "grep -q 'Plan changes needed:' autobuild/reports/TS6DS08b.md",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy tools/db/test/move.test.ts packages/db/test/write-path",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS10b",
+      "title": "The notice: the sweep and hosting.notice",
+      "milestone": "M3",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Contract, server, catalog and a sweep that writes into many tenants; Fable reviews it as a change to tenant isolation.",
+      "depends_on": [
+        "TS6DS01b",
+        "TS6DS10a"
+      ],
+      "covers": [
+        "Q30.60",
+        "Q30.61"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS10b.md || { echo 'autobuild/reports/TS6DS10b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS10b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/hosting packages/server/test/billing-stage/matrix.test.ts packages/server/test/background/cron.test.ts packages/server/test/money/fx-fetch.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS10c",
+      "title": "The app while its tenant moves",
+      "milestone": "M3",
+      "group": 2,
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A real move seen through the API with a second database routed into the test app, across two packages; mostly tests, so an Opus review.",
+      "depends_on": [
+        "TS6DS07b",
+        "TS6DS10b"
+      ],
+      "covers": [
+        "Q30.56",
+        "Q30.61"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS10c.md || { echo 'autobuild/reports/TS6DS10c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS10c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/hosting packages/db/test/copy",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS11a",
+      "title": "Staff procedures for moves and the permission databases.move",
+      "milestone": "M3",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two staff packages, a new permission and audit rows; a change to permissions, so the review is on Fable.",
+      "depends_on": [
+        "TS6DS08b",
+        "TS6DS07c"
+      ],
+      "covers": [
+        "Q30.62"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS11a.md || { echo 'autobuild/reports/TS6DS11a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS11a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/moves.test.ts packages/server-admin/test/staff-roles packages/api-contract-admin",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS11b",
+      "title": "A move beside a deletion and a restore",
+      "milestone": "M3",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes the deletion runner and the start of a restore, with races, across server-admin and the engine; Opus reviews it and the Fable review of TS6DS14 names these files.",
+      "depends_on": [
+        "TS6DS08b"
+      ],
+      "covers": [
+        "Q30.57"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS11b.md || { echo 'autobuild/reports/TS6DS11b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS11b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/databases packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/restore packages/db/test/copy",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS11c",
+      "title": "Two alert rules: a move that failed, a database that is full",
+      "milestone": "M3",
+      "group": 2,
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two rules in one package after a written pattern, with thresholds and texts named; the Opus review checks the conditions.",
+      "depends_on": [
+        "TS6DS07b"
+      ],
+      "covers": [
+        "Q30.62"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS11c.md || { echo 'autobuild/reports/TS6DS11c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS11c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/databases/alert-rules.test.ts packages/server-admin/test/fleet",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS11d",
+      "title": "Archive runs beside a move",
+      "milestone": "M3",
+      "group": 2,
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two owner processes that delete rows must wait for each other, on the database and across packages; one slow case drops a real part and Opus reviews it. It closes the milestone.",
+      "depends_on": [
+        "TS6DS07c"
+      ],
+      "covers": [
+        "Q30.57"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS11d.md || { echo 'autobuild/reports/TS6DS11d.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS11d.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "grep -q 'Plan changes needed:' autobuild/reports/TS6DS11d.md",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/server-admin/test/lifecycle/archive.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS12",
+      "title": "Isolation cases of a move, with canaries in both databases",
+      "milestone": "M4",
+      "group": 2,
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attack cases across packages need judgment about what would leak; the cases are tests, so an Opus review is enough and TS6DS14 has the Fable one.",
+      "depends_on": [
+        "TS6DS10c",
+        "TS6DS11a",
+        "TS6DS11b"
+      ],
+      "covers": [
+        "Q30.63"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS12.md || { echo 'autobuild/reports/TS6DS12.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS12.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/hosting-move.test.ts packages/server/test/isolation/hosting.test.ts packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS13a",
+      "title": "The command that measures a move: pnpm kpi:move",
+      "milestone": "M4",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Data, load, a ledger and a verdict over three databases and a real API process; Opus reviews that it measures honestly.",
+      "depends_on": [
+        "TS6DS08b"
+      ],
+      "covers": [
+        "Q30.64"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS13a.md || { echo 'autobuild/reports/TS6DS13a.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS13a.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/move.test.ts tools/perf/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:move --gate --records 20000",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS13b",
+      "title": "A move of 1,000,000 records meets KDB5, KDB6 and KDB7",
+      "milestone": "M4",
+      "group": 2,
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding where a window's time goes on the database is judgment; the gate reads the full reading the builder logged and repeats a small one, and Opus reviews that no repair weakened the check.",
+      "depends_on": [
+        "TS6DS13a"
+      ],
+      "covers": [
+        "Q30.64"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS13b.md || { echo 'autobuild/reports/TS6DS13b.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS13b.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "node tools/checks/kpi-log.mjs KDB5 && node tools/checks/kpi-log.mjs KDB6 && node tools/checks/kpi-log.mjs KDB7",
+        "node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13a: '\"",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/hosting",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && cp autobuild/kpi.json .tmp/ts6d-kpi.json && pnpm kpi:move --gate --records 100000; r=$?; cp .tmp/ts6d-kpi.json autobuild/kpi.json; exit $r",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS13c",
+      "title": "The track's acceptance suites, inside the time budget",
+      "milestone": "M4",
+      "group": 2,
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Measuring suites and writing timeouts by a fixed rule in one file; the caps are a test and Opus checks the table.",
+      "depends_on": [
+        "TS6DS13b",
+        "TS6DS12"
+      ],
+      "covers": [
+        "Q30.63",
+        "Q30.64"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS13c.md || { echo 'autobuild/reports/TS6DS13c.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS13c.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "node -e \"const e=require('./docs/acceptance/suites.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=[];for(const id of process.argv[2].split(',')){const x=e.find((y)=>y.id===id);if(!x||x.result!=='pass'||Date.parse(x.at)<base)bad.push(id+': '+(x?x.result+' at '+x.at:'no entry'))}if(!base||bad.length){console.error('not passed since the step began: '+bad.join('; '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13b: '\" copy,hosting-move,move-kpi",
+        "node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13a: '\"",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/accept",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS14",
+      "title": "Harden: the move from end to end",
+      "milestone": "M4",
+      "group": 2,
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Looks for what no step thought of; its review is the independent Fable review of the track's change to tenant isolation, required before the merge.",
+      "depends_on": [
+        "TS6DS12",
+        "TS6DS13c",
+        "TS6DS11c",
+        "TS6DS11d"
+      ],
+      "covers": [
+        "Q30.52",
+        "Q30.53",
+        "Q30.54",
+        "Q30.55",
+        "Q30.56",
+        "Q30.57",
+        "Q30.63"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS14.md || { echo 'autobuild/reports/TS6DS14.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS14.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "node tools/checks/frozen.mjs --reviewed",
+        "git diff --quiet $(git log -1 --format=%H --grep '^TS6DS13c: ') -- packages/db/src/copy || node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13c: '\"",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/hosting tools/db/test/move.test.ts packages/jobs packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts packages/server-admin/test/moves.test.ts packages/server-admin/test/databases",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TS6DS15",
+      "title": "Acceptance: run and record",
+      "milestone": "M4",
+      "group": 2,
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the commands once and records what they say, repairs nothing; the gate reads the recorded entries, their times and the floors.",
+      "depends_on": [
+        "TS6DS14"
+      ],
+      "covers": [
+        "Q30.50",
+        "Q30.51",
+        "Q30.52",
+        "Q30.53",
+        "Q30.54",
+        "Q30.55",
+        "Q30.56",
+        "Q30.57",
+        "Q30.58",
+        "Q30.59",
+        "Q30.60",
+        "Q30.61",
+        "Q30.62",
+        "Q30.63",
+        "Q30.64"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS15.md || { echo 'autobuild/reports/TS6DS15.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "grep -q '^Deploy:' autobuild/reports/TS6DS15.md",
+        "node tools/checks/kpi-log.mjs KDB5 && node tools/checks/kpi-log.mjs KDB6 && node tools/checks/kpi-log.mjs KDB7",
+        "node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct\"",
+        "node -e \"const e=require('./docs/acceptance/suites.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=[];for(const id of process.argv[2].split(',')){const x=e.find((y)=>y.id===id);if(!x||x.result!=='pass'||Date.parse(x.at)<base)bad.push(id+': '+(x?x.result+' at '+x.at:'no entry'))}if(!base||bad.length){console.error('not passed since the step began: '+bad.join('; '));process.exit(1)}\" \"git log -1 --format=%ct\" copy,hosting-move,move-kpi,hosting,registry,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k5,kpi:k6,kpi:k7,check:selftest,frozen:reviewed,e2e-gate:reviewed,test:e2e,test:a11y",
+        "node tools/accept/run.mjs --floor && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed"
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "tools/db",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6DS16",
+      "title": "Documents (added lines only)",
+      "milestone": "M4",
+      "group": 2,
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes down what the code and reports say; the document checks catch an omission and the Opus review compares each statement with the code.",
+      "depends_on": [
+        "TS6DS15"
+      ],
+      "covers": [
+        "Q30.65"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS16.md || { echo 'autobuild/reports/TS6DS16.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS16.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        "for h in 'Move a tenant' 'A move failed its check' 'Drain a database' 'Give the platform database its own project'; do grep -qE \"^#+ $h\" docs/RUNBOOK.md || { echo \"docs/RUNBOOK.md has no section $h\"; exit 1; }; done",
+        "grep -qE '^#+ Give a new tenant table its move policy' docs/HOWTO.md && grep -qE '^#+ .*track TS6D' docs/ARCHITECTURE.md && grep -qE '^#+ Final build, track TS6D' docs/BUILD_REPORT.md && grep -q 'TS6D-1' docs/HUMAN_TODO.md && grep -q 'pg_read_all_stats' docs/HUMAN_TODO.md",
+        "node tools/checks/runbook.mjs && node tools/checks/owner-docs.mjs && node tools/checks/report.mjs && node tools/checks/kpi-log.mjs KDB6",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "tools",
+        "package.json",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "docs/acceptance"
+      ]
+    }
+  ]
+}

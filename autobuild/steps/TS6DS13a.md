@@ -1,0 +1,86 @@
+# TS6DS13a · The command that measures a move
+
+Group 2.
+
+## Outcome
+
+`pnpm kpi:move [--gate] [--log] [--records n]` (`tools/kpi/move.mjs`) moves a big tenant while people work and
+says whether the promises hold (Q30.64; design section 9). This step builds it and proves it with 20,000
+records; TS6DS13b runs the full size.
+
+| KPI | Target | Judged |
+| --- | --- | --- |
+| KDB5 | 0 differing rows, 0 lost or wrong writes; canaries unchanged but for their own writes | see "Judge" |
+| KDB6 | the read-only window at most 300 s for 1,000,000 records on the build machine | with `--records n` below 1,000,000: at most `max(60, 300 × n / 1,000,000)` s |
+| KDB7 | at least 5,000 requests of the other tenants, 0 failed; 0 failed reads of the moving tenant; its writes refused only inside the window | the same |
+
+- **Data.** Target `multi`. The run drops and rebuilds its three databases before and after, so a big tenant
+  never stays in the databases `pnpm test` uses (as `tools/kpi/jobs.mjs` and `feed.mjs` do with theirs). Records
+  and index entries come from the statements of `tools/perf/seed.ts` (export them with a size and target
+  parameter; do not copy them). They write the old layout: the online step `0250_records_split` then moves the
+  tenant to the split layout, as `pnpm perf:seed` followed by `pnpm db:online` does. Versions, audit, outbox,
+  `command_log` and `jobs_done` rows in proportion; two canaries, one in each database.
+- **Load.** Reads and writes for all three for the whole move, through a real API process on `multi`, with the
+  load generator of `tools/rehearse/load.mjs`; a worker or drain serves both databases. A request counts as
+  failed when its answer is not what a user may get at that moment: `TENANT_MOVING` is right for a write of the
+  moving tenant between `read_only_started_at` and `read_only_ended_at`, and wrong at any other time or for
+  anyone else.
+- **Judge** (KDB5), besides the engine's own check: the load keeps a ledger of every write answered 200 (tenant,
+  id, version, value) and of every refused one. After the run each is read back through the API: every ledger
+  row is there with its value or a later version, no refused write is. Source and target sums are compared for
+  the rows older than the switch, leaving out what the ledger wrote after it.
+- **A clean-up in between**: after the bulk copy and before the window the run deletes an old slice of
+  `command_log` and `jobs_done` on the source, as the daily jobs do; the window must not copy those tables
+  again.
+- **Move**: `pnpm db:move schedule … --notice-hours 0`, `run --now`, as a child process.
+- **Reading**: `KDB5`, `KDB6`, `KDB7` to `autobuild/kpi.json`, each `detail` starting `<n> records, measured
+  <ISO time>`, and with `--log` a row each in `docs/KPI_LOG.md`. The output also gives bulk time, rounds, rows
+  per second, the verification's share of the window and the estimate of `plan` beside the real window.
+
+## Read
+
+- `docs/design/part-30.md` section 9
+- `tools/kpi/jobs.mjs` (a KPI that builds its own database), `tools/kpi/lib.mjs`, `tools/kpi/k4.mjs`,
+  `tools/rehearse/load.mjs`, `tools/rehearse/upgrade.mjs` (how it starts an API and reads its load)
+- `tools/perf/seed.ts`; `tools/db/move.mjs`
+
+## Owns
+
+- `tools/kpi/move.mjs`, `tools/kpi/test/move.test.ts`, `package.json` (`kpi:move`), `tools/perf/seed.ts`
+  (exports and parameters), `tools/kpi/lib.mjs` (targets)
+
+## Interfaces
+
+- Provides `pnpm kpi:move` with `--records` to TS6DS13b, TS6DS13c, TS6DS14, TS6DS15.
+
+## Done when
+
+- `pnpm test tools/kpi/test/move.test.ts tools/perf/test` passes: the verdict for planted results (a differing
+  row, a lost ledger write, a refused write that is there, a window of 301 s at full size and 61 s at a small
+  one, a write refused outside the window, a failed read of a canary, 4,999 requests)
+- `pnpm kpi:move --gate --records 20000` exits 0
+- after the run the databases of `multi` are migrated and empty, no process is left, and `pnpm test
+  packages/db/test/copy` passes
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0`
+
+## Out of scope
+
+- The full size and repairs of the engine's speed (TS6DS13b); suites (TS6DS13c).
+
+## Rules of every step of this plan
+
+- Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
+- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
+  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
+  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
+  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
+  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
+  checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
+  0` alone on its line. The gate looks for one of the two.
+- Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
+- No new screen and no new browser test (owner, 9 December 2026).
+- A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
+  TS6D`.
+- Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.

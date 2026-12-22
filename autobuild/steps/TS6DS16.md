@@ -1,0 +1,81 @@
+# TS6DS16 · Documents
+
+Group 2, the last step.
+
+## Outcome
+
+Who runs or extends the product finds how a move works and what to do when one goes wrong (Q30.65). Every
+statement comes from the code as built, not from the design. Lines and sections are added; nothing another track
+wrote is rewritten.
+
+- `docs/ARCHITECTURE.md`, a section "Moving a tenant (track TS6D)": policies, rounds, window, verification, the
+  order of the switch, cleaning, abort, hooks, who may call what (`@erp/db/copy` for tools only); section 3 a
+  line for `platform.tenant_moves` and the three functions; section 15 migration `3030`.
+- `docs/HOWTO.md`: "Give a new tenant table its move policy" (which policy, the `since` columns, how to run the
+  test), with a pointer to it from "Add a tenant table"; the command in "Commands".
+- `docs/RUNBOOK.md`, four sections with exact commands:
+  - "Move a tenant": before the first one (the two grants, a worker that serves the target: until track TS6C it
+    needs `DISPATCH_TENANT_DATABASE_URL_<ID>`, credentials with a direct migrator URL, the client and admin
+    URLs), schedule, plan, watch, the notice, after;
+  - "A move failed its check" : each `error` code of the engine, what it means, what to do; a tenant left
+    read-only and how to see it (the alert `runner_gone`); a missed window; a waiting deletion or archive run;
+  - "Drain a database": the spread, how many per hour (the expected window and one move at a time), what is left
+    over;
+  - "Give the platform database its own project" as design 2.24, with `pnpm db:databases` where track TS6B's
+    `db:create` is not there yet.
+- `docs/HUMAN_TODO.md`: the lines of design section 8 for replica mode, long commands and the platform's own
+  project, and `grant pg_read_all_stats to erp_migrator;` on each hosted database (the throttle; a move is
+  refused without it), with ids `TS6D-<n>`; nothing `docs/ACCOUNTS.md` already gives.
+- `docs/BUILD_REPORT.md`: `## Final build, track TS6D` in the form of the newest track's section: steps, the KPI
+  rows of `autobuild/reports/TS6DS15.md`, frozen clauses changed (tenancy §3 and §8), what is not verified (no
+  hosted database, no live grant), screens deferred.
+- `docs/KPI_LOG.md` already has the KDB rows (the commands wrote them): check, add nothing.
+- The report carries for the orchestrator: the `UI_DEFERRED:` rows of TS6DS10b and TS6DS11a, and what part 31
+  (TS7B) and TS6E may now rely on (`registerMoveHook`, `copyTenant`, `verifyAndRepair`, `openCopySide`).
+
+## Read
+
+- `docs/design/part-30.md` 2.24 and 8; `autobuild/SPEC.md` "What changes for people using the app"
+- `autobuild/reports/TS6DS13b.md`, `TS6DS14.md`, `TS6DS15.md`; of the others only `grep -h
+  'UI_DEFERRED:\|HUMAN_TODO:\|Findings:\|Plan changes needed:' autobuild/reports/TS6DS*.md`
+- `packages/db/src/copy/*.ts` (headers), the state table in `autobuild/steps/TS6DS07b.md`, `tools/db/move.mjs`
+- the headings of the documents named above, and the sections of tracks TS6A and T11F in them (the form)
+
+## Owns
+
+- the documents named above, added lines only; `docs/DECISIONS.md` (lines at the end)
+
+## Do not change
+
+- Code, tests, tools, `docs/contracts/**`, `docs/plan/**`, `docs/design/**`, `docs/acceptance/**`.
+
+## Done when
+
+- `node tools/checks/runbook.mjs`, `node tools/checks/owner-docs.mjs`, `node tools/checks/report.mjs` and `node
+  tools/checks/kpi-log.mjs KDB6` pass
+- the four runbook sections, the HOWTO section and the ARCHITECTURE section exist with the headings above
+- every error code and command option the documents name is in the code, and every `error` code of the engine is
+  in the runbook (the report gives the two lists)
+- no removed line in `docs/` by this step (`git diff --numstat`)
+- lint and check pass, and the report has the line `Verify: exit 0`
+
+## Out of scope
+
+- Any code; `autobuild/UI_DEFERRED.md` and `autobuild/FABLE_OWED.md` (the orchestrator's).
+
+## Rules of every step of this plan
+
+- Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
+- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
+  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
+  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
+  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
+  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
+  checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
+  0` alone on its line. The gate looks for one of the two.
+- Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
+- No new screen and no new browser test (owner, 9 December 2026).
+- A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
+  TS6D`.

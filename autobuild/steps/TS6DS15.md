@@ -1,0 +1,66 @@
+# TS6DS15 · Acceptance: run and record
+
+Group 2.
+
+## Outcome
+
+The commands that say the track is finished were run on the branch and their results are recorded. Nothing is
+repaired here: a red command is reported with its output (the KPI table of `autobuild/SPEC.md`).
+
+Run each once, in this order, one at a time, and stop every process you started. The gate runs none of them
+again: it reads what they recorded.
+
+1. `pnpm verify`, to its end.
+2. `pnpm accept:run --only
+   copy,hosting-move,move-kpi,hosting,registry,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k5,kpi:k6,kpi:k7,check:selftest,frozen:reviewed,e2e-gate:reviewed
+   --strict`. A K3 reading without a ready record index is "not measured".
+3. `pnpm accept:run --only test:e2e,test:a11y --strict`, then `node tools/accept/run.mjs --floor`. No browser
+   test was added by this track.
+4. `pnpm kpi:move --gate --log` at 1,000,000 records, last, so that `autobuild/kpi.json` holds the full reading.
+
+The report has one row per KPI (K1 to K7, KDB5, KDB6, KDB7, browser, accessibility): target, reading before the
+track (the newest row of `docs/KPI_LOG.md` on `main`), reading now, verdict. "Not worse" is judged against the
+reading before; a worse one is named, not explained away.
+
+It also has a `Deploy:` line for the merge: every variable a process needs to start (none is expected), every
+start-up check, every migration (`3030` and any later one of this track), and that the two grants to
+`erp_migrator` are needed only before the first move.
+
+## Read
+
+- `autobuild/SPEC.md` "KPIs of this track"; `docs/KPI_LOG.md` (the newest rows)
+
+## Owns
+
+- `docs/acceptance/suites.json`, `autobuild/kpi.json`, `docs/KPI_LOG.md` (all written by the commands)
+
+## Do not change
+
+- Any code, test, tool, limit, `minPassed` or contract.
+
+## Done when
+
+- every command above exited 0, or the report names it with its output and says `STATUS: BLOCKED`
+- `node tools/checks/kpi-log.mjs KDB5`, `KDB6`, `KDB7` pass
+- the report has the KPI table, the `Deploy:` line and the line `Verify: exit 0`
+
+## Out of scope
+
+- Repairs, documents (TS6DS16).
+
+## Rules of every step of this plan
+
+- Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
+- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
+  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
+  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
+  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
+  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
+  checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
+  0` alone on its line. The gate looks for one of the two.
+- Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
+- No new screen and no new browser test (owner, 9 December 2026).
+- A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
+  TS6D`.

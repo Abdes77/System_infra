@@ -1,0 +1,81 @@
+# TS6DS12 · Isolation cases of a move
+
+Group 2.
+
+## Outcome
+
+The ten attack cases of design 5.4 are cases of the isolation suite, with a canary tenant beside the moving one
+in each database, and any defect they find is repaired in the code with that case as its test (Q30.63).
+
+`packages/server/test/isolation/hosting-move.test.ts`, titles starting `hosting: move <n>. …` (numbers of 5.4),
+`hosting.notice: …` and `tenant job hostingNoticeSweep: …`. A is moved from `main` to a scratch second database
+(`secondTenantDatabase()` of TS6DS10c); canary B lives in the source, C in the target. One move per file,
+stopped at the points a case needs, not one per case.
+
+1. After the move B and C have the same counts and bucket sums per table as before (`tenantSums`).
+2. A forged batch with a row of B through `writeTenant` is refused with `42501` and nothing is written.
+3. In `read_only`: every procedure of A that writes answers `TENANT_MOVING`, B's writes in the same database
+   succeed, A's reads succeed (the generated list of `hosting.test.ts`, eight at a time).
+4. Before the switch, an app request routed to the target by a forged route is refused.
+5. After the switch, client and admin are refused for A in the source, read and write; a process with a stale
+   route reaches the target through the retry.
+6. After an abort no row of A is in the target and C is untouched; cleaning removes A from the source only,
+   keeps the `moved` row, and the live copy and B are unchanged.
+7. `hosting.notice` answers for the caller's tenant; ids of another tenant beside the call change nothing.
+8. `tenant job on.hosting.move_scheduled` has its generated case (TS6DS10a); here: the mail names A's window
+   only while B and C have moves of their own.
+9. The sweep writes each notice event into its own move's tenant and into no other.
+10. The staff matrix holds the four `moves` procedures (TS6DS11a): the report names the cases.
+
+A case whose proof exists in `packages/db/test/copy` at SQL level is still run here through the API or the app
+roles, not copied; the report's table names both.
+
+## Read
+
+- `docs/design/part-30.md` 5.4
+- `packages/server/test/isolation/hosting.test.ts`, `packages/server/test/hosting/notice.test.ts`,
+  `packages/db/test/copy/kit.ts`
+- `packages/db/src/copy/index.ts`; `packages/server/test/isolation/world.ts` (top)
+
+## Owns
+
+- `packages/server/test/isolation/hosting-move.test.ts`, inputs in `packages/server/test/isolation-inputs/**`;
+  repairs in this track's code, each with its case; `docs/DECISIONS.md` (lines at the end)
+
+## Do not change
+
+- Existing isolation cases and their files, migrations, `tools/kpi/**`, frozen files.
+
+## Done when
+
+- `pnpm test packages/server/test/isolation/hosting-move.test.ts packages/server/test/isolation/hosting.test.ts
+  packages/server/test/isolation/jobs.test.ts` passes; the new file at most 30 s, no case over 5 s
+- `pnpm kpi:k1 --gate` exits 0 (0 leaks, every table, procedure and job covered) and `pnpm kpi:k2 --gate` exits
+  0
+- each case fails when its protection is taken out in the working tree and put back (the report says what was
+  taken out for cases 1, 2, 5 and 6)
+- the report has the table of the ten cases with the tests that prove them, and each defect found with its
+  repair
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0`
+
+## Out of scope
+
+- New behaviour; measuring (TS6DS13a, TS6DS13b).
+
+## Rules of every step of this plan
+
+- Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
+- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
+  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
+  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
+  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
+  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
+  checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
+  0` alone on its line. The gate looks for one of the two.
+- Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
+- No new screen and no new browser test (owner, 9 December 2026).
+- A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
+  TS6D`.
+- Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.

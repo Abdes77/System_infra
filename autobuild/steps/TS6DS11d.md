@@ -1,0 +1,70 @@
+# TS6DS11d · Archive runs beside a move
+
+Group 2.
+
+## Outcome
+
+Archiving of old audit months goes on working while a tenant exists in two databases, and keeps every row
+(Q30.57). Today it would not: the archive copies the rows of the tenants whose `database_id` is the database
+(`packages/server-admin/src/lifecycle/archive.ts`), but the owner's drop counts the rows of **every** tenant in
+the part (`dropArchivedPartOn` in `packages/db/src/dated-parts.ts`). For the seven days an old copy stays, or
+for an `incoming` copy, the drop ends `failed` `unexpected_rows`, and it does so too when a cleaning removes
+rows after the run was `copied`.
+
+- An archive run of a database is not claimed for a part, and `finishArchiveRuns`
+  (`packages/db/src/archive-drop.ts`) answers `waits`, `for: 'move'`, as it does for a deletion, while a move
+  that is not `done`, `aborted` or `failed` has the database as its source or target and has started to copy.
+- The other way round, `emptyTenant` (`packages/db/src/copy/clean.ts`) for a cleaning or an abort waits while a
+  run of that database is `running` or `copied` and its `expected` names the tenant; the runner goes on with
+  other work and comes back.
+- A run that already ended `failed` for this reason is not repaired here: the runbook of T11F says how it is run
+  again.
+- The preflight's `archived_month` stays.
+
+## Read
+
+- `packages/server-admin/src/lifecycle/archive.ts` (header, the claim, the walk over tenants),
+  `packages/db/src/archive-drop.ts` (`deletionsOf`, `waits`), `packages/db/src/dated-parts.ts`
+  (`dropArchivedPartOn`)
+- `packages/db/src/copy/{clean,move}.ts`, `packages/db/src/move-guard.ts`
+- `packages/server-admin/test/lifecycle/archive.test.ts`, `packages/db/test/lifecycle/support.ts`
+
+## Owns
+
+- `packages/server-admin/src/lifecycle/archive.ts` and `packages/db/src/archive-drop.ts` (the wait only),
+  `packages/db/src/copy/clean.ts`; `packages/db/test/copy/archive-beside-move.test.ts` and, where a part must
+  really be dropped, `packages/db/test/lifecycle/archive-drop.slow.test.ts` (one case); a case in
+  `packages/server-admin/test/lifecycle/archive.test.ts`
+
+## Done when
+
+- `pnpm test packages/db/test/copy packages/server-admin/test/lifecycle/archive.test.ts` and `ERP_SLOW_TESTS=1
+  pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts` pass: a part 14 months old with rows of the
+  moved tenant, on the source and on the target: the run waits, the cleaning or the switch and cleaning end the
+  wait, then the part is archived and dropped, and every audit row of the tenant is in exactly one of the live
+  tables or a retained file; a `copied` run holds the cleaning back
+- the report has `Plan changes needed:` for the briefs TS6DS12 to TS6DS16, or "none" (this step closes the
+  milestone; its kind is `integrate`)
+- typecheck, lint and check pass, and the report has the line `Verify: exit 0`
+
+## Out of scope
+
+- What archiving keeps and for how long; the hourly tick itself.
+
+## Rules of every step of this plan
+
+- Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
+- After your last change, one full `pnpm verify` to its end, in the background with a timeout of 3,600 s
+  (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed, run none of
+  them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and below it
+  `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If tests
+  fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
+  checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
+  0` alone on its line. The gate looks for one of the two.
+- Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
+- No new screen and no new browser test (owner, 9 December 2026).
+- A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
+  TS6D`.
+- Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.
