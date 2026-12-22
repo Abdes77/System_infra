@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-18T10:19:56Z",
   "runner": "016VpDmnuBYi12xSJ4F4zMYG",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "a5f78587c982f5b1451f6fb745c69df0b3c833bc",
-    "issued": false,
-    "issued_at": "2026-12-18T17:45:11Z",
+    "issued": true,
+    "issued_at": "2026-12-18T19:06:30Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "6f1e3c86ec799b608967e41148ad690edc920748"
   },
   "steps": {
     "TVSP2S01": {
@@ -80,5 +81,6 @@
     "TVSP2S09"
   ],
   "watchdog": "trig_013rUyhqCsWbGQHp49K16KtF",
-  "runner_started_at": "2026-12-18T10:20:00Z"
+  "runner_started_at": "2026-12-18T10:20:00Z",
+  "reason": "the owner asked"
 }
