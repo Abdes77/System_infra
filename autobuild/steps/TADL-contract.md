@@ -23,7 +23,10 @@ full run that the **builder** made:
   `pnpm-lock.yaml` after it makes it void: run it again. A change of a document does not.
 - Copy the line it prints, `Verify: exit 0 in <s> s (…)`, to the start of a line in your report.
 - A run with a failing test is not `exit 0`: find the cause. If a test this track does not touch fails, run that
-  file alone, say so in the report, and run `save` again.
+  file alone; write it to `autobuild/FINDINGS.md` (a new entry at the end in the form of those there: id
+  `TADL-F<n>`, file, test, how many runs, that it passes alone) and to the report, and run `save` again. If the
+  same test is there already under a `TADL-F` id, only raise its number of runs. A step never closes on a red run.
+- A full run has the container to itself: start nothing else beside it (no second test run, server or browser).
 - Never raise a limit, loosen, skip or remove a test, or add a retry or a timeout.
 
 **A reviewer never runs the full `pnpm verify`**, also after a change (this replaces rule 4 for reviewers and the
@@ -44,7 +47,8 @@ edit it. Useful while you work: `scope`, `contract`, `fixtures <op>…`, `tests 
 - Only these files may change: `packages/ads-wire-linkedin/**`,
   `docs/research/advertising-wire-linkedin.md`, `tools/checks/layout.mjs` (one line),
   `.dependency-cruiser.cjs` (two lines), `pnpm-lock.yaml`, and added lines in `docs/ARCHITECTURE.md`,
-  `docs/HOWTO.md`, `docs/BUILD_REPORT.md`, `docs/HUMAN_TODO.md`, `docs/DECISIONS.md`;
+  `docs/HOWTO.md`, `docs/BUILD_REPORT.md`, `docs/HUMAN_TODO.md`, `docs/DECISIONS.md`,
+  `autobuild/FINDINGS.md`;
   `THIRD_PARTY.md` only when a file was copied. `autobuild/kpi.json`, `docs/KPI_LOG.md` and
   `docs/acceptance/suites.json` change in TADLS15 only, written by the measurements (`pnpm kpi:k6`,
   `pnpm accept:run`), never by hand. Never `tools/checks/no-crm-code.mjs`, another

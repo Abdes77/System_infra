@@ -75,7 +75,7 @@ const commands = {
       /^tools\/checks\/layout\.mjs$/, /^\.dependency-cruiser\.cjs$/, /^pnpm-lock\.yaml$/, /^THIRD_PARTY\.md$/,
       /^docs\/(ARCHITECTURE|HOWTO|BUILD_REPORT|HUMAN_TODO|DECISIONS)\.md$/,
       // the run's own files, and what `pnpm accept:run` and `pnpm kpi:k6` write themselves
-      /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|FABLE_OWED\.md|steps\/|reports\/|failed\/)/,
+      /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|FABLE_OWED\.md|FINDINGS\.md|steps\/|reports\/|failed\/)/,
       /^docs\/KPI_LOG\.md$/, /^docs\/acceptance\/suites\.json$/,
     ];
     const files = new Set(
