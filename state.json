@@ -1,15 +1,6 @@
 {
  "version": 1,
- "chains": {
-  "a": {
-   "joined": "2026-12-21T21:34:03.559Z",
-   "beat": "2026-12-21T21:34:03.559Z"
-  },
-  "b": {
-   "joined": "2026-12-21T21:34:09.891Z",
-   "beat": "2026-12-21T21:34:09.891Z"
-  }
- },
+ "chains": {},
  "homes": {
   "tracks": {
    "T05": "b",
@@ -59,7 +50,8 @@
    "15": "c",
    "16": "c",
    "17": "c",
-   "18": "c"
+   "18": "c",
+   "40": "d"
   },
   "default": "a"
  },
@@ -75,9 +67,10 @@
    "at": "2026-12-16T11:38:40.000Z"
   },
   "40": {
-   "name": "Switching in: imports from platforms, files and documents (design on claude/youthful-faraday-hk8jed)",
-   "by": "a",
+   "name": "Switching in: imports from platforms, files and documents (design in pull request 98)",
+   "by": "d",
    "at": "2026-12-21T15:59:49.000Z"
   }
- }
+ },
+ "handed": {}
 }
