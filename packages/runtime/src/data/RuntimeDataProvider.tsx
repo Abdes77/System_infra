@@ -77,6 +77,7 @@ import {
   pollEvery,
   queryOf,
   registerRuntimeClient,
+  rereadEmptied,
   serveOffline,
   setFeedPolling,
 } from './cache.ts';
@@ -846,6 +847,10 @@ export function RuntimeDataProvider({
   });
   // Before anything below reads: its queries take the client's defaults as they render.
   serveOffline(owned, offline);
+  // After the effects of the hooks below, so their queries no longer ask the device.
+  useEffect(() => {
+    if (!offline) rereadEmptied(owned);
+  }, [owned, offline]);
   const connection = offline?.connection;
   useEffect(() => (connection ? followPolling(owned, connection) : undefined), [owned, connection]);
   useEffect(() => {

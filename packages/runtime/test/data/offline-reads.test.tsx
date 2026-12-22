@@ -20,6 +20,7 @@ import {
   type Connection,
   type ConnectionState,
   createRuntimeQueryClient,
+  DEVICE_LIST_MAX_ROWS,
   type DeviceStore,
   followConnection,
   importDeviceKey,
@@ -194,10 +195,11 @@ async function mount(
   client: QueryClient = createRuntimeQueryClient(),
 ) {
   const root = createRoot(document.createElement('div'));
-  const render = (children: ReactNode) =>
+  /** Renders `children`, by default with the same offline use; `null` takes it away. */
+  const render = (children: ReactNode, use: OfflineRuntime | null = offline ?? null) =>
     act(async () => {
       root.render(
-        <RuntimeDataProvider api={api.api} queryClient={client} {...(offline ? { offline } : {})}>
+        <RuntimeDataProvider api={api.api} queryClient={client} {...(use ? { offline: use } : {})}>
           {children}
         </RuntimeDataProvider>,
       );
@@ -446,6 +448,87 @@ describe.each(READS)('with a connection, $name', (read) => {
     offline.isOpen = false;
     await did(() => offline.notify());
     expect(read.shows()).toBe('server');
+  });
+});
+
+describe.each(READS)('when offline use ends, $name', (read) => {
+  /** The screen shows the stored entry; its window may close; then offline use is taken away. */
+  async function ended(api: FakeApi, closed: boolean) {
+    const offline = fakeOffline();
+    offline.connection.current = 'offline';
+    offline.store(read.key, read.stored);
+    offline.rows = WORKING_SET;
+    const { client, render } = await mount(api, offline.runtime, read.node);
+    expect(read.shows()).toBe('stored');
+    if (closed) {
+      offline.isOpen = false;
+      await did(() => offline.notify());
+      expect(read.shows()).toBeUndefined();
+    }
+    offline.stored.mockClear();
+    const shown: unknown[] = [];
+    const Watch = () => {
+      shown.push(read.shows());
+      return null;
+    };
+    await render(
+      <>
+        {read.node}
+        <Watch />
+      </>,
+      null,
+    );
+    shown.push(read.shows());
+    await tick(1);
+    return { offline, client, shown };
+  }
+
+  it.each([false, true])(
+    'what the device answered is replaced by the server (window closed: %s)',
+    async (closed) => {
+      const api = fakeApi([row('a', { title: 'server' })]);
+      api.labels.mockResolvedValue({ a: 'server' });
+      const { offline, shown } = await ended(api, closed);
+      expect(shown).not.toContain('stored');
+      expect(read.shows()).toBe('server');
+      expect(read.state().status).toBe('success');
+      expect(api[read.fn]).toHaveBeenCalledTimes(1);
+      expect(offline.stored).not.toHaveBeenCalled();
+    },
+  );
+
+  it('nothing of the device is shown when the server does not answer', async () => {
+    const { offline, client, shown } = await ended(deadApi(), false);
+    expect(shown).not.toContain('stored');
+    expect(read.shows()).toBeUndefined();
+    expect(read.state().status).toBe('error');
+    expect(client.getQueryData(read.key)).toBeUndefined();
+    expect(offline.stored).not.toHaveBeenCalled();
+  });
+
+  it('a read of the store that is still running answers nothing any more', async () => {
+    const offline = fakeOffline();
+    offline.connection.current = 'offline';
+    const reading = deferred<unknown>();
+    offline.stored.mockReturnValue(reading.promise);
+    const api = fakeApi([row('a', { title: 'server' })]);
+    api.labels.mockResolvedValue({ a: 'server' });
+    const { render } = await mount(api, offline.runtime, read.node);
+    await render(read.node, null);
+    await did(() => reading.resolve(read.stored));
+    expect(read.shows()).toBe('server');
+    expect(api[read.fn]).toHaveBeenCalledTimes(1);
+  });
+
+  it('a query that is not on screen keeps nothing of the device', async () => {
+    const offline = fakeOffline();
+    offline.connection.current = 'offline';
+    offline.store(read.key, read.stored);
+    const { client, render } = await mount(fakeApi(), offline.runtime, read.node);
+    await render(null);
+    expect(client.getQueryData(read.key)).toBeDefined();
+    await render(null, null);
+    expect(client.getQueryData(read.key)).toBeUndefined();
   });
 });
 
@@ -869,6 +952,16 @@ describe('the device copy', () => {
     await mount(fakeApi([]), fakeOffline().runtime, <RecordProbe />, client);
     await tick(PERSIST_INTERVAL_MS);
     expect(copy.drop).toHaveBeenCalledWith([KEYS.record]);
+  });
+
+  it('drops the older entry of a list whose new answer is too long to store', async () => {
+    const client = createRuntimeQueryClient();
+    const copy = follow(client);
+    const rows = Array.from({ length: DEVICE_LIST_MAX_ROWS + 1 }, (_, n) => row(`r${n}`, {}));
+    await mount(fakeApi(rows), fakeOffline().runtime, <ListProbe />, client);
+    await tick(PERSIST_INTERVAL_MS);
+    expect(copy.keys()).not.toContain(hashKey(KEYS.list));
+    expect(copy.drop).toHaveBeenCalledWith([KEYS.list]);
   });
 
   it('reads one entry by its query key', async () => {

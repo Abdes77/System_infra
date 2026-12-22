@@ -122,6 +122,12 @@ const served = new WeakMap<
   { offline: OfflineRuntime; before: ReturnType<QueryClient['getDefaultOptions']>; stop(): void }
 >();
 
+/** Offline runtimes taken away from their client: a read begun before that asks them no more. */
+const ended = new WeakSet<OfflineRuntime>();
+
+/** True when offline use through `offline` ended (`serveOffline` without it). */
+export const hasEnded = (offline: OfflineRuntime): boolean => ended.has(offline);
+
 /** The offline runtime `client` reads through, if any (`serveOffline`). */
 export const offlineOf = (client: QueryClient): OfflineRuntime | undefined =>
   served.get(client)?.offline;
@@ -138,14 +144,17 @@ export const pollEvery = (client: QueryClient, interval: number): number | false
  */
 export function serveOffline(client: QueryClient, offline: OfflineRuntime | undefined): void {
   const held = served.get(client);
+  if (offline) ended.delete(offline);
   if (held && offline) {
     held.offline = offline;
     return;
   }
   if (held) {
     held.stop();
+    ended.add(held.offline);
     served.delete(client);
     client.setDefaultOptions(held.before);
+    emptyWithoutOffline(client);
   }
   if (!offline) return;
   const before = client.getDefaultOptions();
@@ -168,6 +177,41 @@ export function serveOffline(client: QueryClient, offline: OfflineRuntime | unde
     if (!event.action.manual) answeredByServer(event.query);
   });
   served.set(client, { offline, before, stop });
+}
+
+/** Queries on screen that `emptyWithoutOffline` emptied, until `rereadEmptied` reads them. */
+const emptied = new WeakMap<QueryClient, Set<Query>>();
+
+/**
+ * Offline use ended: what this device answered, and what the server refused, may not be shown any
+ * more, and no window is asked for it from now on. Such queries lose their data before anything
+ * renders again; those on screen are read from the server by `rereadEmptied`.
+ */
+function emptyWithoutOffline(client: QueryClient): void {
+  const marked = client
+    .getQueryCache()
+    .getAll()
+    .filter((query) => deviceHeld.has(query) || refused.has(query));
+  const again = new Set<Query>();
+  for (const query of marked) {
+    deviceHeld.delete(query);
+    refused.delete(query);
+    if (query.getObserversCount() === 0) {
+      client.getQueryCache().remove(query);
+    } else {
+      query.reset();
+      again.add(query);
+    }
+  }
+  if (again.size > 0) emptied.set(client, again);
+}
+
+/** Reads the emptied queries again: call it once they have the options without offline use. */
+export function rereadEmptied(client: QueryClient): void {
+  const queries = emptied.get(client);
+  if (!queries) return;
+  emptied.delete(client);
+  void client.refetchQueries({ type: 'active', predicate: (query) => queries.has(query) });
 }
 
 /** Stops and starts the polling of `client`'s mounted queries as `connection` changes. */

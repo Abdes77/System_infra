@@ -244,10 +244,11 @@ export function persistQueries(
       const entry = entryOf(mark, type?.offDevice ?? []);
       if (!entry) {
         // An answer that is not written leaves no older one of this page behind. With offline use
-        // a record the server no longer has leaves none of an earlier start either: a read
-        // without a connection would bring it back.
-        const gone = mark.data === null && offlineOf(client) !== undefined;
-        if (written.has(hash) || gone) drops.push({ hash, key: mark.queryKey });
+        // a record the server no longer has, and a list too long to write, leave none of an
+        // earlier start either: a read without a connection would bring back what is gone.
+        const outdated =
+          offlineOf(client) !== undefined && (mark.data === null || mark.shape.kind === 'list');
+        if (written.has(hash) || outdated) drops.push({ hash, key: mark.queryKey });
         continue;
       }
       const digest = type?.digest ?? null;

@@ -19,6 +19,7 @@ import { answerLabels, answerList, answerRecord } from '../offline/local.ts';
 import type { PendingView } from '../offline/overlay.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import {
+  hasEnded,
   isFresh,
   isWithheld,
   noteLocalAnswer,
@@ -88,19 +89,22 @@ async function answerWithOffline<T>(
     const answered = await server();
     if (answered !== undefined) return answered;
   }
+  // The window is open, and offline use was not taken away since this read began.
+  const mayAnswer = () => source.open() && !hasEnded(offline);
   let found = held();
-  if (found === undefined && read.device && source.open() && !(query && wasRefused(query))) {
+  if (found === undefined && read.device && mayAnswer() && !(query && wasRefused(query))) {
     const away = connection.state() === 'offline';
     const stored = await read.device(offline);
-    // The connection returned while the store was read: the re-read it started joined this one.
-    if (away && connection.state() !== 'offline') {
+    // The connection returned, or offline use ended, while the store was read: the re-read that
+    // started joined this one.
+    if ((away && connection.state() !== 'offline') || hasEnded(offline)) {
       const answered = await server();
       if (answered !== undefined) return answered;
     }
     // The server's row may have come into the cache meanwhile (a queued change that was sent),
     // and the window may have closed.
     found = held();
-    if (found === undefined && stored !== undefined && source.open()) {
+    if (found === undefined && stored !== undefined && mayAnswer()) {
       if (query) noteLocalAnswer(query, fetch, true);
       return stored;
     }
