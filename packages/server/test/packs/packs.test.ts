@@ -4,7 +4,6 @@
 // applier throws, and the same `NOT_FOUND` for an unknown, malformed or other tenant's id. On the
 // fixture packs `XA` and `XU`; a changed pack is a new registry of a changed clone.
 import { readFileSync } from 'node:fs';
-import { type CountryPack, createRegistry } from '@erp/country-packs';
 import { FIXTURE_PACKS, fixtureRegistry } from '@erp/country-packs/testing';
 import {
   getTenantDb,
@@ -46,6 +45,7 @@ import {
   usePackAppliersForTests,
   usePackRegistryForTests,
 } from '../../src/packs/index.ts';
+import { useVersion, useXa } from './support.ts';
 
 const actor = { userId: newId(), staffId: null, requestId: 'test.packs' };
 const AREAS: readonly PackArea[] = ['invoicing', 'accounting', 'purchasing'];
@@ -135,17 +135,6 @@ const plant = (t: TestTenant, id: string, packId: string, version: string, parts
     [t.tenantId, id, packId, version, JSON.stringify(parts)],
     true,
   );
-
-/** Makes the registry hold `xa` with `change` applied to a clone, beside `xu`. */
-function useXa(change: (pack: CountryPack) => void): void {
-  const xa = structuredClone(FIXTURE_PACKS.xa) as CountryPack;
-  change(xa);
-  usePackRegistryForTests(createRegistry([xa, FIXTURE_PACKS.xu]));
-}
-const useVersion = (version: string) =>
-  useXa((pack) => {
-    pack.version = version;
-  });
 
 interface Call {
   part: string;

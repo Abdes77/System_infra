@@ -45,6 +45,7 @@ import {
   usePackRegistryForTests,
 } from '../../src/packs/index.ts';
 import { testApp } from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, DEAL, type Workspace } from '../procedures/support.ts';
 
 const V0 = FIXTURE_PACKS.xa.version;
@@ -439,21 +440,7 @@ describe('money.packs.* under attack through the API', () => {
 
   beforeAll(async () => {
     ws = await crmWorkspace();
-    const keys = ['money.packs', 'money.entities'];
-    await withConn('migrator', 'platform', async (c) => {
-      for (const key of keys) {
-        await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
-          key,
-        ]);
-      }
-      await c.query(
-        `insert into platform.tenant_overrides (tenant_id, features)
-         values ($1, $2::text::jsonb)
-         on conflict (tenant_id) do update
-           set features = platform.tenant_overrides.features || excluded.features`,
-        [ws.tenantId, JSON.stringify(Object.fromEntries(keys.map((k) => [k, true])))],
-      );
-    });
+    await overrideFeatures(ws.tenantId, { 'money.packs': true, 'money.entities': true });
     const tenant = { id: ws.tenantId, name: 'Hardening Co' };
     ctx = { db: ws.db, actor, tenant, limits: { 'money.entities': 100 } };
     // The default entity, so no entity of a case is the default by itself.

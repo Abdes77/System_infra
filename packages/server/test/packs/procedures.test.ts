@@ -3,7 +3,6 @@
 // `rowVersion`, each refusal of an apply, a throwing applier, the defaults of a country, the feature
 // off (NOT_FOUND), the grant `customize` missing (FORBIDDEN), and careless input, which is a 4xx and
 // writes nothing. The rules themselves are tested with the module (packs.test.ts).
-import { type CountryPack, createRegistry } from '@erp/country-packs';
 import { FIXTURE_PACKS, fixtureRegistry } from '@erp/country-packs/testing';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -12,35 +11,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createEntity } from '../../src/money/entities.ts';
 import { usePackAppliersForTests, usePackRegistryForTests } from '../../src/packs/index.ts';
 import { testApp } from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
+import { type Applied, type Refusal, type Status, useVersion, useXa } from './support.ts';
 
 const seedActor = { userId: null, staffId: null, requestId: 'test.packs.procedures' };
 const V0 = FIXTURE_PACKS.xa.version;
 const V1 = '2027-01-01';
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
-interface Refusal {
-  code: string;
-  data?: { issues?: { path: string; code: string }[]; reason?: string };
-}
-interface Status {
-  legalEntityId: string;
-  country: string | null;
-  packId: string | null;
-  status: string;
-  applied: { version: string; parts: Record<string, string>; appliedAt: string } | null;
-  latestVersion: string | null;
-  rowVersion: number;
-}
-interface Applied {
-  legalEntityId: string;
-  packId: string;
-  packVersion: string;
-  parts: Record<string, string>;
-  appliedAt: string;
-  appliedBy: string | null;
-  version: number;
-}
 interface Defaults {
   packId: string | null;
   allowedStartMonths: number[];
@@ -56,18 +35,7 @@ let defaultId = '';
 beforeAll(async () => {
   on = await crmWorkspace();
   off = await crmWorkspace();
-  await withConn('migrator', 'platform', async (c) => {
-    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
-      'money.packs',
-    ]);
-    await c.query(
-      `insert into platform.tenant_overrides (tenant_id, features)
-       values ($1, '{"money.packs": true}'::jsonb)
-       on conflict (tenant_id) do update
-         set features = platform.tenant_overrides.features || excluded.features`,
-      [on.tenantId],
-    );
-  });
+  await overrideFeatures(on.tenantId, { 'money.packs': true });
   defaultId = (await ensureDefaultEntity(on.db, seedActor, { name: 'Packs Co' })).id;
 }, 180_000);
 
@@ -107,17 +75,6 @@ async function entity(country: string | null, ws: Workspace = on): Promise<strin
   return (await createEntity(ctx, { code, name: `Entity ${code}`, baseCurrency: 'EUR', country }))
     .id;
 }
-
-/** Makes the registry hold `xa` with `change` applied to a clone, beside `xu`. */
-function useXa(change: (pack: CountryPack) => void): void {
-  const xa = structuredClone(FIXTURE_PACKS.xa) as CountryPack;
-  change(xa);
-  usePackRegistryForTests(createRegistry([xa, FIXTURE_PACKS.xu]));
-}
-const useVersion = (version: string) =>
-  useXa((pack) => {
-    pack.version = version;
-  });
 
 /** Everything a call of these procedures may write in a tenant. */
 const holdings = (ws: Workspace = on) =>
