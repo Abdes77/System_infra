@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-19T01:29:12Z",
   "runner": "01LiNewzhKu1ueYmS9iZzi6F",
   "lean": true,
@@ -92,13 +92,17 @@
       "review": "applied"
     },
     "T13ES08a": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "rescue_child": true,
       "flaky_checks": [
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k3 || node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")).K3; if (k && k.value === null && /not measured/.test(String(k.detail))) { console.log(\"K3 not measured: \" + k.detail); process.exit(0); } process.exit(1);'"
       ],
-      "corrected": 1
+      "corrected": 1,
+      "done_at": "2026-12-22T05:35:24Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
@@ -115,14 +119,5 @@
   ],
   "watchdog": "trig_01QB8N827Y7r5XAwt16Xt1E2",
   "runner_started_at": "2026-12-19T01:29:17Z",
-  "last_failure": {
-    "id": "T13ES08a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/checks/t13e-kpi-compare.mjs\" exited with code 1 (twice in a row). Last output:\nK3: start 56.3 (pass), now 64.6 (pass)\nK5: start 6.895 (pass), now 7.97 (pass)\nK6: start {\"navP95Ms\":76.2,\"shellKb\":317.25} (pass), now {\"navP95Ms\":91.9,\"shellKb\":317.29} (pass)\nK7: start 100 (pass), now 100 (pass)\nK1: 0 (pass) 2302 cases, 0 failed; tenant tables covered 91 of 91; tenant procedures covered 205 of 205; tenant jobs covered 46 of 46\nK2: 100 (pass) 12974 of 12974 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5194)\nKX1: 100 (pass) 18 of 18 permission, injection and canary cases pass; at least 14 required\nKX2: 100 (pass) 12 of 12 quality cases pass; at least 10 required\nKX7: 100 (pass) 12 of 12 builder cases pass; at least 12 required\nT13E KPI comparison failed:\n  - K6 is worse: navigation p95 91.9 ms > 76.2 x 1.2 (K6: start {\"navP95Ms\":76.2,\"shellKb\":317.25} (pass), now {\"navP95Ms\":91.9,\"shellKb\":317.29} (pass))",
-    "log": "autobuild/logs/T13ES08a.build.1.log",
-    "at": "2026-12-22T03:43:07Z"
-  },
-  "taken_over_at": "2026-12-21T22:40:45Z",
-  "reason": "correcting the check of T13ES08a (times compared across machines)"
+  "taken_over_at": "2026-12-21T22:40:45Z"
 }
