@@ -196,4 +196,9 @@ describe('chat conversation helpers', () => {
     expect(errorKey('AI_UNAVAILABLE')).toBe('error.unavailable');
     expect(errorKey(undefined)).toBe('error.failed');
   });
+
+  it('maps the refusals of a stored conversation to their history keys', () => {
+    expect(errorKey('CONVERSATION_CLOSED')).toBe('history.closed');
+    expect(errorKey('CONVERSATION_FULL')).toBe('history.full');
+  });
 });

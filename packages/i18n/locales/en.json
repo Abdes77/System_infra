@@ -593,6 +593,10 @@
         "declined": "The assistant declined to answer this.",
         "unavailable": "The assistant is not available right now."
       },
+      "history": {
+        "closed": "This conversation ended because your access changed. Start a new one.",
+        "full": "This conversation is full. Start a new one."
+      },
       "settings": {
         "title": "Title",
         "placeholder": "Input hint"
