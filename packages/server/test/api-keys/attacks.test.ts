@@ -80,6 +80,14 @@ vi.mock('postgres', async (importOriginal) => {
         }
         return typeof value === 'function' ? value.bind(target) : value;
       },
+      // A statement written as a tagged template; any other call of `sql` sends nothing.
+      apply(target, self, args: unknown[]) {
+        const [parts] = args;
+        if (wire.on && Array.isArray(parts) && 'raw' in parts) {
+          wire.log.push({ tenant, text: parts.join('?') });
+        }
+        return Reflect.apply(target as (...args: unknown[]) => unknown, self, args);
+      },
     });
   };
   const connect = (...args: unknown[]) => {
@@ -302,7 +310,7 @@ const told = ({ status, headers, text }: Reply) => {
   expect(requestId).toBeTruthy();
   return { status, headers: rest, text };
 };
-/** The same for calls of an accepted key: without its own count of calls, which each call moves. */
+/** The same without the count of calls in `ratelimit-*`, which each accepted call moves. */
 const toldByKey = (reply: Reply) => {
   const { headers, ...rest } = told(reply);
   const { 'ratelimit-remaining': _left, 'ratelimit-reset': _reset, ...same } = headers;
@@ -507,16 +515,24 @@ describe('T09A case 4: the cookie and the key each open their own surface only',
     expect((await member(a, 'me.get', undefined, app)).status).toBe(200);
     const none = told(await ask(app, a.host, null, 'records/list', LIST));
     for (const key of [null, changedLast(admin.key), ofB.key]) {
-      const reply = await ask(app, a.host, key, 'records/list', LIST, { cookie });
-      expect(told(reply)).toEqual(none);
+      const { keyReads, sent } = await watch(async () => {
+        const reply = await ask(app, a.host, key, 'records/list', LIST, { cookie });
+        expect(told(reply)).toEqual(none);
+      });
+      // Nor is it looked up for a request that is refused: only a key of A is.
+      const statements = sent.filter((s) => !s.text.includes('tenant_runtime'));
+      expect(keyReads).toEqual(key?.includes(hex(a.tenantId)) ? [a.tenantId] : []);
+      expect(statements.filter((s) => s.tenant === null)).toEqual([]);
+      if (keyReads.length === 0) expect(statements).toEqual([]);
     }
-    // With a good key the answer, and every statement behind it, is the one without a cookie.
+    // With a good key the answer, and every statement behind it, is the one without a cookie. Where
+    // the database of A is, which the process asks once a minute, is left out of the comparison.
     const texts = async (headers?: Record<string, string>) => {
       let reply: Reply | undefined;
       const { sent } = await watch(async () => {
         reply = await ask(app, a.host, program.key, 'publicApi/self', undefined, headers);
       });
-      return { body: reply?.body, sent };
+      return { body: reply?.body, sent: sent.filter((s) => !s.text.includes('tenant_runtime')) };
     };
     await texts();
     const plain = await texts();
@@ -558,6 +574,30 @@ describe('T09A case 4: the cookie and the key each open their own surface only',
     },
     CASE_MS,
   );
+
+  it('on /api/rpc a key changes no answer of a procedure that needs no workspace either', async () => {
+    const app = newApp();
+    const others = allProcedures.filter((p) => p.meta.scope !== 'tenant').map((p) => p.name);
+    expect(others).toEqual(expect.arrayContaining(['tenants.mine', 'tenants.handoff']));
+    for (const host of [a.host, APP_HOST]) {
+      const send = async (name: string, headers: Record<string, string>) => {
+        const res = await app.fetch(
+          new Request(`https://${host}/api/rpc/${name.replaceAll('.', '/')}`, {
+            method: 'POST',
+            headers: { origin: `https://${host}`, 'content-type': 'application/json', ...headers },
+            body: JSON.stringify({ json: { tenantId: a.tenantId } }),
+          }),
+        );
+        return { ...toldByKey(await replyOf(res)), cookies: res.headers.getSetCookie() };
+      };
+      for (const name of others) {
+        const anonymous = await send(name, {});
+        const withKey = await send(name, { authorization: `Bearer ${admin.key}` });
+        expect(withKey, `${name} on ${host}`).toEqual(anonymous);
+        if (name.startsWith('tenants.')) expect(withKey.status, name).toBeGreaterThanOrEqual(400);
+      }
+    }
+  });
 
   it('a key opens no sign-in route, file route, hook route or the cron route', async () => {
     const app = newApp();
