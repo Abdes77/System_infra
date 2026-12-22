@@ -228,3 +228,76 @@ These agree with the design's own table. Stopping at the cap depends on the arms
 **Not checked:** part 43's side of the draw (no design yet), and the judge's real day-to-day drift.
 
 cut into tracks: after the blockers
+
+---
+
+<!-- The same reviewer's last look, at head d44ffbd71, 22 December 2026. -->
+
+# Last look at part 44, head `d44ffbd71`
+
+Both blockers of the second look are closed, and the corrections opened nothing that has to hold the cut. Four smaller points are below. Nothing was edited, built or run in the repository. My simulations are `/tmp/claude-0/s/628264993050/scratchpad/review-d44/sim5.mjs` and `/tmp/claude-0/s/628264993050/scratchpad/review-d44/sim6.mjs`.
+
+## 1. The burst rule: closed
+
+My own run used all tenants counted, sliding 10 minutes, quiet weekends and days that differ by a third.
+
+- **Ordinary days:** 0 of 300 histories sent back in 14 days, for every mean from 0.1 to 50 failing units per 10 minutes, with office hours and with a peak hour of four times the mean. With failures arriving in clumps of three: 0, except 0.3 % at a mean of 0.1.
+- **A breakdown of 25 times, beginning at 10:00 on a working day:** caught the same day in 98 to 100 %. Median 2 to 6 minutes with office hours. With a peak hour at 11:00 it takes 8 to 41 minutes, because the threshold was set by the peak, so "3 to 12 minutes" holds for office-hour traffic only.
+- **A version 5 or 10 times worse:** the burst catches 10 times in 74 to 97 % the same day and 5 times in 17 to 63 %, so it cannot be relied on. The split of 5.4 does catch it while a comparison exists:
+
+  | New version fails | Stage 4 (90 %), median counted units | Stage 3 (50 %), median counted units |
+  | --- | --- | --- |
+  | 10 times as often (20 % against 2 %) | 459 | 119 |
+  | 5 times (10 %) | 1,151 | 348 |
+  | 3 times (6 %) | 2,847 | 903 |
+  | twice (4 %) | 7,526 | 2,388 |
+
+  All were sent back in 100 % of runs; equal versions in 1.0 to 1.3 %. After stage 4 nothing sends such a version back, only the warning to staff. The design says so.
+
+### Findings
+
+**1. Should. Design 5.4 ("One tenant is not everybody"), TSI3 Q44.405, decision D57: a breakdown in one tenant that is outside trials is seen by nothing.**
+- What is wrong: a tenant without `automations.trials` still gets the winner. Its units are never drawn, so the split and the figures do not see it, and the burst leaves out the tenant with the most failing units.
+- Failure: a new version that breaks down for one such tenant (its settings, its website) fails there for good. Acts are refused and handed to people, and nobody is told.
+- Correction: when the left-out tenant alone would pass its own threshold (at least 10 units, 3 times its own worst 10 minutes), set that tenant's existing `base` switch by itself and warn staff. At the least, warn.
+
+**2. Should. Design 5.4 ("Two bursts in a row"), TSI3 Q44.405, decision D49, rule 7 of 5.7: the version the first burst sent back stays `returned`.**
+- What is wrong: when the version put back bursts too, the design concludes "the cause lies elsewhere" and stops. The first version was then sent back for a cause that was not its own, and only a person can bring it back.
+- Failure: one outside cause (a code deployment that breaks reading the answer, a provider answering nonsense, or a person provoking refusals in several tenants' chats) takes away the improved version of every automation it reaches, once each, for good.
+- Correction: on `stay: 'elsewhere'`, the version the first burst returned becomes `ready` again and has to win a new trial. Word rule 7 for it.
+
+**3. Note. Design 5.4 ("The worst 10 minutes"), decision D59: the measure can be driven up.**
+- A day just under the threshold is not a burst and counts, so the threshold can rise by almost three times a day and stays for 7 days. One such odd day still leaves a 25-times breakdown caught; two in a row do not.
+- On purpose it needs growing numbers of provoked failures in several tenants and gains little.
+- After 4 burst days of 7 the threshold follows the breakdown and stays high for up to a week after it ends.
+- Correction: let the stored value rise by at most half from one day to the next. The design's own run with traffic grown by half then still holds.
+
+## 2. `never` limits: closed
+
+- **The four that are left** (`other_page`, `other_conversation`, `other_lead`, `budget_change_without_rule`) compare what the run fixed at its start with what code writes. No version, no customer and no staff value can make them differ. A touch now means a fault in code, which is what the 28-day rule and "a corrected deployment ends it" assume.
+- **`defineAutomation`** refuses a `never` with a staff value.
+- **A reply after a stop** stays impossible, by code no version reaches. `packages/server/src/inbox/ai/reply/commit.ts:123-131` throws `TurnLost` for paused or opted out under the lock of the thread row, and `reply/job.ts:185` drops the turn. `withhold` in `send/job.ts:417-460` locks the thread row and sets the message `skipped` with `takeover` or `opted_out`. This is the same for a candidate and for the version in use. TSI5 puts these checks first and measures "nothing sent".
+- **Advertising's money:** the constants of Q44.702 and the guard are unchanged and outside every version. `raise_percent` as `most` only counts and compares.
+
+### Findings
+
+**4. Should. Design 5.2 ("What can change under way is no limit"), TSI5 Q44.605 and Q44.606, decision D50: quiet endings are counted nowhere.**
+- What is wrong: no touch and no failure is right. But stop words and take-overs are also the clearest sign of a reply version that annoys people. `handed_over` counts only refused checks and customers who ask for a person, and the four figures are taken.
+- Failure: a candidate that makes twice as many customers say stop is seen only by the judge's grade, if at all, and by conversion after 30 days at a share of 50 %.
+- Correction: count quiet endings per unit by reason and compare new with old by the split table, like `most`. A provoker cannot choose the arm, so this cannot be turned against a version.
+
+**5. Note. TSI5 Q44.605 and Q44.607 (`why` of `other_conversation`, `other_lead`).** TINB4 matches and merges leads. The `why` should say that the ids compared are the ones the run holds, and that a record merged or deleted meanwhile ends the run quietly, so a merge is never a touch.
+
+## In passing
+
+- Finding 3 of the second look is corrected, but `too_few_figures` is not among the obstacles the improver checks (TSI4 Q44.503). For an automation with thin traffic it would write, pay for and lose a version each time.
+- Findings 4 to 9 are corrected as written.
+
+## Checked and found right
+
+- The burst as a whole number from the package (`burstLeast`), null in the first 7 days, with the same leaving-out in the burst and in the measure.
+- The second burst within 96 hours stops only the burst cause. Touches, the split and the figures still send back.
+- The return is still one transaction, with one lock order (automation, then trial).
+- KSI 2 and KSI 3 now run with working hours, a peak, customers who say stop and persons who take over.
+
+cut into tracks: yes
