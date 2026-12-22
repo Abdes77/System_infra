@@ -52,4 +52,5 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 - How to add a block, record type, feature key, migration, online step or check: `docs/HOWTO.md`.
 - Several chains build at once: `autobuild/COORDINATION.md` is the rule between them (in force since 22 December 2026). Never ask the owner for permission; questions are asked once, when a part is planned.
 - Asked how much is left: run `node autobuild/coord.mjs progress` and answer from it.
+- The owner tells you a rule, a change of plan or a new feature that concerns more than your own task: record it first, `node autobuild/coord.mjs order "<the owner's words>" --chain owner` (a chain session uses its own letter; `--feature` for a new feature), then act. Every chain reads it within the hour (`autobuild/COORDINATION.md`, section 5).
 
