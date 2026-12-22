@@ -58,6 +58,20 @@ function masterKeys(): MasterKey[] {
   return keys;
 }
 
+/**
+ * What is wrong with TENANT_SECRETS_KEYS, as the text of the error `masterKeys` throws (it names
+ * the variable and the entry, never a key), or null when the keys are usable.
+ */
+export function secretsKeysProblem(): string | null {
+  try {
+    masterKeys();
+    return null;
+  } catch (error) {
+    if (error instanceof SecretsUnavailableError) return error.message;
+    throw error;
+  }
+}
+
 /** The key of one tenant: HKDF-SHA256(master, salt, info = tenant id, 32 bytes). */
 function tenantKey(master: Buffer, tenantId: string): Buffer {
   return Buffer.from(hkdfSync('sha256', master, SALT, tenantId, KEY_BYTES));

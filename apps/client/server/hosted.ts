@@ -4,10 +4,12 @@
 // export as a `(req, res)` listener (docs/DECISIONS.md, TDEPS01).
 
 import { assertSigninConfig } from '@erp/server/auth';
+import { warnSsoSecretsConfig } from '@erp/server/sso/secrets';
 import { getRequestListener } from '@hono/node-server';
 import { app } from './index.ts';
 
 // A hosted function has no `start()`: the same start-up checks run when the module loads.
 assertSigninConfig();
+warnSsoSecretsConfig();
 
 export default getRequestListener(app.fetch);

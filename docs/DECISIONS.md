@@ -5170,3 +5170,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - T12ES03: isolation input of `signin_sessions_end_method` uses the method `sso`, which no seeded session holds, because the function is not a dry run; `signin_sessions_sso_required` runs as a dry run like `apply_policy` there.
 - T12ES03: reuse — nothing generic to search for (platform-specific SQL on our own `auth.session` and tenant tables); no package or file copied.
 - T12ES03: `packages/db/test/tenant-tables.test.ts` counts updated (keep 38 to 48 and 36 to 46) for the ten new `keep` tables; not a frozen file, and a count that must follow the manifest.
+- T12ES04: reuse existing secret box (packages/server/src/connectors/secret-box.ts) instead of port of box.ts; TENANT_SECRETS_KEYS instead of TENANT_SECRET_KEY
+- T12ES04: `@erp/server/sso/secrets` export added to `packages/server/package.json` — the client API entries import `warnSsoSecretsConfig` through a package export, as for `@erp/server/auth`.
+- T12ES04: `openClientSecret` throws the box's `SecretsUnavailableError` for a box that opens but holds no `clientSecret` — it is as unusable as a box that does not open, and the message stays the generic one.
+- T12ES04: the warning text includes the secret box's own problem text (names the variable and entry number, never a key) — the operator learns which entry is wrong without a key in the log.
+- T12ES04: reuse — nothing generic to search for (a thin layer over our own secret box); no package or file copied.
