@@ -333,3 +333,4 @@ code).
 | T14E | T14ES10 | independent review of totals in one currency: `convert`, `convertedTotals`, K2 case 2 (permissions; done on Opus at high) | `git log --oneline --grep '^T14ES10'`: 3085942bf, 4a7507a03 |
 | T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |
 | T14F | plan | completeness and architecture critic of the plan (done on Opus at high; autobuild/PLAN_REVIEW.md of the track) | `git log --oneline --grep '^T14F: plan'` |
+| T14F | T14FS02 | independent review of the entity check and the default fill in the save (tenant isolation, permissions; done on Opus at high) | `git log --oneline --grep '^T14FS02'` |

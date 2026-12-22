@@ -1671,3 +1671,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T14F-start | K6 | navigation p95 120.3 ms; shell 319.03 kB gzip | target met; visited p95 120.3 ms, hovered p95 61.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | manual | K3 | list p95 63.5 ms; total 843.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | T14F-start | K6 | navigation p95 96.5 ms; shell 319.02 kB gzip | target met; visited p95 96.5 ms, hovered p95 53.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T14FS02 | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-22 | T14FS02 | K3 | list p95 62.4 ms; total 728.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

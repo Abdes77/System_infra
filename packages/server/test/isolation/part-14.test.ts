@@ -8,15 +8,17 @@
 // B, and in the reverse order, in one process: B's answer is the reference rate, never A's manual
 // rate, and the cache shared by both sources names no tenant. Case 9 (at the very end): the online step
 // 1415_money_default_entity, run for fresh tenants A and B, writes one entity per tenant in its own
-// tenant, and nothing on a second run. Case 3 (the describe before it): the three money
+// tenant, and nothing on a second run. Case 3 (before case 10): the three money
 // tables have row factories and the table-driven suite lists them. Case 2 (at the end): the cron job
 // `money-rates-fetch`, run with tenant A's id, writes nothing of A or B and nothing that names a
 // tenant. Case 1: the reference rates, as the client
 // role. A second put of a stored day changes nothing; each batch of the inputs is refused whole
 // with INVALID_BATCH and stores nothing; the table itself refuses every verb (42501). The inputs
-// are in packages/server/test/isolation-inputs/money.ts. Case 1 owns the codes QB? and the
-// weekdays 75 to 100 days back: before and after, the migrator deletes its codes on any day and
-// every row on a day of its band.
+// are in packages/server/test/isolation-inputs/money.ts. Case 10 (a world of its own, with a
+// `legalEntity` field in A, before case 9): `records.create` and `records.update` in A with B's
+// entity id are VALIDATION `unknown_entity`, the answer for a random id, and write nothing. Case 1
+// owns the codes QB? and the weekdays 75 to 100 days back: before and after, the migrator deletes
+// its codes on any day and every row on a day of its band.
 import './faults.ts';
 import { readFileSync } from 'node:fs';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
@@ -38,6 +40,8 @@ import {
 import { testApp } from '../../src/testing.ts';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import {
+  addEntityField,
+  CASE_ENTITIES,
   FX_BAND,
   FX_FETCH_BUDGET_MS,
   FX_STORED,
@@ -627,6 +631,102 @@ describe('part 14: the money tables of the tenant database', () => {
     const suite = readFileSync(new URL('./tables.test.ts', import.meta.url), 'utf8');
     expect(suite).toContain("n.nspname = 'tenant'");
     expect(suite).toContain('tenantRows[name]');
+  });
+});
+
+describe('part 14: the legalEntity field', () => {
+  let w: World;
+  /** The `legalEntity` field of A's shared type. */
+  const company = newId();
+  /** The entities made here: one of A, one of B. */
+  let ofA = '';
+  let ofB = '';
+
+  const asA = (path: string, input?: unknown) =>
+    callAs(app, { host: w.a.ids.host, cookie: w.a.owner.cookie }, path, input);
+  const makeEntity = async (t: World['a'], input: object): Promise<string> => {
+    const made = await callAs(
+      app,
+      { host: t.ids.host, cookie: t.owner.cookie },
+      'money.entities.create',
+      input,
+    );
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    return (made.data as { id: string }).id;
+  };
+
+  beforeAll(async () => {
+    w = await createWorld(app);
+    const draft = await getDraft(w.a.db);
+    const view = await applyDraftOps(w.a.db, seedActor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [addEntityField(w.a.ids.sharedTypeId, company)] as never,
+    });
+    const versions = await listVersions(w.a.db);
+    await publish(w.a.db, seedActor, {
+      baseVersion: Math.max(...versions.map((v) => v.version)),
+      expectedRev: view.rev,
+    });
+    const published = (await defaultSchemaOf(w.a.ids.tenantId)).types
+      .find((t) => t.id === w.a.ids.sharedTypeId)
+      ?.fields.find((f) => f.id === company);
+    expect(published?.type, 'the legalEntity field of A').toBe('legalEntity');
+    ofA = await makeEntity(w.a, CASE_ENTITIES.a);
+    ofB = await makeEntity(w.b, CASE_ENTITIES.b);
+  }, 180_000);
+
+  /**
+   * `call` with B's entity id is the refusal `unknown_entity` on the field, word for word the answer
+   * for a random id, with nothing of B in it and nothing written in A or B.
+   */
+  const refusedAsRandom = async (call: (entityId: string) => ReturnType<typeof asA>) => {
+    // The entity is a live one of B, so the refusals below are the tenant boundary's.
+    expect((await getEntity(w.b.db, ofB))?.archivedAt).toBeNull();
+    const before = { a: await fingerprint(w.a), b: await fingerprint(w.b) };
+    const foreign = await call(ofB);
+    const random = await call(newId());
+    expect(foreign.status, JSON.stringify(foreign.data)).toBe(422);
+    expect(foreign.data).toMatchObject({
+      code: 'VALIDATION',
+      data: { issues: [{ path: company, code: 'unknown_entity' }] },
+    });
+    expect(foreign).toEqual(random);
+    expect(leaksOf(foreign.data, w.b), 'B in the answer').toEqual([]);
+    expect(JSON.stringify(foreign.data)).not.toContain(ofB);
+    expect(changed(before.a, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(changed(before.b, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  };
+
+  it("part 14 case 10: records.create in A with B's entity id is unknown_entity, as for a random id, and writes nothing", async () => {
+    const create = (entityId: string) =>
+      asA('records.create', {
+        typeId: w.a.ids.sharedTypeId,
+        values: { [w.a.ids.nameFieldId]: 'k1 company', [company]: entityId },
+      });
+    await refusedAsRandom(create);
+    // The control: A's own entity is taken.
+    const own = await create(ofA);
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    expect((own.data as { values: Record<string, unknown> }).values[company]).toBe(ofA);
+  });
+
+  it("part 14 case 10: records.update in A with B's entity id is unknown_entity, as for a random id, and writes nothing", async () => {
+    await refresh(w.a);
+    const update = (entityId: string) =>
+      asA('records.update', {
+        typeId: w.a.ids.sharedTypeId,
+        id: w.a.ids.recordId,
+        expectedVersion: w.a.ids.recordVersion,
+        values: { [company]: entityId },
+      });
+    await refusedAsRandom(update);
+    // The control: A's own entity is taken, on the version that is still the stored one.
+    const own = await update(ofA);
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    expect(own.data).toMatchObject({
+      version: w.a.ids.recordVersion + 1,
+      values: { [company]: ofA },
+    });
   });
 });
 

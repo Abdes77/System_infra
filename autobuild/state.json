@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T04:38:33Z",
   "runner": "01Mqro97PiVsuy8t5npJ2CbE",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T14FS02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2ff5682ab00ceeb4c76bbf9ff4ecb400fada3c82",
+    "issued": false,
+    "issued_at": "2026-12-22T07:47:37Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T14FS01": {
       "status": "done",
@@ -16,7 +25,10 @@
     },
     "T14FS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "K3_STEP=T14FS02 pnpm kpi:k3 --gate"
+      ]
     },
     "T14FS03": {
       "status": "todo",

@@ -48,6 +48,8 @@ import {
   hasStored,
   txTime,
 } from './computed.ts';
+import { defaultEntityIn, type LegalEntity } from './entities.ts';
+import { checkEntityValues, fillDefaultEntity, givenByDefaultEntity } from './entity-values.ts';
 import {
   get,
   type ReadAccess,
@@ -223,6 +225,8 @@ export async function create(
 ): Promise<RecordRow> {
   const type = typeOf(ctx, typeId);
   let access: WriteAccess | undefined;
+  /** The tenant's default entity, when `authorize` had to read it. */
+  let entity: LegalEntity | undefined;
   const hasId = input.id !== undefined;
   const id = hasId ? (input.id as string) : newId();
   let values: ValuesPatch = {};
@@ -231,13 +235,18 @@ export async function create(
     actor: ctx.actor,
     action: 'record.create',
     object: { kind: 'record', id },
-    authorize: async () => {
+    authorize: async (tx) => {
       const allowed = writeAccess(ctx, type, 'create');
       // A numbered field is never required of the caller (records.md §6.8): the store gives its
       // value, so a caller who may not write or see it can still create the record.
       const mustGive = withoutNumberedRequired(type).fields;
-      if (mustGive.some((f) => f.required && allowed.locked.has(f.id))) {
-        throw new ForbiddenError();
+      const cannotGive = mustGive.filter((f) => f.required && allowed.locked.has(f.id));
+      if (cannotGive.length > 0) {
+        // Nor is a `legalEntity` field without a default formula, while the tenant has a default
+        // entity to give it (records.md §6.8). Any other such field refuses.
+        if (!cannotGive.every(givenByDefaultEntity)) throw new ForbiddenError();
+        entity = (await defaultEntityIn(tx)) ?? undefined;
+        if (entity === undefined) throw new ForbiddenError();
       }
       access = allowed;
     },
@@ -262,12 +271,16 @@ export async function create(
         ),
         { id },
       );
-      const result = validateValues(withoutNumberedRequired(type), sent, 'create');
+      // An empty required `legalEntity` field gets the default entity, a locked one too.
+      const filled = await fillDefaultEntity(tx, type, sent, entity);
+      const result = validateValues(withoutNumberedRequired(type), filled, 'create');
       issues.push(...result.issues);
       if (issues.length > 0) throw new ValidationError(issues);
       // Each org unit given must be a live unit of this tenant (design part 12, 2.6).
       await checkOrgUnitValues(tx, type, result.values);
-      values = result.values;
+      // Each legal entity must be a live one of this tenant (design part 14, 4.5).
+      const { locked } = access as WriteAccess;
+      values = await checkEntityValues(tx, type, result.values, undefined, locked);
     },
     apply: async (tx) => {
       // The creator's primary unit fills an empty `orgUnitDefault: 'creator'` field; the condition
@@ -488,8 +501,10 @@ export async function update(
         throw new ValidationError([...issues, ...result.issues]);
       }
       // An org unit that changes must be a live unit of this tenant; one that stays is kept.
-      await checkOrgUnitValues(tx, type, result.values, (step.state.raw as RawRow).vals ?? {});
-      values = result.values;
+      const stored = (step.state.raw as RawRow).vals ?? {};
+      await checkOrgUnitValues(tx, type, result.values, stored);
+      // So must a legal entity that changes; an update never fills one.
+      values = await checkEntityValues(tx, type, result.values, stored);
     },
     apply: async (tx) => {
       const before = step.state.raw as RawRow;
