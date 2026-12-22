@@ -2,7 +2,7 @@
 // header `x-config-preview-roles`. The configuration is resolved as the named roles; record access
 // is the intersection of the previewer's own policy and theirs, always read-only. Naming a role
 // with wider access than the previewer gives no record, field or action beyond the previewer's
-// own, whatever the draft says about that role, and tells nothing about a field hidden from the
+// own, whatever the draft says about that role (a role only the draft has gives nothing), and tells nothing about a field hidden from the
 // previewer through that role's condition; naming a narrower role gives what that role sees;
 // every write is refused, also with `live`. Without the feature `builder.role_preview`, without a
 // builder grant or without the preview header the roles header is ignored, and so is an id that
@@ -315,8 +315,8 @@ describe('a preview as a wider role', () => {
   }, 120_000);
 
   it('stays within the previewer whatever the draft says about the role', async () => {
-    // A publisher with the limited role widens, in the draft, a new role to everything and
-    // views the app as it on the whole draft: still nothing beyond their own.
+    // A publisher with the limited role widens, in the draft, a new role to everything and views
+    // the app as it on the whole draft: the role is not published, so it reads no record at all.
     await hold(g.roleOf['config.publish'], LIMITED_ROLE);
     const everything = {
       read: { allow: true },
@@ -345,11 +345,11 @@ describe('a preview as a wider role', () => {
         ],
       }),
     );
-    const own = await reads(mover(), READ_ONLY);
     for (const preview of [READ_ONLY, LIVE]) {
       const headers = { ...preview, ...as(WIDE_ROLE) };
-      expect(await reads(mover(), headers)).toEqual(own);
-      expect(await writes(mover(), headers, moverDeal)).toEqual([403, 403, 403]);
+      expect(await reads(mover(), headers)).toEqual({ [DEAL]: 403, [COMPANY]: 403, get: 0 });
+      // A record they do not read is not found.
+      expect(await writes(mover(), headers, moverDeal)).toEqual([403, 404, 404]);
       expect((await resolvedAs(mover(), headers)).heldRoleIds).toEqual([WIDE_ROLE]);
     }
     // A non-publisher's preview has the published roles: the draft's role names no live role,
@@ -372,7 +372,7 @@ describe('a preview as a wider role', () => {
       }),
     );
     const d = await g.draft();
-    await ok<View>(
+    const probe = await ok<View>(
       call(admin(), 'builder.draftApply', {
         expectedRev: d.rev,
         ops: [
@@ -402,8 +402,15 @@ describe('a preview as a wider role', () => {
         ],
       }),
     );
+    // Published, so that its condition counts: a role only the draft has reads nothing.
+    await ok(
+      call(admin(), 'builder.publish', {
+        baseVersion: probe.baseVersion,
+        expectedRev: probe.rev,
+      }),
+    );
     try {
-      // Control: the role is live in the draft and its condition works, for the admin, who may
+      // Control: the role is published and its condition works, for the admin, who may
       // see the amount: the deal without one is left out.
       const asAdmin = await ok<{ rows: Row[] }>(
         call(admin(), 'records.list', { typeId: DEAL }, { ...READ_ONLY, ...as(PROBE_ROLE) }),
