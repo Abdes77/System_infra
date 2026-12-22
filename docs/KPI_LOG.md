@@ -1745,3 +1745,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T12FS07 | KA | 100 % (190 passed, 0 failed, 0 flaky, 0 skipped) | target met; pnpm test:e2e, 2125.8 s of the 2400 s limit |
 | 2026-12-22 | T12FS07 | KB | 0 serious findings (29 of 29 pass) | target met; pnpm test:a11y |
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T12F | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 275 ms, p95 3691 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
