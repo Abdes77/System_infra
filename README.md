@@ -23,6 +23,7 @@ Empty.
 - TADF: chain e, since 2026-12-22T14:06Z
 - TADG: chain e, since 2026-12-22T14:06Z
 - TADH: chain e, since 2026-12-22T14:06Z
+- TADT: chain e, since 2026-12-22T14:06Z
 - TADW: chain e, since 2026-12-22T14:06Z
 - TADY: chain e, since 2026-12-22T14:06Z
 
