@@ -285,6 +285,8 @@ function faults(group: GroupName, c: { expect: Expected; limits?: Case['limits']
     if (new Set(t.columns).size !== t.columns.length) out.push(`${t.name}: a repeated column`);
     if (t.rows.some((r) => r.length !== t.columns.length)) out.push(`${t.name}: a row's length`);
     if (t.rows.some((r) => r.every((x) => x === null))) out.push(`${t.name}: an empty row`);
+    if ([t.name, ...t.columns].some((n) => n.length > limits.maxCellChars || LONE.test(n)))
+      out.push(`${t.name}: a name is too long or cut inside a character`);
     const cells = t.rows.flat();
     if (cells.some((x) => x === '')) out.push(`${t.name}: an empty text is not null`);
     if (cells.some((x) => x !== null && (x.length > limits.maxCellChars || LONE.test(x))))
