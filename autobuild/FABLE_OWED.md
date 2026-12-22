@@ -343,3 +343,18 @@ code).
 | TADY | TADYS06b | second look at the first own charge of a customer card: repeats, the 24-hour gap, voiding a running attempt (independent review done on Opus at high) | git log --oneline --grep '^TADYS06b' |
 | TADY | TADYS07a | second look at "money counts when it is paid": the match of tenant, charge, lines and money (independent review done on Opus at high) | git log --oneline --grep '^TADYS07a' |
 | TADY | TADYS07b | second look at the branch in the subscription webhook and at the untouched subscription path (independent review done on Opus at high) | git log --oneline --grep '^TADYS07b' |
+
+
+## Track TADF: wire package for Meta
+
+Run on Opus at high by an agent that did not see the work; the track's plan names no Fable at all.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TADF | TADFS04a (review) | independent review of requests and errors: credentials in a request, `accountOf` | 62fe14e1e, 17659bd26 |
+| TADF | TADFS04b (review) | independent review of money and time | f7ade1d03, 6156676de |
+| TADF | TADFS08 (review) | independent review of changes of money: units, rounding, and the 0 of the account cap | d6f5747c2, 9d8e6392a |
+| TADF | TADFS10 (review) | independent review of lead forms, leads and the signature check of the lead notification | 3aa4410a7, 09d792146 |
+| TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
+| TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
+| TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
