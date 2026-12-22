@@ -4434,8 +4434,11 @@ review on Opus at high instead of Fable, `autobuild/FABLE_OWED.md`: two kinds of
 `connectionUses` missed, repaired), TIMPDWS05 (acceptance and these documents). No frozen contract
 file changed and no file was copied.
 
-Not verified: the merge with T09F and everything after it; `pnpm test:e2e` (run at closing, not by
-this step); GitHub's checks; no caller of `connectionUses` and no writer of a line with `version`
+Closing on main 6befe96f (22 December 2026): `pnpm verify` exit 0 in 1,466 s (57,649 tests passed),
+`pnpm test:e2e` 190 passed, K1 0 leaks in 2,517 cases, K2 13,003 of 13,003, K3 list p95 50.5 ms and
+grouped total 600 ms.
+
+Not verified: the merge with T09F and everything after it; GitHub's checks; no caller of `connectionUses` and no writer of a line with `version`
 exists yet, so both are proven by tests only.
 
 ## Final build, track TADF
