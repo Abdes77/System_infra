@@ -112,8 +112,8 @@
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Additive migrations, eleven template fields and a data file against a column-by-column brief, proven by migrations run twice, the client-role contract, K1, K4 and the table tests; opus at medium because the brief fixes every shape; an independent opus review at high because it adds tenant tables (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md).",
+      "effort": "high",
+      "why": "Additive migrations, eleven template fields and a data file against a column-by-column brief, proven by migrations run twice, the client-role contract, K1, K4 and the table tests; opus at high because it works on the database; an independent opus review at high because it adds tenant tables (Fable owed: the orchestrator adds the row in FABLE_OWED.TINB4.md). Model table of COORDINATION.md section 13 (order 14, 22 December 2026).",
       "depends_on": [],
       "covers": [
         "QINB.60",
@@ -193,8 +193,8 @@
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Extends the shared binding by keys and TINB3's settings pattern with a fixed key table and a zod port of two source registry files, proven by its tests; opus at medium because the brief fixes keys, types and bounds; an opus review at medium checks no duplicate of by-keys.ts or the AI settings parts, nor a second US state list.",
+      "effort": "high",
+      "why": "Extends the shared binding by keys and TINB3's settings pattern with a fixed key table and a zod port of two source registry files, proven by its tests; opus at high because it goes across packages; an opus review at high checks no duplicate of by-keys.ts or the AI settings parts, nor a second US state list. Model table of COORDINATION.md section 13 (order 14, 22 December 2026).",
       "depends_on": [
         "TINB4S01"
       ],
@@ -229,7 +229,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "skip_verify": true,
       "protect": [
@@ -432,9 +432,9 @@
       "title": "Assessment rules: ported assess/* and contract.ts",
       "milestone": "M3",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "medium",
-      "why": "A port of pure code whose own leads and rules tests judge it, with the settings mapping and reuse points fixed by the brief; opus at medium; an opus review at medium checks the cuts and that nothing duplicates main's text, money, ZIP and state helpers.",
+      "why": "A port of pure code whose own leads and rules tests judge it, with the settings mapping and reuse points fixed by the brief; sonnet at medium, a written spec in one package with its tests named; an opus review at high checks the cuts and that nothing duplicates main's text, money, ZIP and state helpers. Model table of COORDINATION.md section 13 (order 14, 22 December 2026).",
       "depends_on": [
         "TINB4S01",
         "TINB4S02"
@@ -469,7 +469,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "skip_verify": true,
       "protect": [
@@ -1033,7 +1033,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The closing documents step (kind accept as TINB3S12, so the run ends on it): added sections whose content the brief lists and greps check; sonnet at medium; an opus review at medium checks the documents and every DECISIONS line against the code, and is the track's last duplicate check (S10 has no reviewer).",
+      "why": "The closing documents step (kind accept as TINB3S12, so the run ends on it): added sections whose content the brief lists and greps check; sonnet at medium; an opus review at high checks the documents and every DECISIONS line against the code, and is the track's last duplicate check (S10 has no reviewer). Model table of COORDINATION.md section 13 (order 14, 22 December 2026).",
       "depends_on": [
         "TINB4S10"
       ],
@@ -1070,7 +1070,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "skip_verify": true,
       "protect": [

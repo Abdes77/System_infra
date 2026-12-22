@@ -99,3 +99,9 @@ One agent (opus) compared `plan.json` and all twelve briefs with the code after 
 - **Not run:** `pnpm kpi:k2 --gate` (stopped for the pause), K3 to K7, the full `pnpm verify`, `pnpm test:e2e`, and the tests `server-admin/test/plans/plans.test.ts`, `server/test/jobs/registry.test.ts`, `server/test/workflows/ai-step*.test.ts` of the new lists.
 - **New check commands tried:** the own-tests check and the time-budget check on two files of `packages/knowledge` (pass; a wrong file count fails), the report-line check (fails without a report), the detached full-verify command with a stand-in for `pnpm` (exit 0 copies the report, exit 3 does not).
 - The KPI commands had written to `docs/KPI_LOG.md` and `autobuild/kpi.json`; both were put back to HEAD.
+
+## Resumed by order 14 of the board (22 December 2026, 20:27 UTC)
+- Models follow `autobuild/COORDINATION.md` section 13 (pull request 121): S01 and S02 are built on opus at high, S05 on sonnet at medium, and every step review runs on opus at high. S10 stays on opus at medium (it runs commands and diagnoses a red suite).
+- Fable: the reviews of tenant isolation and permissions run on opus at high, with a row in `FABLE_OWED.TINB4.md` for each. No agent of this track runs on fable during the build.
+- The red K1 case of 22 December is `config-conversion.test.ts`, over its 5 s limit under load, no leak seen (chain A, pull request 120, FINDINGS). A K1 gate red on that case alone is run again.
+- `ab.mjs` counted the start stopped by the weekly limit as attempt 1 of TINB4S01; no work was done in it.
