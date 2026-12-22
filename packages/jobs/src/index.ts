@@ -18,6 +18,7 @@ export {
   drainOnce,
 } from './drain.ts';
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
+export { BEAT_MS, DISPATCH_EVERY_MS } from './lane.ts';
 export { type RebuildOptions, type RebuildResult, rebuildPointers } from './rebuild.ts';
 export {
   configureJobs,
@@ -51,8 +52,7 @@ export {
   syncSchedules,
 } from './schedules.ts';
 export {
-  BEAT_MS,
-  DISPATCH_EVERY_MS,
+  DATABASES_EVERY_MS,
   reportStray,
   STOP_GRACE_MS,
   type StartWorkerOptions,
