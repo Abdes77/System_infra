@@ -355,7 +355,6 @@ checks; when it gives no number, the limit is ours and the row says so. The desi
 | `style.all.url_in_text` | 0 | no page forbids an address in the text; the nearest is "Using the URL field as an additional line of text", and L-image allows one. Refusing it is ours: the address has a field of its own (TADWS07, curl) | G-features | **no** |
 | `style.all.duplicate` | a line once in an ad | Google: no "unnecessary repetition of names, words, or phrases", also across assets. Microsoft: S-codes 49, "repetitive words". No page of the others | G-repeat | **no** (not for all) |
 | `style.name.repeated_punctuation`, `.symbols`, `.emoji` | 1, 0, 0 | Meta, for a Page's name: no "Symbols (example: ®) or unnecessary punctuation"; nothing about emoji. Used for the `businessName` of every platform | M-page-name | **no** (not for all) |
-
 | `style.name.phone_in_text` | 0 | G-phone: a company whose name is a phone number ("1-800-EXAMPLE") may ask for a review; nobody here can, so it is refused (TADWS07, curl) | G-phone | **no** (not for all) |
 | `style.name.url_in_text` | 0 | Google allows more: "You can use your domain name as your business name, using appropriate spacing between words". A name written as an address ("Cars.com") is refused all the same, which is ours (Q41.309) (TADWS07, curl) | G-name | **no** |
 

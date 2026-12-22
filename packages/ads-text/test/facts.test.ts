@@ -130,6 +130,7 @@ describe('a proven claim', () => {
     ['Drains from $49+', '$49+'],
     ['Drains from $49/hr', '$49/hr'],
     ['Drains from $49 a week', '$49 a week'],
+    ['Drains from $49 monthly', '$49 monthly'],
     ['Drains from US$49', 'US$49'],
     ['Drains therefrom $49', '$49'],
     ['From $49 to $99', '$99'],
@@ -176,6 +177,12 @@ describe('a proven claim', () => {
 });
 
 describe('an own brand', () => {
+  it('is itself with a sign behind it', () => {
+    expect(found('Best Bread™, warm', { brands: ['Best Bread'] })).toEqual([]);
+    expect(found('Best™ bread')).toEqual(['superlative_unproven Best']);
+    expect(found('As on Google™')).toEqual(['platform_name Google']);
+  });
+
   it('allows the figures and claims inside it', () => {
     const brands = ['1st Street Plumbing', 'Best Free Bread'];
     expect(found('1st Street Plumbing at home', { brands })).toEqual([]);
@@ -213,6 +220,27 @@ describe('another brand', () => {
     expect(found(line, { otherBrands })).toContain(`other_brand ${part}`);
   });
 
+  it.each([
+    ['Nicer than Norvale™', 'Norvale'],
+    ['Nicer than Norvale℠ beans', 'Norvale'],
+    ['Nicer than Corner Fit', 'Corner Fit'],
+    ['Nicer than corner–fit', 'corner–fit'],
+    ['Nicer than Barnabys', 'Barnabys'],
+    ['Nicer than Barnaby’s', 'Barnaby’s'],
+  ])('is refused in "%s", as it is commonly written', (line, part) => {
+    const others = ['Norvale', 'Corner-Fit', "Barnaby's"];
+    expect(found(line, { otherBrands: others })).toEqual([`other_brand ${part}`]);
+    expect(foundInName(line, { otherBrands: others })).toContain(
+      `businessName other_brand ${part}`,
+    );
+  });
+
+  it('is not looked for as a common word that its signs keep apart', () => {
+    const others = ["A's", "L'A", 'B-'];
+    expect(found('As good as la plan B', { otherBrands: others })).toEqual([]);
+    expect(found("The A's", { otherBrands: others })).toEqual(["other_brand A's"]);
+  });
+
   it.each(['Petals and stems', 'Novale beans'])('is none in "%s"', (line) => {
     expect(found(line, { otherBrands })).toEqual([]);
   });
@@ -235,6 +263,8 @@ describe('businessName', () => {
     ['www.example.net Movers', 'url_in_text www.example.net'],
     ['Cedar ★ Lane', 'symbols ★'],
     ['Cedar \u{1f600}', 'emoji \u{1f600}'],
+    ['Cedar $2125550142', 'phone_in_text 2125550142'],
+    ['1800FLOWERS', 'phone_in_text 1800FLOWERS'],
     ['Cedar!!', 'repeated_punctuation !!'],
     ['Cedar on Google', 'platform_name Google'],
     ['Holy Shit Bakery', 'shocking Shit'],
@@ -346,6 +376,11 @@ describe('a phone number', () => {
     '1-800-FLOWERS',
     '1-800-flowers',
     '212-555-HELP',
+    '1800FLOWERS',
+    '1800flowers',
+    '1800-FLOWERS',
+    '(800)FLOWERS',
+    '2,125,550,142',
   ])('is refused as %s on every platform, also when it is proven', (number) => {
     const line = `Call ${number} now`;
     for (const platform of PLATFORMS) {
@@ -365,6 +400,10 @@ describe('a phone number', () => {
     'Homes $250,000-300,000',
     'Homes of 1500-2500 sq ft',
     'Over 1,000,000 served',
+    'Homes from $1250000',
+    'Sales of $1,250,000,000',
+    'An 1855-Victorian home',
+    'Más de 1 800 clientes',
     'Open 24/7, 365 days',
     'Rated 4.9 (12,345 reviews)',
     '$49.99, $59.99, 9.5%',
@@ -398,6 +437,7 @@ describe('a web address', () => {
     ['ejemplo punto com'],
     ['example[.]com'],
     ['example,com'],
+    ['example.com.y'],
   ])('is refused as %s on every platform, also when it is proven', (address) => {
     const line = `Order at ${address}, today.`;
     for (const platform of PLATFORMS) {

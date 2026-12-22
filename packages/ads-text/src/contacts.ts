@@ -18,8 +18,9 @@ const YEAR = '(?:19|20)\\d\\d';
 /** Amounts, percentages, times, dates and the numbers of licences. */
 const NOT_PHONE = new RegExp(
   [
-    '\\p{Sc}\\s?\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?(?!\\d|[-.,]\\d)',
-    '(?<![\\d,])\\d{1,3}(?:,\\d{3})+(?!\\d|,\\d)',
+    // More digits than these are a phone number behind a sign, or with commas: "$2125550100".
+    '\\p{Sc}\\s?(?:\\d{1,3}(?:,\\d{3})+|\\d{1,7})(?:\\.\\d{1,2})?(?!\\d|[-.,]\\d)',
+    '(?<![\\d,])\\d{1,3}(?:,\\d{3}){1,2}(?!\\d|,\\d)',
     '(?<!\\d[-.\\s]?)\\d+(?:[.,]\\d+)?\\s?%',
     `(?<!\\d[-.\\s]?)${HOUR}(?:\\s?-\\s?${HOUR})?(?![-.:\\s]?\\d)`,
     `(?<!\\d[-./\\s]?)(?:\\d{1,2}([-./])\\d{1,2}\\1${YEAR}|${YEAR}([-./])\\d{1,2}\\2\\d{1,2})(?![-./\\s]?\\d)`,
@@ -54,6 +55,9 @@ const LETTERS = new RegExp(
   [
     `${NO_LETTER}(?:\\+?1${SIGN}{1,2})?\\(?(?:${TOLL_FREE}\\)?${SIGN}{1,2}|\\d{3}\\)?${JOIN}|\\d{3}\\) )(?=(?:\\d|${SIGN}){0,8}[A-Z])[A-Z\\d](?:${SIGN}?[A-Z\\d]){6,}(?![\\p{L}\\d])`,
     `${NO_LETTER}\\+?1${SIGN}${TOLL_FREE}${JOIN}[\\p{L}\\d](?:${JOIN}?[\\p{L}\\d]){6,}`,
+    // "1800flowers"; "800FLOWERS" and "1800-FLOWERS" in capitals only: "1855-victorian" is a year.
+    `${NO_LETTER}\\+?1${JOIN}?\\(?${TOLL_FREE}\\)?\\p{L}{7,}`,
+    `${NO_LETTER}(?:\\+?1${SIGN}?)?\\(?${TOLL_FREE}\\)?${JOIN}?[A-Z](?:${JOIN}?[A-Z]){6,}(?![\\p{L}\\d])`,
   ].join('|'),
   'gu',
 );
@@ -111,14 +115,13 @@ const LONGEST = 253;
  * is refused too, and wrong anyway. "Node.js", "EE.UU." and "p.ej." are none.
  */
 function isDomain(host: string): boolean {
-  const labels = host.split(/[.。]/u);
-  const ending = /^\p{L}[\p{L}\p{M}\p{N}]+(?![^_-])|^xn--/u.exec(labels.at(-1) ?? '')?.[0];
-  return (
-    labels.length > 1 &&
-    ending !== undefined &&
-    !notDomainEndings.includes(ending) &&
-    !notDomains.includes(host)
-  );
+  if (notDomains.includes(host)) return false;
+  // Any part behind the first: in "example.com.y" the sentence goes on without a space.
+  const [, ...labels] = host.split(/[.。]/u);
+  return labels.some((label) => {
+    const ending = /^\p{L}[\p{L}\p{M}\p{N}]+(?![^_-])|^xn--/u.exec(label)?.[0];
+    return ending !== undefined && !notDomainEndings.includes(ending);
+  });
 }
 
 export function webAddresses(text: string, folded: FoldedLine): Place[] {

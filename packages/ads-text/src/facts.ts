@@ -31,16 +31,26 @@ const isUsable = (entry: string): boolean => {
   return /[\p{L}\p{N}]/u.test(text) && [entry.trim(), text].every((one) => [...one].length > 1);
 };
 
-/** "Peinália" is also looked for as "Peinalia". */
-const withoutAccents = (entry: string): string =>
-  foldLine(entry).text.normalize('NFD').replace(/\p{M}/gu, '');
+/**
+ * The other ways a brand is commonly written: "Peinália" as "Peinalia", "Corner-Fit" as "Corner Fit"
+ * and "Barnaby's" as "Barnabys". Not "A's" or "L'A": they would be the words "as" and "la".
+ */
+function spellingsOf(entry: string): string[] {
+  const { text } = foldLine(entry);
+  const accents = [text, text.normalize('NFD').replace(/\p{M}/gu, '')];
+  const hyphens = accents.flatMap((one) => [
+    one,
+    one.replace(/(?<=[\p{L}\p{N}])-(?=[\p{L}\p{N}])/gu, ' '),
+  ]);
+  return hyphens.flatMap((one) => [one, one.replace(/(?<=\p{L}{3})'(?=s(?![\p{L}\p{N}]))/gu, '')]);
+}
 
 export function factsOf({ proven, brands, otherBrands }: TextFacts): Facts {
   const usable = [proven, brands, otherBrands].map((entries) => entries.filter(isUsable));
   const [claims = [], own = [], others = []] = usable;
   const findAllowed = wordFinder([...claims, ...own], 'phrase');
   const findOwn = wordFinder(own, 'phrase');
-  const findOther = wordFinder([...others, ...others.map(withoutAccents)], 'phrase');
+  const findOther = wordFinder(others.flatMap(spellingsOf), 'phrase');
   return {
     lifted: (line) => placesInside(findAllowed(line)),
     otherBrands: (line) => {

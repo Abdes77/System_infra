@@ -111,7 +111,21 @@
     "mes",
     "meses",
     "año",
-    "años"
+    "años",
+    "weekly",
+    "biweekly",
+    "monthly",
+    "yearly",
+    "annual",
+    "annually",
+    "semanal",
+    "semanales",
+    "quincenal",
+    "quincenales",
+    "mensual",
+    "mensuales",
+    "anual",
+    "anuales"
   ],
   "units": [
     "hour",

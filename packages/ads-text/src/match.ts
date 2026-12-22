@@ -30,9 +30,14 @@ const APOSTROPHE = /[‘’‛ʼʹ′´`＇]/gu;
 const HYPHEN = /[\u2010-\u2013]/gu;
 const WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u;
 
+/** Signs behind a name. NFKC makes the letters "tm" of one, and "Google™" would be another word. */
+const NAME_MARK = /^[™℠]/u;
+
 /** Apostrophes come first: NFKC makes a space and a mark of "´". */
 const foldPart = (part: string): string =>
-  part.replace(APOSTROPHE, "'").normalize('NFKC').toLowerCase().replace(HYPHEN, '-');
+  NAME_MARK.test(part)
+    ? part
+    : part.replace(APOSTROPHE, "'").normalize('NFKC').toLowerCase().replace(HYPHEN, '-');
 
 export function foldLine(line: string): FoldedLine {
   const from: number[] = [];

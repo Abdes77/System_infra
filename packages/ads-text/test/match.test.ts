@@ -110,6 +110,14 @@ describe('offsets into the line as given', () => {
     expect(places('an oﬃce', ['office'])).toEqual([{ from: 3, to: 7 }]);
   });
 
+  it('stand before "™" and "℠", which are no letters of the word', () => {
+    expect(places('Free™ free℠', ['free'])).toEqual([
+      { from: 0, to: 4 },
+      { from: 6, to: 10 },
+    ]);
+    expect(places('Freetm', ['free'])).toEqual([]);
+  });
+
   it('hold when NFKC makes it shorter, or the letters are pairs', () => {
     expect(places('Cafe\u0301 free', ['free'])).toEqual([{ from: 6, to: 10 }]);
     expect(places('\u{1f600} \u{1d41f}\u{1d42b}\u{1d41e}\u{1d41e}!', ['free'])).toEqual([
