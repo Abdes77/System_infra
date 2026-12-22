@@ -27,8 +27,9 @@
 //      command id is answered by the store's replay.
 //   4. Update the conversation's `last_message_at`, `last_message_preview` and its empty customer
 //      fields, and the lead's `channels`, `last_message_at`, `last_message_preview`,
-//      `last_channel` (and its empty email and phone): a value only moves forward in time, so a
-//      repeat changes nothing.
+//      `last_channel` (and its empty email and phone, but never with what a website visitor typed
+//      on a lead someone else is on): a value only moves forward in time, so a repeat changes
+//      nothing.
 //   5. Finish with the run's one `ctx.commit`: the thread's counters, `inbox_lead_state` (unread
 //      + 1, the times), the row `stored` with `payload` cleared, the event
 //      `inbox.message.stored` and the notification `inbox.message.received` (QINB.16, TINBS12)
@@ -80,12 +81,14 @@ import {
 } from './channels/contract.ts';
 import { channelAdapter } from './channels/registry.ts';
 import { applyOptOutWord, optOutWordOf } from './handoff/opt-out.ts';
+import { leadScope } from './lead-scope.ts';
 import {
   type LeadKey,
   leadLockKeys,
   normalizeLeadKeys,
   provenKeys,
   resolveLead,
+  UNPROVEN_KEY_CHANNELS,
 } from './leads-resolve.ts';
 import { mediaFetchEvent } from './media.ts';
 import { inboxRecords } from './records.ts';
@@ -239,7 +242,12 @@ async function ingestOnce(
   checkCut(ctx);
   const preview = cut(oneLine(bodyOf(message) ?? ''), PREVIEW_MAX);
   await updateConversation(store, bindings, conversationId, message, keys, at, preview);
-  await updateLead(store, bindings, leadId, channel.kind, message, keys, at, preview);
+  // An email or phone a website visitor only typed never becomes the contact of a lead someone
+  // else is on (`lead-scope.ts`): anything that writes to the lead's address would reach the
+  // visitor. The members see it on the conversation.
+  const typed = keys.length > 0 && UNPROVEN_KEY_CHANNELS.includes(channel.kind);
+  const contact = typed && !(await leadScope(ctx.db, conversationId, leadId))?.whole ? [] : keys;
+  await updateLead(store, bindings, leadId, channel.kind, message, contact, at, preview);
   await ingestHooks.afterStep?.(4, messageId);
 
   // Who hears about it: read before step 5, with no transaction open.

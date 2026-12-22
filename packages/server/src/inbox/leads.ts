@@ -699,20 +699,34 @@ async function unreadLeads(
   };
 }
 
+/** Of the conversations `ids` (at most 200) those the caller may read that are the lead's. */
+async function conversationsAmong(
+  store: RecordStore,
+  b: InboxBindings,
+  lead: RecordRow,
+  ids: readonly string[],
+): Promise<RecordRow[]> {
+  const rows = await store.getMany(b.inbox_conversation.typeId, [...ids]);
+  return rows.filter((r) => r.values[b.inbox_conversation.fields.lead] === lead.id);
+}
+
 /**
  * `inbox.leads.timeline` (design 13 L4): the messages of the lead's conversations the caller may
  * read, newest first (`sent_at`, then id), through `store.list` with a filter of conversation ids
- * the store returned. `NotFoundError` unless the caller may read the lead.
+ * the store returned. `NotFoundError` unless the caller may read the lead. `among`: only these
+ * conversations of the lead (the AI's turn: the conversation's scope, `lead-scope.ts`).
  */
 export async function leadTimeline(
   db: TenantDb,
   store: RecordStore,
   b: InboxBindings,
-  input: { leadId: string; cursor?: string; limit?: number },
+  input: { leadId: string; cursor?: string; limit?: number; among?: readonly string[] },
 ): Promise<Page<MessageItem>> {
   const lead = await readable(store, b.lead.typeId, input.leadId);
   if (!lead) throw new NotFoundError();
-  const conversations = await leadConversations(store, b, lead);
+  const conversations = input.among
+    ? await conversationsAmong(store, b, lead, input.among)
+    : await leadConversations(store, b, lead);
   if (conversations.length === 0) return { items: [], nextCursor: null };
   // In id order, so the filter (and so the cursor) stays the same while the set does.
   const ids = idsOf(conversations).sort();

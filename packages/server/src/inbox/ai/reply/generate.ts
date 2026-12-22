@@ -17,6 +17,7 @@ import type { RecordRow } from '@erp/records';
 import type { AiRoute } from '../../../adapters/model.ts';
 import type { InboxBindings } from '../../binding.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
+import { leadScope } from '../../lead-scope.ts';
 import { leadTimeline, TIMELINE_LIMIT_MAX } from '../../leads.ts';
 import type { LeadKey } from '../../leads-resolve.ts';
 import type { InboxRecords } from '../../records.ts';
@@ -48,7 +49,7 @@ const KEPT_OUT_STATES: ReadonlySet<string> = new Set([
 /** What a turn is built from, read through the system store before the model is asked. */
 export interface ReplyContext {
   input: TurnInput;
-  /** The lead's proven keys (its email and phone), for the guard's private-data rule. */
+  /** The keys of the conversation's scope (email, phone), for the guard's private-data rule. */
   leadKeys: LeadKey[];
 }
 
@@ -86,8 +87,9 @@ function historyItem(
 
 /**
  * Step 4: the turn's context, with no transaction open. The conversation record and its lead,
- * the lead's messages across its conversations (`leadTimeline`, the lead's own conversations
- * only), keeping customer messages and outbound ones that are queued or sent (no draft, skipped
+ * the lead's messages across the conversations of this one's scope (`leadScope`: those a proven
+ * key joins to it, so a lead joined by what a website visitor typed gives nothing of the other
+ * person, in either direction, no name, channel or key either), keeping customer messages and outbound ones that are queued or sent (no draft, skipped
  * or failed one); this conversation's `unanswered` newest customer messages; the channel's kind
  * and capabilities. Null when the conversation or its lead cannot be read.
  */
@@ -109,7 +111,13 @@ export async function readContext(
   const lead = await store.get(b.lead.typeId, leadId);
   if (!lead) return null;
 
-  const page = await leadTimeline(db, store, b, { leadId: lead.id, limit: TIMELINE_LIMIT_MAX });
+  const scope = await leadScope(db, conversation.id, lead.id);
+  if (!scope) return null;
+  const page = await leadTimeline(db, store, b, {
+    leadId: lead.id,
+    limit: TIMELINE_LIMIT_MAX,
+    among: scope.conversationIds,
+  });
   const conversationField = b.inbox_message.fields.conversation;
   /** Newest first, as the timeline gives them. */
   const kept: { item: TurnHistoryItem; conversationId: string }[] = [];
@@ -145,11 +153,12 @@ export async function readContext(
       (entry.item.author === 'ai' || entry.item.author === 'member'),
   );
 
+  // The lead's record is this person's only when the scope is the whole lead.
   const lf = b.lead.fields;
-  const channels = lead.values[lf.channels];
-  const leadKeys: LeadKey[] = [];
-  const email = str(lead.values[lf.email]);
-  const phone = str(lead.values[lf.phone]);
+  const channels = scope.whole ? lead.values[lf.channels] : scope.channels;
+  const leadKeys: LeadKey[] = scope.whole ? [] : scope.keys;
+  const email = scope.whole ? str(lead.values[lf.email]) : null;
+  const phone = scope.whole ? str(lead.values[lf.phone]) : null;
   if (email) leadKeys.push({ kind: 'email', value: email } as LeadKey);
   if (phone) leadKeys.push({ kind: 'phone', value: phone } as LeadKey);
   return {
@@ -161,7 +170,7 @@ export async function readContext(
         capabilities: CHANNEL_CAPABILITIES[input.channelKind],
       },
       lead: {
-        name: str(lead.values[lf.name]),
+        name: scope.whole ? str(lead.values[lf.name]) : scope.name,
         channels: Array.isArray(channels) ? channels.filter(isChannelKind) : [],
       },
       history,

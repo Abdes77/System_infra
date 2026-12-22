@@ -45,6 +45,13 @@ export const PROVEN_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind
 };
 
 /**
+ * The channels whose keys only join a lead, unproven: the website chat's email and phone are what
+ * the visitor typed. What acts without a member in between (the AI's context, its guard, its
+ * handover) never crosses such a join: `lead-scope.ts`.
+ */
+export const UNPROVEN_KEY_CHANNELS: readonly ChannelKind[] = ['widget'];
+
+/**
  * The keys a channel proves for the sender of `message`: from the sender fields the adapter
  * filled from the provider (the email channel's sender address is the identity itself), never
  * from the message text. Not yet normalized.
