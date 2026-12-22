@@ -8,7 +8,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { isMember } from '../../src/auth/index.ts';
+import { invitedHere, isMember } from '../../src/auth/index.ts';
 import { scimRouteWith } from '../../src/routes/scim.ts';
 import { provisioningHooks } from '../../src/scim/provision.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
@@ -115,6 +115,21 @@ const sessionsOf = async (userId: string, t: Tenant) =>
       [userId, t.tenantId],
     )
   ).map((r) => r.host);
+
+/** An open invitation of a tenant for an address, naming a role; its id. */
+async function invite(t: Tenant, email: string): Promise<string> {
+  const id = newId();
+  await sql(
+    `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
+     select $1::uuid, m.organization_id, $3, $4, 'pending', now() + interval '1 day', m.user_id
+       from auth.member m where m.organization_id = $2::uuid order by m.created_at limit 1`,
+    [id, t.tenantId, email, newId()],
+  );
+  return id;
+}
+const invitationStatus = async (id: string) =>
+  (await sql<{ status: string }>('select status from auth.invitation where id = $1::uuid', [id]))[0]
+    ?.status;
 
 /** A role, a unit and a group of the person in `a`. */
 async function giveAccess(userId: string): Promise<void> {
@@ -312,6 +327,35 @@ describe('a user the directory takes away', () => {
     );
     expect(elsewhere).toEqual([{ n: 1 }]);
   });
+
+  it.each(REMOVALS)(
+    '%s: an invitation they still hold is no way back, others keep theirs',
+    async (_, request, status) => {
+      // Invited by an administrator, then created by the directory before they accepted.
+      const userName = address();
+      const mine = await invite(a, userName);
+      const others = [await invite(a, address()), await invite(b, userName)];
+      const { id, userId } = await create(userName);
+      expect(await invitedHere(a.tenantId, userId)).toBe(true);
+      expect(await statusOf(...request(id, userName))).toBe(status);
+      expect(await invitedHere(a.tenantId, userId)).toBe(false);
+      expect(await invitationStatus(mine)).toBe('canceled');
+      expect(await Promise.all(others.map(invitationStatus))).toEqual(['pending', 'pending']);
+      const audit = await rows(
+        a,
+        `select actor_user_id, request_id, detail from tenant.audit_log
+          where tenant_id = $1::uuid and action = 'invitation.cancel' and object_id = $2`,
+        [mine],
+      );
+      expect(audit).toEqual([
+        { actor_user_id: null, request_id: via, detail: { email: userName } },
+      ]);
+      // An open one holds a seat, which the tests of the seat limit count.
+      await sql(`update auth.invitation set status = 'canceled' where id = any($1::uuid[])`, [
+        others,
+      ]);
+    },
+  );
 
   it('loses what came back in between when the deactivation is repeated', async () => {
     const { id, userId } = await busyUser();

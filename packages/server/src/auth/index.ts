@@ -65,6 +65,7 @@ export {
  */
 export const authWorkspaceOf = workspaceOf;
 export {
+  cancelInvitationsOf,
   countSeats,
   findMember,
   type InvitationRow,

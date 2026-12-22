@@ -1,6 +1,6 @@
 // What a change of a directory user does to the person (docs/design/part-12.md 2.19, 2.21; SPEC
 // Q12.61; step T12ES12b): an active user is a member of the tenant; one deactivated or deleted has no
-// membership, no session, no role, no unit and no group left there when the directory gets its
+// membership, session, open invitation, role, unit or group left there when the directory gets its
 // answer. The person's account and what they have in other tenants are never touched.
 //
 // The membership and the sessions are in the platform database, everything else in the tenant's, so
@@ -12,7 +12,13 @@
 import { type Actor, getTenantDb, platformApi } from '@erp/db';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { recordChange } from '../auth/changes.ts';
-import { type ClientAuth, invitedHere, isMember, removeOrganizationMember } from '../auth/index.ts';
+import {
+  type ClientAuth,
+  cancelInvitationsOf,
+  invitedHere,
+  isMember,
+  removeOrganizationMember,
+} from '../auth/index.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { findPerson } from '../sso/identity.ts';
 import { addMembership, requireSeat } from '../sso/membership.ts';
@@ -83,14 +89,22 @@ async function removePerson(
   actor: Actor,
   { auth, betweenDatabases }: ProvisionOptions,
 ): Promise<void> {
-  // The membership before the sessions, so a sign-in beside this request finds no member.
-  const memberId = await removeOrganizationMember(tenantId, userId, auth);
+  let cancelled: { id: string; email: string }[] = [];
+  let memberId: string | null = null;
   try {
+    // An open invitation is a way in for someone who is no member, and the directory's own create
+    // leaves it open.
+    cancelled = await cancelInvitationsOf(tenantId, userId, auth);
+    // The membership before the sessions, so a sign-in beside this request finds no member.
+    memberId = await removeOrganizationMember(tenantId, userId, auth);
     await platformApi().signin_sessions_end_in_tenant(userId, tenantId);
   } finally {
-    // Also when the sessions failed: the next try finds no member and could not write it.
+    // Also when a later one failed: the next try finds nothing left and could not write them.
     if (memberId !== null) {
       await recordChange(tenantId, actor, 'member.remove', memberId, { userId });
+    }
+    for (const { id, email } of cancelled) {
+      await recordChange(tenantId, actor, 'invitation.cancel', id, { email });
     }
   }
   await betweenDatabases?.();
@@ -99,7 +113,7 @@ async function removePerson(
 
 /**
  * Takes the person of a directory user out of the tenant, whatever the row says (a deleted one too):
- * membership, sessions, roles, units and groups. Everything is looked for again on every call, so a
+ * open invitation, membership, sessions, roles, units and groups. Everything is looked for again on every call, so a
  * repeated one finishes what a failure left. The row is the caller's to write.
  */
 export async function deprovision(

@@ -2,7 +2,7 @@
 // library's server API (docs/ARCHITECTURE.md section 11). Handlers use these functions and never
 // the `auth` tables. A function that acts for a person takes the request's `headers` (their
 // session cookie): the library checks the session and the organization (id = tenant id).
-import { authDb } from '@erp/db';
+import { authDb, platformApi } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import { createAuth } from './index.ts';
 import { instanceOf, invitationRoles, roleIdsOf } from './instance.ts';
@@ -222,7 +222,8 @@ export async function findMember(
 
 /**
  * Every pending invitation of the tenant, read from the library's own store in one read sized by
- * a count (as `listTenantMembers`). Only after the library allowed the caller to list them.
+ * a count (as `listTenantMembers`). Only after the library allowed the caller to list them, or for
+ * server code without a caller that shows them to nobody (`cancelInvitationsOf`).
  */
 async function pendingInvitations(
   tenantId: string,
@@ -410,6 +411,38 @@ export async function removeOrganizationMember(
   const { adapter } = await instanceOf(auth ?? createAuth()).$context;
   await adapter.delete({ model: 'member', where: [{ field: 'id', value: member.memberId }] });
   return member.memberId;
+}
+
+/**
+ * Cancels the open invitations of the tenant to the user's address, for a caller without a session
+ * (the tenant's directory): an open one lets a person who is no member sign in and join. Returns
+ * those cancelled; the caller records `invitation.cancel`.
+ */
+export async function cancelInvitationsOf(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<{ id: string; email: string }[]> {
+  const { adapter, internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
+  const email = (await internalAdapter.findUserById(userId))?.email?.trim().toLowerCase() ?? '';
+  // Asked first: most people have none, and the list below is all of the tenant's.
+  if (email === '' || !(await platformApi().signin_invitation_open(tenantId, email))) return [];
+  const cancelled: { id: string; email: string }[] = [];
+  for (const invitation of await pendingInvitations(tenantId, auth)) {
+    if (invitation.email.toLowerCase() !== email) continue;
+    // As the library's own cancellation: only while it is still pending.
+    const done = await adapter.incrementOne({
+      model: 'invitation',
+      where: [
+        { field: 'id', value: invitation.id },
+        { field: 'status', value: 'pending' },
+      ],
+      increment: {},
+      set: { status: 'canceled' },
+    });
+    if (done) cancelled.push({ id: invitation.id, email: invitation.email });
+  }
+  return cancelled;
 }
 
 /** The tenants the signed-in user is a member of, with the hostname stored by provisioning. */
