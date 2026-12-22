@@ -5301,3 +5301,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS02: `csv-parse` 7 stands in `allowedMajor` of `tools/checks/pins.mjs` beside its catalog line 7.0.3 (MIT; autobuild/CHAIN_E.md difference 10), the same two lines that track TADB writes.
 - TADTS02: `src/csv.ts` reads with `csv-parse/browser/esm/sync`: with Node's `Buffer` global deleted, `csv-parse/sync` throws "Buffer is not defined" and the browser build reads the line.
 - TADTS02: a stand-in of `src/not-built.ts` says effect `change` for every operation, reads included, so that nothing takes an unbuilt member for a harmless read.
+- TADTS03: code 40050 (repeated request) is class `conflict` with outcome `unknown`; Q41.904 would give `not_applied`. The first request may have been carried out, and the contract allows `not_applied` only when TikTok certainly did nothing.
+- TADTS03: the refusal codes of Q41.906 got four more: `day_invalid`, `amount_invalid`, `id_invalid` and `marker_missing`, because no code of the list says what is wrong with such an input.
+- TADTS03: beside whole numbers of 16 digits and more, any other number of an answer that a double would change (`90071992547409.91`, `1e400`) also comes back as the text TikTok wrote; every number a double holds stays a number.
+- TADTS03: `toAmount` refuses (`amount_precision`) a currency that TikTok's table (doc 1772544628718594) does not list, and an amount of so many digits that the JSON number would be another one. `fromAmount` reads by our own digits only and needs no table.
+- TADTS03: an error of TikTok has `field: null` unless the operation names one: TikTok's pages show no fixed form in which a message names a field, and a guess could show a wrong one.
+- TADTS03: `readCursor` takes the stages with the kind of each value (`{ asset: ['id', 'whole', 'whole'] }`), not their names only, so that a cursor with another number or kind of values is refused in one place.

@@ -1047,3 +1047,4 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 The package `@erp/ads-wire-tiktok` turns our own advertising orders into requests for TikTok and reads TikTok's answers; it opens no connection itself. Its shapes come from TikTok's documentation (`docs/research/advertising-wire-tiktok.md`), and nothing was tried against TikTok.
 
 - **TADT-5** After track TADT2 is built and an approved TikTok advertising account is connected, run once `node tools/ads/live-tiktok.mjs` (TADT2 builds the command). It makes a stopped campaign, reads it back and removes it; nothing is spent. It confirms the shapes that TikTok's pages leave open.
+- TADT-5, every operation: which code TikTok answers when there is no money, no way to pay or an account quota is used up (its page of codes names none, so such an answer has the class its code has today, or `unknown`), and whether a message names the wrong field in a fixed form.
