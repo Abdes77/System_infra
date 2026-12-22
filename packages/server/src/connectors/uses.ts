@@ -135,14 +135,17 @@ async function loadedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promis
     );
     return effectiveConfig(stack).objects.filter((o) => o.kind === kind);
   } catch (error) {
-    if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') return [];
-    // The loader refuses a configuration with one broken body as a whole.
-    if (error instanceof ConfigFormatError) return storedObjects(db, side, kind);
+    // The loader refuses a configuration with one broken body as a whole, and answers
+    // `not_provisioned` for a published version without a row too: what is stored tells a
+    // workspace without a configuration (none) from one that cannot be read (throws).
+    const unprovisioned =
+      error instanceof ConfigConflictError && error.reason === 'not_provisioned';
+    if (unprovisioned || error instanceof ConfigFormatError) return storedObjects(db, side, kind);
     throw error;
   }
 }
 
-/** Stored entries by object id; a broken document may hold one id twice, and both count. */
+/** Stored entries by object id; a broken document may hold one id twice, and both are judged. */
 type Entries = Map<string, unknown[]>;
 
 /**

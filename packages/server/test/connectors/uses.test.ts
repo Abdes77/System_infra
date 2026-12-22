@@ -393,6 +393,17 @@ describe('a configuration that cannot be read', () => {
       'a stored configuration document cannot be read',
     );
   });
+
+  it('U-09 throws when the published version has no row, and not as "no configuration"', async () => {
+    const conn = newId();
+    const db = await workspace([using(conn)]);
+    await plant(db, (tx) =>
+      tx.query(`update tenant.config_state set published_version = 9 where tenant_id = $1::uuid`, [
+        tx.tenantId,
+      ]),
+    );
+    await expect(usesOf(db, conn)).rejects.toThrow('a stored configuration version is missing');
+  });
 });
 
 describe('the other kinds', () => {

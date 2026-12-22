@@ -3,7 +3,7 @@
 // workflows and open runs of two tenants counts in each only what that tenant holds.
 import { join } from 'node:path';
 import { CONFIG_SCHEMA_VERSION, type ConfigDoc, type DraftOp, type Pin } from '@erp/config';
-import { applyDraftOps, commitVersion, getDraft } from '@erp/config/server';
+import { applyDraftOps, commitVersion, getDraft, publish } from '@erp/config/server';
 import { commitChange, getTenantDb, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -61,9 +61,10 @@ const bodyOf = (connectionId: string) => {
   };
 };
 
-async function publishWorkflow(db: TenantDb, workflowId: string, connectionId: string) {
+/** Adds a workflow that names the connection to the open draft. */
+async function draftWorkflow(db: TenantDb, workflowId: string, connectionId: string) {
   const view = await getDraft(db);
-  await applyDraftOps(db, actor, {
+  return applyDraftOps(db, actor, {
     expectedRev: view?.rev ?? 0,
     ops: [
       {
@@ -77,6 +78,13 @@ async function publishWorkflow(db: TenantDb, workflowId: string, connectionId: s
       } as DraftOp,
     ],
   });
+}
+
+/** The same, and publishes the draft. */
+async function publishWorkflow(db: TenantDb, workflowId: string, connectionId: string) {
+  const { baseVersion, rev } = await draftWorkflow(db, workflowId, connectionId);
+  await publish(db, actor, { baseVersion, expectedRev: rev });
+  expect((await getDraft(db))?.open).toBe(false);
 }
 
 function plant<T>(db: TenantDb, apply: (tx: TenantWriteTx) => Promise<T>): Promise<T> {
@@ -142,12 +150,13 @@ describe('the uses of a connection across workspaces', () => {
     await addChannel(b, conn);
     await addScheduleLink(b, conn);
     await publishWorkflow(b, newId(), conn);
+    await draftWorkflow(b, newId(), conn);
     await addRun(b, newId(), conn, unique('hash-'));
     expect(await connectionUses({ db: a }, conn)).toEqual([]);
     expect(await connectionUses({ db: b }, conn)).toEqual([
       { kind: 'inbox', count: 1 },
       { kind: 'schedule', count: 1 },
-      { kind: 'workflow', count: 2 },
+      { kind: 'workflow', count: 3 },
     ]);
   });
 
@@ -160,6 +169,7 @@ describe('the uses of a connection across workspaces', () => {
     const hash = unique('hash-');
     await addChannel(x, conn);
     await publishWorkflow(x, newId(), conn);
+    await draftWorkflow(x, newId(), conn);
     await addRun(x, shared, conn, hash);
     await addChannel(y, conn);
     await addChannel(y, conn);
@@ -169,7 +179,7 @@ describe('the uses of a connection across workspaces', () => {
     await addRun(y, shared, newId(), hash);
     expect(await connectionUses({ db: x }, conn)).toEqual([
       { kind: 'inbox', count: 1 },
-      { kind: 'workflow', count: 2 },
+      { kind: 'workflow', count: 3 },
     ]);
     expect(await connectionUses({ db: y }, conn)).toEqual([
       { kind: 'inbox', count: 2 },
