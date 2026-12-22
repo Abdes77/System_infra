@@ -100,6 +100,7 @@ export {
   type SigninPolicyRow,
   satisfies,
   survivesMethodCut,
+  tenantFeaturesOf,
 } from './signin-policy.ts';
 export { assertSigninConfig } from './signin-providers.ts';
 export {
