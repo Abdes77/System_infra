@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-22T12:23:30Z",
+  "runner": "01Mqro99SZDWfXDwid4Cu8oW",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIMPPS01",
+    "TIMPPS02a",
+    "TIMPPS03",
+    "TIMPPS04a1",
+    "TIMPPS04a2",
+    "TIMPPS04b",
+    "TIMPPS04c",
+    "TIMPPS05",
+    "TIMPPS06",
+    "TIMPPS07a",
+    "TIMPPS09a",
+    "TIMPPS02b",
+    "TIMPPS07b",
+    "TIMPPS08b",
+    "TIMPPS09b",
+    "TIMPPS10"
+  ],
+  "watchdog": null
+}
