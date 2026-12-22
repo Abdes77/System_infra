@@ -33,6 +33,27 @@ export function casesOf(report) {
   return { cases, failedFiles };
 }
 
+/**
+ * What failed, one text per failed case (file, title and the start of its error) and per file that
+ * failed to run. `runSuite` removes the report, so without this a case that fails now and then
+ * leaves only a count behind and nobody can name it.
+ */
+export function failuresOf(report) {
+  const start = (text) =>
+    String(text ?? '')
+      .trim()
+      .slice(0, 1200);
+  const out = [];
+  for (const file of report.testResults ?? []) {
+    const failed = (file.assertionResults ?? []).filter((a) => a.status === 'failed');
+    for (const a of failed) out.push(`${file.name}: ${a.title}\n${start(a.failureMessages?.[0])}`);
+    if (file.status === 'failed' && failed.length === 0) {
+      out.push(`${file.name}: the file failed to run\n${start(file.message)}`);
+    }
+  }
+  return out;
+}
+
 /** Runs the suite through `pnpm test:contract` with the JSON reporter and extra environment. */
 const spawnSuite = (env) => (paths, outFile) => {
   spawnSync('pnpm', ['test:contract', ...paths, '--reporter=json', `--outputFile=${outFile}`], {
@@ -48,11 +69,12 @@ const spawnSuite = (env) => (paths, outFile) => {
  * for the tests: it receives the paths and the report file to write.
  */
 export function isolationRun(env = {}, exec = spawnSuite(env)) {
-  const seen = { cases: [], failedFiles: [] };
+  const seen = { cases: [], failedFiles: [], failures: [] };
   const run = (paths, outFile) => {
     exec(paths, outFile);
     if (existsSync(outFile)) {
-      Object.assign(seen, casesOf(JSON.parse(readFileSync(outFile, 'utf8'))));
+      const report = JSON.parse(readFileSync(outFile, 'utf8'));
+      Object.assign(seen, casesOf(report), { failures: failuresOf(report) });
     }
   };
   return { run, seen };
@@ -149,9 +171,10 @@ export function k1Reading(summary, seen, expected) {
   };
 }
 
-export async function measureK1({ exec, expected } = {}) {
+export async function measureK1({ exec, expected, log = console.error } = {}) {
   const { run, seen } = isolationRun({}, exec);
   const summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
+  for (const failure of seen.failures) log(`K1 failed: ${failure}`);
   return k1Reading(summary, seen, expected ?? (await expectedCoverage()));
 }
 
