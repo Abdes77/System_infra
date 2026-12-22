@@ -11,7 +11,8 @@ rules set, and nobody else can.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.11 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.11 6.14
+  8`
 - with `req`: Q41.1266 (the rows `deposits.*`), Q41.1242, Q41.1243
 - `packages/server-admin/src/procedures/advertising/managed.ts` (TADMS26)
 - `packages/server/src/advertising/managed/{deposit-find,deposit-back,deposit-store}.ts`
@@ -32,6 +33,8 @@ rules set, and nobody else can.
 
 - Matrix rows first. `deposits.list`, `.back`, `.settle`, `.writeOff` as in Q41.1266; the amounts are tested inside the transaction
   by TADMS21's functions, not in the handler.
+- **`.settle` also settles an unclear `outside` entry** (contract section 6, point 14): `done`, it was a transfer; `failed`, it was
+  none. It ends `deposit_unclear` or `deposit_outside`. `.list` shows which rows wait for that.
 - A second call with the same intent (a double click) does no harm: `settle` of a settled row is refused, `writeOff` is held by
   `lossRoom`.
 - Notes are kept in `ads_deposits.note` and the audit row and never leave the staff side. `.back` writes `back_asked_at` and
@@ -39,8 +42,8 @@ rules set, and nobody else can.
 
 ## Done when
 
-- `deposits.test.ts`: each right; amounts at and over the limit; settle `done` and `failed` with what `putIn` says afterwards; two
-  staff at once
+- `deposits.test.ts`: each right; amounts at and over the limit; settle `done` and `failed` of a deposit in doubt and of an unclear
+  entry of either sign, with what `putIn` says before and after; two staff at once
 - `attacks --step TADMS27`, `pnpm test packages/server-admin packages/api-contract-admin` and `pnpm kpi:k2 --gate` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

@@ -11,7 +11,7 @@ said to be unknown.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.14 6.17
   7.deposit-amount 8`
 - with `req`: Q41.1240
 - `packages/server/src/advertising/managed/deposit-amount.ts`
@@ -33,8 +33,10 @@ said to be unknown.
 
 - `deposit-store.ts`: the one reader and writer of `ads_deposits` and `ads_balances`: rows as `DepositFact`, `noteReading(tx, {
   accountId, balance, room, month, askedAt })` (`nextBase` before the new `out_minor`; `min_in_minor` and `max_back_minor`;
-  `balance_since_minor` of the open deposit; `unreadable_since` cleared), `noteUnreadable`, and what a claim or an ended deposit
-  back adds to `seen_minor`, in the transaction that causes it.
+  `balance_since_minor` of a deposit in `sending` or `unknown`, never of a `ready` one; `unreadable_since` cleared),
+  `noteUnreadable`, and what a claim or an ended deposit back adds to `seen_minor`, in the transaction that causes it. An `outside`
+  row never changes `seen_minor`: whether the last reading had it already is not known, the first count holds what came in, and the
+  next reading puts it right.
 - `deposit-facts.ts`: `moneyFacts(tx, { now })` → per managed account known spending, `cost` (Q41.1240: `spentBeforeMinor`, settled
   figures, `untilEndMinor`; never below booked or reported spending; changes in flight count), `putIn`, `received` from `view(tx)`,
   limits of this month and the next; `needOf(input, accountId)` by cutting every end day, also in `inFlight`, to the 7th day, less
@@ -46,7 +48,8 @@ said to be unknown.
 - `deposit-facts.test.ts`: a month's turn inside the seven days; a change in flight; an account without figures makes `free` 0; two
   platforms; the same numbers as `worstCase` on five states of TADS's own expected inputs
 - `deposit-store.test.ts`: the first reading of a month; a claim and a reading that overlap in both orders; `balance_since_minor`
-  keeps the highest for money in and the lowest for money back; `ended_at` with every end; tenant B reads nothing of A
+  keeps the highest for money in and the lowest for money back, and a reading while the row is `ready` leaves it null; `ended_at`
+  with every end; tenant B reads nothing of A
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
   packages/server/test/advertising/managed/deposit-facts.test.ts packages/server/test/advertising/managed/deposit-store.test.ts`

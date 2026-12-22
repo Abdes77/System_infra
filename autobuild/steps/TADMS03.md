@@ -13,7 +13,7 @@ closed to other tenants, and the database itself refuses two open deposits for o
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 5 6.1 6.10
-  6.17 6.18 8`
+  6.14 6.17 6.18 8`
 - docs/HOWTO.md: "Add a migration", "Add a tenant table"
 - `packages/db/migrations/tenant/3740_integration_oauth.sql` (style) and `packages/db/test/oauth-tables.test.ts` (its test)
 - `packages/db/src/tenant-tables.ts`, the block `keep`; `packages/db/src/schema/tenant.ts`, the last tables;
@@ -46,9 +46,10 @@ closed to other tenants, and the database itself refuses two open deposits for o
   exactly in `done` and `failed`; `note` at most 500 characters; a `loss` has state `done`; `delta_minor <> 0`, and `moved_minor`
   null or with the same sign; currency three capitals; zones, countries and texts with length checks; jsonb at most 16 KiB and of
   the right kind.
-- Checks for the Page: without `identity_id` every instant of a Page, `identity_signed_by` and `identity_lease_until` are null, the
-  list of contract section 6, point 18 (no instant of one Page is ever read for another); `identity_signed_from` and
-  `identity_signed_at` are null or set together, the first not later than the second.
+- Checks for the Page: without `identity_id` every instant of a Page, `identity_signed_by` and `identity_lease_until` are null and
+  `identity_state` is `none` with no `identity_proof`: the list of contract section 6, point 18, with its one exception
+  `identity_changed_at` (no instant of one Page is ever read for another); `identity_signed_from` and `identity_signed_at` are null
+  or set together, the first not later than the second.
 - The unique indexes of Q41.1201 as written there; besides `(tenant_id, state, next_at)` on requests and deposits and `(tenant_id,
   account_id, sent_at)` on deposits.
 - Every table: `tenant_fn.protect`, `TENANT_TABLES` with `keep`, a row factory. The app roles need no delete on `ads_deposits`:
@@ -57,9 +58,10 @@ closed to other tenants, and the database itself refuses two open deposits for o
 ## Done when
 
 - both `db:migrate` commands run twice without a change
-- `ads-managed-tables.test.ts`: one row per constraint, and one per column of the Page that is still set without `identity_id`;
-  every column of contract section 6, point 10 exists; two open deposits of one account refused, also from two connections at once;
-  a second transaction id for one account refused; `protect`; no foreign key to any table
+- `ads-managed-tables.test.ts`: one row per constraint, and one per column of the Page that is still set without `identity_id`
+  (state and proof too; `identity_changed_at` alone may stand); every column of contract section 6, point 10 exists; two open
+  deposits of one account refused, also from two connections at once; a second transaction id for one account refused; `protect`; no
+  foreign key to any table
 - `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs
   contract`, `node autobuild/steps/tadm-checks.mjs tests packages/db/test/ads-managed-tables.test.ts

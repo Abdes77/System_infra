@@ -46,6 +46,10 @@ when silence, time and the balance all speak for it; and an account is asked for
   `failed` by `answer`, `ready`, a `loss` or `outside`.
 - Amounts match when `deltaMinor` or `outOfCenterMinor` of the entry equals the row's `deltaMinor`. Nearest by time; the same
   distance: the older row, then the lower id, so that the answer does not depend on the order of the input.
+- **Differs from the spec, for money back in (2):** a `done` row without an id is taken before any row that is `sending` or
+  `unknown`; "nearest" applies within each group. Else an entry between two transfers back of one amount could confirm the one that
+  never happened, and both would count as returned. For money in the nearest row stays right: every such row counts in `putIn`
+  whichever is matched. One line for `docs/DECISIONS.md`.
 - `judgeDoubt`: a balance since then that speaks for the transfer and time and reads enough: `ask_staff`; at least three complete
   reads, the last 24 allowed hours after `sentAt`, and no such balance: `silence`; **24 allowed hours with fewer than three complete
   reads: `ask_staff`**; else `wait`.
@@ -58,7 +62,9 @@ when silence, time and the balance all speak for it; and an account is asked for
   name with the marker in the middle
 - `deposit-match.test.ts`: every sentence of Q41.1242 on matching and doubt; the entries of timelines 1, 2 and 3; two entries of one
   amount within ten minutes; tax; an entry 75 hours late; `transfer: false` with the amount of an open row; an `outside` entry read
-  a second time; a list with only foreign entries throws; two complete reads in 24 hours give `ask_staff`
+  a second time; a list with only foreign entries throws; two complete reads in 24 hours give `ask_staff`; **back 50 `done` without
+  an id at 10:00, back 50 `unknown` at 10:05, an entry of -50 at 10:03: the `done` row gets it, `putIn` does not fall**; the mirror
+  for money in: whichever of the two rows is matched, `putIn` is the same before and after
 - properties, seeded: no row and no entry twice; the same result for every order of the input; a second call after the matches are
   stored matches nothing new
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs

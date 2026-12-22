@@ -181,6 +181,7 @@ committed by hand, or never applied, does not pass.
     | deposits | `ended_at` | set with `done` and `failed`; "read after the last deposit ended" (Q41.1241, `leftMinor`) |
     | deposits | `balance_since_minor` | `judgeDoubt`: the highest (money in) or lowest (money back) balance read since `sent_at` |
     | deposits | `last_complete_at`, `looked_at`, `paused_seconds` | `judgeDoubt`, `nextLookAt`, as for a request |
+    | deposits | `is_transfer boolean not null default true` | false on an `outside` row whose entry had `transfer: false` (point 14) |
     | deposits | `note` | the staff's note, at most 500 characters |
     | balances | `min_in_minor` | the smallest amount in, beside `max_back_minor` |
     | balances | `transfers_long_read_at` | `readListFrom`: the start of the last complete read of 35 days |
@@ -198,29 +199,41 @@ committed by hand, or never applied, does not pass.
     A call that names something beside our manager (TikTok's balance, transfer, list of transfers and closing; LinkedIn's closing; the
     Page or organisation at Meta and LinkedIn) is `wrong_account` without it, and when `owned` does not say `true`.
 14. **`TransferEntry` has a member `transfer`** that Q41.1206 lacks: false when TikTok's page does not say that this type of
-    transaction is a transfer. Such an entry is never matched by amount; it becomes `outside` and staff look at it.
+    transaction is a transfer. Such an entry is never matched by amount; it becomes a row `outside`, `done`, `is_transfer` false, with the
+    task `deposit_outside`. **It counts on the strict side until staff settle it:** in `putIn`, `outAtReading`, `lossRoom` and
+    `leftMinor` a negative row with `transfer` false has **not** come back, a positive one has been put in. Else advertising that
+    TikTok lists as -60 before any figure shows it would free 60 to be sent again (paid 100, sent 160). `deposits.settle` (TADMS27)
+    settles it: `was: 'done'`, it was a transfer: `is_transfer` true; `was: 'failed'`, it was none: `failed`, `failed_how` `staff`, and
+    it counts for nothing. Both end the task. `tasks.done` ends only the task; the row stays counted as before. Such a row has its
+    `transaction_id`, so reading its entry again (rule 1) changes nothing in it, whatever its state.
 15. **`force` on a request in doubt** (`unknown`, Q41.1253): its slot becomes `used` with a null `external_id` and a null `tenant_id`.
     The table allows it, it counts under the limit for good, and the daily look never calls it gone.
 16. **`ads_task_put` on an open task raises `count` and also replaces `params`**: the names of missing members and the numbers in a
-    task change while it is open. Q41.1260 says "raises `count` only".
+    task change while it is open. Q41.1260 says "raises `count` only". **`p_params` null keeps the params that stand** (an empty object for
+    a new task), so that whoever only puts a task does not wipe the number another job wrote.
 17. **A new round** (`beginAgain`): `round` + 1; new `marker` and `account_id`; `state` `waiting`. **Kept:** `platform`, `created_at`,
     `wanted_by` and `barred_at` (only `wantAccount` changes these two). **Cleared:** everything else, namely `attempt` and
     `missing_reads` to 0, `paused_seconds` to 0, `hold` to false, and to null `sent_at`, `last_complete_at`, `looked_at`, `advertiser`,
     `error`, `external_id`, `parent_external_id`, `made_how`, `billing_ready_at`, `extra_ready_at`, `first_read_at`, `next_at`,
     `made_at`, `opened_at`, `leave_at`, `close_tried_since`, `close_sent_at`, `passed_over_at`. `reason` and `reason_since` are set
     anew. The identity: the route of the Page went back when the last round ended, so the old Page goes into `identity_wanted` (it is
-    claimed and proved again, nobody is asked twice), `identity_id` is cleared by point 18 and `identity_state` becomes `none`.
-    **A claim** sets `paused_seconds` and `missing_reads` to 0 and `last_complete_at` and `looked_at` to null, on requests and deposits.
+    claimed and proved again, nobody is asked twice), `identity_id`, `identity_state` and `identity_proof` are cleared by point 18.
+    **A claim** of a request sets `missing_reads` and `paused_seconds` to 0, `last_complete_at` and `looked_at` to null; a claim of a
+    deposit sets `reads` and `paused_seconds` to 0, `balance_since_minor`, `last_complete_at` and `looked_at` to null.
 18. **When a Page is set, replaced or cleared**, one function writes, in that transaction: `identity_proved_from`,
     `identity_signed_from`, `identity_signed_at`, `identity_staff_at`, `identity_missing_at`, `identity_none_at`, `identity_asked_at`,
-    `identity_signed_by` and `identity_lease_until` to null, `identity_changed_at` to now. The table's check says the same for a row
-    without `identity_id`. `identity_none_at` is also cleared by every answer but `none`. A proof is written only `where identity_id =`
-    the id that was asked for.
+    `identity_signed_by` and `identity_lease_until` to null, `identity_state` to `none`, `identity_proof` to the new Page's proof or, when
+    it is cleared, to null, and `identity_changed_at` to now. The table's check demands for a row without `identity_id`: state `none`, no
+    proof, and all of these null **but `identity_changed_at`**, which says when the Page went.
+    `identity_none_at` is also cleared by every answer but `none`. A proof is written only `where identity_id =` the id that was
+    asked for.
 19. **TikTok's list of trades** (`listTrades`) is read once a week by the daily look and kept in `platform.ads_managed_settings` under
-    the key `tiktokTradeList` (at most 256 KiB, written by `ads_trades_put` alone, never by staff). `managedSettings.get` shows it
-    beside `tiktokTrades`, so that staff can match our trades to TikTok's numbers.
-20. **`open_by_hand` for a platform's limit** is one task without a tenant: TADMS13c puts it; TADMS24 sets its number from
-    `ads_slots_waiting` and ends it at 0.
+    the key `tiktokTradeList` (`value` is at most 256 KiB, a check of 4121; `ads_trades_put` alone writes this key, never
+    staff). `managedSettings.get` shows it beside `tiktokTrades`, so that staff can match our trades to TikTok's numbers.
+20. **`open_by_hand` for a platform's limit** is one task without a tenant: TADMS13c puts it with `p_params` null; TADMS24 sets its number
+    from `ads_slots_waiting` and ends it at 0. That number is the waiting slots and the `held` ones taken more than 24 hours ago: a
+    request refused for `quota` keeps its place. A slot does not know the reason, so a request long in doubt is counted too.
+    `center_empty` is put the same way (TADMS21 with null, TADMS24 with the number).
 
 ## 7. The rules without a database: names and shapes
 
@@ -292,6 +305,8 @@ export interface DepositFact {
   failedHow: 'answer' | 'silence' | 'staff' | null;
   sentAt: string | null;
   transactionId: string | null;
+  /** is_transfer. False: below 0 it has not come back, above 0 it was put in (section 6, point 14). */
+  transfer: boolean;
 }
 /** One TikTok account. seenMinor null: never read, or left out (Q41.1243). */
 export interface AccountMoney { rows: readonly DepositFact[]; spentMinor: number; seenMinor: number | null }

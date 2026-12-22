@@ -11,8 +11,8 @@ its money appears, and staff learn before our Business Center runs dry.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10
-  7.deposit-amount 7.deposit-loss 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.14 6.16
+  6.20 7.deposit-amount 7.deposit-loss 8`
 - with `req`: Q41.1243, Q41.1244, Q41.1240 ("What holds", I2)
 - `packages/server/src/advertising/managed/{deposit-loss,deposit-job,deposit-find,deposit-store,tasks}.ts`
 
@@ -36,7 +36,8 @@ its money appears, and staff learn before our Business Center runs dry.
 - Money back works while the tenant is stopped, `deposits.on` is false and the platform is stopped for new spending; only the seal
   and a switched-off key hold it.
 - After closing: read daily for 7 days, weekly until 90 days; written off by itself only under the condition of the spec.
-  `center_empty` once for the platform, tried hourly; `ads_need_put` in each daily run.
+  `center_empty` once for the platform, put with params null (its number is TADMS24's), tried hourly; `ads_need_put` in each daily
+  run.
 
 ## Done when
 

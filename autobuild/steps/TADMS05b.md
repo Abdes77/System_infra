@@ -52,7 +52,7 @@ need can be added up; and the lines of a platform's invoice have a place.
 - both `db:migrate` commands run twice without a change
 - `ads-daily-look.test.ts`: a slot not stamped and older than 2 days gives one `account_gone`, a younger one and one in doubt none;
   a list of 501 ids is refused; the answers hold no tenant id; the sum leaves out other platforms; a list of trades that is no array
-  or too large is refused
+  or over 256 KiB is refused
 - deletion of A leaves B's lines
 - `attacks --step TADMS05b`, `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs

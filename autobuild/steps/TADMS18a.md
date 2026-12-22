@@ -12,7 +12,7 @@ never more than was paid in, whatever is late or unknown.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.9
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.9 6.14
   7.deposit-amount 8`
 - with `req`: Q41.1240
 - `packages/server/test/advertising/managed/expected/{money.json,read.ts}` (TADMS02b)
@@ -37,8 +37,9 @@ never more than was paid in, whatever is late or unknown.
 - The signatures of section 7, the rules of Q41.1240.
 - `putIn`, the first count: in: `done`, `sending`, `unknown`, and `failed` by `silence`, with the higher of `deltaMinor` and
   `movedMinor`; back: only `done`, with the smaller; losses that stand are taken off with their exact amount. `ready`, and `failed`
-  by `answer` or `staff`, count nothing. `added_back` leaves the losses out. The second count is `spentMinor`, the third
-  `seenMinor`; the highest wins.
+  by `answer` or `staff`, count nothing. A row with `transfer` false: below 0 it is **not** counted as back, above 0 it is counted
+  as in (contract section 6, point 14). `added_back` leaves the losses out. The second count is `spentMinor`, the third `seenMinor`;
+  the highest wins.
 - `outAtReading`: the same with money in that is in doubt or `failed` by `silence` as not arrived and money back in doubt as
   returned, less the balance; so the base of a month is never too high.
 - `freeMinor`: one unknown figure makes it 0; it can be below 0 when all are known. `monthMinor` can be below 0. `amountIn` answers
@@ -51,8 +52,8 @@ never more than was paid in, whatever is late or unknown.
 
 - all thirty states of `money.json` pass unchanged, but for their members `back` (TADMS18b)
 - properties, seeded: raising any amount in doubt never lowers `putIn` or raises `amountIn`; `putIn` never below `spentMinor`; after
-  `amountIn`, `putIn` plus the costs of the others is at most what was received (I1); one row more that is `failed` by `answer`
-  changes nothing; a gap of an old month does not lower a new month
+  `amountIn`, `putIn` plus the costs of the others is at most what was received (I1); one row more that is `failed` by `answer`, or
+  that is negative with `transfer` false, changes nothing; a gap of an old month does not lower a new month
 - `pnpm check:licences` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs
   contract`, `pnpm install --frozen-lockfile`, `node autobuild/steps/tadm-checks.mjs tests

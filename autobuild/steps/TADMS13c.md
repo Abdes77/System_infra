@@ -40,9 +40,9 @@ nothing is asked twice or opened by a loop.
 - `facts.ts`: for each reason of Q41.1220 whether it holds and `waitsFor` (from the code's `for` in `TASKS`), read in one place,
   used here and under the locks of TADMS14. The marker is `objectMarker(tenantId, 'managed_account', '<platform>/<round>', null)`.
 - The job `advertising.accounts` (Q41.1221): `ads_due_begin` first, `ads_due_done` last; slices of 4 seconds; a second run at once
-  does no harm. It raises and ends the tasks of the reasons; `slot` and `quota` put **one** task `open_by_hand` for the platform
-  (Q41.1270; contract section 6, point 20: its number and its end are TADMS24's). Creating is a call that TADMS14 fills: until then
-  a request rests in `ready`. `no_answer_since` is set and cleared where the provider is asked.
+  does no harm. It raises and ends the tasks of the reasons; `slot` and `quota` put **one** task `open_by_hand` for the platform,
+  with params null (Q41.1270; contract section 6, points 16 and 20: its number and its end are TADMS24's). Creating is a call that
+  TADMS14 fills: until then a request rests in `ready`. `no_answer_since` is set and cleared where the provider is asked.
 - The event of Q41.1222: `{ accountId, platform, state }` on TADS's topic; every reader checks which member is there (contract
   section 6, point 6).
 - `index.ts` exports the names of Q41.1267 that exist; `exports.test.ts` comes with TADMS26. If `advertising/planner/` is in `main`:

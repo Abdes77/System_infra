@@ -67,7 +67,23 @@ architecture, B step design, C model and cost. "Contract" is `autobuild/steps/TA
 - C14 applied. `tadm-checks.mjs steps` prints ids and titles; `part` prints the sections and points a brief names; NOTES entries are given by a
   `grep` that prints just the entry.
 
+## Second look, 22 December 2026: six findings, all right in the files, all applied
+
+1. Money, unclear entries. Contract 6.14 and 6.10 (`is_transfer`), `transfer` in `DepositFact`; TADMS03, 18a, 18b, 20c. A negative unclear
+   entry has not come back until staff settle it, a positive one counts as put in. The history (100 paid, 160 out) is a state of
+   `money.json` and a named history of TADMS20b. No brief said how staff settle such a row: `deposits.settle` does (TADMS20c the function,
+   TADMS27 the procedure), and reading the entry again never undoes it.
+2. Money, two transfers back of one amount. TADMS20a: for money back a `done` row without an id comes before any row in doubt; a
+   DECISIONS line, because Q41.1242 says "nearest" for all. The mirror was checked: for money in each of the two rows counts in `putIn`
+   whatever its state, so a wrong match cannot lower it. Cases in TADMS20a and 20b.
+3. Isolation, the Page's state and proof. Contract 6.17 and 6.18, the check in 4120 (TADMS03), `setIdentity` and `clearIdentity` (TADMS16a).
+   `identity_changed_at` is the one instant that may stand without a Page.
+4. Counting who waits. `ads_slots_waiting` counts `held` rows after 24 hours (TADMS04); null params keep what stands (contract 6.16,
+   TADMS05a), used by TADMS13c and TADMS21. Known limit: a slot does not know the reason, so a request long in doubt is counted too.
+5. The size of a setting. `ads_managed_settings.value` at most 256 KiB, a check of 4121 (TADMS04).
+6. A second claim of a deposit. Contract 6.17 names the deposit's columns (`reads`, not `missing_reads`); TADMS19b sets them back, `noteReading`
+   writes `balance_since_minor` only in `sending` and `unknown` (TADMS18c).
+
 ## Open
 
 - Sizes are estimates. TADMS03 grew by the columns of A2, TADMS16b has the longest rules of the track: both may ask for a cut.
-- Nobody has read this round's corrections. What deserves the second look first: contract 6.10, 6.17, 6.18 and section 3.

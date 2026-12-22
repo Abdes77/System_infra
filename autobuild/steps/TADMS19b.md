@@ -32,7 +32,8 @@ locks, and every answer leaves a row that says what may have happened.
 
 - Job `advertising.deposits` as Q41.1241; `ads_due_begin` first, `ads_due_done` last.
 - `claimDeposit(db, accountId, now)`: the locks of Q41.1223 in their order, every test again, the amount inside the transaction,
-  **I1 tested before the commit** (a claim after which it would not hold throws), then `sending`.
+  **I1 tested before the commit** (a claim after which it would not hold throws), then `sending` with the columns a claim sets back
+  (contract section 6, point 17), so that a row that went back to `ready` begins its doubt anew.
 - The table answer → state as data, one test per line. Nothing goes back to `ready` from `unknown`. At most 4 in a day and account.
 - Money back uses the same claim with an amount below 0 (TADMS21): keep one function with its direction as input.
 
@@ -40,7 +41,8 @@ locks, and every answer leaves a row that says what may have happened.
 
 - `deposit-job.test.ts`: every line of the table; the smallest amount; `portfolio`; the 10-minute age of the reading; `opening`
   false still pays running accounts; two platforms and a refund between reading and claim
-- `deposit-claim.test.ts`: two jobs at once, 50 rounds, one open deposit; a stop at each seam
+- `deposit-claim.test.ts`: a row claimed a second time starts with `reads` and `paused_seconds` 0 and the three others null; two
+  jobs at once, 50 rounds, one open deposit; a stop at each seam
 - `attacks --step TADMS19b` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

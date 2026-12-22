@@ -13,7 +13,7 @@ timelines are written down with their results, worked out by hand from the spec 
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.14
   7.deposit-amount 7.deposit-loss 7.choose-rules 8`
 - with `req`: Q41.1217, Q41.1220 (the reasons), Q41.1240 to Q41.1243, Q41.1282 (the six timelines)
 - `grep "^- TADM.s spec after its second check" autobuild/specs/part-41/NOTES.md` (what was wrong in the first version)
@@ -40,7 +40,9 @@ timelines are written down with their results, worked out by hand from the spec 
   other platforms must see the money too": Google may still cost 100 and not 200; TikTok may start again with a worst case of 200;
   TikTok alone with 100), a month's turn with a base and without one, an old gap of tax, a deposit in each state and with each
   `failedHow`, a deposit back in doubt, `movedMinor` that differs from `deltaMinor` both ways, a loss and its reversal, a figure
-  unknown, a balance below 0, a result under the smallest amount with and without room, an amount seen that no row explains.
+  unknown, a balance below 0, **an `outside` row of -60 with `transfer` false (received 100, in 100, balance 40, no figure yet:
+  `putIn` 100, `free` 0, `in` 0) and one of +60**, a result under the smallest amount with and without room, an amount seen that no
+  row explains.
 - `attacks/money-1.json` to `money-6.json`: the six fixed timelines of Q41.1282, each `{ id, title, steps: [...], expect }`, one
   event per step (paid, in with its answer, spent, reported, back, suspended, written off, list entry, reading, force, closed,
   deleted) with its hour, and after each step the `putIn` that must hold; `expect` holds what really left. One currency, whole minor

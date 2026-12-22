@@ -12,7 +12,7 @@ random histories of one TikTok account run through them in memory, and known mis
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 7 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.14 7 8`
 - with `req`: Q41.1240 to Q41.1243, Q41.1282 ("While this spec was corrected …")
 - `packages/server/src/advertising/managed/{deposit-amount,deposit-loss,deposit-match,look-times}.ts`
 - `packages/server/test/advertising/managed/attacks/money-*.json`
@@ -39,7 +39,8 @@ random histories of one TikTok account run through them in memory, and known mis
 - The model holds the truth (what is really at the platform, what was really paid and spent) and, apart from it, what we know (rows,
   balance, figures up to 24 hours late, the list). Only the second is given to the rules. Hours pass; each may bring a payment,
   spending, a run of the job, an answer that is given, refused, lost or late by up to 5 days, a reading, a list, an entry of an
-  unclear type, a transfer by hand, tax, a suspension that keeps money and is lifted, a write-off, a month's turn.
+  unclear type (also spending that is listed before any figure shows it), two transfers of one amount within minutes, a transfer by
+  hand, tax, a suspension that keeps money and is lifted, a write-off, a month's turn.
 - Counted: more really sent than paid in, less the highest losses booked so far; an account with room, need and funds that gets
   nothing for 3 days; a loss that stands 8 days after its money was seen; money at the platform that no row shows 8 days later. All
   0.
@@ -55,7 +56,8 @@ random histories of one TikTok account run through them in memory, and known mis
 
 ## Done when
 
-- `model.test.ts`: the six timelines end as written, step by step
+- `model.test.ts`: the six timelines end as written, step by step; two histories more by name: paid 100, in 100, 60 spent and
+  unreported, an unclear entry of -60: nothing more leaves; and the two transfers back of TADMS20a: never more than 100 net leaves
 - a run of 5,000 histories (`MANAGED_MODEL_RUNS=5000`): 0 in every count, each planted fault found, no test near 5 seconds; the
   numbers and the share of each kind of event are in the report (`Counts:`)
 - the tests of TADMS18a, TADMS18b and TADMS20a still pass

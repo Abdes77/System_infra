@@ -12,7 +12,7 @@ and what may still lie at a closed account are fixed as rules that can be checke
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.14
   7.deposit-amount 7.deposit-loss 8`
 - with `req`: Q41.1243, Q41.1202 (the deletion), Q41.1253
 - `packages/server/src/advertising/managed/deposit-amount.ts` (TADMS18a)
@@ -36,7 +36,8 @@ and what may still lie at a closed account are fixed as rules that can be checke
   at most the balance and `maxBackMinor` (null: the balance alone). When it may be asked (paused, 3 hours, 3 idle days) is
   TADMS21's.
 - `lossRoom`: deposits in less deposits back, known spending and balance, never below 0; losses themselves are not part of it. Which
-  rows count as in and back: as in `putIn`, so that a loss never exceeds what the first count holds.
+  rows count as in and back: as in `putIn`, `transfer` false included, here and in `leftMinor`, so that a loss never exceeds what
+  the first count holds.
 - `lossToReverse`: what the standing losses are above `lossRoom` now. Applied after each reading and each deposit back that is
   found, it is 0 the second time.
 - `leftMinor`: `putIn` with the losses added back, above known spending; 0 only when a balance of 0 was read after the last deposit

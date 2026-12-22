@@ -42,9 +42,9 @@ tasks only.
 - **`platform.ads_due` is not touched** (contract section 6, point 7), although Q41.1202 speaks of its kinds. The invoice lines are
   TADMS05b's.
 - Functions: `ads_task_put(p_platform, p_tenant_id, p_for, p_code, p_params, p_subject, p_now)`: a new open task, or `count` and
-  `last_at` raised and `params` replaced (contract section 6, point 16); `ads_task_end(p_platform, p_tenant_id, p_code, p_how,
-  p_subject, p_now)` → boolean; `ads_tasks_of(p_tenant_id)` → code, platform, params of the open tasks **for the tenant**, never one
-  for staff.
+  `last_at` raised and `params` replaced, or kept when `p_params` is null (contract section 6, point 16); `ads_task_end(p_platform,
+  p_tenant_id, p_code, p_how, p_subject, p_now)` → boolean; `ads_tasks_of(p_tenant_id)` → code, platform, params of the open tasks
+  **for the tenant**, never one for staff.
 - A task may have no tenant (for the platform alone) or no platform. All three take a tenant id, so none goes into `ACROSS_TENANTS`;
   the case of a null tenant is written by hand beside them.
 - `deleteTenant` removes the tenant's tasks; a task without a tenant stays. `left_minor` and `money_left` are TADMS23b's.
@@ -52,8 +52,9 @@ tasks only.
 ## Done when
 
 - both `db:migrate` commands run twice without a change
-- `ads-tasks.test.ts`: 20 puts at once of one task leave one row with `count` 20 and the params of one of them; two subjects are two
-  tasks; the end of a task and a new put make a new row; the open task is unique with a null tenant and a null platform too
+- `ads-tasks.test.ts`: 20 puts at once of one task leave one row with `count` 20 and the params of one of them; a put with null
+  keeps the params that stand and gives a new task an empty object; two subjects are two tasks; the end of a task and a new put make
+  a new row; the open task is unique with a null tenant and a null platform too
 - deletion of A leaves B's rows and tasks without a tenant; `erp_client` gets 42501 on the table
 - `attacks --step TADMS05a`, `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs
