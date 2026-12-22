@@ -5488,3 +5488,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS03d: the cap has no decimals in a currency Meta counts in whole units, also where we have two digits (TWD: `"1500"`), and the smallest cap there is `"1"`: a budget of such a currency has none either.
 - TADFS03d: `subscribed_fields` is sent as the text `leadgen`, not as a list: every example of Meta's page has the text.
 - TADFS03d: an account made without `account_id` in the answer is `unreadable`, `account_id is missing`: that member is the id we hand on, `id` only repeats it with `act_`.
+- TADFS04a: an answer without a code of Meta that can be read has the code `http_<status>`; with a status 5xx it is `transient`, else `unknown`. A status outside 200 to 299 is never a success, whatever the body says: Q41.709 names no code for these.
+- TADFS04a: a code in no row of the table is `invalid` only with a status 4xx, else `unknown`; the named codes keep their class with every status: the last row of the table says "with status 4xx".
+- TADFS04a: a field inside another is named with a dot (`targeting_spec.interested_in`), and only the first field Meta blames is given: `field` holds one name.
+- TADFS04a: tokens, app tokens, secrets and proofs in a message of Meta become `[secret]`, and so does every unbroken word of 50 or more letters, digits, `_`, `-`, `|` or `%`: we never see the real values, so their shape decides.
+- TADFS04a: `accountOf` throws when the body is no JSON, and reads JSON inside a query part, but not under `q`, `name`, `after` and `before`: an account that cannot be read must stop the call, and a person's words or a cursor must not.
+- TADFS04a: `postRequest` and `getRequest` throw on a member `access_token` or `appsecret_proof`, at any depth of the body: both stand only as placeholders.
