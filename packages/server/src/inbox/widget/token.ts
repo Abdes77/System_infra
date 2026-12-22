@@ -141,9 +141,5 @@ export function peekWidgetToken(
  * is never stored.
  */
 export function hashIp(secret: string, ip: string): string {
-  return createHmac('sha256', secret)
-    .update(IP_DOMAIN)
-    .update(ip)
-    .digest('base64url')
-    .slice(0, 32);
+  return createHmac('sha256', secret).update(IP_DOMAIN).update(ip).digest('base64url').slice(0, 32);
 }

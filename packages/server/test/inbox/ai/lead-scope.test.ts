@@ -429,6 +429,26 @@ describe('a removed channel takes nobody out of the scope (review repair F-4)', 
   });
 });
 
+describe('the daily AI requests', () => {
+  it('website chats use at most half of them: the rest stays for the other channels', async () => {
+    const limits = { aiRequests: 2 };
+    inboxModelHooks.runtime = { get: async () => ({ limits }) as unknown as TenantState };
+    // A day no other turn of this file counts on.
+    inboxModelHooks.now = () => new Date('2031-05-05T12:00:00Z');
+    try {
+      const chats = [await byWidget({ text: 'one' }), await byWidget({ text: 'two' })];
+      const mail = await byEmail(`${unique('m')}@example.test`, 'Mia', 'Can you come by?');
+      const model = scripted();
+      for (const chat of chats) await run(chat);
+      expect(model.calls()).toBe(1);
+      await run(mail);
+      expect(model.calls()).toBe(2);
+    } finally {
+      inboxModelHooks.now = () => new Date();
+    }
+  });
+});
+
 describe('a visitor never acts on the person whose address they typed', () => {
   it("a STOP or a call for a person in the visitor's chat neither opts V out nor silences V; a member's hold covers the lead for its own time", async () => {
     const email = `${unique('vic')}@example.test`;

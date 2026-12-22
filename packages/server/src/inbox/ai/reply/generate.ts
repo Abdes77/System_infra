@@ -284,6 +284,7 @@ export async function decideTurn(
     result = await inboxModelTurn({
       tenantId,
       task: 'inbox.reply',
+      channelKind: input.channel.kind,
       system: prompt.system,
       messages: prompt.messages,
       tools: turnTools(actions),
