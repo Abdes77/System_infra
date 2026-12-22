@@ -17,6 +17,14 @@ import type Stripe from 'stripe';
 import { startStripeMock } from '../../../../../tools/stripe-mock/server.mjs';
 import { lockFunding, saveFunding } from '../../../src/advertising/funds/book.ts';
 import {
+  type ChargeRow,
+  chargeOf,
+  insertCharge,
+  monthOf,
+  type NewCharge,
+  saveCharge,
+} from '../../../src/advertising/funds/charges.ts';
+import {
   changeFunds,
   FUNDS_FEATURE,
   type FundsDeps,
@@ -266,4 +274,88 @@ export async function whileAt<A, B>(
     go();
   }
   return [await running, answer];
+}
+
+/** The moment a claim ends when its attempt never does (contract section 6). */
+const LEASE_MS = 10 * 60_000;
+
+/** Claims a charge for one try, as an attempt does before it calls Stripe; answers its row. */
+export async function claim(db: TenantDb, chargeId: string, now: Date): Promise<ChargeRow> {
+  return change(db, async (tx) => {
+    await lockFunding(tx);
+    const { tries } = await chargeOf(tx, chargeId);
+    const leaseUntil = new Date(now.getTime() + LEASE_MS);
+    await saveCharge(tx, chargeId, { tries: tries + 1, leaseUntil });
+    return chargeOf(tx, chargeId);
+  });
+}
+
+/** A `first` charge of the tenant for this month, claimed for its first try. */
+export async function claimedCharge(
+  { db, currency }: Pick<FundsTenant, 'db' | 'currency'>,
+  now: Date,
+  more: Partial<NewCharge> = {},
+): Promise<ChargeRow> {
+  const month = monthOf(now);
+  const made = await change(
+    db,
+    (tx) =>
+      insertCharge(
+        tx,
+        {
+          purpose: 'first',
+          month,
+          throughMonth: month,
+          budgetMinor: 100_000,
+          mediaMinor: 100_000,
+          feeBp: 1_500,
+          currency,
+          ...more,
+        },
+        now,
+      ),
+    ({ events }) => events,
+  );
+  return claim(db, made.charge.id, now);
+}
+
+type Call = (...args: unknown[]) => Promise<unknown>;
+
+/**
+ * The client with one method (`invoices.pay`) replaced: `around` is given the real call and what
+ * the code passed, so it can do something before or after it, change it, or fail in its place.
+ */
+export function withCall(
+  stripe: Stripe,
+  path: `${string}.${string}`,
+  around: (call: Call, args: unknown[]) => Promise<unknown>,
+): Stripe {
+  const [resource, method] = path.split('.');
+  return new Proxy(stripe, {
+    get(client, name) {
+      const value = Reflect.get(client, name);
+      if (name !== resource) return value;
+      return new Proxy(value, {
+        get(target, member) {
+          const real = Reflect.get(target, member);
+          if (member !== method) return typeof real === 'function' ? real.bind(target) : real;
+          return (...args: unknown[]) => around((...given) => real.apply(target, given), args);
+        },
+      });
+    },
+  });
+}
+
+/** What Stripe has of a customer's invoices now, oldest first, with their lines and payments. */
+export async function invoicesAt(stripe: Stripe, customer: string) {
+  const { data } = await stripe.invoices.list({ customer, limit: 100 });
+  return Promise.all(
+    data.reverse().map(async (invoice) => ({
+      id: invoice.id,
+      status: invoice.status,
+      lines: invoice.lines.data.map((line) => [line.metadata.part, line.amount]),
+      payments: (await stripe.invoicePayments.list({ invoice: invoice.id, status: 'paid' })).data
+        .length,
+    })),
+  );
 }

@@ -5627,6 +5627,14 @@ Choices of the steps:
 - TADYS06a: the card of the subscription is read through `currentSubscription` of `billing/change.ts`, which checks that the subscription's row names this tenant; a deleted customer has no card.
 - TADYS06a: reading and writing a row by a list of its columns (`selectOf`, `readRow`, `givenOf`) is taken out of the funding functions of `book.ts` and used for `ads_charges` too, instead of a second copy; what `book.ts` does is unchanged.
 - TADYS06a: the catalog has the words of the invoice already (two lines, footer); `fundsText` throws for a value that is missing, so that no customer reads a placeholder.
+- TADYS06b: a line whose call failed with an error Stripe saves (4xx other than 401, 403, 409, 429, or 5xx) is looked for on the invoice; only when it is not there is the draft deleted and the answer `again`. No answer, 401, 403, 409 and 429 are thrown on and keep the draft, since the same key may succeed later.
+- TADYS06b: refusals are told apart by reading the invoice again, never by Stripe's message: no page settles the messages or codes for an invoice that is paid, void or finalised already (`autobuild/reports/TADYS05a.md`, "Not confirmed").
+- TADYS06b: before finalising, the draft must also belong to the tenant's present customer and hold no discount; else it is deleted. Stripe lets an invoice inherit the customer's coupon (`api/invoices/create`, `discounts`), and an advertising budget with a discount would be paid too low and never booked. Sending `discounts: ''` would avoid it, but the stand-in does not know the parameter.
+- TADYS06b: `payInvoice` reads the row once more just before the payment and does not pay a void charge; it throws when the invoice is not of the tenant's present customer. `not_open` also stands for a payment Stripe took without having the money yet.
+- TADYS06b: an invoice that is gone at Stripe is forgotten (`stripe_invoice_id` and `payment_url` null) only on an unpaid charge; a void or paid one keeps the id.
+- TADYS06b: an invoice that somebody voided at Stripe is not taken from the customer's list; one whose id is stored is answered as it is, and `syncInvoice` (S07a) makes the row void.
+- TADYS06b: deleting a draft and voiding an invoice carry no idempotency key of ours: the state is read first, so a repeat does no harm.
+- TADYS06b: the footer is rewritten after reading Google's page: it says that we work as a third party, names the percentage, says that the fee comes on top of the budget on its own line, and links the page as Google's guide for advertisers. It stays English, as the whole catalog of this folder.
 
 ## Preview repair for main
 

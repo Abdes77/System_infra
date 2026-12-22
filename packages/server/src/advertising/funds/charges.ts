@@ -108,7 +108,7 @@ export async function readCharge(db: Reader, id: string): Promise<ChargeRow | nu
 }
 
 /** A charge the caller knows to exist. */
-async function chargeOf(db: Reader, id: string): Promise<ChargeRow> {
+export async function chargeOf(db: Reader, id: string): Promise<ChargeRow> {
   const charge = await readCharge(db, id);
   if (!charge) throw new Error('advertising funds: the charge does not exist');
   return charge;
