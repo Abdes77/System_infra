@@ -675,6 +675,47 @@ describe('lifecycle.archiveRuns', () => {
   });
 });
 
+describe('a lifecycle change whose audit row cannot be written', () => {
+  it('does not cancel the operation and hands out no link', async () => {
+    const unaudited = adminTestApp({
+      session: { staffId: OWNER_ID, roleKey: 'owner', secondFactor: true },
+      rolePermissions: tableRolePermissions(),
+      audit: async () => {
+        throw new Error('no audit row');
+      },
+    });
+    const stores = stubStores();
+    try {
+      const t = await tenant(null);
+      const running = await operation(t.id, 'export', 'running');
+      const cancel = await unaudited.call('lifecycle.cancel', {
+        operationId: running,
+        reason: 'stop',
+      });
+      expect(cancel.status).toBe(500);
+      expect((await opRow(running))?.state).toBe('running');
+
+      const file = await retainedRow(t.id, 6);
+      const path = join(stores.opsDir, file.key);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, gzipSync('{"a":1}\n'));
+      const link = await unaudited.call('lifecycle.archiveLink', { archiveId: file.id });
+      expect(link.status).toBe(500);
+      expect(JSON.stringify(link.data)).not.toContain(OPS_LOCAL_PATH);
+      // The same calls with the real writer succeed: only the audit row stopped them.
+      expect((await owner.call('lifecycle.archiveLink', { archiveId: file.id })).status).toBe(200);
+      expect(
+        (await owner.call('lifecycle.cancel', { operationId: running, reason: 'stop' })).status,
+      ).toBe(200);
+      expect(await auditOf(OWNER_ID, t.id)).toHaveLength(2);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(stores.opsDir, { recursive: true, force: true });
+      rmSync(stores.objectsDir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('the lifecycle procedures for support', () => {
   it('reads everything, leaves no audit row, and is refused every write and link', async () => {
     const t = await tenant(3);
