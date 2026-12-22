@@ -16,6 +16,11 @@ const SOURCE = /\.([cm]?[jt]s|[jt]sx)$/;
 /** What a deployment can hold: everything of an app but its own `test` folder, and each `src`. */
 const SHIPPED = /^(apps\/[^/]+\/(?!test\/)|packages\/[^/]+\/src\/|templates\/)/;
 
+/** What `callers.test.ts` leaves out: files named like tests, and test folders outside a package's `src`. */
+const leftOut = (file: string): boolean =>
+  /\.(test|spec)\.[a-z]+$/.test(file) ||
+  (!/^packages\/[^/]+\/src\//.test(file) && /\/(test|tests|__tests__|fixtures)\//.test(file));
+
 function filesBelow(dir: string): string[] {
   return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
     const path = posix.join(dir, entry.name);
@@ -70,10 +75,26 @@ describe('the ways round the list of callers (records.md §6.17)', () => {
     expect(shipped.filter((file) => takesTheWhole(textOf(file)))).toEqual([]);
   });
 
-  it('no shipped file uses the function, one in a folder or with the name of a test included', () => {
+  it('no shipped file that the list of callers leaves out uses the function', () => {
+    // `callers.test.ts` reads the others and holds the one list of callers: a caller that has its
+    // line there is no failure here.
+    const uses = (text: string): boolean => /\bsetRecordOwner\b|\/owner(\.ts)?['"`]/.test(text);
     expect(
-      shipped.filter((file) => /\bsetRecordOwner\b|\/owner(\.ts)?['"`]/.test(textOf(file))),
-    ).toEqual(['packages/records/src/index.ts', 'packages/records/src/store/owner.ts']);
+      [
+        'apps/client/src/fixtures/x.ts',
+        'apps/client/src/test/x.tsx',
+        'apps/client/src/x.test.ts',
+        'packages/server/src/test/x.spec.ts',
+      ].filter(leftOut),
+    ).toHaveLength(4);
+    expect(
+      ['apps/client/src/x.ts', 'packages/server/src/test/x.ts', 'packages/server/src/x.ts'].filter(
+        leftOut,
+      ),
+    ).toEqual([]);
+    const read = shipped.filter(leftOut);
+    expect(read.length).toBeGreaterThan(0);
+    expect(read.filter((file) => uses(textOf(file)))).toEqual([]);
   });
 
   it('the package gives the function away once, and nothing that locks a row for it', () => {
