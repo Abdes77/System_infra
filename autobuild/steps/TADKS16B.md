@@ -8,7 +8,7 @@ week and month, with the guard's month rules worthless, the watchdog pauses in t
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 465 to 498 (Q41.123, the last property above all) and 706 to 708
+- autobuild/SPEC.md lines 469 to 502 (Q41.123, the last property above all) and 710 to 712
 - docs/design/part-41.md lines 265 to 286
 - packages/ads/src/watch.ts, src/simulate/world.ts, src/capabilities.ts; the line `Provides: ` of
   autobuild/reports/TADKS15.md

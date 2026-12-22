@@ -39,6 +39,11 @@ marked **[stricter]**. Every exported shape of design 14.4 and 14.5 stays word f
   gate names (`node autobuild/steps/tadk-checks.mjs time <seconds>`; 30 at the end of the track). Split a
   long property into several tests with their own seeds, and into files when it is over 3 s: a file
   runs on one processor. Never fewer cases than the brief asks for.
+  When the package is over its seconds, the older tests count too: any step may make a test file of an
+  earlier step cheaper **with every case, seed, count and assertion as it was** (keep a formatter, build an
+  input once, compare text before objects; the review of TADKS08 did it for the calendar), and names it with
+  `Mended:`. The seconds are not raised. Three vitest workers run here, so a second of the budget is about
+  three of one processor.
 - **A command over 9 minutes** (the full verify, the heavy proofs): start it once in the background so
   that it writes its exit code at the end, then wait in single calls with a timeout of 600,000 ms:
 

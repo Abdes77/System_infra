@@ -9,7 +9,9 @@ and the guard agrees to the unit.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 499 to 538 (Q41.124, Q41.125) and 439 to 452 (case E4)
+- autobuild/SPEC.md lines 503 to 542 (Q41.124, Q41.125) and 443 to 456 (case E4)
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS09B" docs/DECISIONS.md`.
+  Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 256 to 264 and 2002 to 2006
 - packages/ads/src/spend.ts, src/funds.ts, src/guard.ts, src/item.ts; the lines `Provides:` of
   autobuild/reports/TADKS11.md and TADKS12.md

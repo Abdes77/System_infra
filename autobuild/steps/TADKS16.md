@@ -9,8 +9,10 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 570 to 586 (Q41.127, Q41.128), 587 to 630 (what TADKS17 will check), 225 to 244
-  and 295 to 332 (what the caller owes the guard)
+- autobuild/SPEC.md lines 574 to 590 (Q41.127, Q41.128), 591 to 634 (what TADKS17 will check), 225 to 244
+  and 298 to 335 (what the caller owes the guard)
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]" docs/DECISIONS.md`.
+  Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 228 to 294 (4.4 to 4.7)
 - packages/ads/src/index.ts and the comments of src/item.ts, src/guard.ts, src/watch.ts, src/budget.ts;
   src/simulate/index.ts, src/simulate/world.ts; test/apply.ts

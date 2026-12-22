@@ -9,7 +9,9 @@ the same input. No person approves changes in this product, so this function is 
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 318 to 340 and 374 to 461 (Q41.113 to Q41.122); 681 to 732
+- autobuild/SPEC.md lines 321 to 343 and 377 to 465 (Q41.113 to Q41.122); 685 to 736
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS09" docs/DECISIONS.md`.
+  Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 221 to 227 and 1939 to 2032 (where 4.3 says a lowering is never refused
   for money, the spec is stricter: Q41.120, last line of `set_budget`)
 - packages/ads/src/spend.ts, src/funds.ts, src/item.ts, src/guard.ts, test/run/guard.ts;
@@ -17,6 +19,7 @@ the same input. No person approves changes in this product, so this function is 
 
 ## Owns
 
+- packages/ads/test/fixtures/guard/*.json: new cases, none changed
 - packages/ads/src/guard.ts, src/index.ts, test/guard.test.ts, test/guard-order.test.ts,
   test/exports.test.ts; docs/DECISIONS.md (new lines at the end)
 
@@ -36,6 +39,12 @@ the same input. No person approves changes in this product, so this function is 
   higher after the change (Q41.120). At Google that catches an end day moved nearer; such a change is no
   lowering for rules 1, 2 and 5. In state B at Google an end day in flight counts like a budget
   (also with `endDayMoved` on the item: what is in flight is not yet confirmed).
+- From TADKS09B, each with its cases: `no_end_day` also when another running item without an end day leaves an
+  account of the input without a figure; raising by the cost of the item alone or with what is in flight; the
+  kind also from a create in flight; an edit exactly `perMinutes` old counts.
+- Rule 4 compares with the **lowest** budget the item may have now (a cut in flight counts); an unknown budget is
+  no matter of rule 4 but `unknown_budget`. The review of TADKS09B found both open; add a fixed case for the
+  first, worked out by hand.
 - Each allowed change counts from then on both as applied and as not applied, the higher per range.
 
 ## Done when

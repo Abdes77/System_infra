@@ -247,7 +247,8 @@ range.
   1. A day is settled when `dayStart(day + 1) + settleHours ≤ figuresReadAt`. Else it is open.
   2. `B(d)`: before `today` the row of `days` (none: 0). For `today` and later the higher of the row
      and, when the item is active and `d ≤ endDay` (or `endDay` is null), `b`. In the range `next`
-     the end day is ignored, unless it is before `today`: such an item costs 0 there.
+     the end day is ignored, unless it is before `today`: such an item costs there only what its rows say
+     (a change that works over the edge of a month leaves one for tomorrow), else 0.
   3. `cost = 1,000 × S(settled days of the range) + Σ over groups max(1,000 × S(open days of the
      group), bound(group))`. Groups are the open days of the range, cut by the platform's week
      (`startsOn`) or by calendar month. A week across the edge of the range is cut there.
@@ -291,7 +292,9 @@ range.
   7. An item that is or may be active, with `dailyMinor` and `lifetimeLeftMinor` both null, has no
      worst case.
   8. The range `end` of an active item without an end day: in a managed account no worst case
-     (Q41.114); in a connected account up to the last day of the next month.
+     (Q41.114); in a connected account up to the last day of the next month. A costless item (Q41.110)
+     needs no end day, as long as its budget is 0 in the state that is counted: with a budget over 0 in
+     flight this rule holds for it too. The range goes on to the last later day with a row or a figure.
 - **Q41.112 `itemAfter`** (Q41.6; addition, exported). The guard, KAD1 and later TADS keep `days`
   and `since` with this one function, so that what was judged and what is stored never differ:
 
@@ -392,7 +395,8 @@ range.
   3. The account is not in the input; the change names an item that is not found or not `ours`; or
      `set_account_cap` on a connected account: `refused`, `['not_ours']`. Creates, `create_keywords`
      and `set_account_cap` name no item.
-  4. `set_budget` with `toMinor` over the item's budget: `refused`, `['edit_rate']`, when the edits
+  4. `set_budget` with `toMinor` over the lowest value the budget may have now (Q41.120; a budget that is
+     not known is left to rule 6): `refused`, `['edit_rate']`, when the edits
      of the last `perMinutes` (from `edits`, plus one at `now` for each budget change of the item in
      flight or allowed earlier in the list) number `maxBudgetEdits` or more, or the last is less
      than `gapSeconds` old.
@@ -472,7 +476,7 @@ range.
     every touched day counts, also in another month. `B` counts everything in flight. **[stricter]**
     A pause needs the platform's `effectMinutes`, not 30 minutes everywhere.
   - Three tests: the account limit with the account's own amounts; the total with the converted
-    sums; the funds with all managed accounts. A null limit, total or funds counts as 0; a missing
+    sums (known and what could come each converted and rounded up, then added); the funds with all managed accounts. A null limit, total or funds counts as 0; a missing
     rate counts as over.
   - `base` interval: 15 when known is at least 80 % of any of the three, or the worst case of this
     month does not fit the account limit or the total, or the funds needed exceed the funds, or one

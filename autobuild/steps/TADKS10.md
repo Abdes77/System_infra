@@ -9,8 +9,10 @@ included. This is the figure every later decision rests on.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 217 to 332 (Q41.110 to Q41.113) and 681 to 715
-- the marks **[corrected: ...]** there and decisions 23 to 29 of the spec (lines 749 to 778)
+- autobuild/SPEC.md lines 217 to 335 (Q41.110 to Q41.113) and 685 to 719
+- the marks **[corrected: ...]** there and decisions 23 to 29 of the spec (lines 753 to 782)
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[89]" docs/DECISIONS.md`.
+  Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 175 to 220 (the spec is stricter; see below)
 - packages/ads/src/calendar.ts, src/capabilities.ts, src/guard.ts, test/run/spend.ts
 
@@ -19,6 +21,8 @@ worth more than one.
 
 ## Owns
 
+- packages/ads/test/fixtures/spend/*.json and item/*.json: the five new cases below, added, none changed;
+  test/spend-cases.test.ts when it needs it
 - packages/ads/src/spend.ts, src/item.ts, src/index.ts, test/spend.test.ts, test/item.test.ts,
   test/exports.test.ts; docs/DECISIONS.md (new lines at the end)
 
@@ -38,7 +42,9 @@ worth more than one.
 - `src/spend.ts`, internal: the cost of one item over the ranges `this` and `next`, its settled and open
   parts apart (TADKS11 adds the range `end` and lifetime budgets there; TADKS13 needs `B(d)`), and one
   function `accountRange(input, account, range): bigint | null` that adds the items of an account with
-  the changes in flight. Amounts in thousandths, whole numbers or `BigInt`, rounded up once per item
+  the changes in flight. It answers null for malformed data (Q41.116): the runner of the two months asks
+  those cases here already; the check stands in one internal function that TADKS11 to TADKS13 use too.
+  Amounts in thousandths, whole numbers or `BigInt`, rounded up once per item
   and range. Fix the exact names in the file and list them in the report under `Provides:`.
 - What starts anew at which change (month: Google at a budget or end-day change, Microsoft at a budget
   change; week: Meta with a limit, TikTok and LinkedIn with none), Meta's 7.25 with an end day, and
@@ -48,7 +54,24 @@ worth more than one.
   week that begins before `from`, LinkedIn with an end day, 4a to 4e (a week after a changed budget), a moved end day at Google. The
   spec holds.
 
+## Five cases first
+
+The review of TADKS09 found five faults that no fixed case would show. **Before your code runs on them**, work
+each out by hand from the spec, write it with its `why`, and only then compare with the reference
+(`pnpm test packages/ads/test/spend-cases.test.ts`). The gate asks for the tags. These are the situations;
+the numbers in brackets are the planner's, for you to check after your own:
+
+| Tag, kind | Situation |
+| --- | --- |
+| `removed-item`, item | A budget change at Google on a `removed` item with no row for the day: nothing is in force, so a row of 0 and `previousMaxMinor` 0 |
+| `b-above-rows`, spend | 5b with `b` over every row: Google, paused on 20 January, rows of 500 from the 1st to the 20th, `b` 1,000, `since` null, 1,000 a day read to the 18th, end day 10 February (20,000; 0; to the end 2,000) |
+| `bad-since-day`, spend | `since.day` 30 February: no figure |
+| `bad-amount-in-flight`, spend | a `set_budget` in flight to 1.5: no figure |
+| `create-already-listed`, spend | a create and its start in flight at Google on 16 January, and the item `<accountId>/<planKey>` is listed already, paused, 1,000, end day 10 February: counted once (30,400; 30,400; to the end 50,400) |
+
 ## Done when
+
+- the five cases stand: `node autobuild/steps/tadk-checks.mjs cases item TADKS10` and `... cases spend TADKS10`
 
 - `test/spend.test.ts` runs every spend case through the runner for `this` and `next`, and
   `test/item.test.ts` every item case; `node autobuild/steps/tadk-checks.mjs spot item` and

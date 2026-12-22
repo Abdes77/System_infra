@@ -8,13 +8,16 @@ that even a platform that keeps only its day rule cannot pass a limit between tw
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 406 to 428 (`tooOld`) and 465 to 498 (Q41.123); 706 to 708 and 722 to 724
+- autobuild/SPEC.md lines 410 to 432 (`tooOld`) and 469 to 502 (Q41.123); 710 to 712 and 726 to 728
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS09B" docs/DECISIONS.md`.
+  Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 265 to 286 (the spec is stricter: a pause needs `effectMinutes`, not 30
   minutes; the share of the funds is this month's) and 2028 to 2042
 - packages/ads/src/spend.ts, src/funds.ts, src/guard.ts, src/watch.ts, test/run/guard.ts
 
 ## Owns
 
+- packages/ads/test/fixtures/watch/*.json: new cases, none changed
 - packages/ads/src/watch.ts, src/index.ts, test/watch.test.ts, test/hard-limit.test.ts,
   test/exports.test.ts; docs/DECISIONS.md (new lines at the end)
 
@@ -26,6 +29,11 @@ that even a platform that keeps only its day rule cannot pass a limit between tw
 ## Interfaces
 
 - `watchSpend(input): WatchVerdict[]`, signature of design 14.5, accounts in order of id; never throws.
+- From TADKS09B, each with its cases: a malformed account makes the total, and when it is managed the funds,
+  count as over for the others; `blind` goes first; the funds are for managed accounts only; funds in another
+  currency count as over; a paused item with only a lifetime budget still counts what is left.
+- Known and what could come are converted and rounded up **each by itself**, then added: never lower than the
+  sum converted once. The review of TADKS09B left it open; add a fixed case for it, worked out by hand.
 - `B(d)`, the reading of malformed data, the totals and `tooOld` come from the earlier steps, not from a
   second formula. The three tests are always computed for every account before a verdict is given,
   because `total` and `funds` give it to others.

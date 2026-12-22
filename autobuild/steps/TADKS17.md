@@ -8,7 +8,7 @@ planted faults show that the checks can see. If a property breaks, the function 
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 587 to 630 (Q41.129 to Q41.132), 816 to 818
+- autobuild/SPEC.md lines 591 to 634 (Q41.129 to Q41.132), 820 to 822
 - packages/ads/test/kad1/history.ts, pipeline.ts, pipeline.test.ts; autobuild/reports/TADKS16.md and
   its review
 - packages/ads/src/** where a violation leads you
@@ -46,6 +46,10 @@ planted faults show that the checks can see. If a property breaks, the function 
   `kad1-1.test.ts` to `kad1-4.test.ts` run all of them and 500 generated histories, 125 each, about 20 per
   test: a file runs on one processor. The 200 generated histories of `pipeline.test.ts` become part of
   the 500, with the same assertions.
+- **Time.** The package's tests may take 30 s, and this step's 500 histories are the largest piece: at 60 ms each
+  they are 30 s of one processor, 10 s on the three workers vitest has here. When you start, measure
+  `tadk-checks.mjs time 30`; when less than 12 s are free, first make the slowest older test files cheaper with
+  the same cases (TADK-common.md, "Time").
 - **A target, a check or the generator is never loosened to get a pass.** A violation is a mistake in
   `src`, in the stand-in or in the simulator: decide from the spec which, and say it in the report. If
   the spec itself lets it through, take the stricter rule and write a decision line.

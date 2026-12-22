@@ -10,7 +10,7 @@
 //   capabilities               CAPABILITIES against the tables of 14.4, 14.7 and Q41.103
 //   hardlimit                  `hardLimit` is named in src/capabilities.ts only (Q41.103)
 //   spot <topic>...            worked examples: keys, landing, item, spend, guard, watch, budget
-//   cases <kind>               the fixed cases: spend, item, guard, watch (count, names, why, coverage)
+//   cases <kind> [<step>]      the fixed cases: spend, item, guard, watch (count, names, why, coverage)
 //   show <kind> <name> [--expected]   prints one case, the answer only when asked
 //   run <kind>...              every fixed case through src/index.ts, whole answers compared
 //   kept <kind>...             no fixed case is gone; a changed one is named in a report or a decision line
@@ -37,9 +37,8 @@ import { availableParallelism } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** What the track is built on: the chain session's branch with `main`, merged into ours by 703e00eb.
- *  Nothing of `@erp/ads` is in it. */
-const START = '23b327381';
+/** What the track is built on: `main` as merged into ours by a7bb34cd3. Nothing of `@erp/ads` is in it. */
+const START = '1071cf86f';
 const root = resolve(new URL('../..', import.meta.url).pathname);
 const pkg = process.env.TADK_PKG ?? join(root, 'packages', 'ads');
 const [cmd, ...rest] = process.argv.slice(2);
@@ -387,11 +386,18 @@ const KINDS = {
   guard: { min: 70, tags: ['raise-status', 'raise-costless', 'raise-budget', 'raise-budget-cost', 'raise-budget-unknown', 'raise-end-day', 'end-day-nearer-google', 'end-day-from-null', 'cut-meta-week', 'never-raising', 'limit-equal', 'limit-plus-one', 'two-raises', 'cut-makes-no-room', 'create-and-start', 'start-of-create-in-flight', 'refund', 'pause-broken-data', 'approved'] },
   watch: { min: 40, tags: ['ok', 'near', 'limit', 'total', 'funds', 'blind', 'malformed', 'nothing-active', 'unknown-budget', 'lifetime', 'midnight', 'month-end', 'funds-other-month', 'interval-180', 'interval-60', 'interval-15', 'missing-rate', 'null-limit', 'in-flight', 'effect-60'] },
 };
+/** Tags of cases that later steps add; they hold from that step on. */
+const ADDED = {
+  TADKS10: { item: ['removed-item'], spend: ['b-above-rows', 'bad-since-day', 'bad-amount-in-flight', 'create-already-listed'] },
+  TADKS11: { spend: ['costless-budget-in-flight'] },
+};
 const parseCases = (texts) => texts.flatMap((t) => JSON.parse(t));
 const casesNow = (kind) => parseCases(tree(join(pkg, 'test', 'fixtures', kind)).filter((f) => f.endsWith('.json')).sort().map((f) => readFileSync(f, 'utf8')));
 function checkCases() {
   const kind = rest[0];
-  const { min, tags } = KINDS[kind];
+  const { min } = KINDS[kind];
+  const upTo = Object.keys(ADDED).filter((id) => rest[1] && id <= baseId(rest[1]));
+  const tags = [...KINDS[kind].tags, ...upTo.flatMap((id) => ADDED[id][kind] ?? [])];
   const list = casesNow(kind);
   ok(list.length >= min, `${list.length} cases; at least ${min}`);
   ok(new Set(list.map((c) => c.name)).size === list.length, 'two cases have one name');

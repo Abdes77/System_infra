@@ -9,7 +9,7 @@ written from the vendors' rules and not from the guard's code.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 84 to 110 (the vendors' pages), 540 to 569 (Q41.126)
+- autobuild/SPEC.md lines 84 to 110 (the vendors' pages), 544 to 573 (Q41.126)
 - docs/design/part-41.md lines 175 to 194 (the table) and 2058 to 2074 (`SimPlatform`)
 - the pages named in `CAPABILITIES[...].sources` (WebFetch), at least those of Google, Meta, Microsoft
   and LinkedIn

@@ -181,7 +181,7 @@ with it (section 11, points 21 and 22). The plan has 23 steps now; done steps ar
 | What the caller of `planChanges` owes, played by the stand-in | TADKS16, documented by TADKS19 |
 | Seconds of `time`: one to two more per step from TADKS08 on (the plan half takes 6.4 s, 8 planned); 30 at the end stays | `plan.json` |
 
-- `START` is 23b327381, the merged tip of the chain session's branch: it holds `main` and nothing of `@erp/ads`.
+- `START` was 23b327381 then (1071cf86f since the next window), the merged tip of the chain session's branch: it holds `main` and nothing of `@erp/ads`.
   It is used by `base` only. `kept`, `verified` and `docs` look for the commits of TADKS09, TADKS09B and TADKS18 by
   their subject, `mended` compares with `HEAD`: a merge changes none of them. If a worktree of the old base stands
   at `/tmp/tadk-base`, remove it first (`git worktree remove --force /tmp/tadk-base`).
@@ -207,6 +207,32 @@ with it (section 11, points 21 and 22). The plan has 23 steps now; done steps ar
 | Keywords that differ in capitals only: one is made, one paused | ready message (bindings) |
 | A second campaign with a smaller id and nothing under it | TADKS17, property 7 (Repeat); ready message; no money at risk |
 | New: a nearer end day of a new version costs at Google and can be refused | TADKS16, ready message |
+
+## Integrate window after TADKS09B (22 December 2026)
+
+11 steps are done; the branch holds `main` 1071cf86f, which is `START` now.
+
+| What | Where |
+| --- | --- |
+| The decision lines of the case steps are on the Read lists | TADKS10 to TADKS14, TADKS16 |
+| Five faults without a case (review of TADKS09) | TADKS10, "Five cases first"; tags in `ADDED`, `cases <kind> TADKS10`. The planner worked them out by hand and the reference agrees |
+| Costless item without an end day | Confirmed, and narrowed for a budget in flight: TADKS11, with a case and a correction of the reference. The reference misses it today (30,400; 30,400; 50,400 instead of no figure) |
+| Two readings the review of TADKS09B left open | Stricter one: rule 4 against the lowest budget (TADKS12), converting apart (TADKS13), a case each |
+| An ended item next month, the range `end`, the costless rule | Q41.111, 2 and 8 now say what the cases say |
+| A malformed account pauses all; zones; costless items; starts of waiting creates; `parentId` | ready message 12 to 14 |
+| An unknown old budget in `itemAfter`; nine faults that cannot show | left, with the reason (docs/DECISIONS.md; review reports) |
+
+`kept` compares only the cases of the committed step, and `cases` asks for minimum numbers, so added cases pass
+both; a changed or missing one still fails.
+
+**Test time.** Measured (seconds from the first test to the last, three workers): TADKS08 6.4 to 9.1; TADKS09 7.6
+and 7.9; TADKS09B 8.7 and 8.5; the last gate run 9.4 of 11. The 834 cases of TADKS09 and 09B cost 1.4 s of one
+processor; the plan half (`diff-*`, `plan-*`) 18 of the 23. No budget is raised: 13, 14, 16, 17, 20, 21, 24, 27, 30 stay. What was
+planned too small is the last step: TADKS17's 500 histories need up to 10 s beside what stands then, and 3 s
+were planned between TADKS16B and TADKS17. So any step may make older test files cheaper with the same cases
+(`TADK-common.md`), and TADKS17 does it first when under 12 s are free. **Look at `time` in the window after
+TADKS14:** over 17 s means a small step for the plan half's tests before TADKS15. One single test is near its own
+limit: "applying the changes leaves none (seed 4)" took 1.40 s of 1.50; `ab.mjs` runs a failed check once more.
 
 ## For the ready message
 
@@ -236,4 +262,14 @@ with it (section 11, points 21 and 22). The plan has 23 steps now; done steps ar
    refuse or the rule be added, else the limit is dropped unseen.
 10. **Meta's figures** of the last 28 days are read again each time (TADKS02).
 11. **Design:** 14.5 should say `AdsPlatform`; the figure "about 89 %" in section 11 point 21 needs its condition.
-12. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.
+12. **TADS: one malformed account makes the watchdog pause all accounts of the tenant** (its spending is unknown, so
+    the total cannot be shown to hold), and the guard refuses every raise. TADS checks what it builds before it
+    calls: whole amounts in their bounds, days that exist, one row per item and day, one entry per id, zones that
+    are names of the IANA list (an offset like `+02:00` is refused, and Microsoft's own zone names must be
+    translated); and it alarms staff when an account is not computable. Q41.116 has the list.
+13. **TADS: costless items** (an ad, ad group or keyword being switched on) only beside their campaign as an item of
+    its own; and `parentId` is always filled in the live state, else `planChanges` may need a second call.
+14. **TADS: a start whose create only waits, is suggested or was refused is `not_ours`:** the start is judged again
+    when the create was sent. A running managed campaign without an end day at Google cannot get its first one,
+    only a pause: every create carries one.
+15. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.

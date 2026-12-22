@@ -9,13 +9,16 @@ rounded up.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 217 to 372 (above all Q41.111, 6 to 8, and Q41.114) and 376 to 383 (Q41.116)
+- autobuild/SPEC.md lines 217 to 375 (above all Q41.111, 6 to 8, and Q41.114) and 379 to 386 (Q41.116)
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS09" docs/DECISIONS.md`.
+  Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 158 to 220 and 1939 to 2006
 - packages/ads/src/spend.ts, src/item.ts, src/convert.ts, src/calendar.ts, src/guard.ts,
   test/run/spend.ts
 
 ## Owns
 
+- packages/ads/test/fixtures/spend/*.json: the new case below, added, none changed
 - packages/ads/src/funds.ts, src/spend.ts, src/index.ts, test/worst-case.test.ts, test/funds.test.ts,
   test/reference/spend.ts (the end range, if TADKS09 left a gap), test/exports.test.ts;
   docs/DECISIONS.md (new lines at the end)
@@ -32,12 +35,23 @@ rounded up.
   (malformed, unknown budget, or only a missing end day: the guard gives them different reasons);
   funds needed; the converted total of a month, with the accounts whose rate is missing.
 - The conversion is `src/convert.ts` (exact, rounded up per account, then added).
-- Malformed input as Q41.116 lists it: decided in one place that guard and watchdog use too.
+- Malformed input as Q41.116 lists it: decided in the one function of TADKS10, which guard and watchdog use
+  too; complete it here (two accounts with one id, a bad `now`, sums outside the safe integers).
+- With `funds` null beside a managed account the need is unknown (TADKS09B).
+- **A costless item without an end day** does not leave the account without a figure (Q41.110, Q41.111, 8): it can
+  spend nothing, and its campaign is an item of its own with an end day. But only while its budget is 0 in the
+  state counted. The reference passes over it also when a budget over 0 is in flight on it; correct that
+  (`Reference corrected: Q41.111, 8: ...`).
 - The range `end` cuts weeks and months like the others; the rules 4a to 4e and 5a to 5e hold in it.
 - `untilEndMinor` is the open part only. An active item without an end day has no worst case in a
   managed account, and counts up to the last day of next month in a connected one.
 
 ## Done when
+
+- a new fixed case, tags `costless-budget-in-flight` and `no-end-managed`, worked out before the code runs on it:
+  a managed account with a sound campaign and an active costless item without an end day, on which a
+  `set_budget` to 1,000 is in flight: no figure; the same without the change in flight has one (that case
+  exists). `node autobuild/steps/tadk-checks.mjs cases spend TADKS11` passes
 
 - every spend case passes for all three figures, none left out: `node autobuild/steps/tadk-checks.mjs run
   spend item`

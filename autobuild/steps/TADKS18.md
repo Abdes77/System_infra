@@ -10,7 +10,7 @@ Design 10.1 asks for exactly this before the track is merged.
 
 - autobuild/steps/TADK-common.md
 - docs/design/part-41.md lines 146 to 340 (section 4), 1939 to 2042
-- autobuild/SPEC.md lines 217 to 538 and 681 to 732; lines 587 to 605 (what must hold)
+- autobuild/SPEC.md lines 217 to 542 and 685 to 736; lines 591 to 609 (what must hold)
 - packages/ads/src/index.ts and the comments of the exported functions
 - the vendors' pages in `CAPABILITIES[...].sources`
 
