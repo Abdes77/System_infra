@@ -143,6 +143,26 @@ describe('setBudget: two at once', () => {
     await expectQuiet(tenant);
   });
 
+  it.each([
+    [300, false],
+    [100, true],
+  ])(
+    '%i asked, and the call pays the 200 of another one: its own budget holds: %s',
+    async (hundreds, paid) => {
+      const tenant = await rig.tenant();
+      await declined(tenant, B150);
+      const [first] = await whileAt(
+        'void_marked',
+        (at) => set(tenant, (hundreds / 100) * B100, at),
+        () => declined(tenant, B200),
+      );
+      expect(await fundingOf(tenant.db)).toMatchObject({ budgetMinor: B200, wantedMinor: B200 });
+      expect((await receivedOf(tenant.db))[0]).toBe(2 * REST);
+      expect(first).toEqual({ ok: true, paid, chargeMinor: 0, paymentUrl: null });
+      await expectQuiet(tenant);
+    },
+  );
+
   it('really at once, with the same budget and with two', async () => {
     for (const [one, other] of [
       [B100, B100],

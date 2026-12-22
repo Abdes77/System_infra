@@ -28,11 +28,11 @@ import {
   unpaidCharges,
   unsettledVoids,
 } from './charges.ts';
-import { FUNDS_CURRENCIES } from './currencies.ts';
+import { FUNDS_CURRENCIES, floorOf } from './currencies.ts';
 import { fundsCustomer } from './customer.ts';
 import { changeFunds, type FundsDeps, FundsError, fundsOn } from './deps.ts';
 import { isFailure } from './failure.ts';
-import { feeOfTenant } from './fee.ts';
+import { feeOf, feeOfTenant } from './fee.ts';
 import { invoiceAt, markVoid, settleVoid } from './invoice.ts';
 import { syncInvoice } from './sync.ts';
 
@@ -83,31 +83,65 @@ async function isInCurrency(
 }
 
 /**
- * The budget of the newest charge that was paid for. A raise under the floor holds without a
- * payment, so it is not one of them: the next raise counts from the budget before it, and many small
- * ones do not add up to a budget nobody paid. A void charge counts when its money came in; a void
- * renewal does not, as it changed no budget.
+ * The charges that were paid for, newest first. A void charge counts when its money came
+ * in; a void renewal does not, as it changed no budget.
  */
-const PAID_BUDGET = `select budget_minor as "budget" from tenant.ads_charges c
-  where tenant_id = $1::uuid and not (purpose = 'raise' and media_minor = 0)
+const PAID_BUDGETS = `select budget_minor as "budget", purpose = 'raise' and media_minor = 0 as "isZero"
+  from tenant.ads_charges c
+  where tenant_id = $1::uuid
     and (state = 'paid' or (state = 'void' and purpose <> 'renewal' and exists (
       select 1 from tenant.ads_funds f
         where f.tenant_id = c.tenant_id and f.charge_id = c.id and f.kind = 'received')))`;
-const NEWEST = 'order by created_at desc, id desc limit 1';
+const NEWEST_FIRST = 'order by created_at desc, id desc';
 
-/** What was paid for this month and the next, at most the budgets that hold. */
-async function paidBudgets(tx: TenantWriteTx, funding: FundingRow, present: number, now: Date) {
+/**
+ * What was paid for this month and the next, at most the budgets that hold. A raise under the floor
+ * holds without a payment, so the next raise counts from the budget before it: many small ones do
+ * not add up to a budget nobody paid. A raise of 0 can also be one that the money of a replaced
+ * charge covered; what it added then costs more than the floor, and it is not charged again.
+ */
+async function paidBudgets(
+  tx: TenantWriteTx,
+  funding: FundingRow,
+  { present, feeBp, currency }: { present: number; feeBp: number; currency: string },
+  now: Date,
+) {
   const month = monthOf(now);
-  const newest = async (where: string, limit: string, atMost: number) => {
-    const [row] = await tx.query(`${PAID_BUDGET} and ${where} ${NEWEST}`, [tx.tenantId, limit]);
-    return row ? Math.min(readMinor(row.budget), atMost) : null;
+  const isUnderFloor = (media: number) => media + feeOf(media, feeBp) < floorOf(currency);
+  const paidOf = async (
+    where: string,
+    limit: string,
+    holds: number,
+    costOf: (paidMinor: number) => number,
+  ): Promise<number | null> => {
+    const rows = await tx.query(`${PAID_BUDGETS} and ${where} ${NEWEST_FIRST}`, [
+      tx.tenantId,
+      limit,
+    ]);
+    const newest = rows.findIndex(({ isZero }) => isZero !== true);
+    if (newest < 0) return null;
+    let paidMinor = holds;
+    for (const { budget } of rows.slice(0, newest + 1)) {
+      const before = Math.min(readMinor(budget), holds);
+      if (!isUnderFloor(costOf(before))) break;
+      paidMinor = before;
+    }
+    return paidMinor;
   };
   const nextHolds = isAhead(funding, now) ? (funding.nextBudgetMinor ?? present) : present;
+  const restCost = (presentMinor: number) =>
+    raiseCost(present, { presentMinor, nextMinor: null }, now).mediaMinor;
   return {
     // A renewal paid ahead says nothing about this month.
     presentMinor:
-      (await newest("(purpose <> 'renewal' or through_month <= $2)", month, present)) ?? present,
-    nextMinor: await newest('through_month >= $2', nextMonth(month), nextHolds),
+      (await paidOf("(purpose <> 'renewal' or through_month <= $2)", month, present, restCost)) ??
+      present,
+    nextMinor: await paidOf(
+      'through_month >= $2',
+      nextMonth(month),
+      nextHolds,
+      (paidMinor) => nextHolds - paidMinor,
+    ),
   };
 }
 
@@ -184,7 +218,11 @@ async function decide(
   const cost =
     present === null
       ? firstCost(budgetMinor, (await ledgerOf(tx)).leftMinor, now)
-      : raiseCost(budgetMinor, await paidBudgets(tx, funding, present, now), now);
+      : raiseCost(
+          budgetMinor,
+          await paidBudgets(tx, funding, { present, feeBp, currency }, now),
+          now,
+        );
   const { charge, events } = await insertCharge(
     tx,
     {
@@ -245,7 +283,8 @@ async function answerOf(
     charge: chargeId === null ? null : await readCharge(tx, chargeId),
     unpaid: (await unpaidCharges(tx))[0],
   }));
-  if (charge?.state === 'paid') {
+  // The charge tried may be that of another call, for another budget.
+  if (charge?.state === 'paid' && charge.budgetMinor === budgetMinor) {
     return { ok: true, paid: true, chargeMinor: await owedOf(charge, deps), paymentUrl: null };
   }
   if (unpaid && funding?.wantedMinor === budgetMinor) {

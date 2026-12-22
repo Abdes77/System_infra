@@ -359,3 +359,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
 | TADY | TADYS08 | second look at consent (agreement, lower fee) and at the plan of tries (independent review done on Opus at high) | git log --oneline --grep '^TADYS08' |
+| TADY | TADYS09a | second look at the amounts and at two calls at once (independent review done on Opus at high) | git log --oneline --grep '^TADYS09a' |

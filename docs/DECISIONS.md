@@ -5675,6 +5675,8 @@ Choices of the steps:
 - TADYS09a: a call whose budget another call replaced meanwhile answers amount 0 and no page, not those of the other budget; `paid` then says whether a budget at least as high as asked for is in force. A charge that ended without a payment is not answered as paid.
 - TADYS09a: the tax in `chargeMinor` of an unpaid charge is read from its finalised invoice at Stripe, since the row has the tax only once it is paid; without an answer the amount is media and fee.
 - TADYS09a: only trouble at Stripe while a void is settled or synced ends the call with `paid: false`; a fault of ours is thrown on, as in `attemptCharge`.
+- TADYS09a (review): a raise of 0 that the money of a replaced charge covered is no free step: the next raise counts from its budget, as contract section 8 says. It is told from a free one by its cost: what free steps added always costs less than the floor.
+- TADYS09a (review): a call that paid the charge of another call, for another budget, answers amount 0 too, and `paid` only when a budget at least as high as asked for is in force.
 
 ## Preview repair for main
 

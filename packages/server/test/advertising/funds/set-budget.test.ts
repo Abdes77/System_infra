@@ -780,4 +780,22 @@ describe('setBudget: paid while it was replaced', () => {
     expect((await receivedOf(tenant.db))[0]).toBe(105_000);
     expect(await last(tenant)).toMatchObject({ throughMonth: '2027-01' });
   });
+
+  it('its money covered the whole new charge: the next raise pays only its own difference', async () => {
+    const tenant = await rig.tenant();
+    const { stripeInvoiceId } = await withUnpaid(tenant, B100);
+    await rig.setClock('2026-12-22T12:00:00Z');
+    await payOnPage(stripeInvoiceId);
+    // 220.00 were paid; 200 for the 10 days that are left costs 200.00.
+    expect(await set(tenant, B200)).toEqual(PAID(0));
+    expect(await last(tenant)).toMatchObject({ purpose: 'raise', state: 'paid', mediaMinor: 0 });
+    expect(await heldAt(tenant)).toBe(B200);
+    // 12.00 more a month: 3.88 for 10 days, 4.46 with the fee, so it is free.
+    expect(await set(tenant, B200 + 1_200)).toEqual(PAID(0));
+    // It is charged with the next one, but the raise from 100 to 200 is not: 24.00 × 10 of 31 days.
+    await set(tenant, B200 + 2_400);
+    expect(await last(tenant)).toMatchObject({ state: 'paid', mediaMinor: 775 });
+    await set(tenant, B200 + 2_400 + B100);
+    expect(await last(tenant)).toMatchObject({ state: 'paid', mediaMinor: 10_000 });
+  });
 });
