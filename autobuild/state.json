@@ -4,20 +4,15 @@
   "started_at": "2026-12-22T22:09:02Z",
   "runner": "016VpDmmEcngNP9zSqWnu6HK",
   "lean": true,
-  "current": {
-    "id": "TWEMS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7b9363626f883b1a9704ee895ed228d445fb833c",
-    "issued": false,
-    "issued_at": "2026-12-22T22:09:06Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWEMS01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:44:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TWEMS02": {
       "status": "todo",

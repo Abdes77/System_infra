@@ -123,6 +123,9 @@ describe('parseBaseUrl and isWidgetKey', () => {
     'https://app.example.com?a=1',
     'https://app.example.com#x',
     'https://app.example.com\\x',
+    'https://app.example.com\n',
+    'https://app\t.example.com',
+    'https://app example.com',
     'https://',
     '',
   ])('input-base-url: refuses %j with a TypeError', (url) => {

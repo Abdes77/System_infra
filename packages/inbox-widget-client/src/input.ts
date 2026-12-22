@@ -79,8 +79,9 @@ export function checkProfile(p: WidgetProfile | undefined): WidgetProfile {
 
 /** The origin of the API. A wrong address is the programmer's mistake: a TypeError. */
 export function parseBaseUrl(url: string): string {
-  // The shape first: `URL` alone would drop an empty user, query or fragment without a word.
-  if (typeof url !== 'string' || !/^https?:\/\/[^/?#@\\]+\/?$/i.test(url)) {
+  // The shape first: `URL` alone would drop an empty user, query or fragment, a tab or a line
+  // break without a word.
+  if (typeof url !== 'string' || !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(url)) {
     throw new TypeError('invalid_base_url');
   }
   const parsed = new URL(url);
