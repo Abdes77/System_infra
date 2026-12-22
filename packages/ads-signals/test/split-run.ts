@@ -258,6 +258,28 @@ export function registerSplitTests(windowType: 'object' | 'undefined'): void {
       }
     });
 
+    it('leaves out the larger ids first when the floor makes all shares even', () => {
+      // From 20 items on the default floor of 0.05 is an even part or more, whatever the figures say.
+      const random = seeded(SEED);
+      for (const count of [20, 24, 25, 34]) {
+        const items = Array.from({ length: count }, (_, i) => ({
+          id: `c${10 + i}`,
+          dailyMinor: 1000,
+          minMinor: 500,
+          maxMinor: 5000,
+          locked: false,
+          clicks: random.between(50, 900),
+          leads: random.between(1, 40),
+          customers: random.below(5),
+          spendMinor: random.between(5000, 60000),
+        }));
+        for (let kept = 1; kept < count; kept += 1) {
+          const wanted = items.map(({ id }, i) => ({ id, dailyMinor: i < kept ? 500 : 0 }));
+          expect(splitBudget(items, 500 * kept)).toStrictEqual(wanted);
+        }
+      }
+    });
+
     it('gives new objects and leaves the items and p as they are', () => {
       const p = { maxShift: 0.2, customerWeight: 5, weight: 50, floor: 0.05 };
       const { items } = splitCase(seeded(SEED), 100); // 200 items, in no order

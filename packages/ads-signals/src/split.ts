@@ -86,7 +86,11 @@ function sharesOf(items: readonly SplitItem[], p: SplitParams): number[] {
     const daily = sum(items.map((item) => item.dailyMinor));
     return items.map((item) => (daily === 0 ? 1 / items.length : item.dailyMinor / daily));
   }
-  const least = Math.min(p.floor, 1 / items.length);
+  // A floor of an even part or more makes all shares even. Worked out by the loop they would differ in
+  // the last digit, and step 5 would then not see them as equal.
+  const even = 1 / items.length;
+  if (p.floor >= even) return items.map(() => even);
+  const least = p.floor;
   const isFixed = items.map(() => false);
   for (;;) {
     const rest = 1 - least * isFixed.filter(Boolean).length;
