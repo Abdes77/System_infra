@@ -3,7 +3,7 @@
   "cases": [
     {
       "id": "meta-all-six",
-      "title": "All six questions of our own form, the message under its constant label",
+      "title": "All six questions under other names, the message under its constant label",
       "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
       "country": "US",
       "lead": {
@@ -49,6 +49,57 @@
         "postalCode": "00000",
         "city": "Example City",
         "message": "Please call in the morning.",
+        "left": []
+      }
+    },
+    {
+      "id": "meta-own-form-keys",
+      "title": "All six questions under the keys our own form is made with (createLeadForm); no page says that Meta gives them back",
+      "source": "packages/ads-wire-meta/test/fixtures/listLeads/answer.json; https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving; read 2026-12-22",
+      "country": "US",
+      "lead": {
+        "id": "910000000000121",
+        "formId": "9001",
+        "at": "2026-12-20T08:21:00.000Z",
+        "campaignId": "4001",
+        "adGroupId": "5001",
+        "adId": "6001",
+        "fields": [
+          {
+            "name": "full_name",
+            "value": "Eve Example"
+          },
+          {
+            "name": "email",
+            "value": "eve@example.com"
+          },
+          {
+            "name": "phone",
+            "value": "+12025550112"
+          },
+          {
+            "name": "postal_code",
+            "value": "00003"
+          },
+          {
+            "name": "city",
+            "value": "Sample Town"
+          },
+          {
+            "name": "message",
+            "value": "Please write first."
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      "expect": {
+        "name": "Eve Example",
+        "email": "eve@example.com",
+        "phone": "+12025550112",
+        "postalCode": "00003",
+        "city": "Sample Town",
+        "message": "Please write first.",
         "left": []
       }
     },

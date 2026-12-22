@@ -12,17 +12,29 @@ const members = (platform: LeadPlatform): string[] => {
   return Object.keys((file.value ?? file.expected.value).items[0]).sort();
 };
 
+/** Which part of a name a question asks for, or null; compared without case, `_` and blanks. */
+const namePart = (question: string): string | null =>
+  /^(full|first|last|)name$/.exec(question.toLowerCase().replace(/[_\s]/g, ''))?.[1] ?? null;
+
 const digits = (value: string) => value.replace(/\D/g, '');
 
 /** Whether an answer of a person stands somewhere in the expected result. */
 function stands({ expect: out }: LeadFixture, name: string, value: string): boolean {
   if (value === '') return true;
-  const texts = [out.name, out.email, out.postalCode, out.city, out.message, out.phone];
+  // `name` counts for a name only: it also repeats the e-mail or the phone where there is none.
+  const texts = [
+    namePart(name) === null ? null : out.name,
+    out.email,
+    out.postalCode,
+    out.city,
+    out.message,
+    out.phone,
+  ];
   if (texts.includes(value) || out.left.some((l) => l.name === name && l.value === value)) {
     return true;
   }
   const words = `${out.name}`.split(' ');
-  if (/^(first|last)[ _]?name$/i.test(name))
+  if (['first', 'last'].includes(namePart(name) ?? ''))
     return value.split(' ').every((w) => words.includes(w));
   // A number: by its digits, without `00` or the national `0`.
   const number = digits(value).replace(/^0{1,2}/, '');
@@ -78,6 +90,23 @@ describe.each(PLATFORMS)('lead fixtures of %s', (platform) => {
       for (const { name, value } of c.lead.fields) {
         expect(stands(c, name, value), `${c.id}: ${name}`).toBe(true);
       }
+    }
+  });
+
+  it('expects every answer once: in its member or in left', () => {
+    for (const c of cases) {
+      const { email, phone, postalCode, city, message, left } = c.expect;
+      const members = [email, phone, postalCode, city, message].filter((value) => value !== null);
+      const answers = c.lead.fields.filter((field) => field.value !== '');
+      const names = answers.filter((field) => namePart(field.name) !== null);
+      expect(members.length + names.length + left.length, c.id).toBe(answers.length);
+    }
+  });
+
+  it('expects the e-mail, else the phone, else the given text where there is no name', () => {
+    for (const c of cases) {
+      const named = c.lead.fields.some((f) => namePart(f.name) !== null && f.value !== '');
+      if (!named) expect(c.expect.name, c.id).toBe(c.expect.email ?? c.expect.phone ?? UNNAMED);
     }
   });
 
@@ -144,6 +173,9 @@ describe('what one platform alone does', () => {
         (c) => names(c).includes('Message') && c.lead.fields.length === 6 && !c.expect.left.length,
       ),
     ).toBe(true);
+    // The keys `createLeadForm` of the wire makes our own form with.
+    const keys = ['full_name', 'email', 'phone', 'postal_code', 'city', 'message'];
+    expect(cases.some((c) => names(c).join() === keys.join() && !c.expect.left.length)).toBe(true);
     expect(cases.some((c) => c.expect.left.some((l) => l.value.includes(', ')))).toBe(true);
     expect(cases.some((c) => c.lead.fields.some((f) => f.value === ''))).toBe(true);
   });
