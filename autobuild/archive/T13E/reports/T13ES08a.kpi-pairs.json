@@ -1,0 +1,54 @@
+{
+  "machine": "793f7d42-9fb7-4009-a7e2-384b93c9e7f0",
+  "date": "2026-12-22T05:35:23.371Z",
+  "commit": {
+    "base": "94e5a6a55d8cc7f5da09ae21e723542721c13854",
+    "branch": "3cdd7987a5aaa9f8c8189d1fbac8749bf73a48b9"
+  },
+  "rounds": 3,
+  "reruns": [],
+  "kpis": {
+    "K3": {
+      "base": 60.1,
+      "branch": 65.1,
+      "base_readings": [
+        65,
+        58.5,
+        60.1
+      ],
+      "branch_readings": [
+        70.7,
+        65.1,
+        60.3
+      ]
+    },
+    "K5": {
+      "base": 8.31,
+      "branch": 7.96,
+      "base_readings": [
+        9.52,
+        7.83,
+        8.31
+      ],
+      "branch_readings": [
+        8.54,
+        7.54,
+        7.96
+      ]
+    },
+    "K6": {
+      "base": 96.5,
+      "branch": 88.6,
+      "base_readings": [
+        96.5,
+        71.9,
+        97
+      ],
+      "branch_readings": [
+        86.6,
+        88.8,
+        88.6
+      ]
+    }
+  }
+}

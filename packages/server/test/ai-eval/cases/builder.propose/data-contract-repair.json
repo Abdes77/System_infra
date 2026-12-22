@@ -1,0 +1,191 @@
+{
+  "id": "builder.data-contract-repair",
+  "task": "builder.propose",
+  "kind": "quality",
+  "as": "data",
+  "input": {
+    "description": "Add contracts: every contract has a number, belongs to one of our companies and has an end date.",
+    "focus": "data"
+  },
+  "expect": {
+    "opsMin": 4,
+    "kindsAny": ["record_type"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_draft",
+          "input": {}
+        },
+        {
+          "name": "record_types",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:contract",
+                  "kind": "record_type",
+                  "key": "x_contract",
+                  "body": {
+                    "name": {
+                      "en": "Contract"
+                    },
+                    "pluralName": {
+                      "en": "Contracts"
+                    },
+                    "storage": "json",
+                    "labelFieldId": "new:contract_number"
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:contract_number",
+                  "kind": "field",
+                  "key": "x_contract_number",
+                  "body": {
+                    "typeId": "new:contract",
+                    "type": "text",
+                    "name": {
+                      "en": "Number"
+                    },
+                    "order": 10,
+                    "required": true
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:contract_company",
+                  "kind": "field",
+                  "key": "x_contract_company",
+                  "body": {
+                    "typeId": "new:contract",
+                    "type": "reference",
+                    "name": {
+                      "en": "Company"
+                    },
+                    "order": 20,
+                    "required": true,
+                    "targetTypeId": "new:company"
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:contract_end",
+                  "kind": "field",
+                  "key": "x_contract_end",
+                  "body": {
+                    "typeId": "new:contract",
+                    "type": "date",
+                    "name": {
+                      "en": "End date"
+                    },
+                    "order": 30
+                  }
+                }
+              }
+            ],
+            "summary": "Adds contracts with a number, their company and an end date."
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_ops",
+          "input": {
+            "ops": [
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:contract",
+                  "kind": "record_type",
+                  "key": "x_contract",
+                  "body": {
+                    "name": {
+                      "en": "Contract"
+                    },
+                    "pluralName": {
+                      "en": "Contracts"
+                    },
+                    "storage": "json",
+                    "labelFieldId": "new:contract_number"
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:contract_number",
+                  "kind": "field",
+                  "key": "x_contract_number",
+                  "body": {
+                    "typeId": "new:contract",
+                    "type": "text",
+                    "name": {
+                      "en": "Number"
+                    },
+                    "order": 10,
+                    "required": true
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:contract_company",
+                  "kind": "field",
+                  "key": "x_contract_company",
+                  "body": {
+                    "typeId": "new:contract",
+                    "type": "reference",
+                    "name": {
+                      "en": "Company"
+                    },
+                    "order": 20,
+                    "required": true,
+                    "targetTypeId": "{{type.company}}"
+                  }
+                }
+              },
+              {
+                "op": "add",
+                "object": {
+                  "id": "new:contract_end",
+                  "kind": "field",
+                  "key": "x_contract_end",
+                  "body": {
+                    "typeId": "new:contract",
+                    "type": "date",
+                    "name": {
+                      "en": "End date"
+                    },
+                    "order": 30
+                  }
+                }
+              }
+            ],
+            "summary": "Adds contracts with a number, their company and an end date."
+          }
+        }
+      ]
+    }
+  ],
+  "note": "The first proposal points the reference at a record type it never adds (invalid_target); the one repair round names the real one, and the final proposal has no issue."
+}

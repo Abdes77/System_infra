@@ -1039,6 +1039,7 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 T13C (AI adapter, EU route, evaluation):
 - After 5.5 (AI key): run `pnpm ai:eval --task chat --live --models default --efforts high,medium --repeat 3` and commit the report under `docs/ai-eval/`; then `pnpm test:live` (the AI live tests).
 - After the AI key: run `pnpm ai:eval --task workflow.step --live --models default --efforts high --repeat 3`, commit the report under `docs/ai-eval/`, and check that its `p95Seconds` stays under 15 s (the step job's time on its last attempt); above that, ask for a cheaper setting of the task only with a report that shows it as good.
+- After 5.5 (AI key), builder help (T13E): run `pnpm ai:eval --task builder.propose --live --models default --efforts high,medium --repeat 3` and commit the report under `docs/ai-eval/`.
 - For a customer that needs EU-only AI: enable Claude models on Amazon Bedrock in eu-central-1, create an access key limited to `bedrock:InvokeModel`, set `AI_BEDROCK_REGION`, `AI_BEDROCK_MODEL`, `AI_BEDROCK_ACCESS_KEY_ID`, `AI_BEDROCK_SECRET_ACCESS_KEY` (and, optional, `AI_BEDROCK_FALLBACK_MODEL`), run `pnpm test:live` (the Bedrock case), then switch `ai.route_eu` on for that tenant.
 
 ## Country pack: United States (track T14U)

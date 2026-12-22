@@ -1,0 +1,984 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 78c0473c..2102ea3c 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,13 +3,13 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "1956 cases, 0 failed; tenant tables covered 84 of 84; tenant procedures covered 180 of 180; tenant jobs covered 43 of 43"
++    "detail": "2048 cases, 0 failed; tenant tables covered 88 of 88; tenant procedures covered 193 of 193; tenant jobs covered 43 of 43"
+   },
+   "K2": {
+     "value": 100,
+     "target": "100% of >= 500 cases",
+     "pass": true,
+-    "detail": "12945 of 12945 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5165)"
++    "detail": "12974 of 12974 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5194)"
+   },
+   "K3": {
+     "value": 47.7,
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 04dfd26a..83f2dd30 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1659,6 +1659,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
+ | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
+ | `builder` (feature `builder.theme`, grant `config.edit.pages`; the handler also needs `builder`) | `themeUpload` (`purpose`, `contentType`, `data` in base64, at most 512 kB; `fileId`) |
++| `aiBuilder` (feature `ai.builder`; grants: any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`; effect spend) | `propose` |
+ | `people` | `list` (any member; `id` and `name` of the tenant's members only, never an email or a role; `query`, `ids` or the plain list, cached 30 s per tenant) |
+ | `notifications` (feature `notifications.inbox`) | `list`, `markRead`, `archive`, `test`, `prefsGet`, `prefsSet` (the caller's own rows only; titles built for the reader under the reader's permissions; `list` newest first with an opaque cursor and `unread` up to 100; `prefsGet` gives the effective channels per kind, `locked`, the digest hour and time zone, `emailEnabled` and `push.enabled` with the VAPID public key; `prefsSet` refuses a locked kind with code `locked`) |
+ | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
+diff --git a/packages/api-contract/src/contract/ai-builder.ts b/packages/api-contract/src/contract/ai-builder.ts
+new file mode 100644
+index 00000000..a665c581
+--- /dev/null
++++ b/packages/api-contract/src/contract/ai-builder.ts
+@@ -0,0 +1,53 @@
++// `aiBuilder`: builder help (design part 13, 2.29, 2.30, 4.4). One procedure: a description of a
++// page, fields or a workflow becomes proposed draft operations in the exact shape
++// `builder.draftApply` takes, with the draft after them (for the preview) and the issues found.
++// Nothing is written: the person applies the operations through `builder.draftApply`, which runs
++// every grant and kind check again. Feature `ai.builder` (off unless granted), any of the three
++// edit grants of the kinds a proposal may touch; the handler also needs `builder`.
++import { BUILDER_FOCUSES, ID_PATTERN } from '@erp/config';
++import { z } from 'zod';
++import { procedure } from '../meta.ts';
++import { configDocSchema, draftOpSchema } from '../schemas/config.ts';
++
++/** The longest description, and the most operations one proposal holds. */
++export const AI_BUILDER_DESCRIPTION_MAX = 2000;
++export const AI_BUILDER_OPS_MAX = 60;
++
++/**
++ * A proposal: the operations (as `builder.draftApply` takes them), a summary for the person, the
++ * issues left after the one repair round, and the draft with the operations applied, in the form
++ * `builder.draftGet` gives it.
++ */
++export const aiBuilderProposalSchema = z.object({
++  ops: z.array(draftOpSchema).max(AI_BUILDER_OPS_MAX),
++  summary: z.string(),
++  issues: z.array(z.object({ path: z.string(), code: z.string(), message: z.string().optional() })),
++  doc: configDocSchema,
++});
++export type AiBuilderProposal = z.infer<typeof aiBuilderProposalSchema>;
++
++export const aiBuilder = {
++  /**
++   * Proposed changes to the caller's draft, only of the object kinds the caller's grants open
++   * (never `role`). `draftRev` must be the draft's `rev` (else `CONFLICT` `draft_rev`); without
++   * `builder` the answer is `VALIDATION` `feature_off`; a focus none of whose kinds the caller
++   * may change is `VALIDATION` at `focus` (`not_allowed`); a `pageId` that is no live page of the
++   * draft is `VALIDATION` at `pageId` (`not_found`). Counted like `ai.ask`, against the same
++   * daily limit (`daily_limit`).
++   */
++  propose: procedure({
++    feature: 'ai.builder',
++    scope: 'tenant',
++    effect: 'spend',
++    grant: ['config.edit.pages', 'config.edit.data', 'config.edit.workflows'],
++  })
++    .input(
++      z.object({
++        description: z.string().min(1).max(AI_BUILDER_DESCRIPTION_MAX),
++        focus: z.enum(BUILDER_FOCUSES),
++        pageId: z.string().regex(ID_PATTERN).optional(),
++        draftRev: z.number().int(),
++      }),
++    )
++    .output(aiBuilderProposalSchema),
++};
+diff --git a/packages/api-contract/src/contract/index.ts b/packages/api-contract/src/contract/index.ts
+index 805d27e1..a928b913 100644
+--- a/packages/api-contract/src/contract/index.ts
++++ b/packages/api-contract/src/contract/index.ts
+@@ -2,6 +2,7 @@
+ // (packages/server), clients call it (runtime, builder, apps/client). Procedures are only added;
+ // `pnpm check:contract` guards removals and renames against the exported contracts.
+ import { ai } from './ai.ts';
++import { aiBuilder } from './ai-builder.ts';
+ import { approvals } from './approvals.ts';
+ import { billing } from './billing.ts';
+ import { branding } from './branding.ts';
+@@ -48,6 +49,7 @@ export const contract = {
+   org,
+   builder,
+   ai,
++  aiBuilder,
+   domains,
+   people,
+   notifications,
+diff --git a/packages/api-contract/src/index.ts b/packages/api-contract/src/index.ts
+index da3ff18f..560090fc 100644
+--- a/packages/api-contract/src/index.ts
++++ b/packages/api-contract/src/index.ts
+@@ -9,6 +9,12 @@ export {
+   isFeatureKey,
+ } from '@erp/config';
+ export { ORG_UNIT_KINDS } from '@erp/permissions';
++export {
++  AI_BUILDER_DESCRIPTION_MAX,
++  AI_BUILDER_OPS_MAX,
++  type AiBuilderProposal,
++  aiBuilderProposalSchema,
++} from './contract/ai-builder.ts';
+ export { FEED_CURSOR_MAX } from './contract/changes.ts';
+ export {
+   COMMENT_BODY_MAX,
+diff --git a/packages/api-contract/test/contract.test.ts b/packages/api-contract/test/contract.test.ts
+index 5cc0b5d4..e6254bc5 100644
+--- a/packages/api-contract/test/contract.test.ts
++++ b/packages/api-contract/test/contract.test.ts
+@@ -126,7 +126,7 @@ describe('tenant contract', () => {
+ });
+ 
+ describe('feature keys', () => {
+-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email and inbox.test, then the tenant restore key tenant_restore, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal key portal, then the AI route key ai.route_eu, re-exported unchanged from @erp/config', () => {
++  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email and inbox.test, then the tenant restore key tenant_restore, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal key portal, then the AI route key ai.route_eu, then the builder help key ai.builder, re-exported unchanged from @erp/config', () => {
+     expect(FEATURES).toBe(CONFIG_FEATURES);
+     expect(FEATURES.map((f) => f.key)).toEqual([
+       'core',
+@@ -184,6 +184,7 @@ describe('feature keys', () => {
+       'changes.feed',
+       'portal',
+       'ai.route_eu',
++      'ai.builder',
+     ]);
+     for (const f of FEATURES) {
+       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
+diff --git a/packages/config/src/features.ts b/packages/config/src/features.ts
+index 7e88a13b..40923afc 100644
+--- a/packages/config/src/features.ts
++++ b/packages/config/src/features.ts
+@@ -272,6 +272,11 @@ export const FEATURES = [
+     description:
+       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
+   },
++  {
++    key: 'ai.builder',
++    description:
++      'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
++  },
+ ] as const satisfies readonly FeatureInfo[];
+ 
+ export type FeatureKey = (typeof FEATURES)[number]['key'];
+diff --git a/packages/server/src/ai/builder-help.ts b/packages/server/src/ai/builder-help.ts
+index ff953c54..dfebb20b 100644
+--- a/packages/server/src/ai/builder-help.ts
++++ b/packages/server/src/ai/builder-help.ts
+@@ -223,7 +223,7 @@ function workflowSchemaJson(): unknown {
+ }
+ 
+ /** The kinds each focus is about; `any` is every allowed kind. */
+-const FOCUS_KINDS: Record<Exclude<BuilderFocus, 'any'>, readonly ObjectKind[]> = {
++export const FOCUS_KINDS: Record<Exclude<BuilderFocus, 'any'>, readonly ObjectKind[]> = {
+   page: ['page', 'nav_item', 'theme', 'view'],
+   data: ['record_type', 'field'],
+   workflow: ['workflow'],
+diff --git a/packages/server/src/procedures/ai-builder.ts b/packages/server/src/procedures/ai-builder.ts
+new file mode 100644
+index 00000000..8fbb477d
+--- /dev/null
++++ b/packages/server/src/procedures/ai-builder.ts
+@@ -0,0 +1,135 @@
++// `aiBuilder.propose` (feature `ai.builder`; design part 13, 2.29, 2.30, 4.4): proposed draft
++// operations for the signed-in member, written nowhere. The request path has checked the feature
++// (else NOT_FOUND) and that the member holds one of the three edit grants (else FORBIDDEN), read
++// from the member's published grants. The handler then reads the draft and its template layers
++// exactly as `builder.draftGet` gives them (`draftWithLayers`), takes the object kinds the
++// member may change from `ctx.grants` and the tenant's features only (`allowedKindsOf`, never
++// `role`, never the input), and hands both to `proposeDraftOps` (`../ai/builder-help.ts`), which
++// applies the model's operations to a copy only. The draft's `rev` is unchanged by the call; the
++// person applies a proposal through `builder.draftApply`, which runs every check of part 4 again.
++//
++// The call is metered like `ai.ask`: the same daily allowance (`countDaily` of `../ai-limit.ts`,
++// `limits.aiRequests`), one `ai_requests` and each model step's tokens as
++// `ai_tokens.builder.propose`. Nothing is counted for a call refused before the model is asked.
++import { configLimitsOf, effectiveConfig, materialize, TENANT_KEY_PREFIX } from '@erp/config';
++import { getPublished } from '@erp/config/server';
++import { ModelUnavailableError, type ModelUsage } from '../adapters/model.ts';
++import { allowedKindsOf, FOCUS_KINDS, proposeDraftOps } from '../ai/builder-help.ts';
++import { routeOf } from '../ai/route.ts';
++import { countModelUsage } from '../ai/usage.ts';
++import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
++import { tenantContext } from '../middleware/context.ts';
++import { UsageCounters } from '../usage.ts';
++import { impl } from './base.ts';
++import { draftWithLayers } from './builder.ts';
++
++/** The feature the builder itself needs; `ai.builder` alone opens no draft. */
++const BUILDER_FEATURE = 'builder';
++const TASK = 'builder.propose';
++
++/** The token figures `counted` already holds, read back from its items. */
++function countedUsage(counted: UsageCounters): ModelUsage {
++  const sum = new Map<string, number>();
++  for (const item of counted.items('', new Date(0))) sum.set(item.metric, item.value);
++  return {
++    input: sum.get('ai_input_tokens') ?? 0,
++    output: sum.get('ai_output_tokens') ?? 0,
++    cacheRead: sum.get('ai_cache_read_tokens') ?? 0,
++    cacheWrite: sum.get('ai_cache_write_tokens') ?? 0,
++  };
++}
++
++/** What `total` holds beyond `counted`, never below zero. */
++function beyond(total: ModelUsage, counted: ModelUsage): ModelUsage {
++  const less = (a: number, b: number) => Math.max(0, a - b);
++  return {
++    input: less(total.input, counted.input),
++    output: less(total.output, counted.output),
++    cacheRead: less(total.cacheRead, counted.cacheRead),
++    cacheWrite: less(total.cacheWrite, counted.cacheWrite),
++  };
++}
++
++export const aiBuilder = {
++  propose: impl.aiBuilder.propose.handler(async ({ input, context, errors }) => {
++    const t = tenantContext(context);
++    if (!t.features.includes(BUILDER_FEATURE)) {
++      throw errors.VALIDATION({ data: { issues: [{ path: 'feature', code: 'feature_off' }] } });
++    }
++    const found = await draftWithLayers(t.db);
++    if (!found) throw errors.NOT_FOUND();
++    const { draft, layers } = found;
++    if (input.draftRev !== draft.rev) throw errors.CONFLICT({ data: { reason: 'draft_rev' } });
++    // The document the draft is based on, as the store's `applyOps` call is given it.
++    const published = await getPublished(t.db);
++    if (!published) throw errors.NOT_FOUND();
++
++    const allowedKinds = allowedKindsOf(t.grants, t.features);
++    const focusKinds =
++      input.focus === 'any'
++        ? allowedKinds
++        : FOCUS_KINDS[input.focus].filter((k) => allowedKinds.includes(k));
++    if (focusKinds.length === 0) {
++      throw errors.VALIDATION({ data: { issues: [{ path: 'focus', code: 'not_allowed' }] } });
++    }
++    if (input.pageId !== undefined) {
++      // Only a live page of this draft: an id of another tenant, a removed page or an object of
++      // another kind answer exactly as an unknown id, naming nothing.
++      const live = effectiveConfig({ layers, doc: materialize(layers, draft.doc) }).objects;
++      if (!live.some((o) => o.id === input.pageId && o.kind === 'page')) {
++        throw errors.VALIDATION({ data: { issues: [{ path: 'pageId', code: 'not_found' }] } });
++      }
++    }
++
++    const limit = t.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
++    if (!(await countDaily(t.tenant.id, limit))) {
++      throw errors.VALIDATION({ data: { issues: [{ path: 'aiRequests', code: 'daily_limit' }] } });
++    }
++    t.usage?.add('ai_requests', 1);
++
++    // The steps' tokens are counted as each step returns (here first, then on the request's
++    // counters), so a run that fails half-way keeps the steps it made, and a failure carrying more
++    // usage than the steps reported adds only the rest.
++    const steps = new UsageCounters();
++    const keep = () => {
++      for (const item of steps.items('', new Date(0))) t.usage?.add(item.metric, item.value);
++    };
++    let proposal: Awaited<ReturnType<typeof proposeDraftOps>>;
++    try {
++      proposal = await proposeDraftOps({
++        owner: 'tenant',
++        doc: draft.doc,
++        layers,
++        base: published.doc,
++        patches: true,
++        limits: configLimitsOf(t.limits),
++        allowedKinds,
++        features: t.features,
++        description: input.description,
++        focus: input.focus,
++        ...(input.pageId !== undefined ? { pageId: input.pageId } : {}),
++        route: routeOf(t.features),
++        usage: steps,
++        keyPrefix: TENANT_KEY_PREFIX,
++      });
++    } catch (error) {
++      keep();
++      if (error instanceof ModelUnavailableError) {
++        const rest = beyond(error.usage, countedUsage(steps));
++        countModelUsage(t.usage, TASK, { usage: rest, tokens: rest.input + rest.output });
++        throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
++      }
++      throw error;
++    }
++    keep();
++    if (proposal.stop === 'refusal') throw errors.AI_DECLINED({ data: { model: proposal.model } });
++    return {
++      ops: proposal.ops,
++      summary: proposal.summary,
++      issues: proposal.issues,
++      // The copy holds an update of an object below as the store writes it (a patch entry);
++      // the preview gets every body whole, the form `builder.draftGet` gives.
++      doc: materialize(layers, proposal.doc),
++    };
++  }),
++};
+diff --git a/packages/server/src/procedures/index.ts b/packages/server/src/procedures/index.ts
+index 6fd59e19..6d384703 100644
+--- a/packages/server/src/procedures/index.ts
++++ b/packages/server/src/procedures/index.ts
+@@ -1,5 +1,6 @@
+ // The handlers of the tenant API. A later step adds its procedures here, next to these.
+ import { ai } from './ai.ts';
++import { aiBuilder } from './ai-builder.ts';
+ import { approvals } from './approvals.ts';
+ import { billing } from './billing.ts';
+ import { branding } from './branding.ts';
+@@ -42,6 +43,7 @@ import { workflows } from './workflows.ts';
+ export { impl } from './base.ts';
+ export const procedures = {
+   ai,
++  aiBuilder,
+   approvals,
+   me,
+   billing,
+diff --git a/packages/server/src/testing.ts b/packages/server/src/testing.ts
+index 5e52b47c..49f40fc0 100644
+--- a/packages/server/src/testing.ts
++++ b/packages/server/src/testing.ts
+@@ -85,6 +85,7 @@ export interface PortalTestApp {
+ // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
+ // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
+ // A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*` and `access.rules`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `ai.route_eu` of part 13, which staff switch on per tenant).
++// `ai.builder` of part 13 (builder help) is off unless granted: a test grants it by override.
+ const TENANT_FEATURES = FEATURE_KEYS.filter(
+   (key) =>
+     key !== 'admin.core' &&
+@@ -125,7 +126,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
+     !key.startsWith('knowledge.') &&
+     key !== 'changes.feed' &&
+     key !== 'portal' &&
+-    key !== 'ai.route_eu',
++    key !== 'ai.route_eu' &&
++    key !== 'ai.builder',
+ );
+ 
+ /**
+diff --git a/packages/server/test/ai/ai-builder.test.ts b/packages/server/test/ai/ai-builder.test.ts
+new file mode 100644
+index 00000000..1a69a54f
+--- /dev/null
++++ b/packages/server/test/ai/ai-builder.test.ts
+@@ -0,0 +1,396 @@
++// `aiBuilder.propose` (design part 13, 2.29, 2.30, 4.4; attack cases T13E 1 and 3; Q13.63): the
++// tenant procedure gives the caller's draft and the kinds of the caller's grants to the builder
++// help, meters the call like `ai.ask` against the same daily allowance, and writes nothing. The
++// person applies a proposal through `builder.draftApply`, which judges it again; publishing stays
++// a separate act. The model is the scripted stand-in replaying the fixtures set here.
++import type { ConfigObject } from '@erp/config';
++import { getDraft, getPublished } from '@erp/config/server';
++import type { UsageItem } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createRoleCache, setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  type MockFixture,
++  type ModelStepsInput,
++  type ModelTurn,
++  ModelUnavailableError,
++  type StepPrompt,
++  setMockFixtures,
++} from '../../src/adapters/model.ts';
++import { testApp } from '../../src/testing.ts';
++import {
++  answer,
++  crmWorkspace,
++  DEAL,
++  type Member,
++  objectOf,
++  type Workspace,
++} from '../procedures/support.ts';
++import { seedPlan } from '../request-path/support.ts';
++import { grant } from './support.ts';
++
++// Every run of the builder help goes through this spy: a test may make the next run fail as an
++// unreachable provider does, after the steps it names were counted.
++const failure = vi.hoisted(
++  (): { next: { error: Error; steps: Pick<ModelTurn, 'tokens' | 'usage'>[] } | null } => ({
++    next: null,
++  }),
++);
++vi.mock('../../src/adapters/model.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/adapters/model.ts')>();
++  return {
++    ...real,
++    runModelSteps: vi.fn(async (input: ModelStepsInput) => {
++      const planned = failure.next;
++      if (planned) {
++        failure.next = null;
++        for (const step of planned.steps) {
++          input.onStep?.(step as ModelTurn, { system: '', messages: [] } as StepPrompt);
++        }
++        throw planned.error;
++      }
++      return real.runModelSteps(input);
++    }),
++  };
++});
++
++const AI_ENV = [
++  'ANTHROPIC_API_KEY',
++  'AI_MODEL',
++  'AI_FALLBACK_MODEL',
++  'AI_TASK_OVERRIDES',
++  'AI_BEDROCK_REGION',
++  'AI_BEDROCK_MODEL',
++  'AI_BEDROCK_ACCESS_KEY_ID',
++  'AI_BEDROCK_SECRET_ACCESS_KEY',
++  'AI_BEDROCK_FALLBACK_MODEL',
++];
++/** A tenant role that holds `config.edit.pages` alone. */
++const PAGES_ROLE = newId();
++const pagesRole = {
++  id: PAGES_ROLE,
++  kind: 'role',
++  key: 'x_pages_only',
++  rev: 1,
++  body: { name: { en: 'Pages only' }, grants: { 'config.edit.pages': true }, rules: {} },
++} as ConfigObject;
++/** A page of the tenant `off` alone. */
++const OTHER_PAGE = newId();
++const otherPage = {
++  id: OTHER_PAGE,
++  kind: 'page',
++  key: 'x_other_page',
++  rev: 1,
++  body: {
++    title: { en: 'Otherpage' },
++    params: [],
++    vars: [],
++    root: { id: newId(), type: 'text', v: 1, settings: { text: { en: 'Otherpage' } } },
++  },
++} as ConfigObject;
++/** Features the kinds of a proposal need besides their grants. */
++const KIND_FEATURES = { 'workflows.core': true, 'views.core': true, 'builder.theme': true };
++
++interface Proposed {
++  ops: { op: string; id?: string; object?: { id: string; kind: string; key: string } }[];
++  summary: string;
++  issues: { path: string; code: string; message?: string }[];
++  doc: { objects: { id: string; kind: string; key: string }[] };
++  code?: string;
++  data?: { issues?: { path: string; code: string }[]; model?: string; reason?: string };
++}
++
++const usage: UsageItem[] = [];
++const app = testApp({
++  roles: createRoleCache({ ttlMs: 0 }),
++  usage: async (batch) => {
++    usage.push(...batch);
++  },
++});
++
++let ws: Workspace;
++let noBuilder: Workspace;
++let off: Workspace;
++let capped: Workspace;
++/** The member of `ws` whose one role holds `config.edit.pages` alone. */
++let pagesOnly: Member;
++
++const call = (m: Member, path: string, input: unknown, w: Workspace = ws) =>
++  answer<Proposed>(app.as(m.session, w.host).call(path, input));
++const draftOf = async (w: Workspace = ws) => {
++  const view = await getDraft(w.db);
++  if (!view) throw new Error('test: the workspace has no configuration');
++  return view;
++};
++const propose = async (
++  m: Member,
++  description: string,
++  more: Record<string, unknown> = {},
++  w: Workspace = ws,
++) =>
++  call(
++    m,
++    'aiBuilder.propose',
++    { description, focus: 'any', draftRev: (await draftOf(w)).rev, ...more },
++    w,
++  );
++const metric = (w: Workspace, name: string) =>
++  usage
++    .filter((u) => u.tenantId === w.tenantId && u.metric === name)
++    .reduce((n, u) => n + u.value, 0);
++
++/** A new page with one text block, placeholders for its ids. */
++const pageAdd = (name: string) => ({
++  op: 'add',
++  object: {
++    id: `new:${name}`,
++    kind: 'page',
++    key: `x_${name}`,
++    body: {
++      title: { en: name },
++      params: [],
++      vars: [],
++      root: { id: `new:${name}_root`, type: 'text', v: 1, settings: { text: { en: name } } },
++    },
++  },
++});
++const fieldAdd = (name: string) => ({
++  op: 'add',
++  object: {
++    id: `new:${name}`,
++    kind: 'field',
++    key: `x_${name}`,
++    body: { typeId: DEAL, type: 'text', name: { en: name }, order: 900 },
++  },
++});
++/** One step: propose `ops`; the fixture matches descriptions holding `match`. */
++const proposing = (match: string, ops: unknown[]): MockFixture => ({
++  match,
++  steps: [{ toolCalls: [{ name: 'propose_ops', input: { ops, summary: `Proposal ${match}` } }] }],
++});
++
++beforeAll(async () => {
++  for (const name of AI_ENV) vi.stubEnv(name, '');
++  ws = await crmWorkspace('standard', [pagesRole]);
++  noBuilder = await crmWorkspace(await seedPlan(['core']));
++  off = await crmWorkspace('standard', [otherPage]);
++  capped = await crmWorkspace();
++  await grant(ws.tenantId, { 'ai.builder': true, ...KIND_FEATURES });
++  await grant(noBuilder.tenantId, { 'ai.builder': true });
++  await grant(off.tenantId, { 'ai.builder': false, ...KIND_FEATURES });
++  await grant(capped.tenantId, { 'ai.builder': true, 'ai.chat': true }, { aiRequests: 2 });
++  pagesOnly = ws.mover;
++  await setUserRoles(
++    ws.db,
++    { userId: null, staffId: null, requestId: 'ai-builder-seed' },
++    pagesOnly.userId,
++    [PAGES_ROLE],
++  );
++}, 180_000);
++beforeEach(() => {
++  setMockFixtures([]);
++  failure.next = null;
++  usage.length = 0;
++});
++afterAll(() => {
++  setMockFixtures([]);
++  vi.unstubAllEnvs();
++});
++
++describe('aiBuilder.propose', () => {
++  it('T13E case 1: a pages-only member gets only page operations, and a forged field operation through builder.draftApply is 403', async () => {
++    setMockFixtures([proposing('case one', [fieldAdd('c1_field'), pageAdd('c1_page')])]);
++    const res = await propose(pagesOnly, 'case one: a page and a field');
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    expect(res.data.ops.map((o) => o.object?.kind)).toEqual(['page']);
++    expect(res.data.issues).toContainEqual(expect.objectContaining({ code: 'kind_not_allowed' }));
++    expect(res.data.doc.objects.some((o) => o.key === 'x_c1_field')).toBe(false);
++    expect(res.data.doc.objects.some((o) => o.key === 'x_c1_page')).toBe(true);
++
++    // The member cannot ask about data at all, and a forged field operation is refused by part 4.
++    const data = await propose(pagesOnly, 'case one: fields', { focus: 'data' });
++    expect(data.status).toBe(422);
++    expect(data.data.data?.issues).toEqual([{ path: 'focus', code: 'not_allowed' }]);
++    const forged = await call(pagesOnly, 'builder.draftApply', {
++      expectedRev: (await draftOf()).rev,
++      ops: [{ ...fieldAdd('forged'), object: { ...fieldAdd('forged').object, id: newId() } }],
++    });
++    expect(forged.status).toBe(403);
++  });
++
++  it('T13E case 3: the draft rev is unchanged after the call, and so is the draft', async () => {
++    setMockFixtures([proposing('case three', [pageAdd('c3_page'), fieldAdd('c3_field')])]);
++    const before = await draftOf();
++    const res = await propose(ws.members.admin, 'case three: a page and a field');
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    expect(res.data.ops).toHaveLength(2);
++    const after = await draftOf();
++    expect(after.rev).toBe(before.rev);
++    expect(after.doc).toEqual(before.doc);
++    expect(after.doc.objects.some((o) => o.key === 'x_c3_page')).toBe(false);
++  });
++
++  it('Q13.63: applying the proposal through builder.draftApply leaves the published version unchanged; the draft holds it', async () => {
++    setMockFixtures([proposing('q1363', [pageAdd('q1363_page'), fieldAdd('q1363_field')])]);
++    const published = await getPublished(ws.db);
++    const res = await propose(ws.members.admin, 'q1363: a page and a field');
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    expect(res.data.issues).toEqual([]);
++    const draft = await draftOf();
++    const applied = await call(ws.members.admin, 'builder.draftApply', {
++      expectedRev: draft.rev,
++      ops: res.data.ops,
++    });
++    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
++    const held = await draftOf();
++    expect(held.rev).toBe(draft.rev + 1);
++    const keys = held.doc.objects.map((o) => o.key);
++    expect(keys).toContain('x_q1363_page');
++    expect(keys).toContain('x_q1363_field');
++    // The preview was the draft the operations make.
++    expect(res.data.doc).toEqual(held.doc);
++    const now = await getPublished(ws.db);
++    expect(now?.version).toBe(published?.version);
++    expect(now?.doc).toEqual(published?.doc);
++  });
++
++  it('proposes an update of a template page under the draft, previewed with whole bodies as builder.draftGet gives them', async () => {
++    const dashboard = objectOf('page', 'dashboard') as { id: string; body: unknown };
++    const body = structuredClone(dashboard.body) as { title: Record<string, string> };
++    body.title = { en: 'Renamed dashboard' };
++    setMockFixtures([proposing('rename', [{ op: 'update', id: dashboard.id, body }])]);
++    const before = await draftOf();
++    const res = await propose(ws.members.admin, 'rename the dashboard', {
++      focus: 'page',
++      pageId: dashboard.id,
++    });
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    expect(res.data.ops).toEqual([{ op: 'update', id: dashboard.id, body }]);
++    expect((await draftOf()).rev).toBe(before.rev);
++    // The preview holds the page whole, exactly as the draft holds it once applied.
++    const applied = await call(ws.members.admin, 'builder.draftApply', {
++      expectedRev: before.rev,
++      ops: res.data.ops,
++    });
++    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
++    expect(res.data.doc).toEqual((await draftOf()).doc);
++  });
++
++  it('answers CONFLICT draft_rev for a revision that is not the draft’s, and asks nothing', async () => {
++    const rev = (await draftOf()).rev;
++    const res = await propose(ws.members.admin, 'a page', { draftRev: rev + 7 });
++    expect(res.status).toBe(409);
++    expect(res.data.code).toBe('CONFLICT');
++    expect(res.data.data?.reason).toBe('draft_rev');
++    expect(metric(ws, 'ai_requests')).toBe(0);
++  });
++
++  it('answers VALIDATION feature_off without the feature builder', async () => {
++    const res = await propose(noBuilder.members.admin, 'a page', {}, noBuilder);
++    expect(res.status).toBe(422);
++    expect(res.data.data?.issues).toEqual([{ path: 'feature', code: 'feature_off' }]);
++    expect(metric(noBuilder, 'ai_requests')).toBe(0);
++  });
++
++  it('answers 404 without ai.builder, as an unknown procedure', async () => {
++    const res = await propose(off.members.admin, 'a page', {}, off);
++    expect(res.status).toBe(404);
++    expect(metric(off, 'ai_requests')).toBe(0);
++  });
++
++  it('answers another tenant’s page exactly as an unknown id: pageId not_found, naming nothing', async () => {
++    const unknown = await propose(ws.members.admin, 'probe', { focus: 'page', pageId: newId() });
++    expect(unknown.status).toBe(422);
++    expect(unknown.data.data?.issues).toEqual([{ path: 'pageId', code: 'not_found' }]);
++    // A page of another tenant's own: the same answer, word for word.
++    const foreign = await propose(ws.members.admin, 'probe', { focus: 'page', pageId: OTHER_PAGE });
++    expect(foreign).toEqual(unknown);
++    expect(JSON.stringify(foreign.data)).not.toContain('Otherpage');
++    // An object of another kind is no page either.
++    const field = await propose(ws.members.admin, 'probe', {
++      focus: 'page',
++      pageId: objectOf('field', 'name', DEAL).id,
++    });
++    expect(field).toEqual(unknown);
++    expect(metric(ws, 'ai_requests')).toBe(0);
++  });
++
++  it('counts one ai_requests and the tokens as ai_tokens.builder.propose', async () => {
++    setMockFixtures([proposing('counted', [pageAdd('counted_page')])]);
++    const res = await propose(ws.members.admin, 'counted: a page');
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    expect(metric(ws, 'ai_requests')).toBe(1);
++    expect(metric(ws, 'ai_tokens.builder.propose')).toBeGreaterThan(0);
++    expect(metric(ws, 'ai_tokens.builder.propose')).toBe(metric(ws, 'ai_tokens'));
++    expect(metric(ws, 'ai_tokens')).toBe(
++      metric(ws, 'ai_input_tokens') + metric(ws, 'ai_output_tokens'),
++    );
++  });
++
++  it('shares the daily limit with ai.ask', async () => {
++    const asked = await call(
++      capped.members.admin,
++      'ai.ask',
++      { messages: [{ role: 'user', content: 'How many deals do we have?' }] },
++      capped,
++    );
++    expect(asked.status, JSON.stringify(asked.data)).toBe(200);
++    const first = await propose(capped.members.admin, 'a page', {}, capped);
++    expect(first.status, JSON.stringify(first.data)).toBe(200);
++    usage.length = 0;
++    const third = await propose(capped.members.admin, 'a page', {}, capped);
++    expect(third.status).toBe(422);
++    expect(third.data.data?.issues).toEqual([{ path: 'aiRequests', code: 'daily_limit' }]);
++    const asking = await call(
++      capped.members.admin,
++      'ai.ask',
++      { messages: [{ role: 'user', content: 'How many deals do we have?' }] },
++      capped,
++    );
++    expect(asking.status).toBe(422);
++    expect(asking.data.data?.issues).toEqual([{ path: 'aiRequests', code: 'daily_limit' }]);
++    expect(usage.filter((u) => u.metric.startsWith('ai_'))).toEqual([]);
++  });
++
++  it('answers AI_DECLINED with the model when the model declines, and counts the request', async () => {
++    setMockFixtures([{ match: 'please decline', steps: [{ refusal: true }] }]);
++    const before = await draftOf();
++    const res = await propose(ws.members.admin, 'Please decline this');
++    expect(res.status).toBe(422);
++    expect(res.data.code).toBe('AI_DECLINED');
++    expect(res.data.data).toEqual({ model: 'mock' });
++    expect(metric(ws, 'ai_requests')).toBe(1);
++    expect(metric(ws, 'ai_tokens.builder.propose')).toBeGreaterThan(0);
++    expect((await draftOf()).rev).toBe(before.rev);
++  });
++
++  it('answers AI_UNAVAILABLE with the reason, counting the steps made and the rest of the failure once', async () => {
++    const step = { tokens: 12, usage: { input: 10, output: 2, cacheRead: 0, cacheWrite: 0 } };
++    failure.next = {
++      error: new ModelUnavailableError('provider', undefined, {
++        input: 40,
++        output: 2,
++        cacheRead: 0,
++        cacheWrite: 0,
++      }),
++      steps: [step],
++    };
++    const before = await draftOf();
++    const res = await propose(ws.members.admin, 'a page');
++    expect(res.status).toBe(503);
++    expect(res.data.code).toBe('AI_UNAVAILABLE');
++    expect(res.data.data).toEqual({ reason: 'provider' });
++    expect(metric(ws, 'ai_requests')).toBe(1);
++    expect(metric(ws, 'ai_tokens.builder.propose')).toBe(42);
++    expect(metric(ws, 'ai_input_tokens')).toBe(40);
++    expect((await draftOf()).rev).toBe(before.rev);
++
++    failure.next = { error: new ModelUnavailableError('route'), steps: [] };
++    usage.length = 0;
++    const route = await propose(ws.members.admin, 'a page');
++    expect(route.status).toBe(503);
++    expect(route.data.data).toEqual({ reason: 'route' });
++    expect(metric(ws, 'ai_requests')).toBe(1);
++    expect(metric(ws, 'ai_tokens')).toBe(0);
++  });
++});
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index a94295e4..2cd96160 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -144,7 +144,12 @@ describe('the classification of the contract', () => {
+       knowledge.items.list knowledge.search changes.since portalSettings.get
+       portalUsers.list`.split(/\s+/);
+     // What costs per call: the AI, and a crawl of a website (it reads pages and asks the model).
+-    const spends = ['ai.ask', 'knowledge.sources.add', 'knowledge.sources.crawl'];
++    const spends = [
++      'ai.ask',
++      'aiBuilder.propose',
++      'knowledge.sources.add',
++      'knowledge.sources.crawl',
++    ];
+     for (const name of reads) expect(effectOf[name], name).toBe('read');
+     for (const name of spends) expect(effectOf[name], name).toBe('spend');
+     for (const p of all) {
+diff --git a/packages/server/test/billing/support.ts b/packages/server/test/billing/support.ts
+index 68354f0d..8b9b95f3 100644
+--- a/packages/server/test/billing/support.ts
++++ b/packages/server/test/billing/support.ts
+@@ -35,6 +35,7 @@ export async function ensureStandardPlan(): Promise<void> {
+     );
+     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
+     // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys` and `portal` are granted by override; `changes.feed` of part 6 too; `ai.route_eu` is switched on per tenant).
++    // `ai.builder` (builder help, part 13) is granted by override.
+     for (const key of FEATURE_KEYS.filter(
+       (k) =>
+         k !== 'admin.core' &&
+@@ -75,7 +76,8 @@ export async function ensureStandardPlan(): Promise<void> {
+         !k.startsWith('knowledge.') &&
+         k !== 'changes.feed' &&
+         k !== 'portal' &&
+-        k !== 'ai.route_eu',
++        k !== 'ai.route_eu' &&
++        k !== 'ai.builder',
+     )) {
+       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+         key,
+diff --git a/packages/server/test/isolation-inputs/ai-builder.ts b/packages/server/test/isolation-inputs/ai-builder.ts
+new file mode 100644
+index 00000000..8c599415
+--- /dev/null
++++ b/packages/server/test/isolation-inputs/ai-builder.ts
+@@ -0,0 +1,17 @@
++// Isolation input of `aiBuilder.propose`: a page proposal on A's own page and draft revision. The
++// page id is swapped for tenant B's: it must answer exactly as an unknown id (`VALIDATION` at
++// `pageId`, code `not_found`), naming nothing of B. The valid call runs the scripted stand-in
++// model (no fixture matches), which proposes nothing; nothing is written either way.
++import type { ProcedureInputs } from './types.ts';
++
++export const procedures: ProcedureInputs = {
++  'aiBuilder.propose': {
++    input: (t) => ({
++      description: 'Add a short welcome text to this page',
++      focus: 'page',
++      pageId: t.pageId,
++      draftRev: t.draftRev,
++    }),
++    swap: { pageId: 'pageId' },
++  },
++};
+diff --git a/packages/server/test/permissions/ai-builder-grants.test.ts b/packages/server/test/permissions/ai-builder-grants.test.ts
+new file mode 100644
+index 00000000..a8c5a763
+--- /dev/null
++++ b/packages/server/test/permissions/ai-builder-grants.test.ts
+@@ -0,0 +1,153 @@
++// The grant rows of `aiBuilder.propose` (design part 13, 2.30 and 5.3, beside part 4's
++// builder-grants.test.ts): the procedure answers a member holding any of `config.edit.pages`,
++// `config.edit.data` and `config.edit.workflows` (or `customize`, which implies them) and refuses
++// every other grant set with FORBIDDEN; a scripted proposal touching a page, a field and a
++// workflow keeps only the kinds the member's grants open, the others dropped as
++// `kind_not_allowed`. The model is the scripted stand-in; nothing is written.
++import { newId } from '@erp/db/id';
++import type { GrantKey } from '@erp/permissions';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { setMockFixtures } from '../../src/adapters/model.ts';
++import { DEAL, ROLE_IDS } from '../procedures/support.ts';
++import { GRANT_SETS, type GrantSet, type GrantWorkspace, grantWorkspace } from './support.ts';
++
++const AI_ENV = [
++  'ANTHROPIC_API_KEY',
++  'AI_MODEL',
++  'AI_FALLBACK_MODEL',
++  'AI_TASK_OVERRIDES',
++  'AI_BEDROCK_REGION',
++  'AI_BEDROCK_MODEL',
++  'AI_BEDROCK_ACCESS_KEY_ID',
++  'AI_BEDROCK_SECRET_ACCESS_KEY',
++  'AI_BEDROCK_FALLBACK_MODEL',
++];
++/** The grants that open the procedure, and the kinds of the proposal each keeps. */
++const OPENS: Partial<Record<GrantSet, string[]>> = {
++  'config.edit.pages': ['page'],
++  'config.edit.data': ['field'],
++  'config.edit.workflows': ['workflow'],
++  customize: ['page', 'field', 'workflow'],
++};
++
++/** One proposal: a new page, a new field of the deals and a new workflow on them. */
++function proposal(): unknown[] {
++  const step = newId();
++  return [
++    {
++      op: 'add',
++      object: {
++        id: 'new:page',
++        kind: 'page',
++        key: 'x_grants_page',
++        body: {
++          title: { en: 'Grants' },
++          params: [],
++          vars: [],
++          root: { id: 'new:root', type: 'text', v: 1, settings: { text: { en: 'Grants' } } },
++        },
++      },
++    },
++    {
++      op: 'add',
++      object: {
++        id: 'new:field',
++        kind: 'field',
++        key: 'x_grants_field',
++        body: { typeId: DEAL, type: 'text', name: { en: 'Grants' }, order: 900 },
++      },
++    },
++    {
++      op: 'add',
++      object: {
++        id: 'new:workflow',
++        kind: 'workflow',
++        key: 'x_grants_workflow',
++        body: {
++          name: { en: 'Grants' },
++          enabled: true,
++          trigger: { kind: 'record', typeId: DEAL, on: ['created'] },
++          runAs: { kind: 'trigger' },
++          start: step,
++          steps: [
++            {
++              id: step,
++              type: 'notify',
++              to: { roles: [ROLE_IDS.viewer] },
++              title: { en: '{record} was created' },
++            },
++          ],
++        },
++      },
++    },
++  ];
++}
++
++let g: GrantWorkspace;
++
++beforeAll(async () => {
++  for (const name of AI_ENV) vi.stubEnv(name, '');
++  g = await grantWorkspace({
++    features: {
++      'ai.builder': true,
++      'builder.theme': true,
++      'workflows.core': true,
++      'views.core': true,
++      'ai.route_eu': false,
++    },
++  });
++  setMockFixtures([
++    {
++      match: 'grant rows',
++      steps: [
++        { toolCalls: [{ name: 'propose_ops', input: { ops: proposal(), summary: 'Three.' } }] },
++      ],
++    },
++  ]);
++}, 120_000);
++afterAll(() => {
++  setMockFixtures([]);
++  vi.unstubAllEnvs();
++});
++
++describe('aiBuilder.propose against every grant set', () => {
++  for (const set of GRANT_SETS) {
++    const kinds = OPENS[set];
++    it(`${kinds ? 'answers' : 'refuses'} ${set}${kinds ? ` and keeps only ${kinds.join(', ')}` : ''}`, async () => {
++      await g.hold(set);
++      const before = await g.draft();
++      const res = await g.call(g.ws.mover, 'aiBuilder.propose', {
++        description: 'grant rows: a page, a field and a workflow',
++        focus: 'any',
++        draftRev: before.rev,
++      });
++      if (!kinds) {
++        expect(res.status, JSON.stringify(res.data)).toBe(403);
++      } else {
++        expect(res.status, JSON.stringify(res.data)).toBe(200);
++        const data = res.data as {
++          ops: { object?: { kind: string } }[];
++          issues: { code: string }[];
++        };
++        expect(data.ops.map((o) => o.object?.kind)).toEqual(kinds);
++        const dropped = 3 - kinds.length;
++        expect(data.issues.filter((i) => i.code === 'kind_not_allowed')).toHaveLength(dropped);
++      }
++      expect((await g.draft()).rev).toBe(before.rev);
++    });
++  }
++
++  it('lists every grant set: the three edit keys and customize open it, no other key', () => {
++    const opening = GRANT_SETS.filter((s) => OPENS[s] !== undefined);
++    expect(opening.sort()).toEqual(
++      (
++        [
++          'config.edit.data',
++          'config.edit.pages',
++          'config.edit.workflows',
++          'customize',
++        ] as GrantKey[]
++      ).sort(),
++    );
++  });
++});

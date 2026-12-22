@@ -44,7 +44,7 @@ export async function loadBuilderPage(): Promise<void> {
   if (!me || !(me.features.includes('builder') && canOpenBuilder(me.grants))) return;
   await BuilderChunk.load();
   if (!chunk) return;
-  const source = chunk.tenantSource(api);
+  const source = chunk.tenantSource(api, { features: me.features });
   let ready: DraftSource | undefined;
   try {
     ready = { ...source, initial: await source.load() };

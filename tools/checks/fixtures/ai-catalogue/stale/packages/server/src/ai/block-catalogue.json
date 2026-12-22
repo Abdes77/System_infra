@@ -1,0 +1,30 @@
+[
+  {
+    "type": "button",
+    "feature": "core",
+    "version": 1,
+    "title": "Button",
+    "settings": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "type": "text",
+    "feature": "core",
+    "version": 1,
+    "title": "Text",
+    "settings": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string"
+        }
+      }
+    }
+  }
+]
