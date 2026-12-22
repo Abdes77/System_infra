@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/pages",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Made up to test us: success without access_status is no proof here, so the outcome is open. Code and text are ours.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "identityId": "3001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: access_status is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

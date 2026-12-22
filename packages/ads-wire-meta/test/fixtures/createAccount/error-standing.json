@@ -1,0 +1,51 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/adaccount",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 3980 with this text is in the page's list. No page names the HTTP status.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "name": "Example Plumbing [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Plumbing LLC",
+      "websiteUrl": "https://example.com",
+      "trade": "plumber",
+      "street": "1 Example Street",
+      "city": "New York",
+      "region": "NY",
+      "postalCode": "10001",
+      "phone": null
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "One or more of the ad accounts in your Business Manager are currently in bad standing or in review. All of your accounts must be in good standing in order to create new ad accounts.",
+        "code": 3980,
+        "fbtrace_id": "Aexample41"
+      }
+    }
+  },
+  "error": {
+    "class": "permission",
+    "code": "3980",
+    "message": "One or more of the ad accounts in your Business Manager are currently in bad standing or in review. All of your accounts must be in good standing in order to create new ad accounts.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

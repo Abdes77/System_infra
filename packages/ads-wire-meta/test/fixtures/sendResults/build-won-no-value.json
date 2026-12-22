@@ -1,0 +1,66 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/server-event",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A Purchase needs a value and a currency, so without them the event has a name of its own, which the page allows. Whether a value of 0 is allowed stands nowhere: 0 counts as none.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:w5",
+        "kind": "won",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:w6",
+        "kind": "won",
+        "at": "2026-12-21T09:15:30.000Z",
+        "valueMinor": 0,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ben.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/7700001/events?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "data": [
+        {
+          "event_name": "won",
+          "event_time": 1797780600,
+          "event_id": "result:w5",
+          "action_source": "other",
+          "user_data": {
+            "em": "bb5aaf880f360f2dbcae12dcd39c46cbdd0a2ea0009aea4e172cdfe8f0618edc"
+          }
+        },
+        {
+          "event_name": "won",
+          "event_time": 1797844530,
+          "event_id": "result:w6",
+          "action_source": "other",
+          "user_data": {
+            "em": "8f8bb1892ef9f65e05300e8bc6222a70a8c5968e1b2b29be665d0a780d8ae28e"
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

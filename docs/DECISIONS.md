@@ -5482,3 +5482,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS03c: several interests of one ad set go into one group of `flexible_spec` (either is enough): each further group would narrow the audience, which nobody asked for.
 - TADFS03c: an image name without an ending gets `.jpg` or `.png` by its kind: Meta's page wants an ending, and the input does not promise one.
 - TADFS03c: every `build` of createCampaign and createAd is `confirmed` false: a campaign budget beside `is_adset_budget_sharing_enabled` 0, `destination_spec` inside `POST /ads` and all 44 names as `OPT_OUT` stand on no page as one request; the live check decides.
+- TADFS03d: a value goes to Meta only with a customer won, as `Purchase` or, with a lead id, as `converted` beside the lead id: Q41.726 names a value for `won` alone, and an amount on a qualified or lost one is no income.
+- TADFS03d: a result with a lead id also carries the hashed e-mail and phone and the `fbc` when it has them, each as one text, not a list: Meta's page on events of leads allows all of them together, and more of them match better.
+- TADFS03d: the refusals of single results have our own codes `not_supported`, `too_old`, `in_future`, `no_identifier`, `bad_currency`, `bad_value`, `bad_time`, `bad_lead_id`, outcome `not_applied`; an `events_received` that differs is `count_mismatch`: Q41.726 names only the first four.
+- TADFS03d: the cap has no decimals in a currency Meta counts in whole units, also where we have two digits (TWD: `"1500"`), and the smallest cap there is `"1"`: a budget of such a currency has none either.
+- TADFS03d: `subscribed_fields` is sent as the text `leadgen`, not as a list: every example of Meta's page has the text.
+- TADFS03d: an account made without `account_id` in the answer is `unreadable`, `account_id is missing`: that member is the id we hand on, `id` only repeats it with `act_`.

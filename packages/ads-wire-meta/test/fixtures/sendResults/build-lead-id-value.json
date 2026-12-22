@@ -1,0 +1,58 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/payload-specification",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A won lead with everything known about it. No page for events of leads shows value and currency; the page of custom data has both for every event. fbc should hold when the click id was first seen; the contract has only the time of the result. Whether a dataset made with createConversion uses such events is not confirmed.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:w2",
+        "kind": "won",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": 125050,
+        "currency": "USD",
+        "clickIds": {
+          "fbclid": "IwAR0ExampleAbCdEf-GhIjKl_123"
+        },
+        "platformLeadId": "12345678901234567",
+        "email": "ana.example@example.com",
+        "phone": "+1 (202) 555-0143",
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/7700001/events?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "data": [
+        {
+          "event_name": "converted",
+          "event_time": 1797780600,
+          "event_id": "result:w2",
+          "action_source": "system_generated",
+          "user_data": {
+            "lead_id": {
+              "$int": "12345678901234567"
+            },
+            "em": "bb5aaf880f360f2dbcae12dcd39c46cbdd0a2ea0009aea4e172cdfe8f0618edc",
+            "ph": "c117141ed6aa9255b2be93c99c3ae2c1786cd5fe0a78d382c4de0cbb90c9b486",
+            "fbc": "fb.1.1797780600000.IwAR0ExampleAbCdEf-GhIjKl_123"
+          },
+          "custom_data": {
+            "event_source": "crm",
+            "lead_event_source": "ERP",
+            "value": "1250.50",
+            "currency": "USD"
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

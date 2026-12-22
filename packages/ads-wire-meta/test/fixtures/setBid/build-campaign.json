@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Takes the cap away. The page lists bid_strategy with this value for a change; no page shows going from a cap to it, nor what becomes of bid_amount on the ad sets. What such a bid counts is contradictory too: per result or \"per 1,000 occurrences\" (createAdGroup, \"Page differs\" in our research).",
+  "input": {
+    "kind": "campaign",
+    "id": "4001",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/4001?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

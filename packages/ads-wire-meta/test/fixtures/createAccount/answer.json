@@ -1,0 +1,46 @@
+{
+  "page": "https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/ad-accounts",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows this answer; the ids are invented. That end_advertiser_id and media_agency_id then hold UNFOUND is not shown, and is not read.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "name": "Example Plumbing [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Plumbing LLC",
+      "websiteUrl": "https://example.com",
+      "trade": "plumber",
+      "street": "1 Example Street",
+      "city": "New York",
+      "region": "NY",
+      "postalCode": "10001",
+      "phone": null
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "id": "act_1002",
+      "account_id": "1002",
+      "business_id": "2001",
+      "end_advertiser_id": "UNFOUND",
+      "media_agency_id": "UNFOUND",
+      "partner_id": "NONE"
+    }
+  },
+  "value": {
+    "accountId": "1002"
+  }
+}

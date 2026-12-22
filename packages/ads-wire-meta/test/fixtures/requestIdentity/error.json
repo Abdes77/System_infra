@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/owned_pages",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Code 3944 with this text is in the list for Pages a business owns; for Pages of clients no page lists the errors of asking. No page names the HTTP status.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "identityId": "3001"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "Your Business Manager already has access to this object.",
+        "code": 3944,
+        "fbtrace_id": "Aexample44"
+      }
+    }
+  },
+  "error": {
+    "class": "conflict",
+    "code": "3944",
+    "message": "Your Business Manager already has access to this object.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

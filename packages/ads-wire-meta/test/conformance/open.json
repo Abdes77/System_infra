@@ -1,17 +1,5 @@
 {
-  "fixtures": [
-    "setStatus",
-    "setBudget",
-    "setEndDay",
-    "setBid",
-    "setAccountCap",
-    "createLeadForm",
-    "subscribeLeads",
-    "createConversion",
-    "sendResults",
-    "createAccount",
-    "requestIdentity"
-  ],
+  "fixtures": [],
   "code": [
     "listAccounts",
     "getAccount",

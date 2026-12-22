@@ -1,0 +1,68 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/fbp-and-fbc",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "fbc should hold when the click id was first seen; the contract has only the time of the result, so that is used. Upper and lower case of the click id stay. A value goes out only with a customer won, so the one of the second result is left out.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:q2",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "fbclid": "IwAR0ExampleAbCdEf-GhIjKl_123"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:q3",
+        "kind": "qualified",
+        "at": "2026-12-21T09:15:30.000Z",
+        "valueMinor": 50000,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "  Ana.Example@Example.com ",
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/7700001/events?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "data": [
+        {
+          "event_name": "Lead",
+          "event_time": 1797780600,
+          "event_id": "result:q2",
+          "action_source": "other",
+          "user_data": {
+            "fbc": "fb.1.1797780600000.IwAR0ExampleAbCdEf-GhIjKl_123"
+          }
+        },
+        {
+          "event_name": "Lead",
+          "event_time": 1797844530,
+          "event_id": "result:q3",
+          "action_source": "other",
+          "user_data": {
+            "em": "bb5aaf880f360f2dbcae12dcd39c46cbdd0a2ea0009aea4e172cdfe8f0618edc"
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

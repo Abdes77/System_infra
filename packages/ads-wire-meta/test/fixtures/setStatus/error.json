@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/overview/rate-limiting",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The same object was changed less than 30 seconds ago; the page names both numbers, the text and the wait. No page names the HTTP status.",
+  "input": {
+    "kind": "campaign",
+    "id": "4001",
+    "parentId": null,
+    "status": "paused"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "Calls to this api have exceeded the rate limit.",
+        "code": 613,
+        "error_subcode": 4841018,
+        "fbtrace_id": "Aexample25"
+      }
+    }
+  },
+  "error": {
+    "class": "rate",
+    "code": "613/4841018",
+    "message": "Calls to this api have exceeded the rate limit.",
+    "retryAfterMs": 30000,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

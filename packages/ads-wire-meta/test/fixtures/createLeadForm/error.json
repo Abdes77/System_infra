@@ -1,0 +1,38 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/leadgen_forms/",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 80005 with this text is in the page's list. Without the header on use there is no wait to name. No page names the HTTP status.",
+  "input": {
+    "name": "Spring form [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "headline": "Get a free quote",
+    "description": "Tell us what you need. We call you back within a day.",
+    "privacyUrl": "https://example.com/privacy",
+    "thankYouUrl": "https://example.com/thanks",
+    "fields": ["full_name", "email", "phone", "postal_code", "city", "message"],
+    "notify": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "There have been too many leadgen api calls to this Page account. Wait a bit and try again. For more info, please refer to https://developers.facebook.com/docs/graph-api/overview/rate-limiting.",
+        "code": 80005,
+        "fbtrace_id": "Aexample31"
+      }
+    }
+  },
+  "error": {
+    "class": "rate",
+    "code": "80005",
+    "message": "There have been too many leadgen api calls to this Page account. Wait a bit and try again. For more info, please refer to https://developers.facebook.com/docs/graph-api/overview/rate-limiting.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

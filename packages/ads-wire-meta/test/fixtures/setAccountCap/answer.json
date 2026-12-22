@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page lists success as the only member of the answer and shows no example of a change. A change takes about 15 minutes to work.",
+  "input": {
+    "moreMinor": 1350,
+    "spentMinor": 1000
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "value": {
+    "ok": true
+  }
+}

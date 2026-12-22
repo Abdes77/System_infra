@@ -1,0 +1,33 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/overview/rate-limiting",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page names both numbers, the text and the ten changes a day, and no wait. Not a passing rate like the other errors 17. No page names the HTTP status.",
+  "input": {
+    "moreMinor": 1350,
+    "spentMinor": 1000
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "You can only change your account spending limit 10 times per day. Please wait to make more changes.",
+        "code": 17,
+        "error_subcode": 1885172,
+        "fbtrace_id": "Aexample30"
+      }
+    }
+  },
+  "error": {
+    "class": "quota",
+    "code": "17/1885172",
+    "message": "You can only change your account spending limit 10 times per day. Please wait to make more changes.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

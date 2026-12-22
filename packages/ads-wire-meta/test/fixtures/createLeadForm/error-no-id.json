@@ -1,0 +1,33 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/create",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Made up to test us: the page always has the id. A success alone names no form, and one may exist, so the outcome is open. Code and text are ours.",
+  "input": {
+    "name": "Spring form [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "headline": "Get a free quote",
+    "description": "Tell us what you need. We call you back within a day.",
+    "privacyUrl": "https://example.com/privacy",
+    "thankYouUrl": "https://example.com/thanks",
+    "fields": ["full_name", "email", "phone", "postal_code", "city", "message"],
+    "notify": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: id is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

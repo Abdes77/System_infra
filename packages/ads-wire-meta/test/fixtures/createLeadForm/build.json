@@ -1,0 +1,68 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/leadgen_forms/",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page lists every member, but no page shows them in one request, and the guide writes questions as text that holds the list. Which of POST_CODE and ZIP belongs to which country, and whether key comes back as the name in a lead, stands nowhere. The title of the last page is our headline and the label of the open question is ours: the contract has neither. It needs the Page's token, under the same two names.",
+  "input": {
+    "name": "Spring form [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "headline": "Get a free quote",
+    "description": "Tell us what you need. We call you back within a day.",
+    "privacyUrl": "https://example.com/privacy",
+    "thankYouUrl": "https://example.com/thanks",
+    "fields": ["full_name", "email", "phone", "postal_code", "city", "message"],
+    "notify": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/3001/leadgen_forms?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "Spring form [k3x9m2p7q4wd]",
+      "questions": [
+        {
+          "type": "FULL_NAME",
+          "key": "full_name"
+        },
+        {
+          "type": "EMAIL",
+          "key": "email"
+        },
+        {
+          "type": "PHONE",
+          "key": "phone"
+        },
+        {
+          "type": "POST_CODE",
+          "key": "postal_code"
+        },
+        {
+          "type": "CITY",
+          "key": "city"
+        },
+        {
+          "type": "CUSTOM",
+          "key": "message",
+          "label": "Message"
+        }
+      ],
+      "privacy_policy": {
+        "url": "https://example.com/privacy"
+      },
+      "context_card": {
+        "title": "Get a free quote",
+        "style": "PARAGRAPH_STYLE",
+        "content": ["Tell us what you need. We call you back within a day."]
+      },
+      "thank_you_page": {
+        "title": "Get a free quote",
+        "button_type": "VIEW_WEBSITE",
+        "website_url": "https://example.com/thanks"
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

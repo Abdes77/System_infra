@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page shows the request only; success is what the pages of a campaign and an account list. The id is that of the ad set, not of the campaign.",
+  "input": {
+    "campaignId": "4001",
+    "adGroupIds": ["5001"],
+    "endDay": "2027-01-31"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "value": {
+    "id": "5001"
+  }
+}

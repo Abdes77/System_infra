@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page lists success as the only member of the answer and shows no example of a change. For an ad set and an ad no page lists an answer. The answer has no id: ours is the one we asked for.",
+  "input": {
+    "kind": "campaign",
+    "id": "4001",
+    "parentId": null,
+    "status": "paused"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "value": {
+    "id": "4001"
+  }
+}

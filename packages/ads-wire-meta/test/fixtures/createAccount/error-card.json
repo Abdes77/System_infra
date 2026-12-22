@@ -1,0 +1,51 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/adaccount",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 23007 with this text is in the page's list, the only code about payment on Meta's pages for this interface. No page names the HTTP status.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "name": "Example Plumbing [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Plumbing LLC",
+      "websiteUrl": "https://example.com",
+      "trade": "plumber",
+      "street": "1 Example Street",
+      "city": "New York",
+      "region": "NY",
+      "postalCode": "10001",
+      "phone": null
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "This credit card can’t be set as your account’s primary payment method, because your account is set up to be billed after your ads have delivered. This setup can’t be changed. Please try a different card or payment method.",
+        "code": 23007,
+        "fbtrace_id": "Aexample43"
+      }
+    }
+  },
+  "error": {
+    "class": "billing",
+    "code": "23007",
+    "message": "This credit card can’t be set as your account’s primary payment method, because your account is set up to be billed after your ads have delivered. This setup can’t be changed. Please try a different card or payment method.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}
