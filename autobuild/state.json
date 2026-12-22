@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T01:04:33Z",
   "runner": "01LiNex2PAoAGgfwGQ73Rj2f",
   "lean": true,
-  "current": {
-    "id": "T09FS07b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b6675860b9d15a922e4e6319e684bbd090ff76cf",
-    "issued": false,
-    "issued_at": "2026-12-22T11:56:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T09FS01": {
       "status": "done",
@@ -77,8 +68,12 @@
       "review": "applied"
     },
     "T09FS07b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T13:31:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T09FS08": {
       "status": "todo",
@@ -112,5 +107,6 @@
     "T09FS11"
   ],
   "watchdog": "trig_01GPDsmNRBdiLVxBx7rFpGBH",
-  "runner_started_at": "2026-12-22T01:04:36Z"
+  "runner_started_at": "2026-12-22T01:04:36Z",
+  "reason": "correcting job names in the briefs"
 }
