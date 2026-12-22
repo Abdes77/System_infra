@@ -1,0 +1,78 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/call-ads",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows PHONE_CALL and QUALITY_CALL, but no promoted_object; page_id for them under OUTCOME_LEADS stands in the table of goals on the campaign's page. The guide calls bid_amount required, the reference only with a cap or target, so none is sent. The clock changes on 14 March 2027, so start and end have different offsets. Meta counts in miles unless the unit is named.",
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring calls [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "paused",
+    "campaignKind": "feed",
+    "goal": "calls",
+    "dailyMinor": null,
+    "startDay": "2027-03-01",
+    "endDay": "2027-03-31",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "radius",
+          "latitude": 40.7128,
+          "longitude": -74.006,
+          "km": 25
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "a0000000000000000000000000000002"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adsets?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "a0000000000000000000000000000002"
+    },
+    "body": {
+      "name": "Spring calls [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "PAUSED",
+      "billing_event": "IMPRESSIONS",
+      "destination_type": "PHONE_CALL",
+      "optimization_goal": "QUALITY_CALL",
+      "promoted_object": {
+        "page_id": "3001"
+      },
+      "start_time": "2027-03-01T00:00:00-0500",
+      "end_time": "2027-03-31T23:59:59-0400",
+      "targeting": {
+        "geo_locations": {
+          "custom_locations": [
+            {
+              "latitude": 40.7128,
+              "longitude": -74.006,
+              "radius": 25,
+              "distance_unit": "kilometer"
+            }
+          ]
+        },
+        "targeting_automation": {
+          "advantage_audience": 0
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

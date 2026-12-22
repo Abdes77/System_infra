@@ -1,0 +1,78 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-search",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The four kinds of place as the page shows them; the numbers of 94304 are invented after its other zip codes. The key of a zip already holds the country.",
+  "input": {
+    "query": "example",
+    "kind": "place",
+    "country": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "key": "US",
+          "name": "United States",
+          "type": "country",
+          "supports_city": true,
+          "supports_region": true
+        },
+        {
+          "key": "3847",
+          "name": "California",
+          "type": "region",
+          "country_code": "US",
+          "country_name": "United States",
+          "supports_region": true,
+          "supports_city": true
+        },
+        {
+          "key": "2430536",
+          "name": "Orlando",
+          "type": "city",
+          "country_code": "US",
+          "country_name": "United States",
+          "region": "Florida",
+          "region_id": 3852,
+          "supports_region": true,
+          "supports_city": true
+        },
+        {
+          "key": "US:94304",
+          "name": "94304",
+          "type": "zip",
+          "country_code": "US",
+          "country_name": "United States",
+          "region": "California",
+          "region_id": 3847,
+          "primary_city": "Palo Alto",
+          "supports_region": true,
+          "supports_city": true
+        }
+      ]
+    }
+  },
+  "value": [
+    {
+      "id": "country:US",
+      "label": "United States"
+    },
+    {
+      "id": "region:US:3847",
+      "label": "California, United States"
+    },
+    {
+      "id": "city:US:2430536",
+      "label": "Orlando, Florida, United States"
+    },
+    {
+      "id": "zip:US:94304",
+      "label": "94304, California, United States"
+    }
+  ]
+}
