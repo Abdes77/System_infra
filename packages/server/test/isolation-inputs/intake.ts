@@ -5,12 +5,25 @@
 // as it was seeded, since the valid `remove` leaves it `removing`. The attack cases inside one
 // workspace (`isolation/intake-cases`) call these entries too, as the owner and as colleagues.
 import { newId } from '@erp/db/id';
-import { seedIntake } from '../isolation/world.ts';
+import { asTableOwner, seedIntake } from '../isolation/world.ts';
 import type { IdKind, PrepareCall, ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
 /** A's project as the world seeded it. */
 const asSeeded = async (_call: PrepareCall, t: TenantIds): Promise<void> => {
   await seedIntake(t, t);
+};
+
+/** As seeded, but the file of A was sent and not completed yet: its bytes are in the store. */
+const sent = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await asSeeded(call, t);
+  for (const [table, id] of [
+    ['intake_sources set state', t.intakeSourceId],
+    ['file_objects set status', t.intakeFileId],
+  ]) {
+    await asTableOwner(t.tenantId, `update tenant.${table} = 'uploading' where id = $1::uuid`, [
+      id,
+    ]);
+  }
 };
 
 const PROJECT = { intakeProjectId: 'intakeProjectId' } as const;
@@ -21,6 +34,8 @@ const entry = (
   swap: Partial<Record<IdKind, IdKind>>,
 ): ProcedureEntry => ({ input, swap, prepare: asSeeded });
 
+const SOURCE = { ...PROJECT, intakeSourceId: 'intakeSourceId' } as const;
+const bySource = (t: TenantIds) => ({ projectId: t.intakeProjectId, sourceId: t.intakeSourceId });
 const byRun = (t: TenantIds) => ({ projectId: t.intakeProjectId, runId: t.intakeRunId });
 
 export const procedures: ProcedureInputs = {
@@ -41,6 +56,12 @@ export const procedures: ProcedureInputs = {
   'intake.runs.get': entry(byRun, RUN),
   // The seeded run is finished: it is answered as it is.
   'intake.runs.cancel': entry(byRun, RUN),
+  'intake.files.start': entry(
+    (t) => ({ projectId: t.intakeProjectId, name: 'more.csv', size: 5, sha256: 'a'.repeat(64) }),
+    PROJECT,
+  ),
+  'intake.files.complete': { ...entry(bySource, SOURCE), prepare: sent },
+  'intake.files.remove': entry(bySource, SOURCE),
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };

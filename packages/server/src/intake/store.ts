@@ -376,6 +376,57 @@ export function ownProjectForUpdate(
   return projectOfOwner(tx, userId, projectId, 'for update');
 }
 
+/**
+ * Who made the project `projectId` of this tenant, for a caller without a person of its own (a
+ * job). A caller that acts for a person asks `ownProject`.
+ */
+export async function projectOwner(db: TenantDb, projectId: string): Promise<string> {
+  const id = idOf(projectId);
+  const [row] = await db.read((tx) =>
+    tx.query<{ owner: string }>(
+      `select owner_user_id::text as owner from tenant.intake_projects
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tx.tenantId, id],
+    ),
+  );
+  if (!row) throw new NotFoundError();
+  return row.owner;
+}
+
+/** Refuses a project that takes no new data: one that is closed or on its way out. */
+export function refuseUnlessOpen(project: IntakeProject): void {
+  if (project.state !== 'open') throw new IntakeConflictError(`project_${project.state}`);
+}
+
+/** An uploaded file with what was announced of its bytes. */
+export interface SourceFile {
+  id: string;
+  projectId: string;
+  fileId: string;
+  size: number;
+  state: IntakeSource['state'];
+  /** SHA-256 hex; null when the row of the file is gone. */
+  sha256: string | null;
+}
+
+/** A source of the project; one of any other project is as unknown as none. */
+export async function sourceOfProject(
+  tx: SqlRunner & { tenantId: string },
+  projectId: string,
+  sourceId: string,
+): Promise<SourceFile> {
+  const [row] = await tx.query<Row & SourceFile>(
+    `select s.id::text as id, s.project_id::text as "projectId", s.file_id::text as "fileId",
+            s.size::float8 as size, s.state, f.sha256
+       from tenant.intake_sources s
+       left join tenant.file_objects f on f.tenant_id = s.tenant_id and f.id = s.file_id
+      where s.tenant_id = $1::uuid and s.id = $2::uuid and s.project_id = $3::uuid`,
+    [tx.tenantId, idOf(sourceId), projectId],
+  );
+  if (!row) throw new NotFoundError();
+  return row;
+}
+
 async function runOfProject(
   tx: SqlRunner & { tenantId: string },
   projectId: string,
@@ -427,7 +478,8 @@ export async function activeRunOf(
   return row ? runOf(row) : null;
 }
 
-async function refuseActiveRun(tx: TenantWriteTx, projectId: string): Promise<void> {
+/** `run_active` while a run of the project is queued, running or paused. */
+export async function refuseActiveRun(tx: TenantWriteTx, projectId: string): Promise<void> {
   if (await activeRunOf(tx, projectId)) throw new IntakeConflictError('run_active');
 }
 
@@ -569,8 +621,13 @@ const previewIsStale = (before: ProjectOptions, after: ProjectOptions): boolean 
 
 // ---------- what the procedures do ----------
 
-/** The parts of a `commitChange` that are the same for every write here. */
-const change = (actor: Actor, action: string, kind: 'project' | 'run', id: string) => ({
+/** The parts of a `commitChange` that are the same for every write of the intake's procedures. */
+export const change = (
+  actor: Actor,
+  action: string,
+  kind: 'project' | 'run' | 'source' | 'file',
+  id: string,
+) => ({
   actor,
   action: `intake.${action}`,
   object: { kind: `intake_${kind}`, id },

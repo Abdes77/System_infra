@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { procedure } from '../../meta.ts';
 
 /** Every procedure of the intake: any member of a workspace with the module. */
-const member = { feature: 'intake.core', scope: 'tenant' } as const;
+export const member = { feature: 'intake.core', scope: 'tenant' } as const;
 
 /** The projects of one page of `intake.projects.list`. */
 export const INTAKE_PROJECTS_LIMIT_DEFAULT = 25;

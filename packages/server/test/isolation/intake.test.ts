@@ -33,6 +33,7 @@ import {
   sqlOf,
   storeOf,
 } from './intake-cases/support.ts';
+import { cases as uploads } from './intake-cases/uploads.ts';
 import { changed, createWorld, intakeCsv, leaksOf, PLAN, seedIntake } from './world.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
@@ -68,7 +69,7 @@ vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
 });
 
 /** The files of cases whose part of the import is built, by name. */
-const BUILT: Record<string, Cases> = { 'every-procedure': everyProcedure, projects };
+const BUILT: Record<string, Cases> = { 'every-procedure': everyProcedure, projects, uploads };
 
 /** The files mounted: the built ones, or with INTAKE_CASES=all every file of the folder. */
 async function mounted(): Promise<[string, Cases][]> {

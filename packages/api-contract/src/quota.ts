@@ -10,7 +10,7 @@ export const QUOTA_SITES = {
   /** Live records. */
   'records.count': ['records.create', 'records.importStart'],
   /** Stored file bytes. */
-  'storage.bytes': ['files.uploadStart'],
+  'storage.bytes': ['files.uploadStart', 'intake.files.start'],
   /** AI tokens of the calendar month (UTC). */
   'ai.tokens_month': ['ai.ask'],
 } as const satisfies Record<string, readonly string[]>;
