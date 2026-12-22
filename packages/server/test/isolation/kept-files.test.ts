@@ -19,8 +19,8 @@
 // Every row a case needs is written by hand (`place`), so a case depends on the one function it
 // judges. A control follows the call it controls and shows that the refusal is the rule's. The
 // object store and the scanner are the real ones with their calls counted; the gate is
-// `createTestEgress` (the production checks) with counted lookups, in front of local servers that
-// count connections and requests.
+// `createTestEgress` (the production checks) with counted calls and lookups, in front of local
+// servers that count connections and requests.
 import './faults.ts';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
@@ -747,6 +747,8 @@ type FetchAnswer = Awaited<ReturnType<typeof fetchLink>>;
 interface Outcome {
   answer?: FetchAnswer;
   error?: unknown;
+  /** Calls the gate was given: it refuses most wrong addresses too, and would hide a missing check. */
+  gateCalls: number;
   /** Names the gate looked up, in order. */
   lookups: string[];
   /** Over all servers of this file. */
@@ -756,7 +758,8 @@ interface Outcome {
 }
 
 const lookups: string[] = [];
-/** Puts a gate in place that counts the lookups of the allowed host, `OTHER` and the host of `url`. */
+let gateCalls = 0;
+/** Puts a gate in place that counts its calls and the lookups of the allowed host, `OTHER` and the host of `url`. */
 function openGate(form: Form): void {
   const counted = (addresses: string[] | (() => string[])) => (host: string) => {
     lookups.push(host);
@@ -771,19 +774,24 @@ function openGate(form: Form): void {
     // No address: no name to look up.
   }
   const behind = { fast: fast.port, slow: slow.port, site: site.port }[form.server ?? 'site'];
-  setEgressForTests(
-    createTestEgress({
-      resolve: {
-        ...Object.fromEntries(others.map((host) => [host, counted([LOOPBACK])])),
-        [HOST]: counted(form.addresses ?? [LOOPBACK]),
-      },
-      allowAddresses: [LOOPBACK],
-      connect: {
-        ...Object.fromEntries(others.map((host) => [host, target(trap.port)])),
-        [HOST]: target(behind),
-      },
-    }),
-  );
+  const gate = createTestEgress({
+    resolve: {
+      ...Object.fromEntries(others.map((host) => [host, counted([LOOPBACK])])),
+      [HOST]: counted(form.addresses ?? [LOOPBACK]),
+    },
+    allowAddresses: [LOOPBACK],
+    connect: {
+      ...Object.fromEntries(others.map((host) => [host, target(trap.port)])),
+      [HOST]: target(behind),
+    },
+  });
+  setEgressForTests({
+    check: gate.check,
+    request: (req, policy) => {
+      gateCalls += 1;
+      return gate.request(req, policy);
+    },
+  });
 }
 
 const counts = () => {
@@ -798,6 +806,7 @@ const counts = () => {
 async function fetchThrough(form: Form): Promise<Outcome> {
   reply = form.reply ?? (() => ({ status: 200, body: CONTENT }));
   lookups.length = 0;
+  gateCalls = 0;
   const before = counts();
   const started = performance.now();
   const outcome: Pick<Outcome, 'answer' | 'error'> = {};
@@ -814,6 +823,7 @@ async function fetchThrough(form: Form): Promise<Outcome> {
   const after = counts();
   return {
     ...outcome,
+    gateCalls,
     lookups: [...lookups],
     connections: after.connections - before.connections,
     requests: after.requests - before.requests,
@@ -831,9 +841,11 @@ const shown = (o: Outcome): string =>
 function expectRefused(o: Outcome, reason: LinkRefusal): void {
   expect(o.answer, shown(o)).toEqual({ ok: false, reason });
 }
-/** Refused from the text of the address alone. */
+/** Refused by `fetchLink` itself from the address alone: the gate is not even called. */
 function expectNothingAsked(o: Outcome): void {
-  expect({ lookups: o.lookups, connections: o.connections, requests: o.requests }).toEqual({
+  const { gateCalls, lookups, connections, requests } = o;
+  expect({ gateCalls, lookups, connections, requests }).toEqual({
+    gateCalls: 0,
     lookups: [],
     connections: 0,
     requests: 0,
