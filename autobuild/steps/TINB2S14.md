@@ -14,7 +14,7 @@ wrote is never rewritten. `autobuild/SPEC.md` QINB.34. Read the step reports
   system-written files, the widget (token, sessions, origins, the three routes, limits), the
   ownership proofs (mailbox verification, Meta account check), the refusal floor, the new
   procedures (`inbox.channels.verify`, `inbox.whatsapp.templates.list`, `.sync`,
-  `inbox.widget.rotateKey`), tables tenant `3610`–`3615` and platform `3610`
+  `inbox.widget.rotateKey`), tables tenant `3610`–`3617` and platform `3610`
   (`inbox_route_find` only for active tenants whose billing stage is not `shut`,
   `inbox_route_release_channel`, the `whatsapp_account` route kind), the F-08 exemption of the two
   widget POST paths, the optional binding keys (template fields, `attachments`), and the outbox
@@ -55,7 +55,10 @@ second implementation of something `main` has is a MUST finding for the reviewer
 Also describe what the merge with TINB3 added (`autobuild/reports/TINB2.merge.md`,
 `TINB2.merge.review.md`): how far the AI's context of a lead reaches (`inbox/lead-scope.ts`: a key
 a website visitor typed proves nothing), a person's reply on Meta holding the lead, and the
-standby guard. HUMAN_TODO 2.11 (uploads from tenants' own sites) is already amended.
+standby guard; and the review repairs (`autobuild/reports/TINB2.review-repairs.md`): when a chat joins
+a lead and when two leads stay two until TINB4's suggestions, a reply by lead alone, the website
+chats' half share of the daily AI requests. `docs/RUNBOOK.md` also says: remove the old channel when
+its Meta account went to another workspace (finding F-TINB2-4). HUMAN_TODO 2.11 (uploads from tenants' own sites) is already amended.
 
 Checks: `node tools/verify.mjs --only typecheck`, `lint` and `check` instead of a full
 `pnpm verify` (`autobuild/COORDINATION.md` section 7): this step changes documents only.

@@ -1,6 +1,12 @@
-VERDICT: CHANGES NEEDED
+VERDICT: PASS
 
 # TINB2 merge: independent security review (docs/REQUIREMENTS.md section 12)
+
+Two rounds. The first (head e9efdb1c3) ended CHANGES NEEDED and is kept below as written. The
+second, at the end of this file, reviews the repairs (774203c03..753e745ac) and ends PASS: nothing
+at medium or above is open.
+
+## First round (verdict then: CHANGES NEEDED)
 
 Reviewer: a fresh agent that saw none of the work. Branch `claude/final-build-tinb2`, head
 e9efdb1c3, base origin/main 6befe96fa. I read `git diff origin/main...HEAD` (code, migrations,
@@ -176,3 +182,83 @@ TINB2S12 was not re-run. Read only in part: `whatsapp/webhook.ts`, `messenger/we
 store's `signUpload`. Not looked at: whether anonymous website chats can use up a tenant's daily AI
 limit, the 600 calls a minute limit against Meta's senders, the bucket CORS rule of
 `docs/HUMAN_TODO.md` 2.11, performance.
+
+## Second round: the repairs (commits b523feeb0 to 753e745ac)
+
+Same rules: nothing of the product, the tests or the tools changed, nothing committed. I read
+`git diff 774203c03 HEAD` first, then `autobuild/reports/TINB2.review-repairs.md` and the new
+DECISIONS lines. One throwaway test (`ai/zz-review-probe2.test.ts`) was written, run and deleted.
+Ran: `ai/lead-scope`, `leads-channels` (KINB13 8 of 8), `procedures/inbox`, `widget/service`,
+`ai/takeover`, `isolation/inbox` (100 passed); `leads-resolve`, `ingest`, `leads-unread` (passed).
+
+### Each repair
+
+- **F-1: closed, in both orders and under concurrency.** `leadsOfKeys`
+  (`inbox/leads-resolve.ts:238-266`) gives an identity of a proving channel only the leads a proven
+  identity's key row names, and orders them by proven conversations, so a visitor neither makes
+  nor chooses the lead of a proven person. The visitor first: two leads. The bridge: B has a lead
+  of its own. V first: the chat is on V's lead and the ingest and the send job write nothing of
+  V's record (`ingest.ts:252-262`, `send/job.ts:813-815`). Concurrency: both ingests take the
+  advisory lock of the shared key before they read, so one of the two orders happens; the lead
+  record is seeded from the identity that made the lead (`ensureLead`), never from who gets there
+  first. Probe: the chat (V's phone, own email and name) and V's message ingested at the same
+  moment, 12 times, both start orders: V's record never held anything typed, and a reply to V's
+  lead never went to the chat (same lead 10 times, two leads twice).
+- **F-2: closed.** `replyConversation` (`inbox/leads.ts:437-451`) leaves a website chat out unless
+  its visitor is the lead's only identity, also with `channel: 'widget'`; two visitors with one
+  typed address must be named. A thread of a removed channel is no candidate (inner join). Tested
+  through the procedure.
+- **F-4: closed, also for rows from before 3616.** The scope and `leadPaused` judge by
+  `inbox_identities.channel_kind`, else the channel's row, else as proven; the test clears the
+  kind and removes the channel.
+- **F-5: closed as found; what is left is low (below).**
+- **F-3 as F-TINB2-4, accepted at low: agreed.** The short repair would lose the messages of
+  every workspace whose token only ran out, which is worse than the finding. The entry names what
+  the real repair needs. Until then only the old holder or staff can free the route, so the
+  RUNBOOK line the report promises (TINB2S14) is needed.
+- **The website chats' half of the daily AI requests: sound.** Counted before the tenant's own
+  counter, per turn, on the one path that answers a chat (`inboxModelTurn` from `decideTurn`).
+  Anonymous visitors can now stop the AI only for the website chats of that day, and cost at
+  most half the allowance. Known and accepted: the members get one limit notice a day for both.
+
+### The corrected tests: honest
+
+- The bridge assertion now proves the opposite of what it asserted, with B's whole lead record.
+- KINB13 still proves one lead per person and adds the typed key in both orders (`typed_as_decided`).
+  It is not weaker as a test, but it proves something else than before: email and WhatsApp share
+  no proven key, so the "one lead" of the set comes from the test channel, and in production a
+  person on email and WhatsApp is two leads until TINB4's suggestion. Stated in the test's head
+  and in DECISIONS. For the owner to know (line of 10 December 2026), not a security matter.
+- K1 attack 17: only the order of its setup changed (the proven message first); every assertion is
+  as it was. I did not re-run its mutation (TINB2S12's table).
+
+### The two migrations on a hosted database
+
+3616: one nullable column without a default, no rewrite, no backfill, a short lock under the
+migrator's `lock_timeout`; old rows read their channel's kind. 3617: one `create index
+concurrently` in a no-transaction file, as 3613. Neither depends on main's 3620 and later, so the
+hosted order (after them) and the fresh order (before them) give the same schema. Old code with the
+new column writes null, which reads as before.
+
+### Left, all low
+
+- R-1 (read): a website-chat identity written before 3616 has no kind of its own; if its channel
+  is removed before that visitor writes again it counts as proven, and its typed keys with it. No
+  hosted database has such a row (3610 to 3617 arrive together); a development or preview database
+  that ran this branch may. Fix: `removeChannel` writes the kind on the channel's identities in its
+  own change, or 3616 fills it.
+- R-2 (read): a session request without a client address is counted by nothing, neither here nor
+  by the route limiter. On the hosted app this cannot be reached from outside: every request
+  comes through Vercel's edge, which writes `x-forwarded-for` and `x-real-ip` itself. Where the
+  server is run without such a proxy, sessions, staged messages and started uploads (three of 25
+  MiB each per session, swept after a day) have no bound; AI cost is still bounded by the half
+  share. Fix when wanted: one more counter per widget key and hour, whatever the address.
+- R-3 (behaviour, decided): a visitor's message does not move a proven person's lead up in
+  `inbox.leads.list`; the unread count, the timeline and the assignee's notification show it.
+- Unchanged from the first round and accepted: a member's hold with an end, set in a visitor's
+  chat, covers the lead the visitor joined.
+
+### Not checked in this round
+
+The full `pnpm verify`, K1 and K2 as a whole, browser suites, the 30 and 300 people rounds of
+KINB13, the migrations against a copy of a hosted database.

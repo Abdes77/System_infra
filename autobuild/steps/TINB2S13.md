@@ -20,7 +20,7 @@ recorded. Run, one at a time, the long ones in the background, and record:
      `inbox.whatsapp.templates.list`, `.sync`, `inbox.widget.rotateKey`), the jobs
      `inbox.media.fetch` and `inbox.whatsapp.templates.sync`. `k1.mjs` counts no routes: name the
      `TINB2 attack` cases that prove the Meta and widget routes.
-   - K2: 100 %, with `part-36.test.ts`. K4: passes with tenant `3610`–`3615` and platform `3610`.
+   - K2: 100 %, with `part-36.test.ts`. K4: passes with tenant `3610`–`3617` and platform `3610`.
 2. `K3_STEP=TINB2S13 K5_STEP=TINB2S13 K6_STEP=TINB2S13 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`:
    not worse than `main` (a K3 reading without a ready record index is "not measured", never a
    reading; compare with `main`'s rows of `docs/KPI_LOG.md`).
@@ -54,7 +54,7 @@ this track already have; a duplicate implementation is a MUST finding for TINB2S
 
 The merge of `main` (22 December 2026), its repairs and its independent review are in
 `autobuild/reports/TINB2.merge.md` and `TINB2.merge.review.md`; the review's first line must be
-`VERDICT: PASS`. If the K1 gate shows a failed case, write its exact name and output into the report.
+`VERDICT: PASS`. The repairs of its findings are in `TINB2.review-repairs.md`. If the K1 gate shows a failed case, write its exact name and output into the report.
 
 ## Read
 
