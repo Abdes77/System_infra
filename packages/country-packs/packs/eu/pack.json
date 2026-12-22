@@ -1,0 +1,119 @@
+{
+  "format": 1,
+  "id": "eu",
+  "kind": "layer",
+  "countries": [
+    "AT",
+    "BE",
+    "BG",
+    "CY",
+    "CZ",
+    "DE",
+    "DK",
+    "EE",
+    "ES",
+    "FI",
+    "FR",
+    "GR",
+    "HR",
+    "HU",
+    "IE",
+    "IT",
+    "LT",
+    "LU",
+    "LV",
+    "MT",
+    "NL",
+    "PL",
+    "PT",
+    "RO",
+    "SE",
+    "SI",
+    "SK"
+  ],
+  "version": "2026-12-21",
+  "checkedOn": "2026-12-21",
+  "name": {
+    "en": "European Union",
+    "sv": "Europeiska unionen"
+  },
+  "sources": [
+    {
+      "topic": "EU VAT rates",
+      "source": "npm package eu-vat-rates-data 2026.12.17 (MIT), file data/eu-vat-rates-data.json of version 2026-12-17, which names the European Commission's TEDB as its source",
+      "url": "https://registry.npmjs.org/eu-vat-rates-data/-/eu-vat-rates-data-2026.12.17.tgz",
+      "readOn": "2026-12-21",
+      "note": "The rates in force per member state; regional rates it lists (Corsica, French overseas departments, Greek islands, Madeira and Azores, Jungholz and Mittelberg) are left out. The European Commission's VAT rates database (TEDB) was not reachable from the build container."
+    },
+    {
+      "topic": "EU VAT rate start days",
+      "source": "National VAT rate changes of the member states",
+      "readOn": "2026-12-21",
+      "note": "from memory: the day each rate took effect, from the rate in force on 2021-07-01 (the start of the one-stop shop) on; 2000-01-01 for a rate unchanged since before 2000 or whose start day was not found. The data set read for the rates has no start days."
+    },
+    {
+      "topic": "EU legal mentions",
+      "source": "Council Directive 2006/112/EC: Articles 138 and 146 (exemptions), 196 (reverse charge), 226 points 11 and 11a (invoice mentions), 369a to 369k (the one-stop shop)",
+      "readOn": "2026-12-21",
+      "note": "from memory: EUR-Lex was not reachable from the build container; the texts are written for this platform"
+    }
+  ],
+  "reports": [
+    {
+      "id": "ec-sales-list",
+      "kind": "ec_sales_list",
+      "name": {
+        "en": "EC sales list",
+        "sv": "Periodisk sammanställning"
+      }
+    }
+  ],
+  "invoice": {
+    "legalMentions": [
+      {
+        "id": "eu-reverse-charge",
+        "when": {
+          "any": [
+            { "fact": "reasons", "has": "reverse_charge" },
+            { "fact": "categories", "has": "AE" }
+          ]
+        },
+        "text": {
+          "en": "Reverse charge: the customer accounts for the VAT (Article 196 of Directive 2006/112/EC).",
+          "sv": "Omvänd betalningsskyldighet: köparen redovisar momsen (artikel 196 i direktiv 2006/112/EG)."
+        }
+      },
+      {
+        "id": "eu-intra-goods",
+        "when": {
+          "any": [
+            { "fact": "reasons", "has": "intra_eu_goods" },
+            { "fact": "categories", "has": "K" }
+          ]
+        },
+        "text": {
+          "en": "VAT-exempt intra-Community supply of goods (Article 138 of Directive 2006/112/EC).",
+          "sv": "Momsfri gemenskapsintern leverans av varor (artikel 138 i direktiv 2006/112/EG)."
+        }
+      },
+      {
+        "id": "eu-export",
+        "when": {
+          "any": [{ "fact": "reasons", "has": "export" }, { "fact": "categories", "has": "G" }]
+        },
+        "text": {
+          "en": "VAT-exempt export of goods outside the EU (Article 146 of Directive 2006/112/EC).",
+          "sv": "Momsfri export av varor till ett land utanför EU (artikel 146 i direktiv 2006/112/EG)."
+        }
+      },
+      {
+        "id": "eu-oss",
+        "when": { "fact": "reasons", "has": "oss" },
+        "text": {
+          "en": "VAT of the customer's member state, declared through the one-stop shop (OSS).",
+          "sv": "Moms i köparens medlemsstat, redovisad genom den gemensamma kontaktpunkten (OSS)."
+        }
+      }
+    ]
+  }
+}

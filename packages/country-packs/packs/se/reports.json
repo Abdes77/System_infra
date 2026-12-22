@@ -1,0 +1,360 @@
+[
+  {
+    "id": "se-vat-return",
+    "kind": "tax_return",
+    "name": {
+      "sv": "Momsdeklaration (SKV 4700)",
+      "en": "VAT return (SKV 4700)"
+    },
+    "periods": ["month", "quarter", "year"],
+    "rounding": "whole_units_toward_zero",
+    "boxes": [
+      {
+        "box": "05",
+        "label": {
+          "sv": "Momspliktig försäljning utan moms",
+          "en": "Taxable sales excluding VAT"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_base",
+            "categories": ["S"]
+          }
+        ]
+      },
+      {
+        "box": "10",
+        "label": {
+          "sv": "Utgående moms 25 %",
+          "en": "Output VAT 25 %"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_tax",
+            "rateClasses": ["standard"],
+            "purchaseKinds": ["none"]
+          }
+        ]
+      },
+      {
+        "box": "11",
+        "label": {
+          "sv": "Utgående moms 12 %",
+          "en": "Output VAT 12 %"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_tax",
+            "rateClasses": ["reduced"],
+            "purchaseKinds": ["none"]
+          }
+        ]
+      },
+      {
+        "box": "12",
+        "label": {
+          "sv": "Utgående moms 6 %",
+          "en": "Output VAT 6 %"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_tax",
+            "rateClasses": ["reduced2"],
+            "purchaseKinds": ["none"]
+          }
+        ]
+      },
+      {
+        "box": "20",
+        "label": {
+          "sv": "Inköp av varor från ett annat EU-land",
+          "en": "Goods bought from another EU country"
+        },
+        "sign": "debit",
+        "sum": [
+          {
+            "role": "purchase_base",
+            "purchaseKinds": ["eu_goods"]
+          }
+        ]
+      },
+      {
+        "box": "21",
+        "label": {
+          "sv": "Inköp av tjänster från ett annat EU-land",
+          "en": "Services bought from another EU country"
+        },
+        "sign": "debit",
+        "sum": [
+          {
+            "role": "purchase_base",
+            "purchaseKinds": ["eu_services"]
+          }
+        ]
+      },
+      {
+        "box": "22",
+        "label": {
+          "sv": "Inköp av tjänster från ett land utanför EU",
+          "en": "Services bought from outside the EU"
+        },
+        "sign": "debit",
+        "sum": [
+          {
+            "role": "purchase_base",
+            "purchaseKinds": ["non_eu_services"]
+          }
+        ]
+      },
+      {
+        "box": "23",
+        "label": {
+          "sv": "Inköp av varor i Sverige där köparen betalar momsen",
+          "en": "Goods bought in Sweden, the buyer liable for the VAT"
+        },
+        "sign": "debit",
+        "sum": [
+          {
+            "role": "purchase_base",
+            "purchaseKinds": ["domestic_reverse_goods"]
+          }
+        ]
+      },
+      {
+        "box": "24",
+        "label": {
+          "sv": "Övriga inköp av tjänster i Sverige där köparen betalar momsen",
+          "en": "Other services bought in Sweden, the buyer liable for the VAT"
+        },
+        "sign": "debit",
+        "sum": [
+          {
+            "role": "purchase_base",
+            "purchaseKinds": ["domestic_reverse_services"]
+          }
+        ]
+      },
+      {
+        "box": "30",
+        "label": {
+          "sv": "Utgående moms 25 % på inköpen i ruta 20 till 24",
+          "en": "Output VAT 25 % on the purchases of boxes 20 to 24"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_tax",
+            "rateClasses": ["standard"],
+            "purchaseKinds": [
+              "eu_goods",
+              "eu_services",
+              "non_eu_services",
+              "domestic_reverse_goods",
+              "domestic_reverse_services"
+            ]
+          }
+        ]
+      },
+      {
+        "box": "31",
+        "label": {
+          "sv": "Utgående moms 12 % på inköpen i ruta 20 till 24",
+          "en": "Output VAT 12 % on the purchases of boxes 20 to 24"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_tax",
+            "rateClasses": ["reduced"],
+            "purchaseKinds": [
+              "eu_goods",
+              "eu_services",
+              "non_eu_services",
+              "domestic_reverse_goods",
+              "domestic_reverse_services"
+            ]
+          }
+        ]
+      },
+      {
+        "box": "32",
+        "label": {
+          "sv": "Utgående moms 6 % på inköpen i ruta 20 till 24",
+          "en": "Output VAT 6 % on the purchases of boxes 20 to 24"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_tax",
+            "rateClasses": ["reduced2"],
+            "purchaseKinds": [
+              "eu_goods",
+              "eu_services",
+              "non_eu_services",
+              "domestic_reverse_goods",
+              "domestic_reverse_services"
+            ]
+          }
+        ]
+      },
+      {
+        "box": "50",
+        "label": {
+          "sv": "Beskattningsunderlag vid import",
+          "en": "Taxable value of imports"
+        },
+        "sign": "debit",
+        "sum": [
+          {
+            "role": "purchase_base",
+            "purchaseKinds": ["import"]
+          }
+        ]
+      },
+      {
+        "box": "60",
+        "label": {
+          "sv": "Utgående moms 25 % på importen i ruta 50",
+          "en": "Output VAT 25 % on the imports of box 50"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_tax",
+            "rateClasses": ["standard"],
+            "purchaseKinds": ["import"]
+          }
+        ]
+      },
+      {
+        "box": "61",
+        "label": {
+          "sv": "Utgående moms 12 % på importen i ruta 50",
+          "en": "Output VAT 12 % on the imports of box 50"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_tax",
+            "rateClasses": ["reduced"],
+            "purchaseKinds": ["import"]
+          }
+        ]
+      },
+      {
+        "box": "62",
+        "label": {
+          "sv": "Utgående moms 6 % på importen i ruta 50",
+          "en": "Output VAT 6 % on the imports of box 50"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_tax",
+            "rateClasses": ["reduced2"],
+            "purchaseKinds": ["import"]
+          }
+        ]
+      },
+      {
+        "box": "35",
+        "label": {
+          "sv": "Försäljning av varor till ett annat EU-land",
+          "en": "Goods sold to another EU country"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_base",
+            "categories": ["K"]
+          }
+        ]
+      },
+      {
+        "box": "36",
+        "label": {
+          "sv": "Försäljning av varor till länder utanför EU",
+          "en": "Goods sold to countries outside the EU"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_base",
+            "categories": ["G"]
+          }
+        ]
+      },
+      {
+        "box": "39",
+        "label": {
+          "sv": "Försäljning av tjänster till företag i ett annat EU-land",
+          "en": "Services sold to businesses in another EU country"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_base",
+            "categories": ["AE"],
+            "purchaseKinds": ["none"]
+          }
+        ]
+      },
+      {
+        "box": "40",
+        "label": {
+          "sv": "Övrig försäljning av tjänster som omsätts utanför Sverige",
+          "en": "Other services supplied outside Sweden"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_base",
+            "categories": ["O"]
+          }
+        ]
+      },
+      {
+        "box": "42",
+        "label": {
+          "sv": "Övrig försäljning, momsfri eller med nollskattesats",
+          "en": "Other sales, exempt or zero-rated"
+        },
+        "sign": "credit",
+        "sum": [
+          {
+            "role": "sales_base",
+            "categories": ["E", "Z"]
+          }
+        ]
+      },
+      {
+        "box": "48",
+        "label": {
+          "sv": "Ingående moms att dra av",
+          "en": "Input VAT to deduct"
+        },
+        "sign": "debit",
+        "sum": [
+          {
+            "role": "purchase_tax"
+          }
+        ]
+      },
+      {
+        "box": "49",
+        "label": {
+          "sv": "Moms att betala eller få tillbaka",
+          "en": "VAT to pay or to get back"
+        },
+        "formula": {
+          "add": ["10", "11", "12", "30", "31", "32", "60", "61", "62"],
+          "subtract": ["48"]
+        }
+      }
+    ]
+  }
+]
