@@ -103,3 +103,26 @@ The checks `ai-catalogue`, `quota-sites`, `ai-tasks`, `feature-keys`, `contract`
 scripts of my own outside the repository (the quota case; the `ai` step and field type cases). I ran
 no vitest file: its global setup prunes test tenants and the shared inbox under the running
 `pnpm verify`. The result of that verify is not part of this review.
+
+## Second look
+
+**Final verdict: APPROVED.** This replaces the verdict on line 1. I judged only the repair, commit
+527273553; the full `pnpm verify` running beside it is not part of this verdict.
+
+- **MUST 1 is closed.** `propose` carries `quota: 'ai.tokens_month'` and stands in `QUOTA_SITES`, so the
+  check `quota-sites` now guards it (run: ok, 5 sites). I ran my script again: the tenant with 900 of 500
+  tokens now gets 402 `QUOTA_EXCEEDED` from `aiBuilder.propose`, as from `ai.ask` (it was 200). With
+  `limits.enforce` 0 the call answers 200 and counts `over.ai.tokens_month` once beside its usage.
+- **The test is sound** (read, not run). It goes through the real request path, covers above, at and
+  below the limit (900, 500, 499), and proves that the model was not asked, no AI usage was counted
+  and the daily allowance was untouched (one request a day, still free after two refusals). It puts the
+  usage cache back in `finally`. Its author reports that it fails without the `quota` line; my first run
+  showed the same 200.
+- **The documents are true.** `docs/ARCHITECTURE.md` (section 27 and "Tenant limits"), `docs/THREAT_MODEL.md`,
+  the contract comment and the `docs/DECISIONS.md` line match the code and what I ran, `observe` included.
+  The `autobuild/FINDINGS.md` line states NOTE 1 correctly.
+- **Nothing was weakened.** The change only adds: no existing assertion, limit or check was altered, and
+  no frozen contract file changed.
+
+NOTES 1 to 5 stand and block nothing; NOTE 1 is recorded in `autobuild/FINDINGS.md`. K1 and K2 are still
+to be measured again on the merged code (NOTE 5).
