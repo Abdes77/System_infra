@@ -59,7 +59,7 @@ const NEVER: [string, RegExp][] = [
   ],
   ['DELETE on user, organization or subscription (R34)', /^DELETE on auth\.(user|org.*|subs.*)$/],
   ['UPDATE or DELETE on config_versions', /^(UPDATE|DELETE) on tenant\.config_versions$/],
-  ['more than INSERT on audit_log (R33)', /^(?!INSERT ).* on tenant\.audit_log$/],
+  ['more than SELECT and INSERT on audit_log', /^(?!(INSERT|SELECT) ).* on tenant\.audit_log$/],
   ['EXECUTE on signup_create_staff', / on platform_api\.signup_create_staff$/],
   ['a privilege on a single column', / on \w+\.\w+\.\w+$/],
   [
@@ -114,7 +114,7 @@ describe('the database role erp_client', () => {
       .map((t) => `${t}: has ${verbsOn(actual, t)}, the contract says ${verbsOn(listed, t)}`)
       .filter((line) => !/: has (.*), the contract says \1$/.test(line));
     expect(differing).toEqual([]);
-    expect(verbsOn(actual, 'tenant.audit_log')).toBe('INSERT');
+    expect(verbsOn(actual, 'tenant.audit_log')).toBe('INSERT,SELECT');
   });
 
   it.each(NEVER)('never holds %s, whatever the extras say (§1.5)', (_what, pattern) => {

@@ -74,8 +74,8 @@ const columns = (names: readonly string[], alias: string) =>
 /**
  * The audit log as one source, for `from ${AUDIT_LOG_SOURCE} a`: every row of `audit_log_v2` and
  * the rows of `audit_log` that have no twin of the same `(tenant_id, id)` in v2, so a row copied
- * by the switch is shown once. The columns are those of `audit_log`, in its order. Readable by
- * `erp_admin` only, as both tables (tenancy §5.3).
+ * by the switch is shown once. The columns are those of `audit_log`, in its order. Both app roles read
+ * it, each only the rows of its tenant (tenancy §5.3).
  */
 export const AUDIT_LOG_SOURCE = `(select ${columns(AUDIT_COLUMNS, 'v')} from tenant.audit_log_v2 v
   union all

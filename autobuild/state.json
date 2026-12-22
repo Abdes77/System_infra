@@ -4,7 +4,16 @@
   "started_at": "2026-12-19T02:16:18Z",
   "runner": "01LiNewzi1Zf9fZ1H6g7rnJG",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12GS03a",
+    "phase": "review",
+    "attempt": 4,
+    "base": "457e6c64af8318a6ddbd5fc5250d53a990057799",
+    "issued": false,
+    "issued_at": "2026-12-22T00:11:52Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12GS01": {
       "status": "todo",
@@ -21,7 +30,7 @@
     },
     "T12GS03a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 4
     },
     "T12GS03b": {
       "status": "todo",
@@ -69,5 +78,13 @@
     "T12GS07"
   ],
   "watchdog": "trig_011nc6suo75Cda2Zhf1zvmsp",
-  "runner_started_at": "2026-12-19T02:16:22Z"
+  "runner_started_at": "2026-12-19T02:16:22Z",
+  "last_failure": {
+    "id": "T12GS03a",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS03a.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T12GS03a.build.3.log",
+    "at": "2026-12-22T00:11:52Z"
+  }
 }

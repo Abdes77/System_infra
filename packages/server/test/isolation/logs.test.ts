@@ -324,11 +324,17 @@ describe.each(DBS)(
       expect(found).toEqual([]);
     });
 
-    it('T11A case 4: erp_client cannot select, update or delete audit_log_v2, cannot write lifecycle.settings or read lifecycle.dated_tables, cannot execute dated_parts_status', async () => {
+    it('T11A case 4: erp_client reads 0 rows of the audit_log_v2 of another tenant, cannot update or delete it, cannot write lifecycle.settings or read lifecycle.dated_tables, cannot execute dated_parts_status', async () => {
       const a = plantedTenant();
-      const refused = [
+      const b = plantedTenant();
+      await plantDated(target, b, { audit: newId(), outbox: newId() }, 'k1logs-b');
+      // The client may read the log (tenancy §1.4, T12GS03a), but only the rows of its tenant.
+      const reads = await codesOf('client', target, a, [
         'select count(*)::int as n from tenant.audit_log_v2',
-        `select count(*)::int as n from tenant.audit_log_v2 where tenant_id = '${a}'`,
+        `select count(*)::int as n from tenant.audit_log_v2 where tenant_id = '${b}'`,
+      ]);
+      expect(Object.values(reads), databaseId).toEqual([0, 0]);
+      const refused = [
         counted('update tenant.audit_log_v2 set action = action'),
         counted('delete from tenant.audit_log_v2'),
         'truncate tenant.audit_log_v2',

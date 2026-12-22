@@ -294,13 +294,13 @@ function forbiddenBy(g: Grant): string | null {
   if (/^(UPDATE|DELETE)$/.test(g.privilege) && on === 'tenant.config_versions') {
     return 'no UPDATE or DELETE on tenant.config_versions';
   }
-  if (g.privilege !== 'INSERT' && on === 'tenant.audit_log') {
-    return 'nothing but INSERT on tenant.audit_log';
+  if (!/^(SELECT|INSERT)$/.test(g.privilege) && on === 'tenant.audit_log') {
+    return 'nothing but SELECT and INSERT on tenant.audit_log';
   }
   // Part 11 (T11A): the dated audit log is append-only like the old one, its parts are reached
   // only through their parent, and the flag of the write path is read, never written.
-  if (g.privilege !== 'INSERT' && on === 'tenant.audit_log_v2') {
-    return 'nothing but INSERT on tenant.audit_log_v2';
+  if (!/^(SELECT|INSERT)$/.test(g.privilege) && on === 'tenant.audit_log_v2') {
+    return 'nothing but SELECT and INSERT on tenant.audit_log_v2';
   }
   if (g.schema === 'tenant_time') {
     return 'nothing in schema tenant_time';
