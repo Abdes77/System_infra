@@ -84,7 +84,7 @@ describe('spending', () => {
     expect(readOne({ spend }, yen).spendMinor).toBe(minor);
   });
 
-  it.each([undefined, null, '-', '', ' ', 'abc', '1,234.50', '-0.01', true, {}, '1e99'])(
+  it.each([undefined, null, '-', '', ' ', 'abc', '1,234.50', '-0.01', '-0.0001', true, {}, '1e99'])(
     'that is %j makes the whole answer an error',
     (spend) => {
       expectUnknown(answer([row(), row({ spend }, { ad_id_v2: '9' })]), 'spend');
@@ -248,6 +248,7 @@ describe('the pages', () => {
     const rows = Array.from({ length: 2003 }, (_, i) => row({}, { ad_id_v2: String(100 + i) }));
     const seen: string[] = [];
     const pages: string[] = [];
+    const cursors: (string | null)[] = [];
     let cursor: string | null = null;
     do {
       const query = queryOf({ cursor });
@@ -260,7 +261,9 @@ describe('the pages', () => {
       if (!result.ok) throw new Error(result.error.message);
       seen.push(...result.value.items.map(({ id }) => id));
       cursor = result.value.nextCursor;
+      cursors.push(cursor);
     } while (cursor !== null);
+    expect(cursors).toEqual(['page:2:2003', 'page:3:2003', null]);
     expect(pages).toEqual(['1/1000', '2/1000', '3/1000']);
     expect(seen).toEqual(rows.map((_, i) => String(100 + i)));
   });
@@ -269,11 +272,32 @@ describe('the pages', () => {
     'the page %j is an error where the second was asked for',
     (page) => {
       const info = { page, total_number: 1001, total_page: 2 };
-      expectUnknown(answer([row()], info), 'page_info', { cursor: 'page:2' });
+      expectUnknown(answer([row()], info), 'page_info', { cursor: 'page:2:1001' });
     },
   );
 
-  it.each(['page:0', 'page:01', 'page', '2', 'smart:1', 'page:1:1'])(
+  it('that lost rows since the page before are an error: others moved up unread', () => {
+    const cursor = 'page:2:1003';
+    const two = [row({}, { ad_id_v2: '1002' }), row({}, { ad_id_v2: '1003' })];
+    // One of the first page is gone, so the ad 1001 stands there now.
+    expectUnknown(answer(two, { page: 2, total_number: 1002, total_page: 2 }), 'list', { cursor });
+    // So many are gone that there is no second page any more.
+    expectUnknown(answer([], { page: 2, total_number: 999, total_page: 1 }), 'list', { cursor });
+  });
+
+  it('an answer that states larger pages than asked for is an error', () => {
+    const info = { page: 2, page_size: 2000, total_number: 1900, total_page: 2 };
+    expectUnknown(answer([row()], info), 'list', { cursor: 'page:2:1900' });
+  });
+
+  it('that gained rows are read on: a row that moved down comes twice, none is lost', () => {
+    const rows = Array.from({ length: 4 }, (_, i) => row({}, { ad_id_v2: String(1000 + i) }));
+    const info = { page: 2, total_number: 1004, total_page: 2 };
+    const result = parse(answer(rows, info), { cursor: 'page:2:1003' });
+    expect(result.ok && result.value.items).toHaveLength(4);
+  });
+
+  it.each(['page:0:1', 'page:02:1', 'page', 'page:2', '2', 'smart:2:1', 'page:2:-1', 'page:2:1:1'])(
     'refuses the cursor %s',
     (cursor) => {
       expectRefusal(() => queryOf({ cursor }), 'cursor', 'cursor');

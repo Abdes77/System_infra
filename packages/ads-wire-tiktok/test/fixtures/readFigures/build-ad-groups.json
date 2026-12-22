@@ -18,7 +18,7 @@
     "level": "ad_group",
     "from": "2026-12-01",
     "to": "2026-12-30",
-    "cursor": "page:3"
+    "cursor": "page:3:2003"
   },
   "request": {
     "method": "GET",

@@ -18,7 +18,7 @@
     "level": "ad",
     "from": "2026-12-01",
     "to": "2026-12-01",
-    "cursor": "page:2"
+    "cursor": "page:2:3"
   },
   "response": {
     "status": 200,

@@ -5453,6 +5453,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS10: `valueMinor` is rounded down. Why: Q41.903 names no direction for it; it is a result, not a cost, and should not look better than it is.
 - TADTS10: Promote campaigns (made in the TikTok app) are not asked for with `campaign_system_origins`. Why: `listObjects` does not see them either, and TikTok's page shows the filter with `PROMOTE` alone and does not name `ad_id_v2` for them; an error there would stop every figure. `WIRE_NOTES` lists what each level leaves out.
 - TADTS10: the header `x-tt-ads-throttle` decides before the body is read, on every level. Why: TikTok counts the ads of the account, not the objects asked for (doc 1738864850353154), so a sum per campaign or account can be cut as well.
+- TADTS10 review: the cursor of `readFigures` is `page:<page>:<rows>`, with the rows TikTok counted (`total_number`), and a page of a list that has fewer rows than that is `unknown`. Why: without a sort order, rows that go away between two pages move others up to a page that was read already, and their spending would be missing without a word. More rows than before are accepted: those that move down come twice, which the caller sees.
+- TADTS10 review: a `page_size` above the one asked for is `unknown`, and so is a `spend` below 0 that would round up to 0. Why: the first hides rows that are missing, the second is a negative figure like any other.
 
 ## Final build, track T11E
 

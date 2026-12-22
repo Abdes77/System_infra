@@ -48,9 +48,11 @@ function namesOf(level: WireFigure['level']): Names {
   return names ?? refuse('not_supported', 'level');
 }
 
-function pageOf(cursor: string | null): number {
-  if (cursor === null) return 1;
-  return checkPage(readCursor(cursor, { page: ['whole'] }).values[0]);
+/** The page of a cursor, and how many rows TikTok counted on the page before it. */
+function placeOf(cursor: string | null): { page: number; counted: number } {
+  if (cursor === null) return { page: 1, counted: 0 };
+  const [page, counted] = readCursor(cursor, { page: ['whole', 'whole'] }).values;
+  return { page: checkPage(page), counted };
 }
 
 /** Every day from `from` to `to`, both included. */
@@ -90,8 +92,10 @@ function readFigure(
   if (day === undefined || !days.has(day)) return lacks('stat_time_day');
 
   const metrics = at(row, 'metrics');
-  const spendMinor = fromAmount(at(metrics, 'spend'), ctx, 'up');
-  if (spendMinor === null || spendMinor < 0) return lacks('spend');
+  const spend = at(metrics, 'spend');
+  const spendMinor = fromAmount(spend, ctx, 'up');
+  // Rounded up, a debt below one minor unit would be 0.
+  if (spendMinor === null || (fromAmount(spend, ctx, 'down') ?? -1) < 0) return lacks('spend');
   const impressions = countOf(metrics, 'impressions');
   if (impressions === null) return lacks('impressions');
   const clicks = countOf(metrics, 'clicks');
@@ -113,12 +117,17 @@ function readFigure(
 
 /**
  * Whether a page has every row that TikTok counts for it. A row that is missing would take its
- * spending along. The size is the one TikTok states, should it give smaller pages than asked for.
+ * spending along. The size is the one TikTok states, should it give smaller pages than asked for; a
+ * larger one than asked for would count rows on the pages before that were never there.
  */
-function isWhole(pageInfo: unknown, page: number, nextPage: number | null, rows: number): boolean {
-  const total = wholeAt(pageInfo, 'total_number');
-  const size = wholeAt(pageInfo, 'page_size');
-  if (total === undefined || total < 0 || size === undefined || size < 1) return false;
+function isWhole(
+  size: number | undefined,
+  total: number,
+  page: number,
+  nextPage: number | null,
+  rows: number,
+): boolean {
+  if (size === undefined || size < 1 || size > PAGE_SIZE) return false;
   return (page - 1) * size + rows >= (nextPage === null ? total : page * size);
 }
 
@@ -141,7 +150,7 @@ export const readFigures = operation<FiguresInput, Paged<WireFigure>>({
         filtering: status === null ? undefined : [filter],
         start_date: input.from,
         end_date: input.to,
-        page: pageOf(input.cursor),
+        page: placeOf(input.cursor).page,
         page_size: PAGE_SIZE,
       },
       { maxResponseBytes: MAX_RESPONSE_BYTES },
@@ -152,11 +161,15 @@ export const readFigures = operation<FiguresInput, Paged<WireFigure>>({
     if (cut !== undefined) {
       return { ok: false, error: errorOf('x_tt_ads_throttle', `TikTok left figures out: ${cut}`) };
     }
-    const page = pageOf(input.cursor);
+    const { page, counted } = placeOf(input.cursor);
     const read = readRows(response, 'list', page, PAGE_SIZE);
     if (!read.ok) return read;
     if (wholeAt(read.pageInfo, 'page') !== page) return { ok: false, error: missing('page_info') };
-    if (!isWhole(read.pageInfo, page, read.nextPage, read.rows.length)) {
+    const total = wholeAt(read.pageInfo, 'total_number');
+    // When rows went away since the page before, others moved up to a page that was read already.
+    if (total === undefined || total < counted) return { ok: false, error: missing('list') };
+    const size = wholeAt(read.pageInfo, 'page_size');
+    if (!isWhole(size, total, page, read.nextPage, read.rows.length)) {
       return { ok: false, error: missing('list') };
     }
 
@@ -171,7 +184,7 @@ export const readFigures = operation<FiguresInput, Paged<WireFigure>>({
       seen.add(key);
       items.push(one.figure);
     }
-    const nextCursor = read.nextPage === null ? null : cursorOf('page', read.nextPage);
+    const nextCursor = read.nextPage === null ? null : cursorOf('page', read.nextPage, total);
     return { ok: true, value: { items, nextCursor } };
   },
 });
