@@ -54,6 +54,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADT: chain e, since 2026-12-22T14:06Z
 - TADW: chain e, since 2026-12-22T14:06Z
 - TADY: chain e, since 2026-12-22T14:06Z
+- TEVL2: chain a, since 2026-12-22T21:17Z
 - TINB2: chain a, since 2026-12-22T16:12Z
 - TINB4: chain a, since 2026-12-22T16:13Z
 - TKNW2: chain a, since 2026-12-22T16:13Z
