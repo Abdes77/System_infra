@@ -16,7 +16,7 @@
 // The words come from `locales/en.json` through `catalogText`, rendered as `platformNoticeMessage`
 // renders the alert email; the values are the workspace's name and subdomain, the day and the
 // years the audit log is kept.
-import { authDb, type SqlRunner } from '@erp/db';
+import { type AuthDb, authDb } from '@erp/db';
 import { tenantDomain } from '@erp/server';
 import { scrubError, sendEmail } from '@erp/server/adapters';
 import {
@@ -65,7 +65,7 @@ export interface NoticeDeps {
   /** Default `sendEmail`; tests pass one that fails. */
   send?: typeof sendEmail;
   /** The connection of the platform rows; default `authDb('admin')`. */
-  db?: SqlRunner;
+  db?: AuthDb;
 }
 
 export interface NoticeReport {

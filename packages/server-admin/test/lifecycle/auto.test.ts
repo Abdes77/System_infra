@@ -232,6 +232,33 @@ describe('the hourly part autoDeletions', () => {
     expect((await ops(held.id)).map((o) => o.state)).toEqual(['cancelled', 'queued']);
   });
 
+  it('waits for a retention change in progress and makes no deletion on the days it replaced', async () => {
+    // Review of T11FS06: the insert read the retention of its own snapshot, so a
+    // `lifecycle.setRetention` that committed meanwhile was not seen by either side and the
+    // deletion kept the old day. A transaction locks the tenant as setRetention does and
+    // lengthens the retention while the part runs.
+    const t = await tenant(at(-23 * DAY), { billing: false });
+    let result: Awaited<ReturnType<typeof run>> | undefined;
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query('select 1 from platform.tenants where id = $1::uuid for update', [t.id]);
+      await c.query(
+        `insert into platform.tenant_retention (tenant_id, closed_keep_days, audit_keep_years, reason, updated_by)
+         values ($1::uuid, 60, 7, 'review', $2::uuid)`,
+        [t.id, newId()],
+      );
+      const running = run(T0, [t.id]).then((r) => {
+        result = r;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(result).toBeUndefined();
+      await c.query('commit');
+      await running;
+    });
+    expect(result?.detail).toMatchObject({ created: 0 });
+    expect(await ops(t.id)).toEqual([]);
+  });
+
   it('dates a closed tenant without closed_at from the run, and deletes it 30 days later', async () => {
     const t = await tenant(null);
     const report = await run(T0, [t.id]);
