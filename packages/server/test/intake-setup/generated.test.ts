@@ -444,7 +444,8 @@ function choose(rng: Rng, items: readonly SetupItem[], live: readonly LiveObject
     const place = rng.pick([{}, { order: 'last' }, { order: 'first' }] as const);
     switch (rng.int(7)) {
       case 0:
-        return { ...rest, choice: 'leave' };
+        // As an app may send it: with what the item had.
+        return { ...(rng.chance(0.5) ? item : rest), choice: 'leave' };
       case 1:
         return { ...rest, choice: 'create' };
       case 2:

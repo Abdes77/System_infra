@@ -296,6 +296,8 @@ interface Findings {
    * asked for. Only where it matters: where a wish uses a field of another type or label.
    */
   needed: Map<string, number>;
+  /** By `place`: where `needed` was too high and was lowered. It does not grow there again. */
+  capped: Set<string>;
 }
 
 /** The choices of all fields and options, with the state they were made in. */
@@ -315,6 +317,8 @@ class Matching {
   /** Those of `created` that count as existing: the ones `needed` tells of, and those a person asked for. */
   private readonly early: Index = new Map();
   private readonly made = new Map<string, number>();
+  /** The wishes whose fields `needed` had created early. */
+  private readonly firsts: number[] = [];
   /** The wishes matched by their name, and those of them with a field of another type or label. */
   private open: readonly number[] = [];
   private readonly loose = new Set<number>();
@@ -415,7 +419,7 @@ class Matching {
       if (s.ownerId !== typeId || this.found.alone.has(s)) return false;
       if (s.role !== 'stage') return this.found.guests.has(s);
       const set = this.setOf(s);
-      return set === undefined || set.mapTo === fieldId;
+      return set === undefined || (set.choice === 'map' && set.mapTo === fieldId);
     });
     const options = this.wishes.filter(
       (o) => o.fieldId === fieldId && o.set?.choice !== 'leave' && !this.found.idle.has(o),
@@ -500,10 +504,11 @@ class Matching {
     return body !== undefined && canHold(role, body);
   }
 
-  /** The field an item with a choice uses. */
+  /** The field an item with a choice uses; one that is left out may still name the field it had. */
   fieldOf(i: number): string | undefined {
     const match = this.fields[i];
-    return match?.choice === 'create' ? this.slots[i]?.objectId : match?.mapTo;
+    if (match?.choice === 'create') return this.slots[i]?.objectId;
+    return match?.choice === 'map' ? match.mapTo : undefined;
   }
 
   private join(group: Group, fieldId: string): void {
@@ -610,6 +615,7 @@ class Matching {
     const made = this.made.get(at) ?? 0;
     if (made >= (this.found.needed.get(at) ?? 0)) return false;
     this.made.set(at, made + 1);
+    this.firsts.push(i);
     push(this.early, at, slot.objectId);
     this.settled(i, this.take(slot, slot.objectId, CREATE, true));
     return true;
@@ -625,7 +631,7 @@ class Matching {
 
   /** Adds what this matching found out; whether that can change it. */
   learn(): boolean {
-    const { alone, guests, idle, needed } = this.found;
+    const { alone, guests, idle, needed, capped } = this.found;
     for (const slot of this.crowdedOut) alone.add(slot);
     if (this.crowdedOut.length > 0) return true;
     const before = guests.size + idle.size;
@@ -652,11 +658,50 @@ class Matching {
       const { wanted, name } = this.slots[i] as FieldSlot;
       const at = place(wanted, name);
       const now = count.get(at);
-      if (now === undefined || now <= (needed.get(at) ?? -1)) continue;
+      if (now === undefined || capped.has(at) || now <= (needed.get(at) ?? -1)) continue;
       needed.set(at, now);
       more = true;
     }
-    return more;
+    return more || this.lower();
+  }
+
+  /**
+   * Whether fields were created early that nobody needs, and lowers `needed` by them. Two types that
+   * fit into one wider type are counted while both still use its fields; when the wishes of one get
+   * fields of their own, those of the other find more room than was counted.
+   */
+  private lower(): boolean {
+    const { needed, capped } = this.found;
+    if (this.firsts.length === 0) return false;
+    const users = new Map<string, Source[]>();
+    for (const [i, slot] of this.slots.entries()) {
+      const id = this.fieldOf(i);
+      if (id !== undefined) getOr(users, id, () => []).push(this.source(slot));
+    }
+    let lowered = false;
+    for (const i of this.firsts) {
+      const slot = this.slots[i] as FieldSlot;
+      const all = users.get(slot.objectId) ?? [];
+      const id = this.elsewhere(slot, all);
+      if (id === undefined) continue;
+      // So that no other wish counts on the same field; the next matching starts without this.
+      for (const { taken } of all) taken.add(id);
+      const at = place(slot.wanted, slot.name);
+      needed.set(at, (needed.get(at) ?? 1) - 1);
+      capped.add(at);
+      lowered = true;
+    }
+    return lowered;
+  }
+
+  /** A field of the wider type with the wish's name that could hold what all `users` of its own have. */
+  private elsewhere(slot: FieldSlot, users: readonly Source[]): string | undefined {
+    const type = widerType(slot.wanted.type);
+    if (type === undefined) return undefined;
+    const at = place({ ...slot.wanted, type }, slot.name);
+    const free = (id: string): boolean =>
+      !users.some(({ taken }) => taken.has(id)) && this.fits(slot, id);
+    return this.known.byLabel.get(at)?.find(free) ?? this.created.get(at)?.find(free);
   }
 
   private source(slot: FieldSlot): Source {
@@ -758,8 +803,9 @@ function lacking(wished: readonly WantedOption[], existing: readonly FieldOption
  * Matches fields and options. A chosen `map` is void, and matched as any other, when its field is
  * gone or not of the type its owner now is. Whether another item still creates the field it names
  * is only known afterwards, so then all is matched again: at most three times. The same goes for
- * what `Findings` tells, which only grows: a wish that finds no room in the field its role shares is
- * matched in its place among the ordinary ones.
+ * what `Findings` tells: a wish that finds no room in the field its role shares is matched in its
+ * place among the ordinary ones. It ends, as `Findings` only grows; only `needed` is lowered where it
+ * was too high, and does not grow there again.
  */
 function matchFields(
   known: Known,
@@ -784,6 +830,7 @@ function matchFields(
     guests: new Set(),
     idle: new Set(),
     needed: new Map(),
+    capped: new Set(),
   });
   let found = nothing();
   for (let pass = 1; ; ) {

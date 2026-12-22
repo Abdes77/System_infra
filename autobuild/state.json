@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T02:36:27Z",
   "runner": "01Mqro96dedLaF48wnGLTUrT",
   "lean": true,
-  "current": {
-    "id": "TIMPCBS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2f093f77395adb87f35f210ae4b2a20b7745bb4f",
-    "issued": false,
-    "issued_at": "2026-12-22T12:32:05Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPCBS01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TIMPCBS05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:32:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPCBS06": {
       "status": "todo",

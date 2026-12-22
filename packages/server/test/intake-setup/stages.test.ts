@@ -662,6 +662,24 @@ describe('stages: what other wishes put into their field', () => {
     expect(one(items, 2).optionIds).toEqual(one(items, 1).optionIds);
   });
 
+  it('counts nothing of a wish that is left out and still names the field it had', () => {
+    const signed = stages('s', 'Stage', ['Signed', 'won']);
+    for (const other of [
+      stages('c', 'Stage', ['Signed', 'open']),
+      wish('c', 'Stage', { options: opts(['Signed', 'open']) }),
+    ]) {
+      const part = { types, fields: [signed, on({ newType: 'd' }, other)] };
+      const items = propose(part);
+      expect(fresh(one(items, 1))).toEqual(['signed']);
+      const key = one(items, 2).key;
+      const left = items.map((i): SetupItem => (i.key === key ? { ...i, choice: 'leave' } : i));
+      const revised = reviseSetup(left, wishes(part), crm, HINTS, ids(0x9000), new Set([key]));
+      expect(one(revised, 1).optionIds).toEqual({ signed: 'won' });
+      expect(one(revised, 2)).toMatchObject({ choice: 'leave', mapTo: STAGE });
+      expect(one(revised, 2).optionIds).toBeUndefined();
+    }
+  });
+
   it('counts no options that are left out because there is no room', () => {
     const set = { key: 'o', typeId: DEAL, fieldId: STAGE };
     const part = {

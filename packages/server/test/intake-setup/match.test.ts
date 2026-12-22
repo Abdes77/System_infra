@@ -321,6 +321,30 @@ describe('matching: fields', () => {
     expect(second.map((i) => i.choice)).toEqual(['map', 'create', 'create', 'map']);
   });
 
+  it('makes no field that is not needed once another type that fits into the wider one has its own', () => {
+    const other = { owner: { newType: 't' } };
+    const items = twice({
+      types: [{ key: 't', label: 'Thing', pluralLabel: '' }],
+      fields: [
+        wish('u', 'Link', { type: 'url' }),
+        wish('a', 'Link'),
+        wish('b', 'Link'),
+        wish('l', 'Link', { ...other, type: 'longText' }),
+        wish('m', 'Link', { ...other, type: 'longText' }),
+        wish('v', 'Link', { ...other, type: 'url' }),
+      ],
+    }).slice(1);
+    // The addresses need a field of their own, so both texts find room in the long ones.
+    expect(brief(items).map((b) => b.slice(1))).toEqual([
+      ['create', null],
+      ['map', at(items, 3).objectId],
+      ['map', at(items, 4).objectId],
+      ['create', null],
+      ['create', null],
+      ['map', at(items, 0).objectId],
+    ]);
+  });
+
   it('gives two wishes of one source two fields, one of another source the first again', () => {
     const items = propose({
       types: [{ key: 't', label: 'Thing', pluralLabel: '' }],
