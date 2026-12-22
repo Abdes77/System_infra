@@ -2,6 +2,7 @@ import { getAccount, listAccounts, listIdentities } from './accounts.ts';
 import { createAd } from './ad.ts';
 import { createAdGroup } from './ad-group.ts';
 import { createCampaign } from './campaign.ts';
+import { setAccountCap, setBid, setBudget, setEndDay, setStatus } from './change.ts';
 import { readFigures } from './figures.ts';
 import { uploadImage, uploadVideo, videoState } from './media.ts';
 import { findByMarker, getObject, listObjects } from './objects.ts';
@@ -21,6 +22,11 @@ export const operations: Partial<WireOperations> = {
   createCampaign,
   createAdGroup,
   createAd,
+  setStatus,
+  setBudget,
+  setEndDay,
+  setBid,
+  setAccountCap,
   uploadImage,
   uploadVideo,
   videoState,

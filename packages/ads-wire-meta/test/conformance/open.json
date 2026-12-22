@@ -1,11 +1,6 @@
 {
   "fixtures": [],
   "code": [
-    "setStatus",
-    "setBudget",
-    "setEndDay",
-    "setBid",
-    "setAccountCap",
     "listLeadForms",
     "createLeadForm",
     "subscribeLeads",

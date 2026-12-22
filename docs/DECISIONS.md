@@ -5512,3 +5512,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS07: a call ad with a video sends only `tel:`; Meta's `video_data` has no link of its own, so `finalUrl` has no place there. The ad is found again by the marker in its name.
 - TADFS07: `videoState` is an error when the answer holds no `video_status` at all; every word but `ready`, `error` and `expired` is `running`. Without a state the video would be waited for without end.
 - TADFS07: the name of an image with its ending is refused over 100 characters, as Meta stores no more; a name whose ending belongs to another kind gets the right one added.
+- TADFS08: `setBid` on a campaign takes the cap away for `max_clicks` and for `max_conversions`, both `LOWEST_COST_WITHOUT_CAP`: Meta has one word for both, as in creating. On an ad set it cannot see the goal, so that a cap for a click fits only `sales` and `visits` is the caller's to check.
+- TADFS08: `setAccountCap` checks `spentMinor` and `moreMinor` each on its own before adding them: a negative or broken part can hide in a good sum.
