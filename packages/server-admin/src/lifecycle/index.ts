@@ -5,6 +5,7 @@
 //   LIFECYCLE_HOURLY    name → part, each run once per UTC hour on its own cursor
 //                       (T11FS06, T11FS07, T11FS08, T11FS09)
 import { autoDeletions } from './auto.ts';
+import { exportBranches } from './branch.ts';
 import { deleteRunner } from './delete.ts';
 import { exportExpiry, exportRunner } from './export.ts';
 import type {
@@ -24,4 +25,5 @@ export const LIFECYCLE_PER_TICK: readonly LifecyclePart[] = [];
 export const LIFECYCLE_HOURLY: Readonly<Record<string, LifecyclePartRun>> = {
   autoDeletions,
   exportExpiry,
+  exportBranches,
 };

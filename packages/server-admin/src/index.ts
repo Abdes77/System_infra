@@ -137,6 +137,13 @@ export {
 } from './gate.ts';
 export { registerStaffJobs } from './jobs/index.ts';
 export {
+  EXPORT_BRANCH_PREFIX,
+  type ExportSourceKind,
+  exportBranches,
+  exportSource,
+  exportSourceFor,
+} from './lifecycle/branch.ts';
+export {
   cancelTenantSubscriptions,
   createDeleteRunner,
   DEFAULT_AUDIT_KEEP_YEARS,

@@ -5,9 +5,11 @@
 // long read transaction: T02A's limits would end it on a large tenant.
 //
 // Phases, kept in `cursor.phase`, each resumable from its cursor after any stop:
-//   source    where the tenant rows are read: `live` here (`liveSource`, the tenant database in
-//             pages); T11FS08 adds a Neon branch through the `source` seam. It fixes the export's
-//             time, its key and the list of tables.
+//   source    where the tenant rows are read (`exportSource` of `branch.ts`, T11FS08): a Neon
+//             branch made for the export when `exportSourceFor` of the tenant's database says
+//             `branch` (the phase answers `more` while the branch is not ready), else the live
+//             tenant database in pages (`liveSource`). It fixes the export's time, its key and
+//             the list of tables; the manifest's `snapshot` says which source it was.
 //   tables    the tables of schema `tenant` from the catalog in name order, leaving out what is
 //             no tenant content (`DERIVED_TABLES`), what the admin role may not read
 //             (`TRANSIENT_TABLES` of `@erp/db`) and the record table the tenant's layout does
@@ -41,6 +43,7 @@ import {
 } from '@erp/db';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
+import { exportSource } from './branch.ts';
 import { jsonLines } from './jsonl.ts';
 import {
   type ClaimedOperation,
@@ -149,7 +152,7 @@ export async function tableShape(tx: TenantReadTx, name: string): Promise<TableS
   return { key: key.map((k) => k.column), columns: columns.map((c) => c.column) };
 }
 
-// ---------- the source (T11FS08 adds the branch) ----------
+// ---------- the source (the branch: `branch.ts`, T11FS08) ----------
 
 /** What the manifest says the tenant rows were read from. */
 export type ExportSnapshot = 'live' | 'branch';
@@ -159,18 +162,26 @@ export interface ExportSource {
   readonly snapshot: ExportSnapshot;
   /**
    * Makes the source ready, from the state it kept (`{}` at first): `ready` with the state the
-   * other calls get, or `more` with the state to keep when it is not ready yet (the tick asks
-   * again at its next slice).
+   * other calls get (and the manifest's `snapshot` when the source chose it per operation, else
+   * `snapshot` of the source), or `more` with the state to keep when it is not ready yet (the
+   * tick asks again at its next slice).
    */
   open(
     operation: ClaimedOperation,
     ctx: SliceContext,
     state: Record<string, unknown>,
-  ): Promise<{ ready: Record<string, unknown> } | { more: Record<string, unknown> }>;
+  ): Promise<
+    | { ready: Record<string, unknown>; snapshot?: ExportSnapshot }
+    | { more: Record<string, unknown> }
+  >;
   /** The tenant database the rows are read from (read only). */
   tenantDb(tenantId: string, state: Record<string, unknown>): Pick<TenantDb, 'read'>;
-  /** Removes what `open` made; idempotent, also for a state of a source never opened. */
-  close(tenantId: string, state: Record<string, unknown>): Promise<void>;
+  /**
+   * Removes what `open` made; idempotent, also for a state of a source never opened.
+   * `operationId` lets a source find what an `open` made whose state was never kept (a cancel
+   * that came before the checkpoint).
+   */
+  close(tenantId: string, state: Record<string, unknown>, operationId: string): Promise<void>;
 }
 
 /** The live tenant database: pages of the tables phase, each its own read transaction. */
@@ -300,7 +311,7 @@ export interface ExportRunnerOptions {
   pageRows?: number;
   /** Rows per tar entry of a table; default EXPORT_ENTRY_ROWS. */
   entryRows?: number;
-  /** Where the tenant rows are read; default `liveSource`. */
+  /** Where the tenant rows are read; default `exportSource` (a branch or `live` per tenant). */
   source?: ExportSource;
   /** The ops store; default `opsStore()`. */
   store?: () => OpsStore | null;
@@ -321,7 +332,7 @@ const KEY = 'erp_export_key';
 export function createExportRunner(options: ExportRunnerOptions = {}): LifecycleRunner {
   const pageRows = options.pageRows ?? EXPORT_PAGE_ROWS;
   const entryRows = options.entryRows ?? EXPORT_ENTRY_ROWS;
-  const source = options.source ?? liveSource;
+  const source = options.source ?? exportSource;
   const storeOf = options.store ?? opsStore;
   const objectsOf = options.objects ?? objectStore;
   if (!Number.isSafeInteger(pageRows) || pageRows < 1 || pageRows > 10_000) {
@@ -372,7 +383,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             return { more: true };
           }
           c.source = opened.ready;
-          c.snapshot = source.snapshot;
+          c.snapshot = opened.snapshot ?? source.snapshot;
           c.key = exportKeyOf(operation);
           c.subdomain = tenant.subdomain;
           c.exportedAt = ctx.now.toISOString();
@@ -580,7 +591,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
               ? await hashBack(store, key)
               : await (writer ?? (await openWriter(store, key, c.writer ?? undefined))).finish();
           writer = null;
-          await source.close(tenantId, c.source);
+          await source.close(tenantId, c.source, operation.id);
           return {
             done: {
               key,
@@ -615,7 +626,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
       await store.remove(`${key}${PENDING_SUFFIX}`);
       await store.remove(key);
     }
-    await source.close(operation.tenantId, c.source);
+    await source.close(operation.tenantId, c.source, operation.id);
   }
 
   return { run, cleanup };
