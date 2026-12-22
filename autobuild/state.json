@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-18T06:34:57Z",
   "runner": "016VpDmk2rLkBb6BY7pTjP86",
   "lean": true,
@@ -92,5 +92,6 @@
     "TS9AS09"
   ],
   "watchdog": "trig_01P4JiBWKYyceY6BHvzSJovY",
-  "runner_started_at": "2026-12-18T06:35:03Z"
+  "runner_started_at": "2026-12-18T06:35:03Z",
+  "reason": "merging main once before acceptance, order 14"
 }
