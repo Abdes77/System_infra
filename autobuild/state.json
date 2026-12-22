@@ -7,10 +7,11 @@
   "current": {
     "id": "T12DS07a",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "97cf4a42d0c15c892c2e4d33583bdb9e5fb036db",
     "issued": false,
-    "issued_at": "2026-12-22T01:51:54Z"
+    "issued_at": "2026-12-22T02:38:01Z",
+    "idle": 0
   },
   "steps": {
     "T12DS01": {
@@ -107,7 +108,7 @@
     },
     "T12DS07a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "T12DS07b": {
       "status": "todo",
@@ -170,5 +171,13 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-18T15:10:04Z",
-  "taken_over_at": "2026-12-22T01:52:10Z"
+  "taken_over_at": "2026-12-22T02:38:24Z",
+  "last_failure": {
+    "id": "T12DS07a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 145 s');process.exit(bad||sum>145?1:0)\"\" exited with code 1 (twice in a row). Last output:\nno .tmp/verify/vitest.json",
+    "log": "autobuild/logs/T12DS07a.build.1.log",
+    "at": "2026-12-22T02:38:01Z"
+  }
 }

@@ -871,15 +871,15 @@
       ],
       "checks": [
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
+          "cmd": "pnpm typecheck",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only lint",
+          "cmd": "pnpm lint",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm check",
           "timeout_s": 600
         },
         "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS06a.md && { [ ! -f autobuild/reports/T12DS06a.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS06a.review.md; }",
@@ -953,15 +953,15 @@
       ],
       "checks": [
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
+          "cmd": "pnpm typecheck",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only lint",
+          "cmd": "pnpm lint",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm check",
           "timeout_s": 600
         },
         "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS07a.md && { [ ! -f autobuild/reports/T12DS07a.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS07a.review.md; }",
@@ -1030,15 +1030,15 @@
       ],
       "checks": [
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
+          "cmd": "pnpm typecheck",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only lint",
+          "cmd": "pnpm lint",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm check",
           "timeout_s": 600
         },
         "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS07b.md && { [ ! -f autobuild/reports/T12DS07b.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS07b.review.md; }",
@@ -1114,15 +1114,15 @@
       ],
       "checks": [
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
+          "cmd": "pnpm typecheck",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only lint",
+          "cmd": "pnpm lint",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm check",
           "timeout_s": 600
         },
         "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS08.md && { [ ! -f autobuild/reports/T12DS08.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS08.review.md; }",
@@ -1210,15 +1210,15 @@
       ],
       "checks": [
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
+          "cmd": "pnpm typecheck",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only lint",
+          "cmd": "pnpm lint",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm check",
           "timeout_s": 600
         },
         "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS10.md && { [ ! -f autobuild/reports/T12DS10.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS10.review.md; }",
@@ -1290,15 +1290,15 @@
       ],
       "checks": [
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
+          "cmd": "pnpm typecheck",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only lint",
+          "cmd": "pnpm lint",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm check",
           "timeout_s": 600
         },
         "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS09.md && { [ ! -f autobuild/reports/T12DS09.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS09.review.md; }",
@@ -1373,15 +1373,15 @@
       ],
       "checks": [
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
+          "cmd": "pnpm typecheck",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only lint",
+          "cmd": "pnpm lint",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm check",
           "timeout_s": 600
         },
         "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS11.md && { [ ! -f autobuild/reports/T12DS11.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS11.review.md; }",
@@ -1536,15 +1536,15 @@
       ],
       "checks": [
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
+          "cmd": "pnpm typecheck",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only lint",
+          "cmd": "pnpm lint",
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm check",
           "timeout_s": 600
         },
         "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS13.md && { [ ! -f autobuild/reports/T12DS13.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS13.review.md; }",
