@@ -155,13 +155,21 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   and T21C's later merge of `main` finds the same lines. "TSCH attack 10" of
   `packages/server/test/isolation/schedule.test.ts` (an assertion, red in some full runs, green
   alone) is not repaired here: it stays a finding.
+- 22 December 2026, 09:25 UTC (two failures outside the tracks, seen on pull request 111, not
+  repaired here): `packages/server/test/signup/signup-code.test.ts`, "refuses an expired code"
+  (the code's row was gone when the test read it; head `c5c33e95`), and the shared isolation
+  world, `seedSchedule` in `packages/server/test/isolation/world.ts` (`schedule.book` answered
+  `schedule_slot_unavailable` for the first slot `schedule.slots` had just offered; head
+  `f2ca18aa`, 09:23:36 UTC). The second reads as a race with the clock and is likely the cause
+  of "TSCH attack 10" too. Both are tenant isolation or sign-in tests of `main`: a finding, and
+  one re-run of the failed job per head, no more.
 
 ## Where chain E is
 
 | Track | Name | Needs | State |
 | --- | --- | --- | --- |
 | TADK | Kernel and spending guard (`@erp/ads`) | merged only | running since 21 December 2026, `session_01LiNewynApN6q64Yceo1WrK`, branch `claude/final-build-tadk` |
-| TADN | Signals (`@erp/ads-signals`) | merged only | ready on 22 December 2026, 08:19 UTC (10 of 10 steps, head `c5c33e95`); pull request 111, waiting for GitHub's checks; `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
+| TADN | Signals (`@erp/ads-signals`) | merged only | ready on 22 December 2026, 08:19 UTC (10 of 10 steps), again at 08:46 after `main` moved (head `f2ca18aa`, main `aa4710f4`); pull request 111: `e2e` green, `verify` red at 09:23 in the test world of `isolation/portal.test.ts` (outside the track), its one re-run for this head started at 09:25; `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
 | TADW | Ad text: rules, checker, AI task `ads.text` | merged only | running since 21 December 2026, `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
 | TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | running since 21 December 2026, `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
 | TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | running since 21 December 2026, `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
