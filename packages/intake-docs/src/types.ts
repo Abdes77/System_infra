@@ -106,7 +106,18 @@ export interface Band {
 // The runner of the reading process. The package starts no process itself: whoever calls it
 // brings a runner.
 
-/** Starts `entry` in a process of its own. The package ships none (TIMPU1S01B writes here what a runner must do). */
+/**
+ * Starts `entry`, a TypeScript file, with plain Node in a process of its own. The package ships none.
+ * The process reads bytes a stranger made, so a runner sees to it that it
+ * - reads only the package's folder and the packages it depends on, and writes nothing;
+ * - starts no process and no worker, and runs no code made from strings;
+ * - has an empty environment;
+ * - has a heap limit under `maxMemory`, and is ended with the reason `memory` when it reaches that
+ *   limit or `maxMemory` bytes of resident memory (typed arrays are outside the heap);
+ * - is gone when the caller ends, however that ends.
+ * Its standard input and output are `send` and `onData`; its standard error is read and thrown
+ * away. `start` throws when there is no process to be had; that error reaches the caller.
+ */
 export interface ReaderRunner {
   start(input: { entry: URL; maxMemory: number }): ReaderProcess;
 }
@@ -115,6 +126,7 @@ export interface ReaderProcess {
   onData(listener: (bytes: Uint8Array) => void): void; // the output as it comes, in any pieces
   pause(): void;
   resume(): void; // of the output
-  onEnd(listener: (end: { reason: 'ended' | 'memory' }) => void): void; // once, always
+  /** Once, always, and after the last `onData`; after `kill` also while the output is paused. */
+  onEnd(listener: (end: { reason: 'ended' | 'memory' }) => void): void;
   kill(): void; // at once
 }
