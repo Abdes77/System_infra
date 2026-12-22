@@ -173,8 +173,13 @@ export function k1Reading(summary, seen, expected) {
 
 export async function measureK1({ exec, expected, log = console.error } = {}) {
   const { run, seen } = isolationRun({}, exec);
-  const summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
-  for (const failure of seen.failures) log(`K1 failed: ${failure}`);
+  let summary;
+  try {
+    summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
+  } finally {
+    // also when no reading can be taken: too few cases may mean files that failed to load
+    for (const failure of seen.failures) log(`K1 failed: ${failure}`);
+  }
   return k1Reading(summary, seen, expected ?? (await expectedCoverage()));
 }
 

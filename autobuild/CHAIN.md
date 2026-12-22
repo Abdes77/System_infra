@@ -82,7 +82,9 @@ lands their pull requests.
    A migration never depends on a migration of a part with a higher number.
 2. **Step ids** are the track id, `S` and a number (`T02AS03`).
    Requirement ids are `Q<part>.<n>`.
-   Finding ids, KPI ids and items of `docs/HUMAN_TODO.md` carry the track id.
+   Ids in `autobuild/FINDINGS.md`, KPI ids and items of `docs/HUMAN_TODO.md` carry the track id. Ids
+   in `docs/security/findings.json` keep the form `F-<nn>` (the check requires it): a track takes the
+   next free number at its last merge of `main`, with a `docs/DECISIONS.md` line if it renumbers.
 3. **Feature keys, block types, API procedures, record types** get names that start with the
    work group's subject, never a bare common word, so two tracks cannot pick the same name.
 4. **Shared documents** (`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/HUMAN_TODO.md`,
@@ -120,8 +122,9 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    without a session id): name `Track <track id> check-in`, cron `0 * * * *`, initiation
    `own_followup`, prompt: "Automatic check-in of track <track id>, not a message from the
    user. If an agent you started is still running, or you are in the middle of the build loop,
-   answer with one short line and do nothing else. Otherwise read autobuild/COORDINATION.md and
-   autobuild/CHAIN.md, section "A track session, step by step", find how far the track is (git log, autobuild/state.json,
+   answer with one short line and do nothing else. Otherwise read autobuild/COORDINATION.md, then
+   read autobuild/CHAIN.md, section "A track session, step by step", find how far the track is
+   (git log, autobuild/state.json,
    autobuild/archive/<track id>/, the pull request) and carry on from there to the end." It
    restarts the work after a usage limit or an error. Keep its id; after `init` (step 5) run
    `node autobuild/ab.mjs watchdog <id>`. Do not use the task `ab.mjs checkin` prints: it
@@ -134,14 +137,16 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    `opus` at `high`, that compares every file path, name and command in the briefs with the
    code as it is now, corrects the briefs without changing what is required, and runs
    `node autobuild/ab.mjs validate`. Then go to step 5.) One subagent
-   (model `opus`, effort `high`) reads `autobuild/PLANNING.md` in full, `autobuild/SPEC.md`, the design, `CLAUDE.md`, this
+   (model `opus`, effort `high`) reads `autobuild/PLANNING.md` in full, `autobuild/SPEC.md`, the
+   design, `CLAUDE.md`, this
    file's "Rules that keep parallel tracks from colliding" and "What never happens",
    `autobuild/kit/plan.example.json`, `autobuild/kit/step-brief.md`, and the code it will
    change. It writes `autobuild/plan.json` (`project` `erp-final-<track id>`, `branch` the
    track's branch, `verify` `pnpm verify`, `verify_timeout_s` 1000, `max_attempts` 4, `models`
    the four tiers) and one brief per step in `autobuild/steps/`. It does not edit
    `autobuild/RULES.md`. The gates of the build steps are planned as `autobuild/CHAIN_C.md`,
-   difference 8, says, until the keeper has `pnpm verify` back under 1,000 s. It runs `node autobuild/ab.mjs validate` until there are no errors.
+   difference 8, says, until the keeper has `pnpm verify` back under 1,000 s. It runs
+   `node autobuild/ab.mjs validate` until there are no errors.
    Rules on top of the planning guide:
    - No step, review or critic runs on `fable` ("Fable reviews wait for the owner"); never `max`.
      Steps are ordered by what they depend on, not by the model that runs them.
@@ -159,9 +164,8 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
      when" and of its spec), then the refresh of the documents that describe what is now
      built, within rule 4 above.
 4. **Review the plan**, unless `autobuild/PLAN_REVIEW.md` came with the prepared material.
-   Three read-only critics in parallel (completeness and architecture:
-   step design; model, effort and cost: each `opus` at `high`), each
-   told to read `autobuild/PLANNING.md`, the spec, the design, the plan and the briefs, to look
+   Three read-only critics in parallel (completeness and architecture; step
+   design; model, effort and cost; all three `opus` at `high`), each told to read `autobuild/PLANNING.md`, the spec, the design, the plan and the briefs, to look
    for problems only, and to return at most fifteen findings marked MUST or SHOULD. Send the
    findings to apply to the planning agent; it fixes and validates. Two rounds at most. Write
    `autobuild/PLAN_REVIEW.md`.
@@ -174,10 +178,13 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    check-in stays until the chain session has answered "merged"; the pull request and the
    report are the ones described here):
    a. `git mv` the run (`plan.json`, `state.json`, `steps`, `reports`, `failed`,
-      `SPEC.md`, `PLAN_REVIEW.md`) into `autobuild/archive/<track id>/` (the id as written in the catalog, for
+      `SPEC.md`, `PLAN_REVIEW.md`, `FABLE_OWED.md`) into `autobuild/archive/<track id>/`
+      (the id as written in the catalog, for
       example `autobuild/archive/T02A/`). Patches of failed attempts are not archived unless
       `docs/HUMAN_TODO.md` names them. Delete `autobuild/specs/<track id>/` once the archive holds
-      the final spec, and point links to it at the archive. Commit.
+      the final spec, and point links to it at the archive. Where a chain's file asks for the reading
+      of deleted files (`CHAIN_C.md`, difference 9), add `':!autobuild/specs/<track id>'` to it: only
+      this track's own spec folder may be missing. Commit.
    b. `git fetch origin main && git merge --no-edit origin/main`; resolve conflicts by the
       rules above; `pnpm install`. This is done once, unless the chain session gave another
       moment for it.
@@ -279,13 +286,15 @@ The chain session runs on Opus at effort `medium`. Its id is `chain_session` in
 - **Taking over** (the first turn of a new chain session). Be on `claude/final-build`
   (`git fetch origin claude/final-build main`, `git pull --no-rebase`). Create one scheduled task
   that fires into this session (`create_trigger` without a session id): name `Build chain
-  check-in`, hourly, a few minutes after the hour of the weekly reset, initiation `own_followup`,
+  check-in`, cron `5 * * * *` (hourly; five past, so that one fires just after the Tuesday 16:00 UTC
+  reset), initiation `own_followup`,
   prompt: "Automatic check-in of build chain A, not a message from the user. Do what
   autobuild/COORDINATION.md section 8 says for chain a and then CHAIN.md, section "The chain
   session", "Check-in". If nothing needs doing, answer with one short line. Never ask anyone
   anything." It is never switched off for a pause (order 10); the one exception is a stop to save
   the first account's usage (order 11). Then do a check-in.
-- **Check-in.** The four commands of `COORDINATION.md` section 8, with `--slots 10` (order 11: the
+- **Check-in.** `git pull --no-rebase` and `git fetch origin main` (always pull before you change this
+  branch); then the four commands of `COORDINATION.md` section 8, with `--slots 10` (order 11: the
   number stays at 10), then in this order:
   - follow new orders, and pass each to the running track sessions it concerns within the hour;
   - stop the sessions of tracks that are no longer ours;
@@ -308,14 +317,20 @@ The chain session runs on Opus at effort `medium`. Its id is `chain_session` in
   can be asked anything. Read autobuild/COORDINATION.md, then autobuild/CHAIN.md, and do what its
   section "A track session, step by step" says, to the end."); note the session id in
   `autobuild/CHAIN_LOG.md`.
-- **Merge.** When a track reports "ready", check that its pull request merges cleanly and that every
-  change to tenant isolation, sign-in or permissions has its independent review; then
+- **Merge.** When a track reports "ready", check that its closing checks passed and that every
+  change to tenant isolation, sign-in or permissions has its independent review (a conflict with
+  `main` is resolved at the head, step 6 f; a track that needs a variable only the keeper can set does
+  not join, it goes to the keeper); then
   `node autobuild/coord.mjs lane join <pr> --chain a --track <id> --deploy "<line>"`. At the head,
   tell the track (step 6 f), and merge the pull request when GitHub's `verify` and `e2e` are green
   on the head that contains the current `main` (owner, 19 December 2026). Never merge red, never
   weaken a check; a failed job on a test the pull request does not touch is re-run once, a second
   red goes to the keeper. After the merge: answer the track "merged", merge `origin/main` into
   `claude/final-build`, write a line in the log, and start what this unblocks.
+- **A pause** is a hold on the board (`node autobuild/coord.mjs hold … --order <n>`). Tell the held
+  tracks to run `node autobuild/ab.mjs pause <reason>`, push, switch off their own check-in, and
+  note "resumes when the board lifts the hold". When it is lifted: `node autobuild/ab.mjs resume`,
+  and their check-in on again.
 - **The clean-copy gate** (used only while GitHub starts no jobs). A fresh clone in a new folder of
   the scratchpad; `git checkout origin/main`; `git merge --no-ff --no-edit origin/<track branch>`;
   then `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`,
@@ -339,7 +354,8 @@ The chain session runs on Opus at effort `medium`. Its id is `chain_session` in
 ## Scope from 17 December 2026 (owner)
 
 Chain A builds the messaging and AI modules (TINB2, TINB4, TKNW2, TSCH2, TEVL2, TWEM; TINT and
-TINT2 when the owner releases them), the scaling groups TS6A to TS6E, TS7A to TS7F, TS9A to TS9C,
-TS10A, TS10S and TS10B, part 39 when its design is settled, and last of all TCH (its
-design follows when every other track is merged). What of this is
-held, and by which order, is on the board. Accounting (parts 14 to 18) belongs to chain C.
+TINT2 when the owner releases them) and the scaling groups TS6A to TS6E, TS7A to TS7F, TS9A, TS9B,
+TS9C, TS10A, TS10S and TS10B, started as their needs are met. By the board (`COORDINATION.md`
+section 2) it is also the home of part 39 and of TCH, which the owner left out on 17 December and
+which is designed and built after every other track. What of this is held, and by which order, is
+on the board. Accounting (parts 14 to 18) belongs to chain C.
