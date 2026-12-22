@@ -61,6 +61,7 @@
   },
   "devDependencies": {
     "@better-auth/utils": "catalog:",
+    "@erp/ai-evals": "workspace:*",
     "@simplewebauthn/server": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
