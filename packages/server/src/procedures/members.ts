@@ -4,7 +4,7 @@
 import { effectiveConfig } from '@erp/config';
 import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
-import { covers, grantsOf, type RoleDef, rolesPerUserLimit } from '@erp/permissions';
+import { covers, grantsOf, rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import {
   countSeats,
@@ -180,6 +180,28 @@ async function assignRoles(
   throw new Error('members: the configuration kept changing while roles were written');
 }
 
+/** Somebody gave the member roles after a removal took theirs. */
+class RolesGiven extends Error {}
+
+/** Gives back the roles a refused removal took, unless they hold others by now (under the lock). */
+async function giveBack(t: TenantContext, userId: string, roleIds: readonly string[]) {
+  await setUserRoles(t.db, t.actor, userId, roleIds, {
+    decide: async ({ before }) => {
+      if (before.length > 0) throw new RolesGiven();
+      return { keepHeld: [], issues: [] };
+    },
+  }).catch((error: unknown) => {
+    if (!(error instanceof RolesGiven)) throw error;
+  });
+}
+
+/** Takes every role of someone who is no member (any more). */
+async function clearRoles(t: TenantContext, userId: string): Promise<void> {
+  if ((await getUserRoleIds(t.db, userId)).length > 0) {
+    await setUserRoles(t.db, t.actor, userId, []);
+  }
+}
+
 /**
  * `members.remove` of someone who is no member (any more). Roles, units and groups in their name
  * are what a removal left behind when it failed between the two databases; asking again removes
@@ -188,9 +210,7 @@ async function assignRoles(
  * has no rows: the stores read none and refuse it, which changes nothing. Answers NOT_FOUND.
  */
 async function leftBehind(t: TenantContext, userId: string, errors: unknown): Promise<never> {
-  if ((await getUserRoleIds(t.db, userId)).length > 0) {
-    await setUserRoles(t.db, t.actor, userId, []);
-  }
+  await clearRoles(t, userId);
   await removeOrgMember(t.db, t.actor, userId).catch((error: unknown) => {
     if (!(error instanceof ValidationError)) throw error;
   });
@@ -304,17 +324,17 @@ export const members = {
         // so the roles taken above are given back, unless someone changed them meanwhile. Only
         // while they are still a member: someone removed meanwhile never gets roles back.
         if (error instanceof MemberError && error.reason !== 'not_found' && held.length > 0) {
-          if (
-            (await getUserRoleIds(t.db, input.userId)).length === 0 &&
-            (await findMember(t.headers, t.tenant.id, input.userId, t.auth))
-          ) {
-            await setUserRoles(t.db, t.actor, input.userId, held);
+          if (await findMember(t.headers, t.tenant.id, input.userId, t.auth)) {
+            await giveBack(t, input.userId, held);
           }
         }
         throw error;
       }
       // Removed meanwhile by someone else: what is left in their name goes, as below.
       if (!removed) return leftBehind(t, input.userId, errors);
+      // Roles somebody gave them between the two writes go too (`setRoles` looks after its own
+      // write whether they are still a member, so one of the two always finds them).
+      await clearRoles(t, input.userId);
       // So do their units and groups, whether or not the tenant has the feature `org.units`.
       await removeOrgMember(t.db, t.actor, input.userId);
       return { userId: input.userId };
@@ -330,6 +350,11 @@ export const members = {
       }
       // Every role added and every role removed must be covered by the actor (design 2.13).
       const { after } = await assignRoles(t, input.userId, wanted);
+      // Removed while this waited for the lock: a non-member never keeps roles, or an invitation
+      // that names none would give them back.
+      if (!(await findMember(t.headers, t.tenant.id, input.userId, t.auth))) {
+        return leftBehind(t, input.userId, errors);
+      }
       return { userId: input.userId, roleIds: after };
     }),
   ),

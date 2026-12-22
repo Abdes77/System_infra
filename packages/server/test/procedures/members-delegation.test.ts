@@ -534,3 +534,62 @@ describe('a removal the sign-in library refuses after the roles went', () => {
     expect(await held(lesser)).toEqual([]);
   });
 });
+
+describe('a removal beside another role write of the same member', () => {
+  // A workspace of its own: the cases above removed members of the first one.
+  beforeAll(async () => {
+    ws = await crmWorkspace('standard', extra);
+    owner = ws.members.admin;
+    await assign(ws.members.sales, [ADMIN]);
+  }, 60_000);
+
+  it('roles written after the removal took them do not stay with someone who is no member', async () => {
+    const target = ws.mover;
+    const [removed, written] = await inLockOrder(
+      () => call(owner, 'members.remove', { userId: target.userId }),
+      () => call(ws.members.sales, 'members.setRoles', { userId: target.userId, roleIds: [ADMIN] }),
+    );
+    expect(removed.status, JSON.stringify(removed.data)).toBe(200);
+    // Written while they still were a member, or found that they are none any more.
+    expect([200, 404]).toContain(written.status);
+    expect(await memberIds()).not.toContain(target.userId);
+    expect(await held(target)).toEqual([]);
+  });
+
+  it('roles given meanwhile are not overwritten when a refused removal gives back what it took', async () => {
+    const lock = `select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`;
+    const waiting = (c: { query: (sql: string) => Promise<unknown[]> }, n: number) =>
+      vi.waitFor(
+        async () => {
+          const [row] = (await c.query(WAITING)) as { n: number }[];
+          expect(Number(row?.n)).toBe(n);
+        },
+        { timeout: 10_000, interval: 20 },
+      );
+    // The order at the lock: the removal takes the owner's roles; the test holds the lock until
+    // the library has refused and the roles are about to be given back; the new roles; the return.
+    const [refused, given] = await withConn('admin', 'tenant', (first) =>
+      withConn('admin', 'tenant', async (second) => {
+        await first.query('begin');
+        await first.query(lock, [ws.tenantId]);
+        const removal = call(ws.members.sales, 'members.remove', { userId: owner.userId });
+        await waiting(first, 1);
+        await second.query('begin');
+        const mine = second.query(lock, [ws.tenantId]);
+        await waiting(first, 2);
+        const roles = { userId: owner.userId, roleIds: [READER] };
+        const write = call(ws.members.sales, 'members.setRoles', roles);
+        await waiting(first, 3);
+        await first.query('rollback');
+        await mine;
+        await waiting(second, 2);
+        await second.query('rollback');
+        return Promise.all([removal, write]);
+      }),
+    );
+    expect(refused?.status, JSON.stringify(refused?.data)).not.toBe(200);
+    expect(given?.status, JSON.stringify(given?.data)).toBe(200);
+    expect(await memberIds()).toContain(owner.userId);
+    expect(await held(owner)).toEqual([READER]);
+  });
+});

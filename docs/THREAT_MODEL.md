@@ -658,6 +658,13 @@ What it protects and what it does not:
   the screen or with their own client; `export` stops the product's files, not a determined reader.
 - The delegation rule judges roles, not members: staff publishes and upgrades are no tenant
   principals and are not checked, and a role a publisher covers reaches everybody who holds it.
+- It judges what a role says, not the fields its conditions read: a member with `config.edit.data` and
+  `config.publish` whose own read rule compares a computed field may change that field's formula, and then
+  reads the records whose value is computed anew (tried in the T12DS09 review). Whoever may edit data
+  and publish should be trusted with the fields that conditions name.
+- Someone removed from the workspace never keeps roles, also when another admin gives them some at the same
+  moment: `members.remove` and `members.setRoles` each look again after their own write (repaired in the
+  T12DS09 review: an invitation that named no roles would have given them back).
 - "As written" means that two members with the same rule on `user.colleagues` may hand it to each
   other, although it stands for other records for each of them.
 - An open invitation is nobody's right yet, so any member with `manageMembers` may revoke one, also
