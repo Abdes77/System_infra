@@ -127,6 +127,16 @@ describe('publicApi.self', () => {
     expect(self.tenant.id).toBe(a.tenantId);
   });
 
+  it('answers a request without a body, the form the published document gives', async () => {
+    for (const name of ['self', 'schema'] as const) {
+      const operation = `https://${a.host}/api/v1/publicApi/${name}`;
+      const headers = { authorization: `Bearer ${keys.viewer.key}` };
+      const res = await app.fetch(new Request(operation, { method: 'POST', headers }));
+      expect(res.status, name).toBe(200);
+      expect(await res.json(), name).toEqual(await ask(name, keys.viewer));
+    }
+  });
+
   it('a role that is gone since the key was checked is refused, as the request path does', async () => {
     const context = {
       apiKey: { id: newId(), name: 'Gone', roleId: newId(), expiresAt: null },
