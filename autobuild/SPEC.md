@@ -80,7 +80,7 @@ Numbering and can move one forward, for example to continue the numbers of an ol
 
 | File | Clause | Step |
 | --- | --- | --- |
-| `docs/contracts/records.md` | §3.1, §3.2 (as T07D worded them, plus the tokens and cases of design 4.6) | T14NS01 |
+| `docs/contracts/records.md` | §3.1, §3.2 (as T07D worded them, plus the tokens and cases of design 4.6, the refused edge days and the records the fill leaves without a number); §6.8, bullet "Automatic numbers": the one sentence on the fill, which §3.1 would else contradict | T14NS01 |
 
 With a `- CONTRACT` line and the review report of the step naming the file. No frozen test is
 expected to change; if one fails, the step stops and reports.
@@ -100,6 +100,12 @@ expected to change; if one fails, the step stops and reports.
 - The day of a number is the entity's local day; without an entity field, T07D's UTC day.
 - Codes may change; numbers already stored do not (design D17).
 - Raising a counter needs `customize` and the feature; it is audited like every change.
+- (Plan review) A record without a company gets no number from the fill when the pattern needs one: it is left out and counted, and a later fill (every publish starts one) numbers it once it has a company. No permanent
+  number under a guessed company. Design 4.6 says nothing about this case.
+- (Plan review) For a fiscal pattern a day before 0002-01-01 or after 9998-12-31 is refused (`out_of_range`): `fiscalYearOf` cannot compute a year there.
+- (Plan review) `money.numbering.list` leaves out what the caller may not read, is bounded, says so with one more member `more`, and names the current scope of each live company without a counter.
+- (Plan review) Changing `{YYYY}` to `{FY}` starts a new counter and can repeat printed numbers. Known, not prevented; the remedy is to raise the counter right after the publish.
+- (Plan review) A tenant restore can bring back an old fiscal start month beside later `FY` counters; it is then locked. Known, with its remedy (T14NS03).
 
 ## Screens for later
 
@@ -144,4 +150,5 @@ T14NS03 after T14NS02. T14NS04, then T14NS05, last.
 - Q14.56: docs/HOWTO.md has a recipe line for patterns, so the tokens are added; docs/HUMAN_TODO.md item 1.14 already names `money.numbering`, so nothing is added.
 - Step table: no `fable` in this chain. The review of T14NS02 runs on opus at high (`autobuild/FABLE_OWED.md`), that of T14NS05 on opus at high (owner's order 15).
   T14NS04 runs the suites of the table in separate commands, with K5 and K7; the builder runs the full `pnpm verify` (`autobuild/CHAIN_C.md` difference 8).
-- T14F was merged only up to T14FS04 at the start: T14NS01 and T14NS02 do not wait; T14NS03 waits for T14FS05, T14NS04 and T14NS05 for all of T14F.
+- T14F was merged only up to T14FS04 at the start: T14NS01 and T14NS02 do not wait; T14NS03 waits for T14FS05, T14NS04 and T14NS05 for all of T14F. The track session merges (`autobuild/PLAN_REVIEW.md`, "Rules for the track session").
+- T14NS03 also makes part 14's own K1 cases cheaper in setup (`isolation/part-14.test.ts`), because K1 is at its 240 s cap; `accept:run` holds K1 to that cap in T14NS04, and a miss is reported as missed.

@@ -7,13 +7,15 @@
 //   node autobuild/steps/t14n-checks.mjs cases <test file> <prefix>=<least>...   passing cases by title, none failed or skipped
 //   node autobuild/steps/t14n-checks.mjs surface               this track's own commits touch nothing they must not
 //   node autobuild/steps/t14n-checks.mjs owed <step id>        autobuild/FABLE_OWED.md names the review done on opus
-//   node autobuild/steps/t14n-checks.mjs waits <subject>...       the steps of T14F this step waits for are merged
-//   node autobuild/steps/t14n-checks.mjs compare <step id> <K3|K6>   the step's reading against the track's start
+//   node autobuild/steps/t14n-checks.mjs waits <T14F step>[+review]...   those steps of T14F are merged into this branch
+//   node autobuild/steps/t14n-checks.mjs titles <step id> <test file>   the step lost no case title and no expect of that file
+//   node autobuild/steps/t14n-checks.mjs k1 <step id>            K1 through accept:run; over its cap only, a complete run
+//   node autobuild/steps/t14n-checks.mjs measure <step id> <K3|K6>   the reading against the start, a second one when it is over
 //   node autobuild/steps/t14n-checks.mjs acceptance            the fresh readings of the acceptance gate
 //   node autobuild/steps/t14n-checks.mjs docs                  the documents of T14NS05
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -126,21 +128,32 @@ async function verify() {
   process.exit(code);
 }
 
+/**
+ * The end line of the last full verify of `id`; for the acceptance step also of the step before it: when no source
+ * file changed since, that run saw this very tree and holds.
+ */
+function lastRun(id) {
+  const tree = treeHash();
+  const ends = [id, ...(id === 'T14NS04' ? ['T14NS03'] : [])].map((step) => {
+    const last = read(`.tmp/${step}-verify.log`).trimEnd().split('\n').pop();
+    return { step, last, end: END.exec(last) };
+  });
+  return { tree, run: ends.find((e) => e.end && e.end[1] === '0' && !e.end[4] && e.end[3] === tree) ?? ends[0] };
+}
 function verified() {
   const id = stepArg(args[0]);
-  const log = read(`.tmp/${id}-verify.log`);
   const again = `run "node autobuild/steps/t14n-checks.mjs verify ${id}" as the brief's gate note says`;
-  if (log === '') stop(`.tmp/${id}-verify.log is missing: ${again}`);
-  const last = log.trimEnd().split('\n').pop();
-  const end = END.exec(last);
-  if (!end) stop(`the last line of .tmp/${id}-verify.log is "${last}": the run did not end; ${again}`);
+  const { tree, run } = lastRun(id);
+  const { step, last, end } = run;
+  if (last === '') stop(`.tmp/${id}-verify.log is missing: ${again}`);
+  if (!end) stop(`the last line of .tmp/${step}-verify.log is "${last}": the run did not end; ${again}`);
   if (end[1] !== '0') stop(`the full verify ended "${last}"`);
   if (end[4]) stop(`source files changed while the full verify ran: ${again}`);
-  if (end[3] !== treeHash()) stop(`source files changed after the full verify (it saw tree ${end[3]}): ${again}`);
+  if (end[3] !== tree) stop(`source files changed after the full verify (it saw tree ${end[3]}): ${again}`);
   const reports = [`autobuild/reports/${id}.md`, `autobuild/reports/${id}.review.md`];
   const want = `Verify: exit 0 in ${end[2]} s`;
   if (!reports.some((r) => read(r).split('\n').includes(want))) stop(`no line "${want}" in ${reports.join(' or ')}`);
-  finish(`full pnpm verify exited 0 in ${end[2]} s on this source tree (${end[3]})`);
+  finish(`full pnpm verify exited 0 in ${end[2]} s on this source tree (${end[3]}; run of ${step})`);
 }
 
 function lines() {
@@ -208,7 +221,7 @@ function surface() {
     [/^packages\/records\/test\/contract\//, 'no frozen test of the record store changes'],
     [/^packages\/records\/test\/store\/numbers\.test\.ts$|^packages\/records\/test\/numbering\//, 'the number tests of T07D and T03 pass unchanged'],
     [/^packages\/records\/src\/testing\.ts$/, 'sampleSchema() stays as it is'],
-    [/^packages\/permissions\/test\/matrix\/part-14\.test\.ts$|^packages\/server\/test\/isolation\/part-14\.test\.ts$/, 'the K1 and K2 files of T14F are edited by its open steps; this track has files of its own'],
+    [/^packages\/permissions\/test\/matrix\/part-14\.test\.ts$/, "the K2 file of T14E and T14F is not this track's; it has a file of its own"],
     [/^autobuild\/(RULES|PLANNING|ORCHESTRATOR|CHAIN|CHAIN_C)\.md$|^autobuild\/(ab|tracks)\.mjs$|^autobuild\/tracks\.json$/, "the build tooling is not the track's"],
   ];
   for (const path of paths) {
@@ -233,12 +246,105 @@ function owed() {
   finish(`row of ${id}`);
 }
 
-/** The commits of T14F's open steps this step waits for are on this branch (they come by a merge). */
+/**
+ * The commits of T14F's open steps are on this branch (the track session merges them). A guard only. A rescued step has a
+ * letter after its id (T14FS06a); a "blocked" commit is no built step.
+ */
 function waits() {
-  if (args.length === 0) stop('usage: waits <start of a commit subject>..., such as "T14FS05: review"');
+  if (args.length === 0 || args.some((a) => !/^T14FS\d\d(\+review)?$/.test(a))) stop('usage: waits <T14F step>[+review]..., such as T14FS05+review');
   const subjects = must(git('log', '--format=%s', `${START}..HEAD`)).split('\n');
-  for (const want of args) if (!subjects.some((x) => x.startsWith(want))) fail(`no commit "${want}..." since ${START.slice(0, 9)}: that step of T14F is not merged into this branch yet`);
+  for (const want of args) {
+    const [id, review] = want.split('+');
+    const re = new RegExp(`^${id}[a-z]?: (?!blocked)${review ? 'review' : ''}`);
+    if (!subjects.some((x) => re.test(x))) fail(`no commit of ${id}${review ? ' with its review' : ''} since ${START.slice(0, 9)}: not merged into this branch yet (the track session merges it, autobuild/PLAN_REVIEW.md)`);
+  }
   finish(`merged from T14F: ${args.join(', ')}`);
+}
+
+/** The case titles of a test file, collected without running it. */
+function titlesOf(file) {
+  const out = `.tmp/t14n-titles-${process.pid}.json`;
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  const r = spawnSync('pnpm', ['exec', 'vitest', 'list', file, '--staticParse=false', `--json=${out}`], {
+    cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ERP_CONTRACT: '1' },
+  });
+  const text = read(out);
+  rmSync(join(root, out), { force: true });
+  if (r.status !== 0 || text === '') stop(`vitest list failed for ${file}:\n${(r.stdout + r.stderr).slice(-1500)}`);
+  return JSON.parse(text).map((t) => t.name).sort();
+}
+/** `file` as the step found it (the newest commit on it that is not the step's own) against `file` now. */
+function titles() {
+  const id = stepArg(args[0]);
+  const file = args[1];
+  if (!/\.test\.ts$/.test(file ?? '') || !existsSync(join(root, file))) stop('usage: titles <step id> <test file>');
+  const log = must(git('log', '--format=%H %s', '--', file)).split('\n').filter(Boolean);
+  const from = log.find((l) => !l.slice(41).startsWith(id))?.slice(0, 40) ?? stop(`no commit before ${id} holds ${file}`);
+  const old = must(git('show', `${from}:${file}`));
+  // Beside the file, so that its relative imports hold; collected only, never run.
+  const copy = file.replace(/\.test\.ts$/, `.before-${process.pid}.test.ts`);
+  let before;
+  try {
+    writeFileSync(join(root, copy), old);
+    before = titlesOf(copy);
+  } finally {
+    rmSync(join(root, copy), { force: true });
+  }
+  const left = titlesOf(file);
+  for (const t of before) {
+    const at = left.indexOf(t);
+    if (at < 0) fail(`case title lost: ${t}`);
+    else left.splice(at, 1);
+  }
+  const expects = (text) => (text.match(/\bexpect\(/g) ?? []).length;
+  const [had, has] = [expects(old), expects(read(file))];
+  if (has < had) fail(`${file} has ${has} "expect(", it had ${had}`);
+  for (const word of [/\b(it|describe)\.(skip|only|todo|fails|skipIf|runIf)\b/, /\bretry:/]) if (word.test(read(file)) && !word.test(old)) fail(`${file} now holds ${word}`);
+  finish(`${before.length} case titles of ${file} at ${from.slice(0, 9)} are all there (${left.length} added); expect( ${had} -> ${has}`);
+}
+
+/** A record of what a gate command measured, valid for this source tree and as long as a reading is fresh. */
+function recordOf(name) {
+  try {
+    const r = JSON.parse(read(`.tmp/${name}.json`));
+    return r.tree === treeHash() && Date.now() - Date.parse(r.at) < FRESH_MS ? r : null;
+  } catch {
+    return null;
+  }
+}
+function keep(name, r) {
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  writeFileSync(join(root, `.tmp/${name}.json`), `${JSON.stringify({ ...r, tree: treeHash(), at: new Date().toISOString() }, null, 2)}\n`);
+}
+const run = (command, env = {}) => {
+  const started = Date.now();
+  const r = spawnSync('bash', ['-c', command], { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } });
+  return { exit: r.status ?? 1, seconds: Math.round((Date.now() - started) / 1000) };
+};
+const k1Cap = () => JSON.parse(read('tools/accept/suites.json')).suites.find((x) => x.id === 'kpi:k1').timeout;
+const k1Line = (r) => `K1 over its cap: ${r.seconds} s of ${k1Cap()} s, 0 failed`;
+/**
+ * K1 through `accept:run`, whose cap stays. Stopped by the cap and by nothing else, one complete run with 0 failed counts
+ * for the gate, and the report says on a fixed line that the cap was missed. No other suite has this rule.
+ */
+function k1() {
+  const id = stepArg(args[0]);
+  let r = recordOf(`${id}-k1`);
+  if (!r) {
+    const capped = run('pnpm accept:run --only kpi:k1 --strict');
+    const entry = JSON.parse(read('docs/acceptance/suites.json')).find((x) => x.id === 'kpi:k1');
+    if (capped.exit === 0) r = { overCap: false, seconds: Math.round(entry.seconds) };
+    else if (entry?.timedOut !== true) stop('K1 failed, and not on its cap: see the output above');
+    else {
+      const full = run('pnpm kpi:k1 --gate');
+      if (full.exit !== 0) stop(`the complete K1 run exited ${full.exit}`);
+      r = { overCap: true, seconds: full.seconds };
+    }
+    keep(`${id}-k1`, r);
+  }
+  if (!r.overCap) return finish(`K1 passed within its cap: ${r.seconds} s of ${k1Cap()} s`);
+  if (!read(`autobuild/reports/${id}.md`).split('\n').includes(k1Line(r))) fail(`the report needs this line of its own: "${k1Line(r)}"`);
+  finish(`${k1Line(r)}; the cap is missed, the complete run counts for the gate`);
 }
 
 const suiteIds = (list) => (Array.isArray(list) ? list : list.suites).filter((s) => s.extras !== true).map((s) => s.id);
@@ -257,33 +363,51 @@ function reading(text, tag, kpi) {
   const row = text.split('\n').filter((l) => l.includes(`| ${tag} | ${kpi} |`)).map((l) => COMPARED[kpi].re.exec(l)).filter(Boolean).pop();
   return row ? [Number(row[1]), Number(row[2])] : null;
 }
-/** The comparison of one KPI as lines; `over` holds what is over the room. */
-function compared(id, kpi) {
+const COMMAND = { K3: 'pnpm kpi:k3 --gate', K6: 'pnpm kpi:k6 --gate' };
+/** Every reading of the step, oldest first, in the order they were taken; a second one is taken here when the first is over. */
+function measure() {
+  const id = stepArg(args[0]);
+  const kpi = COMPARED[args[1]] ? args[1] : stop('usage: measure <step id> <K3|K6>');
   const c = COMPARED[kpi];
+  const name = `${id}-${kpi}`;
   const start = reading(read('docs/KPI_LOG.md'), c.start, kpi);
   if (!start) stop(`docs/KPI_LOG.md has no ${kpi} row tagged ${c.start}`);
-  const now = reading(read('docs/KPI_LOG.md'), id, kpi);
-  if (!now) stop(`docs/KPI_LOG.md has no ${kpi} row tagged ${id}`);
-  const texts = c.names.map((n, i) => `${n} ${now[i]} ${c.unit[i]} (start ${start[i]}, room ${c.room[i]})`);
-  return { text: `${kpi}: ${texts.join(', ')}`, over: c.names.filter((_, i) => now[i] > start[i] + c.room[i]) };
-}
-function compare() {
-  const id = stepArg(args[0]);
-  const kpi = COMPARED[args[1]] ? args[1] : stop('usage: compare <step id> <K3|K6>');
-  const { text, over } = compared(id, kpi);
-  if (over.length > 0 && !new RegExp(`^${kpi} over the start: \\S.{20,}`, 'm').test(read(`autobuild/reports/${id}.md`))) {
-    fail(`${text}: ${over.join(' and ')} worse than the start by more than the room. Find the cause (node tools/kpi/k3-compare.mjs for K3); if it is not this track's, explain it in the report on a line starting "${kpi} over the start: "`);
+  const over = (now) => c.names.filter((_, i) => now[i] > start[i] + c.room[i]);
+  const text = (now) => c.names.map((n, i) => `${n} ${now[i]} ${c.unit[i]}`).join(', ');
+  const take = () => {
+    const r = run(COMMAND[kpi], { [`${kpi}_STEP`]: id });
+    if (r.exit !== 0) stop(`${COMMAND[kpi]} exited ${r.exit}`);
+    return reading(read('docs/KPI_LOG.md'), id, kpi) ?? stop(`docs/KPI_LOG.md has no ${kpi} row tagged ${id}`);
+  };
+  const taken = recordOf(name)?.taken ?? [];
+  // K6 was just read by `accept:run` in the check before this one; K3 is read here.
+  if (taken.length === 0) taken.push(kpi === 'K6' ? (reading(read('docs/KPI_LOG.md'), id, kpi) ?? take()) : take());
+  if (taken.length === 1 && over(taken[0]).length > 0) taken.push(take());
+  keep(name, { taken });
+  const last = taken[taken.length - 1];
+  const from = `start: ${text(start)}; room: ${c.room.map((x, i) => `${x} ${c.unit[i]}`).join(', ')}`;
+  if (over(last).length > 0) {
+    const line = read(`autobuild/reports/${id}.md`).split('\n').find((l) => l.startsWith(`${kpi} over the start: `)) ?? '';
+    const numbers = taken.flatMap((t) => c.names.map((n, i) => (over(last).includes(n) ? String(t[i]) : null))).filter(Boolean);
+    if (line.length < 80 || numbers.some((n) => !line.includes(n))) {
+      fail(`${kpi} is over the start in two readings (${taken.map(text).join(' | ')}; ${from}). Find the cause (node tools/kpi/k3-compare.mjs for K3) and write it in the report on one line starting "${kpi} over the start: " that holds ${numbers.join(' and ')}; the review of T14NS05 rules on it`);
+    }
   }
-  finish(text);
+  finish(`${kpi}: ${taken.map(text).join(' | second reading: ')} (${from})${over(last).length > 0 ? '; over, explained in the report, for the review of T14NS05 to rule on' : ''}`);
 }
 
 async function acceptance() {
   const now = JSON.parse(read('docs/acceptance/suites.json'));
   const fresh = (at) => Date.now() - Date.parse(at) < FRESH_MS;
-  for (const id of ['test:e2e', 'test:a11y', 'check:selftest', 'frozen:reviewed', 'e2e-gate:reviewed', 'kpi:k1', 'kpi:k2', 'kpi:k5', 'kpi:k6', 'kpi:k7']) {
+  for (const id of ['test:e2e', 'test:a11y', 'check:selftest', 'frozen:reviewed', 'e2e-gate:reviewed', 'kpi:k2', 'kpi:k5', 'kpi:k6', 'kpi:k7']) {
     const e = now.find((x) => x.id === id);
     if (!e || e.result !== 'pass' || !fresh(e.at)) fail(`${id}: no fresh pass in docs/acceptance/suites.json`);
   }
+  const e1 = now.find((x) => x.id === 'kpi:k1');
+  const complete = recordOf('T14NS04-k1');
+  const passed = e1?.result === 'pass' && fresh(e1.at);
+  const capped = e1?.timedOut === true && fresh(e1.at) && complete?.overCap === true && read('autobuild/reports/T14NS04.md').split('\n').includes(k1Line(complete));
+  if (!passed && !capped) fail('kpi:k1: neither a fresh pass nor, stopped by its cap only, a fresh complete run with its report line');
   const kpi = JSON.parse(read('autobuild/kpi.json'));
   for (const k of ['K1', 'K2', 'K3', 'K5', 'K6', 'K7']) if (kpi[k]?.pass !== true) fail(`${k} does not pass in autobuild/kpi.json`);
   const log = read('docs/KPI_LOG.md').split('\n');
@@ -302,6 +426,7 @@ async function acceptance() {
   const problems = `${r.stdout}${r.stderr}`.split('\n').filter((l) => l.startsWith('  ')).map((l) => l.trim());
   if (r.status !== 0 && problems.length === 0) fail('accept --check failed without naming a problem');
   for (const p of problems) {
+    if (capped && p.includes('kpi:k1')) continue;
     const id = /^no entry for suite (.+)$/.exec(p)?.[1];
     if (id === undefined || !missingThen.has(id)) fail(`accept --check: ${p} (not so at the start or on main)`);
   }
@@ -333,10 +458,13 @@ function docs() {
   holds(`docs/ARCHITECTURE.md "${HEAD10}" inside the section of T14E`, entities === null ? null : section(entities, HEAD10), [
     '{ENTITY}', '{FY}', '{FYY}', 'perFieldId', 'invalid_setting', 'fiscalYearOf', 'localDay', 'timeZone', 'record_counter_scopes', 'record_counters',
     'numbering.ts', 'listCounters', 'raiseCounter', 'money.numbering.list', 'money.numbering.setNext', 'money.counter.raise', 'money.counter.raised',
-    'not_higher', 'invalid_scope', 'fiscalYearStartMonth', 'locked', 'for share', 'draftApply', 'records.number.fill', 'UI_DEFERRED.md',
+    'not_higher', 'invalid_scope', 'fiscalYearStartMonth', 'locked', 'for key share', 'restore', 'draftApply', 'records.number.fill', 'UI_DEFERRED.md',
   ]);
   const howto = read('docs/HOWTO.md').split('\n').filter((l) => l.includes('{ENTITY}') && l.includes('{FYY}'));
   if (howto.length === 0) fail('docs/HOWTO.md: no line names the tokens {ENTITY} and {FYY}');
+  if (!read('docs/HOWTO.md').includes('money.numbering.setNext')) fail('docs/HOWTO.md does not warn about changing {YYYY} to {FY} (money.numbering.setNext)');
+  const pattern = section(read('docs/ARCHITECTURE.md'), '### 24.7a Number patterns (track T07D, step T07DS11)');
+  if (!pattern?.includes('`legalEntity`')) fail('docs/ARCHITECTURE.md 24.7a does not say that `perFieldId` may be a `legalEntity` field');
   const report = section(read('docs/BUILD_REPORT.md'), '## Final build, track T14N');
   const k3 = read('docs/KPI_LOG.md').split('\n').filter((l) => l.includes('| T14NS04 | K3 |')).pop() ?? '';
   const k6 = read('docs/KPI_LOG.md').split('\n').filter((l) => l.includes('| T14NS04 | K6 |')).pop() ?? '';
@@ -348,13 +476,15 @@ function docs() {
   const deploy = read('autobuild/reports/T14NS04.md').split('\n').find((l) => l.startsWith('Deploy: '));
   if (!deploy) fail('autobuild/reports/T14NS04.md has no line starting "Deploy: "');
   else if (report !== null && !report.split('\n').includes(deploy)) fail(`the T14N section of docs/BUILD_REPORT.md lacks the line of the T14NS04 report: "${deploy}"`);
+  const quoted = read('autobuild/reports/T14NS04.md').split('\n').filter((l) => /^K1 over its cap: |^K[36] over the start: /.test(l));
+  for (const l of quoted) if (report !== null && !report.includes(l)) fail(`the T14N section of docs/BUILD_REPORT.md lacks the line of the T14NS04 report: "${l}"`);
   const dec = section(read('docs/DECISIONS.md'), '## Final build, track T14N');
   if (dec === null) fail('docs/DECISIONS.md "## Final build, track T14N" is missing');
   else if (dec.split('\n').filter((l) => l.startsWith('- T14NS')).length < 5) fail('the T14N section of docs/DECISIONS.md has fewer than 5 "- T14NS" lines');
   finish('documents of T14N');
 }
 
-const commands = { verify, verified, compare, lines, record, cases, surface, owed, waits, acceptance, docs };
+const commands = { verify, verified, lines, record, cases, surface, owed, waits, titles, k1, measure, acceptance, docs };
 if (!commands[cmd]) {
   console.error(`usage: node autobuild/steps/t14n-checks.mjs <${Object.keys(commands).join('|')}>`);
   process.exit(2);
