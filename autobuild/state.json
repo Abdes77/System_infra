@@ -3,9 +3,47 @@
   "status": "running",
   "started_at": "2026-12-22T02:45:02Z",
   "runner": "01Mqro96aJiCZMpH8AwKCg1q",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TIMPD1S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "a930a51079112e1f22ddc8f1fd128734c12e6067",
+    "issued": false,
+    "issued_at": "2026-12-22T02:45:06Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TIMPD1S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TIMPD1S01b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPD1S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPD1S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPD1S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPD1S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPD1S06": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TIMPD1S01",
     "TIMPD1S01b",
