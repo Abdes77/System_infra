@@ -321,3 +321,4 @@ code).
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
 - TADT TADTS03b: independent review of `accountOf`, which keeps one tenant away from another tenant's account, and of the credential placeholder (was fable high, ran on opus high) — commits: f7bc3a9b7, review commit of TADTS03b
 - TADT TADTS06: independent review of campaign creation: stopped explicitly, a budget that cannot raise itself, one creation per request id, end days across clock changes (spending) (was fable high, ran on opus high) — commits: 4e2acffd, review commit of TADTS06
+- TADT TADTS07: independent review of ad group creation: end day, bid, targeting that TikTok would silently ignore, restricted categories (spending) (was fable high, ran on opus high) — commits: 628ef282, review commit of TADTS07
