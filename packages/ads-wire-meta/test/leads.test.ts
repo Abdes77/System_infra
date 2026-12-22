@@ -232,8 +232,9 @@ describe('getLead', () => {
       const value = goodOf(readOne({ ad_id: id, adset_id: id, campaign_id: id }));
       return [value?.adId, value?.adGroupId, value?.campaignId];
     };
-    for (const id of [undefined, null, '', 'x', {}, -1])
-      expect(ids(id)).toEqual([null, null, null]);
+    // An object with a `toString` of its own cannot be turned into text at all.
+    const odd = [undefined, null, '', 'x', {}, -1, true, ['6001'], { toString: 1, valueOf: 1 }];
+    for (const id of odd) expect(ids(id)).toEqual([null, null, null]);
     expect(ids('6001')).toEqual(['6001', '6001', '6001']);
     expect(ids(6001)).toEqual(['6001', '6001', '6001']);
   });

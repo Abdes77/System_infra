@@ -149,7 +149,9 @@ function readLead(json: unknown): WireLead {
   /** Which ad a lead came from only adds to it: a broken id must not cost the lead. */
   const idOrNull = (name: string): string | null => {
     const id = part(json, name);
-    return /^\d+$/.test(String(id)) ? String(id) : null;
+    // Not `String` of an object: that can throw, or make an id of a list.
+    const text = typeof id === 'number' ? String(id) : id;
+    return typeof text === 'string' && /^\d+$/.test(text) ? text : null;
   };
   const answers = member(json, 'field_data');
   if (!Array.isArray(answers)) throw new Error('field_data is no list');
