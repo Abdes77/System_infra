@@ -14,6 +14,8 @@ export const limitsStatusSchema = z.object({
       /** The limit; `null` when the quota has no value. */
       limit: z.number().nullable(),
       period: z.enum(['minute', 'now', 'month']),
+      /** Use above the limit is billed instead of refused; only `ai.tokens_month` can be true. */
+      billedBeyond: z.boolean(),
     }),
   ),
 });

@@ -5,6 +5,7 @@ import type { TenantRuntime } from '@erp/db';
 import { subscriptionSeats } from './store.ts';
 import type { BillingDeps } from './types.ts';
 
+export { type BeyondInput, billedBeyondOf } from './beyond.ts';
 export {
   type AppliedChange,
   applyPlanChange,

@@ -109,11 +109,13 @@ export {
   type UpgradeChoicesInput,
   type UpgradePlanResult,
   type UsageDay,
+  type UsageMeter,
   upgradeApplyResultSchema,
   upgradeCandidateSchema,
   upgradeChoicesSchema,
   upgradePlanResultSchema,
   usageDaySchema,
+  usageMeterSchema,
 } from './contract.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
