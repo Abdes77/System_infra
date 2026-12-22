@@ -29,7 +29,7 @@ import {
   type SsoConnection,
   saveSsoConnection,
 } from '../../src/sso/connections.ts';
-import { SAML_ACS_BODY_BYTES, SAML_ACS_PATH } from '../../src/sso/saml.ts';
+import { SAML_ACS_BODY_BYTES, SAML_ACS_PATH, SAML_MAX_TAGS } from '../../src/sso/saml.ts';
 import {
   encodeSsoState,
   readSsoState,
@@ -379,12 +379,14 @@ describe('signing in', () => {
     expect((await userOf(upn))?.name).toBe('Grace Example');
     // A named attribute the provider does not send is not replaced by the NameID.
     await refused('sso_domain_not_verified', () => signIn(person(), a, c));
-    // The subject is the NameID and nothing else.
-    const { state, cookie } = await start();
-    const { form } = answer(state, { attributes: { email } }, (xml) =>
-      xml.replace(/<saml:NameID\b.*<\/saml:NameID>/, ''),
-    );
-    await refused('sso_claims_invalid', () => post(a, form, cookie));
+    // The subject is the NameID and nothing else, also when an attribute has the library's name of it.
+    for (const attributes of [{ email }, { email, nameID: nameId }]) {
+      const { state, cookie } = await start();
+      const { form } = answer(state, { attributes }, (xml) =>
+        xml.replace(/<saml:NameID\b.*<\/saml:NameID>/, ''),
+      );
+      await refused('sso_claims_invalid', () => post(a, form, cookie));
+    }
   });
 
   it('an address of an existing person: a session only after the mailed code', async () => {
@@ -558,6 +560,20 @@ describe('an answer that fails a check', () => {
     ] as const) {
       await refused(code, () => post(a, { RelayState: state.state, SAMLResponse }, cookie));
     }
+  });
+
+  it('an answer of very many elements is refused before the library reads it', async () => {
+    const { state, cookie } = await start();
+    // Unsigned, and small enough for the body limit: the library alone needs minutes for it.
+    const xml = `<Response>${'<a/>'.repeat(40_000)}</Response>`;
+    const flood = { RelayState: state.state, SAMLResponse: Buffer.from(xml).toString('base64') };
+    expect(new URLSearchParams(flood).toString().length).toBeLessThan(SAML_ACS_BODY_BYTES);
+    await refused('sso_response_invalid', () => post(a, flood, cookie));
+    expect(warnings.at(-1)).toMatch(/too many elements/);
+    // A person of very many groups still signs in.
+    const groups = Array.from({ length: SAML_MAX_TAGS / 2 - 100 }, (_, i) => `group-${i}`);
+    const { form } = answer(state, { attributes: { groups } });
+    expect(location(await post(a, form, cookie))).toBe('/');
   });
 
   it('an address outside the verified domains; nobody is made', async () => {

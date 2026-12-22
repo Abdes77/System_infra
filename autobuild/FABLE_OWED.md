@@ -277,6 +277,7 @@ code).
 | T12E | T12ES06b | independent review of sso as a first factor in the effective policy (sign-in) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | T12ES07a | independent review of the identity rules, membership, the SSO session and tenancy §6.1/§6.8 (sign-in, isolation) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | T12ES07b | independent review of the OIDC flow and SSO routes (sign-in) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
+| T12E | T12ES08 | independent review of the SAML flow (signature, audience, recipient, InResponseTo, validity, replay) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 
 ## T05
 

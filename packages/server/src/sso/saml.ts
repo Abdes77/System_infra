@@ -4,7 +4,7 @@
 //
 // The library checks the signature of the assertion, its issuer, audience and validity, and that the
 // answer names our request. Everything else is read from the assertion that signature covers
-// (`getAssertion`), never from the response around it: the one bearer confirmation that names our
+// (`getAssertion`), never from the response around it: the NameID, the one bearer confirmation that names our
 // ACS, our request and an end of its validity (the library accepts another recipient, fact S7), and
 // the assertion's id. That an id is used once is ./replay.ts, in the transaction of the sign-in.
 import { randomBytes } from 'node:crypto';
@@ -26,6 +26,12 @@ export const SAML_ACS_PATH = '/api/sso/saml/acs';
 export const SAML_METADATA_PATH = '/api/sso/saml/metadata';
 /** The largest form the ACS takes. */
 export const SAML_ACS_BODY_BYTES = 256 * 1024;
+/**
+ * The most `<` an answer may have: about 1,900 groups. The library reads the whole answer before it
+ * knows who signed it, and its time grows with the square of the elements: a form within the limit
+ * above held the process for minutes.
+ */
+export const SAML_MAX_TAGS = 4000;
 
 const BEARER = 'urn:oasis:names:tc:SAML:2.0:cm:bearer';
 
@@ -96,6 +102,7 @@ function refusalOf(cause: unknown): SsoRefused {
 interface ParsedAssertion {
   $?: { ID?: string };
   Subject?: {
+    NameID?: { _?: string }[];
     SubjectConfirmation?: {
       $?: { Method?: string };
       SubjectConfirmationData?: {
@@ -110,12 +117,15 @@ interface ParsedAssertion {
   }[];
 }
 
+const verified = (profile: Profile): ParsedAssertion | undefined =>
+  profile.getAssertion?.().Assertion as ParsedAssertion | undefined;
+
 /**
  * The verified assertion when it was made for this sign-in: a bearer confirmation names our ACS and
  * our request and is valid now. A time that is missing or unreadable is no valid one.
  */
 function deliveredTo(acs: string, requestId: string, profile: Profile): Assertion {
-  const assertion = profile.getAssertion?.().Assertion as ParsedAssertion | undefined;
+  const assertion = verified(profile);
   const id = assertion?.$?.ID;
   if (!id) throw invalid('the assertion has no ID');
   const here = (assertion.Subject?.[0]?.SubjectConfirmation ?? [])
@@ -145,8 +155,8 @@ const textOf = (value: unknown): string | undefined =>
 /** The claims under the names the connection takes them from. */
 function claimsOf(map: ClaimMap, profile: Profile, assertion: Assertion): SsoClaims {
   const attributes = new Map(Object.entries(profile.attributes ?? {}));
-  // The library leaves it out when the assertion has none.
-  const subject = textOf(profile.nameID) ?? '';
+  // Not `profile.nameID`: without a NameID the library puts an attribute of that name there.
+  const subject = textOf(verified(profile)?.Subject?.[0]?.NameID?.[0]?._) ?? '';
   const email = attributes.get(map.email ?? 'email');
   const name = textOf(attributes.get(map.name ?? 'name'));
   const listed = attributes.get(map.groups ?? 'groups');
@@ -175,10 +185,14 @@ export const samlProtocol: SsoProtocol = {
   async finish(connection, input, flow, ctx) {
     const { state, requestId } = flow;
     if (!requestId || input.get('RelayState') !== state) throw new SsoRefused('sso_state_invalid');
+    const SAMLResponse = input.get('SAMLResponse') ?? '';
+    // Decoded as the library decodes it.
+    if (Buffer.from(SAMLResponse, 'base64').toString('utf8').split('<').length > SAML_MAX_TAGS) {
+      throw invalid('the answer has too many elements');
+    }
     let profile: Profile | null;
     try {
       const saml = serviceProvider(connection, ctx, requestId);
-      const SAMLResponse = input.get('SAMLResponse') ?? '';
       ({ profile } = await saml.validatePostResponseAsync({ SAMLResponse }));
     } catch (cause) {
       throw refusalOf(cause);
