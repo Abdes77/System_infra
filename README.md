@@ -71,6 +71,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - TINT: order 5
 - TINT2: order 5
+- part:42: order 14
+- part:43: order 14
+- part:44: order 14
+- part:45: order 14
+- part:46: order 14
+- part:47: order 14
 
 ## Part numbers given out
 
