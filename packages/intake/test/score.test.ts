@@ -110,6 +110,20 @@ describe('the scorer', () => {
     expect(misses).toEqual([`${openPerson.id} "${openPerson.columns[c]}" expected null got note`]);
   });
 
+  it('score: too many wrong fields fail, also when enough others are right', () => {
+    // Every column without a field gets one: all right ones stay right.
+    const map = (table: SourceTable): Mapped => {
+      const { typeKey, fields } = mapAsExpected(table);
+      return { typeKey, fields: fields.map((field) => field ?? 'note') };
+    };
+    const { all, heldOut } = scoreMapping(map);
+    expect([all.rightShare, heldOut.rightShare]).toEqual([100, 100]);
+    expect(mappingFailures(map)).toEqual([
+      `wrong fields, all: ${all.wrongShare} %, at most 2 % allowed`,
+      `wrong fields, held out: ${heldOut.wrongShare} %, at most 2 % allowed`,
+    ]);
+  });
+
   it('score: another field than the expected one is a wrong one and not a right one', () => {
     const c = openPerson.expect.findIndex(({ field }) => field !== null);
     const map = instead(openPerson, (right) => ({

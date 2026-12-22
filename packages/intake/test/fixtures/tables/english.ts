@@ -136,18 +136,18 @@ C-1120¦Rosalind¦Northgale¦rosalind.northgale@example.com¦+442079460554¦Desi
       { kind: 'text', field: 'city' },
       { kind: 'text', field: 'note' },
     ],
-    rows: `Nolan Mirefield¦Vantry Printing Limited¦Head of finance¦nmirefield@example.org¦+44 7700 900692¦Preston¦Likes short messages
-Verity Gorsedown¦Ashlock Builders Limited¦Office manager¦vgorsedown@example.org¦+44 7700 900607¦Carlisle¦Speaks to the board in June
-Tamsin Dunmarsh¦Thornvale Printing Ltd¦Receptionist¦tdunmarsh@example.org¦+44 7700 900321¦Ipswich¦Send the brochure again
-Osric Brackenridge¦Pebblebrook Bakery¦Production planner¦obrackenridge@example.org¦+44 7700 900359¦Durham¦
-Milo Foxcroft-Hale¦Hartbeck Foods Ltd¦Designer¦mfoxcrofthale@example.org¦+44 7700 900754¦Lincoln¦Interested in the yearly agreement
-Caspian Knapweed¦Larkfield Systems LLP¦Purchasing manager¦cknapweed@example.org¦+44 7700 900113¦Bangor¦
-Ivo Ivorstone¦Maplecross Gardens¦Sales manager¦iivorstone@example.org¦+44 7700 900778¦Hereford¦
-Dalia Northgale¦Quillgate Systems Limited¦Project coordinator¦dnorthgale@example.org¦+44 7700 900854¦Truro¦
-Petra Pennyfold¦Tidewell Textiles¦Buyer¦ppennyfold@example.org¦+44 7700 900637¦Stirling¦Asked for references
-Wendell Larkmoor¦Copperdale Systems¦Warehouse lead¦wlarkmoor@example.org¦+44 7700 900564¦Norwich¦Needs an answer this week
-Kester Amberstone¦Eastmere Bakery Ltd¦Managing director¦kamberstone@example.org¦+44 7700 900671¦Leeds¦Met at the autumn fair
-Lavinia Nettleby¦Windlass Supplies LLP¦Site engineer¦lnettleby@example.org¦+44 7700 900272¦Exeter¦Wants a new price list`,
+    rows: `Nolan Mirefield¦Vantry Printing Limited¦Head of finance¦nmirefield@example.com¦+44 7700 900692¦Preston¦Likes short messages
+Verity Gorsedown¦Ashlock Builders Limited¦Office manager¦vgorsedown@example.com¦+44 7700 900607¦Carlisle¦Speaks to the board in June
+Tamsin Dunmarsh¦Thornvale Printing Ltd¦Receptionist¦tdunmarsh@example.com¦+44 7700 900321¦Ipswich¦Send the brochure again
+Osric Brackenridge¦Pebblebrook Bakery¦Production planner¦obrackenridge@example.com¦+44 7700 900359¦Durham¦
+Milo Foxcroft-Hale¦Hartbeck Foods Ltd¦Designer¦mfoxcrofthale@example.com¦+44 7700 900754¦Lincoln¦Interested in the yearly agreement
+Caspian Knapweed¦Larkfield Systems LLP¦Purchasing manager¦cknapweed@example.com¦+44 7700 900113¦Bangor¦
+Ivo Ivorstone¦Maplecross Gardens¦Sales manager¦iivorstone@example.com¦+44 7700 900778¦Hereford¦
+Dalia Northgale¦Quillgate Systems Limited¦Project coordinator¦dnorthgale@example.com¦+44 7700 900854¦Truro¦
+Petra Pennyfold¦Tidewell Textiles¦Buyer¦ppennyfold@example.com¦+44 7700 900637¦Stirling¦Asked for references
+Wendell Larkmoor¦Copperdale Systems¦Warehouse lead¦wlarkmoor@example.com¦+44 7700 900564¦Norwich¦Needs an answer this week
+Kester Amberstone¦Eastmere Bakery Ltd¦Managing director¦kamberstone@example.com¦+44 7700 900671¦Leeds¦Met at the autumn fair
+Lavinia Nettleby¦Windlass Supplies LLP¦Site engineer¦lnettleby@example.com¦+44 7700 900272¦Exeter¦Wants a new price list`,
   },
   {
     id: 'en-04',
@@ -579,20 +579,20 @@ EKM-3195¦Tool box¦Office¦€ 129.95¦0¦1.6¦true¦7328897007519¦24-Aug-2022
         note: 'the table has no type',
       },
     ],
-    rows: `B6AEQU¦Ivo Nettleby¦inettleby@example.org¦¦14 Dec 2025¦3¦Garden room¦€477.00¦02/10/2025 11:09 AM
-B593EG¦Hester Junipeck¦hjunipeck@example.org¦+44 20 7946 0733¦20 Jan 2025¦1¦Attic¦€631.50¦07/21/2025 9:29 AM
-B3F2Q3¦Lavinia Dunmarsh¦ldunmarsh@example.org¦+44 20 7946 0672¦5 Sep 2025¦5¦Lake view¦€751.00¦08/02/2025 2:05 PM
-B4P3L5¦Dalia Hollowell¦dhollowell@example.org¦+44 20 7946 0323¦1 Jun 2025¦3¦Courtyard¦€505.50¦02/11/2025 4:59 PM
-B3WMRR¦Wendell Amberstone¦wamberstone@example.org¦+44 20 7946 0707¦5 Jul 2025¦2¦Attic¦€531.00¦06/05/2025 10:11 AM
-B4ULJX¦Alaric Elderfen¦aelderfen@example.org¦+44 20 7946 0200¦19 Oct 2025¦3¦Lake view¦€255.00¦10/25/2025 9:36 AM
-B9XH5S¦Kester Plumtrey¦kplumtrey@example.org¦+44 20 7946 0724¦9 May 2025¦5¦Garden room¦£571.00¦07/28/2025 4:11 PM
-B8CUK4¦Delphine Farthingale¦dfarthingale@example.org¦+44 20 7946 0259¦18 Nov 2025¦5¦Attic¦€471.00¦11/27/2025 11:15 AM
-B7D7SN¦Garrick Silverdene¦gsilverdene@example.org¦+44 20 7946 0138¦5 Aug 2025¦3¦Lake view¦£842.50¦06/23/2025 2:54 PM
-B4599L¦Gideon Ashcombe¦gashcombe@example.org¦+44 20 7946 0611¦15 May 2025¦2¦Courtyard¦£679.50¦10/20/2025 6:49 PM
-B57ZA2¦Caspian Underbarrow¦cunderbarrow@example.org¦+44 20 7946 0386¦1 Oct 2025¦2¦Attic¦€768.50¦11/18/2025 10:43 AM
-B4L7MV¦Corin Orchardson¦corchardson@example.org¦+44 20 7946 0689¦14 Aug 2025¦5¦Lake view¦£733.50¦11/18/2025 5:54 PM
-B7WBFP¦Leopold Gorsedown¦lgorsedown@example.org¦+44 20 7946 0197¦1 Apr 2025¦7¦Garden room¦£355.50¦06/08/2025 10:45 AM
-B9QTGP¦Maren Thistlewick¦mthistlewick@example.org¦+44 20 7946 0921¦16 Aug 2025¦7¦Attic¦€515.50¦04/04/2025 12:58 PM`,
+    rows: `B6AEQU¦Ivo Nettleby¦inettleby@example.com¦¦14 Dec 2025¦3¦Garden room¦€477.00¦02/10/2025 11:09 AM
+B593EG¦Hester Junipeck¦hjunipeck@example.com¦+44 20 7946 0733¦20 Jan 2025¦1¦Attic¦€631.50¦07/21/2025 9:29 AM
+B3F2Q3¦Lavinia Dunmarsh¦ldunmarsh@example.com¦+44 20 7946 0672¦5 Sep 2025¦5¦Lake view¦€751.00¦08/02/2025 2:05 PM
+B4P3L5¦Dalia Hollowell¦dhollowell@example.com¦+44 20 7946 0323¦1 Jun 2025¦3¦Courtyard¦€505.50¦02/11/2025 4:59 PM
+B3WMRR¦Wendell Amberstone¦wamberstone@example.com¦+44 20 7946 0707¦5 Jul 2025¦2¦Attic¦€531.00¦06/05/2025 10:11 AM
+B4ULJX¦Alaric Elderfen¦aelderfen@example.com¦+44 20 7946 0200¦19 Oct 2025¦3¦Lake view¦€255.00¦10/25/2025 9:36 AM
+B9XH5S¦Kester Plumtrey¦kplumtrey@example.com¦+44 20 7946 0724¦9 May 2025¦5¦Garden room¦£571.00¦07/28/2025 4:11 PM
+B8CUK4¦Delphine Farthingale¦dfarthingale@example.com¦+44 20 7946 0259¦18 Nov 2025¦5¦Attic¦€471.00¦11/27/2025 11:15 AM
+B7D7SN¦Garrick Silverdene¦gsilverdene@example.com¦+44 20 7946 0138¦5 Aug 2025¦3¦Lake view¦£842.50¦06/23/2025 2:54 PM
+B4599L¦Gideon Ashcombe¦gashcombe@example.com¦+44 20 7946 0611¦15 May 2025¦2¦Courtyard¦£679.50¦10/20/2025 6:49 PM
+B57ZA2¦Caspian Underbarrow¦cunderbarrow@example.com¦+44 20 7946 0386¦1 Oct 2025¦2¦Attic¦€768.50¦11/18/2025 10:43 AM
+B4L7MV¦Corin Orchardson¦corchardson@example.com¦+44 20 7946 0689¦14 Aug 2025¦5¦Lake view¦£733.50¦11/18/2025 5:54 PM
+B7WBFP¦Leopold Gorsedown¦lgorsedown@example.com¦+44 20 7946 0197¦1 Apr 2025¦7¦Garden room¦£355.50¦06/08/2025 10:45 AM
+B9QTGP¦Maren Thistlewick¦mthistlewick@example.com¦+44 20 7946 0921¦16 Aug 2025¦7¦Attic¦€515.50¦04/04/2025 12:58 PM`,
   },
   {
     id: 'en-12',
