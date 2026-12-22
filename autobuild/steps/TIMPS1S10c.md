@@ -19,6 +19,7 @@ through everything the product keeps or prints finds no value of that file outsi
 
 - packages/server/test/intake/{whole-path,no-values}.test.ts, packages/server/test/isolation/intake-cases/answers.ts (new),
   isolation/intake.test.ts (everything mounted, the switch `INTAKE_CASES` gone)
+- .env.example: remove the `INTAKE_CASES` line that TIMPS1S03 added, with its comment
 - packages/server-admin/test/restore/intake.test.ts (added cases)
 - packages/server/src/intake/**, packages/server/src/jobs/intake-*.ts, packages/server/src/procedures/intake/**: only to repair what these tests show
 
