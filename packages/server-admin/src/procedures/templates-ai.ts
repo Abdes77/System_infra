@@ -9,11 +9,12 @@
 // role's platform connection): a template has no records and no tenant, so no tenant connection
 // is opened on any path and nothing of a tenant reaches the model. The run takes the default route
 // and is not metered per tenant; each call that reached the model leaves the request's one staff
-// audit row with its tokens and model, and one staff member makes at most `STAFF_AI_DAILY_LIMIT`
-// calls per UTC day, counted under a key of their own (`ai-builder-staff:<staff id>:<UTC day>`),
-// which no tenant's `ai-requests:<tenant id>:<UTC day>` can equal.
+// audit row with its tokens and model (never the description: `REDACTED_INPUT` of `../audit.ts`),
+// and one staff member makes at most `STAFF_AI_DAILY_LIMIT` calls per UTC day, counted under a key
+// of their own (`ai-builder-staff:<staff id>:<UTC day>`), which no tenant's
+// `ai-requests:<tenant id>:<UTC day>` can equal.
 import { effectiveConfig, FEATURE_KEYS, OBJECT_KINDS } from '@erp/config';
-import { countDailyKey, proposeDraftOps } from '@erp/server';
+import { BuilderRunError, countDailyKey, proposeDraftOps } from '@erp/server';
 import { ModelUnavailableError } from '@erp/server/adapters';
 import { getTemplateDraftWithBase } from '../config/index.ts';
 import { impl } from './base.ts';
@@ -69,6 +70,11 @@ export const templatesAiPropose = impl.templates.aiPropose.handler(
           detail: { tokens: error.tokens, model: null, error: error.reason },
         });
         throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
+      }
+      if (error instanceof BuilderRunError) {
+        await context.audit.record(undefined, {
+          detail: { tokens: error.tokens, model: null, error: 'failed' },
+        });
       }
       throw error;
     }

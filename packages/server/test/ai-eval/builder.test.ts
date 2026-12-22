@@ -177,7 +177,9 @@ describe('opsApplyClean', () => {
 
   it('fails a run whose block has bad settings, and does so without the server’s own issue', async () => {
     const good = caseOf('builder.page-tabs-help');
-    const op = pageWith('list', { typeId: DEAL, columns: [], pageSize: 9999 });
+    const page = pageWith('list', { typeId: DEAL, columns: [], pageSize: 9999 });
+    // As a model writes it: an `add` with an id of its own making is dropped (`invalid_id`).
+    const op = { ...page, object: { ...page.object, id: 'new:page' } };
     const ops = { ops: [op], summary: 'A list.' };
     const propose = { toolCalls: [{ name: 'propose_ops', input: ops }] };
     const c = { ...good, standIn: [propose, propose] };

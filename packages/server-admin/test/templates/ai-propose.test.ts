@@ -15,9 +15,12 @@ import { countDailyKey } from '@erp/server';
 import { type MockFixture, setMockFixtures } from '@erp/server/adapters';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  modelHooks,
   type StepPrompt,
   setModelStepListenerForTests,
 } from '../../../server/src/adapters/model.ts';
+import { countDaily } from '../../../server/src/ai-limit.ts';
+import { REDACTED } from '../../src/audit.ts';
 import { STAFF_AI_DAILY_LIMIT, staffAiKey } from '../../src/procedures/templates-ai.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
@@ -317,5 +320,71 @@ describe('templates.aiPropose', () => {
     ]);
     expect(prompts).toEqual([]);
     expect(await auditRows(limited.staffId)).toEqual([]);
+  });
+
+  it('keeps nothing of the description in the audit row, and a failed run leaves its one row with the tokens spent', async () => {
+    const staff = await signInStaff('owner');
+    setMockFixtures([proposing('quiet-words', [pageAdd('quiet_page')])]);
+    const asked = { templateId, description: 'quiet-words: a page', focus: 'any' };
+    expect((await call(staff, 'aiPropose', asked)).status).toBe(200);
+    const [row, ...more] = await auditRows(staff.staffId);
+    expect(more).toEqual([]);
+    expect(row?.detail.input).toEqual({ templateId, description: REDACTED, focus: 'any' });
+    expect(JSON.stringify(row)).not.toContain('quiet');
+
+    // The second step fails with a text that quotes the request, as a provider's error may.
+    const other = await signInStaff('owner');
+    const first = {
+      content: [
+        {
+          type: 'tool-call' as const,
+          toolCallId: 'one',
+          toolName: 'describe_draft',
+          input: '{}',
+        },
+      ],
+      finishReason: { unified: 'tool-calls' as const, raw: 'tool_use' },
+      usage: {
+        inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 2, text: 2, reasoning: 0 },
+      },
+      warnings: [],
+    };
+    let steps = 0;
+    modelHooks.languageModel = {
+      specificationVersion: 'v4',
+      provider: 'test',
+      modelId: 'failing',
+      supportedUrls: {},
+      doGenerate: async (options) => {
+        steps += 1;
+        if (steps === 1) return first;
+        throw new Error(`refused: ${JSON.stringify(options.prompt)}`);
+      },
+      doStream: () => Promise.reject(new Error('not used')),
+    };
+    const printed = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const failed = await call(other, 'aiPropose', asked);
+      expect(failed.status).toBe(500);
+      const text = JSON.stringify([failed.data, printed.mock.calls]);
+      expect(text).toContain('builder help: the run failed (Error)');
+      expect(text).not.toContain('quiet');
+    } finally {
+      modelHooks.languageModel = null;
+      printed.mockRestore();
+    }
+    const rows = await auditRows(other.staffId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.detail).toMatchObject({ tokens: 12, model: null, error: 'failed' });
+  });
+
+  it('the counter of one staff member is no other’s, nor that of a tenant with the same id', async () => {
+    const used = newId();
+    expect(await countDailyKey(staffAiKey(used), 1)).toBe(true);
+    expect(await countDailyKey(staffAiKey(used), 1)).toBe(false);
+    expect(await countDailyKey(staffAiKey(newId()), 1)).toBe(true);
+    expect(await countDaily(used, 1)).toBe(true);
+    expect(await countDaily(used, 1)).toBe(false);
   });
 });

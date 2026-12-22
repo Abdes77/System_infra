@@ -3,10 +3,12 @@
 // help, meters the call like `ai.ask` against the same daily allowance, and writes nothing. The
 // person applies a proposal through `builder.draftApply`, which judges it again; publishing stays
 // a separate act. The model is the scripted stand-in replaying the fixtures set here.
+import { inspect } from 'node:util';
 import type { ConfigObject } from '@erp/config';
 import { getDraft, getPublished } from '@erp/config/server';
 import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -17,6 +19,8 @@ import {
   type StepPrompt,
   setMockFixtures,
 } from '../../src/adapters/model.ts';
+import { scrubError } from '../../src/adapters/scrub.ts';
+import { envelopeOf } from '../../src/middleware/report.ts';
 import { testApp } from '../../src/testing.ts';
 import {
   answer,
@@ -101,7 +105,10 @@ interface Proposed {
 }
 
 const usage: UsageItem[] = [];
+/** What the app gave its error reporter. */
+const reports: unknown[] = [];
 const app = testApp({
+  reportError: (error) => void reports.push(error),
   roles: createRoleCache({ ttlMs: 0 }),
   usage: async (batch) => {
     usage.push(...batch);
@@ -392,5 +399,90 @@ describe('aiBuilder.propose', () => {
     expect(route.data.data).toEqual({ reason: 'route' });
     expect(metric(ws, 'ai_requests')).toBe(1);
     expect(metric(ws, 'ai_tokens')).toBe(0);
+  });
+
+  it('Q13.63: neither a proposal, a refusal by the model nor a failed run writes anything of the workspace', async () => {
+    setMockFixtures([
+      proposing('writes nothing', [pageAdd('w_page'), fieldAdd('w_field')]),
+      { match: 'declines all', steps: [{ refusal: true }] },
+    ]);
+    const state = async () => ({
+      draft: await draftOf(),
+      published: await getPublished(ws.db),
+      // Every write of tenant data leaves an audit row in its transaction (`commitChange`).
+      audit: await withConn('admin', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+        const rows = await c.query<{ n: number }>(
+          'select count(*)::int as n from tenant.audit_log',
+        );
+        await c.query('rollback');
+        return rows[0]?.n;
+      }),
+    });
+    const before = await state();
+    expect(before.audit).toBeGreaterThan(0);
+    expect((await propose(ws.members.admin, 'writes nothing')).status).toBe(200);
+    expect((await propose(ws.members.admin, 'declines all')).status).toBe(422);
+    failure.next = { error: new ModelUnavailableError('provider'), steps: [] };
+    expect((await propose(ws.members.admin, 'writes nothing')).status).toBe(503);
+    failure.next = { error: new Error('broken'), steps: [] };
+    expect((await propose(ws.members.admin, 'writes nothing')).status).toBe(500);
+    expect(await state()).toEqual(before);
+  });
+
+  it('an unexpected failure is a 500 whose answer, report and console hold nothing of the description or the draft', async () => {
+    const title = objectOf('page', 'dashboard').id;
+    const step = { tokens: 12, usage: { input: 10, output: 2, cacheRead: 0, cacheWrite: 0 } };
+    const printed: unknown[][] = [];
+    const spies = (['log', 'warn', 'error', 'info', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((...args) => void printed.push(args)),
+    );
+    failure.next = {
+      error: new Error(`the provider refused: "quiet-words about ${title}"`),
+      steps: [step],
+    };
+    reports.length = 0;
+    try {
+      const res = await propose(ws.members.admin, 'quiet-words about the dashboard');
+      expect(res.status).toBe(500);
+      expect(reports).toHaveLength(1);
+      for (const text of [
+        JSON.stringify(res.data),
+        envelopeOf(reports[0], 'request', 'https://key@reports.test/1'),
+        scrubError(reports[0]),
+        inspect(printed, { depth: 10 }),
+      ]) {
+        expect(text).not.toContain('quiet-words');
+        expect(text).not.toContain(title);
+      }
+      expect(scrubError(reports[0])).toContain('builder help: the run failed (Error)');
+      // The step made before the failure is counted all the same.
+      expect(metric(ws, 'ai_tokens.builder.propose')).toBe(12);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('CONFLICT, NOT_FOUND and VALIDATION name no object: the answer holds the code and the member alone', async () => {
+    const dashboard = objectOf('page', 'dashboard').id;
+    const field = objectOf('field', 'name', DEAL).id;
+    const rev = (await draftOf()).rev;
+    const answers = [
+      await propose(pagesOnly, 'probe', { draftRev: rev + 1, pageId: dashboard }),
+      await propose(pagesOnly, 'probe', { pageId: field }),
+      await propose(pagesOnly, 'probe', { focus: 'data', pageId: dashboard }),
+      await propose(pagesOnly, 'probe', { focus: 'workflow' }),
+      await propose(off.members.admin, 'probe', { pageId: dashboard }, off),
+      await propose(ws.members.admin, 'x'.repeat(2001)),
+    ];
+    expect(answers.map((a) => a.status)).toEqual([409, 422, 422, 422, 404, 400]);
+    for (const { data } of answers) {
+      const text = JSON.stringify(data);
+      for (const word of [dashboard, field, OTHER_PAGE, DEAL, ws.tenantId, 'Otherpage']) {
+        expect(text).not.toContain(word);
+      }
+    }
+    expect(usage.filter((u) => u.metric.startsWith('ai_'))).toEqual([]);
   });
 });

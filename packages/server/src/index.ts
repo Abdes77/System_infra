@@ -3,6 +3,7 @@ import type { stripeClient } from './billing/index.ts';
 export {
   allowedKindsOf,
   BUILDER_MAX_STEPS,
+  BuilderRunError,
   type DraftProposal,
   PROPOSAL_OPS_MAX,
   type ProposalIssue,

@@ -7,16 +7,24 @@
 // What the model sees, one rule: objects of the allowed kinds are listed (id, kind, key, name) and
 // their bodies given whole on request, the ids those bodies reference included; objects of any
 // other kind are never listed or described, and asking for one answers as an unknown id does; an
-// issue the stack reports at such an object reaches the model as `objects.hidden`, without its id.
+// issue the stack reports at such an object reaches the model as `objects.hidden`, without its id;
+// a focus page the caller may not change is not named. A tool answer holds at most
+// `ANSWER_MAX_CHARS` characters of a list (`next` says where to read on) or of one body.
 //
 // A proposal (`propose_ops`) is judged as `builder.draftApply` judges a request: an operation on a
 // kind not allowed (resolved by `opKinds` on the whole document, as `forbiddenOp` resolves it) is
-// dropped with `kind_not_allowed`; the rest is applied to a copy with `applyOps` exactly as the
+// dropped with `kind_not_allowed`, an `add` whose id did not come from a placeholder with
+// `invalid_id` (ids come from `newId()` only, so no id the model writes can take the place of an
+// object it was not shown); the rest is applied to a copy with `applyOps` exactly as the
 // store applies it (`base` the published document, `patches`, the plan's limits), then checked
 // with the stack's issues the draft did not have, `changeIssues`, `featureIssue` and every touched
 // block node's settings against the block catalogue (`block_settings`). With issues the first
 // proposal goes back to the model once for a repair; the next proposal, or a first one without
 // issues, is final and ends the run.
+//
+// A run that fails other than as `ModelUnavailableError` throws `BuilderRunError`, whose text names
+// only the kind of the failure: an error of the provider or the SDK may quote the request, and the
+// request holds the description and the draft, which are never logged or reported.
 import {
   applyOps,
   type BuilderFocus,
@@ -39,9 +47,15 @@ import {
 import { newId } from '@erp/db/id';
 import type { Grants } from '@erp/permissions';
 import { stepTypes, workflowBodySchema } from '@erp/workflow';
-import { type ToolSet, tool } from 'ai';
+import { APICallError, type ToolSet, tool } from 'ai';
 import { z } from 'zod';
-import { type AiRoute, type ModelStop, runModelSteps } from '../adapters/model.ts';
+import {
+  type AiRoute,
+  type ModelStepsResult,
+  type ModelStop,
+  ModelUnavailableError,
+  runModelSteps,
+} from '../adapters/model.ts';
 import {
   featureIssue,
   grantOfKind,
@@ -50,6 +64,7 @@ import {
   VIEWS_FEATURE,
   WORKFLOWS_FEATURE,
 } from '../config-edit-rules.ts';
+import { parseStack } from '../middleware/stack.ts';
 import type { UsageCounters } from '../usage.ts';
 import catalogue from './block-catalogue.json' with { type: 'json' };
 import { countModelUsage } from './usage.ts';
@@ -60,6 +75,10 @@ export const PROPOSAL_OPS_MAX = 60;
 export const BUILDER_MAX_STEPS = 8;
 /** The longest summary returned. */
 const SUMMARY_MAX = 2000;
+/** The most characters of JSON a tool answer gives of a list, or of one object's body. */
+export const ANSWER_MAX_CHARS = 60_000;
+/** The most issues of a proposal the model is told; `more` counts the rest. */
+export const ANSWER_MAX_ISSUES = 50;
 
 /** The feature a kind needs besides its grant (design 2.30; part 4, 8 and 9). */
 const KIND_GATES: Partial<Record<ObjectKind, string>> = {
@@ -121,6 +140,25 @@ export interface DraftProposal {
   tokens: number;
   model: string;
   stop: ModelStop;
+}
+
+/** A run that failed for another reason than a model out of reach; its text quotes nothing. */
+export class BuilderRunError extends Error {
+  override name = 'BuilderRunError';
+  /** The tokens of the steps made before the failure. */
+  readonly tokens: number;
+  constructor(cause: unknown, tokens: number) {
+    const status = APICallError.isInstance(cause) ? cause.statusCode : undefined;
+    const kind = cause instanceof Error ? cause.name : typeof cause;
+    super(`builder help: the run failed (${kind}${status ? `, status ${status}` : ''})`);
+    this.tokens = tokens;
+    // Where it failed, without the failure's own message (`parseStack` cuts it off).
+    const frames = cause instanceof Error ? parseStack(cause).reverse() : [];
+    this.stack = [
+      `${this.name}: ${this.message}`,
+      ...frames.map((f) => `    at ${f.function} (${f.filename}:${f.lineno}:${f.colno})`),
+    ].join('\n');
+  }
 }
 
 // ---------- the block catalogue ----------
@@ -218,6 +256,36 @@ function nameOf(body: unknown): unknown {
   return b.name ?? b.title ?? b.label ?? b.appName ?? null;
 }
 
+const tooLong = (value: unknown): boolean => JSON.stringify(value).length > ANSWER_MAX_CHARS;
+
+/** What the model is told of an object: whole, or without its body when that alone is too long. */
+function described(o: LiveObject): Record<string, unknown> {
+  const { id, kind, key, body } = o;
+  return tooLong(body) ? { id, kind, key, error: 'too_large' } : { id, kind, key, body };
+}
+
+/**
+ * The rows of a list from `from` on that fit into one answer, at least one, and in `next` the row
+ * to read on from when some are left.
+ */
+function rowsFrom<T>(rows: readonly T[], from: number): { rows: T[]; next?: number } {
+  let size = 0;
+  let end = from;
+  while (end < rows.length) {
+    size += JSON.stringify(rows[end]).length + 1;
+    if (size > ANSWER_MAX_CHARS && end > from) return { rows: rows.slice(from, end), next: end };
+    end += 1;
+  }
+  return { rows: rows.slice(from) };
+}
+
+const fromSchema = z
+  .number()
+  .int()
+  .min(0)
+  .optional()
+  .describe('Where to read on: the `next` of the answer before.');
+
 let workflowFormat: unknown;
 /** The JSON schema of a workflow body, made once. */
 function workflowSchemaJson(): unknown {
@@ -247,14 +315,23 @@ const SYSTEM = (kinds: readonly ObjectKind[], keyPrefix: string): string =>
     'An operation is one of: { "op": "add", "object": { "id", "kind", "key", "body" } }, { "op": "update", "id", "body" } with the whole new body, { "op": "remove", "id" }, { "op": "restore", "id" }.',
     'Write the id of each new object or block node as "new:<name>" (for example "new:orders_page"); every use of the same name becomes the same new id. Never invent any other id.',
     keyRule(keyPrefix),
+    // The configuration accepts a reference without a target, so no issue would say it.
+    ...(kinds.includes('field')
+      ? [
+          'A field of type "reference" or "multiReference" always names the record type it points at in "targetTypeId".',
+        ]
+      : []),
     `Call propose_ops once, with at most ${PROPOSAL_OPS_MAX} operations and a short summary for the person. When it answers accepted false with issues, call it once more with the repaired operations; after that, or when it answers accepted true, stop and write one short sentence.`,
     'When the request cannot be done with the kinds you may change, propose nothing and say so in one short sentence.',
   ].join('\n');
 
-/** The user message: the person's request, its focus and page; never part of the system text. */
-function userText(input: ProposeDraftOpsInput): string {
+/**
+ * The user message: the person's request, its focus and the page in focus (when the model may see
+ * it); never part of the system text.
+ */
+function userText(input: ProposeDraftOpsInput, page: LiveObject | undefined): string {
   const lines = [`Focus: ${input.focus}`];
-  if (input.pageId !== undefined) lines.push(`Page: ${input.pageId}`);
+  if (page !== undefined) lines.push(`Page: ${page.id}`);
   lines.push('Request:', input.description);
   return lines.join('\n');
 }
@@ -346,7 +423,8 @@ function proposalJudge(input: ProposeDraftOpsInput, allowed: ReadonlySet<string>
   const blocksOn = new Map(blockTypesOn(features).map((e) => [e.type, e]));
   const liveDraft = new Map(effectiveConfig(draftStack).objects.map((o) => [o.id, o]));
 
-  return (ops: DraftOp[], summary: string): Proposal => {
+  /** `made`: the ids made for placeholders in this run, the only ones an `add` may have. */
+  return (ops: DraftOp[], summary: string, made: ReadonlySet<string>): Proposal => {
     if (ops.length > PROPOSAL_OPS_MAX) {
       const message = `at most ${PROPOSAL_OPS_MAX} operations`;
       return { ops: [], summary, issues: [{ path: 'ops', code: 'too_many_ops', message }], doc };
@@ -354,8 +432,12 @@ function proposalJudge(input: ProposeDraftOpsInput, allowed: ReadonlySet<string>
     const issues: ProposalIssue[] = [];
     const kept: number[] = [];
     opKinds(target, ops).forEach((kinds, index) => {
-      if (kinds.every((k) => allowed.has(k))) kept.push(index);
-      else issues.push({ path: `ops.${index}`, code: 'kind_not_allowed' });
+      const op = ops[index] as DraftOp;
+      if (!kinds.every((k) => allowed.has(k))) {
+        issues.push({ path: `ops.${index}`, code: 'kind_not_allowed' });
+      } else if (op.op === 'add' && !made.has(op.object.id)) {
+        issues.push({ path: `ops.${index}`, code: 'invalid_id' });
+      } else kept.push(index);
     });
     const keptOps = kept.map((i) => ops[i] as DraftOp);
     if (keptOps.length === 0) return { ops: [], summary, issues, doc };
@@ -421,21 +503,47 @@ function hiddenIds(
 /**
  * The issues as the model is told them: an issue the stack reports at an object of a kind the
  * model may not see (a role whose home page a proposal removes, say) keeps its code but loses the
- * object's id and any message, so no hidden object is named (design 2.30).
+ * object's id and any message, so no hidden object is named (design 2.30). An id made for a
+ * placeholder is told as the placeholder, the only name the model knows it by. At most
+ * `ANSWER_MAX_ISSUES`; `more` counts the rest.
  */
-function issuesForModel(issues: readonly ProposalIssue[], hidden: ReadonlySet<string>) {
+function issuesForModel(
+  issues: readonly ProposalIssue[],
+  hidden: ReadonlySet<string>,
+  ids: ReadonlyMap<string, string>,
+): { issues: ProposalIssue[]; more?: number } {
+  const names = new Map([...ids].map(([name, id]) => [id, `new:${name}`]));
+  const named = (path: string): string =>
+    path.replace(/[0-9a-f-]{36}/g, (id) => names.get(id) ?? id);
   const out: ProposalIssue[] = [];
   const seen = new Set<string>();
   for (const issue of issues) {
     const match = /^objects\.([^.]+)/.exec(issue.path);
     const told =
-      match && hidden.has(match[1] as string) ? { path: HIDDEN_PATH, code: issue.code } : issue;
+      match && hidden.has(match[1] as string)
+        ? { path: HIDDEN_PATH, code: issue.code }
+        : { ...issue, path: named(issue.path) };
     const key = issueKey(told);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(told);
   }
-  return out;
+  const more = out.length - ANSWER_MAX_ISSUES;
+  return more > 0 ? { issues: out.slice(0, ANSWER_MAX_ISSUES), more } : { issues: out };
+}
+
+/** The record types the model is shown and the fields of each after it, one row an object. */
+function typeRows(visible: ReadonlyMap<string, LiveObject>) {
+  const byType = new Map<string, Record<string, unknown>[]>();
+  const rowsOf = (typeId: string) => {
+    const rows = byType.get(typeId) ?? [];
+    byType.set(typeId, rows);
+    return rows;
+  };
+  for (const o of visible.values()) if (o.kind === 'record_type') rowsOf(o.id).push(described(o));
+  for (const o of visible.values())
+    if (o.kind === 'field') rowsOf(o.body.typeId).push(described(o));
+  return [...byType].flatMap(([typeId, rows]) => rows.map((object) => ({ typeId, object })));
 }
 
 /** The state of one run of the model: the proposals made so far. */
@@ -447,7 +555,8 @@ interface RunState {
 
 /**
  * Proposed draft operations for one caller; nothing is written anywhere. The model sees and may
- * propose only `allowedKinds` (never `role`); see the head of this file.
+ * propose only `allowedKinds` (never `role`); see the head of this file. Throws
+ * `ModelUnavailableError`, or `BuilderRunError` for any other failure of the run.
  */
 export async function proposeDraftOps(input: ProposeDraftOpsInput): Promise<DraftProposal> {
   const kinds = OBJECT_KINDS.filter((k) => k !== 'role' && input.allowedKinds.includes(k));
@@ -459,6 +568,8 @@ export async function proposeDraftOps(input: ProposeDraftOpsInput): Promise<Draf
       .map((o) => [o.id, o]),
   );
   const hidden = hiddenIds(input, allowed, visible);
+  const focused = input.pageId === undefined ? undefined : visible.get(input.pageId);
+  const page = focused?.kind === 'page' ? focused : undefined;
   const focusKinds: readonly ObjectKind[] =
     input.focus === 'any' ? kinds : FOCUS_KINDS[input.focus].filter((k) => allowed.has(k));
   const offers = (...of: ObjectKind[]): boolean => of.some((k) => focusKinds.includes(k));
@@ -473,24 +584,25 @@ export async function proposeDraftOps(input: ProposeDraftOpsInput): Promise<Draf
     const set: ToolSet = {
       describe_draft: tool({
         description:
-          'Without an id: the objects you may change (id, kind, key, name) and the body of the page in focus. With an id: that object whole.',
-        inputSchema: z.object({ id: z.string().optional() }),
-        execute: async ({ id }) => {
+          'Without an id: the objects you may change (id, kind, key, name) and the body of the page in focus; when the answer has "next", call again with it as "from" for the rest. With an id: that object whole.',
+        inputSchema: z.object({ id: z.string().optional(), from: fromSchema }),
+        execute: async ({ id, from = 0 }) => {
           if (id !== undefined) {
             const o = visible.get(id);
             // A hidden object answers as an unknown id does, without echoing the id.
-            if (!o) return { error: 'not_found' };
-            return { id: o.id, kind: o.kind, key: o.key, body: o.body };
+            return o ? described(o) : { error: 'not_found' };
           }
-          const focused = input.pageId === undefined ? undefined : visible.get(input.pageId);
+          const { rows, next } = rowsFrom(
+            [...visible.values()].map((o) => {
+              const name = nameOf(o.body);
+              return { id: o.id, kind: o.kind, key: o.key, name: tooLong(name) ? null : name };
+            }),
+            from,
+          );
           return {
-            objects: [...visible.values()].map((o) => ({
-              id: o.id,
-              kind: o.kind,
-              key: o.key,
-              name: nameOf(o.body),
-            })),
-            ...(focused?.kind === 'page' ? { page: { id: focused.id, body: focused.body } } : {}),
+            objects: rows,
+            ...(next === undefined ? {} : { next }),
+            ...(page && from === 0 ? { page: described(page) } : {}),
           };
         },
       }),
@@ -507,26 +619,23 @@ export async function proposeDraftOps(input: ProposeDraftOpsInput): Promise<Draf
     }
     if (offers('record_type', 'field')) {
       set.record_types = tool({
-        description: 'The record types of the draft with their fields, each with id, key and body.',
-        inputSchema: z.object({}),
-        execute: async () => {
-          const fields = [...visible.values()].filter((o) => o.kind === 'field');
-          const typeIds = new Set(
-            fields.map((f) => (f.body as { typeId?: unknown }).typeId).filter(Boolean),
-          );
-          for (const o of visible.values()) if (o.kind === 'record_type') typeIds.add(o.id);
-          return {
-            types: [...typeIds].map((typeId) => {
-              const type = visible.get(String(typeId));
-              return {
-                id: typeId,
-                ...(type?.kind === 'record_type' ? { key: type.key, body: type.body } : {}),
-                fields: fields
-                  .filter((f) => (f.body as { typeId?: unknown }).typeId === typeId)
-                  .map((f) => ({ id: f.id, key: f.key, body: f.body })),
-              };
-            }),
-          };
+        description:
+          'The record types of the draft with their fields, each with id, key and body; when the answer has "next", call again with it as "from" for the rest (a type cut in two comes again with its other fields).',
+        inputSchema: z.object({ from: fromSchema }),
+        execute: async ({ from = 0 }) => {
+          const { rows, next } = rowsFrom(typeRows(visible), from);
+          const types = new Map<string, Record<string, unknown> & { fields: unknown[] }>();
+          for (const { typeId, object } of rows) {
+            let type = types.get(typeId);
+            if (!type) {
+              type = { id: typeId, fields: [] };
+              types.set(typeId, type);
+            }
+            const { kind: _kind, ...told } = object;
+            if (object.kind === 'record_type') Object.assign(type, told);
+            else type.fields.push(told);
+          }
+          return { types: [...types.values()], ...(next === undefined ? {} : { next }) };
         },
       });
     }
@@ -549,30 +658,41 @@ export async function proposeDraftOps(input: ProposeDraftOpsInput): Promise<Draf
       execute: async ({ ops, summary }) => {
         if (run.final) return { accepted: true, note: 'A final proposal was already made.' };
         run.calls += 1;
-        const proposal = judge(withIds(ops, ids) as DraftOp[], summary.slice(0, SUMMARY_MAX));
+        const asked = withIds(ops, ids) as DraftOp[];
+        const proposal = judge(asked, summary.slice(0, SUMMARY_MAX), new Set(ids.values()));
         run.latest = proposal;
         if (proposal.issues.length > 0 && run.calls === 1) {
-          return { accepted: false, issues: issuesForModel(proposal.issues, hidden) };
+          return { accepted: false, ...issuesForModel(proposal.issues, hidden, ids) };
         }
         run.final = proposal;
-        return { accepted: true, issues: issuesForModel(proposal.issues, hidden) };
+        return { accepted: true, ...issuesForModel(proposal.issues, hidden, ids) };
       },
     });
     return set;
   };
 
-  const result = await runModelSteps({
-    task: 'builder.propose',
-    system: SYSTEM(kinds, input.keyPrefix),
-    messages: [{ role: 'user', content: userText(input) }],
-    tools,
-    maxSteps: BUILDER_MAX_STEPS,
-    stopWhen: () => state.final !== null,
-    lastStepNote:
-      'You have used every step available. No tool can be called any more. Say in one short sentence what you proposed, or why nothing was proposed.',
-    onStep: (turn) => countModelUsage(input.usage, 'builder.propose', turn),
-    ...(input.route !== undefined ? { route: input.route } : {}),
-  });
+  let spent = 0;
+  let result: ModelStepsResult;
+  try {
+    result = await runModelSteps({
+      task: 'builder.propose',
+      system: SYSTEM(kinds, input.keyPrefix),
+      messages: [{ role: 'user', content: userText(input, page) }],
+      tools,
+      maxSteps: BUILDER_MAX_STEPS,
+      stopWhen: () => state.final !== null,
+      lastStepNote:
+        'You have used every step available. No tool can be called any more. Say in one short sentence what you proposed, or why nothing was proposed.',
+      onStep: (turn) => {
+        spent += turn.tokens;
+        countModelUsage(input.usage, 'builder.propose', turn);
+      },
+      ...(input.route !== undefined ? { route: input.route } : {}),
+    });
+  } catch (error) {
+    if (error instanceof ModelUnavailableError) throw error;
+    throw new BuilderRunError(error, spent);
+  }
   const proposal = state.final ?? state.latest;
   return {
     ops: proposal?.ops ?? [],
