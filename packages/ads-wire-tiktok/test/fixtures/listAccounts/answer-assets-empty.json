@@ -2,8 +2,8 @@
   "source": {
     "page": "https://business-api.tiktok.com/portal/docs?id=1739432717798401",
     "read": "2026-12-22",
-    "confirmed": true,
-    "note": "A Business Center without accounts: on to the next one."
+    "confirmed": false,
+    "note": "A Business Center without accounts: on to the next one. That total_page is then 0 is not on the page; 1 is read alike."
   },
   "ctx": {
     "accountId": "7000000000000000001",

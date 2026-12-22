@@ -148,7 +148,8 @@ describe('an account that is not as it should be', () => {
       const value = { items: [], nextCursor: `account:${BC}:12::1:0` };
       expect(read).toEqual({ ok: true, value });
     }
-    for (const code of [40001, 40100, 40105, 40119, 50000]) {
+    // 40007 also stands for a path that is gone: passed over, the whole list would look empty.
+    for (const code of [40001, 40007, 40100, 40105, 40119, 50000]) {
       expect(listAccounts.parse(ctx, { cursor }, answer({}, code)).ok).toBe(false);
     }
     expect(getAccount.parse(ctx, {}, answer({}, 40300)).ok).toBe(false);

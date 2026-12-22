@@ -20,6 +20,8 @@ import type { Page, Paged, WireAccount, WireAnswer, WireRequest, WireResponse } 
 const PAGE_SIZE = 50;
 /** Without it TikTok also sends names, addresses and telephone numbers of people. */
 const FIELDS = ['advertiser_id', 'name', 'currency', 'timezone', 'status', 'owner_bc_id'];
+/** The account does not exist or cannot be matched. 40007 also means a path that is gone. */
+const GONE = ['40300', '40301'];
 
 // ---------- one account ----------
 
@@ -229,8 +231,7 @@ export const listAccounts = operation<Page, Paged<WireAccount>>({
     const read = parseAccount(response, account.id, center);
     if (!read.ok) {
       // An account that is gone must not end the list for all others.
-      const gone = read.error.class === 'notFound';
-      return gone ? { ok: true, value: { items: [], nextCursor } } : read;
+      return GONE.includes(read.error.code) ? { ok: true, value: { items: [], nextCursor } } : read;
     }
     const usable = read.value.usable && !account.viewOnly;
     return { ok: true, value: { items: [{ ...read.value, usable }], nextCursor } };
