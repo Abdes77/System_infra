@@ -4,7 +4,9 @@
 // (no `Domain`), `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` unless the request is plain `http:`
 // on `localhost` or a `*.localhost` name, and carries `Max-Age` only when the person asked to stay
 // signed in and the tenant offers it. A request with the cookie runs one read (the session joined
-// to its portal user) and never writes: no sliding renewal; the row's `expires_at` decides.
+// to its portal user) and never writes: no sliding renewal; the row's `expires_at` decides. A
+// session is read only on the host it was made on (`s.host`, T20E: a new portal name needs its
+// own sign-in).
 import { createHash, randomBytes } from 'node:crypto';
 import type { TenantDb } from '@erp/db';
 import type { Context } from 'hono';
@@ -108,18 +110,28 @@ const READ_SESSION = `select s.id, s.portal_user_id, s.expires_at, u.name, u.ema
   where s.tenant_id = $1::uuid and s.token_hash = $2 and s.expires_at > now()
     and u.status = 'active'`;
 
+/** The one read bound to a host (tenancy §6.7): the session must have been made on that host. */
+const READ_SESSION_ON_HOST = `${READ_SESSION} and s.host = $3`;
+
 /**
  * The portal user of a session token in the tenant of `db`, or null: a malformed token (no query),
- * no such session, an expired one, or a user who is not `active`. One read-only statement; never
- * writes.
+ * no such session, an expired one, or a user who is not `active`. Given `host` (the request's host
+ * as `sessionHostOf` gives it, the form the session row was written with), a session made on
+ * another host is not found either (tenancy §6.7): every caller on a request passes it. One
+ * read-only statement; never writes.
  */
 export async function readPortalSession(
   db: TenantDb,
   token: string | undefined | null,
+  host?: string,
 ): Promise<PortalUserInfo | null> {
   if (!isPortalToken(token)) return null;
   const hash = portalTokenHash(token);
-  const [row] = await db.read((tx) => tx.query<SessionRow>(READ_SESSION, [tx.tenantId, hash]));
+  const [row] = await db.read((tx) =>
+    host === undefined
+      ? tx.query<SessionRow>(READ_SESSION, [tx.tenantId, hash])
+      : tx.query<SessionRow>(READ_SESSION_ON_HOST, [tx.tenantId, hash, host]),
+  );
   if (!row) return null;
   return {
     id: row.portal_user_id,

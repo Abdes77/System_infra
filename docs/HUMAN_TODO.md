@@ -1010,8 +1010,14 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    - Confirm: `https://acme.portal.<tenant-domain>/api/portal/bootstrap` answers 200 once tenant
      one's portal is on (there is no sign-in page until the screens are built).
 3. **Set `PORTAL_DOMAIN` on the client project too** (invitation links), to the same value.
-5. **Switch on for tenant one first**: the feature `portal` (`overrides.setFeature`); add it to a plan
-   when ready (prices are the owner's, C10).
+4. **T20E: set `HOSTING_PORTAL_PROJECT_ID`** (the portal project's id) on the client project. A custom
+   portal name is a custom domain of the portal project (a name on a second project of the same team: not
+   verified). `HOSTING_API_TOKEN` stays the client project's existing token.
+   - Confirm: with the feature `portal.domains` on for tenant one, `portalDomains.request` for a scratch
+     name no longer answers `NOT_FOUND` (it does while the variable is unset), and the name appears among
+     the portal project's domains.
+5. **Switch on for tenant one first**: the features `portal`, then `portal.domains` (`overrides.setFeature`;
+   T20D adds `portal.links` itself); add them to a plan when ready (prices are the owner's, C10).
    - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin.
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.

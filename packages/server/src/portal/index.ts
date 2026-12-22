@@ -16,7 +16,15 @@ export {
   portalLabelOf,
   portalUrlFor,
 } from './domain.ts';
-export { portalHostStage, resolvePortalHost } from './host.ts';
+export {
+  customPortalNameOf,
+  dropPortalDomain,
+  type PortalDomainRead,
+  type PortalDomainResolver,
+  portalDomainResolver,
+  portalHostStage,
+  resolvePortalHost,
+} from './host.ts';
 export {
   PORTAL_PROFILE_ACTION,
   PORTAL_USER_UPDATED_EVENT,
@@ -48,6 +56,7 @@ export {
   expirePortalCookie,
   PORTAL_COOKIE,
   readPortalSession,
+  sessionHostOf,
   setPortalCookie,
 } from './session.ts';
 export {
@@ -65,6 +74,7 @@ export {
 export {
   BOOTSTRAP_PATH,
   dropPortalSettings,
+  PORTAL_DOMAINS_FEATURE,
   PORTAL_SETTINGS_TTL_MS,
   type PortalSettings,
   type PortalSettingsReader,
