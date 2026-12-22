@@ -334,6 +334,15 @@
    "at": "2026-12-22T15:51:29.975Z"
   },
   {
+   "pr": 115,
+   "what": "repair of main's red verify (board selftest); rules of the board in each check-in",
+   "branch": "claude/adoring-mendel-vby2j0",
+   "chain": "owner",
+   "deploy": "nothing",
+   "at": "2026-12-22T21:17:48.747Z",
+   "repair": true
+  },
+  {
    "pr": 117,
    "track": "TADT",
    "branch": "claude/final-build-tadt",

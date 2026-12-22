@@ -23,10 +23,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 116, TADL, chain e. Deploy: nothing
-2. Pull request 117, TADT, chain e. Deploy: nothing
-3. Pull request 119, repository clean-up (documents only), order 12, chain owner. Deploy: nothing
-4. Pull request 120, chain A: K1 names failed cases, finding of order 9, CHAIN.md tidied (order 13), chain a. Deploy: nothing
-5. Pull request 121, The owner's plan of 22 December 2026 (documents and catalog, no code), chain owner. Deploy: nothing
+2. Pull request 115, repair of main's red verify (board selftest); rules of the board in each check-in, chain owner. Deploy: nothing
+3. Pull request 117, TADT, chain e. Deploy: nothing
+4. Pull request 119, repository clean-up (documents only), order 12, chain owner. Deploy: nothing
+5. Pull request 120, chain A: K1 names failed cases, finding of order 9, CHAIN.md tidied (order 13), chain a. Deploy: nothing
+6. Pull request 121, The owner's plan of 22 December 2026 (documents and catalog, no code), chain owner. Deploy: nothing
 
 ## Who builds what
 
