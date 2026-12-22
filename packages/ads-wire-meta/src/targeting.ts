@@ -61,7 +61,9 @@ function readPlace(place: WirePlace): { member: string; country: string | null; 
 function geoLocations(places: readonly WirePlace[]): Record<string, unknown[]> {
   const geo: Record<string, unknown[]> = {};
   for (const { member: name, entry } of places.map(readPlace)) {
-    geo[name] = [...(geo[name] ?? []), entry];
+    // Added in place: with a copy for each place, 60,000 of them would stop the server for seconds.
+    geo[name] ??= [];
+    geo[name].push(entry);
   }
   return geo;
 }

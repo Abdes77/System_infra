@@ -45,7 +45,8 @@ export function hashPhone(phone: string | null): string | null {
  * The number of another person cannot be told from any other digits.
  */
 export function holdsPhone(text: string, phone: string | null): boolean {
-  const field = phone ?? '';
+  // What is no text holds none; `hashPhone` throws on it, and only its own result is refused.
+  const field = typeof phone === 'string' ? phone : '';
   return [field, ...field.split(/[\p{L},;]|(?=[+\uFF0B])/u)].some((one) => holdsNumber(text, one));
 }
 

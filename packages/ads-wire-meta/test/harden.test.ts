@@ -639,6 +639,13 @@ describe('results', () => {
     ['a consent that is denied', { consent: 'denied' }, 'no_consent'],
     ['a consent that is absent', { consent: undefined }, 'no_consent'],
     ['a number as its e-mail', { email: 5 }, 'bad_result'],
+    ['a number as its phone', { phone: 16505551212 }, 'bad_result'],
+    ['a list as its phone', { phone: ['+16505551212'] }, 'bad_result'],
+    [
+      'a number as its phone, with a lead id',
+      { phone: 5, platformLeadId: '123456789012345' },
+      'bad_result',
+    ],
     ['no click ids at all', { clickIds: null }, 'bad_result'],
   ])('harden: a result with %s is refused alone and never goes out as won', (_what, more, code) => {
     const list = [result({ key: 'a' }), result({ key: 'b', ...more }), result({ key: 'c' })];
@@ -743,6 +750,14 @@ describe('the size of a request', () => {
     }));
     const many = adGroupInput({ targeting: targeting({ targets }) });
     expect(() => op('createAdGroup').build(defaultContext, many)).toThrow('262144 bytes');
+  });
+
+  it('harden: 60,000 places are refused at once and do not stop the server', () => {
+    const places = Array.from({ length: 60_000 }, (_, i) => place(`city:US:${100_000 + i}`));
+    const input = adGroupInput({ targeting: targeting({ places }) });
+    const start = performance.now();
+    expect(() => op('createAdGroup').build(defaultContext, input)).toThrow('262144 bytes');
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 });
 
