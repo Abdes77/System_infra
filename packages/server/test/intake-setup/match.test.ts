@@ -3,6 +3,7 @@ import type { DraftOp, FieldBody, FieldTypeKey, LiveObject } from '@erp/config';
 import { describe, expect, it } from 'vitest';
 import { proposeSetup } from '../../src/intake-setup/match.ts';
 import { objectKey } from '../../src/intake-setup/names.ts';
+import { setupOps } from '../../src/intake-setup/ops.ts';
 import type { SetupItem, Wishes, WishField, WishOption } from '../../src/intake-setup/types.ts';
 import {
   applyBatches,
@@ -241,6 +242,83 @@ describe('matching: fields', () => {
       ['field:new:b:y', 'map', at(items, 0).objectId],
       [`field:${THING}:z`, 'create', null],
     ]);
+  });
+
+  it('round 5: makes the wider of two types, whichever wish comes first', () => {
+    const types = [{ key: 'a', label: 'Things', pluralLabel: '' }];
+    const other = { owner: { newType: 'a' } };
+    for (const [narrow, wide] of [
+      ['phone', 'text'],
+      ['email', 'text'],
+      ['text', 'longText'],
+      ['url', 'longText'],
+    ] as const) {
+      const fields = [
+        wish('n', 'Contact', { ...other, type: narrow }),
+        wish('w', 'Contact', { type: wide }),
+      ];
+      const items = propose({ types, fields }).slice(1);
+      expect(brief(items).map((b) => b.slice(1))).toEqual([
+        ['map', at(items, 1).objectId],
+        ['create', null],
+      ]);
+      expect(at(items, 0).detail).toBe(wide);
+    }
+    // Within one source each wish has a field of its own.
+    const own = [wish('n', 'Contact', { type: 'phone' }), wish('w', 'Contact')];
+    expect(propose({ fields: own }).map((i) => i.choice)).toEqual(['create', 'create']);
+  });
+
+  /** What a first run makes, and where each wish goes in it and in a second one. */
+  function twice(part: Partial<Wishes>, ...ops: DraftOp[]) {
+    const doc = applyBatches(SMALL, EMPTY, ops.length > 0 ? [ops] : []);
+    const first = propose(part, liveOf(SMALL, doc));
+    const { batches } = setupOps(first, wishes(part), liveOf(SMALL, doc));
+    const now = liveOf(SMALL, applyBatches(SMALL, doc, batches));
+    const second = proposeSetup(wishes(part), now, { types: {} }, ids(0x9000));
+    expect(setupOps(second, wishes(part), now).batches).toEqual([]);
+    const fields = (items: SetupItem[]) => items.map((i) => i.mapTo ?? i.objectId);
+    expect(fields(second)).toEqual(fields(first));
+    return first;
+  }
+
+  it('lets two wishes of one name not change places in the next run: a field found by its key', () => {
+    const level = (labels: string[]) => ({
+      type: 'choice' as const,
+      options: labels.map((label) => ({ id: label.toLowerCase(), label: { en: label } })),
+    });
+    // The first wish would take the field with its key, and then the one the second created.
+    const first = twice(
+      {
+        fields: [
+          wish('a', 'Level', { type: 'choice', options: opts('Low', 'High') }),
+          wish('b', 'Level', { type: 'choice', options: opts('Low', 'Top') }),
+        ],
+      },
+      field(1, 'x_level', 'Step', level(['Low'])),
+    );
+    expect(brief(first).map((b) => b.slice(1))).toEqual([
+      ['create', null],
+      ['map', id(1)],
+    ]);
+  });
+
+  it('lets two wishes of one name not change places in the next run: a wider field', () => {
+    const first = twice(
+      { fields: [wish('a', 'Memo'), wish('b', 'Memo')] },
+      field(1, 'x_memo', 'Memo', { type: 'longText' }),
+    );
+    expect(first.map((i) => i.choice)).toEqual(['create', 'map']);
+    // The same for a field another source creates.
+    const second = twice({
+      types: [{ key: 't', label: 'Thing', pluralLabel: '' }],
+      fields: [
+        wish('a', 'Memo', { type: 'phone', owner: { newType: 't' } }),
+        wish('b', 'Memo'),
+        wish('c', 'Memo', { type: 'phone' }),
+      ],
+    });
+    expect(second.map((i) => i.choice)).toEqual(['map', 'create', 'create', 'map']);
   });
 
   it('gives two wishes of one source two fields, one of another source the first again', () => {

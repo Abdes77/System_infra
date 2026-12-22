@@ -3,6 +3,7 @@
 import type { DraftOp, FieldBody, FieldOption, LiveObject } from '@erp/config';
 import { describe, expect, it } from 'vitest';
 import { proposeSetup, reviseSetup } from '../../src/intake-setup/match.ts';
+import { setupOps } from '../../src/intake-setup/ops.ts';
 import { baseName } from '../../src/intake-setup/stages.ts';
 import type {
   SetupItem,
@@ -621,6 +622,58 @@ describe('stages: a second run on the result', () => {
     ]);
     expect(second.every((i) => i.order === undefined)).toBe(true);
     expect(second.map((i) => i.optionIds)).toEqual([undefined, a.optionIds, b.optionIds]);
+  });
+});
+
+describe('stages: what other wishes put into their field', () => {
+  /** Where the options go in a first run and in a second one, which must be the same. */
+  function twice(part: Partial<Wishes>): SetupItem[] {
+    const first = propose(part);
+    const { batches } = setupOps(first, wishes(part), crm);
+    const live = published(CRM, ...batches);
+    const second = proposeSetup(wishes(part), live, HINTS, ids(0x9000));
+    expect(second.map((i) => i.optionIds)).toEqual(first.map((i) => i.optionIds));
+    expect(setupOps(second, wishes(part), live).batches).toEqual([]);
+    return first;
+  }
+  const types = [{ key: 'd', label: 'Deal', pluralLabel: '' }];
+  const column = (...list: Stage[]) =>
+    on({ newType: 'd' }, wish('c', 'Stage', { options: opts(...list) }));
+
+  it('closes the records of a column that has the label of a won stage', () => {
+    const sales = stages('s', 'Stage', 'New', ['Signed', 'won']);
+    for (const fields of [
+      [sales, column('Signed', 'Paused')],
+      [column('Signed', 'Paused'), sales],
+    ]) {
+      const items = twice({ types, fields });
+      const plain = items.find((i) => i.key.endsWith(':c')) as SetupItem;
+      expect(plain).toMatchObject({ mapTo: STAGE, optionIds: { signed: 'won' }, detail: 'Paused' });
+      expect(fresh(plain)).toEqual(['paused']);
+    }
+  });
+
+  it('makes one new option when a column has the label as an open one', () => {
+    const items = twice({
+      types,
+      fields: [stages('s', 'Stage', ['Signed', 'won']), column(['Signed', 'open'])],
+    });
+    expect(fresh(one(items, 1))).toEqual(['signed']);
+    expect(one(items, 2).optionIds).toEqual(one(items, 1).optionIds);
+  });
+
+  it('counts no options that are left out because there is no room', () => {
+    const set = { key: 'o', typeId: DEAL, fieldId: STAGE };
+    const part = {
+      fields: [stages('s', 'Stage', ['Signed', 'won'])],
+      options: [{ ...set, options: [...many(200, 'n'), ...opts(['Signed', 'open'])] }],
+    };
+    const [stage, left] = twice(part);
+    expect(left).toMatchObject({ choice: 'leave', notes: ['too_many_options'] });
+    expect(stage?.optionIds).toEqual({ signed: 'won' });
+    const chosen = new Set(['options:o']);
+    const items = [stage as SetupItem, left as SetupItem];
+    expect(reviseSetup(items, wishes(part), crm, HINTS, ids(0x9000), chosen)).toEqual(items);
   });
 });
 

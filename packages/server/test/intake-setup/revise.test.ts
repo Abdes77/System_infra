@@ -396,4 +396,71 @@ describe('revise: items and wishes', () => {
       optionIds: { k1: 'low' },
     });
   });
+
+  it('takes no room for options that a person maps to something else', () => {
+    const fieldId = SMALL_IDS.state;
+    const many = opts(...Array.from({ length: 197 }, (_, i) => `n${i}`));
+    const s = open({
+      fields: [
+        wish('f', 'State', {
+          owner: { typeId: THING },
+          type: 'choice',
+          options: opts('Gold', 'Old'),
+        }),
+      ],
+      options: [{ key: 'o', typeId: THING, fieldId, options: many }],
+    });
+    // `setupOps` refuses the item, so its options are never added.
+    s.set('options:o', { choice: 'map', mapTo: SMALL_IDS.name, order: 'last' });
+    expect(s.get(`field:${THING}:f`)).toMatchObject({ choice: 'map', mapTo: fieldId, notes: [] });
+  });
+});
+
+describe('revise: who confirms what is proposed changes nothing', () => {
+  /** Sets each item alone, then all of them, to what is proposed. */
+  function confirm(part: Partial<Wishes>, start: LiveObject[]): SetupItem[] {
+    const { items } = open(part, start);
+    const of = ({ choice, mapTo, order }: SetupItem): Set_ => ({
+      choice,
+      ...(mapTo === undefined ? {} : { mapTo }),
+      ...(order === undefined ? {} : { order }),
+    });
+    for (const item of items) expect(open(part, start).set(item.key, of(item))).toEqual(items);
+    const all = open(part, start);
+    for (const item of items) expect(all.set(item.key, of(item))).toEqual(items);
+    return items;
+  }
+
+  it('when the field a wish creates is used before one that is found by its key', () => {
+    const thing = { owner: { typeId: THING } };
+    const items = confirm(
+      {
+        types: [{ key: 't', label: 'Thing', pluralLabel: '' }],
+        fields: [wish('a', 'Rank', thing), wish('b', 'Rank', thing), wish('c', 'Rank')],
+      },
+      withOps(field(1, 'x_rank', { name: { en: 'Grade' } })),
+    );
+    expect(choices(items).slice(1)).toEqual([
+      ['create', null],
+      ['map', id(1)],
+      ['map', items[1]?.objectId],
+    ]);
+  });
+
+  it('when a wider field is created for two sources', () => {
+    const items = confirm(
+      {
+        types: [{ key: 't', label: 'Thing', pluralLabel: '' }],
+        fields: [
+          wish('a', 'Fax', { type: 'phone' }),
+          wish('b', 'Fax', { owner: { typeId: THING } }),
+        ],
+      },
+      live,
+    );
+    expect(choices(items).slice(1)).toEqual([
+      ['map', items[2]?.objectId],
+      ['create', null],
+    ]);
+  });
 });
