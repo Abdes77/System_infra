@@ -29,10 +29,14 @@ export const GATE_LIMITS = Object.freeze({
  *   their object and are judged per object only.
  * - The counts may cover the last 24 hours together with the run, so that hourly runs cannot each
  *   stay just under the limits; that is the caller's choice.
+ * - A count that is not a whole number from 0 on is a `RangeError`: the caller's mistake. Every
+ *   comparison with `NaN` is false and a negative count lowers the sum, so such a run would go.
  * - It judges counts only. `plan_changed`, `needs_new` and `quota_exceeded` are asked by the job
  *   (TIMPD; contract C7.6).
  */
 export function judgeRun({ objects }: GateCounts, { openHolds }: GateFacts): GateAnswer {
+  for (const object of objects) for (const count of COUNTS) mustBeCount(count, object[count]);
+  mustBeCount('openHolds', openHolds);
   const total = addedUp(objects);
   // In the order of `GateReason`: the reasons come out in the order of these lines.
   const holds: Record<GateReason, boolean> = {
@@ -44,6 +48,12 @@ export function judgeRun({ objects }: GateCounts, { openHolds }: GateFacts): Gat
   };
   const reasons = (Object.keys(holds) as GateReason[]).filter((reason) => holds[reason]);
   return reasons.length === 0 ? { go: true } : { go: false, reasons };
+}
+
+const COUNTS = ['links', 'updates', 'creates', 'values', 'cleared', 'rows', 'problems'] as const;
+
+function mustBeCount(name: string, count: number): void {
+  if (!Number.isSafeInteger(count) || count < 0) throw new RangeError(`${name} is ${count}`);
 }
 
 /** More than the number and more than the share, compared in whole numbers. */

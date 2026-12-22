@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T02:45:02Z",
   "runner": "01Mqro96aJiCZMpH8AwKCg1q",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPD1S05",
+    "phase": "review",
+    "attempt": 2,
+    "base": "528ec9017ddf5d4f6f9e29bc8d4c44e58e76529d",
+    "issued": false,
+    "issued_at": "2026-12-22T10:37:59Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPD1S01": {
       "status": "done",
@@ -48,7 +57,7 @@
     },
     "TIMPD1S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPD1S06": {
       "status": "todo",
@@ -65,5 +74,13 @@
     "TIMPD1S06"
   ],
   "watchdog": "trig_01Wvjz9eCdJp7ouyfVKVcuBM",
-  "runner_started_at": "2026-12-22T02:45:04Z"
+  "runner_started_at": "2026-12-22T02:45:04Z",
+  "last_failure": {
+    "id": "TIMPD1S05",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node -e 'const r=require(\"fs\").readFileSync(\"autobuild/reports/TIMPD1S05.md\",\"utf8\").split(\"\\n\");const bad=[];for(const l of [\"Examined:\", \"Findings:\"])if(!r.some((x)=>x.replace(/^[-*\\s]+/,\"\").startsWith(l)))bad.push(\"the report has no line that begins \"+l);const v=r.filter((x)=>x.startsWith(\"Verify:\"));if(v.length!==1||v[0].trimEnd()!==\"Verify: exit 0\")bad.push(\"the report needs exactly one line Verify: exit 0, found: \"+JSON.stringify(v));if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}'\" exited with code 1 (twice in a row). Last output:\nthe report has no line that begins Examined:\nthe report has no line that begins Findings:",
+    "log": "autobuild/logs/TIMPD1S05.build.1.log",
+    "at": "2026-12-22T10:37:59Z"
+  }
 }

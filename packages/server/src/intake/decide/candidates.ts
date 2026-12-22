@@ -29,6 +29,8 @@ const SEVERAL = -1;
  *   any rule.
  * - `several_records` gives all ids that come into question, which can be a single one; cutting a
  *   long list is the caller's. Rows with the same key may share one list: copy it to change it.
+ *   Where several fields name records, the list is made when it is read: with a key of thousands
+ *   of records on thousands of rows, all lists at once would fill the memory.
  */
 export function matchRows({ rows, holders, taken }: MatchInput): Map<number, RowMatch> {
   // Per record without a link, the row that reaches it by any key, or that several do.
@@ -51,7 +53,7 @@ export function matchRows({ rows, holders, taken }: MatchInput): Map<number, Row
     if (list.length === 1) {
       if (taken.has(only)) return null;
       reach(only, row);
-      return { free: list, unclear: false };
+      return { free: [only], unclear: false };
     }
     let crowd = crowds[field]?.get(key);
     if (!crowd) {
@@ -85,10 +87,11 @@ export function matchRows({ rows, holders, taken }: MatchInput): Map<number, Row
     return { by, says };
   });
 
+  const together = joiner();
   const answers = new Map<number, RowMatch>();
   for (const [row, { by, says }] of said.entries()) {
     const { rowNo } = rows[row] as MatchInput['rows'][number];
-    answers.set(rowNo, answerOf(by, says, reachedBy));
+    answers.set(rowNo, answerOf(by, says, reachedBy, together));
   }
   return answers;
 }
@@ -97,13 +100,19 @@ function answerOf(
   by: number,
   says: readonly Named[],
   reachedBy: ReadonlyMap<string, number>,
+  together: (says: readonly Named[]) => string[],
 ): RowMatch {
   const recordId = says[0]?.free[0];
   if (recordId === undefined) return { found: 'none' };
   // A later field that is unclear counts too: the answer must not depend on which of its holders
   // was linked first.
   if (says.some(({ free, unclear }) => unclear || free[0] !== recordId)) {
-    return { found: 'several_records', recordIds: together(says) };
+    return {
+      found: 'several_records',
+      get recordIds() {
+        return together(says);
+      },
+    };
   }
   // The other rows count whatever their own answer is: one that waits for a person may still be
   // the one this record belongs to.
@@ -112,11 +121,18 @@ function answerOf(
 }
 
 /**
- * The free records of all fields, each once, sorted. The list of a single field is given as it is:
- * a copy for each of thousands of rows with one key of thousands of records would fill the memory.
+ * Gives the free records of all fields of a row, each once, sorted. The list of a single field is
+ * given as it is, and the list made last is kept: rows that have the same keys get the same one,
+ * and reading one answer twice makes it once.
  */
-function together(says: readonly Named[]): string[] {
-  const [first, ...later] = says;
-  if (first && later.length === 0) return first.free as string[];
-  return [...new Set(says.flatMap(({ free }) => free))].sort();
+function joiner(): (says: readonly Named[]) => string[] {
+  let last: { says: readonly Named[]; ids: string[] } = { says: [], ids: [] };
+  return (says) => {
+    const [first, ...later] = says;
+    if (first && later.length === 0) return first.free as string[];
+    if (says.length !== last.says.length || says.some((named, i) => named !== last.says[i])) {
+      last = { says, ids: [...new Set(says.flatMap(({ free }) => free))].sort() };
+    }
+    return last.ids;
+  };
 }

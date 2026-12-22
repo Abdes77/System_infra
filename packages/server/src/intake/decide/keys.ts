@@ -11,7 +11,7 @@ import type { MatchType, Stored } from './types.ts';
 const TEXT_KEYS: Readonly<Record<Exclude<MatchType, 'number'>, (value: string) => string | null>> =
   {
     email: normalizeEmailKey,
-    phone: normalizePhoneKey,
+    phone: telephoneKey,
     url: webAddressKey,
     text: textKey,
   };
@@ -29,7 +29,8 @@ export function isMatchType(fieldType: FieldTypeKey): fieldType is MatchType {
  * A telephone number without a country code has no key: the country is not known here, and a guess
  * could join two people. A web address with a query has none either: `profile.php?id=1` and
  * `profile.php?id=2` are two people, so the query cannot be left out, and keeping it would make
- * tracking parameters part of the key.
+ * tracking parameters part of the key. For the same reason a number with an extension and a web
+ * address with a page after its `#` have none.
  */
 export function matchKey(fieldType: FieldTypeKey, value: Stored): string | null {
   if (!isMatchType(fieldType)) return null;
@@ -48,6 +49,24 @@ export function keyHash(projectId: string, key: string): string {
 }
 
 /**
+ * What shows an extension: a `#`, or a digit somewhere after a letter or after one of the marks
+ * that stand before an extension (`ext. 12`, `x12`, `;ext=12`, `,12`, `~12`). Looked for from the
+ * start only, so that a long text in the place of a number takes no time.
+ */
+const EXTENSION = /^[^\p{L}#*;,~]*(?:#|[\p{L}*;,~]\P{Nd}*\p{Nd})/u;
+
+/**
+ * The normalizer of the inbox leaves an extension out, and then everybody behind one switchboard
+ * would have the same number. NFKC, for the wide forms of the marks.
+ */
+function telephoneKey(value: string): string | null {
+  return EXTENSION.test(value.normalize('NFKC')) ? null : normalizePhoneKey(value);
+}
+
+/** `#/people/17` and `#!people/17`: the page of a site that keeps its addresses after the `#`. */
+const PAGE_IN_FRAGMENT = /^#[/!]./;
+
+/**
  * Host and path. The path stays because two businesses whose web address is a page of the same
  * social network are two, and it keeps its case because a server may tell the two apart.
  */
@@ -59,13 +78,22 @@ function webAddressKey(value: string): string | null {
     return null;
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-  if (url.search !== '') return null;
+  if (url.search !== '' || PAGE_IN_FRAGMENT.test(url.hash)) return null;
+  // `http://www.` is what a form shows before anybody types: it is nobody's address.
+  if (/^www\.?$/.test(url.hostname)) return null;
   return url.host.replace(/^www\./, '') + url.pathname.replace(/\/$/, '');
 }
 
-/** Accents and hyphens stay: without them two names could become one. */
+/** Characters nobody sees: controls, joiners, spaces without width, fillers. */
+const HIDDEN = /[\p{C}\p{Default_Ignorable_Code_Point}]/gu;
+
+/**
+ * Accents, hyphens and hidden characters stay: without them two names could become one. A text
+ * without a letter or a digit (`---`) is no name but a sign that there is none.
+ */
 function textKey(value: string): string | null {
   const text = value.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const seen = text.replace(HIDDEN, '');
   // Counted in characters, not in the units JavaScript stores them in.
-  return [...text].length < 3 ? null : text;
+  return [...seen].length < 3 || !/[\p{L}\p{N}]/u.test(seen) ? null : text;
 }
