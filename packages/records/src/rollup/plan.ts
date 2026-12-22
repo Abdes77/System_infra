@@ -12,7 +12,7 @@ import {
   TOTALS_ROLLUPS_PER_TENANT,
   TOTALS_ROLLUPS_PER_TYPE,
 } from './constants.ts';
-import { fieldTypeIn, toConstraints } from './constraints.ts';
+import { fieldTypeIn, mayBeStored, storedTypeIn, toConstraints } from './constraints.ts';
 import { defHash } from './match.ts';
 import type { ExistingRollup, PlannedRollup, PlanRole, RollupDef, TotalsShape } from './types.ts';
 
@@ -31,7 +31,8 @@ const PLACEHOLDER_SCOPE = {
  * The fields a role's read rule needs as dimensions of a rollup of `type`, sorted; `[]` for a rule
  * that reads every record; `'unmappable'` when the role reads nothing (`read` absent, `allow` not
  * true), reads through link rules (`via`: branches admit records the condition does not), or has
- * a condition that `toConstraints` does not reduce with placeholder values, or that sets a field
+ * a condition that `toConstraints` does not reduce with placeholder values, that constrains a
+ * computed field (never in stored totals, so the rule is served live), or that sets a field
  * no rollup can have as a dimension (the system field `id`, a field that is not groupable). A
  * range field is never a dimension (design 2.4 rule 2 serves it only as the date field). The rule
  * must already be passed through `expandRoleVars` of `@erp/permissions` with placeholder
@@ -51,7 +52,7 @@ export function scopeFieldsOf(
     if (e instanceof ExprError) return 'unmappable';
     throw e;
   }
-  const typeOf = fieldTypeIn(type);
+  const typeOf = storedTypeIn(type);
   const constraints = toConstraints(when, PLACEHOLDER_SCOPE, typeOf);
   if (!constraints) return 'unmappable';
   const fields: string[] = [];
@@ -129,7 +130,7 @@ function grainOf(dateField: string | null, type: RecordTypeDef): RollupDef['grai
   return cls === 'date' ? 'day' : cls === 'dateTime' ? 'hour' : null;
 }
 
-/** Step 1: the plannable shapes of known types that fit one rollup alone. */
+/** Step 1: the plannable shapes of known types that fit one rollup alone, no field computed. */
 function plannableShapes(
   shapes: readonly TotalsShape[],
   types: Map<string, RecordTypeDef>,
@@ -142,6 +143,8 @@ function plannableShapes(
     const dims = sortedUnique(s.dims);
     const measures = sortedUnique(s.measures);
     if (dims.length > TOTALS_MAX_DIMS || measures.length > TOTALS_MAX_MEASURES) continue;
+    const fields = [...dims, ...measures, ...(s.dateField === null ? [] : [s.dateField])];
+    if (!fields.every((ref) => mayBeStored(type, ref))) continue;
     out.push({ typeId: s.typeId, dateField: s.dateField, dims, measures });
   }
   return out;
@@ -214,8 +217,8 @@ function addScopeDims(group: Group, needs: Map<string, number> | undefined): voi
 /**
  * Design 2.17: the rollups to keep, to create and to mark unneeded. Only shapes of `types` are
  * planned; roles count for a type when `scopeFieldsOf` maps their read rule. `create` never holds
- * two definitions with one hash, nor a definition an existing rollup has (active, or switched off
- * for `no_saving` or by staff); staff rollups are never unneeded.
+ * two definitions with one hash, nor a definition an existing rollup has (active, switched off
+ * for `no_saving` or by staff, or failed on bad data); staff rollups are never unneeded.
  */
 export function planRollups(input: PlanInput): PlanResult {
   const types = typesById(input.types);
@@ -253,6 +256,8 @@ export function planRollups(input: PlanInput): PlanResult {
   for (const r of input.existing) {
     if (ACTIVE.has(r.state)) active.set(r.defHash, [...(active.get(r.defHash) ?? []), r.id]);
     else if (r.state === 'disabled' && FINAL_REASONS.has(r.reason ?? '')) refused.add(r.defHash);
+    // The same definition would fail on the same data every day; staff can rebuild it.
+    else if (r.state === 'failed' && r.reason === 'data') refused.add(r.defHash);
   }
 
   // Step 5: the most used definitions first, within the limits per type and per tenant.
