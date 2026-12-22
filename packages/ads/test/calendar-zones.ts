@@ -42,10 +42,35 @@ function changesOf(year: number, zone: string): number[] {
   return found;
 }
 
+const NewFormat = Intl.DateTimeFormat;
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** `new Intl.DateTimeFormat(...)`, but the same arguments give the formatter made for them before. */
+function keptFormat(locale?: string, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = JSON.stringify([locale, options]);
+  const format = formats.get(key) ?? new NewFormat(locale, options);
+  formats.set(key, format);
+  return format;
+}
+
+/**
+ * The reference: `localDay` itself. Nearly all of its 0.1 ms goes into the two formatters it makes anew
+ * at every call, so while it runs, and only then, it gets the ones of its earlier calls. The slow test
+ * calls it without this.
+ */
+export function referenceDay(at: number, zone: string): string {
+  Intl.DateTimeFormat = keptFormat as unknown as typeof Intl.DateTimeFormat;
+  try {
+    return localDay(new Date(at), zone);
+  } finally {
+    Intl.DateTimeFormat = NewFormat;
+  }
+}
+
 /** Compares `localDayAt` with the reference; one line per difference. */
 export function differences(instants: number[], zone: string): string[] {
   return instants.flatMap((at) => {
-    const expected = localDay(new Date(at), zone);
+    const expected = referenceDay(at, zone);
     const got = localDayAt(at, zone);
     return got === expected ? [] : [`${iso(at)}: ${got}, not ${expected}`];
   });

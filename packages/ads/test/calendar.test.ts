@@ -1,6 +1,5 @@
 // The calendar (Q41.109). The comparison with `localDay` of `@erp/money` is written in
-// `calendar-zones.ts` and stands in two files, because a file runs on one processor: the first six zones
-// here, the other six in `calendar-2.test.ts`.
+// `calendar-zones.ts`.
 import * as fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -24,7 +23,7 @@ const utc = (text: string) => Date.parse(text);
 const lengthInHours = (day: string, zone: string) =>
   (dayStart(addDays(day, 1), zone) - dayStart(day, zone)) / HOUR;
 
-againstLocalDay(ZONES.slice(0, 6));
+againstLocalDay(ZONES);
 
 describe('days the clock makes odd', () => {
   it('a skipped midnight: the day starts at 01:00', () => {
@@ -44,6 +43,25 @@ describe('days the clock makes odd', () => {
     const start = dayStart('1912-01-01', 'Africa/Abidjan');
     expect(iso(start)).toBe('1912-01-01T00:16:08.000Z');
     expect(differences([start - 1, start], 'Africa/Abidjan')).toEqual([]);
+  });
+
+  it('a midnight put back before it is reached, by a change that is not on the hour', () => {
+    // Algiers, 11 March 1911: from Paris time, 9 min 21 s ahead of UTC, to UTC; 00:00 becomes 23:50:39
+    const zone = 'Africa/Algiers';
+    const change = utc('1911-03-10T23:50:39Z');
+    const start = dayStart('1911-03-11', zone);
+    expect(iso(start)).toBe('1911-03-11T00:00:00.000Z');
+    expect(localDayAt(change, zone)).toBe('1911-03-10');
+    expect(differences([change - 1, change, start - 1, start], zone)).toEqual([]);
+  });
+
+  it('a midnight skipped as far from UTC as 12 hours', () => {
+    // Kamchatka, 1 April 1984: 00:00 at +12 becomes 01:00 at +13
+    const zone = 'Asia/Kamchatka';
+    const start = dayStart('1984-04-01', zone);
+    expect(iso(start)).toBe('1984-03-31T12:00:00.000Z');
+    expect(localDayAt(start - 1, zone)).toBe('1984-03-31');
+    expect(differences([start - 1, start], zone)).toEqual([]);
   });
 
   it('a repeated midnight: the day starts at the first one', () => {
