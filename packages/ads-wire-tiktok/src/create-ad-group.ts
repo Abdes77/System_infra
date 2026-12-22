@@ -100,6 +100,8 @@ function strangeIn(sent: Body, data: unknown, marker: string): string | undefine
   if (!sameList(sent, data, 'placements')) return 'placements';
   const spec = at(data, 'targeting_spec');
   if (spec === undefined) return undefined;
+  // Stated, but as nothing: our places are not in it.
+  if (typeof spec !== 'object' || spec === null || Array.isArray(spec)) return 'targeting_spec';
   // Only what was sent: TikTok adds its own defaults to the rest.
   const wanted = Object.entries(sent.targeting_spec as Body).filter(
     ([, value]) => value !== undefined,

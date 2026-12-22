@@ -4,7 +4,7 @@
 import { at, idAt, textAt } from './answer.ts';
 import { missing } from './errors.ts';
 import { holds } from './marker.ts';
-import { checkPage, readRows } from './paging.ts';
+import { checkPage, endsEarly, readRows } from './paging.ts';
 import { checkId, refuse } from './refuse.ts';
 import { get } from './request.ts';
 import type { WireAccount, WireAnswer, WireContext, WireRequest, WireResponse } from './wire.ts';
@@ -32,6 +32,8 @@ export interface BcAccount {
 export interface BcAccountsPage {
   rows: BcAccount[];
   nextPage: number | null;
+  /** TikTok ends the list here and counts more accounts than it gave: one not found may exist. */
+  isShort: boolean;
 }
 
 /** `keyword` is searched in names and ids; null lists every account. */
@@ -92,5 +94,6 @@ export function parseBcAccounts(
       ) as BcAccount['balance'],
     });
   }
-  return { ok: true, value: { rows, nextPage: read.nextPage } };
+  const isShort = endsEarly(read, page, PAGE_SIZE);
+  return { ok: true, value: { rows, nextPage: read.nextPage, isShort } };
 }

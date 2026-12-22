@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:27:14Z",
   "runner": "01LiNex1EhHMYJobptab1jmU",
   "lean": true,
-  "current": {
-    "id": "TADTS14",
-    "phase": "review",
-    "attempt": 1,
-    "base": "04652755fb3602840ba83abf71fbfb64a64ec944",
-    "issued": false,
-    "issued_at": "2026-12-22T13:40:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADTS01": {
       "status": "done",
@@ -136,8 +127,12 @@
       "review": "applied"
     },
     "TADTS14": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T14:33:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADTS15": {
       "status": "todo",
@@ -165,5 +160,6 @@
   ],
   "watchdog": "trig_01SUQ3GSQj21gNstP6qX9JMK",
   "runner_started_at": "2026-12-22T00:27:17Z",
-  "taken_over_at": "2026-12-22T06:39:28Z"
+  "taken_over_at": "2026-12-22T06:39:28Z",
+  "reason": "merging main before the acceptance step"
 }

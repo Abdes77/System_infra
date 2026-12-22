@@ -4,9 +4,12 @@ import { missing } from './errors.ts';
 import { refuse } from './refuse.ts';
 import type { WireError, WireResponse } from './wire.ts';
 
-export type RowsPage =
-  | { ok: true; rows: unknown[]; nextPage: number | null; pageInfo: unknown }
-  | { ok: false; error: WireError };
+interface Rows {
+  rows: unknown[];
+  nextPage: number | null;
+  pageInfo: unknown;
+}
+export type RowsPage = ({ ok: true } & Rows) | { ok: false; error: WireError };
 
 /** The page number of a cursor; TikTok counts from 1. */
 export function checkPage(page: number): number {
@@ -37,4 +40,16 @@ export function readRows(
   const total = wholeAt(pageInfo, 'total_number') ?? 0;
   if (rows.length === 0 && page === 1 && total > 0) return { ok: false, error: missing(key) };
   return { ok: true, rows, nextPage: page < pages ? page + 1 : null, pageInfo };
+}
+
+/**
+ * Whether TikTok ends the list here and yet counts more rows than it gave. What is missing would go
+ * on spending unseen, and what we made would be made a second time. The page size is the one TikTok
+ * states, should it give smaller pages than asked for.
+ */
+export function endsEarly({ rows, nextPage, pageInfo }: Rows, page: number, size: number): boolean {
+  if (nextPage !== null) return false;
+  const stated = wholeAt(pageInfo, 'page_size') ?? size;
+  const each = stated >= 1 && stated <= size ? stated : size;
+  return (page - 1) * each + rows.length < (wholeAt(pageInfo, 'total_number') ?? 0);
 }

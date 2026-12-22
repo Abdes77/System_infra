@@ -135,7 +135,8 @@ function hasOwnChanges(sent: Body, data: unknown): boolean {
 
 /**
  * The first field in which the ad speaks for somebody else or leads elsewhere: another account,
- * ad group or name, another identity, a video that was not sent, another address or form.
+ * ad group or name, another identity, a video that was not sent or one too few, another address or
+ * form.
  */
 function strangeIn(sent: Body, data: unknown, input: CreateAdInput): string | undefined {
   const strange = strangeField(data, {
@@ -160,7 +161,12 @@ function strangeIn(sent: Body, data: unknown, input: CreateAdInput): string | un
   }
   const videos = input.videos.map(({ platformId }) => platformId);
   const shown = infos.map((info) => at(at(info, 'video_info'), 'video_id') ?? null);
-  if (shown.some((video) => video !== null && !videos.includes(String(video)))) return 'video_id';
+  const named = shown.filter((video) => video !== null).map(String);
+  if (named.some((video) => !videos.includes(video))) return 'video_id';
+  // An entry without a video's id may stand for any of ours; beyond those, one is missing.
+  const absent = new Set(videos.filter((video) => !named.includes(video)));
+  const isStated = at(data, 'creative_list') !== undefined;
+  if (isStated && absent.size > shown.length - named.length) return 'creative_list';
 
   for (const [list, key] of DESTINATIONS) {
     const stated = at(data, list);

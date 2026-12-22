@@ -109,7 +109,9 @@ export const findAccounts = operation<Page & { marker: string | null }, Paged<Wi
     const page = pageOf(cursor);
     const read = parseBcAccounts(ctx, ctx.accountId, page, keywordOf(marker), response);
     if (!read.ok) return read;
-    const { rows, nextPage } = read.value;
+    const { rows, nextPage, isShort } = read.value;
+    // "Nothing found" leads to opening the account a second time.
+    if (isShort) return { ok: false, error: missing('advertiser_account_list') };
     const nextCursor = nextPage === null ? null : cursorOf('accounts', nextPage);
     return { ok: true, value: { items: rows.map(({ account }) => account), nextCursor } };
   },
@@ -147,13 +149,14 @@ export const readBalance = operation<{ accountId: string }, { balanceMinor: numb
     // The keyword is an id and stands in no name, so the rows are compared here.
     const read = parseBcAccounts(ctx, ctx.accountId, 1, null, response);
     if (!read.ok) return read;
-    const { rows, nextPage } = read.value;
+    const { rows, nextPage, isShort } = read.value;
     const [row, another] = rows.filter(({ account }) => account.accountId === accountId);
     if (nextPage !== null || another !== undefined) {
       const message = `TikTok found more than one place for account ${accountId}`;
       return { ok: false, error: errorOf('answer_ambiguous', message) };
     }
     if (row === undefined) {
+      if (isShort) return { ok: false, error: missing('advertiser_account_list') };
       const message = `The Business Center does not list account ${accountId}`;
       return fault('notFound', 'account_not_listed', message, 'accountId');
     }

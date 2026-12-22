@@ -8,12 +8,12 @@
 // Whatever is read here decides how much may be spent. So what is unclear counts as running and
 // without a known budget, never as paused, removed or cheap.
 import { fromAmount } from './amount.ts';
-import { at, idAt, listAt, textAt, wholeAt } from './answer.ts';
+import { at, idAt, listAt, textAt } from './answer.ts';
 import { cursorOf, readCursor } from './cursor.ts';
 import { dayInZone } from './days.ts';
 import { missing } from './errors.ts';
 import { operation } from './operation.ts';
-import { checkPage, readRows } from './paging.ts';
+import { checkPage, endsEarly, readRows } from './paging.ts';
 import { checkId, refuse } from './refuse.ts';
 import { get } from './request.ts';
 import { differs, isOther } from './same.ts';
@@ -199,17 +199,6 @@ export type ObjectsPage =
   | { ok: false; error: WireError };
 
 /**
- * Whether TikTok ends the list here and yet counts more rows than it gave. What is missing would go
- * on spending unseen, and what we made would be made a second time. The page size is the one TikTok
- * states, should it give smaller pages than asked for.
- */
-function endsEarly(rows: number, page: number, info: unknown, size: number): boolean {
-  const stated = wholeAt(info, 'page_size') ?? size;
-  const each = stated >= 1 && stated <= size ? stated : size;
-  return (page - 1) * each + rows < (wholeAt(info, 'total_number') ?? 0);
-}
-
-/**
  * The rows of that page. On the ordinary path, those that the Smart+ path has too are dropped. A
  * row of another account or parent is an error: TikTok ignores without a word a filter that it
  * does not like, and then gives everything.
@@ -224,9 +213,7 @@ export function readObjects(
   const { pageSize, parent } = namesOf(kind);
   const read = readRows(response, 'list', page, pageSize);
   if (!read.ok) return read;
-  if (read.nextPage === null && endsEarly(read.rows.length, page, read.pageInfo, pageSize)) {
-    return { ok: false, error: missing('list') };
-  }
+  if (endsEarly(read, page, pageSize)) return { ok: false, error: missing('list') };
   const rows: ReadObject[] = [];
   for (const row of read.rows) {
     if (isOther(row, 'advertiser_id', ctx.accountId)) return differs('a list', 'advertiser_id');

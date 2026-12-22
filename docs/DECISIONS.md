@@ -5536,6 +5536,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS14: `readCsv` finds the line break itself and hands `csv-parse` bytes. Why: the browser build looks for the line break anew at each character and turns text into bytes slowly: 8 MB took up to 3.9 s, now 0.6 s. Over 300,000 random texts both ways gave the same rows.
 - TADTS14: `createAd` refuses a `finalUrl` that is no `http(s)` address (`not_supported`), and a result whose key looks like an e-mail address stays out (`id_invalid`), also when the result names no address. Why: both went to TikTok as they were.
 - TADTS14: `setStatus` stays a success when TikTok lists our object and another one as changed. Why: ours did stop; `change.test.ts` has held it so since TADTS09.
+- TADTS14: `findAccounts` is an error too when the list ends with fewer rows than `total_number` counts, and so is `readBalance` when the account is not among them; `listAccounts` gives what it has. Why: "nothing found" leads to opening a second account for the same customer, and `account_not_listed` is said as certain; a list to choose from does no such harm.
+- TADTS14: `createAd` is no success when the answer lists fewer of our videos than were sent, nor `createAdGroup` when it states a `targeting_spec` that is no object. Why: both state something else than what was asked.
 
 ## Chain C test repairs 3 (22 December 2026)
 

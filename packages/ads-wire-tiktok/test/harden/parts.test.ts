@@ -225,6 +225,32 @@ describe('one by one', () => {
     }
   });
 
+  it('an ad without one of the videos sent is not the ad asked for', () => {
+    const one = member('createAd');
+    for (const fixture of one.answers) {
+      const data = dataOf(fixture);
+      const answerFor = (videoIds: string[], creative_list: unknown) => {
+        const videos = videoIds.map((platformId) => ({ platformId, ratio: '9:16' }));
+        const input = { ...(fixture.input as object), videos };
+        return parse(one, { ...fixture, input }, { ...data, creative_list });
+      };
+      const shows = (video_id: string) => ({ creative_info: { video_info: { video_id } } });
+      const [a, b] = ['v0a0000g0000video0a', 'v0a0000g0000video0b'];
+      expect(answerFor([a, b], [shows(b), shows(a)]).ok).toBe(true);
+      expect(answerFor([a, a], [shows(a)]).ok).toBe(true);
+      // An entry that does not say which video it shows says nothing against ours.
+      expect(answerFor([a, b], [shows(a), {}]).ok).toBe(true);
+      for (const list of [[shows(a)], [shows(a), shows(a)], [{}], [], null, {}, 'x']) {
+        const answer = answerFor([a, b], list);
+        expect(answer.ok, `${fixture.file}: ${JSON.stringify(list)}`).toBe(false);
+        expect(!answer.ok && [answer.error.code, answer.error.field]).toEqual([
+          'answer_differs',
+          'creative_list',
+        ]);
+      }
+    }
+  });
+
   it('an ad group aimed at other people or places is not the one asked for', () => {
     const one = member('createAdGroup');
     for (const fixture of one.answers) {
@@ -236,6 +262,10 @@ describe('one by one', () => {
         [['targeting_spec', 'languages'], ['xx']],
         [['placements'], ['PLACEMENT_TIKTOK', 'PLACEMENT_PANGLE']],
         [['adgroup_name'], 'Somebody else [mk0000000000]'],
+        // Stated, but nothing in it that could be compared.
+        [['targeting_spec'], null],
+        [['targeting_spec'], []],
+        [['targeting_spec'], 'x'],
       ];
       for (const [path, value] of changes) {
         const answer = parse(one, fixture, withAt(data, path, value));

@@ -283,3 +283,56 @@ describe('the list of objects', () => {
     expect(codeOf(one, all, page(rows(2, { campaign_id: other }), info))).toBe(2);
   });
 });
+
+describe('the list of the Business Center', () => {
+  const find = member('manager.findAccounts');
+  const { ctx } = find.builds[0] as BuildFixture;
+  const MARKER = 'mk1234567890';
+  const row = (i: number) => ({
+    advertiser_id: `70000000000001${String(i).padStart(5, '0')}`,
+    advertiser_name: `Somebody else ${i}`,
+    advertiser_status: 'SHOW_ACCOUNT_STATUS_APPROVED',
+    currency: ctx.currency,
+    timezone: 'America/New_York',
+    account_balance: 10,
+  });
+  const rows = (count: number) => Array.from({ length: count }, (_, i) => row(i));
+  const page = (list: object[], info: object) =>
+    json({
+      advertiser_account_list: list,
+      page_info: { page: 1, page_size: 50, total_page: 1, ...info },
+    });
+  const codeOf = (one: Member, context: object, input: object, answer: ReturnType<typeof page>) => {
+    const read = one.operation.parse({ ...ctx, ...context }, input, answer);
+    return read.ok ? 'success' : `${read.error.code} ${read.error.outcome}`;
+  };
+
+  it('is not whole when TikTok counts more accounts than it gives', () => {
+    // "Nothing found" leads to opening a second account for the same customer.
+    const found = (cursor: string | null, answer: ReturnType<typeof page>) =>
+      codeOf(find, {}, { marker: MARKER, cursor }, answer);
+    expect(found(null, page([], { total_page: 0, total_number: 0 }))).toBe('success');
+    expect(found(null, page(rows(2), { total_number: 2 }))).toBe('success');
+    expect(found(null, page(rows(2), { total_number: 3 }))).toBe('answer_incomplete unknown');
+    // TikTok counts 120 accounts, but only one page of them.
+    expect(found(null, page(rows(50), { total_number: 120 }))).toBe('answer_incomplete unknown');
+    const second = { page: 2, total_page: 2, total_number: 60 };
+    expect(found('accounts:2', page(rows(10), second))).toBe('success');
+    expect(found('accounts:2', page(rows(9), second))).toBe('answer_incomplete unknown');
+    expect(found('accounts:2', page([], second))).toBe('answer_incomplete unknown');
+    // A page before the last leads on, and without the count nothing can be said.
+    expect(found(null, page(rows(3), { total_page: 2, total_number: 60 }))).toBe('success');
+    expect(found(null, page(rows(3), {}))).toBe('success');
+  });
+
+  it('does not say for certain that an account is missing when a row is', () => {
+    const one = member('manager.readBalance');
+    const input = { accountId: '7999999999999999999' };
+    const read = (total_number: number) => codeOf(one, {}, input, page(rows(1), { total_number }));
+    expect(read(1)).toBe('account_not_listed not_applied');
+    expect(read(2)).toBe('answer_incomplete unknown');
+    // An account that is there has its balance, whatever else is left out.
+    const own = { accountId: row(0).advertiser_id };
+    expect(codeOf(one, {}, own, page(rows(1), { total_number: 2 }))).toBe('success');
+  });
+});

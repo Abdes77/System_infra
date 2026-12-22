@@ -1126,6 +1126,7 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, createAdGroup: whether the answer gives back `targeting_spec`, `placements` and the goal exactly as they were sent. Anything else is read as unknown, and the ad group must then be read back.
 - TADT-5, createAd: whether the answer gives back the identity, the video ids, the landing address and the form exactly as they were sent. Anything else is read as unknown, and the ad must then be read back.
 - TADT-5, listLeads: whether `form_id` in the file is the `page_id` that was asked for. Until that is known the two are not compared, and a file of another form would not be noticed.
+- TADT-5, manager.findAccounts: whether `total_number` counts exactly the accounts that the list gives, with a keyword and without. A list that ends with fewer is read as an error.
 
 ## Part 40: switching in (imports)
 
