@@ -213,18 +213,24 @@ tenant id the server passes (tenancy.md §3). The report checks every item befor
 (`INVALID_BATCH`) and never names a request or confirmation column; the read answers the settings,
 a count of generated tables per tenant database and that tenant's requests only; `erp_client`
 holds no privilege on `platform.record_type_moves` or `platform.record_type_move_settings`.
-Residual risk as the row says: SQL run as `erp_client` can falsify a tenant's reported move
-state, never a staff request. Proof: `packages/server/test/isolation/record-type-moves.test.ts`
+Residual risk of the kind the row lists: SQL run as `erp_client` can, with a tenant's id, falsify
+that tenant's reported move state (never a staff request) and read its moved type ids, the times of
+its staff requests and the table count of its database. Proof: `packages/server/test/isolation/record-type-moves.test.ts`
 (K1, cases 2 and 3), `client-functions.test.ts` (both pinned under CF-8), `platform-api.test.ts`.
 
 Generated tables (track TS10A, design part 33, TS10AS09): the tables `tenant.rt_m_<40 hex>` are
-made from data, as `erp_migrator`, by the generated-migrations phase of `pnpm db:migrate`. Only
-checked ids and the kind enum become names (`render.ts`, with a final check of the text against
-its templates); the name derives from the tenant id of the phase's own transaction, never from a
+made from data, as `erp_migrator`, by the generated-migrations phase of `pnpm db:migrate`. Of the
+data only checked ids become names, and the kind enum picks a column type from a fixed map; the
+system columns copied from the json records table are checked against a name pattern and fixed
+types and defaults (`render.ts`, with a final check of the text against its templates); the table
+name derives from the tenant id of the phase's own transaction, never from a
 platform row; each table is protected by `tenant_fn.protect` (forced, one policy, `tenant_id`
 first) with the default privileges of schema `tenant` (`erp_dispatch` none), so the isolation
 probe and `tenant_fn.purge_tenant` reach it as any table of that schema; the app roles cannot set
-a table name, a column `added` or an index `ready` (the triggers of `3301`). Proof:
+a table name, a column `added` or an index `ready` (the triggers of `3301`); of a placement's
+`last_error`, which the app roles may write with any json, only a code and ids in the shape of the
+report reach the platform row, so one tenant's value neither stops the phase for another tenant
+nor carries text to staff. Proof:
 `record-type-moves.test.ts` (K1, cases 1 and 4 to 8, the generated ones on the target `moved`).
 
 ## Restoring one tenant (track TRST1)

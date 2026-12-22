@@ -13,7 +13,8 @@
 //      privileges of schema `tenant` (`erp_dispatch` none), row security keeps tenant B's rows
 //      from A, and `tenant_fn.purge_tenant` removes one tenant's rows;
 //   7. on `moved`, a forged platform row naming tenant B for a type placed only in A makes no
-//      table named for B;
+//      table named for B; and a tenant's own `last_error` neither stops the phase for another
+//      tenant nor reaches the platform row unless it has the shape the report function takes;
 //   8. the guard of TS10AS01 (`generatedTablesIn`) finds a planted generated table.
 //
 // The isolation-probe job (`probeIsolation`, part 11) and `tenant_fn.purge_tenant` (0003) reach
@@ -104,9 +105,17 @@ async function attempt(
 const counted = (dml: string): string =>
   `with x as (${dml} returning 1) select count(*)::int as n from x`;
 
-const DENIED: Refusal = {
+/**
+ * Both refusals are SQLSTATE 42501, so each case names the one it means: a missing grant must not
+ * pass for row security, nor the other way round.
+ */
+const rowSecurity = (table: string): Refusal => ({
   code: '42501',
-  message: expect.stringMatching(/^(permission denied|new row violates row-level security)/),
+  message: `new row violates row-level security policy for table "${table}"`,
+});
+const NO_PRIVILEGE: Refusal = {
+  code: '42501',
+  message: expect.stringMatching(/^permission denied for (schema platform|table record_type_move)/),
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -157,7 +166,7 @@ describe('1. the tenant tables of 3301 are reached by the table cases through th
           return out;
         });
         expect(answers, db.name).toEqual(
-          Object.fromEntries(MOVE_TABLES.map((t) => [t, { own: 1, other: DENIED }])),
+          Object.fromEntries(MOVE_TABLES.map((t) => [t, { own: 1, other: rowSecurity(t) }])),
         );
       }
     });
@@ -449,7 +458,7 @@ describe('3. erp_client holds no privilege on platform.record_type_moves and pla
       return out;
     });
     const expected: Record<string, Refusal> = {};
-    for (const key of Object.keys(answers)) expected[key] = DENIED;
+    for (const key of Object.keys(answers)) expected[key] = NO_PRIVILEGE;
     expect(Object.keys(answers)).toHaveLength(8);
     expect(answers).toEqual(expected);
   });
@@ -726,13 +735,10 @@ const idRefused = (message: string) => ({
 });
 
 /** Every double-quoted identifier of `sql` that is neither a generated name nor a fixed word. */
-function strayIdentifiers(sql: string, ids: string[]): string[] {
+function strayIdentifiers(sql: string): string[] {
   const out: string[] = [];
-  for (const [, name = ''] of sql.matchAll(/"([^"]*)"/g)) {
-    // The comment's JSON keys and values sit inside one single-quoted string, not identifiers.
-    if (['tenantId', 'typeId', 'plan', ...ids].includes(name) || /^[0-9a-f]{64}$/.test(name)) {
-      continue;
-    }
+  // Without its string literals: the JSON of the table comment holds double quotes, no identifiers.
+  for (const [, name = ''] of sql.replace(/'[^']*'/g, "''").matchAll(/"([^"]*)"/g)) {
     if (!(IDENTIFIER.test(name) || FIXED_WORDS.has(name)) || name.length > 63) out.push(name);
   }
   for (const [, name = ''] of sql.matchAll(/tenant_fn\.protect\('tenant\.([^']*)'\)/g)) {
@@ -881,11 +887,18 @@ describe('5. the renderer refuses hostile plans, and the identifier pattern hold
   it('for 60 seeded plans and tenants, every identifier rendered by create, columns, index and parity keeps the pattern, and a hostile change of each plan is refused', () => {
     const next = seeded(0x51a09);
     const stray: string[] = [];
-    const accepted: string[] = [];
+    // Each change with the reason the renderer must give for it: another error is no refusal.
+    const reasons = [
+      'plan refused (invalid_format at columns.[0].fieldId)',
+      'plan refused (invalid_format at typeId)',
+      'plan refused (invalid_value at columns.[0].kind)',
+      'plan refused (custom at columns)',
+      'plan refused (unrecognized_keys at columns.[0])',
+    ];
+    const picked = new Set<number>();
     for (let i = 0; i < 60; i++) {
       const tenantId = uuidOf(next);
       const p = planOf(next);
-      const ids = [tenantId, p.typeId];
       const rendered = [
         renderCreate({ tenantId, plan: p, base: BASE, n: 1 }),
         renderColumns({ tenantId, plan: p, fieldIds: p.columns.map((c) => c.fieldId), n: 2 }),
@@ -909,10 +922,11 @@ describe('5. the renderer refuses hostile plans, and the identifier pattern hold
       for (const m of rendered) {
         expect(m.tableName).toBe(generatedTableName(tenantId, p.typeId));
         expect(m.name).toMatch(/^g_rt_m_[0-9a-f]{40}_(create|columns|index|parity)_[1-9][0-9]*$/);
-        stray.push(...strayIdentifiers(m.sql, ids).filter((n) => n !== 'archived_at'));
+        stray.push(...strayIdentifiers(m.sql).filter((n) => n !== 'archived_at'));
       }
       // One hostile change per plan, chosen by the generator.
-      const pick = Math.floor(next() * 5);
+      const pick = Math.floor(next() * reasons.length);
+      picked.add(pick);
       const hostile = structuredClone(p) as unknown as Record<string, unknown> & {
         columns: Record<string, unknown>[];
       };
@@ -922,10 +936,13 @@ describe('5. the renderer refuses hostile plans, and the identifier pattern hold
       if (pick === 2) first.kind = 'text); drop table x; --';
       if (pick === 3) hostile.columns.push({ ...first });
       if (pick === 4) first.collate = 'C';
-      if (refusal(() => create(hostile)) === 'accepted') accepted.push(`plan ${i}, change ${pick}`);
+      expect(
+        refusal(() => create(hostile)),
+        `plan ${i}, change ${pick}`,
+      ).toEqual(planRefused(reasons[pick] as string));
     }
     expect(stray).toEqual([]);
-    expect(accepted).toEqual([]);
+    expect(picked.size, 'every change was tried').toBe(reasons.length);
   });
 });
 
@@ -1191,9 +1208,9 @@ describe('6. on moved, a generated table made by the phase is a tenant table: pr
         updateB: 0,
         updateBRowInA: 0,
         deleteB: 0,
-        moveOwnRowToB: DENIED,
-        insertBIntoB: DENIED,
-        insertBIntoA: DENIED,
+        moveOwnRowToB: rowSecurity(w.tableA),
+        insertBIntoB: rowSecurity(w.tableB),
+        insertBIntoA: rowSecurity(w.tableA),
         insertOwn: 1,
       });
     });
@@ -1264,6 +1281,79 @@ describe("7. on moved, a forged platform row with tenant B's id for a type place
       movedEnv(),
     );
     expect(platformRowOfB).toEqual({ state: 'planned', ddl_pending: true });
+  }, 60_000);
+});
+
+describe("7b. on moved, what a tenant writes into its placement's last_error neither stops the phase for another tenant nor reaches the platform row", () => {
+  it('a text, and an object with text in it, written as erp_client: the tables of A and B are made, and the platform rows of A hold no such error; one of the reported shape is mirrored', async () => {
+    const { a, b } = await moved();
+    const mirrored = { code: 'value_not_castable', recordId: newId(), fieldId: newId() };
+    // Each last_error A writes, and what the platform row may hold of it.
+    const written: { typeId: string; value: unknown; expected: unknown }[] = [
+      { typeId: newId(), value: 'Jane Doe owes 500', expected: null },
+      { typeId: newId(), value: { code: 'x', message: 'Jane Doe owes 500' }, expected: null },
+      { typeId: newId(), value: { code: 'Jane Doe owes 500' }, expected: null },
+      { typeId: newId(), value: mirrored, expected: mirrored },
+    ];
+    const tables: string[] = [];
+    for (const { typeId, value } of written) {
+      const table = await seedPlanned(a, movedPlan(typeId));
+      movedTables.push(table);
+      tables.push(table);
+      const set = await withConn(
+        'client',
+        'tenant',
+        async (c) => {
+          await c.query('begin');
+          await c.query(SET, [a]);
+          const n = await attempt(
+            c,
+            counted(
+              'update tenant.record_type_placements set last_error = $2::text::jsonb where type_id = $1',
+            ),
+            [typeId, JSON.stringify(value)],
+          );
+          await c.query('commit');
+          return n;
+        },
+        movedEnv(),
+      );
+      expect(set, 'erp_client may write last_error').toBe(1);
+    }
+    // B's item comes after A's: the phase takes the tenants of a database by id.
+    expect(a < b).toBe(true);
+    const tableOfB = await seedPlanned(b, movedPlan(newId()));
+    movedTables.push(tableOfB);
+    tables.push(tableOfB);
+    const result = await applyGeneratedMigrations({
+      env: movedEnv(),
+      tenantIds: [a, b],
+      log: quiet,
+      retryPauseMs: 50,
+    });
+    expect({ applied: [...result.applied].sort(), failed: result.failed }).toEqual({
+      applied: tables.map((t) => `g_${t}_create_1`).sort(),
+      failed: [],
+    });
+    const rows = await withConn(
+      'migrator',
+      'platform',
+      (c) =>
+        c.query<{ type_id: string; ddl_pending: boolean; last_error: unknown }>(
+          `select type_id::text as type_id, ddl_pending, last_error from platform.record_type_moves
+            where tenant_id = $1 and type_id = any ($2::uuid[])`,
+          [a, written.map((w) => w.typeId)],
+        ),
+      movedEnv(),
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.type_id, r]))).toEqual(
+      Object.fromEntries(
+        written.map((w) => [
+          w.typeId,
+          { type_id: w.typeId, ddl_pending: false, last_error: w.expected },
+        ]),
+      ),
+    );
   }, 60_000);
 });
 

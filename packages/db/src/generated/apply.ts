@@ -752,6 +752,26 @@ async function applyIndexes(
   }
 }
 
+const ERROR_CODE = /^[a-z][a-z_]{0,39}$/;
+
+/**
+ * A placement's `last_error` as the platform row may hold it: `{ code, recordId?, fieldId? }`, the
+ * shape `platform_api.record_type_move_report` takes; null for anything else. The app roles write
+ * that column with any json: a value the platform table refuses would stop the phase for every
+ * tenant after this one, and free text would reach the staff page.
+ */
+function mirroredError(value: unknown): Record<string, string> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const out: Record<string, string> = {};
+  for (const [key, v] of Object.entries(value)) {
+    const pattern = key === 'code' ? ERROR_CODE : UUID;
+    if (!['code', 'recordId', 'fieldId'].includes(key)) return null;
+    if (typeof v !== 'string' || !pattern.test(v)) return null;
+    out[key] = v;
+  }
+  return out.code === undefined ? null : out;
+}
+
 /** What is still to do for a placement: a `create`, a `columns` or an `index`. */
 async function stillPending(sql: postgres.Sql, s: Settings, row: PendingRow) {
   return inTenant(sql, row.tenantId, s, async (tx) => {
@@ -766,7 +786,7 @@ async function stillPending(sql: postgres.Sql, s: Settings, row: PendingRow) {
           c.state === 'requested' || (c.index_state === 'requested' && c.state !== 'requested'),
       );
     }
-    return { pending, state: p.state, lastError: p.last_error ?? null };
+    return { pending, state: p.state, lastError: mirroredError(p.last_error) };
   });
 }
 
@@ -847,7 +867,7 @@ async function applyOne(
       now.pending,
       now.state,
       // An object or null: the driver serialises a jsonb parameter itself.
-      (error ?? now.lastError ?? null) as postgres.JSONValue,
+      (error ?? now.lastError) as postgres.JSONValue,
     ],
   );
 }
