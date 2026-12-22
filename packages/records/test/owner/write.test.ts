@@ -572,7 +572,27 @@ describe.each(STORAGES)('what setRecordOwner writes on %s storage', (storage) =>
     const fails = ruled(formulas, storage, `NOT (${next})`);
     const error = await refused(record.id, 'validation', () => give(depsOf(fails.schema), now));
     expect(issuesOf(error)).toEqual([{ path: '', code: 'rule_failed', ruleId: fails.ruleId }]);
-    expect(await give(depsOf(holds.schema), now)).toMatchObject({ ownerId: ANN, version: 3 });
+    // The giver is stored as the updater, not the colleague who was it before.
+    const given = await give(depsOf(holds.schema), now);
+    expect(given).toMatchObject({ ownerId: ANN, updatedBy: ME, version: 3 });
+    expect((await kept(record.id)).row).toMatchObject({ owner: ANN, updater: ME, version: 3 });
+  });
+
+  it('reads `now` in the update rule from the clock of the deps, as the store does', async () => {
+    const record = await mine();
+    const past: Expr = {
+      v: 1,
+      root: { op: 'lt', left: { field: 'createdAt' }, right: { var: 'now' } },
+    };
+    const at = (ms: number): RecordStoreDeps => ({
+      ...depsOf(plain, { update: { allow: true, when: past } }),
+      now: () => new Date(Date.parse(record.createdAt) + ms),
+    });
+    const update = () =>
+      createRecordStore(at(-60_000)).update(type.id, record.id, { expectedVersion: 1, values: {} });
+    await refused(record.id, 'forbidden', update);
+    await refused(record.id, 'forbidden', () => give(at(-60_000), record));
+    expect(await give(at(60_000), record)).toMatchObject({ ownerId: ANN, version: 2 });
   });
 
   it('refuses a new owner whose save value would mix currencies, unless the giver may not see it', async () => {
