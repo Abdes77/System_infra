@@ -1,6 +1,6 @@
 // Retained files (track T11F, docs/design/part-11.md 2.11 and 2.16): rows that must be kept after
 // they leave the database (the audit log of a deleted tenant for `audit_keep_years`, owner B4;
-// later the archived audit months of T11FS09) are written as JSON lines to one gzip file of the
+// the archived audit months of `archive.ts`) are written as JSON lines to one gzip file of the
 // ops store, `retained/<tenant>/<kind>/<name>.jsonl.gz`, through the resumable writer of
 // `writer.ts`, and registered in `platform.retained_archives` with its rows, bytes, SHA-256 and
 // `expires_at`. One function, `writeRetainedFile`, writes and registers one such file across as
@@ -282,9 +282,10 @@ const ISO = (column: string) =>
   `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ${column}`;
 
 /**
- * Registers a finished retained file in `platform.retained_archives` (a second call finds the
- * row and changes nothing) and answers the registered row. `finished` is the writer's answer;
- * null reads the object back for its size and SHA-256.
+ * Registers a finished retained file in `platform.retained_archives` and answers the registered
+ * row. A second call for a deletion's file finds the row and changes nothing; an archive's file has
+ * the same key each time its month is copied (T11FS09), so its row takes the new copy's facts.
+ * `finished` is the writer's answer; null reads the object back for its size and SHA-256.
  */
 export async function registerRetainedFile(
   tenantId: string,
@@ -304,7 +305,11 @@ export async function registerRetainedFile(
         expires_at)
      values ($1, $2::uuid, $3, $4, $5, $6::timestamptz, $7::timestamptz, $8, $9, $10,
              $11::timestamptz)
-     on conflict (object_key) do nothing`,
+     on conflict (object_key) do update
+       set period_from = excluded.period_from, period_to = excluded.period_to,
+           rows = excluded.rows, bytes = excluded.bytes, sha256 = excluded.sha256,
+           expires_at = excluded.expires_at, removed_at = null
+     where retained_archives.source = 'archive'`,
     [
       newId(),
       tenantId,

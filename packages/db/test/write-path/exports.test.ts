@@ -247,6 +247,10 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        // T11FS09: the owner side of the archive runs (`pnpm db:parts`; not exported from the entry):
+        // `platform.archive_runs` on a platform connection of the migrator; on a tenant database
+        // only whether a part exists. The drop itself is `dropArchivedPartOn` of dated-parts.ts.
+        'archive-drop.ts',
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
         // any transaction on the client pool of one tenant database.
         'change-feed.ts',

@@ -71,6 +71,18 @@ const rowsOf = (part: string): string =>
        from (select tenant_id, count(*) as n from ${part} group by tenant_id) s`,
   );
 
+/** `<part>=<rowsOf(part)>` of every part, read in one psql call (one call per part took seconds). */
+const rowsOfAll = (parts: string[]): string =>
+  db.psql(
+    parts
+      .map(
+        (part) => `select '${part}=' || coalesce(string_agg(tenant_id::text || ':' || n, ','
+                            order by tenant_id), '')
+       from (select tenant_id, count(*) as n from ${part} group by tenant_id) s`,
+      )
+      .join(' union all '),
+  );
+
 /** The part is attached, enabled and forced with its one policy, and holds `rows`. */
 async function expectIntact(part: string, rows: string): Promise<void> {
   expect(attached()).toContain(part);
@@ -154,10 +166,8 @@ describe('dropArchivedPartOn', () => {
     const part = monthName(-16);
     expect(attached()).toContain(part);
     const before = attached();
-    const others = before
-      .filter((p) => p !== part)
-      .map((p) => `${p}=${rowsOf(p)}`)
-      .join(' ');
+    const others = rowsOfAll(before.filter((p) => p !== part));
+    expect(others.split('\n')).toHaveLength(before.length - 1);
     // D has no row: an expected 0 matches.
     const out = await dropArchivedPartOn(mig, {
       part,
@@ -170,11 +180,7 @@ describe('dropArchivedPartOn', () => {
     );
     expect(db.psql(`select to_regclass('tenant.audit_log_v2') is not null`)).toBe('t');
     expect(attached()).toEqual(before.filter((p) => p !== part));
-    expect(
-      attached()
-        .map((p) => `${p}=${rowsOf(p)}`)
-        .join(' '),
-    ).toBe(others);
+    expect(rowsOfAll(attached())).toBe(others);
     await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
   });
 
