@@ -226,6 +226,43 @@ describe('stages: the field a template names', () => {
     }
   });
 
+  it('closes no open stage that has the label of a closing one of the same pipeline', () => {
+    const pair = (a: WishOption['outcome'], b: WishOption['outcome']): WishField =>
+      wish('s', 'Stage', {
+        role: 'stage',
+        options: [
+          { key: 'a', label: 'Signed', order: 0, ...(a ? { outcome: a } : {}) },
+          { key: 'b', label: 'signed', order: 1, ...(b ? { outcome: b } : {}) },
+        ],
+      });
+    for (const [a, b] of [
+      ['won', 'open'],
+      ['open', 'lost'],
+      ['won', 'lost'],
+    ] as const) {
+      const field = pair(a, b);
+      const items = propose({ fields: [field] });
+      expect(items).toMatchObject([
+        { order: 'last', detail: 'Signed', notes: ['shared_stage'], optionIds: { a: ids(2)() } },
+      ]);
+      expect(one(items).optionIds?.b).toBe(one(items).optionIds?.a);
+      // An item that may add nothing names no option for them.
+      const { order: _, ...plain } = one(items);
+      const again = reviseSetup(
+        [plain],
+        wishes({ fields: [field] }),
+        crm,
+        HINTS,
+        ids(50),
+        new Set([plain.key]),
+      );
+      expect(one(again).optionIds).toEqual({});
+    }
+    expect(propose({ fields: [pair('won', undefined)] })).toMatchObject([
+      { optionIds: { a: 'won', b: 'won' } },
+    ]);
+  });
+
   it('adds a won stage when the field has no won option', () => {
     const live = change(crm, STAGE, {
       options: optionsOf(crm, STAGE).filter((o) => o.id !== 'won'),

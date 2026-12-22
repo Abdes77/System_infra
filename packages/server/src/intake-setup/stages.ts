@@ -124,17 +124,24 @@ export type PickOption = (option: WantedOption) => string | undefined;
  * The `pick` of `planOptions` for the stage field: won goes to won, lost to lost. `wished` are the
  * stages of all wishes that share the field. One label is one option (P8), so a label that some
  * wish has to add, because its stage is open there, is not picked for any: all meet in the new one.
+ * They come as the wishes have them: `wantedOptions` keeps one outcome of equal labels only.
  */
 export function closingPick(
   field: StageField,
-  wished: readonly (readonly WantedOption[])[],
+  wished: readonly (readonly WishOption[])[],
 ): PickOption {
-  const outcomes = new Map<string, Set<WantedOption['outcome']>>();
-  for (const { label, outcome } of wished.flat()) {
-    const key = labelKey(label);
-    const set = outcomes.get(key);
-    if (set) set.add(outcome);
-    else outcomes.set(key, new Set([outcome]));
+  const outcomes = new Map<string, Set<WishOption['outcome']>>();
+  for (const list of wished) {
+    const own = new Map<string, WishOption['outcome']>();
+    for (const { label, outcome } of list) {
+      const key = labelKey(label);
+      const set = outcomes.get(key) ?? new Set();
+      outcomes.set(key, set.add(outcome));
+      // Within one wish equal labels are one option, which cannot be both won and lost.
+      const other = own.get(key);
+      if (outcome !== undefined && other !== undefined && other !== outcome) set.add('open');
+      own.set(key, outcome ?? other);
+    }
   }
   const target = (outcome: WantedOption['outcome']): string | undefined =>
     outcome === 'won' || outcome === 'lost' ? field[outcome] : undefined;

@@ -42,6 +42,7 @@ import {
   PIPELINE,
   type PickOption,
   type SharedRole,
+  type StageField,
   type StageUse,
   sharedRole,
   sharedStages,
@@ -241,6 +242,8 @@ interface FieldSlot extends Slot {
   /** Without one, `wanted` only tells the type. */
   ownerId?: string;
   wanted: WantedField;
+  /** The options as the wish has them. */
+  wished: readonly WishOption[];
   parent?: string;
   /** The wishes of one role and one record type share a field. */
   role?: SharedRole;
@@ -254,6 +257,8 @@ interface OptionsSlot extends Slot {
   /** Absent when the field is unknown or has no options. */
   field?: FieldBody;
   wanted: WantedOption[];
+  /** The options as the wish has them. */
+  wished: readonly WishOption[];
 }
 
 /** A choice, and whether the item may add options to its field. */
@@ -290,7 +295,7 @@ class Matching {
   private readonly mine = new Map<FieldSlot, Set<string>>();
   /** The groups whose first wish is still to be matched, by that wish. */
   private readonly waiting = new Map<number, Group>();
-  private readonly picks = new Map<string, { all: PickOption; own: PickOption } | undefined>();
+  private readonly picks = new Map<string, { all: PickOption; field: StageField } | undefined>();
   private readonly created: Index = new Map();
   private readonly sources = new Map<string, Source>();
   private readonly have = new Map<string, OptionLabels>();
@@ -367,7 +372,9 @@ class Matching {
     if (!('fieldId' in slot) && slot.role !== 'stage') return undefined;
     if (!this.picks.has(fieldId)) this.picks.set(fieldId, this.closing(fieldId));
     const pick = this.picks.get(fieldId);
-    return pick && !adds ? (o) => pick.all(o) ?? pick.own(o) : pick?.all;
+    if (pick === undefined || adds) return pick?.all;
+    const own = closingPick(pick.field, [slot.wished]);
+    return (o) => pick.all(o) ?? own(o);
   }
 
   /** The wished options that are found, or added, by their label. */
@@ -387,8 +394,8 @@ class Matching {
       return set === undefined || set.mapTo === fieldId;
     });
     const options = this.wishes.filter((o) => o.fieldId === fieldId && o.set?.choice !== 'leave');
-    const wished = [...fields.map((s) => s.wanted.options), ...options.map((o) => o.wanted)];
-    return { all: closingPick(field, wished), own: closingPick(field, []) };
+    const wished = [...fields, ...options].map((s) => s.wished);
+    return { all: closingPick(field, wished), field };
   }
 
   private setOf(slot: FieldSlot): Choice | undefined {
@@ -785,6 +792,7 @@ export function reviseSetup(
       source: 'typeId' in wish.owner ? `id ${wish.owner.typeId}` : `new ${wish.owner.newType}`,
       name: nameKey(wished),
       wanted,
+      wished: wish.options ?? [],
       pipeline: wish.role === 'pipeline',
       idle: onePipeline(wish),
       ...(role === undefined ? {} : { role }),
@@ -819,6 +827,7 @@ export function reviseSetup(
       objectId: wish.fieldId,
       fieldId: wish.fieldId,
       wanted: wantedOptions(wish.options),
+      wished: wish.options,
       ...(visible && (visible.type === 'choice' || visible.type === 'multiChoice')
         ? { field: visible }
         : {}),
@@ -869,12 +878,12 @@ export function reviseSetup(
 
   const stageUse = (
     fieldId: string,
-    wished: readonly WishOption[] | undefined,
+    wished: readonly WishOption[],
     wanted: readonly WantedOption[],
     adds: boolean,
   ): StageUse => {
     const { all, base } = planOf(fieldId);
-    return { fieldId, wished: wished ?? [], wanted, options: adds ? [...all] : base };
+    return { fieldId, wished, wanted, options: adds ? [...all] : base };
   };
 
   const out: SetupItem[] = types.map(({ key, label, plural, objectId, choice }) => ({
@@ -904,7 +913,7 @@ export function reviseSetup(
     if (missing.length > 0) choice.order ??= 'last';
     const notes = fieldNotes(i, slot, choice, known, matching);
     if (slot.role === 'stage' && optionIds !== undefined && fieldId !== undefined) {
-      stages.push({ notes, use: stageUse(fieldId, w.fields[i]?.options, wanted.options, adds) });
+      stages.push({ notes, use: stageUse(fieldId, slot.wished, wanted.options, adds) });
     }
     out.push({
       key: slot.key,
@@ -929,7 +938,7 @@ export function reviseSetup(
     const optionIds = used ? idsOf(fieldId, wanted, adds, pick) : undefined;
     const notes: SetupNote[] = asks && !adds && matching.crowded(slot) ? ['too_many_options'] : [];
     if (used && pick) {
-      stages.push({ notes, use: stageUse(fieldId, w.options[i]?.options, wanted, adds) });
+      stages.push({ notes, use: stageUse(fieldId, slot.wished, wanted, adds) });
     }
     out.push({
       key: slot.key,
