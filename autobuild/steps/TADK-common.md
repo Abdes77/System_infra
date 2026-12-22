@@ -36,7 +36,8 @@ marked **[stricter]**. Every exported shape of design 14.4 and 14.5 stays word f
 - The three phases: `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 - **Time.** Measured alone, no test may take over 1.5 s (inside the full verify it runs beside
   everything else, under a 5 s limit), and the package's tests together stay within the seconds your
-  gate names (`node autobuild/steps/tadk-checks.mjs time <seconds>`; 30 at the end of the track). Split a
+  gate names (`node autobuild/steps/tadk-checks.mjs time <seconds>`; 30 at the end of the track). It runs the package three times: every test
+  must pass each time, the seconds are the median, because the machine alone varies by about 2 s. Split a
   long property into several tests with their own seeds, and into files when it is over 3 s: a file
   runs on one processor. Never fewer cases than the brief asks for.
   When the package is over its seconds, the older tests count too: any step may make a test file of an
@@ -137,7 +138,9 @@ end also in your report. The gate looks for them in both.
 
 - `Mended: <file>: <what was wrong>`
 - `Fixture corrected: <kind>/<case name>: <the arithmetic and the Q41 rule>`
-- `Reference corrected: <Q41 rule>: <arithmetic>`
+- `Reference corrected: <Q41 rule>: <arithmetic>`, when an answer of `test/reference` changes
+- `Reference faster: <file>: <what>`, when an old file of `test/reference` changes for its speed alone. `mended` then plays the
+  file of the last commit and yours against each other: every fixed case and some 4,000 generated inputs, all equal
 - `Found in an earlier step: <file>: <what>`
 
 On a second attempt first read `git diff HEAD --stat -- packages/ads` and docs/DECISIONS.md: the changes of

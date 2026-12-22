@@ -239,7 +239,10 @@ range.
     begin in the month before **[corrected: W]**. `itemAfter` never does it.
   - `figuresReadAt` later than `now` counts as `now`; null: no day is settled.
   - Rows before `from` are ignored. Spending of an item that is not listed counts as read. A missing
-    `spend` row is 0, so a caller sets `figuresReadAt` only after a complete read.
+    `spend` row is 0, so a caller sets `figuresReadAt` only after a complete read. The function cannot see what the
+    caller leaves out, so the caller **keeps an item in the list, with its rows, until its last day is settled** (also
+    removed ones), and gives an item seen for the first time a row with its budget for every day since `from` on
+    which it may have run.
   - An ad, ad group or keyword that a change switches on is listed as an item with `dailyMinor: 0`
     and `lifetimeLeftMinor: 0`: a **costless item**. It costs nothing in every range.
 - **Q41.111 The cost of one item over a range of days** (Q41.5). Ranges: `this` (the month of
@@ -364,9 +367,12 @@ range.
     `nextMinor`.
   - **Older month**: what the accounts that have left it spent there is not in `GuardInput` (most of it is in
     `spentBeforeMinor`), so this total **is not known**. One exception: every account that has left it never
-    spent anything. That is so when `spentBeforeMinor` is 0, every `spend` row and every row of `days` for a day
-    before the later month is 0, and nothing is in flight for the account. Then the total is the sum of
-    `minor` of the accounts still in the older month.
+    spent anything. That is so only when all of this holds: `spentBeforeMinor` is 0; every `spend` row is 0, also one
+    for a day of the later month; every row of `days` for a day before the later month is 0; nothing is in flight
+    for the account; no campaign in it has only a lifetime budget with something left of it (it has no row in
+    `days`) **[TADKS13A and its review]**; `figuresReadAt` is not null; and no campaign that is not ours has a daily budget
+    over 0 (nobody wrote rows for the days before it was first seen) **[stricter, TADKS13C]**. Then the total is
+    the sum of `minor` of the accounts still in the older month.
   - **The month after the later one** (`next` of an account that is in the later month): as before, the sum of
     all `nextMinor`. An account still in the older month gives its amount of the later month in place of it.
 
@@ -455,7 +461,9 @@ range.
     account's `today`.
   - `no_figures`: `tooOld(account)`: some row of `days` for a day before `today` is over 0, and
     `now` − `R` is more than 24 hours. `R` is `figuresReadAt`; when null, the end of the first local
-    day with a budget over 0.
+    day with a budget over 0. Also, for the raise of any account, when a **connected** account of the input has
+    `figuresReadAt` null **[stricter, TADKS13C]**: it may have spent for years before we saw it, so neither its month
+    nor the total is known. A managed account is ours from its first day: there null is the normal start.
   - `month_cap`, `next_month_cap`: the account's `minor`, `nextMinor` over its limit.
   - `total_cap`, `next_total_cap`: the total of the account's own month and of its next month (Q41.114) over the
     total limit. **`total_cap` also when the total of its month is not known because accounts have left that
@@ -485,6 +493,22 @@ range.
   account in the older of two months `worstCase` is null while that total is not known, also in the verdict of a
   pause.
   `fundsNeededMinor` is null only without managed accounts.
+  **A later month is never dearer than what was judged [stricter, decided after TADKS13A].** The guard looks at this month
+  and the next, but a campaign that runs on costs 28 budgets in one month and 31 in another. So wherever the guard
+  uses the cost of an item in the range `next` (raising or not, the caps, the totals, `worstCase` of the verdict), an item
+  that is or may be active, has a daily budget, and has **no end day or one more than 35 days after `today`** counts
+  at least `D` budgets there, the most any month can cost without a change; per state of Q41.113 with its own
+  budget and end day, and at most what is left of a lifetime budget. `D` is the dearest month of 31 days over the
+  seven days it can begin on, by the platform's own rule:
+
+  | Google | Microsoft, Amazon | Meta, no end day; with one | TikTok | LinkedIn, no end day; with one |
+  | --- | --- | --- | --- | --- |
+  | 30.4 (as before) | 31 | 35; 36.25 | 33.5 | 35; 62 |
+
+  An item with an end day at most 35 days ahead is not touched: it has at most 7 days in the month after the next, which
+  cost less than the whole next month it is judged by. So nothing changes for the campaigns the kernel itself starts;
+  the rule is about campaigns people made in a connected account. The exported `worstCase` stays the cost of the real
+  next month; the figures in a verdict are the guard's.
 - **Q41.120 Which change is raising** (Q41.5).
 
   | Action | Raising when |
@@ -877,6 +901,7 @@ typecheck`, `--only lint` and `--only check`, and the builder's line `Verify: ex
 | TADKS13 | `watchSpend` | build | `watch.ts`; every watch fixture passes | opus, high | opus, high, owed | Q41.123 |
 | TADKS13A | The total by calendar month | build | Added after TADKS13: fixed cases, reference and code for accounts in two months; the first day that was never read | opus, high | opus, high, owed | Q41.114, Q41.118, Q41.119, Q41.123 |
 | TADKS13B | Room in time | build | Added after TADKS13: `guardChanges` and the older test files faster, no answer, case or assertion changed | opus, high | opus, high, owed | Q41.132 |
+| TADKS13C | A later month is never dearer | build | Added after TADKS13A: campaigns without an end day count next month as the dearest one; what was never read is not taken for nothing | opus, high | opus, high, owed | Q41.114, Q41.118, Q41.119 |
 | TADKS14 | Budgets and funded days | build | `budget.ts`: `largestDaily`, `largestBudget`, `fundedUntil`, their properties against the guard | opus, high | opus, high, owed | Q41.124, Q41.125 |
 | TADKS15 | The simulated platform | build | `simulate/`, its cases, the import test. The builder works from the vendors' pages and this spec and does not open `spend.ts` | opus, high | opus, high, owed | Q41.126 |
 | TADKS16 | Histories and the server's stand-in | test | `test/kad1/history.ts`, `pipeline.ts`, crash points | opus, high | opus, high, owed | Q41.127, Q41.128 |

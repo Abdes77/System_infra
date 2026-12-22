@@ -256,7 +256,21 @@ limit: "applying the changes leaves none (seed 4)" took 1.40 s of 1.50; `ab.mjs`
 What it costs is waiting: raises rest for the hours between a tenant's zones (6 for Amsterdam and New York, 25 for the
 farthest pair). Allowing `GuardAccount.from` to be the first of the month before while the accounts stand in two months (a
 change of its comment, no new member) would let the guard add up the older month and lift the wait.
-**Open:** the third month (docs/DECISIONS.md, the line "open, for the chain session"): best decided before TADKS17.
+The third month (docs/DECISIONS.md, the line "open, for the chain session") is settled in the next window, below.
+
+## Window after TADKS13A (22 December 2026, `main` 4a3dfb7e merged)
+
+| Point | What was done | Where |
+| --- | --- | --- |
+| 1 "Plan changes needed" of TADKS13A and its review | The exception in Q41.114 has every condition; the closed files, the signatures and what is left of the speed work are in the briefs | SPEC.md; TADKS13B, 14, 18 |
+| 2 Speed of a reference file | `Reference faster: <file>: <what>`; `mended` compares old and new: 9,580 answers for `spend.ts`, 4,006 for `total.ts`, 10 s. Tried: a comment passes, another settling time is found (2,043 answers) | tadk-checks.mjs, TADK-common.md |
+| 3 Test time | `time` is the median of three runs, numbers unchanged. 48 s of one processor on three workers; 15.9 to 16.3 s in the last runs of the review, 19.2 at the slow end. 15 can be reached (12 % less; about half from a faster guard); the brief aims at 14 | tadk-checks.mjs, TADKS13B |
+| 4 The month after the next | Rule and table; tried on a copy: 1 of 217 guard cases changes a figure, no verdict; the table equals the dearest `this` of all months of 2026 to 2033 for all twelve kinds | Q41.119, new step TADKS13C |
+| 5 "Not read" taken for "nothing" | Two are decided and in TADKS13C (a connected account never read; "never spent"); six more places are listed for its builder and reviewer | Q41.110, 114, 118; TADKS13C |
+
+**Test seconds to the end.** 15 after TADKS13B, 16 after TADKS13C, then the limits as they were: 20, 21, 24, 27, 30. If TADKS13B
+stopped at 16, TADKS14 would still have 3 to 4 s and TADKS17 its 10 s for 500 histories: the 30 s do not hang on the last second.
+Not run by the planner: the package's suite (it uses the shared test databases); the seconds are those of the last gate run.
 
 ## For the ready message
 
@@ -303,9 +317,13 @@ change of its comment, no new member) would let the guard add up the older month
     letting `from` be the first of the month before (chain session).
 16. **TADS: figures that were never read** count as nothing known and every day since the start as still to come; read them soon
     after a first start.
-17. **Open for the chain session:** a connected campaign without an end day at Microsoft or Amazon can bring a third month over
-    the limit after a raise allowed two months before; only the watchdog holds it.
-18. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.
+17. **TADS: a connected account is read once, completely, before anything is raised for the tenant**: until then every raise
+    has `no_figures`. An item stays in the input with its rows until its last day is settled, also a removed one, and a
+    person's campaign seen for the first time gets a row for every day since `from` on which it may have run.
+18. **People's campaigns without an end day** count next month as the dearest month there can be, so a raise beside them can be
+    refused with `next_month_cap` though the real next month would fit. A verdict's `accountNextMinor` shows that figure;
+    `worstCase` shows the real next month.
+19. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.
 
 ## Pause of 22 December 2026, 16:50 UTC (the owner: one plan for the three accounts)
 

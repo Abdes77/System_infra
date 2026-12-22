@@ -8,7 +8,7 @@ planted faults show that the checks can see. If a property breaks, the function 
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 654 to 700 (Q41.129 to Q41.132), 893 to 895
+- autobuild/SPEC.md lines 678 to 724 (Q41.129 to Q41.132), 918 to 920
 - packages/ads/test/kad1/history.ts, pipeline.ts, pipeline.test.ts; autobuild/reports/TADKS16.md and
   its review
 - packages/ads/src/** where a violation leads you
@@ -36,10 +36,9 @@ planted faults show that the checks can see. If a property breaks, the function 
 - **Property 2 is summed on the platform's side**: for every calendar month the spending of every account in its own month,
   also of those that have left it, compared after every event until the last account's midnight has passed. A sum of the
   accounts' present months would hide the very fault.
-- A known edge, so that nobody hides it: the guard looks at two months. A person's campaign without an end day at Microsoft
-  or Amazon costs 28 budgets in February and 31 in March, and an end day 35 days ahead can reach a third month. If a
-  history breaks property 1 or 2 only so, it is a violation all the same: keep the case, take the stricter reading if one
-  is small, else write it under `Plan changes needed: ` with `STATUS: BLOCKED`. Never exclude it from the count.
+- **A later month** (TADKS13C): the guard judges this month and the next, and counts a campaign without a near end day
+  there as in the dearest month there is. So a raise allowed in January holds for March too. A history that breaks property
+  1 or 2 in a third month is a violation like any other: never exclude it from the count.
 - `worker.ts`, run as `node --import tsx packages/ads/test/kad1/worker.ts --seed <n> --first <chunk>
   --chunks <n> --size <histories per chunk> [--plant <name>]`: each chunk has its own seed made from
   the main seed and its number, so how the chunks are divided changes nothing. One JSON line per

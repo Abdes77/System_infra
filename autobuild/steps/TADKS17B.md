@@ -9,7 +9,7 @@ fault is found. This is the number the owner's money rests on.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 675 to 700 (Q41.130 to Q41.132), 722 to 731, 893 to 895
+- autobuild/SPEC.md lines 699 to 724 (Q41.130 to Q41.132), 746 to 755, 918 to 920
 - packages/ads/test/kad1/worker.ts, checks.ts, plant.ts; autobuild/reports/TADKS17.md and its review
 - tools/kpi/limits.mjs (the head comment, `parseArgs`, how children are started and stopped),
   tools/kpi/lib.mjs (`record`), `logRow` of tools/kpi/k3.mjs, tools/kpi/test/limits.test.ts

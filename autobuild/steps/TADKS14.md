@@ -9,8 +9,8 @@ and the guard agrees to the unit.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 559 to 601 (Q41.124, Q41.125) and 488 to 501 (case E4)
-- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS09B\|^- TADKS13A" docs/DECISIONS.md`.
+- autobuild/SPEC.md lines 583 to 625 (Q41.124, Q41.125) and 512 to 525 (case E4)
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS09B\|^- TADKS13[AC]" docs/DECISIONS.md`.
   Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 256 to 264 and 2002 to 2006
 - packages/ads/src/spend.ts, src/funds.ts, src/guard.ts, src/item.ts; the lines `Provides:` of
@@ -38,7 +38,11 @@ and the guard agrees to the unit.
 - `largestDaily` is for an item with an end day: Meta 1,751 and 1,951, not 1,804 and 2,016.
 - `fundedUntil` at Google counts what moving the end day itself costs (`itemAfter`), or the guard would refuse
   the day it gives; the need can fall when `D` is the present end day, so look from the latest day down.
-- All four ask the functions of TADKS10 to TADKS12. No second formula. If halving needs the cost to
+- Since TADKS13A `sumsOf(ledger, costs, accountId)` in `src/guard.ts` takes the ledger, not the input, and gives `month` and `next`
+  (a number or null), `isLeft` (that month is one others have left), `lacksRate`, `isTooLarge`; `Ledger` has `turn`. Since TADKS13C
+  the guard judges next month as the dearest month for campaigns without a near end day: `largestBudget` follows
+  it because it asks the guard's functions; `largestDaily` is for a campaign with an end day and does not change.
+- All four ask the functions of TADKS10 to TADKS13C. No second formula. If halving needs the cost to
   grow with the budget and somewhere it does not (a changed budget starts a new allowance), prove the
   answer is still the largest that fits, or search so that it is; a budget too high is the mistake
   that costs money, so in doubt the lower one.

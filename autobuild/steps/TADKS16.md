@@ -9,9 +9,9 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
 ## Read
 
 - autobuild/steps/TADK-common.md
-- autobuild/SPEC.md lines 633 to 653 (Q41.127, Q41.128), 654 to 700 (what TADKS17 will check), 225 to 244
-  and 299 to 349 (what the caller owes the guard)
-- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]\|^- TADKS13A" docs/DECISIONS.md`.
+- autobuild/SPEC.md lines 657 to 677 (Q41.127, Q41.128), 678 to 724 (what TADKS17 will check), 225 to 247
+  and 302 to 352 (what the caller owes the guard)
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]\|^- TADKS13[AC]" docs/DECISIONS.md`.
   Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 228 to 294 (4.4 to 4.7)
 - packages/ads/src/index.ts and the comments of src/item.ts, src/guard.ts, src/watch.ts, src/budget.ts;
@@ -52,6 +52,10 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
   the accounts are in one month. The report line `Events: ` counts zones per history, both pairs, raises tried and
   held in those hours. `playHistory` hands TADKS17 the local month of every account at every event, and the platform
   is asked for each account's own month also after the account has left it.
+- **What the caller owes** (Q41.110): an item stays in the input with its rows until its last day is settled, also a removed one; a
+  person's campaign seen for the first time gets rows for the days it may have run; a connected account is read once before
+  anything is raised (`no_figures` until then). Histories hold people's campaigns without an end day at Microsoft, Amazon and
+  Meta over the turns to a 31-day month, and a connected account added in the middle.
 - `history.ts`: a `fast-check` arbitrary of a history as plain JSON (so that a failing one can be shrunk,
   printed and kept as a case), and the statistics TADKS17 needs for the shares of Q41.130.
 - `pipeline.ts`: `playHistory(history, options)` plays it and gives TADKS17 a call after every event and

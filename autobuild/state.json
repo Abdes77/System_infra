@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01LiNewynApN6q64Yceo1WrK",
   "lean": true,
@@ -189,6 +189,7 @@
     "TADKS13",
     "TADKS13A",
     "TADKS13B",
+    "TADKS13C",
     "TADKS14",
     "TADKS15",
     "TADKS16",
@@ -199,6 +200,5 @@
     "TADKS19"
   ],
   "watchdog": "trig_01QLy9gB7zxwWGPs5rVPaVtF",
-  "runner_started_at": "2026-12-22T00:43:19Z",
-  "reason": "briefs after TADKS13A, merge of main"
+  "runner_started_at": "2026-12-22T00:43:19Z"
 }

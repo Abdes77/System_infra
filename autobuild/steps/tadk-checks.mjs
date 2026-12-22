@@ -17,7 +17,7 @@
 //   mended <step>              a changed src or reference file the step does not own is named
 //   report <step> <text>...    the report's lines, `Verify:` among them; the duties of a review once written
 //   reviewed <step>            every finished step before it was really reviewed
-//   time <seconds>             the package's tests: all pass, within the seconds, no case over 1.5 s
+//   time <seconds>             the package's tests, run three times: all pass every time; the median within the seconds, no case over 1.5 s
 //   speed <ms>                 guardChanges for the size of Q41.132, also at a month end: best median of five series
 //   play <ms> <chunks>         worker.ts on every processor: no violation, speed, share with the watchdog
 //   proof-imports [independent]   what the checks and the independent proof may import
@@ -38,8 +38,8 @@ import { availableParallelism } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** What the track is built on: `main` as merged into ours by 55f178647. Nothing of `@erp/ads` is in it. */
-const START = '6befe96fa';
+/** What the track is built on: `main` as merged into ours by 10c66fffe. Nothing of `@erp/ads` is in it. */
+const START = '4a3dfb7ef';
 const root = resolve(new URL('../..', import.meta.url).pathname);
 const pkg = process.env.TADK_PKG ?? join(root, 'packages', 'ads');
 const [cmd, ...rest] = process.argv.slice(2);
@@ -156,7 +156,7 @@ const GROWS = [
   ['TADKS01', []], ['TADKS02', ['CAPABILITIES']], ['TADKS03', ['checkPlan', 'planHash']], ['TADKS04', []],
   ['TADKS05', ['changeKey', 'objectMarker', 'parseLanding', 'landingUrl']], ['TADKS06', ['planChanges']],
   ['TADKS07', ['planVersionProblems']], ['TADKS07A', []], ['TADKS08', []], ['TADKS09', []], ['TADKS09B', []], ['TADKS10', ['itemAfter']],
-  ['TADKS11', ['worstCase']], ['TADKS12', ['guardChanges']], ['TADKS13', ['watchSpend']], ['TADKS13A', []], ['TADKS13B', []],
+  ['TADKS11', ['worstCase']], ['TADKS12', ['guardChanges']], ['TADKS13', ['watchSpend']], ['TADKS13A', []], ['TADKS13B', []], ['TADKS13C', []],
   ['TADKS14', ['largestDaily', 'largestBudget', 'largestMovableDaily', 'fundedUntil']],
 ];
 async function checkExports() {
@@ -453,6 +453,7 @@ const ADDED = {
     guard: ['two-months-older', 'two-months-same-hour-before', 'two-months-later', 'two-months-lowering', 'two-months-costless-now', 'two-months-never-spent', 'two-months-closed', 'two-months-over', 'two-months-no-limit', 'two-months-three-zones', 'two-months-far'],
     watch: ['two-months-far', 'two-months-near', 'never-read-first-day'],
   },
+  TADKS13C: { guard: ['later-month-day-platform', 'later-month-week-platform', 'later-month-google', 'later-month-end-day-35', 'later-month-end-day-36', 'later-month-total', 'later-month-lifetime', 'later-month-in-flight', 'connected-never-read', 'connected-never-read-other-account', 'left-never-read', 'left-person-campaign'] },
 };
 const parseCases = (texts) => texts.flatMap((t) => JSON.parse(t));
 const casesNow = (kind) => parseCases(tree(join(pkg, 'test', 'fixtures', kind)).filter((f) => f.endsWith('.json')).sort().map((f) => readFileSync(f, 'utf8')));
@@ -531,8 +532,48 @@ async function checkRun() {
 // ---------- mending ----------
 const OWN = {
   TADKS02: ['capabilities'], TADKS03: ['plan', 'hash'], TADKS04: ['plan-rules', 'plan', 'convert'], TADKS05: ['change', 'landing'], TADKS06: ['diff'],
-  TADKS07: ['diff'], TADKS07A: ['change', 'guard', 'diff'], TADKS08: ['calendar'], TADKS10: ['spend', 'item'], TADKS11: ['funds', 'spend'], TADKS12: ['guard'], TADKS13: ['watch'], TADKS13A: ['funds', 'guard', 'watch'], TADKS13B: ['spend', 'item', 'funds', 'guard', 'watch', 'calendar', 'convert'], TADKS14: ['budget'],
+  TADKS07: ['diff'], TADKS07A: ['change', 'guard', 'diff'], TADKS08: ['calendar'], TADKS10: ['spend', 'item'], TADKS11: ['funds', 'spend'], TADKS12: ['guard'], TADKS13: ['watch'], TADKS13A: ['funds', 'guard', 'watch'], TADKS13B: ['spend', 'item', 'funds', 'guard', 'watch', 'calendar', 'convert'], TADKS13C: ['spend', 'funds', 'guard'], TADKS14: ['budget'],
 };
+/** The reference file before (HEAD) and now give the same answers: every fixed case and generated inputs. */
+function sameReference(rel) {
+  const old = join(root, rel, '..', `old-check-${basename(rel)}`);
+  const at = (f) => JSON.stringify(pathToFileURL(join(root, 'packages', 'ads', f)).href);
+  const code = `
+    import { readdirSync, readFileSync } from 'node:fs';
+    const fc = await import(${at('node_modules/fast-check/lib/fast-check.js')});
+    const now = await import(${JSON.stringify(pathToFileURL(join(root, rel)).href)}), was = await import(${JSON.stringify(pathToFileURL(old).href)});
+    const { worstCase } = await import(${at('src/index.ts')});
+    const { guardInput, broken } = await import(${at('test/guard-inputs.ts')});
+    const { watchInput } = await import(${at('test/watch-inputs.ts')});
+    const { madeAccount, PLATFORMS } = await import(${at('test/spend-items.ts')});
+    const dir = ${JSON.stringify(join(root, 'packages', 'ads', 'test', 'fixtures'))};
+    const cases = (kind) => readdirSync(dir + '/' + kind).filter((f) => f.endsWith('.json')).flatMap((f) => JSON.parse(readFileSync(dir + '/' + kind + '/' + f, 'utf8')));
+    const draw = (arb, seed, numRuns) => fc.sample(arb, { seed, numRuns });
+    const inputs = [...['spend', 'guard', 'watch'].flatMap((k) => cases(k).map((c) => c.input)),
+      ...await draw(guardInput(), 71, 700), ...(await draw(guardInput(), 72, 300)).map((x, i) => broken(x, i * 7919, i)), ...await draw(watchInput, 73, 700),
+      ...(await Promise.all(PLATFORMS.map((p, i) => draw(madeAccount(p), 80 + i, 300)))).flat().map(({ input }) => ({ stopped: false, total: { limitMinor: null, currency: 'USD', rates: {} }, funds: null, ...input }))];
+    const told = (f) => { try { const v = f(); return v === undefined ? 'nothing' : JSON.stringify(v, (_, x) => typeof x === 'bigint' ? x + 'n' : x instanceof Map ? [...x] : x instanceof Set ? [...x] : x); } catch (e) { return 'threw ' + e.name; } };
+    let n = 0, other = 0;
+    const same = (f) => { n++; if (told(() => f(now)) !== told(() => f(was))) other++; };
+    for (const input of inputs) {
+      if (now.referenceWorstCase) same((m) => m.referenceWorstCase(input));
+      if (now.referenceTotals) { const costs = worstCase(input); same((m) => m.referenceTotals(input, costs)); }
+      if (now.referenceItemAfter) for (const c of input.changes ?? []) for (const a of input.accounts) for (const item of a.items) if (item.id === c.action.objectId)
+        same((m) => m.referenceItemAfter(item, c.action, { sentAt: input.now, confirmedAt: input.now, platform: a.platform, timeZone: a.timeZone }));
+    }
+    if (now.referenceItemAfter) for (const c of cases('item')) same((m) => m.referenceItemAfter(c.input.item, c.input.action, c.input.at));
+    console.log(JSON.stringify({ n, other }));`;
+  writeFileSync(old, git('show', `HEAD:${rel}`));
+  const file = join(TMP, 'same-reference.mjs');
+  mkdirSync(TMP, { recursive: true });
+  writeFileSync(file, code);
+  let r;
+  try { r = spawnSync(process.execPath, ['--import', 'tsx', file], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }); } finally { rmSync(old, { force: true }); rmSync(file, { force: true }); }
+  let got = null;
+  try { got = JSON.parse(r.stdout.trim().split('\n').pop()); } catch { /* told below */ }
+  ok(got && got.n >= 2000, `${basename(rel)}: old and new could not be compared: ${r.stderr.slice(-600)}`);
+  if (got) { ok(got.other === 0, `${basename(rel)}: ${got.other} of ${got.n} answers differ from those before; that is no change of speed alone`); console.log(`tadk mended: ${basename(rel)}: ${got.n} answers as before`); }
+}
 const changedNow = (dir) => [...git('diff', '--name-only', 'HEAD', '--', dir).split('\n'), ...git('ls-files', '--others', '--exclude-standard', '--', dir).split('\n')].filter(Boolean);
 function checkMended() {
   const step = rest[0], id = baseId(step);
@@ -545,13 +586,19 @@ function checkMended() {
     ok(id !== 'TADKS15', `${f}: TADKS15 changes src/simulate only; write "Found in an earlier step: ${basename(f)}: <what>" instead`);
     ok(lines.some((l) => l.startsWith('Mended: ') && l.includes(basename(f))), `${f} changed, but ${step} has no line "Mended: ${basename(f)}: <what was wrong>"`);
   }
-  // a new file of the reference corrects nothing
-  if (id !== 'TADKS09' && git('diff', '--name-only', 'HEAD', '--', 'packages/ads/test/reference')) { n++; ok(lines.some((l) => /^Reference corrected: \S/.test(l)), `test/reference changed, but ${step} has no line "Reference corrected: <Q41 rule>: <arithmetic>"`); }
+  // A new file of the reference corrects nothing. A changed one says what: a rule, or its speed alone.
+  const reference = id === 'TADKS09' ? [] : git('diff', '--name-only', 'HEAD', '--', 'packages/ads/test/reference').split('\n').filter(Boolean);
+  for (const f of reference) {
+    n++;
+    if (lines.some((l) => /^Reference corrected: \S/.test(l))) continue;
+    if (lines.some((l) => l.startsWith('Reference faster: ') && l.includes(basename(f)))) sameReference(f);
+    else ok(false, `${f} changed, but ${step} has no line "Reference corrected: <Q41 rule>: <arithmetic>", nor, for speed alone, "Reference faster: ${basename(f)}: <what>"`);
+  }
   finish(`${n} mended files named`);
 }
 
 // ---------- reports ----------
-const OWED = ['TADKS02', 'TADKS09', 'TADKS09B', 'TADKS10', 'TADKS11', 'TADKS12', 'TADKS13', 'TADKS13A', 'TADKS13B', 'TADKS14', 'TADKS15', 'TADKS16', 'TADKS16B', 'TADKS17', 'TADKS17B', 'TADKS18'];
+const OWED = ['TADKS02', 'TADKS09', 'TADKS09B', 'TADKS10', 'TADKS11', 'TADKS12', 'TADKS13', 'TADKS13A', 'TADKS13B', 'TADKS13C', 'TADKS14', 'TADKS15', 'TADKS16', 'TADKS16B', 'TADKS17', 'TADKS17B', 'TADKS18'];
 const FULL_REVIEW = ['TADKS01', 'TADKS17B', 'TADKS18'];
 const owedLine = (id) => readRoot('autobuild/FABLE_OWED.md').split('\n').some((l) => new RegExp(`\\bTADK\\b.*\\b${id}[a-z]?\\b`).test(l));
 /** Only a full verify that ended with exit 0 closes a step (autobuild/CHAIN_E.md, difference 12). */
@@ -601,26 +648,37 @@ function checkTime() {
   ok(limit > 0 && limit <= 30, 'give the seconds, at most 30');
   mkdirSync(TMP, { recursive: true });
   const out = join(TMP, 'time.json');
-  rmSync(out, { force: true });
-  const r = spawnSync('pnpm', ['exec', 'vitest', 'run', 'packages/ads/', '--reporter=json', `--outputFile=${out}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
-  const files = tmpJson('time.json')?.testResults ?? [];
-  const all = files.flatMap((f) => f.assertionResults);
-  ok(r.status === 0, `vitest exited ${r.status}: ${`${r.stdout}${r.stderr}`.slice(-1500)}`);
-  for (const f of files) if (f.status === 'failed') bad.push(`${f.name}: ${(f.message ?? '').slice(0, 300)}`);
-  for (const a of all) {
-    if (a.status !== 'passed') bad.push(`${a.status}: ${a.fullName} ${(a.failureMessages ?? []).join(' ').slice(0, 500)}`);
-    else ok((a.duration ?? 0) <= 1500, `${a.fullName}: ${Math.round(a.duration)} ms alone; at most 1,500, because the full verify runs it beside everything else with a 5 s limit`);
+  const seconds = [], runs = 3;
+  let count = 0;
+  const long = new Map();
+  for (let i = 0; i < runs; i++) {
+    rmSync(out, { force: true });
+    const r = spawnSync('pnpm', ['exec', 'vitest', 'run', 'packages/ads/', '--reporter=json', `--outputFile=${out}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+    const files = tmpJson('time.json')?.testResults ?? [];
+    const all = files.flatMap((f) => f.assertionResults.map((a) => ({ ...a, where: `${basename(f.name)}: ${a.fullName}` })));
+    ok(r.status === 0, `vitest exited ${r.status}: ${`${r.stdout}${r.stderr}`.slice(-1500)}`);
+    for (const f of files) if (f.status === 'failed') bad.push(`${f.name}: ${(f.message ?? '').slice(0, 300)}`);
+    for (const a of all) {
+      if (a.status !== 'passed') bad.push(`${a.status}: ${a.fullName} ${(a.failureMessages ?? []).join(' ').slice(0, 500)}`);
+      else long.set(a.where, [...(long.get(a.where) ?? []), a.duration ?? 0]);
+    }
+    ok(all.length > 0, 'no tests ran');
+    count = all.length;
+    // From the first test file's start to the last one's end: the package's tests without vitest's own set-up.
+    seconds.push(files.length ? (Math.max(...files.map((f) => f.endTime)) - Math.min(...files.map((f) => f.startTime))) / 1000 : 0);
+    // a red test is red: only the seconds are measured three times
+    if (bad.length) break;
   }
-  ok(all.length > 0, 'no tests ran');
+  const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+  for (const [name, list] of long) ok(median(list) <= 1500, `${name}: ${Math.round(median(list))} ms alone (median of ${list.length}); at most 1,500, because the full verify runs it beside everything else with a 5 s limit`);
   // fast-check 5 answers with a promise: a property nobody waits for fails under no test's name.
   for (const f of tree(join(pkg, 'test')).filter((x) => x.endsWith('.ts'))) {
     const text = readFileSync(f, 'utf8');
     for (const m of text.matchAll(/(?<!await |return |=> )\bfc\.assert\(/g)) bad.push(`${basename(f)}:${text.slice(0, m.index).split('\n').length}: fc.assert without await or return`);
   }
-  // From the first test file's start to the last one's end: the package's tests without vitest's own set-up.
-  const s = files.length ? (Math.max(...files.map((f) => f.endTime)) - Math.min(...files.map((f) => f.startTime))) / 1000 : 0;
-  ok(s <= limit, `the package's tests took ${s.toFixed(1)} s; at most ${limit} s at this step`);
-  finish(`${all.length} tests in ${s.toFixed(1)} s of ${limit}`);
+  const list = seconds.map((x) => x.toFixed(1)).join(', ');
+  ok(median(seconds) <= limit, `the package's tests took ${list} s; the median at most ${limit} s at this step`);
+  finish(`${count} tests, ${list} s; median ${median(seconds).toFixed(1)} of ${limit}`);
 }
 
 // ---------- the proof ----------
@@ -805,7 +863,7 @@ function checkDocs() {
   const dec = section('docs/DECISIONS.md', '## Final build, track TADK');
   for (const n of [1, 2, 3, 4, 5, 6]) ok(new RegExp(`^- TADKS19 \\(spec decision ${n}\\): `, 'm').test(dec), `DECISIONS lacks "- TADKS19 (spec decision ${n}): "`);
   const rep = section('docs/BUILD_REPORT.md', '## Final build, track TADK');
-  for (const w of ['KAD1', 'K6', 'Not verified', 'planted', 'TADKS07A', 'TADKS09B', 'TADKS13A', 'TADKS13B', 'TADKS16B', 'TADKS17B']) ok(rep.includes(w), `the BUILD_REPORT section lacks ${w}`);
+  for (const w of ['KAD1', 'K6', 'Not verified', 'planted', 'TADKS07A', 'TADKS09B', 'TADKS13A', 'TADKS13B', 'TADKS13C', 'TADKS16B', 'TADKS17B']) ok(rep.includes(w), `the BUILD_REPORT section lacks ${w}`);
   ok(/\*\*TADK-1\*\*/.test(readRoot('docs/HUMAN_TODO.md')), 'HUMAN_TODO lacks **TADK-1**');
   finish('documents ok');
 }

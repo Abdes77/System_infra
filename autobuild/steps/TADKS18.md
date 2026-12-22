@@ -10,11 +10,11 @@ Design 10.1 asks for exactly this before the track is merged.
 
 - autobuild/steps/TADK-common.md
 - docs/design/part-41.md lines 146 to 340 (section 4), 1939 to 2042
-- autobuild/SPEC.md lines 217 to 601 and 751 to 802; lines 654 to 673 (what must hold)
+- autobuild/SPEC.md lines 217 to 625 and 775 to 826; lines 678 to 697 (what must hold)
 - packages/ads/src/index.ts and the comments of the exported functions
 - the vendors' pages in `CAPABILITIES[...].sources`
 
-**Do not open, before your own proof has run:** the test files `packages/ads/test/months.test.ts` and `packages/ads/test/kad1/**`, `packages/ads/src/simulate/**`,
+**Do not open, before your own proof has run:** `packages/ads/test/months*.test.ts`, `test/month-inputs.ts`, `test/later.test.ts`, `packages/ads/test/kad1/**`, `packages/ads/src/simulate/**`,
 `packages/ads/test/reference/**`, and the reports and reviews of TADKS09 and TADKS15 to TADKS17B. Say in
 the report that you kept to it (`Not opened: `). Afterwards you may read everything.
 
@@ -50,7 +50,8 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
 - Aim where the other generator may be thin: end days moved at Google and then budgets, budgets changed within a week at Meta
   and TikTok, weeks over a month end, budgets changed several times in a day, changes around
   midnight and month ends, two and three zones over a month end (Amsterdam with New York, Kiritimati with Pago Pago) with
-  a total that the older month nearly fills and raises tried between the midnights, a refund between claim and answer, figures that stop, limits
+  a total that the older month nearly fills and raises tried between the midnights, people's campaigns without an end day over
+  a February into a March, an account that was never read, a refund between claim and answer, figures that stop, limits
   that are met exactly, items with lifetime budgets, a cut that costs more (E4).
 - Hostile input for every exported function (`checkPlan`, `parseLanding`, `planChanges`,
   `planVersionProblems` included): largest amounts, thousands of items and rows, empty lists, doubled
