@@ -51,12 +51,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TS9A: chain a, since 2026-12-22T16:13Z
 - TS9B: chain a, since 2026-12-22T16:13Z
 - TSCH2: chain a, since 2026-12-22T16:13Z
-- TVSP2: chain a, since 2026-12-22T16:12Z
+- TVSP2: chain b, since 2026-12-22T18:55Z
 
 ## Chains
 
 - a: last heard from 2026-12-22T16:14Z, orders read 5 of 9; 10 places
-- b: last heard from 2026-12-22T18:53Z, orders read 8 of 9; 10 places
+- b: last heard from 2026-12-22T18:55Z, orders read 8 of 9; 10 places
 - e: last heard from 2026-12-22T16:52Z, orders read 7 of 9; 10 places
 
 ## Held by the owner
