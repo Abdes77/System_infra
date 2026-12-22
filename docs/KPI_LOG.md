@@ -1404,6 +1404,16 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | T20AS16a | K3 vs base | branch median total 584.7 ms, base 607.1 ms (ratio 0.963); list p95 median 53 ms | not worse than 0298e911; 3 rounds each; absolute 1000 ms met |
 | 2026-12-18 | S066 | K5 | signup 5.37 s; provisioning 0.98 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-18 | S081 | K6 | navigation p95 61.2 ms; shell 298.84 kB gzip | target met; visited p95 61.2 ms, hovered p95 50.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-19 | S083 | K4 | 1 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 88 ms, p95 3828 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 67 ms, p95 3899 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 42 ms, p95 2411 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 91 ms, p95 3210 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 40 ms, p95 2779 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | T20ES05 | KS2 | split of 2000000 records in 3.9 min; longest lock 14 ms | target met; 1001 tenants moved |
+| 2026-12-19 | T20ES05 | K3 | list p95 45.1 ms; total 552.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-19 | T20ES05 | K3 vs base | branch median total 529.7 ms, base 531 ms (ratio 0.998); list p95 median 42 ms | not worse than 959ac902; 3 rounds each; absolute 1000 ms met |
+| 2026-12-19 | S066 | K5 | signup 5.62 s; provisioning 3.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-19 | S081 | K6 | navigation p95 56.1 ms; shell 307.48 kB gzip | target met; visited p95 56.1 ms, hovered p95 40.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-19 | S083 | K4 | 1 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 23 ms, p95 1124 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
 | 2026-12-19 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 29 ms, p95 715 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | S081 | K6 | navigation p95 57.8 ms; shell 300.03 kB gzip | target met; visited p95 57.8 ms, hovered p95 43.7 ms; browser test e2e/perf/navigation.spec.ts |
@@ -1576,6 +1586,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-19 | T06BS12 | KB2 | 100 % (425 of 425 cases pass) | target met; pnpm kpi:billing (whole run 186.0 s) |
 | 2026-12-19 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 186.0 s) |
 | 2026-12-19 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-19 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1867 ms, p95 5435 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-21 | T14CS09 | KC1 | 1547 tests passed; 222 validator cases in happy-dom and node, 191 agreement fixtures, 48 report cases | target met |
 | 2026-12-21 | S081 | K6 | navigation p95 64.3 ms; shell 317.25 kB gzip | target met; visited p95 64.3 ms, hovered p95 37.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T15VS09 | KV1 | 84 of 84 adapter cases passed (VIES 37, access point 47) | target met; track T15V |
