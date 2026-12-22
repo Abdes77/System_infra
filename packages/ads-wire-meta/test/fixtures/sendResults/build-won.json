@@ -1,0 +1,78 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/guides/end-to-end-implementation",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows a Purchase with an e-mail as one text, the currency and the value as text; other examples have a bare number. Its example has no event_id, action_source or fbc: the first two stand on the page of event fields, which allows other, and fbc on the page of fbp and fbc. The value is in whole units of the result's own currency, not of the account's: 1250 is 12.50 EUR, and 1250 yen. A ready fbc goes out unchanged.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:w3",
+        "kind": "won",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": 1250,
+        "currency": "EUR",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "Ana.Example@example.com",
+        "phone": "+1 (202) 555-0143",
+        "consent": "granted"
+      },
+      {
+        "key": "result:w4",
+        "kind": "won",
+        "at": "2026-12-21T09:15:30.000Z",
+        "valueMinor": 1250,
+        "currency": "JPY",
+        "clickIds": {
+          "fbclid": "fb.1.1797600000000.IwAR0ExampleAbCdEf-GhIjKl_123"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": "+44 20 7946 0018",
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/7700001/events?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "data": [
+        {
+          "event_name": "Purchase",
+          "event_time": 1797780600,
+          "event_id": "result:w3",
+          "action_source": "other",
+          "user_data": {
+            "em": "bb5aaf880f360f2dbcae12dcd39c46cbdd0a2ea0009aea4e172cdfe8f0618edc",
+            "ph": "c117141ed6aa9255b2be93c99c3ae2c1786cd5fe0a78d382c4de0cbb90c9b486"
+          },
+          "custom_data": {
+            "value": "12.50",
+            "currency": "EUR"
+          }
+        },
+        {
+          "event_name": "Purchase",
+          "event_time": 1797844530,
+          "event_id": "result:w4",
+          "action_source": "other",
+          "user_data": {
+            "ph": "99a4599795d24445a5be21117f375c1bbe9e795daf7f62666686ce081e1f32dc",
+            "fbc": "fb.1.1797600000000.IwAR0ExampleAbCdEf-GhIjKl_123"
+          },
+          "custom_data": {
+            "value": "1250",
+            "currency": "JPY"
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

@@ -337,3 +337,18 @@ code).
 | T14E | T14ES09 | independent review of the store option `moneyCounts` (record store, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14ES09'`: 65b98917a, a9e7b21e5 |
 | T14E | T14ES10 | independent review of totals in one currency: `convert`, `convertedTotals`, K2 case 2 (permissions; done on Opus at high) | `git log --oneline --grep '^T14ES10'`: 3085942bf, 4a7507a03 |
 | T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |
+
+
+## Track TADF: wire package for Meta
+
+Run on Opus at high by an agent that did not see the work; the track's plan names no Fable at all.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TADF | TADFS04a (review) | independent review of requests and errors: credentials in a request, `accountOf` | 62fe14e1e, 17659bd26 |
+| TADF | TADFS04b (review) | independent review of money and time | f7ade1d03, 6156676de |
+| TADF | TADFS08 (review) | independent review of changes of money: units, rounding, and the 0 of the account cap | d6f5747c2, 9d8e6392a |
+| TADF | TADFS10 (review) | independent review of lead forms, leads and the signature check of the lead notification | 3aa4410a7, 09d792146 |
+| TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
+| TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
+| TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |

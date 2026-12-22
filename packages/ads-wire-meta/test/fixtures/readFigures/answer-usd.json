@@ -1,0 +1,131 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/insights",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The row and the spend \"5339.5\" are the page's own form: whole units with a varying number of decimals, 5,339.50 USD. Leads are the action lead and the value is omni_purchase, one action each: the others are parts of them. value is the number of the default window; whether it equals the sum of the named windows stands nowhere.",
+  "input": {
+    "level": "account",
+    "from": "2026-12-01",
+    "to": "2026-12-07",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "account_id": "1001",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01",
+          "spend": "5339.5",
+          "impressions": "361324",
+          "inline_link_clicks": "1250",
+          "actions": [
+            {
+              "action_type": "link_click",
+              "value": "1250",
+              "7d_click": "1250"
+            },
+            {
+              "action_type": "leadgen_grouped",
+              "value": "2",
+              "7d_click": "2"
+            },
+            {
+              "action_type": "offsite_conversion.fb_pixel_lead",
+              "value": "1",
+              "1d_view": "1"
+            },
+            {
+              "action_type": "lead",
+              "value": "3",
+              "7d_click": "2",
+              "1d_view": "1"
+            },
+            {
+              "action_type": "offsite_conversion.fb_pixel_purchase",
+              "value": "2",
+              "7d_click": "2"
+            },
+            {
+              "action_type": "omni_purchase",
+              "value": "2",
+              "7d_click": "2"
+            }
+          ],
+          "action_values": [
+            {
+              "action_type": "offsite_conversion.fb_pixel_purchase",
+              "value": "250.50",
+              "7d_click": "250.50"
+            },
+            {
+              "action_type": "omni_purchase",
+              "value": "250.50",
+              "7d_click": "250.50"
+            }
+          ]
+        },
+        {
+          "account_id": "1001",
+          "date_start": "2026-12-02",
+          "date_stop": "2026-12-02",
+          "spend": "100.50",
+          "impressions": "4000"
+        },
+        {
+          "account_id": "1001",
+          "date_start": "2026-12-03",
+          "date_stop": "2026-12-03",
+          "spend": "0",
+          "impressions": "0"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        },
+        "next": "https://graph.facebook.com/v27.0/act_1001/insights?limit=100&after=Qg"
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "day": "2026-12-01",
+        "level": "account",
+        "id": "1001",
+        "spendMinor": 533950,
+        "impressions": 361324,
+        "clicks": 1250,
+        "leads": 3,
+        "valueMinor": 25050
+      },
+      {
+        "day": "2026-12-02",
+        "level": "account",
+        "id": "1001",
+        "spendMinor": 10050,
+        "impressions": 4000,
+        "clicks": 0,
+        "leads": 0,
+        "valueMinor": 0
+      },
+      {
+        "day": "2026-12-03",
+        "level": "account",
+        "id": "1001",
+        "spendMinor": 0,
+        "impressions": 0,
+        "clicks": 0,
+        "leads": 0,
+        "valueMinor": 0
+      }
+    ],
+    "nextCursor": "Qg"
+  }
+}

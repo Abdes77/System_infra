@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "By its own id, without the account.",
+  "input": {
+    "kind": "campaign",
+    "id": "4001",
+    "parentId": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/4001?fields=id%2Cname%2Cstatus%2Ceffective_status%2Cdaily_budget%2Clifetime_budget%2Cstop_time%2Cissues_info&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}
