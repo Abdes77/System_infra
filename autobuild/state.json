@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T02:54:19Z",
   "runner": "01Mqro98gRrivHsx61FBEdZR",
   "lean": true,
-  "current": {
-    "id": "TIMPFBS03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b30af889ec4d171e90df42550155de10050d340c",
-    "issued": false,
-    "issued_at": "2026-12-22T04:44:32Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPFBS01": {
       "status": "done",
@@ -35,9 +26,13 @@
       "review": "applied"
     },
     "TIMPFBS03": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-22T07:34:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPFBS05": {
       "status": "todo",
@@ -71,13 +66,5 @@
     "TIMPFBS08"
   ],
   "watchdog": "trig_01YB36NwYETmKWpkVJBvcWJR",
-  "runner_started_at": "2026-12-22T02:54:22Z",
-  "last_failure": {
-    "id": "TIMPFBS03",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPFBS03.md) says:\n# TIMPFBS03: Keep, scan, drop\n\n`keepBytes`, `scanKept` and `dropKept` are built and their tests pass. One \"Done when\" item cannot hold: `timpfb-checks.mjs scope` exits 1, because the check itself is wrong and I may not edit it.\n\n## What blocks\n`node autobuild/steps/timpfb-checks.mjs scope` prints one problem and exits 1:\n`packages/server/test/kept-files/keep.test.ts: not a file of this track`\n\n- Cause: line 126 of `autobuild/steps/timpfb-checks.mjs` is `/^packages\\/server\\/test\\/kept-files\\/[a-z-]+\\.ts$/`. `[a-z-]+` has no dot, so it matches `support.ts` but no `*.test.ts`.\n- The brief names `keep.test.ts` under \"Owns\" and in the `tests` command, so the file cannot be renamed. No `*.test.ts` in that folder can pass, so TIMPFBS04, 05 and 06 meet the same problem.\n- Correction, for the planning agent or the orchestrator: `/^packages\\/server\\/test\\/kept-files\\/[a-z-]+(?:\\.test)?\\.ts$/`.\n- Trial: a copy of the script outside the repository, with only this pattern (and its root path) changed, prints `scope: ok`, exit 0. That is not the gate's own result. The script in the repository is unchanged.\n\nWith that line corrected, nothing else in this step is open.\n\n## Done when\n- `cases green ",
-    "log": null,
-    "at": "2026-12-22T04:44:14Z"
-  }
+  "runner_started_at": "2026-12-22T02:54:22Z"
 }
