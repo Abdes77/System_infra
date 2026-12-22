@@ -4,20 +4,15 @@
   "started_at": "2026-12-22T00:00:35Z",
   "runner": "01LiNewzqJ7G1wHSipk44WoT",
   "lean": true,
-  "current": {
-    "id": "TADWS01",
-    "phase": "review",
-    "attempt": 3,
-    "base": "76ce58904cc9470e9cecaf2d5465894392d888f2",
-    "issued": false,
-    "issued_at": "2026-12-22T00:53:21Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADWS01": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-22T01:00:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADWS02": {
       "status": "todo",
@@ -119,13 +114,5 @@
     "TADWS14"
   ],
   "watchdog": "trig_01SfQpvoY2PazNUV6f7GWtpN",
-  "runner_started_at": "2026-12-22T00:00:40Z",
-  "last_failure": {
-    "id": "TADWS01",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TADWS01.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TADWS01.build.2.log",
-    "at": "2026-12-22T00:53:21Z"
-  }
+  "runner_started_at": "2026-12-22T00:00:40Z"
 }
