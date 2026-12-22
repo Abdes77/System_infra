@@ -227,6 +227,7 @@ export function aLiveObject(change: Partial<LiveObject> = {}): LiveObject {
   return {
     id: 'live-0001',
     accountId: 'acc-google',
+    platform: 'google',
     kind: 'campaign',
     externalId: 'ext-1',
     parentId: null,
@@ -247,7 +248,7 @@ export function aLiveObject(change: Partial<LiveObject> = {}): LiveObject {
 export function liveOf(plan: AdPlan, planId = 'plan-1', endDay = '2027-02-14'): LiveObject[] {
   const live: LiveObject[] = [];
   const add = (
-    accountId: string,
+    { accountId, platform }: Pick<LiveObject, 'accountId' | 'platform'>,
     kind: LiveObject['kind'],
     planKey: string,
     parentId: string | null,
@@ -257,32 +258,35 @@ export function liveOf(plan: AdPlan, planId = 'plan-1', endDay = '2027-02-14'): 
     const id = `live-${number}`;
     // The platforms' keywords carry no marker.
     const marker = kind === 'keyword' ? null : objectMarker(accountId, planId, planKey, null);
-    const object = { id, accountId, kind, planKey, parentId, planId, marker };
+    const object = { id, accountId, platform, kind, planKey, parentId, planId, marker };
     live.push(aLiveObject({ ...object, externalId: `ext-${number}`, ...change }));
     return id;
   };
-  for (const { accountId, key } of plan.leadForms) add(accountId, 'lead_form', key, null);
+  for (const { accountId, key } of plan.leadForms) {
+    const user = plan.campaigns.find((campaign) => campaign.accountId === accountId);
+    add({ accountId, platform: user?.platform ?? 'google' }, 'lead_form', key, null);
+  }
   for (const campaign of plan.campaigns) {
     const { accountId, key, dailyMinor } = campaign;
     const days = { endDay: [endDay, campaign.endDay ?? endDay].sort()[0] as string };
     // At LinkedIn the budget is the ad group's.
     const onGroup = CAPABILITIES[campaign.platform].budgetOn === 'ad_group';
-    const campaignId = add(accountId, 'campaign', planPath(key), null, {
+    const campaignId = add(campaign, 'campaign', planPath(key), null, {
       ...days,
       dailyMinor: onGroup ? null : dailyMinor,
     });
     for (const group of campaign.adGroups) {
-      const groupId = add(accountId, 'ad_group', planPath(key, group.key), campaignId, {
+      const groupId = add(campaign, 'ad_group', planPath(key, group.key), campaignId, {
         ...days,
         dailyMinor: onGroup ? dailyMinor : null,
       });
       for (const keyword of group.keywords) {
-        add(accountId, 'keyword', planPath(key, group.key, keyword), groupId);
+        add(campaign, 'keyword', planPath(key, group.key, keyword), groupId);
       }
       for (const ad of group.ads) {
         const path = planPath(key, group.key, ad.key);
         const marker = objectMarker(accountId, planId, path, adContentHash(ad));
-        add(accountId, 'ad', path, groupId, { marker });
+        add(campaign, 'ad', path, groupId, { marker });
       }
     }
   }

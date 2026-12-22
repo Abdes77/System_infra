@@ -20,10 +20,25 @@ const KEYWORDS_IN_A_CHANGE = 100;
 /** YYYY-MM-DD, only days that exist, as in a plan. */
 const day = z.iso.date();
 
+/** Where an object stands, and where the plan wants it. */
+interface Place {
+  accountId: string;
+  platform: AdsPlatform;
+}
+
+/** What of the place is another; null when it is the same one. */
+function otherPlace(object: Place, wanted: Place): 'account' | 'platform' | null {
+  if (object.accountId !== wanted.accountId) return 'account';
+  return object.platform === wanted.platform ? null : 'platform';
+}
+
 // ---------- what exists ----------
 
 /** What a pause can name, in the order the pauses are sent. A lead form costs nothing and stays. */
 const PAUSED_KINDS = ['campaign', 'ad_group', 'keyword', 'ad'] as const;
+
+/** False for a wrong row of a database only: no change can be sent to a platform that is none of the six. */
+const isPlaced = ({ platform }: LiveObject): boolean => Object.hasOwn(CAPABILITIES, platform);
 
 /** What still exists before what was removed, then the smallest id; never the order of the list. */
 function countsBefore(a: LiveObject, b: LiveObject): number {
@@ -46,17 +61,22 @@ function readLive(live: readonly LiveObject[], planId: string) {
     if (others) others.push(object);
     else map.set(name, [object]);
   };
+  const closed = new Set<string>();
   const ours = live.filter((object) => object.ours && object.planId === planId);
   for (const object of ours.sort(countsBefore)) {
-    // Not at the path 'null', which is a key a plan may have.
-    if (object.planKey === null || own.has(object.id)) continue;
+    if (own.has(object.id)) continue;
     own.set(object.id, object);
+    // Without a path it is nothing the plan has (and not at 'null', which is a key a plan may have):
+    // what is under it is not the plan's either, and what still runs of it is left over.
+    if (object.planKey === null) {
+      closed.add(object.id);
+      continue;
+    }
     add(places, `${object.kind} ${object.planKey}`, object);
     if (object.kind === 'ad_group') add(groups, object.planKey.split('/')[0] ?? '', object);
   }
 
   const seen = new Set<string>();
-  const closed = new Set<string>();
   const closedPaths = new Set<string>();
   const extras: LiveObject[] = [];
   /** Nothing above it is closed. A campaign is two steps up at most; more is no tree of ours. */
@@ -106,16 +126,21 @@ function readLive(live: readonly LiveObject[], planId: string) {
     },
     /**
      * What still runs and must stop, once the plan was walked: further copies, and what the plan does
-     * not have. Of a campaign or an ad group that stops, nothing under it is named.
+     * not have. Of a campaign or an ad group that stops, nothing under it is named; one that cannot be
+     * paused from here stops nothing, so what is under it is paused by itself.
      */
     leftOver(): LiveObject[] {
       const rest: LiveObject[] = [];
+      const add = (object: LiveObject) => {
+        rest.push(object);
+        if (object.status === 'active' && !isPlaced(object)) closed.delete(object.id);
+      };
       for (const kind of PAUSED_KINDS) {
-        rest.push(...extras.filter((object) => object.kind === kind));
+        for (const object of extras) if (object.kind === kind) add(object);
         for (const object of own.values()) {
           if (object.kind !== kind || seen.has(object.id)) continue;
           closed.add(object.id);
-          if (isOpen(object) && !isUnderClosedPath(object)) rest.push(object);
+          if (isOpen(object) && !isUnderClosedPath(object)) add(object);
         }
       }
       return rest.filter(({ status }) => status === 'active');
@@ -161,6 +186,9 @@ function endDayFor(
  * so already. Pure, and it never throws for a plan `checkPlan` accepted. A new campaign is made
  * paused, and always with an end day; only the last changes of the list switch campaigns on.
  *
+ * What still runs and is not in the plan is paused where it stands, also in an account the plan has no
+ * campaign in any more.
+ *
  * What stands in the way is a problem, and the rest of the plan is still worked out. An `error` in a
  * campaign also keeps that campaign from being switched on.
  *
@@ -180,7 +208,8 @@ export function planChanges(input: {
   const existing = readLive(input.live, planId);
   const basis: ChangeBasis = { kind: 'plan', planId, version };
   const toChange = (
-    { accountId, platform }: { accountId: string; platform: AdsPlatform },
+    // Of what exists the object itself; of what is made the campaign it is made for.
+    { accountId, platform }: Place,
     code: string,
     action: ChangeAction,
     figures: Record<string, string | number> = {},
@@ -216,14 +245,25 @@ export function planChanges(input: {
     severity: PlanProblem['severity'] = 'error',
   ) => problems.push({ code, path, severity, params });
 
-  /** Gone at the platform, or made in another account: named, and never made again. */
-  const isLeftAlone = (object: LiveObject, accountId: string, path: string): boolean => {
+  /** Gone at the platform, or made in another place: named, and never made again. */
+  const isLeftAlone = (object: LiveObject, place: Place, path: string): boolean => {
+    const reason = otherPlace(object, place);
     if (object.status === 'removed') report('gone_at_platform', path, {}, 'warning');
-    else if (object.accountId !== accountId)
-      report('changed_in_place', path, { reason: 'account' });
+    else if (reason !== null) report('changed_in_place', path, { reason });
     else return false;
     if (object.kind !== 'lead_form') existing.close(object);
     return true;
+  };
+
+  /** Stops what runs. What stands at none of the six platforms is named: the caller must stop it. */
+  const pause = (object: LiveObject, code: 'plan_pause' | 'plan_replaced', list: Change[]) => {
+    if (isPlaced(object)) {
+      list.push(toChange(object, code, statusOf(object, 'paused')));
+      return;
+    }
+    const { accountId, id: objectId, planKey } = object;
+    const params = { reason: 'still_runs', accountId, objectId, planKey: planKey ?? '' };
+    report('account_unknown', '/campaigns', params);
   };
 
   /** Why no ad can use a form, by the form's key. */
@@ -233,14 +273,16 @@ export function planChanges(input: {
     const path = pointer(['leadForms', index]);
     const planKey = planPath(form.key);
     const live = existing.take('lead_form', planKey);
+    // A plan's form does not say its platform; its account's campaigns do. Without one no ad can use it.
+    const user = plan.campaigns.find((campaign) => campaign.accountId === accountId);
     if (live) {
-      if (isLeftAlone(live, accountId, path)) {
-        unusableForms.set(form.key, live.status === 'removed' ? 'form_gone' : 'form_account');
+      const place = { accountId, platform: user?.platform ?? live.platform };
+      if (isLeftAlone(live, place, path)) {
+        const reason = live.status === 'removed' ? 'gone' : otherPlace(live, place);
+        unusableForms.set(form.key, `form_${reason}`);
       }
       continue;
     }
-    // A form does not say its platform; its account's campaigns do. Without one no ad can use it.
-    const user = plan.campaigns.find((campaign) => campaign.accountId === accountId);
     if (user === undefined) {
       report('lead_form_unknown', `${path}/accountId`, { reason: 'no_campaign' }, 'warning');
       continue;
@@ -254,7 +296,7 @@ export function planChanges(input: {
     const at = pointer(['campaigns', index]);
     const campaignPath = planPath(campaign.key);
     const live = existing.take('campaign', campaignPath);
-    if (live && isLeftAlone(live, accountId, at)) return;
+    if (live && isLeftAlone(live, campaign, at)) return;
 
     const problemsBefore = problems.length;
     const made: Change[] = [];
@@ -264,7 +306,7 @@ export function planChanges(input: {
     // Only what the plan itself paused: what a person, a rule or the platform stopped stays so.
     const resume = (object: LiveObject) => {
       if (object.status !== 'paused' || object.pausedBy !== 'plan') return;
-      resumes.push(toChange(campaign, 'plan_resume', statusOf(object, 'active')));
+      resumes.push(toChange(object, 'plan_resume', statusOf(object, 'active')));
     };
 
     // Where the budget is the ad group's, a second one under a running campaign would double it.
@@ -277,7 +319,7 @@ export function planChanges(input: {
       const found = existing.take('ad_group', path);
       if (found) {
         budgetGroup = found;
-        if (isLeftAlone(found, accountId, groupAt)) return [];
+        if (isLeftAlone(found, campaign, groupAt)) return [];
         resume(found);
       } else if (isOnGroup && budgetGroup?.planKey) {
         report('changed_in_place', groupAt, { reason: 'ad_group' });
@@ -299,13 +341,13 @@ export function planChanges(input: {
       const objectId = live.id;
       if (fromMinor !== null && fromMinor !== toMinor) {
         const action: ChangeAction = { kind: 'set_budget', objectId, fromMinor, toMinor };
-        const change = toChange(campaign, 'plan_budget', action, { fromMinor, toMinor });
+        const change = toChange(live, 'plan_budget', action, { fromMinor, toMinor });
         (toMinor < fromMinor ? lowerings : raises).push(change);
       }
       const toDay = campaign.endDay;
       if (toDay !== null && (liveEndDay === null || liveEndDay > toDay)) {
         const action: ChangeAction = { kind: 'set_end_day', objectId, fromDay: liveEndDay, toDay };
-        nearerEnds.push(toChange(campaign, 'plan_end_day', action));
+        nearerEnds.push(toChange(live, 'plan_end_day', action));
       }
     }
 
@@ -340,10 +382,7 @@ export function planChanges(input: {
     for (const { group, path, at: groupAt } of groups) {
       const missing = group.keywords.filter((keyword, keywordIndex) => {
         const found = existing.take('keyword', planPath(campaign.key, group.key, keyword));
-        if (
-          found &&
-          !isLeftAlone(found, accountId, groupAt + pointer(['keywords', keywordIndex]))
-        ) {
+        if (found && !isLeftAlone(found, campaign, groupAt + pointer(['keywords', keywordIndex]))) {
           resume(found);
         }
         return found === undefined;
@@ -361,16 +400,15 @@ export function planChanges(input: {
         // A new text is a new ad (A7), so an ad counts as the plan's only with the plan's text.
         const { now, older } = existing.takeAds(planKey, marker);
         const elsewhere = older.find(
-          (other) => other.status !== 'removed' && other.accountId !== accountId,
+          (other) => other.status !== 'removed' && otherPlace(other, campaign) !== null,
         );
         const found = now ?? elsewhere;
         if (found) {
-          if (isLeftAlone(found, accountId, adAt)) continue;
+          if (isLeftAlone(found, campaign, adAt)) continue;
           resume(found);
           if (found.review !== 'approved') continue;
           for (const old of older) {
-            if (old.status !== 'active') continue;
-            replaced.push(toChange(campaign, 'plan_replaced', statusOf(old, 'paused')));
+            if (old.status === 'active') pause(old, 'plan_replaced', replaced);
           }
           continue;
         }
@@ -387,21 +425,13 @@ export function planChanges(input: {
       starts.push(toChange(campaign, 'plan_start', { ...action, planKey: campaignPath }));
     } else if (live.status === 'paused' && (live.pausedBy === null || live.pausedBy === 'plan')) {
       const code = live.pausedBy === null ? 'plan_start' : 'plan_resume';
-      starts.push(toChange(campaign, code, statusOf(live, 'active')));
+      starts.push(toChange(live, code, statusOf(live, 'active')));
     }
   };
   for (const [index, campaign] of plan.campaigns.entries()) walkCampaign(campaign, index);
 
-  for (const object of existing.leftOver()) {
-    const { accountId, id: objectId, planKey } = object;
-    // An object does not say its platform; the plan's campaigns in its account do.
-    const user = plan.campaigns.find((campaign) => campaign.accountId === accountId);
-    if (user) pauses.push(toChange(user, 'plan_pause', statusOf(object, 'paused')));
-    else {
-      const params = { reason: 'still_runs', accountId, objectId, planKey: planKey ?? '' };
-      report('account_unknown', '/campaigns', params);
-    }
-  }
+  // Also in an account the plan has no campaign in any more.
+  for (const object of existing.leftOver()) pause(object, 'plan_pause', pauses);
 
   return {
     changes: [

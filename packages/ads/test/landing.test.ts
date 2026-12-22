@@ -164,21 +164,21 @@ function checkShape(url: string): void {
 }
 
 describe('parseLanding never throws', () => {
-  it('for 1,000 texts of any kind', () => {
-    fc.assert(fc.property(fc.string({ unit: 'binary', maxLength: 200 }), checkShape), {
+  it('for 1,000 texts of any kind', async () => {
+    await fc.assert(fc.property(fc.string({ unit: 'binary', maxLength: 200 }), checkShape), {
       numRuns: 1000,
       seed: 41133,
     });
   });
 
-  it('for 1,000 hostile addresses', () => {
+  it('for 1,000 hostile addresses', async () => {
     const url = fc
       .tuple(
         fc.constantFrom('https://x.test/', 'http://x.test', 'HTTPS://é.test/%', 'a:'),
         hostileQuery,
       )
       .map(([base, query]) => `${base}?${query}`);
-    fc.assert(fc.property(url, checkShape), { numRuns: 1000, seed: 41134 });
+    await fc.assert(fc.property(url, checkShape), { numRuns: 1000, seed: 41134 });
   });
 
   it('for very long ones', () => {
@@ -248,8 +248,8 @@ describe('landingUrl', () => {
     }
   });
 
-  it('gives the same bytes twice, and is read back, for 1,000 addresses', () => {
-    fc.assert(
+  it('gives the same bytes twice, and is read back, for 1,000 addresses', async () => {
+    await fc.assert(
       fc.property(
         hostileQuery,
         fc.constantFrom('', '#', '#a?b&utm_source=c'),

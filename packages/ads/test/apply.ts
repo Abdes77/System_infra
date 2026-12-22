@@ -13,15 +13,19 @@ export function applyChanges(
   /** Budgets of campaigns made here, for platforms that keep them at the ad group. */
   const budgets = new Map<string, number>();
 
-  const byId = (id: string): LiveObject => {
-    const found = after.find((object) => object.ours && object.id === id);
-    if (!found) throw new Error(`no object ${id} of ours`);
-    return found;
-  };
-
   for (const { key, accountId, platform, action, basis } of changes) {
     const planId = basis.kind === 'plan' ? basis.planId : null;
     const isOnGroup = CAPABILITIES[platform].budgetOn === 'ad_group';
+
+    /** The object a change names; the change says its account and its platform. */
+    const byId = (id: string): LiveObject => {
+      const found = after.find((object) => object.ours && object.id === id);
+      if (!found) throw new Error(`no object ${id} of ours`);
+      if (found.accountId !== accountId || found.platform !== platform) {
+        throw new Error(`${id} is not in ${accountId} at ${platform}`);
+      }
+      return found;
+    };
 
     /** The one of a path that exists, the smallest id first. */
     const at = (kind: LiveObject['kind'], path: string, isIn = (_: LiveObject) => true) =>
@@ -59,6 +63,7 @@ export function applyChanges(
       after.push({
         id,
         accountId,
+        platform,
         kind,
         externalId: `ext-${id}`,
         parentId,

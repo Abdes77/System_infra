@@ -367,19 +367,148 @@ describe('planChanges, what the plan no longer has', () => {
     expect(answer({ ...leads, goal: 'visits' }, live)).toEqual({ changes: [], problems: [] });
   });
 
-  it('names what runs in an account the plan has no campaign in', () => {
-    const meta = { ...only(aPlanFor('meta', 'feed', 'visits')), key: 'c2' };
-    const two = accepted(aPlan({ campaigns: [aCampaign(), meta] }));
-    expect(answer(SMALL, liveOf(two))).toEqual({
+  it('pauses an object without a path, but not what is under it as well', () => {
+    const lost = liveOf(withCampaign({ key: 'c2' })).map((object) => ({
+      ...object,
+      id: `x-${object.id}`,
+      parentId: object.parentId && `x-${object.parentId}`,
+    }));
+    const live = [...liveOf(SMALL), ...having(lost, { 'campaign c2': { planKey: null } })];
+    expect(answer(SMALL, live)).toEqual({
+      changes: ['plan_pause paused campaign null x-live-0001'],
+      problems: [],
+    });
+    // Under it the plan's own paths are not the plan's either.
+    const other = live.map((o) => ({ ...o, planKey: o.planKey?.replace('c2/', 'c1/') ?? null }));
+    expect(answer(SMALL, other)).toEqual({
+      changes: ['plan_pause paused campaign null x-live-0001'],
+      problems: [],
+    });
+    const parts = ['ad_group c1/g1', 'keyword c1/g1/phrase:roof repair', 'ad c1/g1/a1'];
+    for (const part of parts) {
+      const id = 'z-1';
+      const object = liveOf(SMALL).find((o) => `${o.kind} ${o.planKey}` === part) as LiveObject;
+      const beside = [...liveOf(SMALL), { ...object, id, planKey: null }];
+      expect(answer(SMALL, beside)).toEqual({
+        changes: [`plan_pause paused ${object.kind} null z-1`],
+        problems: [],
+      });
+    }
+  });
+});
+
+describe('planChanges, an account the plan has no campaign in any more', () => {
+  const at = (platform: AdsPlatform, key: string) => ({
+    ...only(aPlanFor(platform, 'feed', 'visits')),
+    key,
+  });
+  const TWO = accepted(aPlan({ campaigns: [aCampaign(), at('meta', 'c2')] }));
+  const NOTHING = { changes: [], problems: [] };
+  /** The objects at Meta: live-0005 c2, -0006 c2/g1, -0007 its ad. */
+  const dropped = (change: Partial<LiveObject>) =>
+    liveOf(TWO).map((o) => (o.accountId === 'acc-meta' ? { ...o, ...change } : o));
+
+  it('pauses its last campaign with one change, there and at its platform', () => {
+    const live = liveOf(TWO);
+    const { changes, problems } = diff(SMALL, live);
+    const action = {
+      kind: 'set_status',
+      objectId: 'live-0005',
+      planKey: null,
+      status: 'paused',
+    } as const;
+    expect(problems).toEqual([]);
+    expect(changes).toStrictEqual([
+      {
+        key: changeKey('acc-meta', BASIS, action),
+        accountId: 'acc-meta',
+        platform: 'meta',
+        action,
+        basis: BASIS,
+        reason: { code: 'plan_pause', figures: { version: 4 } },
+      },
+    ]);
+    expect(answer(SMALL, applyChanges(live, changes))).toEqual(NOTHING);
+  });
+
+  it.each([
+    ['is not ours', { ours: false }],
+    ['belongs to another plan', { planId: 'plan-2' }],
+    ['belongs to no plan', { planId: null }],
+    ['is paused already', { status: 'paused', pausedBy: 'plan' }],
+    ['was paused by staff', { status: 'paused', pausedBy: 'staff' }],
+    ['is gone', { status: 'removed' }],
+  ] as const)('plans nothing when its only campaign %s', (_, change) => {
+    expect(answer(SMALL, dropped(change))).toEqual(NOTHING);
+  });
+
+  it('plans nothing when only the campaign is paused: what is under it does not run', () => {
+    const live = having(liveOf(TWO), { 'campaign c2': { status: 'paused' } });
+    expect(answer(SMALL, live)).toEqual(NOTHING);
+  });
+
+  it('pauses in two such accounts, each at its own platform', () => {
+    const three = accepted(
+      aPlan({ campaigns: [at('meta', 'c2'), aCampaign(), at('linkedin', 'c3')] }),
+    );
+    const live = liveOf(three);
+    const { changes, problems } = diff(SMALL, live);
+    expect(problems).toEqual([]);
+    const placed = changes.map(({ accountId, platform }) => `${accountId} ${platform}`);
+    expect(placed).toEqual(['acc-meta meta', 'acc-linkedin linkedin']);
+    expect(answer(SMALL, live).changes).toEqual([
+      'plan_pause paused campaign c2 live-0001',
+      'plan_pause paused campaign c3 live-0008',
+    ]);
+  });
+
+  it('switches the campaign on again when a later version has it again', () => {
+    const paused = applyChanges(liveOf(TWO), diff(SMALL, liveOf(TWO)).changes);
+    expect(answer(TWO, paused)).toEqual({
+      changes: ['plan_resume active campaign c2 live-0005'],
+      problems: [],
+    });
+  });
+
+  const NOWHERE = 'elsewhere' as AdsPlatform;
+  const stillRuns = (objectId: string, planKey: string, accountId = 'acc-meta') =>
+    problem('account_unknown', '/campaigns', {
+      reason: 'still_runs',
+      accountId,
+      objectId,
+      planKey,
+    });
+
+  it('names what runs at none of the six platforms', () => {
+    const live = having(dropped({ platform: NOWHERE }), {
+      'ad_group c2/g1': { status: 'paused' },
+    });
+    const named = { changes: [], problems: [stillRuns('live-0005', 'c2')] };
+    expect(answer(SMALL, live)).toEqual(named);
+    // Also in an account the plan has a campaign in, and not when it is off.
+    const near = live.map((object) => ({ ...object, accountId: 'acc-google' }));
+    expect(answer(SMALL, near)).toEqual({
       changes: [],
-      problems: [
-        problem('account_unknown', '/campaigns', {
-          reason: 'still_runs',
-          accountId: 'acc-meta',
-          objectId: 'live-0005',
-          planKey: 'c2',
-        }),
-      ],
+      problems: [stillRuns('live-0005', 'c2', 'acc-google')],
+    });
+    expect(answer(SMALL, dropped({ platform: NOWHERE, status: 'paused' }))).toEqual(NOTHING);
+  });
+
+  it('pauses what can be paused under a campaign that can only be named', () => {
+    const live = having(liveOf(TWO), { 'campaign c2': { platform: NOWHERE } });
+    expect(answer(SMALL, live)).toEqual({
+      changes: ['plan_pause paused ad_group c2/g1 live-0006'],
+      problems: [stillRuns('live-0005', 'c2')],
+    });
+    const copy = liveOf(SMALL).map((object) => ({
+      ...object,
+      id: `z-${object.id}`,
+      parentId: object.parentId && `z-${object.parentId}`,
+    }));
+    const second = [...liveOf(SMALL), ...having(copy, { 'campaign c1': { platform: NOWHERE } })];
+    expect(answer(SMALL, second)).toEqual({
+      changes: ['plan_pause paused ad_group c1/g1 z-live-0002'],
+      problems: [stillRuns('z-live-0001', 'c1', 'acc-google')],
     });
   });
 });
@@ -407,6 +536,25 @@ describe('planChanges, a new text', () => {
     ['approved', ['plan_replaced paused ad c1/g1/a1 live-0004']],
   ] as const)('pauses the old ad only when the new one is approved: %s', (review, expected) => {
     expect(answer(next, reviewed(review))).toEqual({ changes: expected, problems: [] });
+  });
+
+  it.each([
+    ['plan_replaced', 'live-0004', newAd.id],
+    ['plan_pause', 'z-1', 'live-0004'],
+  ])('pauses an old or second ad where it stands: %s', (code, id, counts) => {
+    const text = code === 'plan_replaced' ? next : SMALL;
+    const away = { accountId: 'acc-meta', platform: 'meta' } as const;
+    const list =
+      code === 'plan_replaced'
+        ? reviewed('approved').map((object) => (object.id === id ? { ...object, ...away } : object))
+        : [...live, { ...(live[3] as LiveObject), id, ...away }];
+    expect(list.map((object) => object.id)).toContain(counts);
+    const { changes, problems } = diff(text, list);
+    expect(problems).toEqual([]);
+    expect(changes).toMatchObject([
+      { ...away, action: { objectId: id, status: 'paused' }, reason: { code } },
+    ]);
+    expect(answer(text, list).changes).toHaveLength(1);
   });
 
   it('leaves both when the new one is gone at the platform', () => {
@@ -536,7 +684,9 @@ describe('planChanges, several copies', () => {
 
 describe('planChanges, what cannot be applied', () => {
   const GONE = { status: 'removed' } as const;
-  const AWAY = { accountId: 'acc-meta' };
+  const AWAY = { accountId: 'acc-meta', platform: 'meta' } as const;
+  /** The account is the plan's, the platform is not. */
+  const OTHER = { platform: 'microsoft' } as const;
   const PLACES = [
     ['campaign c1', '/campaigns/0'],
     ['ad_group c1/g1', '/campaigns/0/adGroups/0'],
@@ -558,9 +708,25 @@ describe('planChanges, what cannot be applied', () => {
     });
   });
 
+  it.each(PLACES)('names what stands at another platform: %s', (name, path) => {
+    const expected = {
+      changes: [],
+      problems: [problem('changed_in_place', path, { reason: 'platform' })],
+    };
+    expect(answer(SMALL, having(liveOf(SMALL), { [name]: OTHER }))).toEqual(expected);
+    // Also at one that is none of the six: the plan has it, so it is not left over.
+    const nowhere = { platform: 'elsewhere' as AdsPlatform };
+    expect(answer(SMALL, having(liveOf(SMALL), { [name]: nowhere }))).toEqual(expected);
+  });
+
   it.each([
     ['gone', GONE, problem('gone_at_platform', '/campaigns/0')],
     ['elsewhere', AWAY, problem('changed_in_place', '/campaigns/0', { reason: 'account' })],
+    [
+      'at another platform',
+      OTHER,
+      problem('changed_in_place', '/campaigns/0', { reason: 'platform' }),
+    ],
   ])('leaves alone all that is under a campaign that is %s', (_, change, expected) => {
     const next = withCampaign({
       dailyMinor: 9000,
@@ -574,14 +740,15 @@ describe('planChanges, what cannot be applied', () => {
     expect(answer(next, loose)).toEqual({ changes: [], problems: [expected] });
   });
 
-  it('names an older text in another account, and makes no ad beside it', () => {
+  it.each([
+    ['in another account', AWAY, 'account'],
+    ['at another platform', OTHER, 'platform'],
+  ])('names an older text %s, and makes no ad beside it', (_, change, reason) => {
     const next = withGroup({ ads: [anAd({ businessName: 'Another name' })] });
-    const away = having(liveOf(SMALL), { 'ad c1/g1/a1': AWAY });
+    const away = having(liveOf(SMALL), { 'ad c1/g1/a1': change });
     expect(answer(next, away)).toEqual({
       changes: [],
-      problems: [
-        problem('changed_in_place', '/campaigns/0/adGroups/0/ads/0', { reason: 'account' }),
-      ],
+      problems: [problem('changed_in_place', '/campaigns/0/adGroups/0/ads/0', { reason })],
     });
     // Once removed it is in nobody's way.
     const removed = having(away, { 'ad c1/g1/a1': GONE });
@@ -647,6 +814,12 @@ describe('planChanges, what cannot be applied', () => {
       AWAY,
       problem('changed_in_place', '/leadForms/0', { reason: 'account' }),
       'form_account',
+    ],
+    [
+      'at another platform',
+      OTHER,
+      problem('changed_in_place', '/leadForms/0', { reason: 'platform' }),
+      'form_platform',
     ],
   ])(
     'makes no ad with a lead form that is %s, and does not start its campaign',

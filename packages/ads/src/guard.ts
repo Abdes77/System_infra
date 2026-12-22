@@ -12,7 +12,7 @@ export interface GuardItem {
   /** Highest budget in force on each local day since `from`, today included; missing = 0. */
   days: { day: string; maxMinor: number }[];
   /** Last budget or status change this month; null: none. */
-  since: { day: string; previousMaxMinor: number } | null;
+  since: { day: string; previousMaxMinor: number; endDayMoved?: true } | null;
   /** Budget edits in the last 24 hours (UTC instants). */
   edits: string[];
 }

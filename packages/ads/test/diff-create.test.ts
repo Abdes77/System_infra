@@ -444,10 +444,20 @@ describe('planChanges, some of it exists', () => {
       const others = live.map((object) => ({ ...object, ...change }));
       expect(diff(plan, others)).toEqual(whole);
     }
-    expect(diff(plan, [aLiveObject({ planKey: null })])).toEqual(whole);
+  });
+
+  it('takes an object without a path for nothing the plan has, and pauses it', () => {
     // `null` is a key like any other: an object without a path is not the campaign of that name.
     const named = accepted(aPlan({ campaigns: [aCampaign({ key: 'null' })] }));
-    expect(diff(named, [aLiveObject({ planKey: null })])).toEqual(diff(named));
+    for (const asked of [plan, named]) {
+      const { changes, problems } = diff(asked, [aLiveObject({ planKey: null })]);
+      const pauses = changes.filter(({ reason }) => reason.code === 'plan_pause');
+      expect(pauses.map(({ action }) => action)).toEqual([
+        { kind: 'set_status', objectId: 'live-0001', planKey: null, status: 'paused' },
+      ]);
+      const others = changes.filter((change) => !pauses.includes(change));
+      expect({ changes: others, problems }).toEqual(diff(asked));
+    }
   });
 
   it('does not take one kind for another', () => {
@@ -515,58 +525,63 @@ describe('planChanges, generated plans', () => {
     });
   });
 
-  it.each([1, 2, 3])('are created paused, with an end day, and started last (seed %i)', (seed) => {
-    fc.assert(
-      fc.property(cases, ({ plan, live, endDays }) => {
-        accepted(plan);
-        const { changes, problems } = diff(plan, live, endDays);
-        const start = changes.findIndex(({ action }) => action.kind === 'set_status');
-        const before = start < 0 ? changes : changes.slice(0, start);
-        const last = start < 0 ? [] : changes.slice(start);
+  it.each([1, 2, 3])(
+    'are created paused, with an end day, and started last (seed %i)',
+    async (seed) => {
+      await fc.assert(
+        fc.property(cases, ({ plan, live, endDays }) => {
+          accepted(plan);
+          const { changes, problems } = diff(plan, live, endDays);
+          const start = changes.findIndex(({ action }) => action.kind === 'set_status');
+          const before = start < 0 ? changes : changes.slice(0, start);
+          const last = start < 0 ? [] : changes.slice(start);
 
-        const made: string[] = [];
-        for (const { action, accountId } of before) {
-          expect(action.kind).toMatch(/^create_/);
-          if (action.kind !== 'create_campaign') continue;
-          made.push(action.planKey);
-          const ofPlan = action.campaign.endDay ?? LAST_DAY;
-          expect(action.endDay).toBe(ofPlan < LAST_DAY ? ofPlan : LAST_DAY);
-          expect(endDays).toHaveProperty(accountId);
-          expect(action.campaign).not.toHaveProperty('status');
-        }
-        // None is left out unsaid: it is there, it is made, or a problem names it.
-        const own = new Set(
-          live.filter((o) => o.ours && o.planId === 'plan-1').map((o) => `${o.kind} ${o.planKey}`),
-        );
-        const isDated = ({ accountId }: PlanCampaign) => Object.hasOwn(endDays, accountId);
-        const isThere = ({ key }: PlanCampaign) => own.has(`campaign ${key}`);
-        const isWhole = (campaign: PlanCampaign) =>
-          isThere(campaign) &&
-          campaign.adGroups.every(({ key }) => own.has(`ad_group ${campaign.key}/${key}`));
-        expect(made).toEqual(
-          plan.campaigns.filter((c) => isDated(c) && !isThere(c)).map(({ key }) => key),
-        );
-        expect(problems.map(({ code, path }) => `${code} ${path}`)).toEqual(
-          plan.campaigns.flatMap((c, i) =>
-            isDated(c) || isWhole(c) ? [] : [`dates /campaigns/${i}`],
-          ),
-        );
-        expect(last.map(({ action }) => action)).toEqual(
-          made.map((planKey) => ({
-            kind: 'set_status',
-            objectId: null,
-            planKey,
-            status: 'active',
-          })),
-        );
-        expect(new Set(changes.map(({ key }) => key)).size).toBe(changes.length);
-      }),
-      { seed, numRuns: 200 },
-    );
-  });
+          const made: string[] = [];
+          for (const { action, accountId } of before) {
+            expect(action.kind).toMatch(/^create_/);
+            if (action.kind !== 'create_campaign') continue;
+            made.push(action.planKey);
+            const ofPlan = action.campaign.endDay ?? LAST_DAY;
+            expect(action.endDay).toBe(ofPlan < LAST_DAY ? ofPlan : LAST_DAY);
+            expect(endDays).toHaveProperty(accountId);
+            expect(action.campaign).not.toHaveProperty('status');
+          }
+          // None is left out unsaid: it is there, it is made, or a problem names it.
+          const own = new Set(
+            live
+              .filter((o) => o.ours && o.planId === 'plan-1')
+              .map((o) => `${o.kind} ${o.planKey}`),
+          );
+          const isDated = ({ accountId }: PlanCampaign) => Object.hasOwn(endDays, accountId);
+          const isThere = ({ key }: PlanCampaign) => own.has(`campaign ${key}`);
+          const isWhole = (campaign: PlanCampaign) =>
+            isThere(campaign) &&
+            campaign.adGroups.every(({ key }) => own.has(`ad_group ${campaign.key}/${key}`));
+          expect(made).toEqual(
+            plan.campaigns.filter((c) => isDated(c) && !isThere(c)).map(({ key }) => key),
+          );
+          expect(problems.map(({ code, path }) => `${code} ${path}`)).toEqual(
+            plan.campaigns.flatMap((c, i) =>
+              isDated(c) || isWhole(c) ? [] : [`dates /campaigns/${i}`],
+            ),
+          );
+          expect(last.map(({ action }) => action)).toEqual(
+            made.map((planKey) => ({
+              kind: 'set_status',
+              objectId: null,
+              planKey,
+              status: 'active',
+            })),
+          );
+          expect(new Set(changes.map(({ key }) => key)).size).toBe(changes.length);
+        }),
+        { seed, numRuns: 200 },
+      );
+    },
+  );
 
-  it('do not depend on the order of `live`, copies included, and are not changed', () => {
-    fc.assert(
+  it('do not depend on the order of `live`, copies included, and are not changed', async () => {
+    await fc.assert(
       fc.property(cases, fc.boolean(), ({ plan, live, endDays }, isRemoved) => {
         const copies = live.map((o) => ({
           ...o,

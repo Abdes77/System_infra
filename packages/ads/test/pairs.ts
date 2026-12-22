@@ -6,12 +6,14 @@ import { expect } from 'vitest';
 import { adContentHash, planPath } from '../src/change.ts';
 import {
   type AdPlan,
+  type AdsPlatform,
   CAPABILITIES,
   type LiveObject,
   objectMarker,
   type PlanAdGroup,
   type PlanCampaign,
   type PlanDiff,
+  type PlanProblem,
   planChanges,
 } from '../src/index.ts';
 import { applyChanges } from './apply.ts';
@@ -27,6 +29,7 @@ const PLAN_EDITS = [
   'text',
   'text',
   'drop_campaign',
+  'drop_account',
   'add_campaign',
   'other_place',
   'drop_group',
@@ -67,6 +70,14 @@ function edited(plan: AdPlan, edits: PlanEdits): AdPlan {
     // Few texts, so that one comes back now and then.
     if (what === 'text') ad.businessName = `Roofs ${entry % 3}`;
     if (what === 'drop_campaign') dropFrom(next.campaigns, c);
+    // With its forms, which nothing uses any more.
+    if (what === 'drop_account') {
+      const isKept = ({ accountId }: { accountId: string }) => accountId !== campaign.accountId;
+      if (next.campaigns.some(isKept)) {
+        next.campaigns = next.campaigns.filter(isKept);
+        next.leadForms = next.leadForms.filter(isKept);
+      }
+    }
     if (what === 'add_campaign')
       next.campaigns.push({ ...structuredClone(campaign), key: `n${number}` });
     if (what === 'other_place') {
@@ -108,6 +119,9 @@ const LIVE_EDITS = [
   'stranger',
   'other_plan',
   'other_account',
+  'other_platform',
+  'no_platform',
+  'no_path',
   'no_parent',
 ] as const;
 
@@ -149,8 +163,22 @@ function disturbed(before: readonly LiveObject[], edits: LiveEdits): LiveObject[
     if (what === 'copy') live.push({ ...object, id });
     if (what === 'stranger') live.push({ ...object, id, ours: false });
     if (what === 'other_plan') live.push({ ...object, id, planId: 'plan-2' });
-    if (what === 'other_account') object.accountId = pick(aContext().accounts, value).id;
-    if (what === 'no_parent') object.parentId = null;
+    const { id: accountId, platform } = pick(aContext().accounts, value);
+    if (what === 'other_account') Object.assign(object, { accountId, platform });
+    if (what === 'other_platform') object.platform = platform;
+    if (what === 'no_platform') object.platform = 'elsewhere' as AdsPlatform;
+    // What hangs under it says so: nothing else would show that its campaign is in the list.
+    if (what === 'no_path') {
+      for (const other of live) {
+        const isLoose = other.parentId === null && other.planKey?.startsWith(`${object.planKey}/`);
+        if (isLoose) other.parentId = object.id;
+      }
+      object.planKey = null;
+    }
+    if (what === 'no_parent') {
+      const parent = live.find((other) => other.id === object.parentId);
+      if (parent?.planKey !== null) object.parentId = null;
+    }
     if (what === 'copy_whole') {
       const ids = new Map([[object.id, id]]);
       const copies: LiveObject[] = [];
@@ -220,14 +248,54 @@ function settle(plan: AdPlan, before: LiveObject[], version: number) {
   }
 }
 
-/** Where nothing was in the way, what runs is the plan: worked out apart from `src/diff.ts`. */
-function expectIsThePlan(plan: AdPlan, live: LiveObject[]): void {
+const nameOf = ({ kind, planKey }: LiveObject) => `${kind} ${planKey}`;
+
+/** What is ours and costs money, what of it runs, and what each one hangs under. */
+function running(live: readonly LiveObject[]) {
   const own = live.filter(isOurs);
   const byId = new Map(own.map((object) => [object.id, object]));
-  const runs = (object: LiveObject): boolean => {
+  /** The object itself and all that is above it. */
+  const chain = (object: LiveObject): LiveObject[] => {
     const parent = object.parentId === null ? undefined : byId.get(object.parentId);
-    return object.status === 'active' && (parent === undefined || runs(parent));
+    return [object, ...(parent ? chain(parent) : [])];
   };
+  const runs = (object: LiveObject) => chain(object).every(({ status }) => status === 'active');
+  const list = own.filter((object) => object.kind !== 'lead_form' && runs(object));
+  return { own, chain, runs, list };
+}
+
+/**
+ * Whatever was in the way: nothing of ours runs that is not in the plan, but what a problem names by its
+ * id, and what is or hangs under a thing of the plan that is left alone. Apart from `src/diff.ts` too.
+ */
+function expectNothingElseRuns(plan: AdPlan, live: LiveObject[], problems: PlanProblem[]): void {
+  const named = new Set(problems.map(({ params }) => params.objectId));
+  const leftAlone = problems
+    .filter(({ code }) => code === 'gone_at_platform' || code === 'changed_in_place')
+    .flatMap(({ path, params }) => {
+      const [, list, c, , g, isAd, e] = path.split('/');
+      const campaign = plan.campaigns[Number(c)];
+      if (list !== 'campaigns' || !campaign) return [];
+      const group = campaign.adGroups[Number(g)];
+      // The one ad group of a platform that budgets by ad group stays under its old key.
+      if (!group || params.reason === 'ad_group') return [campaign.key];
+      if (isAd === undefined) return [planPath(campaign.key, group.key)];
+      const entry = isAd === 'ads' ? group.ads[Number(e)]?.key : group.keywords[Number(e)];
+      return entry === undefined ? [] : [planPath(campaign.key, group.key, entry)];
+    });
+  const isLeftAlone = ({ planKey }: LiveObject) =>
+    leftAlone.some((path) => planKey === path || planKey?.startsWith(`${path}/`));
+  const { wanted } = wantedOf(plan);
+  const { list, chain } = running(live);
+  const others = list.filter(
+    (object) =>
+      !wanted.has(nameOf(object)) && !named.has(object.id) && !chain(object).some(isLeftAlone),
+  );
+  expect(others).toEqual([]);
+}
+
+/** The names of all the plan has, with the marker of an ad; and who holds which budget. */
+function wantedOf(plan: AdPlan) {
   const wanted = new Map<string, string | null>();
   const budgets = new Map<string, number>();
   const wantGroup = ({ key, accountId }: PlanCampaign, group: PlanAdGroup) => {
@@ -249,15 +317,19 @@ function expectIsThePlan(plan: AdPlan, live: LiveObject[]): void {
     budgets.set(holder, campaign.dailyMinor);
     for (const group of campaign.adGroups) wantGroup(campaign, group);
   }
+  return { wanted, budgets };
+}
 
-  const running = own.filter((object) => object.kind !== 'lead_form' && runs(object));
-  const nameOf = ({ kind, planKey }: LiveObject) => `${kind} ${planKey}`;
-  const names = running.map(nameOf);
+/** Where nothing was in the way, what runs is the plan: worked out apart from `src/diff.ts`. */
+function expectIsThePlan(plan: AdPlan, live: LiveObject[]): void {
+  const { wanted, budgets } = wantedOf(plan);
+  const { own, runs, list } = running(live);
+  const names = list.map(nameOf);
   const isRunning = new Set(names);
   const isStopped = new Set(own.filter((object) => !runs(object)).map(nameOf));
   // Nothing the plan does not have, and nothing twice.
   expect(isRunning.size).toBe(names.length);
-  for (const [i, object] of running.entries()) {
+  for (const [i, object] of list.entries()) {
     const name = names[i] as string;
     if (!wanted.has(name)) throw new Error(`${name} runs, and the plan does not have it`);
     if (object.kind === 'ad') expect(object.marker).toBe(wanted.get(name));
@@ -294,8 +366,13 @@ export async function provePairs(seed: number, seen: Map<string, number>): Promi
     const running = made.map((object) => ({ ...object, review: 'approved' as const }));
     const { live, all } = settle(next, disturbed(running, happened), 2);
     for (const { changes, problems } of all) {
-      for (const { reason } of changes) count(reason.code);
+      for (const { reason, accountId } of changes) {
+        count(reason.code);
+        const isIn = (plan: AdPlan) => plan.campaigns.some((c) => c.accountId === accountId);
+        if (reason.code === 'plan_pause' && isIn(old) && !isIn(next)) count('dropped_account');
+      }
       for (const { code } of problems) count(code);
+      expectNothingElseRuns(next, live, problems);
     }
     if (all.some(({ problems }) => problems.length > 0)) return;
     count('whole');
@@ -308,8 +385,11 @@ export async function provePairs(seed: number, seen: Map<string, number>): Promi
 export function expectWorth(seen: ReadonlyMap<string, number>): void {
   const reasons = ['create', 'budget', 'end_day', 'resume', 'pause', 'replaced', 'start'];
   const problems = ['gone_at_platform', 'changed_in_place', 'account_unknown'];
-  const rare = [...reasons.map((reason) => `plan_${reason}`), ...problems, 'whole'].filter(
-    (code) => (seen.get(code) ?? 0) < 10,
-  );
+  const rare = [
+    ...reasons.map((reason) => `plan_${reason}`),
+    ...problems,
+    'whole',
+    'dropped_account',
+  ].filter((code) => (seen.get(code) ?? 0) < 10);
   expect(rare).toEqual([]);
 }

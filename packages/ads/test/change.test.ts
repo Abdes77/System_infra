@@ -138,8 +138,8 @@ describe('changeKey', () => {
       ),
     );
 
-  it('does not depend on the order of the keywords, and leaves the list as it is', () => {
-    fc.assert(
+  it('does not depend on the order of the keywords, and leaves the list as it is', async () => {
+    await fc.assert(
       fc.property(twoOrders, ([list, shuffled]) => {
         const before = structuredClone(shuffled);
         const key = (keywords: typeof list) =>
@@ -163,8 +163,8 @@ describe('changeKey', () => {
 });
 
 describe('objectMarker', () => {
-  it('always has the shape of a marker', () => {
-    fc.assert(
+  it('always has the shape of a marker', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.string(), fc.string(), (account, planId, path) => {
         expect(objectMarker(account, planId, path, null)).toMatch(/^[a-z2-7]{12}$/);
       }),

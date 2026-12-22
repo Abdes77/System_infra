@@ -6,6 +6,7 @@ import type { AdsPlatform, PlanAd, PlanAdGroup, PlanCampaign, PlanLeadForm } fro
 export interface LiveObject {
   id: string;
   accountId: string;
+  platform: AdsPlatform;
   kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form';
   externalId: string;
   parentId: string | null;
