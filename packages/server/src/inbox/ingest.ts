@@ -252,8 +252,8 @@ async function ingestOnce(
   // else is on (`lead-scope.ts`): anything that writes to the lead's address would reach the
   // visitor. The members see it on the conversation.
   const typed = keys.length > 0 && UNPROVEN_KEY_CHANNELS.includes(channel.kind);
-  const contact = typed && !(await leadScope(ctx.db, conversationId, leadId))?.whole ? [] : keys;
-  await updateLead(store, bindings, leadId, channel.kind, message, contact, at, preview);
+  const fill = typed && !(await leadScope(ctx.db, conversationId, leadId))?.whole ? [] : keys;
+  await updateLead(store, bindings, leadId, channel.kind, message, fill, at, preview);
   await ingestHooks.afterStep?.(4, messageId);
 
   // Who hears about it: read before step 5, with no transaction open.
