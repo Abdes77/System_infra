@@ -13,6 +13,7 @@ const VALUES: string[] = [
   'parseLanding',
   'planChanges',
   'planHash',
+  'planVersionProblems',
 ];
 
 const TYPES: string[] = [

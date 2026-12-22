@@ -5,7 +5,7 @@ export { CAPABILITIES } from './capabilities.ts';
 export type { Change, ChangeAction, ChangeBasis, LiveObject } from './change.ts';
 export { changeKey, objectMarker } from './change.ts';
 export type { PlanDiff } from './diff.ts';
-export { planChanges } from './diff.ts';
+export { planChanges, planVersionProblems } from './diff.ts';
 export type {
   GuardAccount,
   GuardInput,
