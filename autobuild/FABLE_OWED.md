@@ -342,3 +342,4 @@ code).
 | T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |
 | TADY | TADYS06b | second look at the first own charge of a customer card: repeats, the 24-hour gap, voiding a running attempt (independent review done on Opus at high) | git log --oneline --grep '^TADYS06b' |
 | TADY | TADYS07a | second look at "money counts when it is paid": the match of tenant, charge, lines and money (independent review done on Opus at high) | git log --oneline --grep '^TADYS07a' |
+| TADY | TADYS07b | second look at the branch in the subscription webhook and at the untouched subscription path (independent review done on Opus at high) | git log --oneline --grep '^TADYS07b' |

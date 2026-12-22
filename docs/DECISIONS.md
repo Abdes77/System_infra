@@ -5652,6 +5652,7 @@ Choices of the steps:
 - TADYS07b: the credit note leaves out a line of 0 (a fee of 0%): there is nothing to credit on it, and no page says that Stripe takes such a line.
 - TADYS07b: our own credit note makes Stripe send `credit_note.created`, which syncs the invoice again and raises `paid_without_money` a second time. Left so: an alarm kept back because the row is void already could be lost with a process that died before raising it.
 - TADYS07b: `@erp/server` exports `FUNDS_INVOICE_KIND` for the filter of the service credits, instead of the same text written twice.
+- TADYS07b (review): once the row is void and settled, no sync makes the restoring credit note any more. It is settled only after the note was made or refused; after a refusal staff put the balance right by hand, and a later event would else give the credit twice when Stripe has forgotten the key.
 
 ## Preview repair for main
 

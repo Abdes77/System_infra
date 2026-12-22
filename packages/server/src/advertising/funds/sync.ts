@@ -57,6 +57,9 @@ interface Stage {
 const NOTHING: Stage = { booked: 0, events: [], alarm: null };
 
 const isUnpaid = ({ state }: ChargeRow): boolean => state !== 'paid' && state !== 'void';
+/** The charge is over and so is this invoice of it: an earlier sync, or the void, has decided. */
+const isSettled = ({ state, nextAt, stripeInvoiceId }: ChargeRow, invoiceId: string): boolean =>
+  state === 'void' && nextAt === null && stripeInvoiceId === invoiceId;
 
 // ---- Stripe's answers ----
 
@@ -331,7 +334,14 @@ export async function syncInvoice(invoiceId: string, deps: FundsDeps = {}): Prom
     return { tenantId, chargeId: null, booked: 0, state: null };
   }
 
-  if (isMatch(facts, found, db.tenantId) && !isCovered(facts) && isPaidByBalance(facts)) {
+  // The row is settled only after the credit note was made or refused. After a refusal staff put the
+  // balance right by hand, so a late sync must not give the credit back a second time.
+  if (
+    !isSettled(found, invoice.id) &&
+    isMatch(facts, found, db.tenantId) &&
+    !isCovered(facts) &&
+    isPaidByBalance(facts)
+  ) {
     await giveCreditBack(facts, found, db.tenantId, deps);
   }
 

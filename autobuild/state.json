@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01LiNex15go1CQAPNbHyPUEa",
   "lean": true,
-  "current": {
-    "id": "TADYS07b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "682b75f661f798493f144969d41cc1c16ff10a3c",
-    "issued": false,
-    "issued_at": "2026-12-22T15:29:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADYS01": {
       "status": "done",
@@ -88,8 +79,12 @@
       "review": "applied"
     },
     "TADYS07b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T17:24:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADYS08": {
       "status": "todo",

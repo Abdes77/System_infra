@@ -250,6 +250,22 @@ describe('sync: credit given back', () => {
     expect(alarms).toEqual([made.alarm]);
   });
 
+  it('refused, then put right by staff: a later sync does not give it back a second time', async () => {
+    const made = await invoiced({ balance: -970 });
+    await rig.control(`/mock/customers/${made.customer}/next-credit-note`, { refuse: 400 });
+    await sync(made.id);
+    await rig.stripe.customers.createBalanceTransaction(made.customer, {
+      amount: -TOTAL,
+      currency: 'eur',
+    });
+    expect(await made.balanceNow()).toBe(-970);
+    // Stripe has forgotten the key with the refusal, and would take the credit note now.
+    await rig.advance(25 * 3_600);
+    expect(await sync(made.id)).toMatchObject({ booked: 0, state: 'void' });
+    expect(await made.notes()).toEqual([]);
+    expect(await made.balanceNow()).toBe(-970);
+  });
+
   it('Stripe does not answer: thrown, nothing decided; the next sync does all of it', async () => {
     const made = await invoiced({ balance: -970 });
     const stripe = withCall(rig.stripe, 'creditNotes.create', () =>
