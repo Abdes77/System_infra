@@ -10,7 +10,7 @@ import { imageDimensionsFromData } from 'image-dimensions';
 import { parseOffice } from 'officeparser';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import PostalMime from 'postal-mime';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PDF_ASSETS } from '../src/assets.ts';
 
 // ---------- the files ----------
@@ -179,6 +179,8 @@ describe('officeparser', () => {
 });
 
 describe('pdfjs-dist with @napi-rs/canvas', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('has its data folders, as paths ending in a slash', () => {
     for (const folder of [
       PDF_ASSETS.standardFontDataUrl,
@@ -192,8 +194,8 @@ describe('pdfjs-dist with @napi-rs/canvas', () => {
   });
 
   it('reads the text of a PDF and draws its page with those folders', async () => {
-    // pdf.js warns through console.log when a font or a character map cannot be loaded.
-    const log = vi.spyOn(console, 'log');
+    // pdf.js warns through console.warn when a font or a character map cannot be loaded.
+    const warn = vi.spyOn(console, 'warn');
     const task = getDocument({ data: pdfFile(), ...PDF_ASSETS, disableFontFace: true });
     const doc = await task.promise;
     const page = await doc.getPage(1);
@@ -216,8 +218,7 @@ describe('pdfjs-dist with @napi-rs/canvas', () => {
     expect(dark(25, 180)).toBeGreaterThan(500); // the 8 lines, in the font of standard_fonts/
     expect(dark(300, 90)).toBe(0); // nothing below the text
     await task.destroy();
-    expect(log.mock.calls).toEqual([]);
-    log.mockRestore();
+    expect(warn.mock.calls).toEqual([]);
   });
 });
 

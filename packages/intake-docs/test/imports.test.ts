@@ -22,7 +22,10 @@ const NEVER_NAMED = ['child_process', 'worker_threads', 'node:cluster', 'getBuil
 /** What an import, export-from, dynamic import, require or `import.meta.resolve` names. */
 function specifiers(source: string): string[] {
   const out: string[] = [];
-  source = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  // Comments go, strings stay: a string such as 'image/*' opens no comment.
+  source = source.replace(/(['"`])(?:\\.|(?!\1)[^\\\n])*\1|\/\*[\s\S]*?\*\/|\/\/.*/g, (found) =>
+    found.startsWith('/') ? '' : found,
+  );
   const patterns = [
     /\b(?:import|export)\s+(?:type\s+)?(?:[^'"();]*?\s+from\s+)?['"]([^'"]+)['"]/g,
     /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
@@ -30,9 +33,10 @@ function specifiers(source: string): string[] {
     /\bimport\.meta\.resolve\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
   ];
   for (const re of patterns) for (const m of source.matchAll(re)) out.push(m[1] as string);
-  // A call whose argument is not a string literal cannot be checked, so it is none we allow.
-  for (const _ of source.matchAll(/\b(?:import|require|import\.meta\.resolve)\s*\(\s*(?![\s'"])/g))
-    out.push('(computed)');
+  // A call whose argument is not one string literal cannot be checked, so it is none we allow.
+  const computed =
+    /\b(?:import|require|import\.meta\.resolve)\s*\((?!\s*(?:'[^']+'|"[^"]+")\s*\))/g;
+  for (const _ of source.matchAll(computed)) out.push('(computed)');
   return out;
 }
 
@@ -128,6 +132,14 @@ describe('imports of packages/intake-docs/src', () => {
     // Put together from two strings: the check `no-eval` refuses such a call written in a file.
     expect(refused(`const m = await ${'import'}(name);`)).toHaveLength(1);
     expect(refused('const m = require(name);')).toHaveLength(1);
+    expect(refused(`const m = await ${'import'}('node:' + name);`)).toHaveLength(1);
+    expect(refused("const at = import.meta.resolve('@erp/' + name);")).toHaveLength(1);
+  });
+
+  it('sees an import between strings that look like the ends of a comment', () => {
+    const source = "const a = 'image/*';\nimport { x } from '@erp/db';\nconst b = '*/';";
+    expect(refused(source)).toHaveLength(1);
+    expect(refused("/* import x from '@erp/db'; */ const a = 1; // require(name)")).toEqual([]);
   });
 
   it('refuses child_process, worker_threads and cluster by name', () => {
