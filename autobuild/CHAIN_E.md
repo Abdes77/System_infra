@@ -328,7 +328,8 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 | TADL | Wire: LinkedIn | merged only | **merged** 22 December 2026, 21:36 UTC: pull request 116, merge commit `7cdb2546`, 17 of 17 steps |
 | TADS | Server core | TADK, TADH | **started early** 22 December 2026 by order 15 (33 steps planned): plan and the steps that need neither TADK nor TADH; the rest when they are in `main` |
 | TADM, TADI, TADV | design section 5 | TADS and more | designed |
-| TADP, TADA, TADX | design section 5 | TADS and more | TADP and TADA released by order 14, specs being written; TADX needs TAB2 (part 43) and TADP, TADC |
+| TADP, TADA | rules; planner | TADN, TADS; TADW, TADS | **specs written** 22 December 2026 (TADP 16 steps, migrations 4130 to 4132; TADA 18 steps, 4140 to 4142); start when TADS is in `main`, or early when its plan stands |
+| TADX | text tests | TAB2 (part 43), TADP, TADC | designed; uses the test engine of part 43 |
 | TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
 | TADC | design section 5 | TADI | designed |
 | TADZ | Wire: Amazon Ads | question C14 | designed, held |
