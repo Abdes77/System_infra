@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:00:35Z",
   "runner": "01LiNewzqJ7G1wHSipk44WoT",
   "lean": true,
-  "current": {
-    "id": "TADWS09a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "02449fc6ff6bef8e0158bcf53c61c3ba8d4d453e",
-    "issued": false,
-    "issued_at": "2026-12-22T12:01:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADWS01": {
       "status": "done",
@@ -80,8 +71,12 @@
       "review": "applied"
     },
     "TADWS09a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T12:39:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADWS09b": {
       "status": "todo",
@@ -151,13 +146,5 @@
     "TADWS14"
   ],
   "watchdog": "trig_01SfQpvoY2PazNUV6f7GWtpN",
-  "runner_started_at": "2026-12-22T00:00:40Z",
-  "last_failure": {
-    "id": "TADWS09a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TADWS09a.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TADWS09a.build.1.log",
-    "at": "2026-12-22T12:01:27Z"
-  }
+  "runner_started_at": "2026-12-22T00:00:40Z"
 }
