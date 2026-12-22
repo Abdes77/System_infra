@@ -246,7 +246,7 @@ when lead finding is switched on. At once: a lowering, and the share of an order
 
 **While it is not known yet.** When an order starts and `finder.core` is on, the share is *pending*:
 advertising plans as if 10 % were taken (or the confirmed share); the port answers so even before a row exists, because part 41's planner splits
-and launches within its first run (Q41.1421). The plan's first step (TLFP) says whom the tenant sells to within
+and launches within its first run (Q41.1421). That holds also for a tenant with a connected account, until the first decision: its first split is 10 % low for some minutes, and `budgetShareChanged` corrects it. The plan's first step (TLFP) says whom the tenant sells to within
 minutes. After 24 hours without an answer the share is 0. An order that already runs when lead finding is switched on gets no event: staff start it with
 `tenant.start`, and its share is a raise, from the next first of a month; until then it claims nothing. One exception helps the new customer: when a channel
 becomes ready for the first time within 7 days of the start of the order, the share begins at once, because part 41 runs new accounts at no more than half of their budget in those days. This holds only while every advertising account of the tenant

@@ -38,8 +38,9 @@ Rules quoted from other documents, so that you need not open them:
 **Q39.402 Settings and state.** `off → starting → on → stopping → off`. The state follows the order: `advertising.started` → `starting` with `pending_until` = 24 hours later, `advertising.stopped` →
 `stopping`. `starting` becomes `on` when the share was decided for the first time (it may be 0), at the latest after 24 hours; `stopping` becomes `off` when all is booked. An order that runs already when
 `finder.core` is switched on: staff call `tenant.start`, which sets no `pending_until`. `isOff(tx)` = `off`, `stopping`, or `finder.core` not among the tenant's features; a tenant with the key on, an order started and no settings row yet is **not** off (part 41's planner may ask before this
-track handled the event); TLFM asks it. Start and `tenant.start` write the row in `finder_due`, `off` drops it. With neither (part 41 not in `main`), only staff start it, and without a money port nothing is approached. `finder.core` is a new
-key, off.
+track handled the event); TLFM asks it. Start and `tenant.start` write the row in `finder_due`, `off` drops it. With neither (part 41 not in `main`), only staff start it, and without a money port nothing is approached. `finder.core`, `finder.email` and `finder.calls` are new
+keys, off. **The step that adds them excludes `finder.*` from `TENANT_FEATURES` in `packages/server/src/testing.ts`**, which takes every key not left out by name; a test switches a key on by an override, and only where the share port is registered. Part 41 takes "the key, but no port" as `open`
+and would hold back refunds for 35 days in every test world.
 
 **Q39.403 Plans.** `saveFinderPlan`, `launchFinderPlan`, versions insert-only, `checkFinderPlan` before each launch. One running plan per tenant. A new version
 keeps the prospects; those not chosen yet are scored again.
