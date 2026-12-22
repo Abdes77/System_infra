@@ -4,17 +4,7 @@
   "started_at": "2026-12-19T03:15:44Z",
   "runner": "01LiNewyuCzDBDFi6j49XRs8",
   "lean": true,
-  "current": {
-    "id": "T21CS08a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "94cda7084dfd56025ea2562c16a541ca12299c1c",
-    "issued": false,
-    "issued_at": "2026-12-22T11:49:48Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "1b4591dbd683f97e982e03b0484dfb38f38085d1"
-  },
+  "current": null,
   "steps": {
     "T21CS01": {
       "status": "done",
@@ -169,8 +159,12 @@
       "review": "applied"
     },
     "T21CS08a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T12:30:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T21CS09d": {
       "status": "todo",
@@ -248,15 +242,7 @@
     "T21CS15a",
     "T21CS16a"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016ibyDz9d2Gatvig7gAyqk1",
   "runner_started_at": "2026-12-19T03:15:48Z",
-  "taken_over_at": "2026-12-22T11:49:55Z",
-  "last_failure": {
-    "id": "T21CS08a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -q \"recheckAll\" packages/runtime/src/offline-app/workset.ts && grep -q \"onFeedAnswer\" packages/runtime/src/offline-app/workset.ts && grep -rq \"WORKSET_RESYNC_MIN_MS\" packages/runtime/src/offline-app && grep -rq \"WORKSET_RECHECK_MS\" packages/runtime/src/offline-app && grep -rq \"WORKSET_DOWNLOAD_MS\" packages/runtime/src/offline-app && grep -q \"onFeed\" packages/runtime/src/offline-app/binding.ts && grep -q \"syncNow\" packages/runtime/src/offline-app/binding.ts && ! grep -rn \"createFeedPoller\" packages/runtime/src/offline-app\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T21CS08a.build.1.log",
-    "at": "2026-12-22T11:15:19Z"
-  }
+  "taken_over_at": "2026-12-22T11:49:55Z"
 }

@@ -71,6 +71,11 @@ async function ended<T>(promise: Promise<T>): Promise<T> {
   return promise;
 }
 
+/** A call the server just took has reached its gate, and hangs there when it is shut. */
+async function atGate(): Promise<void> {
+  for (let i = 0; i < 3; i += 1) await turn();
+}
+
 /** Everything that is going to happen now has happened: no call and no key work for a while. */
 async function quiet(): Promise<void> {
   let before = -1;
@@ -521,12 +526,54 @@ describe('the start', () => {
     server.gate = new Promise(() => {});
     const { binding } = await start();
     await until(() => server.running === 1, 'the check is under way');
+    await atGate();
     const next = binding.recheckAll();
     server.gate = null;
     await vi.advanceTimersByTimeAsync(MINUTE);
     expect((await ended(next)).grant?.state).toBe('active');
     expect(server.checks).toHaveLength(2);
     server.waiting = 0;
+  });
+
+  it('a download without an answer for a minute has failed, and the next one runs', async () => {
+    server.put(row('t', 1));
+    server.listGate = new Promise(() => {});
+    const { binding } = await start();
+    await until(() => server.lists.length === 1, 't is being downloaded');
+    await atGate();
+    const next = binding.syncNow();
+    server.listGate = null;
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await ended(next)).toEqual({ downloaded: ['t'], deleted: [], failed: [] });
+    expect(await idsOf()).toEqual(['t-0001']);
+
+    // `stop()` does not wait for one, and leaves no timer of it.
+    server.listGate = new Promise(() => {});
+    server.types = server.types.map((t) => ({ ...t, digest: 'd2' }));
+    const last = binding.syncNow();
+    last.catch(() => {});
+    await until(() => server.lists.length === 3, 't is downloaded again');
+    await atGate();
+    await ended(binding.stop());
+    await ended(last.catch(() => {}));
+    expect(vi.getTimerCount()).toBe(0);
+    server.waiting = 0;
+  });
+
+  it('a policy that is not answered has failed, and the next one is asked', async () => {
+    server.put(row('t', 1));
+    let answers = false;
+    const { binding } = await start({
+      policy: () => {
+        server.policies += 1;
+        return answers ? Promise.resolve(policy) : new Promise(() => {});
+      },
+    });
+    await until(() => server.policies === 1, 'the policy was asked');
+    const next = binding.syncNow();
+    answers = true;
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect((await ended(next)).downloaded).toEqual(['t']);
   });
 
   it('a device whose grant went during the check downloads nothing', async () => {
@@ -678,6 +725,58 @@ describe('the change feed', () => {
       ['t-0009', 1],
       ['t-0002', 1],
     ]);
+  });
+
+  /** `change` happens while `t` is downloaded and is told by the feed; the page was read before. */
+  async function duringDownload(ids: string[], change: () => void): Promise<void> {
+    await until(() => server.lists.length === 1, 't is being downloaded');
+    await atGate();
+    const old = structuredClone(server.rows);
+    const asked = server.checks.length;
+    change();
+    const after = server.rows;
+    feed({ types: [named('t', ids)] });
+    await until(() => server.checks.length === asked + 1 && server.running === 0, 'the feed asked');
+    server.rows = old;
+    openList();
+    server.listGate = null;
+    await quiet();
+    server.rows = after;
+  }
+  let openList = () => {};
+  function holdList(): void {
+    server.listGate = new Promise((resolve) => {
+      openList = resolve;
+    });
+  }
+
+  it('a row that changes while a set of a changed type is downloaded again is on the device', async () => {
+    await stored(2);
+    withFeed();
+    const { binding } = await started();
+    server.types = server.types.map((t) => ({ ...t, digest: 'd2' }));
+    holdList();
+    const checked = binding.recheckAll();
+    await duringDownload(['t-0001', 't-0009'], () => {
+      server.change('t-0001');
+      server.put(row('t', 9));
+    });
+    await ended(checked);
+    expect((await ended(sets.rows('t')))?.map((r) => [r.id, r.version])).toEqual([
+      ['t-0001', 2],
+      ['t-0009', 1],
+      ['t-0002', 1],
+    ]);
+  });
+
+  it('a row that leaves the filter during the first download is not kept as it was', async () => {
+    policy = { eligible: true, workingSets: [set('t', 2000, MINE)] };
+    server.put(row('t', 1), row('t', 2));
+    withFeed();
+    holdList();
+    await start();
+    await duringDownload(['t-0001'], () => server.change('t-0001', { ownerId: 'somebody' }));
+    expect(await idsOf()).toEqual(['t-0002']);
   });
 
   it('offline.device re-checks at once, also during a download, which then stores nothing', async () => {

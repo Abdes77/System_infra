@@ -25,7 +25,8 @@
 // The feed. `onFeedAnswer` checks the ids an answer lists, and downloads again what it cannot list.
 //
 // Checks run one after another, and so do downloads. A check is asked while a download runs, so a
-// revocation is heard then too; only what it stores waits for a download of the same type.
+// revocation is heard then too; only what it stores waits for a download of the same type, and the
+// checks behind it with it. Every call has a time limit, so none holds up the others for good.
 import type { TenantContract } from '@erp/api-contract';
 import type { Scope } from '@erp/records/expr';
 import type { RecordRow, RecordTypeDef } from '@erp/records/model';
@@ -55,6 +56,8 @@ type Client = ContractRouterClient<TenantContract>;
 
 /** The most rows `records.list` is asked for at once. */
 const PAGE_ROWS = 200;
+/** How long one page of a download may take: one that hangs would hold up everything behind it. */
+const PAGE_TIMEOUT_MS = 60_000;
 /** How often a change is applied again when another tab wrote the type in between. */
 const WRITE_TRIES = 5;
 
@@ -148,7 +151,10 @@ export interface WorkingSets {
    * fields. True when it deleted one.
    */
   remove(typeId: string, unless?: WorkingSetType): Promise<boolean>;
-  /** What was called before writes nothing afterwards; resolves once the last write has ended. */
+  /**
+   * What was called before writes nothing afterwards, and a page being asked for is given up;
+   * resolves once the last write has ended.
+   */
   cancel(): Promise<void>;
   /** Deletes every working set of this profile. */
   wipe(): Promise<void>;
@@ -244,6 +250,8 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
   if (profile === '') throw new TypeError('createWorkingSets: the profile name is empty.');
   /** Grows with every `wipe` and `cancel`; work of an earlier one writes nothing. */
   let wipes = 0;
+  /** The pages being asked for. */
+  const asking = new Set<AbortController>();
   /** The writes under way. */
   const writing = new Set<Promise<unknown>>();
   function written<T>(write: Promise<T>): Promise<T> {
@@ -383,6 +391,26 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
     return keys.map((key) => (key as [string, string])[1]);
   }
 
+  /** One page of a download; rejects after `PAGE_TIMEOUT_MS` and when `cancel` gives it up. */
+  async function askPage(input: Parameters<WorkingSetApi['records']['list']>[0]) {
+    const abort = new AbortController();
+    const { signal } = abort;
+    const timer = setTimeout(
+      () => abort.abort(new DOMException('timeout', 'TimeoutError')),
+      PAGE_TIMEOUT_MS,
+    );
+    asking.add(abort);
+    const over = new Promise<never>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+    try {
+      return await Promise.race([api.records.list(input, { signal }), over]);
+    } finally {
+      clearTimeout(timer);
+      asking.delete(abort);
+    }
+  }
+
   /** The rows the set names, up to `maxRows`, off-device values removed; null after a wipe. */
   async function download(
     set: WorkingSet,
@@ -394,7 +422,7 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
     let cursor: string | null = null;
     do {
       if (wipes !== since) return null;
-      const page: Awaited<ReturnType<WorkingSetApi['records']['list']>> = await api.records.list({
+      const page: Awaited<ReturnType<WorkingSetApi['records']['list']>> = await askPage({
         typeId: set.typeId,
         ...(set.filter === null ? {} : { filter: set.filter }),
         sort: [{ field: 'updatedAt', dir: 'desc' }],
@@ -730,6 +758,7 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
 
     async cancel() {
       wipes++;
+      for (const abort of asking) abort.abort();
       await Promise.allSettled([...writing]);
     },
 
@@ -860,7 +889,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
   const wantedAt = new Map<string, number>();
   /** When a download of the type last began here. */
   const beganAt = new Map<string, number>();
-  /** The types a download may be storing for the first time; the feed's changes follow it. */
+  /** The types being downloaded, stored before or not; the feed's changes follow the download. */
   let arriving: readonly string[] = [];
   /** The policy as last read. */
   let policy: WorkingSetPolicy | null = null;
@@ -901,6 +930,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
     answer: OfflineCheckAnswer,
     asked: readonly CheckItem[],
     stale: Set<string>,
+    loading: readonly string[],
   ): Promise<void> {
     if (!sets) return;
     for (const typeId of new Set(asked.map((item) => item.typeId))) {
@@ -920,6 +950,8 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
         if (version === undefined) continue;
         gone.delete(row.id);
         if (version > 0 || belongs(row)) changed.push(row);
+        // The download under way may have read the row while it still belonged to the set.
+        else if (loading.includes(typeId)) gone.add(row.id);
       }
       if (changed.length === 0 && gone.size === 0) continue;
       alive();
@@ -942,11 +974,13 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
   /**
    * Checks `items` and stores what the server answered; then deletes the sets of `typeIds` whose
    * type changed. Answers the last answer (null without a grant on this device) and the types that
-   * need a download. Rejects when a check or a write fails.
+   * need a download. Rejects when a check or a write fails. `loading`: the types that were being
+   * downloaded when the versions of `items` were read.
    */
   async function check(
     items: readonly CheckItem[],
     typeIds: readonly string[],
+    loading: readonly string[] = [],
   ): Promise<{ answer: OfflineCheckAnswer | null; stale: Set<string> }> {
     const stale = new Set<string>();
     const ask = options.check;
@@ -961,7 +995,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
         refuse(answer.grant);
         return { answer, stale };
       }
-      await apply(answer, slice, stale);
+      await apply(answer, slice, stale, loading);
     }
     for (const typeId of typeIds) {
       const type = answer?.types.find((t) => t.typeId === typeId);
@@ -1028,12 +1062,16 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
   async function download(set: WorkingSet, type: WorkingSetType): Promise<boolean> {
     if (stopped || refused || options.somebodyElse()) return false;
     beganAt.set(set.typeId, now());
+    // A set whose type changed was deleted before: what the feed names now is not lost.
+    arriving = [set.typeId];
     try {
       await sets?.syncType(set, type);
       return true;
     } catch {
       owed = true;
       return false;
+    } finally {
+      arriving = [];
     }
   }
 
@@ -1170,6 +1208,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
     const { answer, stale } = await checks(async () => {
       if (refused) return { answer: null, stale: new Set<string>() };
       if (!policy) await readPolicy();
+      const loading = arriving;
       const versions = new Map<string, number>();
       for (const { typeId, id, version } of await storedItems(typeIds)) {
         versions.set(`${typeId} ${id}`, version);
@@ -1181,7 +1220,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
           version: versions.get(`${typeId} ${id}`) ?? 0,
         })),
       );
-      return check(items, typeIds);
+      return check(items, typeIds, loading);
     });
     const types = answer?.types ?? [];
     await replace(stale, types);

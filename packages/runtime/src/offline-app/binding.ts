@@ -861,11 +861,12 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   // ---------- the working sets ----------
 
   const { offline } = api;
+  const askPolicy = options.policy;
   const fresh = createWorksetFreshness({
     check: offline && ((input, ms) => within(ms, (signal) => offline.check(input, { signal }))),
     profile,
     sets: options.workingSets,
-    policy: options.policy,
+    policy: askPolicy && (() => within(REPLAY_TIMEOUT_MS, () => askPolicy())),
     now,
     scope: device.source.scope,
     typeOf: device.source.type,
