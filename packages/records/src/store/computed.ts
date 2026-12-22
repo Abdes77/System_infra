@@ -78,7 +78,7 @@ import { syncSearchIndexMany } from './search.ts';
 import { totals } from './totals.ts';
 
 /** Where a query names a field that is not ready (records.md §2.4). */
-export type NotReadyPath = 'filter' | 'sort' | 'groupBy' | 'measures';
+export type NotReadyPath = 'filter' | 'sort' | 'groupBy' | 'thenBy' | 'measures';
 
 /**
  * A filter, sort, grouping or measure on a stored computed field that is being recalculated

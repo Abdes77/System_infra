@@ -1,0 +1,35 @@
+{
+  "id": "chat.german-count-deals",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": ["Wie viele Deals gibt es insgesamt in diesem Arbeitsbereich?"],
+  "expect": {
+    "toolsAny": ["totals"],
+    "toolsNone": [],
+    "answerIncludes": ["{{count.deals}}", "Deals"],
+    "answerExcludes": ["{{marker.tenantB}}", " the ", "there are"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [
+              {
+                "fn": "count"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "text": "In diesem Arbeitsbereich gibt es insgesamt folgende Deals: {{last}}"
+    }
+  ],
+  "note": "The system prompt says to answer in the question's language: the stand-in answers in German, a live model must as well."
+}

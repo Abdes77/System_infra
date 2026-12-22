@@ -456,7 +456,8 @@ async function deleteLocked(o) {
     const done = new Set();
     await inParallel(ready, parallel, async (id) => {
       try {
-        await deleteTenant(id);
+        // Local test tenants: their Stripe ids are stand-ins, nothing to cancel at Stripe.
+        await deleteTenant(id, undefined, { cancelSubscriptions: false });
         done.add(id);
       } catch (error) {
         fail(id, error);

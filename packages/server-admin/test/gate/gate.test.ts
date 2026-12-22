@@ -11,9 +11,11 @@ import {
 } from '@erp/api-contract-admin';
 import { adminTestApp } from '@erp/server-admin/testing';
 import { oc } from '@orpc/contract';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAdminApp } from '../../src/app.ts';
+import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { implemented } from '../../src/procedures/index.ts';
+import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -63,6 +65,14 @@ const rolesAround = (permission: string) => ({
   only: [permission],
 });
 
+// `isolation.run` passes the gate below: it runs through the seam, never the real probe.
+const isolation = fakeIsolationSeam('gate');
+beforeAll(() => setIsolationCheckForTests(isolation.options));
+afterAll(async () => {
+  setIsolationCheckForTests(null);
+  await isolation.cleanup();
+});
+
 describe('the gate', () => {
   it('walks a contract with procedures', () => {
     expect(procedures.length).toBeGreaterThan(20);
@@ -104,9 +114,12 @@ describe('the gate', () => {
   it('lets a role that holds exactly the permission through the gate', async () => {
     for (const p of procedures) {
       const { only } = rolesAround(p.permission);
+      // A write that succeeds here (`isolation.run`, through the seam) leaves its row in memory:
+      // the fake staff id is no uuid of `platform.staff_audit`.
       const app = adminTestApp({
         session: session('one'),
         rolePermissions: () => only,
+        audit: async () => undefined,
       });
       const res = await app.call(p.path, p.input);
       expect(res.status, p.path).not.toBe(401);
@@ -118,7 +131,16 @@ describe('the gate', () => {
   it('answers 501 for every procedure without a handler, owner included', async () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
+      'alerts.acknowledge',
+      'alerts.list',
       'audit.list',
+      'billingPolicies.list',
+      'billingPolicies.save',
+      'changeSets.apply',
+      'changeSets.create',
+      'changeSets.get',
+      'changeSets.list',
+      'changeSets.preview',
       'connectorTypes.list',
       'credits.apply',
       'credits.compute',
@@ -129,20 +151,43 @@ describe('the gate', () => {
       'credits.setSchedule',
       'credits.setUptime',
       'credits.waive',
+      'design.platformGet',
+      'design.platformSet',
       'emailOps.domains',
       'emailOps.pause',
       'emailOps.paused',
       'emailOps.resume',
+      'fleet.health',
+      'fleet.overview',
+      'isolation.checks',
+      'isolation.run',
       'jobs.discard',
       'jobs.failures',
       'jobs.overview',
       'jobs.retry',
+      'limits.report',
       'overrides.get',
       'overrides.setFeature',
       'overrides.setGrace',
       'overrides.setLimit',
       'overrides.setPlan',
+      'overrides.setStage',
+      'plans.get',
+      'plans.list',
+      'plans.save',
+      'plans.setFeature',
+      'plans.setLimit',
       'recordStorage.tenant',
+      'rollouts.cancel',
+      'rollouts.create',
+      'rollouts.get',
+      'rollouts.list',
+      'rollouts.pause',
+      'rollouts.resume',
+      'rollouts.rollback',
+      'rollouts.start',
+      'rollouts.targets',
+      'signin.authenticatorRemove',
       'staff.me',
       'staff.settingPresets.assign',
       'staff.settingPresets.list',
@@ -156,6 +201,7 @@ describe('the gate', () => {
       'staffUsers.setDisabled',
       'staffUsers.setRole',
       'support.start',
+      'templates.aiPropose',
       'templates.create',
       'templates.draftApply',
       'templates.draftGet',
@@ -181,6 +227,10 @@ describe('the gate', () => {
       'tenants.get',
       'tenants.list',
       'tenants.plans',
+      'trials.extend',
+      'trials.offers.end',
+      'trials.offers.list',
+      'trials.offers.save',
       'upgrades.apply',
       'upgrades.candidates',
       'upgrades.plan',
@@ -251,7 +301,9 @@ describe('the seeded roles', () => {
   });
 
   it('support may call the procedures of its permissions', async () => {
-    const app = adminTestApp({ session: session('support') });
+    // A write of its permissions that succeeds (`isolation.run`, through the seam) keeps its audit
+    // row in memory: the fake staff id is no uuid of `platform.staff_audit`.
+    const app = adminTestApp({ session: session('support'), audit: async () => undefined });
     for (const p of procedures.filter((x) =>
       (STAFF_ROLES.support as readonly string[]).includes(x.permission),
     )) {
@@ -261,7 +313,7 @@ describe('the seeded roles', () => {
   });
 
   it('owner is allowed every procedure at the gate', async () => {
-    const app = adminTestApp({ session: session('owner') });
+    const app = adminTestApp({ session: session('owner'), audit: async () => undefined });
     for (const p of procedures) {
       const status = (await app.call(p.path, p.input)).status;
       expect(status, p.path).not.toBe(403);

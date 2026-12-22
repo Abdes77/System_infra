@@ -2,6 +2,11 @@
 // rebuild database `erp_e2e` (dropped and created as the local superuser, owner erp_migrator, the
 // way `pnpm db:setup` connects), migrate and seed it and empty the fake inbox.
 //
+// Between the migration and the seed the flag `logs` of `lifecycle.settings` is set to `legacy`
+// (a fresh database starts on `v2`, migration 1120): `e2e/support.spec.ts` reads the audit row of
+// the support edit from the old table, so the browser suite runs on a database from before the
+// switch, as one is until `pnpm db:online` runs `1150_logs_switch` (T11AS10, docs/DECISIONS.md).
+//
 // Playwright starts the web server before it runs a globalSetup, and refuses to start it while
 // its port is taken, so playwright.config.ts runs this file itself, once, as it loads the
 // configuration, and sets E2E_RESET_DONE; the globalSetup call that follows then does nothing.
@@ -26,6 +31,11 @@ export async function reset() {
   psql(`drop database if exists ${DATABASE} with (force)`);
   psql(`create database ${DATABASE} owner erp_migrator`);
   run('pnpm', ['db:migrate', '--target', 'e2e'], env);
+  psql(`update lifecycle.settings set value = 'legacy', updated_at = now() where key = 'logs'`, {
+    db: DATABASE,
+  });
+  const flag = psql(`select value from lifecycle.settings where key = 'logs'`, { db: DATABASE });
+  if (flag !== 'legacy') throw new Error(`the logs flag of ${DATABASE} says "${flag}", not legacy`);
   run('pnpm', ['seed', '--target', 'e2e'], env);
   const inbox = env.FAKE_INBOX_DIR ?? '.tmp/inbox-e2e';
   const dir = isAbsolute(inbox) ? inbox : join(root, inbox);

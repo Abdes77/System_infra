@@ -5,6 +5,7 @@
 // (production, preview, staging, ...) a missing key makes every call fail and every webhook is
 // refused, because the stand-in's webhook secret is public.
 import Stripe from 'stripe';
+import type { BillingDeps } from './types.ts';
 
 /** Where `tools/stripe-mock` listens by default (`pnpm dev:stack` starts it there). */
 export const STRIPE_MOCK_URL = 'http://127.0.0.1:12111';
@@ -85,4 +86,144 @@ let shared: Stripe | undefined;
 export function stripeClient(): Stripe {
   shared ??= createStripeClient();
   return shared;
+}
+
+// ---- Subscription change, preview and cancel (T06BS05; design part 6, 2.16 and 4.3) ----
+// Each call is a typed method of the installed SDK; the stand-in of tools/stripe-mock answers
+// all of them, so tests need no Stripe account.
+
+/** How Stripe treats the difference of a change: an increase is invoiced at once, a decrease credited on the next invoice. */
+export type ProrationBehavior = 'always_invoice' | 'create_prorations';
+
+export interface SubscriptionChange {
+  subscriptionId: string;
+  /** The subscription item that carries the per-seat price. */
+  itemId: string;
+  /** The new price (the plan's, by lookup key). */
+  priceId: string;
+  /** The new seat count. */
+  quantity: number;
+  /** `always_invoice` for an increase, `create_prorations` for a decrease; the caller chooses. */
+  prorationBehavior: ProrationBehavior;
+  /** The time (seconds) the proration is calculated for: the one the preview used. */
+  prorationDate?: number;
+}
+
+/** Changes the price and quantity of a subscription's item (`POST /v1/subscriptions/:id`). */
+export async function updateSubscription(
+  change: SubscriptionChange,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<Stripe.Subscription> {
+  const stripe = deps.stripe ?? stripeClient();
+  return stripe.subscriptions.update(change.subscriptionId, {
+    items: [{ id: change.itemId, price: change.priceId, quantity: change.quantity }],
+    proration_behavior: change.prorationBehavior,
+    ...(change.prorationDate === undefined ? {} : { proration_date: change.prorationDate }),
+  });
+}
+
+export interface ChangePreviewInput {
+  customerId: string;
+  subscriptionId: string;
+  itemId: string;
+  priceId: string;
+  quantity: number;
+  /** Default: now. The answer carries it, so the change is prorated for the same second. */
+  prorationDate?: number;
+}
+
+/** An amount in minor units with its currency (lower case, as Stripe writes it). */
+export interface Money {
+  amount: number;
+  currency: string;
+}
+
+export interface ChangePreview {
+  /** What the change invoices at once: the net proration of an increase, else 0. */
+  dueNow: Money;
+  /** The next regular invoice (at `at`, seconds), with the credit of a decrease taken off. */
+  next: Money & { at: number };
+  prorationDate: number;
+}
+
+const isProration = (line: Stripe.InvoiceLineItem): boolean =>
+  Boolean(
+    line.parent?.subscription_item_details?.proration ||
+      line.parent?.invoice_item_details?.proration,
+  );
+
+/**
+ * What a change would cost (`POST /v1/invoices/create_preview`), asked with
+ * `create_prorations` so one preview holds both parts: the proration lines and the next period.
+ * A positive net proration is due now (the change then uses `always_invoice`); a negative one is
+ * a credit on the next invoice. Amounts exclude tax, as the plans' prices do.
+ */
+export async function previewChange(
+  input: ChangePreviewInput,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<ChangePreview> {
+  const stripe = deps.stripe ?? stripeClient();
+  const prorationDate = input.prorationDate ?? Math.floor(Date.now() / 1000);
+  const invoice = await stripe.invoices.createPreview({
+    customer: input.customerId,
+    subscription: input.subscriptionId,
+    subscription_details: {
+      items: [{ id: input.itemId, price: input.priceId, quantity: input.quantity }],
+      proration_behavior: 'create_prorations',
+      proration_date: prorationDate,
+    },
+  });
+  let proration = 0;
+  let regular = 0;
+  let at: number | null = null;
+  for (const line of invoice.lines.data) {
+    if (isProration(line)) proration += line.amount;
+    else {
+      regular += line.amount;
+      at = at === null ? line.period.start : Math.min(at, line.period.start);
+    }
+  }
+  const currency = invoice.currency;
+  const increase = proration > 0;
+  return {
+    dueNow: { amount: increase ? proration : 0, currency },
+    next: {
+      amount: Math.max(0, increase ? regular : regular + proration),
+      currency,
+      at: at ?? invoice.next_payment_attempt ?? invoice.period_end,
+    },
+    prorationDate,
+  };
+}
+
+/** What a cancellation came to: Stripe's answers for a cancelled or unknown subscription are not errors here. */
+export type CancelOutcome = 'cancelled' | 'already_cancelled' | 'not_found';
+
+/**
+ * Cancels a subscription at once (`DELETE /v1/subscriptions/:id`). When Stripe refuses the
+ * request, the subscription is looked up to tell "already cancelled" (it exists, status
+ * `canceled`) from "no such subscription" (`resource_missing`); any other failure throws.
+ */
+export async function cancelSubscription(
+  subscriptionId: string,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<CancelOutcome> {
+  const stripe = deps.stripe ?? stripeClient();
+  const invalid = (error: unknown): error is Stripe.errors.StripeInvalidRequestError =>
+    error instanceof stripe.errors.StripeInvalidRequestError;
+  try {
+    await stripe.subscriptions.cancel(subscriptionId);
+    return 'cancelled';
+  } catch (error) {
+    if (!invalid(error)) throw error;
+    let found: Stripe.Subscription;
+    try {
+      found = await stripe.subscriptions.retrieve(subscriptionId);
+    } catch (lookup) {
+      if (invalid(lookup) && lookup.code === 'resource_missing') return 'not_found';
+      throw lookup;
+    }
+    if (found.status === 'canceled') return 'already_cancelled';
+    throw error;
+  }
 }

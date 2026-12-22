@@ -1,8 +1,12 @@
 // The write path (docs/contracts/tenancy.md §5): the only code that opens a writable tenant
 // transaction. In one transaction: authorize, pre-commit checks, validate, apply, one audit row,
-// one outbox row per event and, per outbox row, one pointer in `jobs.due`. A throw at any stage
-// rolls everything back and reaches the caller as it is. Beside it, three small transactions
-// that touch only `tenant.outbox` and `tenant.jobs_done`: markEventDone, settleEvents, failEvent.
+// one outbox row per event and, per outbox row, one pointer in `jobs.due`, then the change feed
+// (`writeFeed`): one `tenant.change_log` row per event that names a record or carries `feed`, and
+// one `feed.ticks` row for the transaction. A throw at any stage rolls everything back and
+// reaches the caller as it is. The audit row and the outbox rows go to the tables the database's
+// flag names (`logTables`, logs.ts); the change feed has one table whatever the flag. Beside it,
+// three small transactions that touch only the outbox (both tables) and `tenant.jobs_done`:
+// markEventDone, settleEvents, failEvent.
 import {
   type Change,
   type DuePointer,
@@ -14,6 +18,16 @@ import {
   type TenantWriteTx,
 } from './contract.ts';
 import { newId } from './id.ts';
+import {
+  type AuditTable,
+  type LogTables,
+  logTables,
+  OUTBOX_SOURCE,
+  OUTBOX_TABLES,
+  type OutboxTable,
+  settleOutboxRows,
+  updateOutboxRow,
+} from './logs.ts';
 import { runWriteTransaction } from './tenant-db.ts';
 
 const checks = new Set<PreCommitCheck>();
@@ -34,21 +48,34 @@ const jsonText = (value: Json | undefined, what: string): string => {
   return text;
 };
 
-const INSERT_AUDIT = `insert into tenant.audit_log
+const insertAudit = (table: AuditTable) => `insert into ${table}
   (tenant_id, id, actor_user_id, actor_staff_id, action, object_kind, object_id, detail, request_id)
   values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8::jsonb, $9)`;
+const INSERT_AUDIT: Record<AuditTable, string> = {
+  'tenant.audit_log': insertAudit('tenant.audit_log'),
+  'tenant.audit_log_v2': insertAudit('tenant.audit_log_v2'),
+};
 // `available_at` and the pointer's `run_at` take the same value: the event's time, else `now()`,
 // which is the same instant for every statement of the transaction.
-const INSERT_OUTBOX = `insert into tenant.outbox
+const insertOutbox = (table: OutboxTable) => `insert into ${table}
   (tenant_id, id, topic, payload, available_at, attempts, processed_at)
   values ($1::uuid, $2::uuid, $3, $4::jsonb, coalesce($5::timestamptz, now()), 0, null)`;
+const INSERT_OUTBOX: Record<OutboxTable, string> = {
+  'tenant.outbox': insertOutbox('tenant.outbox'),
+  'tenant.outbox_v2': insertOutbox('tenant.outbox_v2'),
+};
 // No `returning`: the app roles may insert pointers but not read them.
 const INSERT_POINTER = `insert into jobs.due (tenant_id, outbox_id, topic, run_at)
   values ($1::uuid, $2::uuid, $3, coalesce($4::timestamptz, now()))`;
 
-async function writeAudit<T>(tx: TenantWriteTx, change: Change<T>, result: T): Promise<void> {
+async function writeAudit<T>(
+  tx: TenantWriteTx,
+  tables: LogTables,
+  change: Change<T>,
+  result: T,
+): Promise<void> {
   const { actor, object } = change;
-  await tx.query(INSERT_AUDIT, [
+  await tx.query(INSERT_AUDIT[tables.audit], [
     tx.tenantId,
     newId(),
     actor.userId,
@@ -79,10 +106,23 @@ function timeText(value: unknown, refuse: (message: string) => Error): string | 
 
 /**
  * Writes one outbox row and its pointer in `jobs.due` inside the caller's write transaction,
- * which it never opens itself; resolves to the outbox id. The pointer is always for the
- * transaction's tenant, and `run_at` equals the row's `available_at`.
+ * which it never opens itself; resolves to the outbox id. The row goes to the outbox table the
+ * database's flag names (`logTables`). The pointer is always for the transaction's tenant, and
+ * `run_at` equals the row's `available_at`.
  */
 export async function writeEvent(tx: TenantWriteTx, event: OutboxEvent): Promise<string> {
+  const checked = checkedEvent(event);
+  return insertEvent(tx, await logTables(tx), checked);
+}
+
+interface CheckedEvent {
+  topic: string;
+  payload: string;
+  at: string | null;
+}
+
+/** The event's topic, payload text and time; a malformed event throws before any statement. */
+function checkedEvent(event: OutboxEvent): CheckedEvent {
   if (typeof event?.topic !== 'string' || event.topic === '') {
     throw new InvalidChangeError('an event has no topic');
   }
@@ -91,9 +131,17 @@ export async function writeEvent(tx: TenantWriteTx, event: OutboxEvent): Promise
     event.availableAt,
     (m) => new InvalidChangeError(`event ${event.topic}: ${m}`),
   );
+  return { topic: event.topic, payload, at };
+}
+
+async function insertEvent(
+  tx: TenantWriteTx,
+  tables: LogTables,
+  { topic, payload, at }: CheckedEvent,
+): Promise<string> {
   const id = newId();
-  await tx.query(INSERT_OUTBOX, [tx.tenantId, id, event.topic, payload, at]);
-  await tx.query(INSERT_POINTER, [tx.tenantId, id, event.topic, at]);
+  await tx.query(INSERT_OUTBOX[tables.outbox], [tx.tenantId, id, topic, payload, at]);
+  await tx.query(INSERT_POINTER, [tx.tenantId, id, topic, at]);
   return id;
 }
 
@@ -110,7 +158,12 @@ export async function writePointer(tx: TenantWriteTx, pointer: DuePointer): Prom
   await tx.query(INSERT_POINTER, [tx.tenantId, outboxId, pointer.topic, at]);
 }
 
-async function writeOutbox<T>(tx: TenantWriteTx, change: Change<T>, result: T): Promise<void> {
+async function writeOutbox<T>(
+  tx: TenantWriteTx,
+  tables: LogTables,
+  change: Change<T>,
+  result: T,
+): Promise<readonly OutboxEvent[]> {
   const events = change.events(result);
   if (!Array.isArray(events) || events.length === 0) {
     throw new InvalidChangeError(`change ${change.action} returned no event`);
@@ -119,8 +172,101 @@ async function writeOutbox<T>(tx: TenantWriteTx, change: Change<T>, result: T): 
     if (typeof event?.topic !== 'string' || event.topic === '') {
       throw new InvalidChangeError(`change ${change.action} returned an event without a topic`);
     }
-    await writeEvent(tx, event);
+    await insertEvent(tx, tables, checkedEvent(event));
   }
+  return events;
+}
+
+// ---------- the change feed (docs/design/part-06.md 2.2, 2.3, 4.1) ----------
+
+/** The topics of a record write, by the kind their change-log row gets. */
+const RECORD_KINDS: ReadonlyMap<string, string> = new Map([
+  ['record.created', 'created'],
+  ['record.updated', 'updated'],
+  ['record.deleted', 'deleted'],
+  ['record.restored', 'restored'],
+]);
+const SUBJECT = /^[a-z][a-z0-9_.]{0,39}$/;
+const INT_MAX = 2 ** 31 - 1;
+
+/** One row of `tenant.change_log` as written: identifiers, the kind and the version only. */
+interface FeedRow {
+  id: string;
+  type_id: string | null;
+  record_id: string | null;
+  subject: string | null;
+  user_id: string | null;
+  kind: string;
+  version: number | null;
+}
+
+const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+
+/** The record row of an event that names a record, else null. Reads nothing else of the payload. */
+function recordRow(event: OutboxEvent): FeedRow | null {
+  const kind = RECORD_KINDS.get(event.topic);
+  const payload = event.payload;
+  if (kind === undefined || payload === null || typeof payload !== 'object') return null;
+  if (Array.isArray(payload)) return null;
+  const { typeId, id, version } = payload as { typeId?: unknown; id?: unknown; version?: unknown };
+  if (!isUuid(typeId) || !isUuid(id)) return null;
+  const whole =
+    typeof version === 'number' && Number.isInteger(version) && Math.abs(version) <= INT_MAX;
+  return {
+    id: newId(),
+    type_id: typeId,
+    record_id: id,
+    subject: null,
+    user_id: null,
+    kind,
+    version: whole ? version : null,
+  };
+}
+
+/** The subject row of an event that carries `feed`, else null; a malformed `feed` is refused. */
+function subjectRow(event: OutboxEvent): FeedRow | null {
+  const feed: unknown = event.feed;
+  if (feed === undefined) return null;
+  const refuse = (what: string) => new InvalidChangeError(`event ${event.topic}: the feed ${what}`);
+  if (feed === null || typeof feed !== 'object' || Array.isArray(feed))
+    throw refuse('is not an object');
+  const { subject, userId } = feed as { subject?: unknown; userId?: unknown };
+  if (typeof subject !== 'string' || !SUBJECT.test(subject)) {
+    throw refuse(`subject must match ${SUBJECT.source}`);
+  }
+  if (userId !== undefined && !isUuid(userId)) throw refuse('user id must be a UUID');
+  return {
+    id: newId(),
+    type_id: null,
+    record_id: null,
+    subject,
+    user_id: userId ?? null,
+    kind: 'subject',
+    version: null,
+  };
+}
+
+// One statement: the change-log rows (none for an empty list), then the one tick. `txid`, `slot`
+// and `at` come from the column defaults, so both rows carry this transaction's own number.
+const INSERT_FEED = `with logged as (
+    insert into tenant.change_log (tenant_id, id, type_id, record_id, subject, user_id, kind, version)
+    select $1::uuid, r.id, r.type_id, r.record_id, r.subject, r.user_id, r.kind, r.version
+    from jsonb_to_recordset($2::jsonb) as r(id uuid, type_id uuid, record_id uuid, subject text,
+      user_id uuid, kind text, version int)
+    returning 1)
+  insert into feed.ticks (tenant_id) values ($1::uuid)`;
+
+/**
+ * Writes the change feed of one change inside its transaction: one `tenant.change_log` row per
+ * event of a record topic whose payload names the record by the UUIDs `typeId` and `id` (with its
+ * whole-number `version`), then one per event with `feed`, then exactly one `feed.ticks` row. No
+ * other value of a payload is written. Called by `commitChange` only, once per transaction.
+ */
+async function writeFeed(tx: TenantWriteTx, events: readonly OutboxEvent[]): Promise<void> {
+  const subjects = events.map(subjectRow);
+  const records = events.map(recordRow);
+  const rows = [...records, ...subjects].filter((row): row is FeedRow => row !== null);
+  await tx.query(INSERT_FEED, [tx.tenantId, JSON.stringify(rows)]);
 }
 
 /** Runs one change in one transaction and resolves to what `apply` returned. */
@@ -130,15 +276,18 @@ export function commitChange<T>(db: TenantDb, change: Change<T>): Promise<T> {
     for (const check of [...checks]) await check(change as Change<unknown>, tx);
     await change.validate(tx);
     const result = await change.apply(tx);
-    await writeAudit(tx, change, result);
-    await writeOutbox(tx, change, result);
+    // After `apply`: a `writeEvent` there has read the flag already, so this costs no statement.
+    const tables = await logTables(tx);
+    await writeAudit(tx, tables, change, result);
+    const events = await writeOutbox(tx, tables, change, result);
+    await writeFeed(tx, events);
     return result;
   });
 }
 
 /**
  * The outbox-only transaction: the outbox processor (outbox.ts) and the three functions below,
- * which touch only `tenant.outbox` and `tenant.jobs_done`. Internal; not exported from the
+ * which touch only the outbox (both tables) and `tenant.jobs_done`. Internal; not exported from the
  * package entry point, so it never runs arbitrary SQL for a caller outside this package.
  */
 export function runOutboxTransaction<T>(
@@ -154,32 +303,34 @@ const INSERT_DONE = `insert into tenant.jobs_done (tenant_id, outbox_id, job)
 // other's `jobs_done` row, so each would find a subscriber missing and the event would stay
 // unprocessed for ever. Whoever records with a list therefore takes the event's row lock first:
 // the second waits for the first to end, and its later statements see what the first committed.
-const LOCK_EVENT = `select 1 from tenant.outbox o
-  where o.tenant_id = $1::uuid and o.id = $2::uuid and o.processed_at is null
-  for update`;
-// Every name of the list (an empty list holds none, a repeated name counts once) has its row.
-const PROCESS_WHEN_ALL_DONE = `update tenant.outbox o set processed_at = now()
+// The event is in one of the two outbox tables (v2 or the old one); one statement locks it in
+// either.
+const [OUTBOX_V2, OUTBOX_OLD] = OUTBOX_TABLES as [OutboxTable, OutboxTable];
+const lockIn = (table: OutboxTable) => `select 1 from ${table} o
+    where o.tenant_id = $1::uuid and o.id = $2::uuid and o.processed_at is null
+    for update`;
+const LOCK_EVENT = `with v2 as materialized (${lockIn(OUTBOX_V2)}),
+    old as materialized (${lockIn(OUTBOX_OLD)})
+  select (select count(*) from v2) + (select count(*) from old) as n`;
+// Every name of the list (an empty list holds none, a repeated name counts once) has its row; on
+// both outbox tables in one statement.
+const processIn = (table: OutboxTable) => `update ${table} o set processed_at = now()
   where o.tenant_id = $1::uuid and o.id = $2::uuid and o.processed_at is null
     and not exists (
       select from jsonb_array_elements_text($3::jsonb) as s(job)
       where not exists (
         select from tenant.jobs_done d
         where d.tenant_id = $1::uuid and d.outbox_id = $2::uuid and d.job = s.job))`;
+const PROCESS_WHEN_ALL_DONE = `with v2 as (${processIn(OUTBOX_V2)})
+  ${processIn(OUTBOX_OLD)}`;
 // Whether `job` is recorded already, and the topic of the event while it is open and has not
 // failed for good (`failEvent`, as `rebuildPointers` counts it), written before $3 when given: the
 // options of `recordEventDone` point at such an event again.
 const IS_DONE = `select 1 from tenant.jobs_done d
   where d.tenant_id = $1::uuid and d.outbox_id = $2::uuid and d.job = $3`;
-const OPEN_TOPIC = `select o.topic from tenant.outbox o
+const OPEN_TOPIC = `select o.topic from ${OUTBOX_SOURCE} o
   where o.tenant_id = $1::uuid and o.id = $2::uuid and o.processed_at is null and o.attempts < 10
     and ($3::timestamptz is null or o.created_at < $3::timestamptz)`;
-const SETTLE = `with settled as (
-    update tenant.outbox set processed_at = now()
-    where tenant_id = $1::uuid and processed_at is null
-      and id in (select value::uuid from jsonb_array_elements_text($2::jsonb))
-    returning 1)
-  select count(*)::int as n from settled`;
-const FAIL = `update tenant.outbox set attempts = 10 where tenant_id = $1::uuid and id = $2::uuid`;
 const SETTLE_LIMIT = 500;
 
 function subscriberList(subscribers: unknown): string | null {
@@ -268,7 +419,7 @@ export function markEventDone(
 
 /**
  * Sets `processed_at` for the given unprocessed outbox rows of this tenant (events nobody
- * subscribed to); at most 500 ids. Resolves to the number of rows it set.
+ * subscribed to), in either outbox table; at most 500 ids. Resolves to the number of rows it set.
  */
 export async function settleEvents(db: TenantDb, outboxIds: readonly string[]): Promise<number> {
   if (!Array.isArray(outboxIds) || outboxIds.length > SETTLE_LIMIT) {
@@ -276,17 +427,16 @@ export async function settleEvents(db: TenantDb, outboxIds: readonly string[]): 
   }
   for (const id of outboxIds) uuidOf(id, 'settleEvents: an outbox id');
   if (outboxIds.length === 0) return 0;
-  const ids = JSON.stringify(outboxIds);
-  return runOutboxTransaction(db, async (tx) => {
-    const rows = await tx.query<{ n: number }>(SETTLE, [tx.tenantId, ids]);
-    return rows[0]?.n ?? 0;
-  });
+  return runOutboxTransaction(db, async (tx) => (await settleOutboxRows(tx, outboxIds)).length);
 }
 
-/** Sets the event's `attempts` to 10: it failed for good, so a rebuild does not start it again. */
+/**
+ * Sets the event's `attempts` to 10, in either outbox table: it failed for good, so a rebuild does
+ * not start it again.
+ */
 export async function failEvent(db: TenantDb, outboxId: string): Promise<void> {
   const id = uuidOf(outboxId, 'failEvent: the outbox id');
   await runOutboxTransaction(db, async (tx) => {
-    await tx.query(FAIL, [tx.tenantId, id]);
+    await updateOutboxRow(tx, id, { attempts: 10 });
   });
 }

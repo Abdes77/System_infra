@@ -1,0 +1,733 @@
+diff --git a/packages/tax/src/sale.ts b/packages/tax/src/sale.ts
+new file mode 100644
+index 000000000..10512a420
+--- /dev/null
++++ b/packages/tax/src/sale.ts
+@@ -0,0 +1,196 @@
++// The tax of one sale (design part 15, R2): the types of the answer for both regimes and the
++// input checks that `determineSaleTax` runs first. Pure: no clock, no I/O. The rules and their
++// order are fixed by autobuild/steps/T15J-contract.md, section 2.1.
++import { TAX_CATEGORIES } from './categories.ts';
++import type { DetermineInput, DetermineResult, TaxCodeInfo } from './determine.ts';
++
++export type DetermineReason = Extract<DetermineResult, { ok: true }>['reason'];
++export type DetermineIssue = Extract<DetermineResult, { ok: false }>['issue'];
++
++export interface SaleTaxInput {
++  seller: {
++    country: string;
++    regime: 'eu_vat' | 'us_sales_tax';
++    registrations: {
++      country: string;
++      region?: string | null;
++      scheme: 'vat' | 'oss' | 'us_sales_tax';
++    }[];
++  };
++  buyer: {
++    country: string | null;
++    region: string | null;
++    postalCode: string | null;
++    vatNumber: string | null;
++    vatValid: boolean | null;
++  };
++  item: {
++    supply: 'goods' | 'services';
++    taxClass: string | null;
++    regionHasSalesTax?: boolean;
++  };
++  chosen: TaxCodeInfo;
++  find: DetermineInput['find'];
++}
++
++export type SaleTaxResult =
++  | { ok: true; engine: 'pack'; code: TaxCodeInfo; reason: DetermineReason }
++  | {
++      ok: true;
++      engine: 'provider';
++      jurisdiction: { country: 'US'; region: string; postalCode: string | null };
++      taxClass: string | null;
++      reason: 'us_destination';
++    }
++  | {
++      ok: true;
++      engine: 'none';
++      code: TaxCodeInfo | null;
++      reason: 'us_export' | 'us_no_sales_tax' | 'us_not_registered';
++    }
++  | { ok: false; issue: DetermineIssue | 'buyer_region_required' | 'regime_not_supported' };
++
++/**
++ * The ids of the US pack's digital tax classes (design part 14, P7: electronically supplied
++ * services `txcd_10000000`, software as a service `txcd_10103000`, digital goods
++ * `txcd_10201000`). General goods and general services are not digital.
++ */
++export const US_DIGITAL_TAX_CLASSES: readonly string[] = Object.freeze([
++  'electronically_supplied_services',
++  'software_as_a_service',
++  'digital_goods',
++]);
++
++const COUNTRY_SHAPE = /^[A-Z]{2}$/;
++const REGION_SHAPE = /^[A-Z]{2}$/;
++const SCHEMES: readonly string[] = ['vat', 'oss', 'us_sales_tax'];
++
++function isObject(value: unknown): value is Record<string, unknown> {
++  return typeof value === 'object' && value !== null;
++}
++
++function isShape(value: unknown, shape: RegExp): boolean {
++  return typeof value === 'string' && shape.test(value);
++}
++
++/**
++ * Refuses an input a typed caller cannot build, the first failing item of contract 2.1 in its
++ * order: `TypeError` for a missing part, `RangeError` for a malformed value. The US address
++ * fields are read only for a US location (a US seller and a buyer in the US or without a
++ * country); the input is never changed.
++ */
++export function checkSaleInput(input: SaleTaxInput): void {
++  // 1 and 2: the objects.
++  if (!isObject(input)) throw new TypeError('determineSaleTax: input must be an object');
++  const { seller, buyer, item } = input;
++  if (!isObject(seller)) throw new TypeError('determineSaleTax: seller must be an object');
++  if (!isObject(buyer)) throw new TypeError('determineSaleTax: buyer must be an object');
++  if (!isObject(item)) throw new TypeError('determineSaleTax: item must be an object');
++
++  // 3: the countries.
++  if (!isShape(seller.country, COUNTRY_SHAPE)) {
++    throw new RangeError(
++      `seller country must be two upper-case letters: ${String(seller.country)}`,
++    );
++  }
++  if (buyer.country !== null && !isShape(buyer.country, COUNTRY_SHAPE)) {
++    throw new RangeError(`buyer country must be two upper-case letters: ${String(buyer.country)}`);
++  }
++
++  // 4: the regime.
++  if (seller.regime !== 'eu_vat' && seller.regime !== 'us_sales_tax') {
++    throw new RangeError(`seller regime must be eu_vat or us_sales_tax: ${String(seller.regime)}`);
++  }
++  const usLocation =
++    seller.regime === 'us_sales_tax' && (buyer.country === null || buyer.country === 'US');
++
++  if (usLocation) {
++    // 5: the region.
++    if (buyer.region !== null && !isShape(buyer.region, REGION_SHAPE)) {
++      throw new RangeError(
++        `buyer region must be null or two upper-case letters: ${String(buyer.region)}`,
++      );
++    }
++    // 6: the postal code.
++    const postalCode = buyer.postalCode;
++    if (
++      postalCode !== null &&
++      !(typeof postalCode === 'string' && postalCode.length <= 10 && postalCode.trim() !== '')
++    ) {
++      throw new RangeError(
++        `buyer postal code must be null or 1 to 10 characters: ${String(postalCode)}`,
++      );
++    }
++  }
++
++  // 7: the supply.
++  if (item.supply !== 'goods' && item.supply !== 'services') {
++    throw new RangeError(`supply must be goods or services: ${String(item.supply)}`);
++  }
++  // 8: the tax class.
++  if (
++    item.taxClass !== null &&
++    !(typeof item.taxClass === 'string' && item.taxClass.trim() !== '')
++  ) {
++    throw new RangeError(`tax class must be null or not empty: ${String(item.taxClass)}`);
++  }
++  // 9: the state's sales tax flag, for a US location with a region.
++  if (usLocation && buyer.region !== null) {
++    if (item.regionHasSalesTax === undefined) {
++      throw new TypeError('determineSaleTax: item.regionHasSalesTax is required for a US region');
++    }
++    if (typeof item.regionHasSalesTax !== 'boolean') {
++      throw new RangeError(
++        `item.regionHasSalesTax must be true or false: ${String(item.regionHasSalesTax)}`,
++      );
++    }
++  }
++
++  // 10: the chosen code.
++  if (!isObject(input.chosen)) throw new TypeError('determineSaleTax: chosen must be an object');
++  if (!TAX_CATEGORIES.includes(input.chosen.category as never)) {
++    throw new RangeError(`chosen category is not a tax category: ${String(input.chosen.category)}`);
++  }
++
++  // 11: the registrations (by index, so that a hole counts as missing).
++  const registrations: unknown = seller.registrations;
++  if (!Array.isArray(registrations)) {
++    throw new TypeError('determineSaleTax: seller.registrations must be an array of objects');
++  }
++  for (let i = 0; i < registrations.length; i++) {
++    if (!isObject(registrations[i])) {
++      throw new TypeError('determineSaleTax: seller.registrations must be an array of objects');
++    }
++  }
++  for (let i = 0; i < registrations.length; i++) {
++    const registration = registrations[i] as Record<string, unknown>;
++    if (!isShape(registration.country, COUNTRY_SHAPE)) {
++      throw new RangeError(
++        `registration country must be two upper-case letters: ${String(registration.country)}`,
++      );
++    }
++    if (typeof registration.scheme !== 'string' || !SCHEMES.includes(registration.scheme)) {
++      throw new RangeError(
++        `registration scheme must be vat, oss or us_sales_tax: ${String(registration.scheme)}`,
++      );
++    }
++    const region = registration.region;
++    if (region !== undefined && region !== null && !isShape(region, REGION_SHAPE)) {
++      throw new RangeError(
++        `registration region must be absent, null or two upper-case letters: ${String(region)}`,
++      );
++    }
++    const hasRegion = region !== undefined && region !== null;
++    if (registration.scheme === 'us_sales_tax' && !hasRegion) {
++      throw new RangeError('a us_sales_tax registration needs a region');
++    }
++    if (registration.scheme !== 'us_sales_tax' && hasRegion) {
++      throw new RangeError(`a ${registration.scheme} registration has no region`);
++    }
++  }
++
++  // 12: the code finder.
++  if (typeof input.find !== 'function') {
++    throw new TypeError('determineSaleTax: find must be a function');
++  }
++}
+diff --git a/packages/tax/test/edge.node.test.ts b/packages/tax/test/edge.node.test.ts
+index f3485d10d..be62f6a29 100644
+--- a/packages/tax/test/edge.node.test.ts
++++ b/packages/tax/test/edge.node.test.ts
+@@ -49,6 +49,7 @@ describe('sources of packages/tax/src', () => {
+       'countries.ts',
+       'determine.ts',
+       'index.ts',
++      'sale.ts',
+       'starter.ts',
+       'types.ts',
+       'vat-number.ts',
+diff --git a/packages/tax/test/sale-cases.ts b/packages/tax/test/sale-cases.ts
+new file mode 100644
+index 000000000..5882a1330
+--- /dev/null
++++ b/packages/tax/test/sale-cases.ts
+@@ -0,0 +1,433 @@
++// The fixed tables of the sale tax (autobuild/steps/T15J-contract.md, section 4). Plain `node`
++// loads this file: erasable TypeScript only; it imports only `determine-cases.ts`.
++//
++// `SALE_INPUT_CASES` holds whole inputs: each is built from one valid base input and has one
++// (or, to prove the order of contract 2.1, two) changes. `error` is the class `checkSaleInput`
++// throws, or `null` for an input that looks malformed but is let through.
++import { type CaseCode, codeById, findIn, TAX_CODES } from './determine-cases.ts';
++
++function usRow(code: string, category: CaseCode['category']): CaseCode {
++  return {
++    id: `US-${code}`,
++    code,
++    category,
++    rateClass: category === 'S' ? 'standard' : 'none',
++    country: 'US',
++    rate: '0',
++  };
++}
++
++/** The US codes of a tenant with a US pack: standard, exempt and "no tax collected". */
++export const US_CODES: readonly CaseCode[] = [
++  usRow('US_ST', 'S'),
++  usRow('US_EX', 'E'),
++  usRow('US_NT', 'O'),
++];
++
++export const SALE_CODES: readonly CaseCode[] = [...TAX_CODES, ...US_CODES];
++
++export type SaleInputCase = {
++  why: string;
++  input: unknown;
++  error: 'TypeError' | 'RangeError' | null;
++};
++
++type Obj = Record<string, unknown>;
++
++const find = findIn(SALE_CODES);
++
++function usSeller(over: Obj = {}): Obj {
++  return {
++    country: 'US',
++    regime: 'us_sales_tax',
++    registrations: [{ country: 'US', region: 'CA', scheme: 'us_sales_tax' }],
++    ...over,
++  };
++}
++
++function euSeller(over: Obj = {}): Obj {
++  return {
++    country: 'SE',
++    regime: 'eu_vat',
++    registrations: [{ country: 'SE', scheme: 'vat' }],
++    ...over,
++  };
++}
++
++function buyer(over: Obj = {}): Obj {
++  return {
++    country: 'US',
++    region: 'CA',
++    postalCode: '94105',
++    vatNumber: null,
++    vatValid: null,
++    ...over,
++  };
++}
++
++function item(over: Obj = {}): Obj {
++  return { supply: 'goods', taxClass: 'general_goods', regionHasSalesTax: true, ...over };
++}
++
++/** The valid US input; `parts` replaces whole parts (`seller`, `buyer`, `item`, `chosen`, `find`). */
++function us(parts: Obj = {}): Obj {
++  return {
++    seller: usSeller(),
++    buyer: buyer(),
++    item: item(),
++    chosen: codeById(SALE_CODES, 'US-US_ST'),
++    find,
++    ...parts,
++  };
++}
++
++/** The valid EU input. */
++function eu(parts: Obj = {}): Obj {
++  return {
++    seller: euSeller(),
++    buyer: buyer({ country: 'DE', region: null, postalCode: null }),
++    item: item({ regionHasSalesTax: undefined, taxClass: null }),
++    chosen: codeById(SALE_CODES, 'SE-S25'),
++    find,
++    ...parts,
++  };
++}
++
++/** A registrations array with a hole at index 1. */
++function withHole(): unknown[] {
++  const list = new Array<unknown>(2);
++  list[0] = { country: 'US', region: 'CA', scheme: 'us_sales_tax' };
++  return list;
++}
++
++export const SALE_INPUT_VALID: readonly unknown[] = [us(), eu()];
++
++export const SALE_INPUT_CASES: readonly SaleInputCase[] = [
++  // 1 and 2: the objects (TypeError)
++  { why: 'item 1: input is null', input: null, error: 'TypeError' },
++  { why: 'item 1: input is a string', input: 'sale', error: 'TypeError' },
++  { why: 'item 2: seller is missing', input: us({ seller: undefined }), error: 'TypeError' },
++  { why: 'item 2: buyer is null', input: us({ buyer: null }), error: 'TypeError' },
++  { why: 'item 2: item is a number', input: us({ item: 5 }), error: 'TypeError' },
++  // 3: the countries
++  {
++    why: 'item 3: seller country in lower case',
++    input: us({ seller: usSeller({ country: 'us' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 3: seller country is a number',
++    input: eu({ seller: euSeller({ country: 46 }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 3: buyer country has three letters',
++    input: us({ buyer: buyer({ country: 'USA' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 3: buyer country is undefined, not null',
++    input: eu({ buyer: buyer({ country: undefined }) }),
++    error: 'RangeError',
++  },
++  // 4: the regime
++  {
++    why: 'item 4: regime is vat',
++    input: us({ seller: usSeller({ regime: 'vat' }) }),
++    error: 'RangeError',
++  },
++  // 5: the region of a US location
++  {
++    why: 'item 5: region in lower case',
++    input: us({ buyer: buyer({ region: 'ca' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 5: region has three letters',
++    input: us({ buyer: buyer({ region: 'CAL' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 5: region is empty',
++    input: us({ buyer: buyer({ region: '' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 5: region is undefined, not null',
++    input: us({ buyer: buyer({ region: undefined }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 5: buyer without country reads as US, region in lower case',
++    input: us({ buyer: buyer({ country: null, region: 'tx' }) }),
++    error: 'RangeError',
++  },
++  // 6: the postal code of a US location
++  {
++    why: 'item 6: postal code is empty',
++    input: us({ buyer: buyer({ postalCode: '' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 6: postal code is only white space',
++    input: us({ buyer: buyer({ postalCode: '   ' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 6: postal code has eleven characters',
++    input: us({ buyer: buyer({ postalCode: '12345-67890' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 6: postal code is a number',
++    input: us({ buyer: buyer({ postalCode: 94105 }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 6: postal code of ten characters passes',
++    input: us({ buyer: buyer({ postalCode: '12345-6789' }) }),
++    error: null,
++  },
++  // 7: the supply
++  {
++    why: 'item 7: supply is service',
++    input: us({ item: item({ supply: 'service' }) }),
++    error: 'RangeError',
++  },
++  // 8: the tax class
++  {
++    why: 'item 8: tax class is empty',
++    input: us({ item: item({ taxClass: '' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 8: tax class is only white space',
++    input: us({ item: item({ taxClass: ' \t ' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 8: tax class is undefined, not null',
++    input: eu({ item: item({ taxClass: undefined }) }),
++    error: 'RangeError',
++  },
++  // 9: the flag of the state
++  {
++    why: 'item 9: US region without regionHasSalesTax',
++    input: us({ item: item({ regionHasSalesTax: undefined }) }),
++    error: 'TypeError',
++  },
++  {
++    why: 'item 9: regionHasSalesTax is null',
++    input: us({ item: item({ regionHasSalesTax: null }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 9: regionHasSalesTax is the text yes',
++    input: us({ item: item({ regionHasSalesTax: 'yes' }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 9: regionHasSalesTax false passes',
++    input: us({ item: item({ regionHasSalesTax: false }) }),
++    error: null,
++  },
++  {
++    why: 'item 9: without a region the flag is not checked',
++    input: us({ buyer: buyer({ region: null }), item: item({ regionHasSalesTax: undefined }) }),
++    error: null,
++  },
++  // 10: the chosen code
++  { why: 'item 10: chosen is missing', input: us({ chosen: undefined }), error: 'TypeError' },
++  {
++    why: 'item 10: chosen category is not a tax category',
++    input: us({ chosen: { ...codeById(SALE_CODES, 'US-US_ST'), category: 'X' } }),
++    error: 'RangeError',
++  },
++  // 11: the registrations
++  {
++    why: 'item 11: registrations is not an array',
++    input: us({ seller: usSeller({ registrations: 'CA' }) }),
++    error: 'TypeError',
++  },
++  {
++    why: 'item 11: registrations has a hole',
++    input: us({ seller: usSeller({ registrations: withHole() }) }),
++    error: 'TypeError',
++  },
++  {
++    why: 'item 11: a registration is null',
++    input: eu({ seller: euSeller({ registrations: [null] }) }),
++    error: 'TypeError',
++  },
++  {
++    why: 'item 11: registration country in lower case',
++    input: eu({ seller: euSeller({ registrations: [{ country: 'se', scheme: 'vat' }] }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 11: registration scheme is gst',
++    input: eu({ seller: euSeller({ registrations: [{ country: 'SE', scheme: 'gst' }] }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 11: registration region in lower case',
++    input: us({
++      seller: usSeller({
++        registrations: [{ country: 'US', region: 'ca', scheme: 'us_sales_tax' }],
++      }),
++    }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 11: us_sales_tax registration without a region',
++    input: us({ seller: usSeller({ registrations: [{ country: 'US', scheme: 'us_sales_tax' }] }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 11: us_sales_tax registration with a null region',
++    input: us({
++      seller: usSeller({
++        registrations: [{ country: 'US', region: null, scheme: 'us_sales_tax' }],
++      }),
++    }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 11: vat registration with a region',
++    input: eu({
++      seller: euSeller({ registrations: [{ country: 'SE', region: 'CA', scheme: 'vat' }] }),
++    }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 11: oss registration with a region',
++    input: eu({
++      seller: euSeller({ registrations: [{ country: 'SE', region: 'CA', scheme: 'oss' }] }),
++    }),
++    error: 'RangeError',
++  },
++  {
++    why: 'item 11: vat registration with a null region passes',
++    input: eu({
++      seller: euSeller({
++        registrations: [
++          { country: 'SE', region: null, scheme: 'vat' },
++          { country: 'SE', scheme: 'oss' },
++        ],
++      }),
++    }),
++    error: null,
++  },
++  // 12: the code finder
++  { why: 'item 12: find is not a function', input: us({ find: 'find' }), error: 'TypeError' },
++  // Let through: fields that 2.1 ignores outside a US location
++  {
++    why: 'Australian region NSW for a US seller selling to Australia',
++    input: us({
++      buyer: buyer({ country: 'AU', region: 'NSW', postalCode: '2000' }),
++      item: item({ regionHasSalesTax: undefined }),
++    }),
++    error: null,
++  },
++  {
++    why: 'long British postcode for a US seller selling to the UK',
++    input: us({
++      buyer: buyer({ country: 'GB', region: null, postalCode: 'SW1A 1AA, London, England' }),
++    }),
++    error: null,
++  },
++  {
++    why: 'lower-case region for an EU seller',
++    input: eu({ buyer: buyer({ country: 'DE', region: 'by', postalCode: '' }) }),
++    error: null,
++  },
++  {
++    why: 'EU seller with a US-looking buyer and no flag',
++    input: eu({
++      buyer: buyer({ country: 'US', region: 'CAL' }),
++      item: item({ regionHasSalesTax: 'yes' }),
++    }),
++    error: null,
++  },
++  {
++    why: 'VAT number and check result are not checked',
++    input: eu({
++      buyer: buyer({
++        country: 'DE',
++        region: null,
++        postalCode: null,
++        vatNumber: 12,
++        vatValid: 'maybe',
++      }),
++    }),
++    error: null,
++  },
++  // The order: two items broken at once, the earlier item decides
++  {
++    why: 'order: bad supply (7) before chosen null (10)',
++    input: us({ item: item({ supply: 'service' }), chosen: null }),
++    error: 'RangeError',
++  },
++  {
++    why: 'order: buyer missing (2, TypeError) before seller country in lower case (3)',
++    input: us({ seller: usSeller({ country: 'us' }), buyer: undefined }),
++    error: 'TypeError',
++  },
++  {
++    why: 'order: regime (4) before chosen null (10)',
++    input: us({ seller: usSeller({ regime: 'vat' }), chosen: null }),
++    error: 'RangeError',
++  },
++  {
++    why: 'order: region in lower case (5) before missing flag (9)',
++    input: us({ buyer: buyer({ region: 'ca' }), item: item({ regionHasSalesTax: undefined }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'order: empty tax class (8) before missing flag (9)',
++    input: us({ item: item({ taxClass: '', regionHasSalesTax: undefined }) }),
++    error: 'RangeError',
++  },
++  {
++    why: 'order: flag null (9) before chosen missing (10)',
++    input: us({ item: item({ regionHasSalesTax: null }), chosen: undefined }),
++    error: 'RangeError',
++  },
++  {
++    why: 'order: chosen category (10) before registrations not an array (11)',
++    input: us({
++      chosen: { ...codeById(SALE_CODES, 'US-US_ST'), category: 'X' },
++      seller: usSeller({ registrations: null }),
++    }),
++    error: 'RangeError',
++  },
++  {
++    why: 'order: chosen missing (10, TypeError) before a bad registration country (11)',
++    input: eu({
++      chosen: null,
++      seller: euSeller({ registrations: [{ country: 'se', scheme: 'vat' }] }),
++    }),
++    error: 'TypeError',
++  },
++  {
++    why: 'order: hole (11, TypeError) before a bad country of registration 0 (11, RangeError)',
++    input: eu({
++      seller: euSeller({
++        registrations: (() => {
++          const l = new Array<unknown>(2);
++          l[0] = { country: 'se', scheme: 'vat' };
++          return l;
++        })(),
++      }),
++    }),
++    error: 'TypeError',
++  },
++  {
++    why: 'order: bad registration country (11) before find not a function (12)',
++    input: eu({
++      seller: euSeller({ registrations: [{ country: 'se', scheme: 'vat' }] }),
++      find: null,
++    }),
++    error: 'RangeError',
++  },
++];
+diff --git a/packages/tax/test/sale-run.ts b/packages/tax/test/sale-run.ts
+new file mode 100644
+index 000000000..3a093e8cf
+--- /dev/null
++++ b/packages/tax/test/sale-run.ts
+@@ -0,0 +1,51 @@
++// Registers the tests of the tables of `sale-cases.ts` against `src/sale.ts`, one test per row.
++// `sale.test.ts` (happy-dom) and `sale.node.test.ts` (node) both call it, so the two environments
++// run the same tests; each test first asserts its environment.
++import { describe, expect, it } from 'vitest';
++import { checkSaleInput, type SaleTaxInput } from '../src/sale.ts';
++import { SALE_INPUT_CASES, SALE_INPUT_VALID } from './sale-cases.ts';
++
++/** Freezes an input and everything below it (a registrations array included). */
++function deepFreeze<T>(value: T): T {
++  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
++    Object.freeze(value);
++    for (const key of Object.keys(value)) deepFreeze((value as Record<string, unknown>)[key]);
++  }
++  return value;
++}
++
++/** `typeof window` is `'object'` under happy-dom and `'undefined'` under node. */
++export function registerSaleTests(windowType: 'object' | 'undefined'): void {
++  describe('checkSaleInput', () => {
++    it.each(SALE_INPUT_CASES)('$why', (c) => {
++      expect(typeof window).toBe(windowType);
++      let caught: unknown = null;
++      try {
++        checkSaleInput(c.input as SaleTaxInput);
++      } catch (error) {
++        caught = error;
++      }
++      if (c.error === null) {
++        expect(caught).toBeNull();
++      } else {
++        expect(caught).toBeInstanceOf(c.error === 'TypeError' ? TypeError : RangeError);
++        // A RangeError is not a TypeError and the other way round.
++        expect(caught).not.toBeInstanceOf(c.error === 'TypeError' ? RangeError : TypeError);
++      }
++    });
++
++    it.each(SALE_INPUT_VALID.map((input, i) => ({ why: `valid input ${i + 1}`, input })))(
++      'leaves a deeply frozen $why unchanged',
++      (c) => {
++        expect(typeof window).toBe(windowType);
++        const copy = structuredClone({ ...(c.input as object), find: undefined });
++        const input = deepFreeze({ ...copy, find: (c.input as SaleTaxInput).find } as SaleTaxInput);
++        const before = JSON.stringify(input);
++        expect(() => checkSaleInput(input)).not.toThrow();
++        expect(JSON.stringify(input)).toBe(before);
++        expect(Object.isFrozen(input)).toBe(true);
++        expect(Object.isFrozen(input.seller.registrations)).toBe(true);
++      },
++    );
++  });
++}
+diff --git a/packages/tax/test/sale.node.test.ts b/packages/tax/test/sale.node.test.ts
+new file mode 100644
+index 000000000..e79fe4066
+--- /dev/null
++++ b/packages/tax/test/sale.node.test.ts
+@@ -0,0 +1,6 @@
++// @vitest-environment node
++// The sale tax tables in node (design part 14, D10). `sale.test.ts` runs the same tests under
++// happy-dom.
++import { registerSaleTests } from './sale-run.ts';
++
++registerSaleTests('undefined');
+diff --git a/packages/tax/test/sale.test.ts b/packages/tax/test/sale.test.ts
+new file mode 100644
+index 000000000..0f5d85158
+--- /dev/null
++++ b/packages/tax/test/sale.test.ts
+@@ -0,0 +1,5 @@
++// The sale tax tables in the `browser` project of vitest.config.ts (happy-dom), where a package's
++// tests land by default (design part 14, D10). `sale.node.test.ts` runs the same tests in node.
++import { registerSaleTests } from './sale-run.ts';
++
++registerSaleTests('object');

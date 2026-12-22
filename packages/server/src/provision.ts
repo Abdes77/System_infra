@@ -1,10 +1,13 @@
-// provision(signupId): a paid signup becomes a working workspace (docs/ARCHITECTURE.md section
-// 12). The parts, each skipped when it is already done so that a repeated or interrupted run
-// completes the same tenant:
-//   signup_mark_paid, provision_tenant (tenant, hostname, billing user; the signup becomes
-//   `provisioned` and keeps the tenant id), the organization with its owner, the first
-//   configuration version pinned to the newest CRM template, the owner's `admin` role, and the
-//   funnel event `payment_completed`.
+// provision(signupId): a paid signup, or a card-less trial whose address was proven (status
+// `trial`, step T06BS07b), becomes a working workspace (docs/ARCHITECTURE.md section 12). The
+// parts, each skipped when it is already done so that a repeated or interrupted run completes the
+// same tenant:
+//   signup_mark_paid (not for a `trial`: it has no payment), provision_tenant (tenant, hostname,
+//   billing user, and for a `trial` its end; the signup becomes `provisioned` and keeps the tenant
+//   id), the organization with its owner, the first configuration version pinned to the newest CRM
+//   template, the default legal entity (design part 14, D5), the owner's `admin` role, and the
+//   funnel event `payment_completed` (not for a card-less trial: `signup.verify` recorded its
+//   `trial_started`).
 // Runs for the same signup in one process share one run. A run cut short after the signup was
 // paid (for example a database error while the webhook was answered) is finished by
 // `resumeProvision`, which `signup.status` calls while the owner waits: Stripe's retry of the
@@ -17,6 +20,7 @@ import { commitVersion, getPublished } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import { ensureDefaultEntity } from '@erp/records/entities';
 import { scrubError } from './adapters/scrub.ts';
 import {
   addOrganizationMember,
@@ -78,8 +82,8 @@ function roleIdOf(doc: unknown, key: string): string | null {
 const running = new Map<string, Promise<Provisioned>>();
 
 /**
- * Turns a paid signup into a workspace; safe to run again for the same signup. A call while a
- * run for the same signup is under way in this process returns that run.
+ * Turns a paid or `trial` signup into a workspace; safe to run again for the same signup. A call
+ * while a run for the same signup is under way in this process returns that run.
  */
 export function provision(signupId: string, options: ProvisionOptions = {}): Promise<Provisioned> {
   const current = running.get(signupId);
@@ -95,11 +99,12 @@ const RESUME_TRACKED_MAX = 10_000;
 const waitingSince = new Map<string, number>();
 
 /**
- * Finishes the provisioning of a paid signup whose run stopped part-way. The first call for a
- * signup only notes the time; once it has waited `RESUME_AFTER_MS` (so the webhook's own run had
- * its chance) the next call runs `provision` again. A signup that is not paid yet is never
- * touched: only a verified payment webhook marks a signup paid. Returns true when a run
- * completed; a failed run is logged and tried again after another wait.
+ * Finishes the provisioning of a paid or `trial` signup whose run stopped part-way. The first
+ * call for a signup only notes the time; once it has waited `RESUME_AFTER_MS` (so the webhook's
+ * or `signup.verify`'s own run had its chance) the next call runs `provision` again. A started
+ * signup is never touched: only a verified payment webhook marks a signup paid, and only a
+ * proven code makes it a `trial`. Returns true when a run completed; a failed run is logged and
+ * tried again after another wait.
  */
 export async function resumeProvision(
   signup: Pick<Signup, 'id' | 'status'>,
@@ -145,7 +150,9 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
   const template = await platform.latest_template('crm');
   if (!template) throw new ProvisionError('no_template');
 
-  await platform.signup_mark_paid(signupId);
+  // A card-less trial has no payment: `signup_mark_trial` made it `trial`.
+  const trial = signup.status === 'trial';
+  if (!trial) await platform.signup_mark_paid(signupId);
   // For a provisioned signup this returns the tenant it already has.
   const tenantId = await platform.provision_tenant(signupId, newId(), ownerId, host);
 
@@ -183,12 +190,20 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
     }
   }
 
+  // The tenant's one default legal entity (design part 14, D5), named after the company; a
+  // repeated or resumed run finds it and writes nothing.
+  await ensureDefaultEntity(db, actor, { name: signup.companyName });
+
   const adminRoleId = roleIdOf(template.doc, 'admin');
   if (adminRoleId) {
     const held = await getUserRoleIds(db, ownerId);
     if (!held.includes(adminRoleId)) await setUserRoles(db, actor, ownerId, [...held, adminRoleId]);
   }
 
-  await platform.funnel_track(signupId, tenantId, 'payment_completed');
+  // A run again over a provisioned card-less trial: only such a tenant has a `closeAt`.
+  const cardless =
+    trial ||
+    (signup.status === 'provisioned' && (await platform.billing_state(tenantId)).closeAt !== null);
+  if (!cardless) await platform.funnel_track(signupId, tenantId, 'payment_completed');
   return { tenantId, host, durationMs: Math.round(performance.now() - started) };
 }

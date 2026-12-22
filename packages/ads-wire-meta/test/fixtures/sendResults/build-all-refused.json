@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/server-event",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "All are refused, so data is empty and the caller need not send it. No page says what Meta does with an empty list.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:l2",
+        "kind": "lost",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/7700001/events?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "data": []
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

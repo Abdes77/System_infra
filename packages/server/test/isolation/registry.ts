@@ -1,7 +1,13 @@
-// The generator's sources: the tenant contract (every procedure, its scope), the registries of
-// packages/server/test/isolation-inputs (loaded whole, so a later step adds a file there without
+// The generator's sources: the tenant contract (every procedure, its scope), the portal contract
+// (every procedure, its meta), the registries of packages/server/test/isolation-inputs (loaded whole, so a later step adds a file there without
 // touching this folder) and the row factories of packages/db/test/tenant-rows.ts.
-import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
+import {
+  contract,
+  contractToJson,
+  type PortalProcedureMeta,
+  type ProcedureMeta,
+  portalContract,
+} from '@erp/api-contract';
 import type {
   DefinerInputs,
   PlatformEntry,
@@ -16,6 +22,8 @@ interface InputsModule {
   procedures?: ProcedureInputs;
   functions?: PlatformInputs;
   definers?: DefinerInputs;
+  /** The procedures of the portal contract (`portal.ts`). */
+  portalProcedures?: ProcedureInputs;
 }
 const modules = import.meta.glob<InputsModule>('../isolation-inputs/*.ts', { eager: true });
 
@@ -46,3 +54,18 @@ export const tenantProcedures: { path: string; meta: ProcedureMeta }[] = contrac
 
 export const entryOf = (path: string): ProcedureEntry | undefined =>
   procedureInputs.find(([p]) => p === path)?.[1];
+
+/** Every portal procedure entry of the registry (`portalProcedures` of `portal.ts`), in file order. */
+export const portalProcedureInputs: [string, ProcedureEntry][] = Object.keys(modules)
+  .sort()
+  .flatMap((file) => Object.entries(modules[file]?.portalProcedures ?? {}));
+
+/** The procedures of the portal contract: path (`portal.me`) and meta, in path order. */
+export const portalContractProcedures: { path: string; meta: PortalProcedureMeta }[] =
+  contractToJson(portalContract).procedures.map((p) => ({
+    path: p.path,
+    meta: p.meta as unknown as PortalProcedureMeta,
+  }));
+
+export const portalEntryOf = (path: string): ProcedureEntry | undefined =>
+  portalProcedureInputs.find(([p]) => p === path)?.[1];

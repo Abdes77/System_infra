@@ -1,0 +1,28 @@
+{
+  "id": "chat.describe-schema",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "turns": ["What kinds of records can I look at here, and which fields does a deal have?"],
+  "expect": {
+    "toolsAny": ["describe_schema"],
+    "toolsNone": [],
+    "answerIncludes": ["Deal", "Company", "Stage"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "maxSteps": 2
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "describe_schema",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "text": "The workspace holds these record types and fields: {{last}}"
+    }
+  ],
+  "note": "The schema question is answered from describe_schema."
+}

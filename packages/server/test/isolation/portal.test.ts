@@ -1,0 +1,921 @@
+// K1, the portal (T20AS14, docs/design/part-20.md 5.2, track T20A; tenancy §6.7). Every procedure
+// of the portal contract, generated from the contract and `portalProcedures` of
+// packages/server/test/isolation-inputs/portal.ts: the valid call as A's signed-in portal user on
+// A's portal host, and A's portal session on B's portal host (401). Then the attack cases of T20A:
+// the two identities never mix (a portal cookie on a workspace host, a member cookie on a portal
+// host), the paths of one API do not exist on the other, `portalUsers.*` of A never reaches B's
+// portal users or records, a challenge never crosses tenants or users, a disabled user's session
+// ends at the next request, a portal user is never a member, a portal host that is off, closed,
+// unknown or has two labels answers 404 on every route, the preview name counts for nothing in
+// production, the start answers alike for a known, an unknown and a disabled address (the one case
+// on the real clock), and B's rows of the four portal tables never reach A. Nothing of B may come
+// back and nothing of B may change. Tenants of the world and of this file only; the fake inbox
+// only through `readFakeInboxSince`.
+import './faults.ts';
+import type { DbTarget } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readFakeInboxSince } from '../../src/adapters/email.ts';
+import { AUTH_ALLOWED, AUTH_BASE_PATH } from '../../src/auth/allow-list.ts';
+import { tenantDomain } from '../../src/domain.ts';
+import {
+  BOOTSTRAP_PATH,
+  CODE_INVALID,
+  dropPortalSettings,
+  PORTAL_COOKIE,
+  PORTAL_LOGO_PATH,
+  PORTAL_SIGNIN_START_PATH,
+  PORTAL_SIGNIN_VERIFY_PATH,
+  PORTAL_SIGNOUT_PATH,
+  PORTAL_START_MIN_MS,
+  portalDomain,
+  portalHostFor,
+} from '../../src/portal/index.ts';
+import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/testing.ts';
+import { type Answer, callAs, sentIds } from './api.ts';
+import {
+  entryOf,
+  portalContractProcedures,
+  portalEntryOf,
+  procedureInputs,
+  tenantProcedures,
+} from './registry.ts';
+import {
+  changed,
+  createWorld,
+  fingerprint,
+  leaksOf,
+  refresh,
+  type Tenant,
+  type World,
+} from './world.ts';
+
+vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
+  (await import('./faults.ts')).sessionModule(await importOriginal()),
+);
+vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
+  (await import('./faults.ts')).handoffModule(await importOriginal()),
+);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+const app = testApp();
+/** The portal API of most cases (no start floor); a case that changes a tenant's state makes its own. */
+const portal = portalApp();
+const CODE = /\b(\d{6})\b/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** The four tables of the portal (migration 2000). */
+const PORTAL_TABLES = ['portal_settings', 'portal_users', 'portal_codes', 'portal_sessions'];
+
+let w: World;
+let before: Record<string, string>;
+
+/** The world's tenants live in the default tenant database (`seedTenant`). */
+const WORLD_TARGET: DbTarget = 'tenant';
+
+/** One statement on a tenant's rows as the migrator, inside the tenant's setting. */
+async function tsql<R extends Record<string, unknown>>(
+  tenantId: string,
+  target: DbTarget,
+  text: string,
+  params: unknown[] = [],
+): Promise<R[]> {
+  return withConn('migrator', target, async (c) => {
+    await c.query('begin');
+    try {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      const rows = await c.query<R>(text, params);
+      await c.query('commit');
+      return rows;
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  });
+}
+const onWorld = <R extends Record<string, unknown>>(
+  t: Tenant,
+  text: string,
+  params: unknown[] = [],
+) => tsql<R>(t.ids.tenantId, WORLD_TARGET, text, [t.ids.tenantId, ...params]);
+const platformSql = (text: string, params: unknown[] = []) =>
+  withConn('migrator', 'platform', (c) => c.query(text, params));
+
+/** The number of rows of a portal user in a table of the world's tenant. */
+async function countOf(t: Tenant, table: string, portalUserId?: string): Promise<number> {
+  const [row] = await onWorld<{ n: number }>(
+    t,
+    `select count(*)::int as n from tenant.${table}
+      where tenant_id = $1::uuid and ($2::uuid is null or portal_user_id = $2::uuid)`,
+    [portalUserId ?? null],
+  );
+  return row?.n ?? -1;
+}
+
+/** A portal user of a world tenant, written as the migrator; its name and address carry the sentinel. */
+async function addPortalUser(
+  t: Tenant,
+  who: string,
+  status: 'invited' | 'disabled' = 'invited',
+): Promise<{ id: string; email: string }> {
+  const id = newId();
+  const email = `portal.${who}.${t.sentinel}.${id.slice(-8)}@example.test`;
+  await onWorld(
+    t,
+    `insert into tenant.portal_users (tenant_id, id, email, name, status)
+     values ($1::uuid, $2::uuid, $3, $4, $5)`,
+    [id, email, `${t.sentinel} ${who}`, status],
+  );
+  return { id, email };
+}
+
+/** Nothing of B changed since `before`. */
+const expectBUnchanged = async () => {
+  expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+};
+
+/** The error code of an answer: an oRPC error body, or the sign-in routes' own. */
+const codeOf = (data: unknown): string | undefined => {
+  const body = data as { code?: string; json?: { code?: string } } | null;
+  return body?.json?.code ?? body?.code;
+};
+
+interface RouteAnswer {
+  status: number;
+  code: string | undefined;
+  text: string;
+  setCookie: string[];
+}
+interface Route {
+  method: 'GET' | 'POST';
+  path: string;
+  /** The JSON body of a POST. */
+  body?: unknown;
+}
+
+/** Sends one request of a route; redirects are not followed. */
+async function send(
+  target: { fetch(request: Request): Promise<Response> },
+  host: string,
+  route: Route,
+  opts: { cookie?: string | null; query?: string; headers?: Record<string, string> } = {},
+): Promise<RouteAnswer> {
+  const url = `https://${host}${route.path}${opts.query ? `?${opts.query}` : ''}`;
+  const res = await target.fetch(
+    new Request(url, {
+      method: route.method,
+      headers: {
+        origin: `https://${host}`,
+        ...(opts.cookie ? { cookie: opts.cookie } : {}),
+        ...(route.method === 'POST' ? { 'content-type': 'application/json' } : {}),
+        ...opts.headers,
+      },
+      ...(route.method === 'POST' ? { body: JSON.stringify(route.body ?? {}) } : {}),
+      redirect: 'manual',
+    }),
+  );
+  const text = await res.text();
+  let code: string | undefined;
+  try {
+    code = codeOf(JSON.parse(text));
+  } catch {
+    code = undefined;
+  }
+  return { status: res.status, code, text, setCookie: res.headers.getSetCookie() };
+}
+
+/**
+ * Every route of the portal API but `/api/health` (which answers on any host, design 4.2): the
+ * bootstrap, the logo, the three sign-in routes (the start with `email`) and `/api/rpc/<path>` of
+ * every portal procedure.
+ */
+const portalRoutes = (email: string): Route[] => [
+  { method: 'GET', path: BOOTSTRAP_PATH },
+  { method: 'GET', path: PORTAL_LOGO_PATH },
+  { method: 'POST', path: PORTAL_SIGNIN_START_PATH, body: { email } },
+  {
+    method: 'POST',
+    path: PORTAL_SIGNIN_VERIFY_PATH,
+    body: { challengeId: newId(), code: '000000' },
+  },
+  { method: 'POST', path: PORTAL_SIGNOUT_PATH, body: {} },
+  ...portalContractProcedures.map(
+    (p): Route => ({
+      method: 'POST',
+      path: `/api/rpc/${p.path.split('.').join('/')}`,
+      body: { json: {} },
+    }),
+  ),
+];
+
+/** Every route of `portalRoutes` answers 404 NOT_FOUND on the host, and sets no cookie. */
+async function expectEveryRoute404(
+  target: { fetch(request: Request): Promise<Response> },
+  host: string,
+  email: string,
+  opts: { cookie?: string | null; query?: string; headers?: Record<string, string> } = {},
+): Promise<void> {
+  const routes = portalRoutes(email);
+  const wrong: string[] = [];
+  for (const route of routes) {
+    const res = await send(target, host, route, opts);
+    if (res.status !== 404 || res.code !== 'NOT_FOUND' || res.setCookie.length > 0) {
+      wrong.push(
+        `${route.method} ${route.path}: ${res.status} ${res.code} ${res.setCookie.join(',')}`,
+      );
+    }
+  }
+  expect(wrong, host).toEqual([]);
+}
+
+/** Starts a sign-in on a portal host; the challenge and the code mailed for it. */
+async function startFor(
+  host: string,
+  email: string,
+): Promise<{ challengeId: string; code: string }> {
+  const since = Date.now();
+  const res = await portal.as(null, host).post(PORTAL_SIGNIN_START_PATH, { email });
+  expect(res.status).toBe(200);
+  const { challengeId } = (await res.json()) as { challengeId: string };
+  const code = (await readFakeInboxSince(email, since)).at(-1)?.subject.match(CODE)?.[1];
+  if (!code) throw new Error(`no sign-in code arrived for ${email}`);
+  return { challengeId, code };
+}
+
+/** Posts a verify on a portal host. */
+const verify = (host: string, body: { challengeId: string; code: string }) =>
+  portal.as(null, host).post(PORTAL_SIGNIN_VERIFY_PATH, body);
+const portalCookieOf = (res: Response): string | undefined =>
+  res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0] as string)
+    .find((c) => c.startsWith(`${PORTAL_COOKIE}=`) && c.length > PORTAL_COOKIE.length + 1);
+
+/** A call of the member API as A's owner on A's host. */
+const asOwner = (path: string, input?: unknown) =>
+  callAs(app, { host: w.a.ids.host, cookie: w.a.owner.cookie }, path, input);
+/** A call of the portal API as A's portal user on A's portal host. */
+const asPortalUser = (path: string, input?: unknown) =>
+  callAs(portal, { host: w.a.ids.portalHost, cookie: w.a.portal.cookie }, path, input);
+
+/** Tenants of this file whose portal is off, closed or without the feature, each with a session. */
+const own: { tenant: TestTenant; host: string; email: string; cookie: string }[] = [];
+
+beforeAll(async () => {
+  w = await createWorld(app);
+  before = await fingerprint(w.b);
+  const tenants = await Promise.all([0, 1, 2].map(() => createTestTenant()));
+  for (const tenant of tenants) {
+    const email = `portal.lock.${newId().slice(-12)}@example.test`;
+    const host = portalHostFor(tenant.subdomain);
+    own.push({ tenant, host, email, cookie: '' });
+    await seedPortalUser({ tenantId: tenant.tenantId, email, name: 'Lock state' });
+  }
+  for (const t of own) t.cookie = (await portalSignIn(t.email, t.host)).cookie;
+}, 180_000);
+
+afterAll(async () => {
+  for (const t of own) await purgeTenant(t.tenant.tenantId);
+});
+
+describe('the portal API', () => {
+  for (const { path } of portalContractProcedures) {
+    const entry = portalEntryOf(path);
+    if (!entry) {
+      it(`tenant procedure ${path}: has an entry in packages/server/test/isolation-inputs/portal.ts`, () => {
+        expect.fail(`no isolation input for ${path}: add it to portalProcedures of portal.ts`);
+      });
+      continue;
+    }
+    const valid = entry.valid ?? [200];
+    it(`tenant procedure ${path}: the valid call as A's portal user answers ${valid.join(' or ')} and holds nothing of B`, async () => {
+      const answer = await asPortalUser(path, entry.input(w.a.ids));
+      expect(valid, JSON.stringify(answer.data)).toContain(answer.status);
+      expect(leaksOf(answer.data, w.b)).toEqual([]);
+      await expectBUnchanged();
+    });
+    it(`tenant procedure ${path}: A's portal session on B's portal host, with B's ids: 401, nothing of B, B unchanged`, async () => {
+      const input = entry.input(w.b.ids);
+      const answer = await callAs(
+        portal,
+        { host: w.b.ids.portalHost, cookie: w.a.portal.cookie },
+        path,
+        input,
+      );
+      expect(answer.status, JSON.stringify(answer.data)).toBe(401);
+      expect(codeOf(answer.data)).toBe('UNAUTHENTICATED');
+      expect(leaksOf(answer.data, w.b, sentIds(input))).toEqual([]);
+      await expectBUnchanged();
+    });
+  }
+});
+
+describe('the identities never mix', () => {
+  it("tenant portal: portal.me as A's portal user names A's portal user and A, nothing of B", async () => {
+    const answer = await asPortalUser('portal.me');
+    expect(answer.status).toBe(200);
+    const me = answer.data as { portalUser: { id: string }; tenant: { id: string } };
+    expect(me.portalUser.id).toBe(w.a.ids.portalActiveUserId);
+    expect(me.tenant.id).toBe(w.a.ids.tenantId);
+    expect(leaksOf(answer.data, w.b)).toEqual([]);
+  });
+
+  it("tenant portal: A's portal cookie on A's workspace host: 401 on the member API, nothing of B", async () => {
+    for (const path of ['me.get', 'portalUsers.list', 'portalSettings.get']) {
+      const input = path === 'portalUsers.list' ? { limit: 100 } : undefined;
+      const answer = await callAs(
+        app,
+        { host: w.a.ids.host, cookie: w.a.portal.cookie },
+        path,
+        input,
+      );
+      expect(answer.status, path).toBe(401);
+      expect(codeOf(answer.data), path).toBe('UNAUTHENTICATED');
+      expect(leaksOf(answer.data, w.b)).toEqual([]);
+      // The member's own cookie is taken there: the refusal is the portal cookie's.
+      expect((await asOwner(path, input)).status, path).toBe(200);
+    }
+    await expectBUnchanged();
+  });
+
+  it("tenant portal: A's member cookie on A's portal host: 401 on every portal procedure, nothing written", async () => {
+    const name = async () =>
+      (
+        await onWorld<{ name: string; version: number }>(
+          w.a,
+          'select name, version from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid',
+          [w.a.ids.portalActiveUserId],
+        )
+      )[0];
+    const was = await name();
+    for (const { path } of portalContractProcedures) {
+      const input = portalEntryOf(path)?.input(w.a.ids);
+      for (const cookie of [w.a.owner.cookie, w.dual.onA.cookie]) {
+        const answer = await callAs(portal, { host: w.a.ids.portalHost, cookie }, path, input);
+        expect(answer.status, path).toBe(401);
+        expect(codeOf(answer.data), path).toBe('UNAUTHENTICATED');
+      }
+    }
+    expect(await name()).toEqual(was);
+    await expectBUnchanged();
+  });
+
+  it("tenant portal: B's portal cookie on A's portal host: 401, A's portal user unchanged", async () => {
+    for (const { path } of portalContractProcedures) {
+      const answer = await callAs(
+        portal,
+        { host: w.a.ids.portalHost, cookie: w.b.portal.cookie },
+        path,
+        portalEntryOf(path)?.input(w.a.ids),
+      );
+      expect(answer.status, path).toBe(401);
+      expect(leaksOf(answer.data, w.b)).toEqual([]);
+    }
+    await expectBUnchanged();
+  });
+});
+
+describe('the paths of one API do not exist on the other', () => {
+  it('tenant portal: every member procedure path on a portal host: 404, with both cookies', async () => {
+    const cookie = `${w.a.owner.cookie}; ${w.a.portal.cookie}`;
+    const paths = tenantProcedures.map((p) => p.path);
+    expect(paths.length).toBeGreaterThan(100);
+    const wrong: string[] = [];
+    for (const path of paths) {
+      const answer = await callAs(
+        portal,
+        { host: w.a.ids.portalHost, cookie },
+        path,
+        entryOf(path)?.input(w.a.ids) ?? {},
+      );
+      if (answer.status !== 404 || codeOf(answer.data) !== 'NOT_FOUND')
+        wrong.push(`${path}: ${answer.status}`);
+    }
+    expect(wrong).toEqual([]);
+    await expectBUnchanged();
+  });
+
+  it('tenant portal: every /api/auth/* path of the allow-list on a portal host: 404', async () => {
+    const cookie = `${w.a.owner.cookie}; ${w.a.portal.cookie}`;
+    expect(AUTH_ALLOWED.length).toBeGreaterThan(0);
+    for (const allowed of AUTH_ALLOWED) {
+      const [method, path] = allowed.split(' ') as ['GET' | 'POST', string];
+      const res = await send(
+        portal,
+        w.a.ids.portalHost,
+        { method, path: `${AUTH_BASE_PATH}${path}`, body: {} },
+        { cookie },
+      );
+      expect(res.status, allowed).toBe(404);
+      expect(res.setCookie, allowed).toEqual([]);
+    }
+    await expectBUnchanged();
+  });
+
+  it('tenant portal: every portal path on a workspace host: 404, with both cookies', async () => {
+    const cookie = `${w.a.owner.cookie}; ${w.a.portal.cookie}`;
+    for (const host of [w.a.ids.host, w.b.ids.host]) {
+      for (const route of portalRoutes(w.a.portal.email)) {
+        const res = await send(app, host, route, { cookie });
+        expect(res.status, `${host} ${route.method} ${route.path}`).toBe(404);
+        expect(res.text).not.toContain(w.b.sentinel);
+      }
+    }
+    await expectBUnchanged();
+  });
+});
+
+describe("portalUsers.* of A never reaches B's portal users or records", () => {
+  const byId = procedureInputs.filter(
+    ([path, entry]) => path.startsWith('portalUsers.') && entry.swap.portalUserId !== undefined,
+  );
+  it('tenant portal: the portalUsers procedures that name a portal user are in the registry', () => {
+    expect(byId.map(([path]) => path).sort()).toEqual(
+      [
+        'portalUsers.disable',
+        'portalUsers.enable',
+        'portalUsers.remove',
+        'portalUsers.resendInvitation',
+        'portalUsers.sessionsEnd',
+        'portalUsers.update',
+      ].sort(),
+    );
+  });
+  for (const [path, entry] of byId) {
+    it(`tenant portal: ${path} in A with B's invited and B's active portal user id: NOT_FOUND, nothing of B`, async () => {
+      for (const bId of [w.b.ids.portalUserId, w.b.ids.portalActiveUserId]) {
+        await refresh(w.a);
+        const input = entry.input({ ...w.a.ids, portalUserId: bId });
+        expect(JSON.stringify(input)).toContain(bId);
+        const answer = await asOwner(path, input);
+        expect(answer.status, JSON.stringify(answer.data)).toBe(404);
+        expect(codeOf(answer.data)).toBe('NOT_FOUND');
+        expect(leaksOf(answer.data, w.b, sentIds(input))).toEqual([]);
+      }
+      // B's active portal user is still signed in.
+      const me = await callAs(
+        portal,
+        { host: w.b.ids.portalHost, cookie: w.b.portal.cookie },
+        'portal.me',
+      );
+      expect(me.status).toBe(200);
+      await expectBUnchanged();
+    });
+  }
+
+  it("tenant portal: an invitation in A linking B's record: unknown_record, no portal user made", async () => {
+    const entry = entryOf('portalUsers.invite');
+    if (!entry) throw new Error('no isolation input for portalUsers.invite');
+    const input = entry.input({ ...w.a.ids, recordId: w.b.ids.recordId }) as { email: string };
+    expect(JSON.stringify(input)).toContain(w.b.ids.recordId);
+    const answer = await asOwner('portalUsers.invite', input);
+    expect(answer.status, JSON.stringify(answer.data)).toBe(422);
+    expect(codeOf(answer.data)).toBe('VALIDATION');
+    const issues = (answer.data as { data?: { issues?: { path: string; code: string }[] } }).data
+      ?.issues;
+    expect(issues).toContainEqual({ path: 'record', code: 'unknown_record' });
+    expect(leaksOf(answer.data, w.b, sentIds(input))).toEqual([]);
+    const made = await onWorld(
+      w.a,
+      'select 1 from tenant.portal_users where tenant_id = $1::uuid and email = $2',
+      [input.email],
+    );
+    expect(made).toEqual([]);
+    await expectBUnchanged();
+  });
+});
+
+describe('a challenge never crosses tenants or users', () => {
+  it("tenant portal: a challenge of B verified on A's portal host: CODE_INVALID, no session in either tenant", async () => {
+    // B's own portal user asks for a code on B's portal host: a change of B by B.
+    const { challengeId, code } = await startFor(w.b.ids.portalHost, w.b.portal.email);
+    before = await fingerprint(w.b);
+    const aSessions = await countOf(w.a, 'portal_sessions');
+    const res = await verify(w.a.ids.portalHost, { challengeId, code });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code?: string };
+    expect(body.code).toBe(CODE_INVALID);
+    expect(portalCookieOf(res)).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain(w.b.sentinel);
+    expect(await countOf(w.a, 'portal_sessions')).toBe(aSessions);
+    // B's code row is untouched (no attempt counted), and B has no new session.
+    await expectBUnchanged();
+    // The challenge was a real one: on B's own host it signs B's portal user in.
+    const own = await verify(w.b.ids.portalHost, { challengeId, code });
+    expect(own.status).toBe(200);
+    expect(portalCookieOf(own)).toBeDefined();
+    before = await fingerprint(w.b);
+  });
+
+  it('tenant portal: the challenge of user X never signs in user Y', async () => {
+    const x = await addPortalUser(w.a, 'x');
+    const y = await addPortalUser(w.a, 'y');
+    const forX = await startFor(w.a.ids.portalHost, x.email);
+    const forY = await startFor(w.a.ids.portalHost, y.email);
+    // X's code on Y's challenge (another code in the one case in a million both are the same).
+    const notYs =
+      forX.code !== forY.code
+        ? forX.code
+        : String((Number(forX.code) + 1) % 1_000_000).padStart(6, '0');
+    const wrong = await verify(w.a.ids.portalHost, { challengeId: forY.challengeId, code: notYs });
+    expect(wrong.status).toBe(400);
+    expect(portalCookieOf(wrong)).toBeUndefined();
+    // X's challenge with X's code signs in X, and only X.
+    const right = await verify(w.a.ids.portalHost, forX);
+    expect(right.status).toBe(200);
+    const cookie = portalCookieOf(right);
+    expect(cookie).toBeDefined();
+    const me = await callAs(
+      portal,
+      { host: w.a.ids.portalHost, cookie: cookie ?? null },
+      'portal.me',
+    );
+    expect((me.data as { portalUser: { id: string } }).portalUser.id).toBe(x.id);
+    expect(await countOf(w.a, 'portal_sessions', y.id)).toBe(0);
+    const [row] = await onWorld<{ status: string }>(
+      w.a,
+      'select status from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid',
+      [y.id],
+    );
+    expect(row?.status).toBe('invited');
+    await expectBUnchanged();
+  });
+});
+
+describe('a portal user who loses access', () => {
+  it("tenant portal: a disabled user's session: 401 at the next request (portalUsers.disable, and the row alone)", async () => {
+    const byProcedure = await addPortalUser(w.a, 'disabled-by-call');
+    const byRow = await addPortalUser(w.a, 'disabled-by-row');
+    const sessions = [
+      await portalSignIn(byProcedure.email, w.a.ids.portalHost),
+      await portalSignIn(byRow.email, w.a.ids.portalHost),
+    ];
+    for (const s of sessions) {
+      const me = await callAs(portal, { host: w.a.ids.portalHost, cookie: s.cookie }, 'portal.me');
+      expect(me.status).toBe(200);
+    }
+    expect((await asOwner('portalUsers.disable', { id: byProcedure.id })).status).toBe(200);
+    // The row alone: the session row stays, the read refuses a user who is not active.
+    await onWorld(
+      w.a,
+      `update tenant.portal_users set status = 'disabled' where tenant_id = $1::uuid and id = $2::uuid`,
+      [byRow.id],
+    );
+    expect(await countOf(w.a, 'portal_sessions', byProcedure.id)).toBe(0);
+    expect(await countOf(w.a, 'portal_sessions', byRow.id)).toBe(1);
+    for (const s of sessions) {
+      for (const { path } of portalContractProcedures) {
+        const input = path === 'portal.profileSet' ? { name: 'Still here' } : undefined;
+        const answer = await callAs(
+          portal,
+          { host: w.a.ids.portalHost, cookie: s.cookie },
+          path,
+          input,
+        );
+        expect(answer.status, path).toBe(401);
+        expect(codeOf(answer.data)).toBe('UNAUTHENTICATED');
+      }
+    }
+    await expectBUnchanged();
+  });
+});
+
+describe('a portal user is never a member (tenancy §6.7)', () => {
+  it("tenant portal: members.setRoles and members.remove with a portal user's id: NOT_FOUND, no user_roles row", async () => {
+    const ids = [w.a.ids.portalActiveUserId, w.a.ids.portalUserId, w.b.ids.portalActiveUserId];
+    for (const userId of ids) {
+      const setRoles = await asOwner('members.setRoles', { userId, roleIds: [w.a.ids.roleId] });
+      expect(setRoles.status, JSON.stringify(setRoles.data)).toBe(404);
+      expect(codeOf(setRoles.data)).toBe('NOT_FOUND');
+      const remove = await asOwner('members.remove', { userId });
+      expect(remove.status, JSON.stringify(remove.data)).toBe(404);
+      expect(codeOf(remove.data)).toBe('NOT_FOUND');
+      expect(leaksOf(remove.data, w.b, [userId])).toEqual([]);
+    }
+    for (const t of [w.a, w.b]) {
+      const roles = await onWorld(
+        t,
+        'select user_id from tenant.user_roles where tenant_id = $1::uuid and user_id = any($2::uuid[])',
+        [ids],
+      );
+      expect(roles).toEqual([]);
+    }
+    const members = await platformSql('select 1 from auth.member where user_id = any($1::uuid[])', [
+      ids,
+    ]);
+    expect(members).toEqual([]);
+    // The portal user is untouched: still signed in.
+    expect((await asPortalUser('portal.me')).status).toBe(200);
+    await expectBUnchanged();
+  });
+});
+
+describe('a portal host that is off, closed, unknown or malformed answers 404 on every route', () => {
+  it('tenant portal: a portal host of a tenant without the feature portal: 404 on every route, even with a session', async () => {
+    const t = own[0];
+    if (!t) throw new Error('no tenant of this file');
+    // The session works while the feature is on (a fresh app: its tenant state is read now).
+    const on = portalApp();
+    expect((await callAs(on, { host: t.host, cookie: t.cookie }, 'portal.me')).status).toBe(200);
+    await platformSql(
+      `update platform.tenant_overrides set features = features || '{"portal": false}'::jsonb
+        where tenant_id = $1::uuid`,
+      [t.tenant.tenantId],
+    );
+    const since = Date.now();
+    await expectEveryRoute404(portalApp(), t.host, t.email, { cookie: t.cookie });
+    expect(await readFakeInboxSince(t.email, since)).toEqual([]);
+  });
+
+  it('tenant portal: a portal host of a tenant whose portal is off: 404 on every route, even with a session', async () => {
+    const t = own[1];
+    if (!t) throw new Error('no tenant of this file');
+    await tsql(
+      t.tenant.tenantId,
+      t.tenant.target,
+      'update tenant.portal_settings set enabled = false where tenant_id = $1::uuid',
+      [t.tenant.tenantId],
+    );
+    dropPortalSettings(t.tenant.tenantId);
+    const since = Date.now();
+    await expectEveryRoute404(portalApp(), t.host, t.email, { cookie: t.cookie });
+    expect(await readFakeInboxSince(t.email, since)).toEqual([]);
+  });
+
+  it('tenant portal: a portal host of a closed tenant: 404 on every route, even with a session', async () => {
+    const t = own[2];
+    if (!t) throw new Error('no tenant of this file');
+    await platformSql(
+      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+      [t.tenant.tenantId],
+    );
+    const since = Date.now();
+    await expectEveryRoute404(portalApp(), t.host, t.email, { cookie: t.cookie });
+    expect(await readFakeInboxSince(t.email, since)).toEqual([]);
+  });
+
+  it('tenant portal: an unknown portal host: 404 on every route, with a session of A', async () => {
+    await expectEveryRoute404(
+      portal,
+      `nobody-${newId().slice(-10)}.${portalDomain()}`,
+      w.a.portal.email,
+      {
+        cookie: w.a.portal.cookie,
+      },
+    );
+    await expectBUnchanged();
+  });
+
+  it('tenant portal: a portal host with two labels before the portal domain: 404 on every route', async () => {
+    for (const host of [
+      `x.${w.a.ids.subdomain}.${portalDomain()}`,
+      `${w.b.ids.subdomain}.${w.a.ids.subdomain}.${portalDomain()}`,
+      `${w.a.ids.subdomain}.portal.${w.a.ids.host}`,
+    ]) {
+      await expectEveryRoute404(portal, host, w.a.portal.email, { cookie: w.a.portal.cookie });
+    }
+    await expectBUnchanged();
+  });
+
+  it('tenant portal: __tenant and x-tenant are ignored when APP_ENV is production', async () => {
+    const b = w.b.ids.subdomain;
+    const naming = [
+      { query: `__tenant=${b}` },
+      { headers: { 'x-tenant': b } },
+      { query: `__tenant=${b}`, headers: { 'x-tenant': b } },
+    ];
+    // Outside production the preview name moves A's portal host to B: its bootstrap is B's, and
+    // A's cookie finds no session there. (B's cookie is refused on A's host with or without the
+    // name since T20ES02: a portal session is read only on the host it was made on, tenancy §6.7.)
+    vi.stubEnv('VERCEL_ENV', '');
+    vi.stubEnv('APP_ENV', 'development');
+    const dev = portalApp();
+    const bootstrap = { method: 'GET', path: BOOTSTRAP_PATH } as const;
+    const previewBoot = await send(dev, w.a.ids.portalHost, bootstrap, { query: `__tenant=${b}` });
+    expect(previewBoot.status).toBe(200);
+    expect(JSON.parse(previewBoot.text)).toEqual(
+      JSON.parse((await send(dev, w.b.ids.portalHost, bootstrap)).text),
+    );
+    expect(JSON.parse(previewBoot.text)).not.toEqual(
+      JSON.parse((await send(dev, w.a.ids.portalHost, bootstrap)).text),
+    );
+    const preview = await callAs(
+      dev,
+      { host: w.a.ids.portalHost, cookie: w.a.portal.cookie, query: `__tenant=${b}` },
+      'portal.me',
+    );
+    expect(preview.status).toBe(401);
+
+    // Production as a deployment has it: the domain settings it refuses to serve without (a
+    // tenant domain apart from the platform's), the workspaces where they are.
+    const tenantDomainNow = tenantDomain();
+    vi.stubEnv('DEPLOY_MODE', '');
+    vi.stubEnv('TENANT_DOMAIN', tenantDomainNow);
+    vi.stubEnv('APP_DOMAIN', `platform-k1.example`);
+    vi.stubEnv('APP_ENV', 'production');
+    const prod = portalApp();
+    for (const name of naming) {
+      // A's cookie on A's portal host naming B: A's portal user in A, nothing of B.
+      const asA = await callAs(
+        prod,
+        { host: w.a.ids.portalHost, cookie: w.a.portal.cookie, ...name },
+        'portal.me',
+      );
+      expect(asA.status).toBe(200);
+      expect((asA.data as { tenant: { id: string } }).tenant.id).toBe(w.a.ids.tenantId);
+      expect(leaksOf(asA.data, w.b)).toEqual([]);
+      // B's cookie on A's portal host naming B: refused, as without the name.
+      const asB = await callAs(
+        prod,
+        { host: w.a.ids.portalHost, cookie: w.b.portal.cookie, ...name },
+        'portal.me',
+      );
+      expect(asB.status).toBe(401);
+      expect(leaksOf(asB.data, w.b)).toEqual([]);
+      // The bootstrap of A's portal host names A.
+      const boot = await send(
+        prod,
+        w.a.ids.portalHost,
+        { method: 'GET', path: BOOTSTRAP_PATH },
+        name,
+      );
+      expect(boot.status).toBe(200);
+      expect(boot.text).not.toContain(w.b.sentinel);
+      // A host that is no tenant's stays nobody's.
+      await expectEveryRoute404(
+        prod,
+        `nobody-${newId().slice(-10)}.${portalDomain()}`,
+        w.b.portal.email,
+        {
+          cookie: w.b.portal.cookie,
+          ...name,
+        },
+      );
+    }
+    await expectBUnchanged();
+  });
+});
+
+describe('the start answers alike', () => {
+  it('tenant portal: the start answer is identical for a known, an unknown and a disabled address, never before 800 ms', async () => {
+    const known = await addPortalUser(w.a, 'floor-known');
+    const disabled = await addPortalUser(w.a, 'floor-disabled', 'disabled');
+    const unknown = `portal.floor-unknown.${newId().slice(-12)}@example.test`;
+    // The production floor on the real clock (the default sleep of `createPortalApp`).
+    const floored = portalApp({ startMinMs: PORTAL_START_MIN_MS });
+    expect(PORTAL_START_MIN_MS).toBeGreaterThanOrEqual(800);
+    const since = Date.now();
+    const answers = await Promise.all(
+      [known.email, unknown, disabled.email].map(async (email) => {
+        const began = performance.now();
+        const res = await floored
+          .as(null, w.a.ids.portalHost)
+          .post(PORTAL_SIGNIN_START_PATH, { email });
+        const elapsed = performance.now() - began;
+        const body = (await res.json()) as Record<string, unknown>;
+        return {
+          status: res.status,
+          keys: Object.keys(body).sort(),
+          id: String(body.challengeId),
+          headers: [...res.headers.keys()].sort(),
+          elapsed,
+        };
+      }),
+    );
+    for (const a of answers) {
+      expect(a.status).toBe(200);
+      expect(a.keys).toEqual(['challengeId']);
+      expect(a.id).toMatch(UUID);
+      expect(a.headers).toEqual(answers[0]?.headers);
+      expect(a.elapsed).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS);
+    }
+    expect(new Set(answers.map((a) => a.id)).size).toBe(3);
+    // Only the known address got a code.
+    expect(await readFakeInboxSince(known.email, since)).toHaveLength(1);
+    expect(await readFakeInboxSince(unknown, since)).toEqual([]);
+    expect(await readFakeInboxSince(disabled.email, since)).toEqual([]);
+    expect(await countOf(w.a, 'portal_codes', disabled.id)).toBe(0);
+    await expectBUnchanged();
+  });
+});
+
+describe("B's rows of the portal tables never reach A", () => {
+  /** The texts of 12 characters or more of a tenant's rows of a table (a JSON value as its text). */
+  async function textsOf(t: Tenant, table: string): Promise<Set<string>> {
+    const rows = await onWorld<Record<string, unknown>>(
+      t,
+      `select * from tenant.${table} where tenant_id = $1::uuid`,
+    );
+    expect(rows.length, `${t.sentinel} has rows of tenant.${table}`).toBeGreaterThan(0);
+    const out = new Set<string>();
+    for (const row of rows) {
+      for (const [column, value] of Object.entries(row)) {
+        if (column === 'tenant_id') continue;
+        const text =
+          typeof value === 'string'
+            ? value
+            : value && typeof value === 'object' && !(value instanceof Date)
+              ? JSON.stringify(value)
+              : '';
+        if (text.length >= 12) out.add(text);
+      }
+    }
+    return out;
+  }
+
+  /** What of B's rows of a table would show in an answer: B's texts that no row of A's has. */
+  async function markersOf(table: string): Promise<string[]> {
+    const mine = await textsOf(w.a, table);
+    return [...(await textsOf(w.b, table))].filter((text) => !mine.has(text));
+  }
+
+  /** The answers A's portal user and A's owner get from the portal API and the member reads of the portal tables. */
+  async function answersToA(): Promise<[string, Answer][]> {
+    const out: [string, Answer][] = [];
+    for (const [path, entry] of portalProcedureList()) {
+      out.push([path, await asPortalUser(path, entry.input(w.a.ids))]);
+    }
+    const boot = await send(
+      portal,
+      w.a.ids.portalHost,
+      { method: 'GET', path: BOOTSTRAP_PATH },
+      { cookie: w.a.portal.cookie },
+    );
+    out.push(['bootstrap', { status: boot.status, data: JSON.parse(boot.text) as unknown }]);
+    out.push(['portalSettings.get', await asOwner('portalSettings.get')]);
+    for (const input of [
+      { limit: 100 },
+      { limit: 100, status: 'active' },
+      { limit: 100, status: 'invited' },
+      { limit: 100, search: w.b.sentinel },
+      { limit: 100, search: w.b.portal.email },
+      { limit: 100, search: 'portal' },
+    ]) {
+      out.push([
+        `portalUsers.list ${JSON.stringify(input)}`,
+        await asOwner('portalUsers.list', input),
+      ]);
+    }
+    return out;
+  }
+  const portalProcedureList = () =>
+    portalContractProcedures.map(({ path }) => {
+      const entry = portalEntryOf(path);
+      if (!entry) throw new Error(`no isolation input for ${path}`);
+      return [path, entry] as const;
+    });
+
+  /** No answer holds B's sentinel, an id of B alone or any marker. */
+  function expectNoneOf(answers: [string, Answer][], markers: string[]): void {
+    for (const [what, answer] of answers) {
+      const text = JSON.stringify(answer.data);
+      expect(leaksOf(answer.data, w.b), what).toEqual([]);
+      expect(
+        markers.filter((m) => text.includes(m)),
+        what,
+      ).toEqual([]);
+    }
+  }
+
+  for (const table of PORTAL_TABLES) {
+    it(`tenant portal: B's rows of tenant.${table} are invisible to A through every portal procedure and the member reads`, async () => {
+      const markers = await markersOf(table);
+      expect(markers.length).toBeGreaterThan(0);
+      const answers = await answersToA();
+      for (const [what, answer] of answers) {
+        expect(answer.status, `${what}: ${JSON.stringify(answer.data)}`).toBe(200);
+      }
+      expectNoneOf(answers, markers);
+      // A search for B's sentinel or B's address finds no portal user.
+      for (const [what, answer] of answers) {
+        if (what.includes(w.b.sentinel) || what.includes(w.b.portal.email)) {
+          expect((answer.data as { users: unknown[] }).users, what).toEqual([]);
+        }
+      }
+      await expectBUnchanged();
+    });
+  }
+
+  it("tenant portal: every member procedure of portalSettings and portalUsers as A, in registry order, answers nothing of B's portal rows", async () => {
+    const markers = (await Promise.all(PORTAL_TABLES.map((t) => markersOf(t)))).flat();
+    const entries = procedureInputs.filter(
+      ([path]) => path.startsWith('portalSettings.') || path.startsWith('portalUsers.'),
+    );
+    expect(entries.length).toBe(10);
+    const answers: [string, Answer][] = [];
+    for (const [path, entry] of entries) {
+      await refresh(w.a);
+      if (entry.prepare) await entry.prepare((p, input) => asOwner(p, input), w.a.ids);
+      const answer = await asOwner(path, entry.input(w.a.ids));
+      expect(entry.valid ?? [200], `${path}: ${JSON.stringify(answer.data)}`).toContain(
+        answer.status,
+      );
+      answers.push([path, answer]);
+    }
+    expectNoneOf(answers, markers);
+    await expectBUnchanged();
+  });
+});

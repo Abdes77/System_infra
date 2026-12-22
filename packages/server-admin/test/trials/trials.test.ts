@@ -1,0 +1,431 @@
+// `trials.*` of the staff API (step T06BS04b, docs/design/part-06.md 3.3 and 4.3): the offers
+// (scopes, checks, the one-plan-offer rule, end), `trials.extend` of a running and of a just-ended
+// card-less trial, its refusals (paid tenant, ended subscription, closed tenant, past time, reason),
+// the audit rows, and the permissions. Plans and offers made here have unique keys and are removed.
+
+import type { TrialOffer } from '@erp/api-contract-admin';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { removeTestRows } from '../plans/support.ts';
+import {
+  addSubscription,
+  DAY,
+  issuesOf,
+  newTenant,
+  removeOffers,
+  setTrialEnd,
+  sql,
+  staffAuditRows,
+  testKey,
+  trialRow,
+} from './support.ts';
+
+const staff = staffApp();
+const offers: string[] = [];
+const plans: string[] = [];
+let owner: StaffTestSession;
+let support: StaffTestSession;
+
+beforeAll(async () => {
+  [owner, support] = await Promise.all([signInStaff('owner'), signInStaff('support')]);
+});
+afterAll(async () => {
+  await removeOffers(offers);
+  await removeTestRows(plans, []);
+});
+
+const call = (name: string, input: unknown, as = owner) => staff.call(name, input, as.cookie);
+
+/** A plan of this file's own, so a `plan` offer cannot meet another file's. */
+async function newPlan(status = 'active'): Promise<string> {
+  const key = testKey('t6o');
+  plans.push(key);
+  await sql(`insert into platform.plans (key, name, status) values ($1, 'Offer plan', $2)`, [
+    key,
+    status,
+  ]);
+  return key;
+}
+
+const campaign = (planKey: string, over: Record<string, unknown> = {}) => ({
+  scope: 'campaign',
+  code: testKey('spring'),
+  planKey,
+  days: 14,
+  cardRequired: false,
+  ...over,
+});
+
+/** Saves an offer, expects success and remembers it for the clean-up. */
+async function saveOffer(input: Record<string, unknown>): Promise<TrialOffer> {
+  const res = await call('trials.offers.save', input);
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  const offer = res.data as TrialOffer;
+  offers.push(offer.id);
+  return offer;
+}
+
+describe('trials.offers.save', () => {
+  it('makes a campaign offer: the code lower-cased, the column defaults, the staff id, an audit row', async () => {
+    const planKey = await newPlan();
+    const code = testKey('Spring').toUpperCase();
+    const offer = await saveOffer(campaign(planKey, { code, maxUses: 5 }));
+    expect(offer).toEqual({
+      id: offer.id,
+      scope: 'campaign',
+      code: code.toLowerCase(),
+      planKey,
+      email: null,
+      days: 14,
+      cardRequired: false,
+      featuresOff: ['domains.custom'],
+      limits: {
+        'email.external': 0,
+        'ai.tokens_month': 200000,
+        'storage.bytes': 1073741824,
+        'rate.key': 60,
+      },
+      maxUses: 5,
+      uses: 0,
+      validUntil: null,
+      status: 'active',
+      createdBy: owner.staffId,
+      createdAt: expect.any(String),
+    });
+    const [row] = await staffAuditRows(owner.staffId, `trial_offer:${offer.id}`);
+    expect(row?.action).toBe('trials.offers.save');
+  });
+
+  it('makes a prospect offer (address lower-cased) and a plan offer, with its own features and limits', async () => {
+    const planKey = await newPlan();
+    const prospect = await saveOffer({
+      scope: 'prospect',
+      email: ' Jo.Smith@Example.TEST ',
+      planKey,
+      days: 30,
+      cardRequired: true,
+      featuresOff: ['domains.custom', 'ai.chat', 'ai.chat'],
+      limits: { 'email.external': 5 },
+      validUntil: '2099-01-01T00:00:00Z',
+    });
+    expect(prospect).toMatchObject({
+      scope: 'prospect',
+      email: 'jo.smith@example.test',
+      code: null,
+      days: 30,
+      cardRequired: true,
+      featuresOff: ['ai.chat', 'domains.custom'],
+      limits: { 'email.external': 5 },
+      validUntil: '2099-01-01T00:00:00.000Z',
+    });
+    const plan = await saveOffer({ scope: 'plan', planKey, days: 7, cardRequired: false });
+    expect(plan).toMatchObject({ scope: 'plan', code: null, email: null, days: 7 });
+  });
+
+  it('refuses what 3.3 refuses, each with its path and code', async () => {
+    const planKey = await newPlan();
+    const retired = await newPlan('retired');
+    const issue = async (
+      over: Record<string, unknown>,
+      base: Record<string, unknown> = campaign(planKey),
+    ) => issuesOf(await call('trials.offers.save', { ...base, ...over }));
+    expect(await issue({ code: undefined })).toEqual([{ path: 'code', code: 'required' }]);
+    expect(await issue({ code: 'ab' })).toEqual([{ path: 'code', code: 'invalid_code' }]);
+    expect(await issue({ code: 'has space' })).toEqual([{ path: 'code', code: 'invalid_code' }]);
+    expect(await issue({ email: 'a@example.test' })).toEqual([
+      { path: 'email', code: 'not_allowed' },
+    ]);
+    const plan = { scope: 'plan', planKey, days: 7, cardRequired: false };
+    expect(await issue({ code: 'abcd' }, plan)).toEqual([{ path: 'code', code: 'not_allowed' }]);
+    expect(await issue({ email: 'a@example.test' }, plan)).toEqual([
+      { path: 'email', code: 'not_allowed' },
+    ]);
+    const prospect = { scope: 'prospect', planKey, days: 7, cardRequired: false };
+    expect(await issue({}, prospect)).toEqual([{ path: 'email', code: 'required' }]);
+    expect(await issue({ email: 'not-an-address' }, prospect)).toEqual([
+      { path: 'email', code: 'invalid_email' },
+    ]);
+    for (const days of [0, 91, -1]) {
+      expect(await issue({ days })).toEqual([{ path: 'days', code: 'out_of_range' }]);
+    }
+    expect(await issue({ featuresOff: ['no.such.feature'] })).toEqual([
+      { path: 'featuresOff', code: 'unknown_feature' },
+    ]);
+    expect(await issue({ featuresOff: ['admin.core'] })).toEqual([
+      { path: 'featuresOff', code: 'unknown_feature' },
+    ]);
+    expect(await issue({ limits: { 'Bad Key': 1 } })).toEqual([
+      { path: 'limits.Bad Key', code: 'invalid_key' },
+    ]);
+    expect(await issue({ limits: { 'rate.key': -1 } })).toEqual([
+      { path: 'limits.rate.key', code: 'out_of_range' },
+    ]);
+    expect(await issue({ maxUses: 0 })).toEqual([{ path: 'maxUses', code: 'out_of_range' }]);
+    expect(await issue({ validUntil: 'soon' })).toEqual([
+      { path: 'validUntil', code: 'invalid_date' },
+    ]);
+    expect(await issue({ planKey: 'no-such-plan-xx' })).toEqual([
+      { path: 'planKey', code: 'unknown_plan' },
+    ]);
+    expect(await issue({ planKey: retired })).toEqual([{ path: 'planKey', code: 'plan_retired' }]);
+    expect(await issue({ planKey: 'Bad Key' })).toEqual([
+      { path: 'planKey', code: 'unknown_plan' },
+    ]);
+    expect(await issue({ id: 'nope' })).toEqual([{ path: 'id', code: 'invalid_id' }]);
+    const missing = await call('trials.offers.save', {
+      ...campaign(planKey),
+      id: crypto.randomUUID(),
+    });
+    expect(issuesOf(missing)).toEqual([{ path: 'id', code: 'unknown_offer' }]);
+  });
+
+  it('a code that is taken is CONFLICT code_taken; an edit may keep its own code', async () => {
+    const planKey = await newPlan();
+    const offer = await saveOffer(campaign(planKey));
+    const again = await call(
+      'trials.offers.save',
+      campaign(planKey, { code: offer.code?.toUpperCase() }),
+    );
+    expect(again.status).toBe(409);
+    expect(again.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'code_taken' } });
+    const edit = await call('trials.offers.save', {
+      ...campaign(planKey),
+      id: offer.id,
+      code: offer.code,
+      days: 21,
+    });
+    expect(edit.status, JSON.stringify(edit.data)).toBe(200);
+    expect(edit.data).toMatchObject({ id: offer.id, days: 21, code: offer.code });
+  });
+
+  it('at most one active plan offer per plan: a second is CONFLICT, an ended one makes room', async () => {
+    const planKey = await newPlan();
+    const other = await newPlan();
+    const input = { scope: 'plan', planKey, days: 10, cardRequired: false };
+    const first = await saveOffer(input);
+    const second = await call('trials.offers.save', input);
+    expect(second.status).toBe(409);
+    expect(second.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'plan_offer_exists' } });
+    // Another plan, and another scope on the same plan, are not affected.
+    await saveOffer({ ...input, planKey: other });
+    await saveOffer(campaign(planKey));
+    // Editing the one offer is fine; ending it makes room; bringing it back then conflicts.
+    expect((await call('trials.offers.save', { ...input, id: first.id, days: 12 })).status).toBe(
+      200,
+    );
+    expect((await call('trials.offers.end', { id: first.id })).status).toBe(200);
+    const third = await saveOffer(input);
+    const back = await call('trials.offers.save', { ...input, id: first.id, status: 'active' });
+    expect(back.status).toBe(409);
+    expect(back.data).toMatchObject({ data: { reason: 'plan_offer_exists' } });
+    expect(third.status).toBe('active');
+  });
+
+  it('two plan offers for one plan saved at the same time: one is made, the other is CONFLICT', async () => {
+    const planKey = await newPlan();
+    const input = { scope: 'plan', planKey, days: 10, cardRequired: false };
+    const answers = await Promise.all([1, 2, 3].map(() => call('trials.offers.save', input)));
+    for (const res of answers) if (res.status === 200) offers.push((res.data as TrialOffer).id);
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 409, 409]);
+    for (const res of answers.filter((r) => r.status === 409)) {
+      expect(res.data).toMatchObject({ data: { reason: 'plan_offer_exists' } });
+    }
+  });
+
+  it('an edit cannot change the scope and never writes uses; omitted columns stay', async () => {
+    const planKey = await newPlan();
+    const offer = await saveOffer(
+      campaign(planKey, { featuresOff: ['ai.chat'], limits: { 'rate.key': 9 } }),
+    );
+    await sql('update platform.trial_offers set uses = 3 where id = $1::uuid', [offer.id]);
+    const edit = await call('trials.offers.save', {
+      ...campaign(planKey),
+      id: offer.id,
+      code: offer.code,
+      days: 20,
+      uses: 99,
+    });
+    expect(edit.status, JSON.stringify(edit.data)).toBe(200);
+    expect(edit.data).toMatchObject({
+      days: 20,
+      uses: 3,
+      featuresOff: ['ai.chat'],
+      limits: { 'rate.key': 9 },
+      createdBy: owner.staffId,
+    });
+    const scope = await call('trials.offers.save', {
+      scope: 'plan',
+      planKey,
+      days: 5,
+      cardRequired: false,
+      id: offer.id,
+    });
+    expect(issuesOf(scope)).toEqual([{ path: 'scope', code: 'immutable' }]);
+  });
+
+  it('a refusal leaves no offer and no audit row', async () => {
+    const planKey = await newPlan();
+    const code = testKey('refused');
+    const res = await call('trials.offers.save', campaign(planKey, { code, days: 0 }));
+    expect(res.status).toBe(422);
+    expect(await sql('select 1 from platform.trial_offers where code = $1', [code])).toEqual([]);
+  });
+});
+
+describe('trials.offers.list and trials.offers.end', () => {
+  it('lists with the filters scope, status and plan', async () => {
+    const planKey = await newPlan();
+    const a = await saveOffer(campaign(planKey));
+    const b = await saveOffer({ scope: 'plan', planKey, days: 5, cardRequired: true });
+    await call('trials.offers.end', { id: b.id });
+    const list = async (filter: Record<string, unknown>) =>
+      (
+        (await call('trials.offers.list', { planKey, ...filter })).data as { offers: TrialOffer[] }
+      ).offers.map((o) => o.id);
+    expect((await list({})).sort()).toEqual([a.id, b.id].sort());
+    expect(await list({ scope: 'campaign' })).toEqual([a.id]);
+    expect(await list({ status: 'ended' })).toEqual([b.id]);
+    expect(await list({ scope: 'plan', status: 'active' })).toEqual([]);
+    const all = await call('trials.offers.list', {});
+    expect(all.status).toBe(200);
+  });
+
+  it('end sets status ended; again changes nothing and raises nothing; unknown is NOT_FOUND', async () => {
+    const planKey = await newPlan();
+    const offer = await saveOffer(campaign(planKey));
+    const ended = await call('trials.offers.end', { id: offer.id });
+    expect(ended.data).toEqual({ ...offer, status: 'ended' });
+    const again = await call('trials.offers.end', { id: offer.id });
+    expect(again.status).toBe(200);
+    expect(again.data).toEqual(ended.data);
+    expect((await call('trials.offers.end', { id: crypto.randomUUID() })).status).toBe(404);
+    expect(issuesOf(await call('trials.offers.end', { id: 'x' }))).toEqual([
+      { path: 'id', code: 'invalid_id' },
+    ]);
+    const rows = await staffAuditRows(owner.staffId, `trial_offer:${offer.id}`);
+    expect(rows.map((r) => r.action)).toEqual([
+      'trials.offers.save',
+      'trials.offers.end',
+      'trials.offers.end',
+    ]);
+  });
+});
+
+describe('trials.extend', () => {
+  const future = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+  const extend = (tenantId: string, over: Record<string, unknown> = {}, as = owner) =>
+    call(
+      'trials.extend',
+      { tenantId, until: future(30), reason: 'Waiting for their purchase order', ...over },
+      as,
+    );
+
+  it('extends a running trial: the end, the override columns, the answer and the audit row', async () => {
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, 5);
+    const until = future(20);
+    const res = await extend(tenantId, { until, reason: '  Needs more time  ' });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toMatchObject({
+      tenantId,
+      billing: {
+        billingState: 'trialing',
+        trialEndsAt: until,
+        override: { reason: 'Needs more time', by: owner.staffId, at: expect.any(String) },
+      },
+    });
+    const row = await trialRow(tenantId);
+    expect(row.trial_ends_at?.toISOString()).toBe(until);
+    expect(row).toMatchObject({ override_reason: 'Needs more time', override_by: owner.staffId });
+    expect(row.override_at).toBeInstanceOf(Date);
+    const audit = await staffAuditRows(owner.staffId, `tenant:${tenantId}`);
+    expect(audit).toHaveLength(1);
+    expect(audit[0]?.action).toBe('trials.extend');
+    expect(JSON.parse(audit[0]?.detail as string)).toMatchObject({
+      reason: 'Needs more time',
+      until,
+    });
+  });
+
+  it('extends a trial that just ended: restricted becomes trialing again', async () => {
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, -2);
+    const before = await call('overrides.get', { tenantId });
+    expect(before.data).toMatchObject({ billing: { billingState: 'restricted' } });
+    const res = await extend(tenantId);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toMatchObject({ billing: { billingState: 'trialing' } });
+  });
+
+  it('refuses a tenant without a card-less trial: none, closed, paid, or paid and ended', async () => {
+    const noTrial = await newTenant();
+    const closed = await newTenant();
+    await setTrialEnd(closed, 5);
+    await sql(
+      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+      [closed],
+    );
+    const paid = await newTenant();
+    await setTrialEnd(paid, 5);
+    await addSubscription(paid, 'active');
+    const ended = await newTenant();
+    await setTrialEnd(ended, -3);
+    await addSubscription(ended, 'canceled');
+    const past = await newTenant();
+    await setTrialEnd(past, -60);
+    for (const tenantId of [noTrial, closed, paid, ended, past]) {
+      const res = await extend(tenantId);
+      expect([tenantId, issuesOf(res)]).toEqual([
+        tenantId,
+        [{ path: 'tenantId', code: 'no_trial' }],
+      ]);
+    }
+    expect(await staffAuditRows(owner.staffId, `tenant:${ended}`)).toEqual([]);
+    expect((await trialRow(ended)).trial_ends_at).not.toBeNull();
+    expect((await trialRow(paid)).override_reason).toBeNull();
+  });
+
+  it('a subscription whose first payment never came does not end the card-less trial', async () => {
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, -1);
+    await addSubscription(tenantId, 'incomplete_expired');
+    expect((await extend(tenantId)).status).toBe(200);
+  });
+
+  it('refuses a time that is not in the future, a bad time, and a missing or long reason', async () => {
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, 5);
+    expect(issuesOf(await extend(tenantId, { until: future(-1) }))).toEqual([
+      { path: 'until', code: 'not_future' },
+    ]);
+    expect(issuesOf(await extend(tenantId, { until: 'tomorrow' }))).toEqual([
+      { path: 'until', code: 'invalid_date' },
+    ]);
+    expect(issuesOf(await extend(tenantId, { reason: '   ' }))).toEqual([
+      { path: 'reason', code: 'required' },
+    ]);
+    expect(issuesOf(await extend(tenantId, { reason: 'x'.repeat(501) }))).toEqual([
+      { path: 'reason', code: 'too_long' },
+    ]);
+    expect((await extend(tenantId, { reason: 'x'.repeat(500) })).status).toBe(200);
+    expect(issuesOf(await extend('not-an-id'))).toEqual([{ path: 'tenantId', code: 'invalid_id' }]);
+    expect((await extend(crypto.randomUUID())).status).toBe(404);
+  });
+
+  it('support holds billing.override, so it may extend (its staff id is stored), but not save or end offers', async () => {
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, 5);
+    const planKey = await newPlan();
+    expect((await call('trials.offers.save', campaign(planKey), support)).status).toBe(403);
+    expect((await call('trials.offers.end', { id: crypto.randomUUID() }, support)).status).toBe(
+      403,
+    );
+    expect((await call('trials.offers.list', {}, support)).status).toBe(200);
+    expect(await sql('select 1 from platform.trial_offers where plan_key = $1', [planKey])).toEqual(
+      [],
+    );
+    expect((await extend(tenantId, {}, support)).status).toBe(200);
+    expect((await trialRow(tenantId)).override_by).toBe(support.staffId);
+    expect(await staffAuditRows(support.staffId, `tenant:${tenantId}`)).toHaveLength(1);
+  });
+});

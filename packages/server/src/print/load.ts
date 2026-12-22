@@ -10,6 +10,15 @@
 // `usedFieldIds` are the fields the template reads, worked out from the needs and the schema
 // before anything is loaded, so `strict` (2.15) refuses with `PrintStrictError` before a byte of
 // record data or an image is read. Nothing here reads as the system.
+//
+// Report blocks (design 2.22, 2.25, section 5 T10B) read through the same loader. A totals need
+// with `report: true` asks for the exact count, gives a measure over a field the person may not
+// see as `null` in each group (that measure never reaches the store; with every measure hidden a
+// grouped need still gets its groups, by a count it never shows), is `null` when its
+// `groupBy` or `thenBy` is hidden or unknown, and gets labels and names for the ids of its keys.
+// Print templates never set the flag and load as before. `deadline` stops a load before the next
+// store call (`PrintDeadlineError`), and `empty` says why lists and totals came back empty. The
+// people named by a report's person variables (`personVars`) are named as the others are.
 import type { ResolvedRecordType } from '@erp/config';
 import type { TenantDb } from '@erp/db';
 import { type ImageData, textDir } from '@erp/print';
@@ -23,13 +32,19 @@ import type {
   PrintTotalsResult,
   Scope,
 } from '@erp/print/walk';
-import type {
-  AccessPolicy,
-  FieldDef,
-  Operand,
-  RecordRow,
-  RecordStore,
-  SchemaView,
+import {
+  type AccessPolicy,
+  type FieldDef,
+  ForbiddenError,
+  NotFoundError,
+  type Operand,
+  QueryLimitError,
+  type RecordRow,
+  type RecordStore,
+  type SchemaView,
+  SYSTEM_FIELDS,
+  type TotalsResult,
+  ValidationError,
 } from '@erp/records';
 import type { Expr, ExprNode } from '@erp/records/expr';
 import {
@@ -83,6 +98,17 @@ export class PrintStrictError extends Error {
   }
 }
 
+/**
+ * A load that passed its `deadline` (design 2.25): thrown before the next store call, so a report
+ * export stops within its run and answers `report_too_large`.
+ */
+export class PrintDeadlineError extends Error {
+  constructor(message = 'print_deadline') {
+    super(message);
+    this.name = 'PrintDeadlineError';
+  }
+}
+
 // ---------- input and result ----------
 
 /** Rows of a list read per call of `store.list`. */
@@ -108,6 +134,29 @@ export interface LoadPrintInput {
   logoFileId?: string | null | undefined;
   /** Refuse with `PrintStrictError` instead of printing a hidden field or a missing image. */
   strict?: boolean | undefined;
+  /**
+   * An epoch time in ms: checked before every store call; past it the load throws
+   * `PrintDeadlineError`. Absent: no deadline.
+   */
+  deadline?: number | undefined;
+  /**
+   * Names of page variables (`scope.vars`) that hold a person's id (a `report.params` item of
+   * kind `user`): those people are named with the others, so a parameter prints a name.
+   */
+  personVars?: readonly string[] | undefined;
+}
+
+/** Why lists and totals came back empty (`null`), and totals that were cut. */
+export interface PrintEmpty {
+  /** Needs the guard of the store stopped or refused (`QueryLimitError`, records.md §6.13). */
+  tooSlow: number;
+  /**
+   * Needs the store refused (`ValidationError`, `ForbiddenError`, `NotFoundError`), and report
+   * totals whose `groupBy` or `thenBy` the person may not see or that does not exist.
+   */
+  refused: number;
+  /** Totals results with `truncated: true` (more than 1,000 groups or pairs). */
+  groupsTruncated: number;
 }
 
 export interface LoadedPrint {
@@ -118,6 +167,8 @@ export interface LoadedPrint {
   usedFieldIds: string[];
   /** How many lists had more rows than their `max`. */
   truncated: number;
+  /** Why needs came back empty. */
+  empty: PrintEmpty;
 }
 
 type Plan = Extract<PlanFormulaResult, { ok: true }>['plan'];
@@ -126,6 +177,7 @@ type FValue = NonNullable<RecordResult['value']>;
 type QueryScope = Pick<Scope, 'today' | 'page' | 'vars'>;
 
 const SEP = '\u0000';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const recordKey = (typeId: string, id: string) => `${typeId}${SEP}${id}`;
 const formulaKey = (typeId: string, id: string, formula: string) =>
   `${typeId}${SEP}${id}${SEP}${formula}`;
@@ -241,6 +293,7 @@ function usedFieldsOf(schema: SchemaView, needs: readonly PrintNeed[]): UsedFiel
     } else if (need.source === 'records' && need.kind === 'totals') {
       for (const id of exprFields(need.filter)) used.add(need.typeId, id);
       if (need.groupBy) used.add(need.typeId, need.groupBy.field);
+      if (need.thenBy) used.add(need.typeId, need.thenBy.field);
       for (const m of need.measures) if (m.fn !== 'count') used.add(need.typeId, m.field);
     } else if (need.source === 'formula') {
       used.formula(schema, need.typeId, need.formula);
@@ -378,11 +431,13 @@ async function readList(
   store: RecordStore,
   need: PrintListNeed,
   scope: QueryScope,
+  inTime: () => void,
 ): Promise<{ rows: RecordRow[]; cut: boolean }> {
   const rows: RecordRow[] = [];
   let cursor: string | null = null;
   const max = Math.max(0, Math.floor(need.max));
   while (rows.length < max) {
+    inTime();
     const page = await store.list({
       typeId: need.typeId,
       ...(need.filter ? { filter: need.filter } : {}),
@@ -396,6 +451,81 @@ async function readList(
     if (cursor === null) return { rows: rows.slice(0, max), cut: rows.length > max };
   }
   return { rows: rows.slice(0, max), cut: true };
+}
+
+/**
+ * Why a store call failed, for `empty`: the guard (`tooSlow`), a refusal (`refused`), or `null`
+ * for any other error. A passed deadline is never a reason: it is thrown again.
+ */
+function whyEmpty(error: unknown): 'tooSlow' | 'refused' | null {
+  if (error instanceof PrintDeadlineError) throw error;
+  if (error instanceof QueryLimitError) return 'tooSlow';
+  if (
+    error instanceof ValidationError ||
+    error instanceof ForbiddenError ||
+    error instanceof NotFoundError
+  ) {
+    return 'refused';
+  }
+  return null;
+}
+
+/** The type a field of `typeId` behaves as: a system field's (§2.5) or the schema field's. */
+function fieldTypeOf(
+  schema: SchemaView,
+  typeId: string,
+  ref: string,
+): { type: string; targetTypeId?: string | undefined } | undefined {
+  if (Object.hasOwn(SYSTEM_FIELDS, ref)) {
+    return { type: SYSTEM_FIELDS[ref as keyof typeof SYSTEM_FIELDS].type };
+  }
+  const field = fieldOf(schema, typeId, ref);
+  return field ? { type: field.type, targetTypeId: field.targetTypeId } : undefined;
+}
+
+/** Whether the person's policy lets them read `typeId` at all (as `hiddenFor` reads it). */
+function canRead(policy: AccessPolicy, typeId: string): boolean {
+  const entry = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
+  return entry?.read?.allow === true;
+}
+
+/**
+ * The store query of a report totals need (`report: true`): `null` when the person may not read
+ * its type, or its `groupBy` or `thenBy` is hidden from the person or unknown; else the measures
+ * the person may see, and for each measure of the need its position among them (`-1`: hidden,
+ * printed as `null`).
+ */
+function reportMeasures(
+  schema: SchemaView,
+  policy: AccessPolicy,
+  isHidden: (typeId: string, fieldId: string) => boolean,
+  need: PrintTotalsNeed,
+): { measures: PrintTotalsNeed['measures']; at: number[] } | null {
+  // A type the person may not read hides every field: without this, a need whose measures all
+  // name fields would run no query and give nulls instead of being refused, as the store does.
+  if (!canRead(policy, need.typeId)) return null;
+  for (const g of [need.groupBy, need.thenBy]) {
+    if (g === undefined) continue;
+    if (isHidden(need.typeId, g.field) || !fieldTypeOf(schema, need.typeId, g.field)) return null;
+  }
+  const measures: PrintTotalsNeed['measures'] = [];
+  const at = need.measures.map((m) => {
+    if (m.fn !== 'count' && isHidden(need.typeId, m.field)) return -1;
+    measures.push(m);
+    return measures.length - 1;
+  });
+  return { measures, at };
+}
+
+/** A store result put back in the order of the need's measures, `null` where `at` is `-1`. */
+function withHidden(result: TotalsResult, at: readonly number[]): PrintTotalsResult {
+  return {
+    ...result,
+    groups: result.groups.map((g) => ({
+      ...g,
+      values: at.map((i) => (i < 0 ? null : (g.values[i] ?? null))),
+    })),
+  };
 }
 
 /** `ids` in pieces of `size`. */
@@ -421,11 +551,17 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     throw new PrintStrictError('print_hidden_field', hiddenFieldIds);
   }
 
+  const deadline = input.deadline;
+  const inTime = () => {
+    if (deadline !== undefined && Date.now() > deadline) throw new PrintDeadlineError();
+  };
+  const empty: PrintEmpty = { tooSlow: 0, refused: 0, groupsTruncated: 0 };
   const storeScope = queryScope(scope);
   const records = new Map<string, RecordRow | null>();
   const read = async (typeId: string, id: string): Promise<RecordRow | null> => {
     const key = recordKey(typeId, id);
     if (records.has(key)) return records.get(key) ?? null;
+    inTime();
     let row: RecordRow | null = null;
     try {
       row = await store.get(typeId, id);
@@ -459,24 +595,59 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     if (need.source !== 'records') continue;
     if (need.kind === 'list') {
       try {
-        const { rows, cut } = await readList(store, need, storeScope);
+        const { rows, cut } = await readList(store, need, storeScope, inTime);
         lists.set(needKey(need), rows);
         if (cut) truncated += 1;
-      } catch {
+      } catch (error) {
+        const why = whyEmpty(error);
+        if (why) empty[why] += 1;
         lists.set(needKey(need), null);
       }
     } else if (need.kind === 'totals') {
+      const key = needKey(need);
+      if (totals.has(key)) continue;
+      // A report need sends only the measures the person may see; a template sends them all
+      // and is refused by the store when one is hidden.
+      const plan = need.report
+        ? reportMeasures(schema, policy, isHidden, need)
+        : { measures: need.measures, at: null };
+      if (plan === null) {
+        empty.refused += 1;
+        totals.set(key, null);
+        continue;
+      }
+      // Every measure hidden but grouped, in a report: the groups are keys of fields the person
+      // sees, so they come from the store by a count that `plan.at` (all -1) never shows (design
+      // section 5, T10B: a hidden measure is an empty column, not an empty block).
+      const keysOnly = plan.measures.length === 0 && need.groupBy !== undefined && plan.at !== null;
+      if (plan.measures.length === 0 && !keysOnly) {
+        // Every measure is hidden: nothing to ask the store.
+        const nulls = need.measures.map(() => null);
+        totals.set(key, {
+          groups: need.groupBy ? [] : [{ key: null, values: nulls }],
+          truncated: false,
+        });
+        continue;
+      }
+      inTime();
       try {
         const result = await store.totals({
           typeId: need.typeId,
           ...(need.filter ? { filter: need.filter } : {}),
           ...(need.groupBy ? { groupBy: need.groupBy } : {}),
-          measures: need.measures,
+          ...(need.thenBy ? { thenBy: need.thenBy } : {}),
+          measures: keysOnly ? [{ fn: 'count' }] : plan.measures,
           scope: storeScope,
+          ...(need.report ? { exactCount: true } : {}),
         });
-        totals.set(needKey(need), result);
-      } catch {
-        totals.set(needKey(need), null);
+        if (result.truncated) empty.groupsTruncated += 1;
+        totals.set(key, plan.at ? withHidden(result, plan.at) : result);
+      } catch (error) {
+        const why = whyEmpty(error);
+        // A report need fails on anything but the guard or a refusal; a template prints empty.
+        if (why === null && need.report) throw error;
+        if (why) empty[why] += 1;
+        totals.set(key, null);
       }
     }
   }
@@ -520,6 +691,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     if (!planned.ok) continue;
     const rows = [...entry.rows.values()];
     let results: RecordResult[];
+    inTime();
     try {
       results = await evalOnRecords(store, entry.typeId, rows, planned.plan, base, {
         schema,
@@ -562,10 +734,39 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     }
   }
   for (const f of formulas.values()) idsOfValue(f.type, f.stored, labelIds, peopleIds);
+  // The people the page's person variables name (a report's `user` parameter).
+  for (const name of input.personVars ?? []) {
+    const vars = scope.vars ?? {};
+    const value = Object.hasOwn(vars, name) ? vars[name] : null;
+    if (typeof value === 'string' && UUID.test(value)) peopleIds.add(value.toLowerCase());
+  }
+  // The ids in the keys of report totals grouped by a reference or a person.
+  for (const need of needs) {
+    if (need.source !== 'records' || need.kind !== 'totals' || !need.report) continue;
+    const result = totals.get(needKey(need));
+    if (!result) continue;
+    for (const [g, side] of [
+      [need.groupBy, 'key'],
+      [need.thenBy, 'key2'],
+    ] as const) {
+      if (g === undefined) continue;
+      const field = fieldTypeOf(schema, need.typeId, g.field);
+      const target = field?.targetTypeId;
+      const isRef = (field?.type === 'reference' || field?.type === 'multiReference') && target;
+      if (!isRef && field?.type !== 'user') continue;
+      for (const group of result.groups) {
+        const id = group[side];
+        if (typeof id !== 'string' || id === '') continue;
+        if (isRef) addTo(labelIds, target, id);
+        else peopleIds.add(id);
+      }
+    }
+  }
   const labels = new Map<string, Record<string, string>>();
   for (const [typeId, ids] of labelIds) {
     const found: Record<string, string> = {};
     for (const part of chunks([...ids], 200)) {
+      inTime();
       try {
         Object.assign(found, await store.labels(typeId, part));
       } catch {
@@ -576,6 +777,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
   }
   const people = new Map<string, string>();
   for (const part of chunks([...peopleIds], PEOPLE_IDS_MAX)) {
+    inTime();
     for (const p of await listPeople(input.tenantId, { ids: part })) people.set(p.id, p.name);
   }
 
@@ -587,6 +789,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     if (need.source !== 'image') continue;
     const key = imageKey(need.ref);
     if (images.has(key)) continue;
+    inTime();
     const data =
       need.ref.kind === 'logo'
         ? await loadImage(
@@ -647,5 +850,5 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     t,
     format,
   };
-  return { ctx, hiddenFieldIds, usedFieldIds, truncated };
+  return { ctx, hiddenFieldIds, usedFieldIds, truncated, empty };
 }

@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T11:17:18Z",
+  "runner": "016VpDmnubc6Uf4fWBo5w83n",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TSCHS01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T13:59:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T14:43:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSCHS03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T16:09:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:30:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS04a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T19:18:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T20:14:55Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T21:33:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS06": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live schedule-calendly",
+          "missing": [
+            "CALENDLY_LIVE_TOKEN"
+          ]
+        }
+      ],
+      "done_at": "2026-12-17T22:35:19Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:50:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:00:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:59:09Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:11:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:11:48Z",
+      "model": "haiku",
+      "effort": "low",
+      "review": "none"
+    },
+    "TSCHS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:56:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TSCHS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T04:58:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSCHS13": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-18T09:59:51Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TSCHS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T10:50:02Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TSCHS01",
+    "TSCHS02",
+    "TSCHS03a",
+    "TSCHS03b",
+    "TSCHS04a",
+    "TSCHS04b",
+    "TSCHS05",
+    "TSCHS06",
+    "TSCHS07a",
+    "TSCHS07b",
+    "TSCHS08",
+    "TSCHS09",
+    "TSCHS10",
+    "TSCHS11",
+    "TSCHS12",
+    "TSCHS13",
+    "TSCHS14"
+  ],
+  "watchdog": "trig_01TdL1xizhn7SUJY7jWzue2F",
+  "runner_started_at": "2026-12-17T11:17:25Z",
+  "finished_at": "2026-12-18T10:50:06Z"
+}

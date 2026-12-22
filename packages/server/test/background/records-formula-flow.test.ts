@@ -27,9 +27,17 @@ import {
   answer,
   crmWorkspace,
   type Member,
+  objectOf,
   ROLE_IDS,
   type Workspace,
 } from '../procedures/support.ts';
+
+// The CRM template's own stored formulas (step T10DS01): with no quote, they are ready at once
+// and stay so while the tenant's invoice formulas change.
+const QUOTE = objectOf('record_type', 'quote').id;
+const QUOTE_LINE = objectOf('record_type', 'quote_line').id;
+const QUOTE_TOTAL = objectOf('field', 'total', QUOTE).id;
+const LINE_AMOUNT = objectOf('field', 'amount', QUOTE_LINE).id;
 
 const STORAGES = ['json', 'table'] as const;
 type Storage = (typeof STORAGES)[number];
@@ -425,6 +433,8 @@ describe.each(STORAGES)(
         [
           [ids.amount, ids.LINE, 'ready', null],
           [ids.total, ids.INV, 'ready', null],
+          [QUOTE_TOTAL, QUOTE, 'ready', null],
+          [LINE_AMOUNT, QUOTE_LINE, 'ready', null],
         ].sort(),
       );
       expect(states.find((s) => s.fieldId === ids.amount)).toMatchObject({ done: 2, total: 2 });
@@ -561,6 +571,8 @@ describe.each(STORAGES)(
         [
           [ids.amount, 'filling'],
           [ids.total, 'filling'],
+          [QUOTE_TOTAL, 'ready'],
+          [LINE_AMOUNT, 'ready'],
         ].sort(),
       );
       // A `save` field being recalculated is computed when read; filters, sorts and totals on it
@@ -602,6 +614,8 @@ describe.each(STORAGES)(
         [
           [ids.amount, 'ready', null],
           [ids.total, 'ready', null],
+          [QUOTE_TOTAL, 'ready', null],
+          [LINE_AMOUNT, 'ready', null],
         ].sort(),
       );
       expect((await get(admin, ids.LINE, L1.id))?.values[ids.amount]).toEqual(eur(8000));

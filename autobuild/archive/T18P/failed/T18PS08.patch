@@ -1,0 +1,881 @@
+diff --git a/THIRD_PARTY.md b/THIRD_PARTY.md
+index eb105efaa..b8c610de6 100644
+--- a/THIRD_PARTY.md
++++ b/THIRD_PARTY.md
+@@ -228,3 +228,4 @@ on a row with an empty cell.
+ | packages/ui/src/fonts/alexandria-arabic-wght.woff2 | https://github.com/google/fonts ofl/alexandria/Alexandria[wght].ttf (upstream https://github.com/Gue3bara/Alexandria) | ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9 | OFL-1.1 (a font, not code; the owner agreed on 17 December 2026, docs/DECISIONS.md) | Reduced to the Arabic ranges named in `packages/ui/src/styles.css`; weight axis limited to 400 to 700; saved as WOFF2 (fontTools with Brotli); the name table kept |
+ | packages/ui/src/fonts/OFL-Manrope.txt | https://github.com/google/fonts ofl/manrope/OFL.txt | ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9 | OFL-1.1 | None (the licence text of the font beside it) |
+ | packages/ui/src/fonts/OFL-Alexandria.txt | https://github.com/google/fonts ofl/alexandria/OFL.txt | ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9 | OFL-1.1 | None (the licence text of the font beside it) |
++| packages/ledger/src/cp437.ts (the 128-character table `UPPER` only; the rest is our own code) | https://github.com/pillarjs/iconv-lite encodings/sbcs-data-generated.js, entry `cp437` (npm iconv-lite 0.7.3, installed) | v0.7.3 | MIT (Copyright (c) 2011 Alexander Shtuchkin; notice kept in the file) | Split into eight rows of 16 characters with a comment per row; 0xFF (U+00A0) written as the escape `\u00a0` |
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index ef3e79546..94e081010 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -39,3 +39,5 @@ decided; P3 was decided otherwise. `node autobuild/ab.mjs validate`: valid, no e
+ "the last step should be kind accept": the documents step T18PS12 follows the acceptance step
+ because it writes the readings that T18PS11 produces (KP1, KP2, K6 and the suite results), as the
+ spec's outline orders it.
++
++"brief is over 140 lines" (T18PS08a, rescue of T18PS08): the original brief was already 145 lines of one format specification; the rescue adds a 40-line note on re-applying the parked patch and renaming `company` to `entity`, so the step is no larger than T18PS08.
+diff --git a/packages/ledger/src/cp437.ts b/packages/ledger/src/cp437.ts
+new file mode 100644
+index 000000000..ac593b454
+--- /dev/null
++++ b/packages/ledger/src/cp437.ts
+@@ -0,0 +1,55 @@
++// IBM code page 437 (PC8), the encoding SIE files use (`#FORMAT PC8`, design D19). Bytes 0x00 to
++// 0x7F are ASCII, control characters included; bytes 0x80 to 0xFF are the characters below.
++//
++// The table of the upper 128 characters is copied from iconv-lite 0.7.3
++// (`encodings/sbcs-data-generated.js`, entry `cp437`), MIT licence:
++// Copyright (c) 2011 Alexander Shtuchkin. Permission is hereby granted, free of charge, to any
++// person obtaining a copy of this software and associated documentation files (the "Software"),
++// to deal in the Software without restriction, including without limitation the rights to use,
++// copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
++// permit persons to whom the Software is furnished to do so, subject to the following conditions:
++// The above copyright notice and this permission notice shall be included in all copies or
++// substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
++// KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
++// FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
++// BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
++// OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
++// IN THE SOFTWARE.
++// Changes: split into rows of 16 characters; 0xFF (U+00A0) written as an escape.
++
++const UPPER =
++  'ÇüéâäàåçêëèïîìÄÅ' + // 0x80
++  'ÉæÆôöòûùÿÖÜ¢£¥₧ƒ' + // 0x90
++  'áíóúñÑªº¿⌐¬½¼¡«»' + // 0xA0
++  '░▒▓│┤╡╢╖╕╣║╗╝╜╛┐' + // 0xB0
++  '└┴┬├─┼╞╟╚╔╩╦╠═╬╧' + // 0xC0
++  '╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀' + // 0xD0
++  'αßΓπΣσµτΦΘΩδ∞φε∩' + // 0xE0
++  '≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0'; // 0xF0
++
++/** Byte of each upper character, by its code point. */
++const ENCODE = new Map<number, number>();
++for (let i = 0; i < 128; i++) ENCODE.set(UPPER.charCodeAt(i), 0x80 + i);
++
++const QUESTION_MARK = 0x3f;
++
++/** The text of `bytes` read as code page 437. */
++export function cp437Decode(bytes: Uint8Array): string {
++  let out = '';
++  for (const b of bytes) out += b < 0x80 ? String.fromCharCode(b) : UPPER.charAt(b - 0x80);
++  return out;
++}
++
++/**
++ * `text` as code page 437 bytes, one byte per code point. A code point outside the page (an
++ * astral one or a lone surrogate included) becomes `?` (0x3F).
++ */
++export function cp437Encode(text: string): Uint8Array {
++  const out: number[] = [];
++  for (const ch of text) {
++    const cp = ch.codePointAt(0) as number;
++    if (cp < 0x80) out.push(cp);
++    else out.push(ENCODE.get(cp) ?? QUESTION_MARK);
++  }
++  return Uint8Array.from(out);
++}
+diff --git a/packages/ledger/src/index.ts b/packages/ledger/src/index.ts
+index 7367af5a9..46c9e9b5f 100644
+--- a/packages/ledger/src/index.ts
++++ b/packages/ledger/src/index.ts
+@@ -14,6 +14,7 @@ export {
+   REPORT_LINES,
+   reportLine,
+ } from './accounts.ts';
++export { cp437Decode, cp437Encode } from './cp437.ts';
+ export type { EntryIssue, EntryLine, EntryTotals } from './entry.ts';
+ export { checkEntry, entryTotals, mergeLines, reverseLines } from './entry.ts';
+ export type { InvoicePostingInput } from './rules/invoice.ts';
+@@ -21,6 +22,8 @@ export { invoiceEntry } from './rules/invoice.ts';
+ export type { PaymentPostingInput } from './rules/payment.ts';
+ export { paymentEntry, settlementLine } from './rules/payment.ts';
+ export type { AccountMap, RuleIssue, RuleResult } from './rules/types.ts';
++export type { SieBalance, SieExport, SieTrans, SieVoucher } from './sie.ts';
++export { writeSie4 } from './sie.ts';
+ export type {
+   BalanceSheet,
+   DayRange,
+diff --git a/packages/ledger/src/sie.ts b/packages/ledger/src/sie.ts
+new file mode 100644
+index 000000000..b86ea22d4
+--- /dev/null
++++ b/packages/ledger/src/sie.ts
+@@ -0,0 +1,147 @@
++// SIE 4 (type 4E) writer, design D19 and 4.1. The file is a list of label lines, each ended by
++// CR LF and encoded as code page 437 (`#FORMAT PC8`). The reader is `parseSie` (T18PS09).
++import { cp437Encode } from './cp437.ts';
++
++/** A balance of one account in one fiscal year (`#IB`, `#UB`, `#RES`); `year` is 0 or -1 and so on. */
++export type SieBalance = { year: number; account: string; amount: number };
++
++/** One line of a voucher; amount in minor units, debit positive. */
++export type SieTrans = {
++  account: string;
++  amount: number;
++  costCenter: string | null;
++  project: string | null;
++  text: string | null;
++};
++
++/** One voucher (an entry); `date` is `YYYY-MM-DD`. */
++export type SieVoucher = {
++  series: string;
++  number: string;
++  date: string;
++  text: string;
++  lines: SieTrans[];
++};
++
++/** Everything `writeSie4` writes. Dates `YYYY-MM-DD`; amounts whole minor units, debit positive. */
++export type SieExport = {
++  program: { name: string; version: string };
++  generatedOn: string;
++  company: { name: string; orgNumber: string | null };
++  chartType: string | null;
++  currency: string;
++  digits: number;
++  years: { index: number; start: string; end: string }[];
++  accounts: { number: string; name: string; type: 'T' | 'S' | 'K' | 'I'; sru: string | null }[];
++  dimensions: { dim: 1 | 6; name: string }[];
++  objects: { dim: 1 | 6; code: string; name: string }[];
++  opening: SieBalance[];
++  closing: SieBalance[];
++  results: SieBalance[];
++  vouchers: SieVoucher[];
++};
++
++const BARE = /^[0-9A-Za-z_.-]+$/;
++const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
++
++/** A text in double quotes: `\` and `"` escaped, every control character a space. */
++function quote(text: string): string {
++  let out = '"';
++  for (const ch of text) {
++    const c = ch.charCodeAt(0);
++    if (c <= 0x1f || c === 0x7f) out += ' ';
++    else if (ch === '\\' || ch === '"') out += `\\${ch}`;
++    else out += ch;
++  }
++  return `${out}"`;
++}
++
++/** A field that is bare when it is plain (`^[0-9A-Za-z_.-]+$`), else quoted. */
++function field(value: string): string {
++  return BARE.test(value) ? value : quote(value);
++}
++
++/** `YYYY-MM-DD` as `YYYYMMDD`; a date that does not exist throws `RangeError`. */
++function date(value: string): string {
++  const m = DATE.exec(value);
++  if (m) {
++    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
++    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
++    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
++    if (days !== undefined && d >= 1 && d <= days) return `${m[1]}${m[2]}${m[3]}`;
++  }
++  throw new RangeError(`not a date: ${JSON.stringify(value)}`);
++}
++
++function integer(value: number, what: string): string {
++  if (!Number.isSafeInteger(value)) throw new RangeError(`${what} must be a safe integer`);
++  return String(value);
++}
++
++/** Minor units as a decimal with exactly `digits` digits after the point (none for 0). */
++function amount(minor: number, digits: number): string {
++  if (!Number.isSafeInteger(minor)) throw new RangeError('amount must be a safe integer');
++  const sign = minor < 0 ? '-' : '';
++  const units = String(Math.abs(minor));
++  if (digits === 0) return sign + units;
++  const padded = units.padStart(digits + 1, '0');
++  return `${sign}${padded.slice(0, -digits)}.${padded.slice(-digits)}`;
++}
++
++/** The objects of a line: `1 "code"` for the cost centre, then `6 "code"` for the project. */
++function objects(line: SieTrans): string {
++  const parts: string[] = [];
++  if (line.costCenter !== null) parts.push(`1 ${quote(line.costCenter)}`);
++  if (line.project !== null) parts.push(`6 ${quote(line.project)}`);
++  return `{${parts.join(' ')}}`;
++}
++
++/** The fiscal years of `input` as an SIE 4 file (type 4E), code page 437, lines ended by CR LF. */
++export function writeSie4(input: SieExport): Uint8Array {
++  const { digits } = input;
++  if (!Number.isInteger(digits) || digits < 0 || digits > 4) {
++    throw new RangeError('digits must be an integer from 0 to 4');
++  }
++  const lines: string[] = [
++    '#FLAGGA 0',
++    `#PROGRAM ${quote(input.program.name)} ${quote(input.program.version)}`,
++    '#FORMAT PC8',
++    `#GEN ${date(input.generatedOn)}`,
++    '#SIETYP 4',
++    `#FNAMN ${quote(input.company.name)}`,
++  ];
++  if (input.company.orgNumber !== null) lines.push(`#ORGNR ${field(input.company.orgNumber)}`);
++  for (const y of input.years) {
++    lines.push(`#RAR ${integer(y.index, 'year index')} ${date(y.start)} ${date(y.end)}`);
++  }
++  if (input.chartType !== null) lines.push(`#KPTYP ${field(input.chartType)}`);
++  lines.push(`#VALUTA ${field(input.currency)}`);
++  for (const a of input.accounts) lines.push(`#KONTO ${field(a.number)} ${quote(a.name)}`);
++  for (const a of input.accounts) lines.push(`#KTYP ${field(a.number)} ${field(a.type)}`);
++  for (const a of input.accounts) {
++    if (a.sru !== null) lines.push(`#SRU ${field(a.number)} ${field(a.sru)}`);
++  }
++  for (const d of input.dimensions) lines.push(`#DIM ${d.dim} ${quote(d.name)}`);
++  for (const o of input.objects) lines.push(`#OBJEKT ${o.dim} ${quote(o.code)} ${quote(o.name)}`);
++  const balances: [string, SieBalance[]][] = [
++    ['#IB', input.opening],
++    ['#UB', input.closing],
++    ['#RES', input.results],
++  ];
++  for (const [label, rows] of balances) {
++    for (const b of rows) {
++      lines.push(
++        `${label} ${integer(b.year, 'year')} ${field(b.account)} ${amount(b.amount, digits)}`,
++      );
++    }
++  }
++  for (const v of input.vouchers) {
++    lines.push(`#VER ${field(v.series)} ${field(v.number)} ${date(v.date)} ${quote(v.text)}`, '{');
++    for (const t of v.lines) {
++      const text = t.text === null ? '' : ` "" ${quote(t.text)}`;
++      lines.push(`#TRANS ${field(t.account)} ${objects(t)} ${amount(t.amount, digits)}${text}`);
++    }
++    lines.push('}');
++  }
++  return cp437Encode(lines.map((l) => `${l}\r\n`).join(''));
++}
+diff --git a/packages/ledger/test/sie/cp437.test.ts b/packages/ledger/test/sie/cp437.test.ts
+new file mode 100644
+index 000000000..69826b4ec
+--- /dev/null
++++ b/packages/ledger/test/sie/cp437.test.ts
+@@ -0,0 +1,77 @@
++import { describe, expect, it } from 'vitest';
++import { cp437Decode, cp437Encode } from '../../src/index.ts';
++
++const ALL = Uint8Array.from({ length: 256 }, (_, i) => i);
++
++describe('cp437Decode', () => {
++  it('gives one character per byte, ASCII below 0x80, control characters included', () => {
++    const text = cp437Decode(ALL);
++    expect(text.length).toBe(256);
++    for (let i = 0; i < 0x80; i++) expect(text.charCodeAt(i)).toBe(i);
++  });
++
++  it('maps the upper half to the code page characters', () => {
++    const text = cp437Decode(ALL);
++    const upper = text.slice(0x80);
++    expect(new Set(upper).size).toBe(128);
++    for (const ch of upper) expect(ch.charCodeAt(0)).toBeGreaterThanOrEqual(0xa0);
++    expect(text[0x80]).toBe('Ç');
++    expect(text[0x9e]).toBe('₧');
++    expect(text[0x9f]).toBe('ƒ');
++    expect(text[0xb0]).toBe('░');
++    expect(text[0xc4]).toBe('─');
++    expect(text[0xdb]).toBe('█');
++    expect(text[0xe1]).toBe('ß');
++    expect(text[0xe6]).toBe('\u00b5');
++    expect(text[0xf8]).toBe('°');
++    expect(text[0xfe]).toBe('■');
++    expect(text[0xff]).toBe('\u00a0');
++  });
++
++  it('decodes an empty input as an empty text', () => {
++    expect(cp437Decode(new Uint8Array(0))).toBe('');
++  });
++});
++
++describe('cp437Encode', () => {
++  it('gives the 256 bytes back from their decoded text', () => {
++    const back = cp437Encode(cp437Decode(ALL));
++    expect(back).toBeInstanceOf(Uint8Array);
++    expect(Array.from(back)).toEqual(Array.from(ALL));
++  });
++
++  it.each([
++    ['Å', 0x8f],
++    ['Ä', 0x8e],
++    ['Ö', 0x99],
++    ['å', 0x86],
++    ['ä', 0x84],
++    ['ö', 0x94],
++    ['é', 0x82],
++    ['É', 0x90],
++    ['ü', 0x81],
++    ['Ü', 0x9a],
++  ])('writes %s as its byte', (ch, byte) => {
++    expect(Array.from(cp437Encode(ch))).toEqual([byte]);
++    expect(cp437Decode(Uint8Array.of(byte))).toBe(ch);
++  });
++
++  it('writes a code point outside the page as ?', () => {
++    expect(Array.from(cp437Encode('a€b'))).toEqual([0x61, 0x3f, 0x62]);
++    expect(Array.from(cp437Encode('\u0300'))).toEqual([0x3f]); // a combining accent
++    expect(Array.from(cp437Encode('Æ\u00c3'))).toEqual([0x92, 0x3f]); // Ã is not in the page
++  });
++
++  it('writes an astral code point as one ?', () => {
++    expect(Array.from(cp437Encode('x😀y'))).toEqual([0x78, 0x3f, 0x79]);
++  });
++
++  it('writes a lone surrogate as ?', () => {
++    expect(Array.from(cp437Encode('a\ud83db'))).toEqual([0x61, 0x3f, 0x62]);
++    expect(Array.from(cp437Encode('\ude00'))).toEqual([0x3f]);
++  });
++
++  it('keeps control characters as their bytes', () => {
++    expect(Array.from(cp437Encode('\t\r\n\u0000\u007f'))).toEqual([9, 13, 10, 0, 0x7f]);
++  });
++});
+diff --git a/packages/ledger/test/sie/fixtures.ts b/packages/ledger/test/sie/fixtures.ts
+new file mode 100644
+index 000000000..ee24e0a81
+--- /dev/null
++++ b/packages/ledger/test/sie/fixtures.ts
+@@ -0,0 +1,218 @@
++// Two SIE 4 exports and the file lines they must give, written by hand (T18PS08). The golden
++// files `golden/small.se` and `golden/dims.se` hold the same lines, each ended by CR LF, as code
++// page 437 bytes.
++import type { SieExport, SieTrans } from '../../src/index.ts';
++
++function line(account: string, amount: number, more: Partial<SieTrans> = {}): SieTrans {
++  return { account, amount, costCenter: null, project: null, text: null, ...more };
++}
++
++export const SMALL: SieExport = {
++  program: { name: 'ERP Platform', version: '1.0' },
++  generatedOn: '2027-01-15',
++  company: { name: 'Exempel AB', orgNumber: '556677-8899' },
++  chartType: 'BAS2014',
++  currency: 'SEK',
++  digits: 2,
++  years: [
++    { index: 0, start: '2026-01-01', end: '2026-12-31' },
++    { index: -1, start: '2025-01-01', end: '2025-12-31' },
++  ],
++  accounts: [
++    { number: '1910', name: 'Kassa', type: 'T', sru: '7281' },
++    { number: '1930', name: 'Företagskonto', type: 'T', sru: '7281' },
++    { number: '2611', name: 'Utgående moms 25 %', type: 'S', sru: null },
++    { number: '3001', name: 'Försäljning varor 25 %', type: 'I', sru: '7410' },
++    { number: '5010', name: 'Lokalhyra', type: 'K', sru: null },
++  ],
++  dimensions: [],
++  objects: [],
++  opening: [{ year: 0, account: '1930', amount: 1000000 }],
++  closing: [
++    { year: 0, account: '1910', amount: 125000 },
++    { year: 0, account: '1930', amount: 800000 },
++    { year: 0, account: '2611', amount: -25000 },
++  ],
++  results: [
++    { year: 0, account: '3001', amount: -100000 },
++    { year: 0, account: '5010', amount: 200000 },
++  ],
++  vouchers: [
++    {
++      series: 'A',
++      number: '1',
++      date: '2026-01-15',
++      text: 'Kontantförsäljning',
++      lines: [line('1910', 125000), line('3001', -100000), line('2611', -25000)],
++    },
++    {
++      series: 'A',
++      number: '2',
++      date: '2026-01-31',
++      text: 'Hyra januari',
++      lines: [line('5010', 200000), line('1930', -200000)],
++    },
++  ],
++};
++
++export const SMALL_TEXT: string[] = [
++  '#FLAGGA 0',
++  '#PROGRAM "ERP Platform" "1.0"',
++  '#FORMAT PC8',
++  '#GEN 20270115',
++  '#SIETYP 4',
++  '#FNAMN "Exempel AB"',
++  '#ORGNR 556677-8899',
++  '#RAR 0 20260101 20261231',
++  '#RAR -1 20250101 20251231',
++  '#KPTYP BAS2014',
++  '#VALUTA SEK',
++  '#KONTO 1910 "Kassa"',
++  '#KONTO 1930 "Företagskonto"',
++  '#KONTO 2611 "Utgående moms 25 %"',
++  '#KONTO 3001 "Försäljning varor 25 %"',
++  '#KONTO 5010 "Lokalhyra"',
++  '#KTYP 1910 T',
++  '#KTYP 1930 T',
++  '#KTYP 2611 S',
++  '#KTYP 3001 I',
++  '#KTYP 5010 K',
++  '#SRU 1910 7281',
++  '#SRU 1930 7281',
++  '#SRU 3001 7410',
++  '#IB 0 1930 10000.00',
++  '#UB 0 1910 1250.00',
++  '#UB 0 1930 8000.00',
++  '#UB 0 2611 -250.00',
++  '#RES 0 3001 -1000.00',
++  '#RES 0 5010 2000.00',
++  '#VER A 1 20260115 "Kontantförsäljning"',
++  '{',
++  '#TRANS 1910 {} 1250.00',
++  '#TRANS 3001 {} -1000.00',
++  '#TRANS 2611 {} -250.00',
++  '}',
++  '#VER A 2 20260131 "Hyra januari"',
++  '{',
++  '#TRANS 5010 {} 2000.00',
++  '#TRANS 1930 {} -2000.00',
++  '}',
++];
++
++/**
++ * Dimensions and objects of both kinds (a project code with a space), lines with a cost centre,
++ * a project, both and neither, a line text, a company name and a voucher text with `"` and `\`,
++ * an account name with a tab and one with `€` (outside code page 437, written `?`), a series that
++ * needs quotes, balances of years 0 and -1, an amount below one unit, no org number, no chart type.
++ */
++export const DIMS: SieExport = {
++  program: { name: 'ERP Platform', version: '1.0' },
++  generatedOn: '2027-02-01',
++  company: { name: 'Dims "Test" AB', orgNumber: null },
++  chartType: null,
++  currency: 'EUR',
++  digits: 2,
++  years: [
++    { index: 0, start: '2026-07-01', end: '2027-06-30' },
++    { index: -1, start: '2025-07-01', end: '2026-06-30' },
++  ],
++  accounts: [
++    { number: '1930', name: 'Bank\tkonto', type: 'T', sru: null },
++    { number: '2440', name: 'Leverantörsskulder', type: 'S', sru: null },
++    { number: '3010', name: 'Försäljning €', type: 'I', sru: '7410' },
++    { number: '4010', name: 'Inköp', type: 'K', sru: null },
++  ],
++  dimensions: [
++    { dim: 1, name: 'Kostnadsställe' },
++    { dim: 6, name: 'Projekt' },
++  ],
++  objects: [
++    { dim: 1, code: '100', name: 'Försäljning' },
++    { dim: 1, code: '200', name: 'Inköp' },
++    { dim: 6, code: 'P 1', name: 'Projekt ett' },
++    { dim: 6, code: 'P-2', name: 'Projekt två' },
++  ],
++  opening: [
++    { year: 0, account: '1930', amount: 50000 },
++    { year: -1, account: '1930', amount: 20000 },
++  ],
++  closing: [
++    { year: 0, account: '1930', amount: 50500 },
++    { year: 0, account: '2440', amount: -1545 },
++    { year: -1, account: '1930', amount: 50000 },
++  ],
++  results: [
++    { year: 0, account: '3010', amount: -500 },
++    { year: 0, account: '4010', amount: 1545 },
++    { year: -1, account: '3010', amount: -30000 },
++  ],
++  vouchers: [
++    {
++      series: 'B 2',
++      number: '7',
++      date: '2026-08-03',
++      text: 'Faktura "12" \\ kund',
++      lines: [
++        line('1930', 500),
++        line('3010', -500, { costCenter: '100', project: 'P 1', text: 'Rad ett' }),
++      ],
++    },
++    {
++      series: 'A',
++      number: '1',
++      date: '2026-09-30',
++      text: 'Inköp',
++      lines: [
++        line('4010', 1550, { costCenter: '200' }),
++        line('4010', -5, { project: 'P-2' }),
++        line('2440', -1545, { text: 'Leverantör' }),
++      ],
++    },
++  ],
++};
++
++export const DIMS_TEXT: string[] = [
++  '#FLAGGA 0',
++  '#PROGRAM "ERP Platform" "1.0"',
++  '#FORMAT PC8',
++  '#GEN 20270201',
++  '#SIETYP 4',
++  String.raw`#FNAMN "Dims \"Test\" AB"`,
++  '#RAR 0 20260701 20270630',
++  '#RAR -1 20250701 20260630',
++  '#VALUTA EUR',
++  '#KONTO 1930 "Bank konto"',
++  '#KONTO 2440 "Leverantörsskulder"',
++  '#KONTO 3010 "Försäljning ?"',
++  '#KONTO 4010 "Inköp"',
++  '#KTYP 1930 T',
++  '#KTYP 2440 S',
++  '#KTYP 3010 I',
++  '#KTYP 4010 K',
++  '#SRU 3010 7410',
++  '#DIM 1 "Kostnadsställe"',
++  '#DIM 6 "Projekt"',
++  '#OBJEKT 1 "100" "Försäljning"',
++  '#OBJEKT 1 "200" "Inköp"',
++  '#OBJEKT 6 "P 1" "Projekt ett"',
++  '#OBJEKT 6 "P-2" "Projekt två"',
++  '#IB 0 1930 500.00',
++  '#IB -1 1930 200.00',
++  '#UB 0 1930 505.00',
++  '#UB 0 2440 -15.45',
++  '#UB -1 1930 500.00',
++  '#RES 0 3010 -5.00',
++  '#RES 0 4010 15.45',
++  '#RES -1 3010 -300.00',
++  String.raw`#VER "B 2" 7 20260803 "Faktura \"12\" \\ kund"`,
++  '{',
++  '#TRANS 1930 {} 5.00',
++  '#TRANS 3010 {1 "100" 6 "P 1"} -5.00 "" "Rad ett"',
++  '}',
++  '#VER A 1 20260930 "Inköp"',
++  '{',
++  '#TRANS 4010 {1 "200"} 15.50',
++  '#TRANS 4010 {6 "P-2"} -0.05',
++  '#TRANS 2440 {} -15.45 "" "Leverantör"',
++  '}',
++];
+diff --git a/packages/ledger/test/sie/golden/dims.se b/packages/ledger/test/sie/golden/dims.se
+new file mode 100644
+index 000000000..ad098c8d2
+--- /dev/null
++++ b/packages/ledger/test/sie/golden/dims.se
+@@ -0,0 +1,43 @@
++#FLAGGA 0
++#PROGRAM "ERP Platform" "1.0"
++#FORMAT PC8
++#GEN 20270201
++#SIETYP 4
++#FNAMN "Dims \"Test\" AB"
++#RAR 0 20260701 20270630
++#RAR -1 20250701 20260630
++#VALUTA EUR
++#KONTO 1930 "Bank konto"
++#KONTO 2440 "Leverant�rsskulder"
++#KONTO 3010 "F�rs�ljning ?"
++#KONTO 4010 "Ink�p"
++#KTYP 1930 T
++#KTYP 2440 S
++#KTYP 3010 I
++#KTYP 4010 K
++#SRU 3010 7410
++#DIM 1 "Kostnadsst�lle"
++#DIM 6 "Projekt"
++#OBJEKT 1 "100" "F�rs�ljning"
++#OBJEKT 1 "200" "Ink�p"
++#OBJEKT 6 "P 1" "Projekt ett"
++#OBJEKT 6 "P-2" "Projekt tv�"
++#IB 0 1930 500.00
++#IB -1 1930 200.00
++#UB 0 1930 505.00
++#UB 0 2440 -15.45
++#UB -1 1930 500.00
++#RES 0 3010 -5.00
++#RES 0 4010 15.45
++#RES -1 3010 -300.00
++#VER "B 2" 7 20260803 "Faktura \"12\" \\ kund"
++{
++#TRANS 1930 {} 5.00
++#TRANS 3010 {1 "100" 6 "P 1"} -5.00 "" "Rad ett"
++}
++#VER A 1 20260930 "Ink�p"
++{
++#TRANS 4010 {1 "200"} 15.50
++#TRANS 4010 {6 "P-2"} -0.05
++#TRANS 2440 {} -15.45 "" "Leverant�r"
++}
+diff --git a/packages/ledger/test/sie/golden/small.se b/packages/ledger/test/sie/golden/small.se
+new file mode 100644
+index 000000000..2bbee812e
+--- /dev/null
++++ b/packages/ledger/test/sie/golden/small.se
+@@ -0,0 +1,41 @@
++#FLAGGA 0
++#PROGRAM "ERP Platform" "1.0"
++#FORMAT PC8
++#GEN 20270115
++#SIETYP 4
++#FNAMN "Exempel AB"
++#ORGNR 556677-8899
++#RAR 0 20260101 20261231
++#RAR -1 20250101 20251231
++#KPTYP BAS2014
++#VALUTA SEK
++#KONTO 1910 "Kassa"
++#KONTO 1930 "F�retagskonto"
++#KONTO 2611 "Utg�ende moms 25 %"
++#KONTO 3001 "F�rs�ljning varor 25 %"
++#KONTO 5010 "Lokalhyra"
++#KTYP 1910 T
++#KTYP 1930 T
++#KTYP 2611 S
++#KTYP 3001 I
++#KTYP 5010 K
++#SRU 1910 7281
++#SRU 1930 7281
++#SRU 3001 7410
++#IB 0 1930 10000.00
++#UB 0 1910 1250.00
++#UB 0 1930 8000.00
++#UB 0 2611 -250.00
++#RES 0 3001 -1000.00
++#RES 0 5010 2000.00
++#VER A 1 20260115 "Kontantf�rs�ljning"
++{
++#TRANS 1910 {} 1250.00
++#TRANS 3001 {} -1000.00
++#TRANS 2611 {} -250.00
++}
++#VER A 2 20260131 "Hyra januari"
++{
++#TRANS 5010 {} 2000.00
++#TRANS 1930 {} -2000.00
++}
+diff --git a/packages/ledger/test/sie/write.test.ts b/packages/ledger/test/sie/write.test.ts
+new file mode 100644
+index 000000000..dec06d16d
+--- /dev/null
++++ b/packages/ledger/test/sie/write.test.ts
+@@ -0,0 +1,218 @@
++import { readdirSync, readFileSync } from 'node:fs';
++import { dirname, join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { describe, expect, it } from 'vitest';
++import { cp437Decode, cp437Encode, type SieExport, writeSie4 } from '../../src/index.ts';
++import { DIMS, DIMS_TEXT, SMALL, SMALL_TEXT } from './fixtures.ts';
++
++const golden = join(dirname(fileURLToPath(import.meta.url)), 'golden');
++const read = (name: string): number[] => Array.from(readFileSync(join(golden, name)));
++const encode = (lines: string[]): number[] =>
++  Array.from(cp437Encode(lines.map((l) => `${l}\r\n`).join('')));
++
++/** `SMALL` with `change` applied to a deep copy. */
++function small(change: (x: SieExport) => void): SieExport {
++  const copy = structuredClone(SMALL);
++  change(copy);
++  return copy;
++}
++
++/** The text lines `writeSie4` gives for `input`. */
++function lines(input: SieExport): string[] {
++  const text = cp437Decode(writeSie4(input));
++  expect(text.endsWith('\r\n')).toBe(true);
++  return text.slice(0, -2).split('\r\n');
++}
++
++describe('golden files', () => {
++  it('holds the two files and nothing else', () => {
++    expect(readdirSync(golden).sort()).toEqual(['dims.se', 'small.se']);
++  });
++
++  it.each([
++    ['small.se', SMALL, SMALL_TEXT],
++    ['dims.se', DIMS, DIMS_TEXT],
++  ] as const)('%s is the hand-written text and what writeSie4 gives', (file, input, text) => {
++    const bytes = read(file);
++    expect(encode(text)).toEqual(bytes);
++    const got = writeSie4(input);
++    expect(got).toBeInstanceOf(Uint8Array);
++    expect(lines(input)).toEqual(text);
++    expect(Array.from(got)).toEqual(bytes);
++  });
++
++  it('SMALL_TEXT has the 41 lines of the brief', () => {
++    expect(SMALL_TEXT.length).toBe(41);
++  });
++
++  it('ends every line by CR LF and has no other CR or LF', () => {
++    const text = cp437Decode(writeSie4(DIMS));
++    expect(text.split('\r\n').length).toBe(DIMS_TEXT.length + 1);
++    expect(text.replaceAll('\r\n', '').match(/[\r\n]/)).toBeNull();
++  });
++
++  it('writes the Swedish letters as code page 437 bytes', () => {
++    const bytes = Array.from(writeSie4(SMALL));
++    const at = (s: string) => {
++      const needle = Array.from(cp437Encode(s));
++      return bytes.findIndex((_, i) => needle.every((b, k) => bytes[i + k] === b));
++    };
++    const f = at('"F');
++    expect(f).toBeGreaterThan(0);
++    expect(bytes[f + 2]).toBe(0x94); // ö of Företagskonto
++    const u = at('"Utg');
++    expect(u).toBeGreaterThan(0);
++    expect(bytes[u + 4]).toBe(0x86); // å of Utgående
++    expect(bytes).toContain(0x94);
++    expect(bytes).toContain(0x86);
++  });
++});
++
++describe('writeSie4 fields', () => {
++  it('leaves out #ORGNR and #KPTYP when null', () => {
++    const got = lines(
++      small((x) => {
++        x.company.orgNumber = null;
++        x.chartType = null;
++      }),
++    );
++    expect(got.some((l) => l.startsWith('#ORGNR') || l.startsWith('#KPTYP'))).toBe(false);
++  });
++
++  it('quotes a bare field that is not plain and escapes texts', () => {
++    const got = lines(
++      small((x) => {
++        x.company.orgNumber = '55 66';
++        x.chartType = 'BAS 2014';
++        x.currency = '';
++        x.program = { name: 'a\\b"c', version: '1\u0000\u007f2' };
++        x.accounts = [{ number: '19 10', name: 'x\ny', type: 'T', sru: 'S"1' }];
++        x.opening = [];
++        x.closing = [];
++        x.results = [];
++        x.vouchers = [];
++      }),
++    );
++    expect(got).toContain('#PROGRAM "a\\\\b\\"c" "1  2"');
++    expect(got).toContain('#ORGNR "55 66"');
++    expect(got).toContain('#KPTYP "BAS 2014"');
++    expect(got).toContain('#VALUTA ""');
++    expect(got).toContain('#KONTO "19 10" "x y"');
++    expect(got).toContain('#KTYP "19 10" T');
++    expect(got).toContain('#SRU "19 10" "S\\"1"');
++  });
++
++  it('quotes texts that would be plain', () => {
++    const got = lines(
++      small((x) => {
++        x.vouchers = [
++          { series: 'A_1.x-y', number: '12', date: '2026-02-28', text: 'Hyra', lines: [] },
++        ];
++      }),
++    );
++    expect(got.slice(-3)).toEqual(['#VER A_1.x-y 12 20260228 "Hyra"', '{', '}']);
++  });
++
++  it.each([
++    [0, 5, '5'],
++    [0, -5, '-5'],
++    [0, 0, '0'],
++    [1, -5, '-0.5'],
++    [2, -5, '-0.05'],
++    [2, 125000, '1250.00'],
++    [2, 0, '0.00'],
++    [3, 1234567, '1234.567'],
++    [4, -1, '-0.0001'],
++    [4, 123450000, '12345.0000'],
++    [2, Number.MAX_SAFE_INTEGER, '90071992547409.91'],
++    [2, -Number.MAX_SAFE_INTEGER, '-90071992547409.91'],
++  ])('digits %i writes %i as %s', (digits, amount, text) => {
++    const got = lines(
++      small((x) => {
++        x.digits = digits;
++        x.opening = [{ year: 0, account: '1930', amount }];
++      }),
++    );
++    expect(got).toContain(`#IB 0 1930 ${text}`);
++  });
++
++  it('writes the objects of a line in the order cost centre, project', () => {
++    const got = lines(
++      small((x) => {
++        x.vouchers = [
++          {
++            series: 'A',
++            number: '1',
++            date: '2026-03-01',
++            text: '',
++            lines: [
++              { account: '1', amount: 1, costCenter: '', project: 'p"q', text: '' },
++              { account: '2', amount: -1, costCenter: 'k', project: null, text: 'a\tb' },
++            ],
++          },
++        ];
++      }),
++    );
++    expect(got.slice(-5)).toEqual([
++      '#VER A 1 20260301 ""',
++      '{',
++      '#TRANS 1 {1 "" 6 "p\\"q"} 0.01 "" ""',
++      '#TRANS 2 {1 "k"} -0.01 "" "a b"',
++      '}',
++    ]);
++  });
++
++  it('writes #DIM and #OBJEKT after #SRU and before #IB', () => {
++    const got = lines(DIMS);
++    const first = (label: string) => got.findIndex((l) => l.startsWith(`${label} `));
++    const last = (label: string) => got.findLastIndex((l) => l.startsWith(`${label} `));
++    expect(last('#SRU')).toBeLessThan(first('#DIM'));
++    expect(last('#DIM')).toBeLessThan(first('#OBJEKT'));
++    expect(last('#OBJEKT')).toBeLessThan(first('#IB'));
++  });
++
++  it('writes no #KSUMMA, #PSALDO or #ADRESS', () => {
++    for (const input of [SMALL, DIMS]) {
++      expect(lines(input).some((l) => /^#(KSUMMA|PSALDO|ADRESS)\b/.test(l))).toBe(false);
++    }
++  });
++
++  it('accepts 29 February of a leap year', () => {
++    expect(lines(small((x) => (x.generatedOn = '2028-02-29')))).toContain('#GEN 20280229');
++    expect(lines(small((x) => (x.generatedOn = '2000-02-29')))).toContain('#GEN 20000229');
++  });
++});
++
++describe('writeSie4 throws RangeError', () => {
++  it.each<[string, (x: SieExport) => void]>([
++    ['a generation date that does not exist', (x) => (x.generatedOn = '2027-02-29')],
++    ['a year end that does not exist', (x) => ((x.years[0] as { end: string }).end = '2026-12-32')],
++    ['a year start in month 13', (x) => ((x.years[1] as { start: string }).start = '2025-13-01')],
++    ['a day 0', (x) => (x.generatedOn = '2027-01-00')],
++    ['29 February of 1900', (x) => (x.generatedOn = '1900-02-29')],
++    ['a date in another form', (x) => (x.generatedOn = '20270115')],
++    ['a date with time', (x) => (x.generatedOn = '2027-01-15T00:00:00Z')],
++    [
++      'a voucher date that does not exist',
++      (x) => ((x.vouchers[0] as { date: string }).date = '2026-04-31'),
++    ],
++    ['a fractional amount', (x) => ((x.opening[0] as { amount: number }).amount = 1.5)],
++    [
++      'an amount beyond the safe integers',
++      (x) => ((x.closing[0] as { amount: number }).amount = 2 ** 53),
++    ],
++    ['an amount that is NaN', (x) => ((x.results[0] as { amount: number }).amount = Number.NaN)],
++    [
++      'an infinite line amount',
++      (x) =>
++        ((
++          (x.vouchers[0] as { lines: { amount: number }[] }).lines[0] as { amount: number }
++        ).amount = Number.POSITIVE_INFINITY),
++    ],
++    ['digits 5', (x) => (x.digits = 5)],
++    ['digits -1', (x) => (x.digits = -1)],
++    ['digits 1.5', (x) => (x.digits = 1.5)],
++  ])('%s', (_name, change) => {
++    expect(() => writeSie4(small(change))).toThrow(RangeError);
++  });
++});

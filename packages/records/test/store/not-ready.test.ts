@@ -221,6 +221,22 @@ describe.each(STORAGES)('stored computed fields being recalculated, %s storage',
     }
   });
 
+  it('refuses a second grouping (thenBy) on a filling field with field_not_ready at thenBy', async () => {
+    const { tenant, db } = await world();
+    await filling(tenant);
+    const e = await errorOf(
+      storeOf(db, schema).totals({
+        typeId: type.id,
+        measures: [{ fn: 'count' }],
+        groupBy: { field: id.secret },
+        thenBy: { field: id.double },
+      }),
+    );
+    expect(e).toBeInstanceOf(FieldNotReadyError);
+    expect((e as FieldNotReadyError).fieldId).toBe(id.double);
+    expect((e as FieldNotReadyError).issues).toEqual([{ path: 'thenBy', code: 'field_not_ready' }]);
+  });
+
   it('counts ready with an old hash as not ready', async () => {
     const { tenant, db, a } = await world();
     await setState(tenant, type, id.double, hashOf(schemaWith({ factor: 3 }), id.double), 'ready');
