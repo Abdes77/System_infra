@@ -28,6 +28,7 @@ import { INBOX_META_HOOK_PATH } from '../../../src/routes/inbox-hooks.ts';
 import { type TestApp, testApp } from '../../../src/testing.ts';
 import { INBOUND_FIXTURES as MESSENGER_FIXTURES, mid } from '../messenger/fixtures.ts';
 import {
+  grantFeatures,
   type InboxTenant,
   inboxTenant,
   type MetaChannel,
@@ -60,6 +61,9 @@ const tenants: KpiTenant[] = [];
 
 async function kpiTenant(index: number): Promise<KpiTenant> {
   const t = await inboxTenant(`kinb4${index}`);
+  // Every job a stored message starts runs to its end: without the key the runner skips `inbox.reply`
+  // (the tenant's AI settings are off, so it answers nothing).
+  await grantFeatures(t.tenantId, ['inbox.ai.reply']);
   const whatsapp = await metaChannel(t, 'whatsapp', { externalId: uniqueGraphId() });
   const messenger = await metaChannel(t, 'messenger', { externalId: uniqueGraphId() });
   const instagram = await metaChannel(t, 'instagram', { externalId: uniqueGraphId() });
@@ -196,32 +200,41 @@ describe(`Meta webhook (${FULL ? 'KINB4, 300 webhooks' : 'short form, 30 webhook
         bodies.push(body as unknown as Envelope);
       }
     }
-    const want: NormalizedInbound[] = [];
-    for (const body of bodies) {
-      want.push(...expected(body, now));
-      expect((await post(body)).status).toBe(200);
-    }
-    // The source's fixtures that carry a customer message: most of them.
-    expect(want.length).toBeGreaterThan(30);
     const channelOf: Record<string, string> = {
       whatsapp: t.whatsapp.id,
       messenger: t.messenger.id,
       instagram: t.instagram.id,
     };
-    const staged = await inbound(t);
-    expect(staged).toHaveLength(want.length);
-    for (const message of want) {
-      const row = staged.find(
-        (r) =>
-          r.external_id === message.externalMessageId &&
-          r.channel_id === channelOf[message.channel],
+    // In parts, the jobs run after each: every message stored starts several jobs of one tenant
+    // (each event of its records has its own), and the harness takes a few of a tenant per pass,
+    // so all of them at once need more passes than `runJobsUntilIdle` allows before it says stuck.
+    const PART = 20;
+    const want: NormalizedInbound[] = [];
+    for (let from = 0; from < bodies.length; from += PART) {
+      const posted: NormalizedInbound[] = [];
+      for (const body of bodies.slice(from, from + PART)) {
+        posted.push(...expected(body, now));
+        expect((await post(body)).status).toBe(200);
+      }
+      want.push(...posted);
+      const staged = await inbound(t);
+      expect(staged).toHaveLength(want.length);
+      for (const message of posted) {
+        const row = staged.find(
+          (r) =>
+            r.external_id === message.externalMessageId &&
+            r.channel_id === channelOf[message.channel],
+        );
+        expect(row, `${message.channel} ${message.kind} staged`).toBeDefined();
+        expect(shape(row?.payload as NormalizedInbound)).toEqual(shape(message));
+      }
+      const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+      expect(ran.filter((r) => r.outcome !== 'done').map((r) => `${r.job} ${r.outcome}`)).toEqual(
+        [],
       );
-      expect(row, `${message.channel} ${message.kind} staged`).toBeDefined();
-      expect(shape(row?.payload as NormalizedInbound)).toEqual(shape(message));
     }
-
-    const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
-    expect(ran.filter((r) => r.outcome !== 'done').map((r) => `${r.job} ${r.outcome}`)).toEqual([]);
+    // The source's fixtures that carry a customer message: most of them.
+    expect(want.length).toBeGreaterThan(30);
     const states = new Map<string, number>();
     for (const row of await inbound(t)) states.set(row.state, (states.get(row.state) ?? 0) + 1);
     expect(Object.fromEntries(states)).toEqual({ stored: want.length });

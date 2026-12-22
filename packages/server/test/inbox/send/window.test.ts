@@ -28,6 +28,7 @@ import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { WHATSAPP_MEDIA_HOST } from '../../../src/connectors/index.ts';
 import { type InboxBindings, publishedSchema, readBinding } from '../../../src/inbox/binding.ts';
 import type { NormalizedInbound } from '../../../src/inbox/channels/contract.ts';
+import { releaseLead } from '../../../src/inbox/handoff/locks.ts';
 import { ingestStaged } from '../../../src/inbox/ingest.ts';
 import { parseMetaMessagingWebhook } from '../../../src/inbox/messenger/webhook.ts';
 import { GRAPH_HOST } from '../../../src/inbox/meta/graph.ts';
@@ -212,7 +213,8 @@ beforeAll(async () => {
 
   ws = await crmWorkspace('standard');
   admin = ws.members.admin;
-  await grantFeatures(ws.tenantId, ['inbox.core']);
+  // `inbox.ai.reply`: a member approves a draft of the AI (its settings stay off).
+  await grantFeatures(ws.tenantId, ['inbox.core', 'inbox.ai.reply']);
   const bound = await answer(app.as(admin.session, ws.host).call('inbox.settings.bind', undefined));
   expect(bound.status).toBe(200);
   const schema = await publishedSchema(ws.tenantId);
@@ -343,6 +345,9 @@ async function queue(
     };
   }
 }
+
+/** The hold of a member's message lifted, as `inbox.conversations.release` does. */
+const release = (c: Conversation) => inChange(t.db, (tx) => releaseLead(tx, [c.conversationId]));
 
 /** What the rule says for one case: `sent` or refused. */
 function expected(kind: MetaKind, age: Age, author: 'member' | 'ai', message: 'text' | 'template') {
@@ -512,6 +517,9 @@ describe('the messaging window (KINB5)', () => {
         for (const message of ['text', 'template'] as const) {
           const want = expected(c.kind, c.age, author, message);
           const label = `${c.kind} ${c.age} ${author} ${message}`;
+          // The member's message before it held the lead (TINB3S07), so the AI's would be withheld
+          // (`skipped`), not judged by the window: the member gives the lead back.
+          if (author === 'ai') await release(c);
           const queued = await queue(c, author, message);
           if ('refused' in queued) {
             // Only a template off WhatsApp is refused when queued: the job has the window.
@@ -541,6 +549,43 @@ describe('the messaging window (KINB5)', () => {
       .map((body) => (body.recipient as { id: string }).id);
     expect(tagged.length).toBeGreaterThan(0);
     expect(new Set(tagged)).toEqual(new Set([conversationOf('messenger', 'between').customer]));
+  });
+
+  it("a draft of the AI a member approved keeps the AI's window: refused after 24 hours, no human-agent tag", async () => {
+    const sentBodies = () => wa.sent().length + meta.sent().length;
+    const { store } = await inboxRecords(t.tenantId);
+    for (const kind of KINDS) {
+      for (const age of ['inside', 'between'] as const) {
+        const c = conversationOf(kind, age);
+        const label = `${kind} ${age} approved draft`;
+        const { messageId } = await queueOutbound(
+          t.db,
+          { userId: null, staffId: null, requestId: newId() },
+          {
+            conversationId: c.conversationId,
+            author: 'ai',
+            text: 'We can come by on Monday.',
+            draft: { turnId: newId() },
+          },
+          store,
+        );
+        const approved = await call('inbox.messages.approveDraft', { messageId });
+        expect(approved.status, `${label}: ${JSON.stringify(approved.data)}`).toBe(200);
+        const before = sentBodies();
+        await runSend(sendContext(messageId));
+        if (age === 'inside') {
+          expect((await outRow(messageId))?.state, label).toBe('sent');
+          expect(sentBodies(), label).toBe(before + 1);
+          if (kind !== 'whatsapp') expect(meta.sent().at(-1)?.tag, label).toBeUndefined();
+        } else {
+          expect(await outRow(messageId), label).toMatchObject({
+            state: 'failed',
+            error_code: 'inbox_window_closed',
+          });
+          expect(sentBodies(), label).toBe(before);
+        }
+      }
+    }
   });
 
   it('a WhatsApp template goes out as a template with its parameters; the record keeps the rendered text', async () => {
