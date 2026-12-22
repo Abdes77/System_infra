@@ -53,6 +53,20 @@ wrote is rewritten (autobuild/CHAIN.md, rule 4).
   or a suite row) when TS6AS12's reading changed that verdict: change that cell only, and add one
   line to docs/DECISIONS.md naming the row (docs/DECISIONS.md, TS6A plan, review round 1).
 
+## Notes after the merge of main and its review
+
+- The review (autobuild/reports/TS6AmergeMain.review.md, finding 7): `docs/contracts/tenancy.md` §3
+  points at the columns of `platform.databases` in docs/ARCHITECTURE.md section 3. List them there,
+  with their meaning.
+- `purgeTenantData` and the statements of the change feed and the dated parts go through
+  `openTenantPool` and `tenantStatement`; they set no tenant and make no `hosting.enter` call. Say so.
+- The portal API answers `TENANT_MOVING` too (packages/server/src/portal). `records.exportCsv` is a
+  read that writes one audit row, so it answers `TENANT_MOVING` in a read-only window.
+- `docs/RUNBOOK.md`, the release order: platform 3000 and 3002 and tenant 3001 are applied before the
+  new code serves (`pnpm db:migrate` first), because every tenant transaction calls `hosting.enter`.
+- `docs/THREAT_MODEL.md` already has this track's rows (HS-1 to HS-6, CF-TS6A-1).
+- New ids in docs/HUMAN_TODO.md carry the track id (`TS6A`).
+
 ## Notes from the TS6AS09 integration
 
 - Section 4 text: the credential cache key includes a digest of `DATABASE_SECRET_KEYS` (never the
@@ -75,7 +89,7 @@ wrote is rewritten (autobuild/CHAIN.md, rule 4).
 
 ## Done when
 
-- `pnpm verify` exits 0
+- `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0 (documents only: the full `pnpm verify` ran in TS6AS12 and runs again on GitHub)
 - `node autobuild/steps/ts6a-checks.mjs docs` exits 0 (the words above are there; the shared documents lost no line)
 - `node tools/checks/report.mjs` exits 0
 - `node autobuild/steps/ts6a-checks.mjs nosecret` exits 0 (no URL with a password, no key value)

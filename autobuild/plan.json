@@ -564,7 +564,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs the commands and records readings, repairs nothing; the probes, the strict run and the floor check it, so no review.",
+      "why": "Runs each long suite once to its end and records it; the gate checks the recorded results against the newest code commit (autobuild/COORDINATION.md section 7). Repairs nothing, so no review.",
       "depends_on": [
         "TS6AS11"
       ],
@@ -574,17 +574,24 @@
       ],
       "checks": [
         "node autobuild/steps/ts6a-checks.mjs suites",
-        "node tools/checks/kpi-log.mjs KDB1 && node tools/checks/kpi-log.mjs KDB2 && node tools/checks/kpi-log.mjs KDB10",
+        "node autobuild/steps/ts6a-checks.mjs fullrun TS6AS12",
         "node autobuild/steps/ts6a-checks.mjs cases",
         "node autobuild/steps/ts6a-checks.mjs testtime",
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only hosting,registry,test:split,kpi:k1,kpi:k2,kpi:k4,frozen:reviewed,e2e-gate:reviewed,test:e2e --strict",
-          "timeout_s": 6500
-        },
+        "node autobuild/steps/ts6a-checks.mjs split",
+        "node autobuild/steps/ts6a-checks.mjs accepted",
+        "node tools/checks/kpi-log.mjs KDB1 && node tools/checks/kpi-log.mjs KDB2 && node tools/checks/kpi-log.mjs KDB10",
         "node tools/accept/run.mjs --floor",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
-          "timeout_s": 2000
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         }
       ],
       "protect": [
@@ -600,7 +607,8 @@
         "playwright.config.ts",
         "package.json"
       ],
-      "review": null
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "TS6AS13",
@@ -619,7 +627,19 @@
       "checks": [
         "node autobuild/steps/ts6a-checks.mjs docs",
         "node tools/checks/report.mjs",
-        "node autobuild/steps/ts6a-checks.mjs nosecret"
+        "node autobuild/steps/ts6a-checks.mjs nosecret",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
       ],
       "protect": [
         "packages",
@@ -637,7 +657,8 @@
       "review": {
         "model": "opus",
         "effort": "medium"
-      }
+      },
+      "skip_verify": true
     }
   ]
 }

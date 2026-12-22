@@ -74,6 +74,7 @@ const TRACK_TESTS = [
   /^tools\/db\/databases\.test\.ts$/,
   /^packages\/server\/test\/request-path\/tenant-moving\.test\.ts$/,
   /^packages\/server\/test\/isolation\/hosting\.test\.ts$/,
+  /^packages\/server\/test\/portal\/tenant-moving\.test\.ts$/,
   /^packages\/server-admin\/test\/hosting-refusal\.test\.ts$/,
 ];
 const BUDGET_S = 90;
@@ -104,6 +105,10 @@ function walk(dir, out = []) {
   }
   return out;
 }
+
+/** When the newest commit that changed code was made, in ms. */
+const codeAt = () =>
+  Date.parse(git('log', '-1', '--format=%cI', 'HEAD', '--', 'packages', 'apps', 'templates', 'e2e', 'tools/db', 'tools/kpi').trim());
 
 const [probe, arg] = process.argv.slice(2);
 
@@ -258,8 +263,43 @@ if (probe === 'contract') {
       fail(`a value of DATABASE_SECRET_KEYS: ${line.trim().slice(0, 80)}`);
     }
   }
+} else if (probe === 'fullrun') {
+  // One full `pnpm verify` ran to its end after the newest code commit with no failed test, and
+  // the report says so (autobuild/COORDINATION.md section 7).
+  const rep = report('.tmp/verify/vitest.json');
+  if (rep.success !== true || rep.numFailedTests !== 0) fail(`the verify run has ${rep.numFailedTests} failed test(s)`);
+  if (!((rep.numPassedTests ?? 0) > 50000)) fail(`only ${rep.numPassedTests} tests passed: not a full run`);
+  if (!(rep.startTime > codeAt())) fail('the verify run is older than the newest code commit');
+  if (!/^Verify: exit 0\b/m.test(read(`autobuild/reports/${arg}.md`))) fail(`autobuild/reports/${arg}.md has no line "Verify: exit 0"`);
+} else if (probe === 'split') {
+  // The full split run ran after the newest code commit; the only failures are the nine that main
+  // 6befe96f has without this track (autobuild/reports/TS6AmergeMain.md).
+  const rep = report('.tmp/split.json');
+  const known = {
+    'packages/db/test/contract/sql-isolation.test.ts': 4,
+    'packages/server/test/health/ready-route.test.ts': 3,
+    'packages/server/test/online/1415_money_default_entity.test.ts': 1,
+    'tools/money/test/default-entities.test.ts': 1,
+  };
+  if (!((rep.numPassedTests ?? 0) > 50000)) fail(`only ${rep.numPassedTests} tests passed: not a full run`);
+  if (!(rep.startTime > codeAt())) fail('the split run is older than the newest code commit');
+  for (const f of rep.testResults ?? []) {
+    const rel = relPath(f.name ?? '');
+    const bad = (f.assertionResults ?? []).filter((a) => a.status === 'failed');
+    if (f.status === 'failed' && bad.length === 0) fail(`${rel} failed to run`);
+    if (bad.length > (known[rel] ?? 0)) fail(`${rel}: ${bad.length} failed (${bad.map((a) => a.title).join('; ')}), main has ${known[rel] ?? 0}`);
+  }
+} else if (probe === 'accepted') {
+  // Every suite this track must pass is recorded as passed after the newest code commit.
+  const list = JSON.parse(read('docs/acceptance/suites.json') || '[]');
+  const ids = ['hosting', 'registry', 'kpi:k1', 'kpi:k2', 'kpi:k3', 'kpi:k4', 'kpi:k5', 'kpi:k6', 'kpi:k7', 'frozen:reviewed', 'e2e-gate:reviewed', 'test:e2e'];
+  for (const id of ids) {
+    const e = list.find((x) => x.id === id);
+    if (e?.result !== 'pass') fail(`${id} is not recorded as passed (${e?.result ?? 'no entry'})`);
+    else if (!(Date.parse(e.at) > codeAt())) fail(`${id} was recorded before the newest code commit`);
+  }
 } else {
-  fail('usage: node autobuild/steps/ts6a-checks.mjs contract <step> | cases [report] | testtime [report] | suites | docs | nosecret');
+  fail('usage: node autobuild/steps/ts6a-checks.mjs contract <step> | cases [report] | testtime [report] | suites | docs | nosecret | fullrun <step> | split | accepted');
 }
 
 if (problems.length > 0) {
