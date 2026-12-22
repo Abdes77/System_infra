@@ -32,7 +32,9 @@ the answer that must follow, before the code. Later steps run the cases; at acce
   concrete (tenants T1, T2, accounts, amounts, instants, zones) so that a builder can set them up without asking, `expect` checkable
   (answer code, rows, requests sent, alarm code), `step` the step of the plan that runs it, an id of autobuild/plan.json after this
   one. That step's gate asks for it (`attacks --step`), so give each case to the first step that can really run it: a case that
-  needs only the database functions to TADSS05a, 10a or 11a, one that needs a platform to a step after TADSS08a.
+  needs only the database functions to TADSS05a, 05b, 05c, 10a or 11a, one that needs a platform to a step after TADSS08a.
+  **`attacks --complete` accepts only a step whose checks in the plan have `attacks --step <its id>` and that stands no later than
+  TADSS28**: a case anywhere else would never be asked for.
 - `cases.ts` exports `attackCase(id): AttackCase` (an unknown id throws). A test runs a case by calling it with the **literal** id:
   `node autobuild/steps/tads-checks.mjs attacks --all` finds the calls and is part of TADSS32's gate.
 - At least the nine groups of the spec, each item of a group at least one case, and at least 60 cases. Add from what the reviews of
@@ -49,7 +51,7 @@ the answer that must follow, before the code. Later steps run the cases; at acce
 
 - `cases.test.ts`: ids unique and well formed, each group present, every member filled, `attackCase` throws for an unknown id
 - `node autobuild/steps/tads-checks.mjs attacks --complete` passes: at least 60 cases, the nine groups, every `step` a later step of
-  the plan
+  the plan that runs `attacks --step` and is no later than TADSS28
 - the report lists per group what was left out and why (`Left out:`)
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/attacks/cases.test.ts` passes, and so do the other
   commands of the plan for this step

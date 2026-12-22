@@ -31,14 +31,17 @@ The spending of every account is read when it is due, by whichever way its platf
 
 - `spans.ts`, pure: what to read next for an account from `figures_read_at`, `figures_through`, kind, zone, settle hours and
   `figureDays`; oldest first, at most 28 days a run. **A `watch` span starts at the first day that was not settled at the previous
-  `figures_read_at`**, not at `now` (none: the account's first day); it is the `mustStartBy` of `completeRead` (TADSS22a). A gap
-  over 28 days is closed by several runs of one reading, and only its end moves `figures_read_at`.
+  `figures_read_at`**, not at `now`. None yet: the account's first day, for a **connected** account the `from` of Q41.1135 point 2
+  (first day of the week that holds the 1st of the month, in the account's zone), for a **managed** one the day it was opened
+  (`opened_at`); it is the `mustStartBy` of `completeRead` (TADSS22a). A gap over 28 days is closed by several runs of one reading,
+  and only its end moves `figures_read_at`.
 - `levelsNeeded`: `campaign`, and `account` at a platform that hides campaigns (TikTok).
 - `figures.ts` (pages) and `report.ts` (submit, poll with 20 s doubled to 5 minutes, at most 2 hours, download at once; `done`
   without a link: no rows). "Too much data" (`100/1487534`, `response_too_large`, `truncated`) asks for half the days, down to one.
 - **At TikTok, and wherever the wire offers it, level `account` is read beside `campaign`**: campaigns that are in no list spend too
   (NOTES, TADT). The difference is kept, not explained away.
-- Job `advertising.read-figures` (`bulk`), one per tenant, up to 5 accounts at a time, slices of 4 seconds.
+- Job `advertising.read-figures` (`bulk`), `ads_due_begin` for `figures` first and `ads_due_done` last (TADSS05a), one per tenant,
+  up to 5 accounts at a time, slices of 4 seconds.
 - A campaign id without a mirror row makes structure due.
 
 ## Done when
@@ -46,6 +49,8 @@ The spending of every account is read when it is due, by whichever way its platf
 - `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, the span after 5 dead days, LinkedIn in `UTC`
 - both ways on the simulated platforms: complete, stopped at each point, halved, failed after 2 hours
 - `figures_read_at` is the instant before the first page also through the job
+- an account connected on the 20th with 900 spent since the 1st and a limit of 1,000: after the first reading the guard refuses a
+  raise that needs more than the 100 left
 - the job dead for 5 days, then one `watch`: the guard's verdict counts every day in between
 - TikTok: spending of an unlisted campaign is in the account's row
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/figures.test.ts

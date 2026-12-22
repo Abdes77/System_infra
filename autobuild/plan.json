@@ -319,7 +319,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/jobs/test/schedules-due.test.ts packages/jobs/test/schedules.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/jobs/test/schedules-due.test.ts",
      "timeout_s": 1200
     },
     {
@@ -327,7 +327,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "git diff --exit-code origin/main -- packages/jobs/test/schedules.test.ts",
+     "cmd": "git diff --exit-code $(git merge-base origin/main HEAD) -- packages/jobs/test/schedules.test.ts",
      "timeout_s": 300
     },
     {
@@ -377,7 +377,9 @@
    "model": "opus",
    "effort": "high",
    "why": "Tenant tables that hold who may spend what; the isolation and restore lists must be complete, and a wrong column is expensive once a migration has run.",
-   "depends_on": [],
+   "depends_on": [
+    "TADSS02a"
+   ],
    "covers": [
     "Q41.1111",
     "Q41.1112",
@@ -608,12 +610,12 @@
   },
   {
    "id": "TADSS05a",
-   "title": "[free] Platform tables: routes and due tenants",
+   "title": "[free] Clock check and due tenants",
    "milestone": "M1",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Definer functions decide which tenant owns an advertising account; races and a wrong tenant id are the risk, and an independent review is required for them.",
+   "why": "Definer functions that answer ids of all tenants and decide by a time they are given; a lost wake-up leaves a tenant unwatched, and an independent review is required for them.",
    "depends_on": [
     "TADSS02a"
    ],
@@ -627,7 +629,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-routes.test.ts packages/db/test/ads-due.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/restore/outside.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-due.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/restore/outside.test.ts",
      "timeout_s": 1200
     },
     {
@@ -758,6 +760,80 @@
    ]
   },
   {
+   "id": "TADSS05c",
+   "title": "[free] Platform tables: routes",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Definer functions decide which tenant owns an advertising account; races and a wrong tenant id are the risk, and an independent review is required for them.",
+   "depends_on": [
+    "TADSS05a"
+   ],
+   "covers": [
+    "Q41.1117"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-routes.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/restore/outside.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm db:migrate",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test packages/db packages/server-admin/test/export-delete",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS05c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS05c 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS05c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS05c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
    "id": "TADSS12a",
    "title": "[free] Rates, split, ceiling, reading the funds",
    "milestone": "M1",
@@ -766,6 +842,7 @@
    "effort": "high",
    "why": "Arithmetic on limits under a transaction: one wrong rounding lets a tenant spend more than its budget, so opus and an independent review.",
    "depends_on": [
+    "TADSS02a",
     "TADSS03a",
     "TADSS07a"
    ],
@@ -905,7 +982,7 @@
    "depends_on": [
     "TADSS02a",
     "TADSS03a",
-    "TADSS05a",
+    "TADSS05c",
     "TADSS07a"
    ],
    "covers": [
@@ -1179,8 +1256,8 @@
    "effort": "high",
    "why": "Until TADO builds a screen this command is how staff stop, seal and cap all advertising, so it must do exactly what it says and leave a trace.",
    "depends_on": [
-    "TADSS05a",
-    "TADSS05b"
+    "TADSS05b",
+    "TADSS05c"
    ],
    "covers": [
     "Q41.1117",

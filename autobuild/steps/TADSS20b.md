@@ -32,8 +32,9 @@ follows its share.
 
 - Job `advertising.end-days`: due (`ads_due`, kind `end_days`) at the **earlier** of the hour after 02:00 of the first account's
   zone on the next day and 23:00 local on the nearest `plan_last_day` of any account that needs the pause below; also when TADSS19d
-  makes it due after money arrived. Each run ends with `ads_due_done`, takes the row lock on `ads_settings` before it reads, and the
-  daily run calls `dailyUpkeep` (TADSS20a).
+  makes it due after money arrived. Each run begins with `ads_due_begin`, before it reads anything, and ends with `ads_due_done`
+  (TADSS05a: put wakes, begin takes, done moves later); it takes the row lock on `ads_settings` before it reads, and the daily run
+  calls `dailyUpkeep` (TADSS20a).
 - **When to move** (NOTES section 8, TADK). Everywhere but Google: fewer than 21 days left, to the earlier of `fundedUntil` and 35
   days, never past the plan's last day, only later than now. **At Google, where a move starts the month's allowance anew, only on
   the 1st to 3rd of a month** (35 days from the 1st reach past the 3rd of the next), and on another day only when the end day lies
@@ -53,7 +54,7 @@ follows its share.
 - Meta, Microsoft, TikTok, LinkedIn: one change per campaign, looped over ad groups
 - the pause on the last day of two accounts in Kiritimati and Pago Pago: each from 23:00 of its own day, also when the job missed
   it; a version saved and not launched changes nothing
-- no funds: pause; funds arrive: moved the same hour
+- no funds: pause; funds arrive: moved the same hour, also when they arrive during a run
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans/end-days.test.ts` passes, and so do the other
   commands of the plan for this step: `pnpm kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks

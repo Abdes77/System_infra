@@ -15,7 +15,7 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
 - tools/staff/owner.mjs lines 1 to 260 and tools/staff/test/owner.test.ts lines 1 to 80 (a staff command: arguments, target, audit
   row)
 - packages/server-admin/src/audit.ts (`staffAudit`)
-- packages/db/migrations/platform/4117_ads_platform_state.sql
+- packages/db/migrations/platform/{4117_ads_platform_state,4119_ads_routes}.sql
 
 ## Owns
 
@@ -32,10 +32,12 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
 - `pnpm ads:switch -- <command> --staff <email> --reason <text> [--platform <p>|all] [--target dev|test|e2e]`; commands `show`,
   `stop`, `start`, `seal`, `unseal`, `close-breaker`, `exposure --usd <whole dollars>|none`. `--staff` must be an active staff user;
   without `--reason` nothing but `show` runs.
-- `stop` and `start` write the row and then make every tenant with a route due for `watch` (`ads_due_put`, pages of 100): each
+- `stop` and `start` write the row and then make every tenant with a live route due for `watch` (`ads_due_put`, pages of 100): each
   tenant's own watchdog writes its pauses. The command says how many.
-- **`seal` means that nothing at all is sent, pauses too.** While any route of kind `account` exists on that platform it is refused
-  unless `--while-running` is given; the refusal says what sealing does and that campaigns run on to their end day.
+- **`seal` means that nothing at all is sent, pauses too.** While any live route of kind `account` exists on that platform it is
+  refused unless `--while-running` is given; the refusal says what sealing does and that campaigns run on to their end day.
+- **A live route** is one with `released_at is null and not kept_closed`: a route given back, and one kept after a managed account
+  was closed, count for neither command.
 - `close-breaker` also clears one opened for ever. `exposure none` means no managed spending.
 - One transaction per command with its row in `platform.staff_audit` (action `advertising.platform.<command>`, target the platform,
   before and after). Repeating a command changes nothing and says so. Exit 0, 1 with a code, 2 for bad arguments. It prints no
@@ -44,7 +46,8 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
 ## Done when
 
 - `ads-platform-switch.test.ts` in a scratch database of its own (contract section 4), never the shared one: each command, its audit
-  row, repetition, a platform and `all`, an unknown staff user, the refusal of `seal` and its flag, due rows of three tenants, bad
+  row, repetition, a platform and `all`, an unknown staff user, the refusal of `seal` and its flag, only a released and a
+  `kept_closed` route on the platform: `seal` runs without the flag and `stop` wakes nobody, due rows of three tenants, bad
   arguments
 - `free` passes
 - `node autobuild/steps/tads-checks.mjs tests tools/test/ads-platform-switch.test.ts` passes, and so do the other commands of the

@@ -29,8 +29,9 @@ and treated by who owns the account.
 
 ## Interfaces and what is settled
 
-- Job `advertising.read-structure` (`bulk`), resumable by `ads_reads.cursor` under a lease; `jobs.ts` registers it with
-  `advertising.core`; `packages/server/src/jobs/index.ts` gets the one line.
+- Job `advertising.read-structure` (`bulk`), resumable by `ads_reads.cursor` under a lease; its first act is `ads_due_begin` for
+  `structure`, its last `ads_due_done` (TADSS05a); `jobs.ts` registers it with `advertising.core`;
+  `packages/server/src/jobs/index.ts` gets the one line.
 - Each page is written in a transaction that first takes the row lock on `ads_settings`, then reads what is in flight: so it cannot
   write over a change claimed a moment before.
 - The rules of Q41.1160. The first reading of a TikTok answer without a known budget leaves it unknown; it is never guessed.

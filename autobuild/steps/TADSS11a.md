@@ -12,7 +12,7 @@ by one tenant even when a process dies half way.
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
-- packages/db/migrations/platform/4115_ads_core.sql (the functions' comments), packages/db/migrations/tenant/4110_ads_accounts.sql
+- packages/db/migrations/platform/4119_ads_routes.sql (the functions' comments), packages/db/migrations/tenant/4110_ads_accounts.sql
 - packages/server/src/schedule/calendly.ts (a route claimed around a tenant commit, and given back)
 - packages/server/src/connectors/store.ts lines 90 to 140
 - packages/server/src/advertising/wire.ts (`AdsPlatform`)
@@ -34,18 +34,29 @@ by one tenant even when a process dies half way.
 - `rows.ts`: `AdsAccountRow` (all columns, camel case, money as numbers, dates as text), `readAccount(db, id)`, `readAccounts(db, {
   closed? })`, `lockAccounts(tx, ids)` in order of id. Another tenant's id: null.
 - `routes.ts`: `withRoute(db, { platform, kind, externalId, accountId }, commit)`: claims with a new claim id and `adsNow()`, runs
-  `commit`, and when `commit` throws: the answer was `new`: releases with **its own** claim id (a second click of the same tenant
-  has replaced it, then nothing goes); it was `held`: leaves the route, and puts it back on the account id of the tenant's own row
-  when there is one. `taken`: `AccountInUse`, which names nobody. A crash leaves a route of the same tenant: harmless to it, cleared
-  by `tidyRoutes(db, now)` of this file, which TADSS20a calls daily: a route claimed over an hour ago that no row of the tenant may
-  keep (next point) is released, by its claim id; a route with the wrong account id is put right, never released. It ends with
-  `ads_routes_clear`.
-- **Routes at the end of an account** (settled by the chain session, TADM Q41.1251 corrected; one DECISIONS line):
-  `releaseRoutes(db, accountId, now)`, called after the closing is committed: a **connected** account gives its route `account`
+  `commit`. **A commit whose answer was lost throws too, and its row may exist.** So after a throw it first reads the tenant's rows
+  for that platform and external id. The answer was `new`, the read succeeded and no row may keep the route (next point but one):
+  releases with **its own** claim id (a second click of the same tenant has replaced it, then nothing goes). There is a row, or the
+  read fails: the route stays, and `tidyRoutes` decides later. It was `held`: leaves the route, and puts it back on the account id
+  of the tenant's own row when there is one. `taken`: `AccountInUse`, which names nobody. A crash leaves a route of the same tenant:
+  harmless to it, cleared by `tidyRoutes`.
+- `tidyRoutes(db, now)`, which TADSS20a calls daily, works both ways and answers `{ lost: accountId[] }`. A route claimed over an
+  hour ago that no row of the tenant may keep (next point) is released, by its claim id; a route with the wrong account id is put
+  right, never released. An account that is not closed and holds no route (`account`, and `page` when it has one) claims it again;
+  `taken`: its id is in `lost`, and TADSS20a raises the alarm. A route that is kept only for a closed managed account and lacks
+  `kept_closed` gets it. It ends with `ads_routes_clear`.
+- **Routes at the end of an account** (settled by the chain session, TADM Q41.1251 corrected; one DECISIONS line): `routeClaims(db,
+  accountId)` reads the claim ids of that account's routes **before** the closing commit, and `releaseRoutes(db, { accountId,
+  claims, now })` runs after it, with only those claim ids and never one it looks up: a reconnect, or a second account taking the
+  Page in between, has put a new claim id, and nothing happens to it. The rule: a **connected** account gives its route `account`
   back, unless the tenant has or had the same platform account as a managed one; a **managed** one never does, so nobody else can
-  connect it; the route `page` goes back for both, **last**, unless another account of this tenant that is not closed uses the Page.
+  connect it, and its route is marked instead (`ads_route_remove` with `p_keep`), as is a connected one's that stays for that
+  reason; the route `page` goes back for both, **last**, unless another account of this tenant that is not closed uses the Page.
   TADI later puts its last read of leads before the Page's route: keep that one place. `tidyRoutes` follows the same rule: a closed
   managed account keeps its route `account`.
+- **Time in the tests**: `now` stays the real one (the functions refuse another); the hour, the 2 minutes and the 100 days are
+  tested by moving `claimed_at` and `released_at` back as the migrator, or in a scratch database with the row of `ads_test_clock`
+  (contract section 4).
 - `managed.ts`: `registerManagedAccount(db, actor, input)` (differs from the spec's `(tx, input)`: TADSS07a says why).
   `input.accountId` is **given** (a `newId()` of the caller): TADM claims the Page's route for the account before its row exists.
   The same id a second time with the same values answers the row that is there; with other values it is refused; without an id one
@@ -67,9 +78,12 @@ by one tenant even when a process dies half way.
   for another tenant after 2 minutes; the route was ours before: it stays; two registrations of one tenant at once, in both orders
   of their commits, end with one row and its route; `tidyRoutes` beside a new claim of the same key; a stop between claim and
   commit: the same tenant can register again, another cannot until it is tidied (contract section 4 says how a kill is tested)
-- `releaseRoutes`: connected closed: `account` goes; managed closed: `account` stays, also after `tidyRoutes`, and another tenant
-  cannot connect it; the same tenant connects its closed managed account and closes it again: the route stays; `page` goes for both;
-  `page` stays while a second account of the tenant uses it
+- **a fault seam that throws after the commit**: the row exists and the route stays; the same with the read after it failing;
+  `tidyRoutes`: an open account without a route gets it back, and is in `lost` when another tenant has it
+- `releaseRoutes`: connected closed: `account` goes; between the closing commit and the release a reconnect of the same account, and
+  a second account taking the Page: both keep their route; managed closed: `account` stays with `kept_closed`, also after
+  `tidyRoutes`, and another tenant cannot connect it; the same tenant connects its closed managed account and closes it again: the
+  route stays; `page` goes for both; `page` stays while a second account of the tenant uses it
 - `managed.test.ts`: every refusal; an id given, given again, none
 - `life.test.ts`: every transition of Q41.1123 and every other one refused; two errors 9 and 11 minutes apart
 - `rows.test.ts`: tenant B reads none

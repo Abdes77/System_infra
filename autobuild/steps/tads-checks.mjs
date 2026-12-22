@@ -8,7 +8,7 @@
 // tests <path>...       `pnpm test` of these files or folders: each exists and ran, all green; nothing skipped in a file that
 //                       is named here or belongs to the track
 // attacks [--complete|--step <id>|--all|<id>...]  the attack cases: without an argument, the list of what runs; --complete, the
-//                       set itself (60 cases, nine groups, known steps); --step, --all or ids, those run as `attackCase('<id>')`
+//                       set itself (60 cases, nine groups, each step runs `attacks --step` and is no later than TADSS28); --step, --all or ids, those run as `attackCase('<id>')`
 // proof <name> [<step>] a long proof (KAD1, KAD2, KAD2-planted, KAD3, KAD11, KAD12): a recorded run on exactly this code
 //                       counts, with <step> only one made in that step; else it runs now and is recorded
 // report <step> <l>...  the step report has a line that starts with each given text
@@ -176,14 +176,21 @@ const commands = {
     const text = roots.flatMap(walk).filter((f) => /\.tsx?$/.test(f) && !f.startsWith(`${dir}/`)).map(read).join('\n');
     const run = new Set([...text.matchAll(/attackCase\(\s*'([^']+)'/g)].map((m) => m[1]));
     for (const id of run) need(known.has(id), `attackCase('${id}') names no case`);
-    const plan = json('autobuild/plan.json')?.steps?.map((x) => x.id) ?? [];
+    const steps = json('autobuild/plan.json')?.steps ?? [];
+    const plan = steps.map((x) => x.id);
+    const asks = new Set(steps.filter((x) => x.checks?.some((c) => (c.cmd ?? '').includes(`attacks --step ${x.id}`))).map((x) => x.id));
     let wanted = args.filter((x) => !x.startsWith('--'));
     if (args[0] === '--complete') {
       need(cases.length >= 60, `only ${cases.length} attack cases, at least 60 expected`);
       need(known.size === cases.length, 'an id stands twice');
       for (const g of ['routes', 'foreign-ids', 'claim', 'door', 'people', 'lying-platform', 'clock', 'others-money', 'leaks'])
         need(files.some((f) => { const x = json(f); return x?.group === g && x.cases?.length > 0; }), `group ${g} is missing or empty`);
-      for (const c of cases) need(plan.indexOf(c.step) > plan.indexOf('TADSS02a'), `${c.id}: step "${c.step}" is no later step of the plan`);
+      for (const c of cases) {
+        const at = plan.indexOf(c.step);
+        need(at > plan.indexOf('TADSS02a'), `${c.id}: step "${c.step}" is no later step of the plan`);
+        need(at <= plan.indexOf('TADSS28'), `${c.id}: step "${c.step}" stands after TADSS28`);
+        need(at < 0 || asks.has(c.step), `${c.id}: the checks of step "${c.step}" have no attacks --step ${c.step}`);
+      }
     } else if (args[0] === '--all') wanted = [...known];
     else if (args[0] === '--step') {
       need(plan.includes(args[1]), `attacks --step: "${args[1]}" is no step of the plan`);

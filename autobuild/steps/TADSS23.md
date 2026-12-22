@@ -32,9 +32,9 @@ safety pause ends by itself when its cause has ended, one campaign after another
 
 - Job `advertising.watch` with a schedule every 60 s and `due: (limit, databaseId) => platformApi().ads_due_tenants('watch', limit,
   databaseId, adsNow())`; the schedules of `figures`, `structure` and `end_days` get theirs here too.
-- Order of a run: stops of platform and everything first (write this tenant's pauses), then figures, structure when older than 6
-  hours, input, `watchSpend`, act, `next_watch_at`, `ads_due_done` with `nextCheckMinutes` (not `ads_due_put`: it only wakes). The
-  input is built with the row lock on `ads_settings` held.
+- Order of a run: `ads_due_begin` before anything is read, stops of platform and everything first (write this tenant's pauses), then
+  figures, structure when older than 6 hours, input, `watchSpend`, act, `next_watch_at`, `ads_due_done` with `nextCheckMinutes` (not
+  `ads_due_put`: put wakes, begin takes, done moves later). The input is built with the row lock on `ads_settings` held.
 - A reading that fails: `watchSpend` runs with the old `figuresReadAt`, so `blind` comes by the clock.
 - `total` pauses all accounts, `funds` all managed ones, in one transaction through `stopIn`. Nobody is paused because a month
   turns.
@@ -51,7 +51,8 @@ safety pause ends by itself when its cause has ended, one campaign after another
 - a dead platform for 25 hours: `blind`; a dead job for 10 days: no month passes its limit
 - interval 180, 60, 15; made due by a lower limit and a person's change
 - two watch jobs of one tenant at once; a raise recorded while the input is built
-- over a simulated day a calm tenant is watched 8 times, not 144; a wake-up during a run is not lost
+- over a simulated day a calm tenant is watched 8 times, not 144; a wake-up during a run is not lost, also when the send of its
+  claim is dropped because the run still goes on
 - 40 tenants due at once (its own database): 40 jobs, no walk over all tenants
 - each cause ends as the table says over 40 days on the set clock; a limit that fits two of three campaigns: two start; at most 4
   starts of one account in a day

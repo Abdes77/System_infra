@@ -14,7 +14,7 @@ still spend; and it opens the breaker when failures pile up, without letting one
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
 - docs/design/part-41.md lines 321 to 332 (4.9) and the rows `ads_exposure`, `ads_platforms` of section 7
-- packages/db/migrations/platform/4115_ads_core.sql and packages/db/test/ads-routes.test.ts (TADSS05a: style and lists)
+- packages/db/migrations/platform/4115_ads_core.sql and packages/db/test/ads-due.test.ts (TADSS05a: style and lists)
 
 ## Owns
 

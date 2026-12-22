@@ -33,8 +33,8 @@ A tenant can find and connect an advertising account and Page it can prove it ma
   `account_in_use`, `not_usable`, `currency_unknown`. `getAccount` with `cap: null` says nothing about spending and is stored as "no
   cap known". The first structure read is made due, not awaited.
 - `disconnect.ts`: writes the safety changes with `stopIn` (TADSS15b), closes only when no campaign of ours may be active and
-  nothing is in flight, and then calls `releaseRoutes` (TADSS11a); at `lost_access` at once, with the names of the campaigns to
-  pause by hand.
+  nothing is in flight: `routeClaims` before the closing commit, `releaseRoutes` with those claims after it (TADSS11a); at
+  `lost_access` at once, with the names of the campaigns to pause by hand.
 - A connected account without its platform's feature key: `feature_off`.
 
 ## Done when
@@ -42,7 +42,8 @@ A tenant can find and connect an advertising account and Page it can prove it ma
 - per platform a discovery with an empty first page and a same cursor
 - connect: another tenant's connection, a connection of another platform, an account the connection cannot see, twice, two tenants
   at once
-- disconnect with 0, 1 and 3 active campaigns and with access lost
+- disconnect with 0, 1 and 3 active campaigns and with access lost; a reconnect between the closing commit and the release keeps its
+  route
 - two connects of one tenant at once, both orders
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/accounts/discover.test.ts
   packages/server/test/advertising/accounts/connect.test.ts packages/server/test/advertising/accounts/identity.test.ts

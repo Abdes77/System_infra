@@ -63,8 +63,8 @@ tenant restore and covered by the isolation tests.
 
 ## Out of scope
 
-- Any code that reads or writes the tables (TADSS11a, TADSS12a). The two platform tables design section 7 lists under 4110:
-  TADSS05a, TADSS05b.
+- Any code that reads or writes the tables (TADSS11a, TADSS12a). The platform tables design section 7 lists under 4110: TADSS05a,
+  TADSS05b, TADSS05c.
 
 ## Review
 

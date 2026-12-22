@@ -36,7 +36,8 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
 - A nearer end day refused at Google: the end day stays, the pause of TADSS20b does the work.
 - Basis `plan` and `staff`: only shown.
 - `dailyUpkeep(db, actor, now)`, called by TADSS20b's job: with the row lock on `ads_settings` held, the exact exposure (`exact:
-  true`); then `clearOld` (TADSS22a) and `tidyRoutes` (TADSS11a), each in transactions of its own.
+  true`); then `clearOld` (TADSS22a) and `tidyRoutes` (TADSS11a), each in transactions of its own. For every account in its `lost`
+  (open here, its route with another tenant): `adsAlarm` (TADSS05d) with the code `wrong_account`, and nothing is changed.
 
 ## Done when
 
@@ -44,7 +45,7 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
 - a refusal that repeats for 30 days makes at most one change a day
 - basis `plan`, `staff`: nothing written
 - exposure written while a claim raises it, in both orders; cleaning keeps changes in flight; a lost route is freed, one with a
-  wrong account id put right, one claimed again stays
+  wrong account id put right, one claimed again stays; an open account whose route another tenant holds raises one alarm
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/refused.test.ts
   packages/server/test/advertising/upkeep.test.ts` passes, and so do the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks

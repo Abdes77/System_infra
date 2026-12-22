@@ -39,10 +39,12 @@ spent" shrinking. How the pages are fetched comes later (TADSS22b).
   today and every level of `levelsNeeded` is complete (at TikTok `account` too), `figures_read_at` = `startedAt` and
   `figures_through` = the last day over in the account's zone. **`startedAt` is the instant before the first page was asked for, not
   the end.** A half reading changes neither, and neither ever moves backwards.
-- **`mustStartBy` is the first day that was not settled at the previous `figures_read_at`**, or the account's first day when there
-  is none; the caller works it out with the kernel's settle hours (TADSS22b) and passes the `figures_read_at` it used as
-  `judgedFrom`: another value in the row by now means no move. Measured at `now` instead, a reading after five dead days would make
-  the days nobody read count as settled at whatever stood there.
+- **`mustStartBy` is the first day that was not settled at the previous `figures_read_at`**, or, when there is none, the account's
+  first day: for a connected account the `from` of Q41.1135 point 2 (the first day of the week that holds the 1st of this month, in
+  the account's zone: what was spent before we came counts against the month), for a managed one the day it was opened; the caller
+  works it out with the kernel's settle hours (TADSS22b) and passes the `figures_read_at` it used as `judgedFrom`: another value in
+  the row by now means no move. Measured at `now` instead, a reading after five dead days would make the days nobody read count as
+  settled at whatever stood there.
 - It answers the campaign ids that have a figure and no row in `ads_objects`: the caller makes structure due.
 - `core/keep.ts`: `clearOld(db, actor, { now })`, slices of 1,000, answers `{ more }`: figures and changes older than 25 months,
   reads 90 days, versions with their plan, plans 25 months after `ended`; never a change in `sending`, `unknown` or with `partial`.
@@ -55,7 +57,8 @@ spent" shrinking. How the pages are fetched comes later (TADSS22b).
 - `figures-store.test.ts`: a reading in one go, stopped and resumed, taken over after the lease, two workers; a day that lost a row;
   a correction; each broken figure; a half reading leaves both columns; `daily` from 10:00 finishing after a `watch` from 10:05
   changes none of its rows; five dead days, then a short reading: `figures_read_at` stays, then a reading over the gap moves it;
-  TikTok without level `account`; 10^15 clicks; tenant B sees nothing
+  TikTok without level `account`; an account connected on the 20th and never read: a span from the 20th leaves `figures_read_at`
+  null, one from the given first day sets it; 10^15 clicks; tenant B sees nothing
 - `keep.test.ts`: the sum of archive and rows is the same before and after each slice, also when it is stopped between slices;
   changes in flight stay
 - `free` passes

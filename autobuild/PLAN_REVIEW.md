@@ -2,8 +2,8 @@
 
 Written by the planning agent on 22 December 2026. Three critics read the first plan (60 steps): A architecture, B step design, C
 model and cost. Their findings, the chain session's points and what five later specs expect of this track are taken in below. The plan
-has 57 steps now: 16 free, 41 after TADK and TADH are in `main`. `node autobuild/ab.mjs validate`: no errors, no warnings. A second
-review follows.
+has 58 steps now: 17 free, 41 after TADK and TADH are in `main`. `node autobuild/ab.mjs validate`: no errors, no warnings. The
+second and last round stands at the end; where it changes a line of the first, the second round is right.
 
 ## Decided before the critics
 
@@ -15,8 +15,8 @@ review follows.
 ## A. Architecture
 
 - A1 applied. TADSS03b: `attempt` without an upper bound, new column `unapplied`; TADSS15a: the limit of 5 counts read-backs only, `failed → ready` and `refused → ready` for a safety change; tests with 50 attempts and 12 `again`; TADSS19c: 60 failures.
-- A2 applied in another way. TADSS05a: `ads_due_put` wakes and sets `woken`, a claim clears it, `ads_due_done` writes a later time only while it is clear. The review compared the claimed time, but a scheduled job is not told it (`QueueJobData` has no place). Same effect; TADSS23 uses it.
-- A3 applied in another way. TADSS05a: a claim id (`newId()`) instead of comparing account id and `claimed_at`, because a `timestamptz` loses its microseconds in JavaScript. TADSS11a: a route is released only with its own claim id and only when it was new; `tidyRoutes` compares platform and external id and repairs a wrong account id; tests in both commit orders.
+- A2 applied in another way, and corrected by D1. TADSS05a: `ads_due_put` wakes and sets `woken`, a claim clears it, `ads_due_done` writes a later time only while it is clear. The review compared the claimed time, but a scheduled job is not told it (`QueueJobData` has no place). Same effect; TADSS23 uses it.
+- A3 applied in another way. TADSS05c: a claim id (`newId()`) instead of comparing account id and `claimed_at`, because a `timestamptz` loses its microseconds in JavaScript. TADSS11a: a route is released only with its own claim id and only when it was new; `tidyRoutes` compares platform and external id and repairs a wrong account id; tests in both commit orders.
 - A4 applied. TADSS22a: `mustStartBy` and `judgedFrom`, all of `levelsNeeded` complete; TADSS22b: spans start from the previous `figures_read_at`; test with 5 dead days and a guard verdict.
 - A5 applied. TADSS22a: conditional upsert, the two columns never move back, the interleaving is a test.
 - A6 applied. TADSS15a refuses to end a `partial` row unsettled; TADSS15c: `effect.ts` with `applyEffect` and `settlePartial`; TADSS16 records through it; tests with 1 of 3 and 2 of 3 ad groups.
@@ -33,14 +33,14 @@ review follows.
 ## B. Step design
 
 - B1 applied. Every step names its test files by full path; `tests` fails for a file that does not exist and for a skipped test in a named file.
-- B2 applied. Contract section 4, "A database of its own"; named in TADSS05a, 05b, 19b, 00, 08a (`startWorld`), 15c, 23.
+- B2 applied. Contract section 4, "A database of its own"; named in TADSS05a, 05b, 05c, 19b, 00, 08a (`startWorld`), 15c, 23.
 - B3 applied. TADSS05b: scratch database, fifty real connections, the sentence about the outer lock is gone.
 - B4 applied as decided. No two builders; the "Beside" lines and that part of contract section 5 are gone.
-- B5 applied. TADSS05a, 10a, 11a depend on TADSS02a and read its files.
+- B5 applied. TADSS05a, 05c, 10a, 11a depend (05c through 05a) on TADSS02a and read its files.
 - B6 applied. `attacks --step <id>` in 50 gates, `--complete` in TADSS02a, `--all` in TADSS28 and 32. A case may move to a later step with a DECISIONS line.
 - B7 applied. TADSS01 has a review on opus high, `verified` and `owed`.
 - B8 applied, see A10.
-- B9 applied. TADSS05a and 05b own `isolation/platform-api.test.ts` with cases of their own; both functions in `ACROSS_TENANTS`.
+- B9 applied. TADSS05a and 05b own (05c needs none: its functions name a tenant) `isolation/platform-api.test.ts` with cases of their own; both functions in `ACROSS_TENANTS`.
 - B10 applied. Both briefs state the rights of `erp_client` and `erp_admin` and test both.
 - B11 applied. `ads-due.test.ts` in a scratch database; TADSS23's 40 due tenants too.
 - B12 applied. `free` reads every file the track changed and refuses feature keys.
@@ -72,26 +72,26 @@ review follows.
 - TADG's closing: its refusal codes are traits of the simulator (TADSS08a) and are read by class (TADSS10b); interest targets on Demand Gen fail visibly (TADSS09b); `WIRE_NOTES` are on the reading lists; `maxResults` 450 is TADC's and TADG2's.
 - `platform` in every `ReportRow`: TADSS25b, with test and DECISIONS line.
 - Routes when an account closes (settled): `releaseRoutes` in TADSS11a with a test per case, called by TADSS11b.
-- **Who held a route and since when** (TADI Q41.1604): TADSS05a builds `held_since`, `released_at`, the release instead of a deletion, the 2 minutes, the clearing after 100 days and the time as an argument from the start, together with A3 and A15; two tenants race around the release in a test; the Fable line names it. `ads_routes_clear` takes the tenant id and is called by `tidyRoutes`, so no function deletes across tenants.
+- **Who held a route and since when** (TADI Q41.1604): TADSS05c builds `held_since`, `released_at`, the release instead of a deletion, the 2 minutes, the clearing after 100 days and the time as an argument from the start, together with A3 and A15; two tenants race around the release in a test; the Fable line names it. `ads_routes_clear` takes the tenant id and is called by `tidyRoutes`, so no function deletes across tenants.
 
 ## What the later specs expect (points 1 to 20)
 
 1. TADSS18a (`dates`).
 2. TADSS05a: nine kinds of `ads_due`, constant `ADS_DUE_KINDS`, compared with the database.
 3. TADSS05d: all thirteen codes in 4118, constant `ADS_ALARM_CODES`, compared with the database.
-4. `ads_reads.kind` `terms` (TADSS04), `ads_routes.kind` `hook` (TADSS05a), `ads_accounts.first_active_at` (TADSS03a, set in TADSS16). The columns `leads_off_at`, `events_off_at`, `public_off_at`, `updated_by` stay with their tracks.
+4. `ads_reads.kind` `terms` (TADSS04), `ads_routes.kind` `hook` (TADSS05c), `ads_accounts.first_active_at` (TADSS03a, set in TADSS16). The columns `leads_off_at`, `events_off_at`, `public_off_at`, `updated_by` stay with their tracks.
 5. TADSS11a: optional `accountId` and `parentExternalId`; `setAccountStatus(tx, …)` with `requested → closed`; `setManagedFacts(tx, …)`.
 6. TADSS10b: `ReadEnv`, four kinds of answer, optional `pageId`.
 7. Not built: TADA adds `keepBudgets`; `launchPlan` takes an object (TADSS18b).
 8. Not built: `registerHeldFunds` is TADM's; TADSS13's builder takes one object.
 9. Not built: the `ads_due_put` calls are the later tracks' lines; one clear place each (contract section 4).
 10. TADSS20b: at Google end days move on the 1st to 3rd, on another day only when the end lies before the 4th of the next month; the test asks when it moved. At the other platforms it stays "under 21 days left", on any day.
-11. TADSS05a: "put wakes, done moves later"; `dueLimit` is TADI's.
+11. TADSS05a: "put wakes, begin takes, done moves later" (D1); `dueLimit` is TADI's.
 12. TADSS25b: `platform`, and the key of `by: 'ad'` rows: our ad id, or `other:<platform>`.
 13. TADSS25b: `OutcomeFigure` and `outcomesOf`.
 14. TADSS03b: `wait_reason` and the new `cancel_reason` with a format check only; TADSS15a: the typed lists. `pace` and `form` are later.
 15. TADSS15b: cause `system_<code>` and `endSystemStop`; never over a stop by staff or the tenant, nor `changed_outside`.
-16. TADSS05a and 11a, as settled. `held_since` does what `created_at` was asked for. Added: a connected account keeps the route when the tenant has or had the same account as a managed one, else the managed rule could be walked round.
+16. TADSS05c and 11a, as settled. `held_since` does what `created_at` was asked for. Added: a connected account keeps the route when the tenant has or had the same account as a managed one, else the managed rule could be walked round.
 17. Not built: the three ports are TADM's; identity, status and sweep are one function each.
 18. Not built: `leadForm` and its read-back are TADI's; steps and read-back branch by action kind (TADSS09a, 17).
 19. Not built: pace is TADP's, which adapts the histories.
@@ -102,3 +102,23 @@ review follows.
 `tests` fails for a missing file and for a skipped test; `attacks --step`, `--all` and `--complete` fail for an uncovered case, too few cases, a
 missing group and an unknown step; `free` and `scope` fail for a planted feature key and a foreign file, and pass for event topics and
 `advertising.manage`; `proof` takes a record on the same code only, and only of the same step when one is named.
+
+## Second round, 22 December 2026: 12 findings, all accepted
+
+Architecture:
+
+- D1 applied. TADSS05a: `ads_due_tenants` leaves `woken`, the new `ads_due_begin(tenant_id, kind)` clears it as the first act of a run; test with the lost send. Used in TADSS14, 20b, 22b, 23; contract section 4 has the rule for later kinds; TADSS06 agrees.
+- D2 applied. TADSS11a: `routeClaims(db, accountId)` before the closing commit, `releaseRoutes(db, { accountId, claims, now })` after it; TADSS11b calls both. Tests: a reconnect and a second account taking the Page, each between commit and release.
+- D3 applied. TADSS11a: after a throw the tenant's rows are read; a release only when that read worked and no row may keep the route. `tidyRoutes` works both ways and answers `lost`; TADSS20a raises `wrong_account` for it. "No row" is read as "no row that may keep the route": the closed row of a connected account does not count, else a failed reconnect would hold the route.
+- D4 applied. The first day stands in TADSS22a (contract of `mustStartBy`) and 22b (`spans.ts`); the test with 900 spent, a limit of 1,000 and the refused raise is in TADSS22b, which stands on the guard input of TADSS13.
+- D5 applied. TADSS05c: column `kept_closed`, set through `ads_route_remove(…, p_keep)` so that it stays five functions, cleared by a put; TADSS11a sets it at the closing; TADSS19b counts only live routes, in `stop`, `start` and `seal`.
+
+Step design:
+
+- E1 applied, with one addition. An ordinary run has no database `b`: `scratchQueue({ databaseId: 'b' })` throws `DbEnvError`. The brief says which variables the test sets first; tried on 22 December 2026, it works.
+- E2 applied. TADSS03a and 12a depend on TADSS02a.
+- E3 applied. `attacks --complete` and the brief of TADSS02a; tried: passes for TADSS05c and 28, fails for 02a, 02b, 29a, 33 and an unknown step.
+- E4 applied. TADSS05c, 11a and contract section 4.
+- E5 applied. `$(git merge-base origin/main HEAD)` in plan and brief of TADSS06.
+- E6 applied. TADSS05a (`4115`: clock check, due) and TADSS05c (`4119`: routes); 11a and 19b on 05c, 10a reads `4119`; an owed line in each. TADSS05c stands after 05b.
+- E7 applied. TADSS25b says it.

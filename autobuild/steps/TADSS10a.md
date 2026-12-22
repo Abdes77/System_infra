@@ -12,7 +12,7 @@ TADSS10b gives it to the door.
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
-- packages/db/migrations/tenant/4113_ads_objects.sql, platform/4115_ads_core.sql
+- packages/db/migrations/tenant/4113_ads_objects.sql, platform/4119_ads_routes.sql
 - packages/server/src/advertising/accounts/{rows,routes}.ts
 - docs/design/part-41.md lines 938 to 942
 - for the forms of ids: `git show origin/claude/final-build-tadh:packages/server/src/advertising/transport/accounts.ts` lines 1 to

@@ -75,8 +75,8 @@ merge.
    `string` there (the tables check it); TADSS05d changes that to `AdsPlatformKey`.
 2. **Alarms.** The code list is a check of `platform.ads_alarms` and the type `AdsAlarmCode`, not the function, and a row wants a
    tenant and one of six platforms. `ads_alarm_note` therefore grows by a migration of its own, `4118` (TADSS05d), not in `4115`.
-3. **Migration numbers.** `4115` routes and due; `4116` the permission (after the merge); `4117` platforms, exposure, failures;
-   `4118` alarm codes; `4119` free. The spec has the first and third in one file; split for size and review.
+3. **Migration numbers.** `4115` the clock check and due; `4116` the permission (after the merge); `4117` platforms, exposure,
+   failures; `4118` alarm codes; `4119` routes. The spec has `4115`, `4117` and `4119` in one file; split for size and review.
 4. **Staff names.** TADH's test wants `advertising.read`, `advertising.money` as the last two of `STAFF_PERMISSIONS`:
    `advertising.manage` stands before them. TADH writes no name into the row `owner` (held by definition), TADY writes both; `4116`
    (TADSS26a, after the merge) writes `advertising.manage`.
@@ -102,11 +102,11 @@ merge.
 
 The plan's own additions, each for a rule that had no place: `ads_changes.wait_reason` (with `month_turn`) and `unapplied`,
 `ads_plans.running_version`, `ads_objects.end_day_moved` and `plan_last_day`, `ads_accounts.booked_through` and `access_error_at`,
-the third argument of `ads_exposure_put`, the functions `ads_breaker_open`, `ads_due_done`, `ads_routes_of`, `ads_routes_clear`, a
-claim id, `held_since` and `released_at` on routes (a release instead of a deletion, asked by TADI), the time as an argument of the
-functions that decide by it, the transitions `sending` and `unknown` to `waiting` and `failed` to `ready` for a safety change,
-`registerManagedAccount(db, actor, input)` instead of `(tx, input)` (a function inside another's transaction cannot see its
-rollback), and Q41.1198 as step TADSS18c after the switch, the stops and the figures it needs.
+the third argument of `ads_exposure_put`, the functions `ads_breaker_open`, `ads_due_begin`, `ads_due_done`, `ads_routes_of`,
+`ads_routes_clear`, a claim id, `held_since`, `released_at` and `kept_closed` on routes (a release instead of a deletion, asked by
+TADI), the time as an argument of the functions that decide by it, the transitions `sending` and `unknown` to `waiting` and `failed`
+to `ready` for a safety change, `registerManagedAccount(db, actor, input)` instead of `(tx, input)` (a function inside another's
+transaction cannot see its rollback), and Q41.1198 as step TADSS18c after the switch, the stops and the figures it needs.
 
 ## Done when
 

@@ -36,6 +36,7 @@ the feature keys are not in `main` yet.
 
 ## Interfaces and what is settled
 
+- **Settled: not split, up to about 1,700 lines with tests is accepted.**
 - **Shapes.** Inputs are `z.strictObject`; amounts safe integers >= 0 (a budget > 0); currency three capitals; real days, `from <=
   to`, at most 400; ids uuids; external ids 1 to 200 characters without control characters; reasons 1 to 500. Names
   `advertisingPlatformSchema`, `advertisingReportRowSchema` with `AdvertisingReportRow` (Q41.1186, costs nullable, **and a member

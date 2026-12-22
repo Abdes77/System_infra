@@ -81,13 +81,18 @@ The gate (`owed`) asks for it after the review.
 - **Attack cases.** Each case of `test/advertising/attacks/*.json` names the step that runs it. The gate runs
   `attacks --step <step id>`: every case with your id must be called as `attackCase('<id>')` (that literal form) in a test. Find yours
   first: `grep -n '"step": "<step id>"' packages/server/test/advertising/attacks/*.json`. A case your step really cannot run gets a
-  later step as its `step`, with a line in docs/DECISIONS.md; never one that is built already.
+  later step as its `step`, with a line in docs/DECISIONS.md: one whose checks have `attacks --step` and that stands no later
+  than TADSS28, never one that is built already.
 - **A database of its own.** All test files share `erp_test`. A test file that commits a change to `platform.ads_platforms`
   (stop, seal, breaker, ceiling), depends on the sum of all exposure, counts failures of a platform, calls `ads_due_tenants`, or runs
   simulated days works in a scratch database made with `createFromScratchTemplate` (`@erp/db/testing`): once per file, in
   `beforeAll` with that hook's own time limit, dropped in `afterAll`. Patterns: `packages/db/test/dated/scratch.ts`,
   `packages/server-admin/test/staff-roles/scratch.ts`; for tests of the server after the merge `sim/world.ts` (TADSS08a). Nothing in
   `erp_test` is "put back afterwards": another file reads it in between.
+- **Time in tests of the platform functions.** They refuse a time more than 5 minutes from the real one. Outside a scratch database with
+  the row of `platform.ads_test_clock` keep `now` real and move the stored times back as the migrator.
+- **Runs that `ads_due` asks for**: put wakes, begin takes, done moves later. `ads_due_begin` is the first act of a run, before it
+  reads anything; `ads_due_done` the last (TADSS05a).
 - **Killing a process in a test.** A child that starts `tsx` takes 4 to 5 seconds under load, the limit of a whole test. Start it once in
   `beforeAll` and only kill and check in the case; or, where the brief says "a stop" or "a fault seam", throw at a seam in the
   same process and end the database connection.
