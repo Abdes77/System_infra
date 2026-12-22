@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-22 03:32: PR #105 (T06C follow-up: slow test, FINDINGS, DECISIONS) merged as 1c2cd8e5, on its green CI at d7f48a99 plus a clean merge of main 691aa9ae (T14S, chain A). That merge touched none of #105's three files. PR #107 (preview fix) failed e2e in builder-flow.spec.ts:151: the preview no longer draws a draft-only field's column. That is the repair's own effect, not a flake. Sent back to T12D: draw the draft's fields, keep record access and values on the published roles, re-review. The browser test is not changed.
+
 - 2026-12-22 03:01: T13F merged (PR #106, 694a913e); the lock is released. Main merged by chain B into #107 (f5a278d9, no conflict) and #105 (d7f48a99, FINDINGS only, both sides kept); both wait for GitHub CI. No place is free (T13F was already counted as closing; 10 running).
 
 - 2026-12-22 02:58: PR #107 opened by chain B (claude/final-build-t12d-preview, e4f1b819): T12D's handoff patch for main, applied with git am on d696835a. A preview uses the published roles, types and fields; the draft supplies only what is drawn. Frozen exploit test, CONTRACT lines, independent review approved. Its 22 removed expects asserted the old wider preview rights and are replaced by the opposite. The model id in the commit trailer was rewritten. Merge order after the T13F lock: #107 (security) and #105 (test only), whichever is green first.
