@@ -10,9 +10,11 @@ import {
   settleVoid,
 } from '../../../src/advertising/funds/invoice.ts';
 import {
+  Crash,
   change,
   claim,
   claimedCharge,
+  crashAt,
   type FundsRig,
   type FundsTenant,
   fundsRig,
@@ -131,6 +133,26 @@ describe('invoice: void at each point of a running attempt', () => {
       await expectNoUnseenPayment(tenant, charge.id, !isToldFirst);
     }
   });
+
+  it.each(['stored', 'opened', 'paid'] as const)(
+    'another try took over the draft and came to %s: its invoice is left to the void',
+    async (point) => {
+      const { db, tenant, charge } = await charged();
+      const [attempted] = await whileAt(
+        'draft',
+        (at) => attempt(db, charge, rig.deps(at)),
+        async () => {
+          // The lease ran out: the next try finds the draft, stores its id and dies later.
+          const next = await claim(db, charge.id, rig.now());
+          await expect(attempt(db, next, rig.deps(crashAt(point)))).rejects.toThrow(Crash);
+          await voided(db, charge.id);
+        },
+      );
+      expect(attempted).toBe('void');
+      expect(await settleVoid(db, charge.id, rig.deps())).toBe(point === 'paid' ? 'paid' : 'void');
+      await expectNoUnseenPayment(tenant, charge.id, point === 'paid');
+    },
+  );
 });
 
 describe('invoice: two processes', () => {

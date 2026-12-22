@@ -5635,6 +5635,8 @@ Choices of the steps:
 - TADYS06b: an invoice that somebody voided at Stripe is not taken from the customer's list; one whose id is stored is answered as it is, and `syncInvoice` (S07a) makes the row void.
 - TADYS06b: deleting a draft and voiding an invoice carry no idempotency key of ours: the state is read first, so a repeat does no harm.
 - TADYS06b: the footer is rewritten after reading Google's page: it says that we work as a third party, names the percentage, says that the fee comes on top of the budget on its own line, and links the page as Google's guide for advertisers. It stays English, as the whole catalog of this folder.
+- TADYS06b (review): an attempt whose id is refused deletes its draft only when the row does not hold that same id; else another try found the draft and stored it, and the void or that try ends it.
+- TADYS06b (review): for the live check (`pnpm test:live ads-funds`): no page of Stripe says whether the two items of a deleted draft are deleted with it or become pending items of the customer. Pending ones would be billed with the next invoice of its subscription, so this must be settled before the key goes on.
 
 ## Preview repair for main
 

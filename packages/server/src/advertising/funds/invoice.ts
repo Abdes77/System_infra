@@ -287,7 +287,10 @@ export async function ensureInvoice(
       id = await findOrDraft(stripe, db, row, attempt);
       const stored = await storeInvoice(db, row.id, id);
       if (stored !== 'stored') {
-        await deleteDraft(stripe, id);
+        // Another try may have found this same draft and stored it, even opened it: then it is the
+        // row's, and the void or that try ends it. Only a draft no row knows is deleted here.
+        const { stripeInvoiceId } = await db.read((tx) => chargeOf(tx, row.id));
+        if (stripeInvoiceId !== id) await deleteDraft(stripe, id);
         return stored;
       }
       await at?.('stored');
