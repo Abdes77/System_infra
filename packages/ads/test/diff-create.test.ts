@@ -340,6 +340,8 @@ describe('planChanges, end days', () => {
   it.each([
     ['an empty text', { 'acc-google': '' }],
     ['no day', { 'acc-google': 'never' }],
+    ['a day that does not exist', { 'acc-google': '2027-02-31' }],
+    ['a month that does not exist', { 'acc-google': '2027-99-01' }],
     ['a member of the prototype only', Object.create({ 'acc-google': LAST_DAY })],
   ])('takes %s for no entry', (_, entries) => {
     expect(diff(aPlan(), [], entries)).toEqual({
@@ -443,6 +445,9 @@ describe('planChanges, some of it exists', () => {
       expect(diff(plan, others)).toEqual(whole);
     }
     expect(diff(plan, [aLiveObject({ planKey: null })])).toEqual(whole);
+    // `null` is a key like any other: an object without a path is not the campaign of that name.
+    const named = accepted(aPlan({ campaigns: [aCampaign({ key: 'null' })] }));
+    expect(diff(named, [aLiveObject({ planKey: null })])).toEqual(diff(named));
   });
 
   it('does not take one kind for another', () => {
@@ -514,7 +519,7 @@ describe('planChanges, generated plans', () => {
     fc.assert(
       fc.property(cases, ({ plan, live, endDays }) => {
         accepted(plan);
-        const { changes } = diff(plan, live, endDays);
+        const { changes, problems } = diff(plan, live, endDays);
         const start = changes.findIndex(({ action }) => action.kind === 'set_status');
         const before = start < 0 ? changes : changes.slice(0, start);
         const last = start < 0 ? [] : changes.slice(start);
@@ -529,6 +534,23 @@ describe('planChanges, generated plans', () => {
           expect(endDays).toHaveProperty(accountId);
           expect(action.campaign).not.toHaveProperty('status');
         }
+        // None is left out unsaid: it is there, it is made, or a problem names it.
+        const own = new Set(
+          live.filter((o) => o.ours && o.planId === 'plan-1').map((o) => `${o.kind} ${o.planKey}`),
+        );
+        const isDated = ({ accountId }: PlanCampaign) => Object.hasOwn(endDays, accountId);
+        const isThere = ({ key }: PlanCampaign) => own.has(`campaign ${key}`);
+        const isWhole = (campaign: PlanCampaign) =>
+          isThere(campaign) &&
+          campaign.adGroups.every(({ key }) => own.has(`ad_group ${campaign.key}/${key}`));
+        expect(made).toEqual(
+          plan.campaigns.filter((c) => isDated(c) && !isThere(c)).map(({ key }) => key),
+        );
+        expect(problems.map(({ code, path }) => `${code} ${path}`)).toEqual(
+          plan.campaigns.flatMap((c, i) =>
+            isDated(c) || isWhole(c) ? [] : [`dates /campaigns/${i}`],
+          ),
+        );
         expect(last.map(({ action }) => action)).toEqual(
           made.map((planKey) => ({
             kind: 'set_status',

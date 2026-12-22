@@ -1,5 +1,6 @@
 // The difference between a saved plan and what exists (design 14.5; Q41.108): the ordered changes
 // that make the accounts what the plan says. What cannot be made is a problem, never left out unsaid.
+import { z } from 'zod';
 import { CAPABILITIES } from './capabilities.ts';
 import type { Change, ChangeAction, ChangeBasis, LiveObject } from './change.ts';
 import { adContentHash, changeKey, objectMarker, planPath } from './change.ts';
@@ -14,7 +15,8 @@ export interface PlanDiff {
 /** The most keywords in one change (Q41.108). */
 const KEYWORDS_IN_A_CHANGE = 100;
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** YYYY-MM-DD, only days that exist, as in a plan. */
+const day = z.iso.date();
 
 /** Finds the plan's own object of a kind at a path. */
 type Find = (kind: LiveObject['kind'], path: string) => LiveObject | undefined;
@@ -26,6 +28,8 @@ type Find = (kind: LiveObject['kind'], path: string) => LiveObject | undefined;
 function finder(ours: readonly LiveObject[]): Find {
   const found = new Map<string, LiveObject>();
   for (const object of ours) {
+    // Not at the path 'null', which is a key a plan may have.
+    if (object.planKey === null) continue;
     const name = `${object.kind} ${object.planKey}`;
     const other = found.get(name);
     if (other === undefined || countsBefore(object, other)) found.set(name, object);
@@ -54,10 +58,10 @@ function endDayFor(
 ): { endDay: string } | { reason: string } {
   const { accountId, startDay } = campaign;
   const ofAccount = Object.hasOwn(endDays, accountId) ? endDays[accountId] : undefined;
-  if (ofAccount === undefined || !DAY.test(ofAccount)) return { reason: 'no_end_day' };
+  if (ofAccount === undefined || !day.safeParse(ofAccount).success) return { reason: 'no_end_day' };
   let endDay = ofAccount;
-  for (const day of [campaign.endDay, live?.endDay ?? null]) {
-    if (day !== null && day < endDay) endDay = day;
+  for (const other of [campaign.endDay, live?.endDay ?? null]) {
+    if (other !== null && other < endDay) endDay = other;
   }
   return endDay < startDay ? { reason: 'ends_before_start' } : { endDay };
 }
