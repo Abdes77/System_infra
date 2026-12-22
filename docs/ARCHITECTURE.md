@@ -44,6 +44,7 @@ money         -> (none)
 tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
+ads-signals   -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -126,6 +127,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
+- `packages/ads-signals` imports nothing and has no dependency; no package may import it yet, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
+  purchasing it may import `@erp/script-sdk` types through the loop, and
+  `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -1622,6 +1627,81 @@ result types stay inside their modules. No function changes its input; every obj
   planted faults that the comparison must catch; `vat-generated.test.ts` runs 2,000 generated invoices
   (seed `0x17072026`) through `calculatePurchase` and `applyStatedTax`; `edge`, `surface` and
   `imports` have their own files (`imports.test.ts` keeps `src` free of workspace imports).
+
+## 6i. Advertising signals (track TADN)
+
+The sources are `docs/design/part-41.md` section 14.6 (the contract; it wins) and the track's spec
+`autobuild/SPEC.md` (Q41.201 to Q41.212). `packages/ads-signals` (`@erp/ads-signals`) is the pure
+arithmetic that turns dated advertising figures into answers such as "this wastes money" or "text B is
+better". No app and no package uses it yet; the policies (TADP) and the text tests (TADX) will. It has
+`"sideEffects": false`, one entry (`src/index.ts`), no `dependencies`, and `src` imports nothing but its
+own files. No table, procedure, job, feature key or screen. A **series** is the day points (spending,
+impressions, clicks, leads, customers, value) of one campaign, ad or keyword under one `id`. Money is in
+minor units; all figures of one call are in one currency; a day is `YYYY-MM-DD`.
+
+The files of `src`:
+
+- `index.ts`: exports by name the nine functions, `DEFAULTS` and the types, nothing else.
+- `types.ts`: the types of the contract.
+- `defaults.ts`: `DEFAULTS`, the frozen parameters of `pacing`, `waste`, `anomaly`, `fatigue`,
+  `compareRates` and `splitBudget`, by function name.
+- `check.ts`: the input checks, the limits and the allowed range of every parameter.
+- `number.ts`: `round6`, the order of texts, sums of whole numbers, the two-share z and the factor `LIFT`.
+- `day.ts`: day numbers and whether a day exists; the only file that may use `Date`.
+- `rates.ts`: `totals`, `rates`, `smoothedRate`.
+- `pacing.ts`: `pacing`.
+- `waste.ts`: `waste`.
+- `anomaly.ts`: `anomaly`.
+- `fatigue.ts`: `fatigue`.
+- `compare.ts`: `compareRates`.
+- `split.ts`: `splitBudget`.
+
+The functions (`p` is the whole set of parameters or absent):
+
+| Function | Question | Inputs | The rule that decides |
+| --- | --- | --- | --- |
+| `totals` | What did a series add up to? | series, `from`, `to` | the sum of every figure over the rows from `from` to `to`, both included; `days` counts the rows found, not the calendar days |
+| `rates` | Which shares and costs follow? | a `Totals` | click, lead and customer rate, cost per click, lead and customer, return on spend; `null` for a divisor of 0 or a quotient past the finite numbers |
+| `smoothedRate` | What rate to assume with few tries? | hits, tries, prior rate, weight | (hits + weight × prior rate) / (tries + weight); the prior rate when tries + weight is 0 |
+| `pacing` | Is the month's spending on course? | limit, spent, day, days of the month, daily budget; `p` | ratio = spent / (limit × day / days); `under` below `under`, `over` above `over`, else `on_course`; today is not one of the days left; a limit of 0 gives a ratio of spent + 1 and `over` only when something was spent |
+| `waste` | Does this spend money without enough leads? | spend, leads, target cost; `p` | λ = spend / (target cost × `tolerance`); probability = P(Poisson(λ) ≤ whole leads), summed from ratios of neighbouring terms without `Math.exp`; wasteful when spend ≥ `minSpendMinor` and probability < `alpha` |
+| `anomaly` | Does a day stand out from the days before it? | series, metric (`spend`, `clicks`, `leads`, `costPerClick`, `clickRate`), day; `p` | score = 0.6745 × (value − median) / MAD over the `window` days before; `high` at `threshold` or above, `low` at minus `threshold` or below; with a MAD of 0 the score is the threshold when the value is more than half the median away, else 0; `insufficient_data` without a value or below `minPoints` points |
+| `fatigue` | Has the click rate of an ad dropped for real? | series, today; `p` | the `recent` days before today against the `before` days before those; tired when both windows have `minImpressions`, the recent rate is at most (1 − `drop`) × the earlier one and z is at most −`z`; today is left out |
+| `compareRates` | Which of two shares is better, or is it too early to say? | two `{ tries, hits }`, days running; `p` | in this order: below `minTries`, `minHits` or `minDays`: `insufficient_data` (also after `maxDays`); z ≥ `z`: `b_better`; z ≤ −`z`: `a_better`; days < `maxDays`: `insufficient_data`; size of the difference (against the pooled share) below `sameWithin`: `no_difference`; else `inconclusive` |
+| `splitBudget` | How to share a budget among items? | items (daily, min, max, locked, clicks, leads, customers, spend), total; `p` | score = smoothed (leads + `customerWeight` × customers) per click × clicks per spend; wishes rank: total, locked items, min and max, `maxShift`, shares; no share below `floor` (or an even part, when that is less); an item there is no room for gets 0; when there is nothing to learn from, the present proportions stay and no floor applies; locked items above the total throw |
+
+Rules for every function (Q41.203):
+
+- Bad input throws `TypeError`: the function name, then the path of the first bad value, never the value
+  itself (`anomaly: series.days[3].clicks`). Inputs are never changed. Unknown members are ignored in
+  inputs and refused in `p`, whose members must be its own. Limits include 10^12 per figure
+  (`Number.MAX_SAFE_INTEGER` in a `Totals`), 4,000 rows and 1,000 items.
+- `round6` rounds to 6 decimals, halves away from zero, never `-0` (from 2^52 / 10^6 on it returns its
+  input). Every returned number that is not whole by nature has passed it, at the end of a calculation.
+  **Rounded values decide:** a calculated number is compared with a threshold after both sides are
+  rounded. `splitBudget` compares its shares unrounded.
+- Order: rows are sorted by `day` and items by `id` before anything is added up, by code units, never
+  with `localeCompare`; the result of `splitBudget` is sorted by `id`. A day is turned into a number with
+  `Date.UTC`; no time zone and no clock takes part.
+
+Same bytes on every machine (Q41.210): `src` may use `+ - * / %`, comparisons, `Math.abs`, `floor`,
+`ceil`, `min`, `max`, `sqrt`, `Number.isInteger`, `isSafeInteger`, `isFinite`, `MAX_SAFE_INTEGER`, and in
+`day.ts` `Date.UTC` and `new Date(n)`. `test/source.test.ts` refuses every other `Math` member, `**`, the clock, `Intl`, the locale
+methods, `toFixed`, `toPrecision`, `sort()` without a comparison, `process`, `globalThis`, `crypto` and
+module state that changes.
+
+The tests (`pnpm test packages/ads-signals`):
+
+- Fixed cases in `test/cases/`, run under happy-dom and under node.
+- `test/reference.ts` works the expected values out another way, without importing `src` (exact `bigint`
+  fractions, `simple-statistics` for median, MAD and the Poisson sum, the promises of a split), and checks
+  the cases and 1,000 generated inputs per function.
+- Generated inputs (`test/generate.ts`, seed 4106, 10,000 cases per function); `determinism.test.ts` repeats them in
+  five ways; 10,000 generated splits are held against the promises of Q41.209.
+- `test/golden.json` holds ten blocks of 1,000 cases with one SHA-256 per function; the answers are
+  compared under happy-dom, under node and in two child processes with another time zone and locale.
+- `imports.test.ts`, `source.test.ts` and `surface.test.ts` guard the imports, the allowed operations and
+  the exported names.
 
 ## 7. Permissions
 
