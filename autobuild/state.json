@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:36:50Z",
   "runner": "016VpDmpRwWrLqvLio2qFADb",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10SS04",
+    "phase": "build",
+    "attempt": 1,
+    "base": "c559e73adff88936a131bdef70fdc90772bde830",
+    "issued": true,
+    "issued_at": "2026-12-22T23:43:28Z"
+  },
   "steps": {
     "TS10SS01": {
       "status": "done",
@@ -32,7 +39,7 @@
     },
     "TS10SS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS10SS05": {
       "status": "todo",
@@ -62,5 +69,6 @@
     "TS10SS08"
   ],
   "watchdog": "trig_01NqEhyzXe5FXzjEgiPLaBp1",
-  "runner_started_at": "2026-12-22T21:36:53Z"
+  "runner_started_at": "2026-12-22T21:36:53Z",
+  "reason": "waits for TS10A in main"
 }
