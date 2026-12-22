@@ -39,6 +39,10 @@ const CLIENT = newId();
 const CLIENT_NAME = newId();
 const RATING = newId();
 const CLIENT_NOTE = newId();
+const SITE = newId();
+const SITE_NAME = newId();
+const SCORE = newId();
+const SITE_REF = newId();
 /** A field no type has: a condition over it does not compile. */
 const DROPPED = newId();
 
@@ -68,6 +72,10 @@ const RATED = newId();
 const BROKEN = newId();
 const BROKEN_CLIENTS = newId();
 const PARENTS = newId();
+const TWO_WAYS = newId();
+const SCORED = newId();
+const VIA_ONLY = newId();
+const CLIENTS_ONLY = newId();
 const yes = { allow: true };
 
 const VISIBLE_CLIENT = newId();
@@ -78,6 +86,9 @@ const objects = [
   field(CLIENT_NAME, CLIENT, 'x_cname', { type: 'text' }),
   field(RATING, CLIENT, 'x_rating', { type: 'number' }),
   field(CLIENT_NOTE, CLIENT, 'x_cnote', { type: 'text' }),
+  type(SITE, 'x_site', SITE_NAME),
+  field(SITE_NAME, SITE, 'x_sname', { type: 'text' }),
+  field(SCORE, SITE, 'x_score', { type: 'number' }),
   type(JOB, 'x_job', JOB_NAME),
   field(JOB_NAME, JOB, 'x_name', { type: 'text' }),
   field(STATE, JOB, 'x_state', { type: 'text' }),
@@ -88,6 +99,7 @@ const objects = [
   field(UNSEEN_USER, JOB, 'x_unseen', { type: 'user' }),
   field(CLIENT_REF, JOB, 'x_client', { type: 'reference', targetTypeId: CLIENT }),
   field(PARENT, JOB, 'x_parent', { type: 'reference', targetTypeId: JOB }),
+  field(SITE_REF, JOB, 'x_site_ref', { type: 'reference', targetTypeId: SITE }),
   // The admin: every job but the sealed ones, every client but one, no secret and no rating.
   role(BOSS, 'x_boss', {
     grants: { manageMembers: true },
@@ -102,6 +114,7 @@ const objects = [
         read: { allow: true, when: expr(ne(CLIENT_NAME, 'Nobody knows')) },
         fields: { [RATING]: 'hidden' },
       },
+      [SITE]: { read: yes, fields: { [SCORE]: 'hidden' } },
     },
   }),
   // The open jobs, the notes hidden, nothing exported.
@@ -174,6 +187,25 @@ const objects = [
   role(PARENTS, 'x_parents', {
     rules: { [JOB]: { read: { allow: true, via: [{ field: PARENT }] } } },
   }),
+  // The jobs of the clients above, or of the main site.
+  role(TWO_WAYS, 'x_two_ways', {
+    rules: {
+      [JOB]: { read: { allow: true, via: [{ field: CLIENT_REF }, { field: SITE_REF }] } },
+      [CLIENT]: { read: { allow: true, when: expr(ne(CLIENT_NAME, 'Gone')) } },
+      [SITE]: { read: { allow: true, when: expr(eq(SITE_NAME, 'Main')) } },
+    },
+  }),
+  // Sites by a score the admin cannot see.
+  role(SCORED, 'x_scored', {
+    rules: { [SITE]: { read: { allow: true, when: expr(gt(SCORE, 3)) } } },
+  }),
+  // One half of a link rule each.
+  role(VIA_ONLY, 'x_via_only', {
+    rules: { [JOB]: { read: { allow: true, via: [{ field: CLIENT_REF }] } } },
+  }),
+  role(CLIENTS_ONLY, 'x_clients_only', {
+    rules: { [CLIENT]: { read: { allow: true, when: expr(ne(CLIENT_NAME, 'Gone')) } } },
+  }),
   role(BROKEN, 'x_broken', {
     rules: { [JOB]: { read: { allow: true, when: expr(eq(NOTE, 'broken below')) } } },
   }),
@@ -197,7 +229,17 @@ const grouped = () => ws.members.limited;
 /** Open jobs beside a broken condition. */
 const unlucky = () => ws.mover;
 
-const jobs = { open: '', linked: '', none: '', sealed: '', nobody: '', child: '', secret: '' };
+const jobs = {
+  open: '',
+  linked: '',
+  none: '',
+  sealed: '',
+  nobody: '',
+  child: '',
+  secret: '',
+  high: '',
+  low: '',
+};
 
 interface Failure {
   code: string;
@@ -287,7 +329,15 @@ beforeAll(async () => {
   await client(VISIBLE_CLIENT, 'Acme', 5);
   await client(HIDDEN_CLIENT, 'Nobody knows', 5);
   const gone = (await client(newId(), 'Gone', 1)).id;
-  const job = async (state: string, clientId: string, secret: number, parent?: string) =>
+  const site = async (score: number) =>
+    (await store.create(SITE, { values: { [SITE_NAME]: 'Other', [SCORE]: score } })).id;
+  const job = async (
+    state: string,
+    clientId: string,
+    secret: number,
+    parent?: string,
+    siteId?: string,
+  ) =>
     (
       await store.create(JOB, {
         values: {
@@ -298,6 +348,7 @@ beforeAll(async () => {
           [SECRET]: secret,
           [CLIENT_REF]: clientId,
           ...(parent ? { [PARENT]: parent } : {}),
+          ...(siteId ? { [SITE_REF]: siteId } : {}),
         },
       })
     ).id;
@@ -307,6 +358,8 @@ beforeAll(async () => {
   jobs.none = await job('waiting', gone, 1);
   jobs.nobody = await job('waiting', HIDDEN_CLIENT, 1);
   jobs.child = await job('waiting', gone, 1, jobs.open);
+  jobs.high = await job('waiting', VISIBLE_CLIENT, 1, undefined, await site(5));
+  jobs.low = await job('waiting', VISIBLE_CLIENT, 1, undefined, await site(1));
   jobs.sealed = await job('sealed', VISIBLE_CLIENT, 42.5);
 }, 120_000);
 afterAll(() => resetLoaderCaches());
@@ -417,7 +470,7 @@ describe('access.explain', () => {
     }
     expect(byNone.record?.fields).toEqual([]);
     expect(byLink.record?.fields).toEqual([
-      ...[JOB_NAME, STATE, PRICE, DOUBLE, NOTE, CLIENT_REF, PARENT].map((f) => ({
+      ...[JOB_NAME, STATE, PRICE, DOUBLE, NOTE, CLIENT_REF, PARENT, SITE_REF].map((f) => ({
         field: f,
         visible: true,
       })),
@@ -613,6 +666,66 @@ describe('access.explain', () => {
     const secret = await explain(unlucky(), { recordId: jobs.secret });
     expect([actionOf(secret.total, 'read').holds, secret.record?.visible]).toEqual([null, null]);
     expect(secret).toEqual(await explain(unlucky(), { recordId: jobs.linked }));
+  });
+
+  it('takes no more of a role as proof than what the admin sees of it', async () => {
+    // Alone the role allows both jobs through the client, and neither through the site. Together
+    // the broken condition takes the clients away, and the sites are read by their score too,
+    // which the admin cannot see: the two jobs differ for the member, and the answers do not.
+    await hold(unlucky(), [TWO_WAYS, BROKEN_CLIENTS, SCORED]);
+    expect([await reads(unlucky(), jobs.high), await reads(unlucky(), jobs.low)]).toEqual([
+      true,
+      false,
+    ]);
+    const high = await explain(unlucky(), { recordId: jobs.high });
+    expect(actionOf(roleOf(high, TWO_WAYS), 'read')).toMatchObject({
+      holds: true,
+      branches: [
+        { field: CLIENT_REF, holds: true },
+        { field: SITE_REF, holds: false },
+      ],
+    });
+    expect([actionOf(high.total, 'read').holds, high.record?.visible]).toEqual([null, null]);
+    expect(high).toEqual(await explain(unlucky(), { recordId: jobs.low }));
+  });
+
+  it('allows nothing on a record in total when the read rule of all roles together is refused', async () => {
+    // Alone the role updates and exports the open job. The broken condition refuses the read
+    // rule as a whole, and without `read` no action holds on a record.
+    await hold(unlucky(), [OPEN, BROKEN]);
+    const e = await explain(unlucky(), { recordId: jobs.open });
+    expect(actionOf(roleOf(e, OPEN), 'update').holds).toBe(true);
+    expect(actionOf(e.total, 'update')).toMatchObject({ allow: true, holds: false });
+    expect(e.total.actions.every((a) => a.holds === false)).toBe(true);
+    const updated = await app.as(unlucky().session, ws.host).call('records.update', {
+      typeId: JOB,
+      id: jobs.open,
+      expectedVersion: 1,
+      values: { [JOB_NAME]: 'renamed' },
+    });
+    expect(updated.status).not.toBe(200);
+  });
+
+  it('is null only when what the admin cannot see decides', async () => {
+    // Read by the one role, updated by the other, whose own read rule the admin cannot see.
+    await hold(unlucky(), [LINKED, SECRETIVE]);
+    const split = await explain(unlucky(), { recordId: jobs.linked });
+    expect(actionOf(roleOf(split, SECRETIVE), 'update').holds).toBeNull();
+    expect(actionOf(split.total, 'read').holds).toBe(true);
+    expect(actionOf(split.total, 'update').holds).toBe(true);
+    // No role alone allows the job; two together do, whatever the third says.
+    await hold(unlucky(), [VIA_ONLY, CLIENTS_ONLY, SECRETIVE]);
+    const joined = await explain(unlucky(), { recordId: jobs.linked });
+    expect(actionOf(roleOf(joined, VIA_ONLY), 'read').holds).toBe(false);
+    expect(actionOf(joined.total, 'read')).toMatchObject({
+      holds: true,
+      branches: [{ field: CLIENT_REF, holds: true }],
+    });
+    expect(joined.record?.visible).toBe(true);
+    expect(await reads(unlucky(), jobs.linked)).toBe(true);
+    // Through a client the member does not see only the hidden secret is left to decide.
+    const none = await explain(unlucky(), { recordId: jobs.none });
+    expect([actionOf(none.total, 'read').holds, none.record?.visible]).toEqual([null, null]);
   });
 
   it('names a role variable of too many ids', async () => {

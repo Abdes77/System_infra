@@ -333,6 +333,11 @@ interface Verdict {
   allow: boolean;
   holds: boolean | null;
   branches: BranchExplain[];
+  /**
+   * The parts of the rule (its condition, or a single branch) that allow the record by what the
+   * asker sees; filled for a role's own policy, whose rule is a condition or a list of branches.
+   */
+  proven: AccessRule[];
 }
 interface Judged {
   /** The policy as its store applies it. */
@@ -341,11 +346,20 @@ interface Judged {
   verdicts: Map<string, Verdict>;
 }
 
+/** A rule that allows through this branch and by nothing else. */
+const branchRule = (branch: AccessBranch): AccessRule => ({
+  allow: true,
+  when: structuredClone(FALSE_WHEN) as never,
+  via: [branch],
+});
+
 /**
  * Asks a record store created as the member under `given` about every action. `provenBy` holds
- * the answers of the roles alone, for all of them together: a role that allows an action on the
- * record by what the asker sees proves it for the total, whatever the other roles read, as long as
- * its rules still hold beside the other roles' (`provenIn`).
+ * the answers of the roles alone, for all of them together: a part of a role's rule that allows
+ * the record by what the asker sees proves the action for the total, whatever the other roles
+ * read, as long as that part still allows the record under the total policy. Another role may
+ * break the read rule of a linked type (the store refuses a union as a whole), so every part is
+ * asked anew, and alone: a branch the asker does not see all of is never what an answer rests on.
  */
 async function judge(
   q: Question,
@@ -381,64 +395,68 @@ async function judge(
     return true;
   };
   /**
-   * Whether the record is allowed through this branch alone: a named action of its own under an
-   * otherwise unchanged policy, so the read rule (a self link's target rule among it) stays.
+   * Whether the member may read the record and this part of a rule allows it: a named action of
+   * its own under an otherwise unchanged policy, so every read rule (a self link's target rule
+   * among them) stays.
    */
-  const throughBranch = (branch: AccessBranch, recordId: string): Promise<boolean> => {
+  const holdsBy = (part: AccessRule, recordId: string): Promise<boolean> => {
     const entry = policy.types[type.id];
     if (entry === undefined) return Promise.resolve(false);
-    const only: AccessRule = { allow: true, when: structuredClone(FALSE_WHEN) as never };
-    only.via = [branch];
-    const types = { ...policy.types, [type.id]: { ...entry, actions: { branch: only } } };
-    return storeOf({ ...policy, types }).allows(type.id, 'branch', recordId);
+    const types = { ...policy.types, [type.id]: { ...entry, actions: { part } } };
+    return storeOf({ ...policy, types }).allows(type.id, 'part', recordId);
+  };
+  /** The parts of the roles' rules that may prove `action`: seen here, or proven for the role. */
+  const candidates = (action: string): AccessRule[] => {
+    const parts = provenBy.flatMap((role) => {
+      const { rule, proven } = verdictOf(role, action);
+      const isPlain = rule.allow === true && rule.via === undefined;
+      return isPlain && sight.leaves(type.id, policyLeaves(rule.when)) ? [...proven, rule] : proven;
+    });
+    return [...new Set(parts)];
   };
 
-  /**
-   * Whether what a role alone allows by what the asker sees holds in this policy too: that role's
-   * `read` and action rule, with the linked types read as this policy reads them. Another role may
-   * break the read rule of a linked type (the store refuses the union as a whole), and then only
-   * something the asker does not see could still allow the action, so nothing is proven.
-   */
-  const provenIn = async (action: string, recordId: string): Promise<boolean> => {
-    const entry = policy.types[type.id];
-    if (entry === undefined) return false;
-    for (const role of provenBy) {
-      const verdict = verdictOf(role, action);
-      if (verdict.holds !== true) continue;
-      const alone = { read: verdictOf(role, 'read').rule, actions: { proof: verdict.rule } };
-      const types = { ...policy.types, [type.id]: { ...entry, ...alone } };
-      if (await storeOf({ ...policy, types }).allows(type.id, 'proof', recordId)) return true;
-    }
-    return false;
-  };
-
-  const readSeen = row !== undefined && (await ruleSeen(policyRule(policy, type.id, 'read')));
-  const readHolds = row !== undefined && readSeen && (await store.allows(type.id, 'read', row.id));
-  const verdicts = new Map<string, Verdict>();
-  for (const action of q.actions) {
+  /** `read` is what is known of `read` on the record; every action on it needs `read` too. */
+  const verdictFor = async (action: string, read: boolean | null): Promise<Verdict> => {
     const rule = policyRule(policy, type.id, action);
     const allow = await store.allows(type.id, action);
-    // Every action on a record needs `read` on it (permissions.md §3.11, §4.2).
-    let holds: boolean | null = null;
-    if (row !== undefined) {
-      if (!allow || (readSeen && !readHolds)) holds = false;
-      else if (readSeen && (await ruleSeen(rule))) {
-        holds = await store.allows(type.id, action, row.id);
-      } else if (await provenIn(action, row.id)) holds = true;
-    }
+    const isRefused = !allow || read === false;
+    // Without a known `read` an answer would give away what decides it.
+    const isOpen = action === 'read' || read === true;
     const branches: BranchExplain[] = [];
+    const proven: AccessRule[] = [];
     for (const branch of rule.via ?? []) {
       const field = sight.field(type.id, branch.field) ? branch.field : null;
       let through: boolean | null = null;
       if (row !== undefined && field !== null) {
-        if (!allow || (readSeen && !readHolds)) through = false;
-        else if ((action === 'read' || readSeen) && (await branchSeen(branch))) {
-          through = await throughBranch(branch, row.id);
-        }
+        const part = branchRule(branch);
+        if (isRefused) through = false;
+        else if (isOpen && (await branchSeen(branch))) through = await holdsBy(part, row.id);
+        if (through === true) proven.push(part);
       }
       branches.push({ field, holds: through });
     }
-    verdicts.set(action, { rule, allow, holds, branches });
+    let holds: boolean | null = null;
+    if (row !== undefined) {
+      if (isRefused) holds = false;
+      else if (isOpen && (await ruleSeen(rule))) {
+        holds = await store.allows(type.id, action, row.id);
+        if (holds && rule.via === undefined) proven.push(rule);
+      } else if (isOpen) {
+        if (proven.length > 0) holds = true;
+        for (const part of candidates(action)) {
+          if (holds === true) break;
+          if (await holdsBy(part, row.id)) holds = true;
+        }
+      }
+    }
+    return { rule, allow, holds, branches, proven };
+  };
+
+  const read = await verdictFor('read', null);
+  const verdicts = new Map<string, Verdict>([['read', read]]);
+  for (const action of q.actions) {
+    // A read rule the store refuses as a whole holds on no record, and neither does any action.
+    if (action !== 'read') verdicts.set(action, await verdictFor(action, read.holds));
   }
   return { policy, store, verdicts };
 }

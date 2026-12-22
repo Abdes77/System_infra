@@ -258,6 +258,25 @@ describe('a field body', () => {
     });
   });
 
+  it('resolvedRecordTypeSchema keeps the `export` answer, and its absence (§5.8)', () => {
+    const access = {
+      read: { allow: true },
+      create: { allow: false },
+      update: { allow: true, when: condition },
+      delete: { allow: false },
+    };
+    const type = { ...FULL.record_type, id: TYPE, key: 'x_invoice', fields: [], access };
+    expect(schemas.resolvedRecordTypeSchema.parse(type)).toEqual(type);
+    for (const answer of [
+      { allow: false },
+      { allow: true, when: condition },
+      { allow: true, opaque: true },
+    ]) {
+      const named = { ...type, access: { ...access, export: answer } };
+      expect(schemas.resolvedRecordTypeSchema.parse(named)).toEqual(named);
+    }
+  });
+
   it('the draft view and a template layer keep the three', () => {
     const object = { id: FIELD, kind: 'field', key: 'x_number', rev: 1, body: fullField };
     const doc = { schemaVersion: 2, objects: [object] };

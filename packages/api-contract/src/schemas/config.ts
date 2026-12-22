@@ -375,6 +375,8 @@ export const resolvedRecordTypeSchema = recordTypeBodySchema.extend({
     create: resolvedAccessSchema,
     update: resolvedAccessSchema,
     delete: resolvedAccessSchema,
+    /** Only when a held role has named actions for the type; absent: as `read` (§5.8). */
+    export: resolvedAccessSchema.optional(),
   }),
 });
 export const resolvedNavItemSchema: z.ZodType<ResolvedNavItem, ResolvedNavItem> = z.lazy(() =>
