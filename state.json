@@ -27,7 +27,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-22T22:29:28.748Z",
+   "beat": "2026-12-22T22:49:01.586Z",
    "slots": 16,
    "read": 19
   }
@@ -452,15 +452,6 @@
  },
  "lane": [
   {
-   "pr": 115,
-   "what": "repair of main's red verify (board selftest); rules of the board in each check-in",
-   "branch": "claude/adoring-mendel-vby2j0",
-   "chain": "owner",
-   "deploy": "nothing",
-   "at": "2026-12-22T21:17:48.747Z",
-   "repair": true
-  },
-  {
    "pr": 117,
    "track": "TADT",
    "branch": "claude/final-build-tadt",
@@ -539,9 +530,17 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-22T22:37:27.297Z"
+  },
+  {
+   "pr": 129,
+   "what": "part 45, websites and the shared knowledge base: design and specs (documents only); after 121",
+   "branch": "claude/part-45-design",
+   "chain": "d",
+   "deploy": "nothing",
+   "at": "2026-12-22T22:49:01.586Z"
   }
  ],
- "laneHeadSince": "2026-12-22T21:36:39.902Z",
+ "laneHeadSince": "2026-12-22T22:49:01.586Z",
  "orders": [
   {
    "n": 1,
