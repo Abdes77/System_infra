@@ -5494,3 +5494,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS04a: tokens, app tokens, secrets and proofs in a message of Meta become `[secret]`, and so does every unbroken word of 50 or more letters, digits, `_`, `-`, `|` or `%`: we never see the real values, so their shape decides.
 - TADFS04a: `accountOf` throws when the body is no JSON, and reads JSON inside a query part, but not under `q`, `name`, `after` and `before`: an account that cannot be read must stop the call, and a person's words or a cursor must not.
 - TADFS04a: `postRequest` and `getRequest` throw on a member `access_token` or `appsecret_proof`, at any depth of the body: both stand only as placeholders.
+- TADFS04b: a day whose midnight the clock leaps over (Santiago in September) starts at 01:00:00, its first second, and a day ends one second before the next begins, so 23:59:59 that comes twice is the later one, and an evening without a last hour (Nuuk in March) ends at 22:59:59: no second of a paid day is lost or counted twice.
+- TADFS04b: `fromMeta` has a fourth, optional argument `up`, for `amount_spent` only: PKR has no digits with us and two at Meta, so without it the spending of such an account could hardly ever be read.
+- TADFS04b: `fromMeta` gives null for a currency Meta does not list, where writing throws: one account with an odd currency must not make a whole list of accounts unreadable.
+- TADFS04b: `time.ts` also exports `readInstant` (milliseconds of an instant, Meta's `+0000` form too): `localDay` needs it, and so do the times of leads and results.
+- TADFS04b: any time zone the engine knows is accepted for days; only making an account needs a zone of Meta's table (`zoneOf`).
