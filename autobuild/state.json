@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T02:39:42Z",
   "runner": "01Mqro96pEcNuxqzDFYQ7V5z",
   "lean": true,
-  "current": {
-    "id": "TIMPCOS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e05ff5a3dbce8beed1d6aa0f551e3ea8981d83f0",
-    "issued": false,
-    "issued_at": "2026-12-22T09:07:20Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPCOS01": {
       "status": "done",
@@ -40,9 +31,13 @@
       "review": "applied"
     },
     "TIMPCOS04": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-22T10:07:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPCOS05": {
       "status": "todo",
@@ -62,13 +57,5 @@
     "TIMPCOS06"
   ],
   "watchdog": "trig_01PqVXhEzLNsCVE2zpu3Y2Sy",
-  "runner_started_at": "2026-12-22T02:39:45Z",
-  "last_failure": {
-    "id": "TIMPCOS04",
-    "phase": "build",
-    "attempt": 3,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPCOS04.md) says:\nThe work is complete and 15 of the 16 checks exit 0; the check \"product code changed in the contract step\" compares with 7353f3d1d, the commit before the merge of main e3d1551ff, and is impossible as written.\nAttempt 1: the gate refused it with \"changed files it must not touch\", because origin/main was merged (e3d1551ff) after the step was issued and the gate compared the protected paths with the tree before that merge; the work was kept unchanged.\nAttempt 2: the gate found no `- TIMPCOS04` line for TIMPCP in the section \"Final build, track TIMPCO\" of `docs/DECISIONS.md`: after that merge the section is no longer the last one, and this step's lines stood at the end of the file.\nAttempt 3: five of the six lines were moved, unchanged, to the end of the TIMPCO section; the record line of `docs/contracts/records.md` stays at the end of the file (see Deviations). Nothing else changed.\n\n# TIMPCOS04: contracts and callers\n\nChanged frozen files: `docs/contracts/records.md` and `docs/contracts/permissions.md`. Also changed: `tools/contract-frozen.json` (by `pnpm contract:record`), `docs/DECISIONS.md` (six new lines). New: `packages/records/test/owner/callers.test.ts`. `autobuild/state.json`",
-    "log": null,
-    "at": "2026-12-22T09:05:23Z"
-  }
+  "runner_started_at": "2026-12-22T02:39:45Z"
 }

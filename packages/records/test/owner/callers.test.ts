@@ -1,7 +1,8 @@
 // Who uses `setRecordOwner`, who writes `owner_id` and who locks a row for a write, read from the
 // sources (docs/contracts/records.md §6.17; docs/design/part-40-settings.md section 10). A text scan
-// sees names and paths, no values: a name put together at run time passes it, so each list is also
-// what a reviewer reads. Names in comments count too.
+// sees names and paths, no values: a name put together at run time passes it, and so does a
+// `.set(patch)` whose object is built elsewhere, so each list is also what a reviewer reads. Names in
+// comments count too.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
