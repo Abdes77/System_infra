@@ -44,7 +44,7 @@ Added lines only; no code.
 4. **docs/BUILD_REPORT.md**, new last section `## Final build, track TADH`: the steps with their results, the readings of
    K1, K2, K4, K6 before and after with verdict, the commands and their results, what is not verified.
 5. **docs/DECISIONS.md**: the spec's "Decisions taken by default" as lines `- TADHS18: ...` that no step wrote yet, and one line for each place where the
-   track left the spec's text (safety and stop, `target`, lease id, `parentExternalId` per platform).
+   track left the spec's text (`target`, lease id, `parentExternalId` per platform).
 6. **autobuild/UI_DEFERRED.md**: the row of "Screens for later" (track TADH, step TADHS08), procedures
    `advertisingManagers.list`, `.setCredential`, `.check`.
 7. **autobuild/FABLE_OWED.md**: one line per step whose brief says the review was owed to Fable: `- TADH <step>: <what the

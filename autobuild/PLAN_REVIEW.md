@@ -7,7 +7,7 @@ to Fable (`autobuild/CHAIN.md`, "Fable reviews wait for the owner"). One round. 
 
 | Finding | Result |
 | --- | --- |
-| A1 the stop switch blocks the pauses | Accepted: `priority: 'safety'` skips the registered stop, the signature stays; a feature that is off blocks safety too (off means nothing runs). DECISIONS lines and `For TADS:` in TADHS14a |
+| A1 the stop switch blocks the pauses | Changed: the registered stop refuses everything, as Q41.416 says. TADS's spec (Q41.1141, decision 5), written the same night, uses it only as the seal "send nothing" and has its own stop that lets pauses out. DECISIONS lines and `For TADS:` in TADHS14a |
 | A2 `sendManager` refuses real operations | Accepted: a table per platform and the optional member `target` in TADHS15, tested over every `manager` sample; an addition to design 14.3 with a DECISIONS line |
 | A3 `parentExternalId` at Microsoft | Accepted: the rule is per platform (TADHS12, TADHS15); TADHS01 reads Microsoft's page; a managed Microsoft sample in TADHS12a |
 | A4 object and identity ids | Accepted: `accounts.ts` lists them from path, query and body; swapped forms in TADHS12a; `For TADS:` |

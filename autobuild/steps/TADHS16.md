@@ -99,7 +99,7 @@ Read the whole track, not only this step:
 `git diff $(git log -1 --format=%H --grep='^autobuild: plan for erp-final-TADH') HEAD -- . ':!autobuild'`. Go through the
 list of design 10.1 above point by point and write one line per point with the file and test that proves it. Then:
 does any existing connector, workflow or script reach the door or the larger body; can a new manager credential be
-lost or an old one win; does a safety pause get through a stopped platform; does a missing variable stop an app; is any fixture without its page and date.
+lost or an old one win; does any request get through a stopped platform; does a missing variable stop an app; is any fixture without its page and date.
 
 ## Out of scope
 

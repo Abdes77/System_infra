@@ -46,7 +46,7 @@ and LinkedIn it gets an access token at the connector's token endpoint, with `to
 and `readTokenAnswer` of the existing flow; a rotated refresh token is stored in the same write.
 It refreshes when the token ends within 5 minutes or once after a `401`. One process refreshes at
 a time; a second waits for the stored result at most 5 seconds, then `paced`. A definite refusal
-(`invalid_grant`) sets `failed`, `sign_in_again`; a temporary failure keeps the state.
+(`invalid_grant`; LinkedIn answers `invalid_request` for a dead refresh token, see the research document) sets `failed`, `sign_in_again`; a temporary failure keeps the state.
 `check` on the staff side only sets `check_requested_at` and returns the row as `list` does. The
 platform-wide cron entry `adsManagersJob` does the work: open waiting inboxes, run asked checks,
 refresh each refreshable credential once a week (Google drops one unused for six months), seal

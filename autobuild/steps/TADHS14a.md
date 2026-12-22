@@ -71,10 +71,10 @@ Settled here:
   `sendDiscovery`, `signedInAccounts`, `setFakeWire`; TADHS15 `sendManager`, `sendWireAsPage`, `managerOf`. A managed account
   answers `not_sent`, `not_available` until TADHS15; no test pins that. Keep "credential, pacing, gate call" behind one
   function, because the fake replaces exactly these.
-- **A `priority: 'safety'` request skips the registered stop** (line 3): on a stop the pauses and the read-backs must still
-  go out (design 4.7). The signature of `registerPlatformStop` does not change. **A feature that is off blocks everything,
-  safety included**: off means nothing runs. A DECISIONS line each, and `For TADS:` "pauses and read-backs use `safety`; pause
-  first, then switch the key off".
+- **The registered stop refuses every request, `priority: 'safety'` included** (line 3): it means "send nothing at all to
+  this platform". TADS's spec (Q41.1141) registers only its seal there; its normal stop, which lets pauses out, is TADS's own.
+  The comment of `registerPlatformStop` says so. **A feature that is off blocks everything too, safety included.** A
+  DECISIONS line each, and `For TADS:` "pause first, then switch the key off".
 - Line 4 is `checkRequest`; `checkBodyForSecrets` runs after line 5, before holds and pacing, and again after a refresh in
   line 8.
 - **"Refresh by force" without editing `refresh.ts`**: after a `401`, read row and status again. When the box now holds
@@ -91,8 +91,8 @@ Settled here:
 Attack cases, each with a test against a real local server (`createTestEgress`, `startTestServer`), which counts requests:
 another tenant's connection id in the row; a row whose `id` differs; a row of another platform than the connection's
 connector; every swapped form of `requests.ts` sends nothing and raises one alarm; an `owned` that throws, answers a promise
-of `1`, or is missing; each feature off alone, also with `safety`; the platform stopped: a normal change is not sent, a safety
-pause and a safety read are; each gate code; a timeout after the server took the request is `lost`; a `401` twice; a refresh
+of `1`, or is missing; each feature off alone, also with `safety`; the platform stopped: neither a normal change nor
+a safety pause or read is sent; each gate code; a timeout after the server took the request is `lost`; a `401` twice; a refresh
 by a second process in between; the vendor echoing token, proof, app secret and refresh token plain, percent-encoded,
 JSON-escaped and in base64.
 
