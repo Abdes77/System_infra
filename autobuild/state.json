@@ -61,7 +61,8 @@
     },
     "T12GS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "T12GS07": {
       "status": "todo",
@@ -75,6 +76,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T12GS06a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -85,9 +91,17 @@
     "T12GS03c",
     "T12GS04",
     "T12GS05",
-    "T12GS06",
+    "T12GS06a",
     "T12GS07"
   ],
   "watchdog": "trig_011nc6suo75Cda2Zhf1zvmsp",
-  "runner_started_at": "2026-12-19T02:16:22Z"
+  "runner_started_at": "2026-12-19T02:16:22Z",
+  "last_failure": {
+    "id": "T12GS06",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T12GS06.md) says:\nThe suite `staff-access-log` is registered and timed, and `pnpm verify` exits 0 on the final tree. The gate's strict accept run is not known to pass: its suite `test:split` timed out at its 960 s limit in both earlier accept runs of this step, and I did not run it again (after two failures the step reports, it does not re-run). Nothing in this track can change that suite's entry, so the orchestrator must decide (see \"Blocker\").\n\n## Done when\n\n1. The `staff-access-log` entry is in `tools/accept/suites.json` as in item 1 (after `staff-roles`, step `T12GS05`, command as written, no `extras`, no `kpi`), with limit 40 s. `pnpm test tools/accept/test` passes:\n   ```\n   Test Files  1 passed (1)\n        Tests  36 passed (36)\n   exit 0\n   ```\n   The `records:slow` entry was lowered from 150 s to 100 s to make room (see Deviations).\n\n2. `pnpm accept:run --only staff-access-log` passed three times (wall times from `time`; the runner's own figures in brackets):\n   - run 1: 24.4 s (24 s), `pass 24 s staff-access-log`\n   - run 2: 22.0 s (21.6 s), `pass 21.6 s staff-access-log`\n   - run 3: 21.2 s (20.9 s), `pass 20.9 s staff-access-log`\n\n   1.5 times the slowest wall time (24.4 s) is 36.6 s, roun",
+    "log": null,
+    "at": "2026-12-22T16:08:30Z"
+  }
 }
