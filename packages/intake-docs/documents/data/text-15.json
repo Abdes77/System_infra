@@ -1,0 +1,65 @@
+{
+  "id": "text-15",
+  "group": "text",
+  "language": "ar",
+  "format": "docx",
+  "features": ["right to left", "price list with section headings that are the category"],
+  "style": {
+    "look": "plain",
+    "size": "12pt",
+    "font": "Arial"
+  },
+  "tables": [
+    {
+      "name": "قائمة الأسعار",
+      "columns": {
+        "cat": "القسم",
+        "service": "الخدمة",
+        "price": "السعر"
+      },
+      "rule": "The section heading is the category (القسم). The service is the words before the colon; the price is written with its currency, and with the word \"من\" (from) where the list says it. The names of the columns stand in the first paragraph."
+    }
+  ],
+  "content": [
+    {
+      "title": "قائمة الأسعار"
+    },
+    {
+      "text": "مغسلة النسيم. تجد اسم القسم في العنوان، ثم الخدمة وبعدها السعر لكل قطعة."
+    },
+    {
+      "heading": "{cat>|غسيل وكي}"
+    },
+    {
+      "items": [
+        "{+service|قميص}: {price|3 دنانير}",
+        "{+service|بنطال}: {price|4 دنانير}",
+        "{+service|ثوب رجالي}: {price|5 دنانير}",
+        "{+service|شرشف سرير كبير مع وسادتين}: {price|7 دنانير}"
+      ]
+    },
+    {
+      "heading": "{cat>|تنظيف جاف}"
+    },
+    {
+      "items": [
+        "{+service|بدلة من قطعتين}: {price|12 دينارا}",
+        "{+service|معطف شتوي}: {price|15 دينارا}",
+        "{+service|فستان سهرة}: {price|من 20 دينارا}"
+      ]
+    },
+    {
+      "heading": "{cat>|سجاد وستائر}"
+    },
+    {
+      "items": [
+        "{+service|سجادة صغيرة}: {price|10 دنانير}",
+        "{+service|سجادة كبيرة، مع الاستلام من البيت والتوصيل إليه}: {price|من 25 دينارا}",
+        "{+service|ستارة}: {price|8 دنانير}"
+      ]
+    },
+    {
+      "text": "نعمل من السبت إلى الخميس. للاستفسار اتصل على الرقم 020 7946 0371."
+    }
+  ]
+}

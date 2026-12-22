@@ -1,0 +1,163 @@
+{
+  "id": "text-04",
+  "group": "text",
+  "language": "en",
+  "file": "files/text-04.pdf",
+  "format": "pdf",
+  "tables": [
+    {
+      "table": {
+        "name": "Customers, window round",
+        "columns": ["Customer", "Address", "Phone", "Email", "Day", "Note"],
+        "rows": [
+          [
+            "Mrs P. Adeyemi",
+            "3 Orchard Rise, ZX2 4LA Millhaven",
+            "020 7946 0321",
+            null,
+            "Monday",
+            "side gate sticks, push hard"
+          ],
+          [
+            "Priory Dental Practice",
+            "18 Tanner Row, ZX2 7PB Millhaven",
+            "020 7946 0322",
+            "reception@priorydental.example",
+            "Monday",
+            null
+          ],
+          [
+            "Colin and Maeve Strand",
+            "Flat 6, 90 Weir Street, ZZ3 7TN Marlbridge",
+            null,
+            null,
+            "Tuesday",
+            "cash in an envelope under the blue pot"
+          ],
+          [
+            "The Corner Bookshop",
+            "7 Harbour Lane, ZZ1 1AF Marlbridge",
+            "020 7946 0324",
+            "shop@cornerbooks.example",
+            "Tuesday",
+            null
+          ],
+          [
+            "Mr Yusuf Demir",
+            "22 Station Road, ZX5 3QQ Coldbeck",
+            "020 7946 0325",
+            null,
+            "Thursday",
+            "every second week, the dog is friendly but loud"
+          ],
+          [
+            "Coldbeck Parish Hall",
+            "Church Green, ZX5 3AA Coldbeck",
+            "020 7946 0326",
+            null,
+            "Thursday",
+            null
+          ],
+          [
+            "Lena Hartog",
+            "22 Station Road, ZX5 3QQ Coldbeck",
+            null,
+            "lena.hartog@example.com",
+            "Thursday",
+            "same house as Mr Demir, upper floor"
+          ],
+          [
+            "Oakley’s Farm Shop",
+            "Mill Lane, ZX5 9TT Coldbeck",
+            "020 7946 0328",
+            "office@oakleysfarm.example",
+            "Friday",
+            "invoice at the end of the month"
+          ],
+          [
+            "Beatrix Holm",
+            "11 Orchard Rise, ZX2 4LA Millhaven",
+            "020 7946 0329",
+            null,
+            "Monday",
+            "only the front, she does the back herself"
+          ]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.1267, "x1": 0.2019, "y1": 0.1405 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.1417, "x1": 0.361, "y1": 0.1555 } },
+          { "page": 1, "box": { "x0": 0.1352, "y0": 0.1567, "x1": 0.2584, "y1": 0.1706 } },
+          null,
+          { "page": 1, "box": { "x0": 0.1147, "y0": 0.1717, "x1": 0.1804, "y1": 0.1856 } },
+          { "page": 1, "box": { "x0": 0.2399, "y0": 0.1717, "x1": 0.4585, "y1": 0.1856 } }
+        ],
+        [
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.1951, "x1": 0.2501, "y1": 0.2089 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.2101, "x1": 0.3651, "y1": 0.2239 } },
+          { "page": 1, "box": { "x0": 0.1352, "y0": 0.2251, "x1": 0.2584, "y1": 0.239 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.2402, "x1": 0.3378, "y1": 0.254 } },
+          { "page": 1, "box": { "x0": 0.1147, "y0": 0.2552, "x1": 0.1804, "y1": 0.269 } },
+          null
+        ],
+        [
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.2785, "x1": 0.2697, "y1": 0.2924 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.2935, "x1": 0.4214, "y1": 0.3074 } },
+          null,
+          null,
+          { "page": 1, "box": { "x0": 0.1147, "y0": 0.3086, "x1": 0.1855, "y1": 0.3224 } },
+          { "page": 1, "box": { "x0": 0.1208, "y0": 0.3236, "x1": 0.4391, "y1": 0.3374 } }
+        ],
+        [
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.3469, "x1": 0.2522, "y1": 0.3608 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.362, "x1": 0.3743, "y1": 0.3758 } },
+          { "page": 1, "box": { "x0": 0.1352, "y0": 0.392, "x1": 0.2584, "y1": 0.4059 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.377, "x1": 0.307, "y1": 0.3908 } },
+          { "page": 1, "box": { "x0": 0.1147, "y0": 0.407, "x1": 0.1855, "y1": 0.4209 } },
+          null
+        ],
+        [
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.4304, "x1": 0.1998, "y1": 0.4442 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.4454, "x1": 0.3743, "y1": 0.4593 } },
+          { "page": 1, "box": { "x0": 0.1352, "y0": 0.4604, "x1": 0.2584, "y1": 0.4743 } },
+          null,
+          { "page": 1, "box": { "x0": 0.1147, "y0": 0.4755, "x1": 0.1916, "y1": 0.4893 } },
+          { "page": 1, "box": { "x0": 0.1208, "y0": 0.4905, "x1": 0.5047, "y1": 0.5043 } }
+        ],
+        [
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.5138, "x1": 0.243, "y1": 0.5277 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.5288, "x1": 0.3538, "y1": 0.5427 } },
+          { "page": 1, "box": { "x0": 0.1352, "y0": 0.5439, "x1": 0.2584, "y1": 0.5577 } },
+          null,
+          { "page": 1, "box": { "x0": 0.1147, "y0": 0.5589, "x1": 0.1916, "y1": 0.5727 } },
+          null
+        ],
+        [
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.5822, "x1": 0.1732, "y1": 0.5961 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.5973, "x1": 0.3743, "y1": 0.6111 } },
+          null,
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.6123, "x1": 0.2926, "y1": 0.6261 } },
+          { "page": 1, "box": { "x0": 0.1147, "y0": 0.6273, "x1": 0.1916, "y1": 0.6412 } },
+          { "page": 1, "box": { "x0": 0.1208, "y0": 0.6423, "x1": 0.4256, "y1": 0.6562 } }
+        ],
+        [
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.6657, "x1": 0.2388, "y1": 0.6795 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.6807, "x1": 0.3096, "y1": 0.6946 } },
+          { "page": 1, "box": { "x0": 0.1352, "y0": 0.6957, "x1": 0.2584, "y1": 0.7096 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.7108, "x1": 0.309, "y1": 0.7246 } },
+          { "page": 1, "box": { "x0": 0.1147, "y0": 0.7258, "x1": 0.166, "y1": 0.7396 } },
+          { "page": 1, "box": { "x0": 0.2254, "y0": 0.7258, "x1": 0.4779, "y1": 0.7396 } }
+        ],
+        [
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.7491, "x1": 0.1773, "y1": 0.763 } },
+          { "page": 1, "box": { "x0": 0.0716, "y0": 0.7642, "x1": 0.3712, "y1": 0.778 } },
+          { "page": 1, "box": { "x0": 0.1352, "y0": 0.7792, "x1": 0.2584, "y1": 0.793 } },
+          null,
+          { "page": 1, "box": { "x0": 0.1147, "y0": 0.7942, "x1": 0.1804, "y1": 0.8081 } },
+          { "page": 1, "box": { "x0": 0.1208, "y0": 0.8092, "x1": 0.4482, "y1": 0.8231 } }
+        ]
+      ]
+    }
+  ]
+}

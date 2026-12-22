@@ -5,7 +5,12 @@
 //   features                      what the document is there for, in words
 //   style                         look, size, font (Word), landscape, pageHead, pageNumbers, plainHeader
 //   content                       blocks in order: { title }, { heading }, { text }, { space },
-//                                 { sheets, text } (that many pages of one line), { table }
+//                                 { sheets, text } (that many pages of one line), { table },
+//                                 { small } (fine print), { items } (a list), { priced } (rows of [thing,
+//                                 price at the end of the line, a line below or none]), { columns } (blocks
+//                                 set in two columns). A text may be a list of lines, and have `align`
+//   tables                        only when the values stand in the text of the blocks (marks.mjs)
+//   email                         of an e-mail (mail.mjs)
 //
 // A table holds its name, its columns ({ name, width, align, ltr }) and its rows. A cell is a text,
 // `null` for an empty one, or { text, rows, cols } for a merged one, whose covered cells are written
@@ -13,6 +18,7 @@
 // heading nearest above it.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readMarks } from './marks.mjs';
 
 /** Every data file, sorted by id. */
 export function readData(folder) {
@@ -21,7 +27,7 @@ export function readData(folder) {
     const data = JSON.parse(readFileSync(join(folder, name), 'utf8'));
     if (`${data.id}.json` !== name) throw new Error(`${name}: its id is ${data.id}`);
     for (const table of tablesOf(data)) checkTable(data.id, table);
-    return data;
+    return data.tables ? readMarks(data) : data;
   });
 }
 

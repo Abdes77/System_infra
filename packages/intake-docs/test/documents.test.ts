@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { fileTypeFromBuffer } from 'file-type';
 import { Parser } from 'htmlparser2';
+import PostalMime, { type Email } from 'postal-mime';
 import { describe, expect, it } from 'vitest';
 import {
   borderDocuments,
@@ -57,7 +58,7 @@ const GROUPS: Record<
   hand: { languages: { en: 2, sv: 2, de: 0, ar: 0 }, withoutRows: 0 },
 };
 /** The groups made so far; a later step adds its own here. */
-const MADE: DocGroup[] = ['clean'];
+const MADE: DocGroup[] = ['clean', 'text'];
 
 const rowsOf = (document: ExpectedDocument) =>
   document.tables.reduce((sum, { table }) => sum + table.rows.length, 0);
@@ -156,8 +157,12 @@ describe.each(all)('$id', (document) => {
             const { x0, y0, x1, y1 } = place.box ?? { x0: 1, y0: 1, x1: 0, y1: 0 };
             expect(0 <= x0 && x0 < x1 && x1 <= 1).toBe(true);
             expect(0 <= y0 && y0 < y1 && y1 <= 1).toBe(true);
-          } else if (document.group === 'clean') {
+          } else if (document.group === 'clean' || place.cell) {
             expect(place).toEqual({ page: 1, cell: { table: t + 1, row: r, column: c } });
+          } else {
+            const { line = 0, from = -1, to = -1 } = place;
+            expect(place).toEqual({ page: 1, line, from, to });
+            expect(line >= 1 && 0 <= from && from < to).toBe(true);
           }
         });
       });
@@ -165,21 +170,24 @@ describe.each(all)('$id', (document) => {
   });
 });
 
-/** The text of HTML or of the XML of a Word file: styles left out, a cell or paragraph on its line. */
+const SILENT = ['style', 'title'];
+
+/** The text of HTML or of the XML of a Word file: styles and the page's title left out, a cell or paragraph on its line. */
 function markupText(source: string, xmlMode: boolean): string {
   let out = '';
   let silent = 0;
   const parser = new Parser(
     {
-      onopentagname: (name) => {
-        if (name === 'style') silent += 1;
-        else if (!['w:r', 'w:t', 'bdi'].includes(name)) out += '\n';
+      onopentag: (name, attributes) => {
+        if (SILENT.includes(name)) silent += 1;
+        else if (name === 'w:tab' && !attributes['w:val']) out += '\t';
+        else if (!['w:r', 'w:t', 'bdi', 'span', 'o:p'].includes(name)) out += '\n';
       },
       ontext: (text) => {
         if (silent === 0) out += text;
       },
       onclosetag: (name) => {
-        if (name === 'style') silent -= 1;
+        if (SILENT.includes(name)) silent -= 1;
       },
     },
     { xmlMode, decodeEntities: true },
@@ -188,8 +196,22 @@ function markupText(source: string, xmlMode: boolean): string {
   return out;
 }
 
+/** The made-up e-mails, opened by `postal-mime`. */
+const mails = new Map<string, Email>();
+for (const document of all.filter((d) => d.format === 'eml')) {
+  mails.set(document.id, await PostalMime.parse(documentBytes(document)));
+}
+const mail = (id: string) => mails.get(id) as Email;
+const hasCells = (document: ExpectedDocument) =>
+  document.tables.some(({ places }) => places.flat().some((place) => place?.cell));
+
 function decodedText(document: ExpectedDocument): string | null {
   const bytes = documentBytes(document);
+  if (document.format === 'eml') {
+    // The body that is read (design 10.1): the HTML when it holds the table, else the plain text.
+    const { html = '', text = '', subject } = mail(document.id);
+    return `${subject}\n${hasCells(document) ? markupText(html, false) : text}`;
+  }
   if (document.format === 'docx') {
     const main = unzipSync(bytes)['word/document.xml'];
     return markupText(strFromU8(main as Uint8Array), true);
@@ -201,10 +223,14 @@ function decodedText(document: ExpectedDocument): string | null {
 describe('the values', () => {
   const written = all.flatMap((document) => {
     const text = decodedText(document);
-    return text === null ? [] : [{ id: document.id, tables: document.tables, text }];
+    if (text === null) return [];
+    const inCells = document.group === 'clean' || hasCells(document);
+    return [{ id: document.id, inCells, tables: document.tables, text }];
   });
+  const cells = written.filter(({ inCells }) => inCells);
+  const running = written.filter(({ inCells }) => !inCells);
 
-  it.each(written)('of $id stand in its text, each as often as expected', ({ tables, text }) => {
+  it.each(cells)('of $id stand in its text, each as often as expected', ({ tables, text }) => {
     const lines = text.split('\n').map((line) => line.trim());
     const wanted = new Map<string, number>();
     for (const { table } of tables) {
@@ -215,6 +241,30 @@ describe('the values', () => {
     }
     for (const [value, count] of wanted) {
       expect(lines.filter((line) => line === value).length, value).toBeGreaterThanOrEqual(count);
+    }
+  });
+
+  it.each(running)('of $id stand where their places say', ({ tables, text }) => {
+    const lines = text.split(/\r?\n/).filter((line) => line.trim() !== '');
+    expect(text).not.toMatch(/[{}]/);
+    for (const { table, places } of tables) {
+      table.rows.forEach((row, r) => {
+        row.forEach((value, c) => {
+          const { line = 0, from = 0, to = 0 } = places[r]?.[c] ?? {};
+          if (value === null) return;
+          const own = lines[line - 1] ?? '';
+          const found = own.slice(from, to);
+          if (found !== value) {
+            // A value over two lines: its place is the beginning, up to the end of the line.
+            expect(to, value).toBe(own.length);
+            const next = (lines[line] ?? '').trim();
+            expect(`${found} ${next}`.startsWith(value), value).toBe(true);
+          }
+          // No value is cut out of a longer word.
+          expect(own.slice(from - 1, from)).not.toMatch(/[\p{L}\p{N}]/u);
+          expect(own.slice(to, to + 1)).not.toMatch(/[\p{L}\p{N}]/u);
+        });
+      });
     }
   });
 
@@ -258,6 +308,106 @@ describe('the cases a table reader needs', () => {
     expect(row).toBe(25);
     expect(rest.length).toBeGreaterThan(2);
     expect(new Set(rest)).toEqual(new Set([26]));
+  });
+});
+
+describe('the cases a reader of running text needs', () => {
+  const texts = set.filter((d) => d.group === 'text');
+  interface Block {
+    heading?: string;
+    title?: string;
+    text?: string | string[];
+    columns?: Block[];
+  }
+  interface Data {
+    id: string;
+    producer?: string;
+    features: string[];
+    content: Block[];
+    tables?: { name: string; columns: Record<string, string>; chosen?: string[]; rule: string }[];
+  }
+  const data = texts.map(
+    (d): Data => JSON.parse(readFileSync(join(FOLDER, 'data', `${d.id}.json`), 'utf8')),
+  );
+  const valuesOf = (d: ExpectedDocument) => d.tables.flatMap(({ table }) => table.rows.flat());
+
+  it('has PDFs of both producers', () => {
+    expect(data.filter((d) => d.producer === 'libreoffice').length).toBeGreaterThanOrEqual(2);
+    expect(data.filter((d) => d.producer === 'chromium').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('has a rule for the names of every table and one column for each key', () => {
+    for (const { id, tables = [] } of data) {
+      for (const { name, columns, chosen = [], rule } of tables) {
+        expect(rule.length, id).toBeGreaterThan(40);
+        const names = [name, ...Object.values(columns)];
+        expect(chosen.every((word) => names.includes(word))).toBe(true);
+        const [table] = texts.find((d) => d.id === id)?.tables ?? [];
+        expect([table?.table.name, ...(table?.table.columns ?? [])]).toEqual(names);
+      }
+    }
+  });
+
+  it('has price lists whose section headings are a column, and prose in two columns', () => {
+    const carrying = data.filter(
+      ({ content }) => content.filter(({ heading }) => /^\{\w+>\|/.test(heading ?? '')).length >= 3,
+    );
+    expect(carrying.length).toBeGreaterThanOrEqual(4);
+    const parted = data.filter(({ content }) => content.some(({ columns }) => columns));
+    expect(parted.length).toBeGreaterThanOrEqual(2);
+    expect(parted.filter(({ content }) => content[0]?.title)).toHaveLength(1);
+  });
+
+  it('has prices and telephone numbers in the middle of sentences', () => {
+    const inSentence = /[\p{L},] \{(?:price|phone)\|[^}]+\},? [\p{L} ]+/u;
+    const flat = (blocks: Block[]): string[] =>
+      blocks.flatMap((b) => [[b.text ?? []].flat().join(' '), ...flat(b.columns ?? [])]);
+    const found = data.filter(({ content }) => flat(content).some((t) => inSentence.test(t)));
+    expect(found.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('has rows over several lines and values that repeat', () => {
+    const over = texts.filter((d) =>
+      d.tables.some(({ places }) =>
+        places.some((row) => new Set(row.flatMap((p) => p?.line ?? p?.box?.y0 ?? [])).size >= 4),
+      ),
+    );
+    expect(over.length).toBeGreaterThanOrEqual(2);
+    const repeating = texts.filter((d) => {
+      const last = d.tables[0]?.table.rows.map((row) => row.at(-1)).filter((v) => v !== null) ?? [];
+      return new Set(last).size < last.length;
+    });
+    expect(repeating.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('has e-mails with a table in HTML, with an attachment, and with one text as plain and HTML', () => {
+    const withTable = texts.filter((d) => d.format === 'eml' && hasCells(d));
+    expect(withTable.map((d) => d.id)).toEqual(['text-17']);
+    expect(mail('text-17').html).toContain('<table>');
+    const [attachment, ...others] = mail('text-18').attachments;
+    expect(others).toEqual([]);
+    expect(attachment).toMatchObject({ filename: 'Welcome sheet.docx', mimeType: WORD });
+    const parts = Object.keys(unzipSync(new Uint8Array(attachment?.content as ArrayBuffer)));
+    expect(parts).toContain('word/document.xml');
+    const { text = '', html = '' } = mail('text-20');
+    const lines = (all: string) =>
+      all.split('\n').flatMap((line) => line.trim().replace(/^- /, '') || []);
+    expect(lines(text).length).toBeGreaterThan(5);
+    expect(lines(markupText(html, false))).toEqual(lines(text));
+  });
+
+  it('has numbers that look like values and are none', () => {
+    for (const [id, numbers] of [
+      ['text-10', ['40718', '2260', '2025']],
+      ['text-16', ['5519', '2023', '2,140']],
+    ] as const) {
+      const shown = stringsOf(data.find((d) => d.id === id)?.content).join('\n');
+      const values = valuesOf(texts.find((d) => d.id === id) as ExpectedDocument);
+      for (const number of numbers) {
+        expect(shown).toContain(number);
+        expect(values.filter((value) => value?.includes(number))).toEqual([]);
+      }
+    }
   });
 });
 

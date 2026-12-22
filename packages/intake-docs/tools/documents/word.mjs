@@ -11,17 +11,38 @@ const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 /** Local time, as a zip holds it: the same bytes in every time zone. */
 const ZIP_TIME = new Date(2026, 0, 1);
 
-const LANGUAGES = { en: 'en-GB', sv: 'sv-SE', de: 'de-DE' };
+const LANGUAGES = { en: 'en-GB', sv: 'sv-SE', de: 'de-DE', ar: 'ar-SA' };
 /** Lengths in twentieths of a point. */
 const PAGE = { width: 11906, height: 16838, margin: 850 };
 
 const escapeXml = (text) =>
   text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-function paragraph(text, { style = '', align = '', bold = false } = {}) {
+/** Text of one or more lines; a tab in it is a tab of Word. */
+const runText = (text) =>
+  text
+    .split(/([\n\t])/)
+    .filter((part) => part !== '')
+    .map((part) =>
+      part === '\n'
+        ? '<w:br/>'
+        : part === '\t'
+          ? '<w:tab/>'
+          : `<w:t xml:space="preserve">${escapeXml(part)}</w:t>`,
+    )
+    .join('');
+
+function paragraph(
+  text,
+  { style = '', align = '', bold = false, more = '', space = '', rtl = false } = {},
+) {
   const props =
-    (style ? `<w:pStyle w:val="${style}"/>` : '') + (align ? `<w:jc w:val="${align}"/>` : '');
-  const run = `<w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : ''}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+    (style ? `<w:pStyle w:val="${style}"/>` : '') +
+    more +
+    (rtl ? '<w:bidi/>' : '') +
+    space +
+    (align ? `<w:jc w:val="${align}"/>` : '');
+  const run = `<w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : rtl ? '<w:rPr><w:rtl/></w:rPr>' : ''}${runText(text)}</w:r>`;
   return `<w:p>${props ? `<w:pPr>${props}</w:pPr>` : ''}${text === '' ? '' : run}</w:p>`;
 }
 
@@ -77,11 +98,51 @@ function tableXml(table, style) {
   );
 }
 
+const isRtl = (data) => data.language === 'ar';
+
+/** An item of a list whose mark Word sets by itself. */
+const itemXml = (item, data) =>
+  paragraph([item].flat().join('\n'), {
+    more: '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>',
+    space: '<w:spacing w:after="80"/>',
+    rtl: isRtl(data),
+  });
+
+/** A thing, dots, its price at the end of the line; and what may stand below, on a line of its own. */
+function pricedXml([thing, price, under], data) {
+  const end = PAGE.width - 2 * PAGE.margin;
+  const tabs = `<w:tabs><w:tab w:val="right" w:leader="${data.style.dots ? 'dot' : 'none'}" w:pos="${end}"/></w:tabs>`;
+  const rtl = isRtl(data);
+  const below = under
+    ? paragraph(under, { space: '<w:spacing w:after="100"/><w:ind w:right="3000"/>', rtl })
+    : '';
+  const line = paragraph(`${thing}\t${price}`, { more: `<w:keepNext/>${tabs}`, rtl });
+  return line + below;
+}
+
+function blocksXml(content, data) {
+  const blocks = content.map((block) => {
+    const kind = Object.keys(BLOCKS).find((name) => name in block);
+    if (!kind) throw new Error(`${data.id}: the Word writer has no block "${Object.keys(block)}"`);
+    return BLOCKS[kind](block, data);
+  });
+  return blocks.join('');
+}
+
 /** The writer of each kind of block, as in html.mjs. */
 const BLOCKS = {
-  title: (b) => paragraph(b.title, { style: 'Title' }),
-  heading: (b) => paragraph(b.heading, { style: 'Heading1' }),
-  text: (b) => paragraph(b.text, { style: 'BodyText' }),
+  title: (b, data) => paragraph(b.title, { style: 'Title', rtl: isRtl(data) }),
+  heading: (b, data) => paragraph(b.heading, { style: 'Heading1', rtl: isRtl(data) }),
+  text: (b, data) =>
+    paragraph([b.text].flat().join('\n'), {
+      style: 'BodyText',
+      align: { end: 'right', center: 'center' }[b.align],
+      rtl: isRtl(data),
+    }),
+  small: (b, data) =>
+    paragraph([b.small].flat().join('\n'), { style: 'BodyText', rtl: isRtl(data) }),
+  items: (b, data) => b.items.map((item) => itemXml(item, data)).join(''),
+  priced: (b, data) => b.priced.map((row) => pricedXml(row, data)).join(''),
   table: (b, data) => tableXml(b.table, data.style),
 };
 
@@ -95,7 +156,8 @@ function stylesXml(data) {
       id,
       name,
       '<w:keepNext/><w:spacing w:before="200" w:after="100"/>',
-      `<w:b/><w:sz w:val="${size}"/>`,
+      // A script written from right to left has settings of its own.
+      `<w:b/>${isRtl(data) ? '<w:bCs/>' : ''}<w:sz w:val="${size}"/>${isRtl(data) ? `<w:szCs w:val="${size}"/>` : ''}`,
     );
   return (
     `${XML}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/>` +
@@ -106,26 +168,25 @@ function stylesXml(data) {
   );
 }
 
+const NUMBERING = `${XML}<w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="400" w:hanging="300"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
+
 /** The bytes of the Word file. */
 export function toWord(data) {
   if (!LANGUAGES[data.language] || !data.style.font || !(data.style.look in LOOKS)) {
     throw new Error(`${data.id}: the Word writer knows no such language, font or look`);
   }
-  const body = data.content.map((block) => {
-    const kind = Object.keys(BLOCKS).find((name) => name in block);
-    if (!kind) throw new Error(`${data.id}: the Word writer has no block "${Object.keys(block)}"`);
-    return BLOCKS[kind](block, data);
-  });
   const section = `<w:sectPr><w:pgSz w:w="${PAGE.width}" w:h="${PAGE.height}"/><w:pgMar w:top="1000" w:right="${PAGE.margin}" w:bottom="1000" w:left="${PAGE.margin}" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr>`;
+  const listed = data.content.some((block) => block.items);
   const parts = {
-    '[Content_Types].xml': `<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${TYPE}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${TYPE}.styles+xml"/></Types>`,
+    '[Content_Types].xml': `<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${TYPE}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${TYPE}.styles+xml"/>${listed ? `<Override PartName="/word/numbering.xml" ContentType="${TYPE}.numbering+xml"/>` : ''}</Types>`,
     '_rels/.rels': `<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE}/officeDocument" Target="word/document.xml"/></Relationships>`,
-    'word/_rels/document.xml.rels': `<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE}/styles" Target="styles.xml"/></Relationships>`,
-    'word/document.xml': `<w:document ${W}><w:body>${body.join('')}${section}</w:body></w:document>`,
+    'word/_rels/document.xml.rels': `<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE}/styles" Target="styles.xml"/>${listed ? `<Relationship Id="rId2" Type="${OFFICE}/numbering" Target="numbering.xml"/>` : ''}</Relationships>`,
+    'word/document.xml': `<w:document ${W}><w:body>${blocksXml(data.content, data)}${section}</w:body></w:document>`,
   };
   const files = Object.fromEntries(
     Object.entries(parts).map(([name, xml]) => [name, strToU8(XML + xml)]),
   );
   files['word/styles.xml'] = strToU8(stylesXml(data));
+  if (listed) files['word/numbering.xml'] = strToU8(NUMBERING);
   return zipSync(files, { level: 9, mtime: ZIP_TIME });
 }

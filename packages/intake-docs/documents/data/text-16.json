@@ -1,0 +1,83 @@
+{
+  "id": "text-16",
+  "group": "text",
+  "language": "en",
+  "format": "eml",
+  "features": [
+    "prices in the middle of sentences",
+    "numbers that look like values and are none (an order number, a year)",
+    "the question quoted below"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "11pt"
+  },
+  "email": {
+    "from": "Rosalind Peake <rosalind@peakecatering.example>",
+    "to": "Hugo Lam <hugo.lam@example.com>",
+    "date": "Tue, 03 Mar 2026 09:14:00 +0000",
+    "subject": "Re: Food for the 60th",
+    "bodies": ["plain"],
+    "charset": "utf-8",
+    "encoding": "quoted-printable"
+  },
+  "tables": [
+    {
+      "name": "Food for the 60th",
+      "columns": {
+        "item": "Item",
+        "price": "Price",
+        "unit": "Unit"
+      },
+      "chosen": ["Item", "Unit"],
+      "rule": "One row for each thing offered with a price. The price stands with its sign, the unit is the words after it (\"a head\", \"for the evening\"). The order number 5519, the year and the sum of last time are no offers. The cake has no price: null."
+    }
+  ],
+  "content": [
+    {
+      "text": "Dear Hugo,"
+    },
+    {
+      "text": [
+        "lovely to hear from you again. I looked up order 5519 from 2023, when we did",
+        "your sister's wedding for £2,140, and most of that menu would work for your",
+        "father too."
+      ]
+    },
+    {
+      "text": [
+        "For forty people I would suggest the {+item|cold buffet}, which is {price|£18.50} {unit|a head}",
+        "this year. If you would rather have something hot, the {+item|lamb and apricot",
+        "tagine} comes to {price|£23} {unit|a head} and the {+item|vegetable tagine} to {price|£19} {unit|a head}; you can",
+        "mix the two as long as I know the numbers a week before."
+      ]
+    },
+    {
+      "text": [
+        "{+item|Bread and three dips} to start with are {price|£4.25} {unit|a head}. For the children we",
+        "could do {+item|small pizzas} at {price|£6} {unit|each}."
+      ]
+    },
+    {
+      "text": [
+        "Then the practical side. {+item|Plates, glasses and cutlery} cost {price|£95} {unit|for the evening}",
+        "and go back to us dirty, which people tell me is the best part. You can also",
+        "have {+item|two waiters} until midnight for {price|£280}. And I would love to make the",
+        "{+item|birthday cake}, but let us talk about size before I name a price."
+      ]
+    },
+    {
+      "text": ["Ring me on 020 7946 0381 if that is easier."]
+    },
+    {
+      "text": ["Best wishes,", "Rosalind", "--", "Peake Catering, 3 Mill Yard, ZX2 1CC Millhaven"]
+    },
+    {
+      "text": [
+        "On 1 March 2026 Hugo Lam wrote:",
+        "> Hello Rosalind, my father turns 60 on 18 April and we expect about 40",
+        "> people. What could you cook, and what would it cost? Hugo"
+      ]
+    }
+  ]
+}

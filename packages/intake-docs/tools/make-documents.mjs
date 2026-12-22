@@ -15,7 +15,7 @@
 //                                  they expect: tables over the end of a call of 25 pages (Q40.411)
 //
 // Expected values are the values of the data. Only the places in a PDF come from the printed file,
-// where every value is looked for (tools/documents/find.mjs). There is no clock and no chance in
+// where every value is looked for (tools/documents/find.mjs; flow.mjs for running text). There is no clock and no chance in
 // it: the same data gives the same files.
 //
 // Telephone numbers come from ranges kept free for films and books; test/documents.test.ts looks:
@@ -30,7 +30,10 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { readData, sourceTable, tablesOf } from './documents/data.mjs';
 import { findTable, printedText } from './documents/find.mjs';
+import { flowPlaces } from './documents/flow.mjs';
 import { toHtml } from './documents/html.mjs';
+import { toMail, toText } from './documents/mail.mjs';
+import { linePlaces, PLAIN_TEXT } from './documents/marks.mjs';
 import { printer } from './documents/print.mjs';
 import { toWord } from './documents/word.mjs';
 
@@ -43,7 +46,16 @@ const FORMATS = {
   pdf: { ext: 'pdf', write: (data, tools) => tools.print(data) },
   docx: { ext: 'docx', write: (data) => toWord(data) },
   html: { ext: 'html', write: (data) => Buffer.from(toHtml(data)), hint: 'html' },
+  eml: { ext: 'eml', write: (data) => toMail(data), hint: 'eml' },
+  text: { ext: 'txt', write: (data) => Buffer.from(withLineEnds(data)), hint: 'text' },
 };
+
+/** What stands between a thing and its price in a Word file and in HTML. */
+const LOOKS = { docx: { between: () => '\t' }, html: { between: () => ' ' } };
+
+/** Pasted text ends its lines as the program it was copied from did. */
+const withLineEnds = (data) =>
+  data.style?.crlf ? toText(data).replaceAll('\n', '\r\n') : toText(data);
 
 /** Where the file and the expected result of a document stand, inside the folder of documents. */
 function pathsOf(data) {
@@ -59,8 +71,25 @@ const cellPlaces = (rows, table) =>
     cells.map((text, column) => (text === null ? null : { page: 1, cell: { table, row, column } })),
   );
 
+/**
+ * The tables whose values are marked in running text. In an e-mail the subject is line 1 and the
+ * lines are those of the plain body, unless there is only the other.
+ */
+async function markedTables(data, bytes) {
+  const plain = data.format === 'text' || data.email?.bodies.includes('plain');
+  const places =
+    data.format === 'pdf'
+      ? await flowPlaces(data, bytes)
+      : linePlaces(data, plain ? PLAIN_TEXT : LOOKS[data.format], data.email ? 1 : 0);
+  return data.marked.map(({ name, columns, rows }, t) => ({
+    table: { name, columns, rows: rows.map((row) => row.map((value) => value?.text ?? null)) },
+    places: places[t],
+  }));
+}
+
 /** The tables of a document with their places; stops when a value of a PDF is not on its page. */
 async function expectedTables(data, bytes) {
+  if (data.marked) return markedTables(data, bytes);
   const tables = tablesOf(data);
   if (data.format !== 'pdf') {
     return tables.map((entry, i) => {

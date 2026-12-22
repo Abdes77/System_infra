@@ -40,6 +40,13 @@ const LOOKS = {
   plain: '',
 };
 
+/** What only the documents of running text use, so that the files of the others stay as they are. */
+const RUNNING_TEXT = [
+  '.small { font-size: 0.8em; } .two { columns: 2; column-gap: 11mm; } .two > :first-child { margin-block-start: 0; }',
+  '.priced { display: flex; justify-content: space-between; gap: 1.5em; margin-block-start: 0.45em; break-inside: avoid; break-after: avoid; }',
+  '.priced span:first-child { max-width: 72%; } .under { margin-block: 0; max-width: 72%; font-size: 0.88em; color: #444; }',
+].join('\n');
+
 function css(data, print) {
   const { look, size, landscape, pageHead, pageNumbers } = data.style;
   const family = print ? 'Manrope, Alexandria' : 'Verdana, Arial, sans-serif';
@@ -62,6 +69,8 @@ function css(data, print) {
     '.end { text-align: end; } .center { text-align: center; } .sheet { break-after: page; } .next { break-before: page; }',
     data.style.plainHeader ? 'thead td { font-weight: bold; }' : '',
     LOOKS[look],
+    data.group === 'text' ? RUNNING_TEXT : '',
+    data.style.centred ? 'h1, h2 { text-align: center; }' : '',
   ]
     .filter((line) => line !== '')
     .join('\n');
@@ -100,6 +109,21 @@ function tableHtml(table, style) {
   return `<table>\n<colgroup>${widths}</colgroup>\n<thead${repeat}>\n<tr>${header.join('')}</tr>\n</thead>\n<tbody>\n${rows.join('\n')}\n</tbody>\n</table>`;
 }
 
+const linesHtml = (text) => [text].flat().map(escapeHtml).join('<br>\n');
+
+/** A thing, its price at the end of the line, and what may stand below. */
+const pricedHtml = ([thing, price, under]) =>
+  `<div class="priced"><span>${escapeHtml(thing)}</span> <span>${escapeHtml(price)}</span></div>${under ? `\n<p class="under">${linesHtml(under.split('\n'))}</p>` : ''}`;
+
+function bodyHtml(content, data) {
+  const blocks = content.map((block) => {
+    const kind = Object.keys(BLOCKS).find((name) => name in block);
+    if (!kind) throw new Error(`${data.id}: the HTML writer has no block "${Object.keys(block)}"`);
+    return BLOCKS[kind](block, data);
+  });
+  return blocks.join('\n');
+}
+
 /** The writer of each kind of block; a new kind of block gets a line here and in word.mjs. */
 const BLOCKS = {
   title: (b) => `<h1>${escapeHtml(b.title)}</h1>`,
@@ -111,17 +135,21 @@ const BLOCKS = {
       (_, i) => `<p class="sheet">${escapeHtml(b.text.replace('{n}', String(i + 1)))}</p>`,
     ).join('\n'),
   table: (b, data) => tableHtml(b.table, data.style),
-  text: (b) => `<p>${escapeHtml(b.text)}</p>`,
+  columns: (b, data) => `<div class="two">\n${bodyHtml(b.columns, data)}\n</div>`,
+  items: (b) => `<ul>\n${b.items.map((item) => `<li>${linesHtml(item)}</li>`).join('\n')}\n</ul>`,
+  priced: (b) => b.priced.map(pricedHtml).join('\n'),
+  small: (b) => `<p class="small">${linesHtml(b.small)}</p>`,
+  text: (b, data) => {
+    const text = linesHtml(b.text);
+    // As text copied out of a word processor comes.
+    if (data.style.pasted) return `<p class="MsoNormal"><span>${text}<o:p></o:p></span></p>`;
+    return `<p${b.align ? ` class="${b.align}"` : ''}>${text}</p>`;
+  },
 };
 
 /** The whole document. `print`: for Chromium, with fonts and page boxes. */
 export function toHtml(data, { print = false } = {}) {
-  const body = data.content.map((block) => {
-    const kind = Object.keys(BLOCKS).find((name) => name in block);
-    if (!kind) throw new Error(`${data.id}: the HTML writer has no block "${Object.keys(block)}"`);
-    return BLOCKS[kind](block, data);
-  });
-  const title = data.content.find((block) => block.title)?.title ?? data.id;
+  const title = data.content.find((block) => block.title)?.title ?? data.email?.subject ?? data.id;
   const dir = data.language === 'ar' ? ' dir="rtl"' : '';
-  return `<!doctype html>\n<html lang="${data.language}"${dir}>\n<head>\n<meta charset="utf-8">\n<title>${escapeHtml(title)}</title>\n<style>\n${css(data, print)}\n</style>\n</head>\n<body>\n${body.join('\n')}\n</body>\n</html>\n`;
+  return `<!doctype html>\n<html lang="${data.language}"${dir}>\n<head>\n<meta charset="utf-8">\n<title>${escapeHtml(title)}</title>\n<style>\n${css(data, print)}\n</style>\n</head>\n<body>\n${bodyHtml(data.content, data)}\n</body>\n</html>\n`;
 }

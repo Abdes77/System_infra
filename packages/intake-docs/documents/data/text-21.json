@@ -1,0 +1,73 @@
+{
+  "id": "text-21",
+  "group": "text",
+  "language": "en",
+  "format": "text",
+  "features": [
+    "pasted price list with section headings that are the category",
+    "names wrapped over two lines",
+    "a price in the middle of a sentence"
+  ],
+  "style": {},
+  "tables": [
+    {
+      "name": "Bread and pastry prices",
+      "columns": {
+        "cat": "Category",
+        "item": "Item",
+        "price": "Price"
+      },
+      "chosen": ["Category", "Item"],
+      "rule": "The line in capitals is the category, written as it stands. The item is everything before the dots, also when it runs over two lines. The breakfast box stands in a sentence and belongs to no section: its category is null."
+    }
+  ],
+  "content": [
+    {
+      "text": ["Hi! You asked for our list, I copied it out of the window poster :)"]
+    },
+    {
+      "text": [
+        "New since last week is the {+item|breakfast box} for two at {price|£14.50},",
+        "collect it between 8 and 10. The rest is as it was."
+      ]
+    },
+    {
+      "text": "Bread and pastry prices"
+    },
+    {
+      "text": [
+        "{cat>|LOAVES}",
+        "{+item|Country loaf, 800 g} .................. {price|£4.20}",
+        "{+item|Rye with caraway, 700 g} .............. {price|£4.60}",
+        "{+item|Walnut and fig loaf on a rye",
+        "   starter, 600 g} ....................... {price|£5.80}",
+        "{+item|White tin loaf} ....................... {price|£3.10}"
+      ]
+    },
+    {
+      "text": [
+        "{cat>|ROLLS}",
+        "{+item|Plain roll} ........................... {price|55p}",
+        "{+item|Seeded roll} .......................... {price|70p}",
+        "{+item|Bag of twelve plain rolls, order the",
+        "   day before} ........................... {price|£6.00}"
+      ]
+    },
+    {
+      "text": [
+        "{cat>|SWEET}",
+        "{+item|Cinnamon bun} ......................... {price|£2.40}",
+        "{+item|Almond croissant} ..................... {price|£2.90}",
+        "{+item|Eccles cake} .......................... {price|£2.40}",
+        "{+item|Slice of tray bake, changes with the",
+        "   season and with my mood} .............. {price|£2.75}"
+      ]
+    },
+    {
+      "text": [
+        "We are shut on Mondays. If you need more than 30 of anything ring us on",
+        "020 7946 0391, not on the day please!"
+      ]
+    }
+  ]
+}

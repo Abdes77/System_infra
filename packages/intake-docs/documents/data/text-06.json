@@ -1,0 +1,163 @@
+{
+  "id": "text-06",
+  "group": "text",
+  "language": "sv",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": [
+    "price list with section headings over two pages",
+    "a running head and page numbers",
+    "wrapped lines",
+    "price per unit"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "10.5pt",
+    "pageHead": "Trädgårdsmästarna i Ekbacken, prislista 2026",
+    "pageNumbers": "Sida {n} av {m}"
+  },
+  "tables": [
+    {
+      "name": "Prislista 2026",
+      "columns": {
+        "cat": "Kategori",
+        "job": "Arbete",
+        "about": "Beskrivning",
+        "price": "Pris",
+        "unit": "Enhet"
+      },
+      "chosen": ["Kategori", "Beskrivning", "Enhet"],
+      "rule": "Rubriken är kategorin. Priset är talet med \"kr\" och i förekommande fall \"från\"; det som står efter snedstrecket är enheten. Besöket som är gratis, i texten under rubriken Trädfällning, är ingen rad i listan."
+    }
+  ],
+  "content": [
+    {
+      "title": "Prislista 2026"
+    },
+    {
+      "text": "Priserna är före rutavdrag och gäller arbete på vardagar mellan 7 och 17. Vi tar med oss verktygen. Du behöver inte vara hemma, men lås gärna in hunden."
+    },
+    {
+      "heading": "{cat>|Gräsmatta}"
+    },
+    {
+      "priced": [
+        [
+          "{+job|Klippning, upp till 300 m²}",
+          "{price|390 kr}/{unit|gång}",
+          "{about|Kanterna trimmas och gräset ligger kvar som gödning}"
+        ],
+        ["{+job|Klippning, 300 till 800 m²}", "{price|590 kr}/{unit|gång}"],
+        [
+          "{+job|Uppsamling av klipp}",
+          "{price|150 kr}/{unit|gång}",
+          "{about|Vi kör bort det till återvinningen samma dag}"
+        ],
+        [
+          "{+job|Vertikalskärning}",
+          "{price|6 kr}/{unit|m²}",
+          "{about|Görs i april eller maj, tar bort mossa och gammalt gräs. Mattan ser hemsk ut i två veckor och blir sedan tätare än förut}"
+        ],
+        [
+          "{+job|Ny gräsmatta på rulle}",
+          "{price|från 129 kr}/{unit|m²}",
+          "{about|Med jord, vält och en första vattning}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Häckar och buskar}"
+    },
+    {
+      "priced": [
+        ["{+job|Häckklippning, höjd under 1,5 m}", "{price|35 kr}/{unit|meter}"],
+        [
+          "{+job|Häckklippning, höjd 1,5 till 2,5 m}",
+          "{price|55 kr}/{unit|meter}",
+          "{about|Båda sidorna och toppen; är grannens sida stängd räknar vi halva priset}"
+        ],
+        [
+          "{+job|Föryngring av gammal häck}",
+          "{price|från 90 kr}/{unit|meter}",
+          "{about|Vi tar ner den till knähöjd på senvintern}"
+        ],
+        ["{+job|Beskärning av rosor och bärbuskar}", "{price|480 kr}/{unit|timme}"],
+        [
+          "{+job|Plantering av ny häck}",
+          "{price|från 260 kr}/{unit|meter}",
+          "{about|Tre plantor per meter, jord och bevattningsslang ingår}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Rabatter}"
+    },
+    {
+      "priced": [
+        ["{+job|Rensning av ogräs}", "{price|480 kr}/{unit|timme}"],
+        [
+          "{+job|Täckbark, utlagd}",
+          "{price|890 kr}/{unit|kubikmeter}",
+          "{about|Räcker till ungefär femton kvadratmeter}"
+        ],
+        [
+          "{+job|Vårstädning}",
+          "{price|1 900 kr}/{unit|trädgård}",
+          "{about|Löv, grenar och vissna perenner bort, kanterna stuckna, möblerna fram ur förrådet om du vill}"
+        ],
+        ["{+job|Höststädning}", "{price|1 900 kr}/{unit|trädgård}"],
+        [
+          "{+job|Lökar i jorden}",
+          "{price|7 kr}/{unit|lök}",
+          "{about|Du väljer sorterna, vi köper och planterar}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Trädfällning}"
+    },
+    {
+      "text": "Vi tittar alltid på trädet innan vi lämnar ett slutligt pris. Besöket är gratis inom tre mil från Ekbacken."
+    },
+    {
+      "priced": [
+        ["{+job|Träd under 5 meter}", "{price|från 1 200 kr}/{unit|träd}"],
+        [
+          "{+job|Träd 5 till 12 meter}",
+          "{price|från 3 400 kr}/{unit|träd}",
+          "{about|Fälls i delar när det står nära hus eller ledning}"
+        ],
+        [
+          "{+job|Stubbfräsning}",
+          "{price|850 kr}/{unit|stubbe}",
+          "{about|Femton centimeter under marken, flisen lämnas kvar i hålet}"
+        ],
+        ["{+job|Klyvning av ved}", "{price|480 kr}/{unit|timme}"]
+      ]
+    },
+    {
+      "heading": "{cat>|Vinter}"
+    },
+    {
+      "priced": [
+        [
+          "{+job|Snöskottning av uppfart}",
+          "{price|350 kr}/{unit|gång}",
+          "{about|Före klockan sju när det har kommit mer än fem centimeter}"
+        ],
+        ["{+job|Sandning}", "{price|120 kr}/{unit|gång}"],
+        [
+          "{+job|Snö från tak}",
+          "{price|690 kr}/{unit|timme}",
+          "{about|Alltid två personer med sele}"
+        ]
+      ]
+    },
+    {
+      "small": [
+        "Ring Annika på 070-174 06 11 eller skriv till hej@ekbackenstradgard.example.",
+        "Momsen ingår i alla priser."
+      ]
+    }
+  ]
+}

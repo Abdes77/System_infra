@@ -1,0 +1,113 @@
+{
+  "id": "text-13",
+  "group": "text",
+  "language": "sv",
+  "file": "files/text-13.docx",
+  "format": "docx",
+  "tables": [
+    {
+      "table": {
+        "name": "Verkstadens priser",
+        "columns": ["Kategori", "Jobb", "Pris"],
+        "rows": [
+          ["Service", "Liten service", "495 kr"],
+          [
+            "Service",
+            "Stor service med rengöring av drivlinan, nya vajrar och riktning av båda hjulen",
+            "1 295 kr"
+          ],
+          ["Service", "Vårkoll", "250:-"],
+          ["Hjul och däck", "Punktering fram", "180 kr"],
+          ["Hjul och däck", "Punktering bak", "220 kr"],
+          ["Hjul och däck", "Punktering bak på cykel med navväxel, slang ingår", "320 kr"],
+          ["Hjul och däck", "Riktning av hjul", "från 200 kr"],
+          ["Hjul och däck", "Byte av däck", "150:-"],
+          ["Bromsar", "Byte av bromsbelägg", "190 kr per hjul"],
+          ["Bromsar", "Luftning av hydraulisk broms", "450 kr"],
+          ["Bromsar", "Ny bromsvajer", "240 kr"],
+          ["Växlar och drivning", "Justering av växlar", "200 kr"],
+          ["Växlar och drivning", "Byte av kedja", "180 kr"],
+          ["Växlar och drivning", "Byte av kedja och kassett", "350 kr"],
+          ["Växlar och drivning", "Nytt vevlager", "495 kr"]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "line": 3, "from": 0, "to": 7 },
+          { "page": 1, "line": 4, "from": 0, "to": 13 },
+          { "page": 1, "line": 4, "from": 15, "to": 21 }
+        ],
+        [
+          { "page": 1, "line": 3, "from": 0, "to": 7 },
+          { "page": 1, "line": 5, "from": 0, "to": 79 },
+          { "page": 1, "line": 5, "from": 80, "to": 88 }
+        ],
+        [
+          { "page": 1, "line": 3, "from": 0, "to": 7 },
+          { "page": 1, "line": 6, "from": 0, "to": 7 },
+          { "page": 1, "line": 6, "from": 10, "to": 15 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 0, "to": 13 },
+          { "page": 1, "line": 8, "from": 0, "to": 15 },
+          { "page": 1, "line": 8, "from": 17, "to": 23 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 0, "to": 13 },
+          { "page": 1, "line": 9, "from": 0, "to": 14 },
+          { "page": 1, "line": 9, "from": 16, "to": 22 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 0, "to": 13 },
+          { "page": 1, "line": 10, "from": 0, "to": 49 },
+          { "page": 1, "line": 10, "from": 51, "to": 57 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 0, "to": 13 },
+          { "page": 1, "line": 11, "from": 0, "to": 16 },
+          { "page": 1, "line": 11, "from": 18, "to": 29 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 0, "to": 13 },
+          { "page": 1, "line": 12, "from": 0, "to": 12 },
+          { "page": 1, "line": 12, "from": 14, "to": 19 }
+        ],
+        [
+          { "page": 1, "line": 13, "from": 0, "to": 7 },
+          { "page": 1, "line": 14, "from": 0, "to": 19 },
+          { "page": 1, "line": 14, "from": 21, "to": 36 }
+        ],
+        [
+          { "page": 1, "line": 13, "from": 0, "to": 7 },
+          { "page": 1, "line": 15, "from": 0, "to": 28 },
+          { "page": 1, "line": 15, "from": 29, "to": 35 }
+        ],
+        [
+          { "page": 1, "line": 13, "from": 0, "to": 7 },
+          { "page": 1, "line": 16, "from": 0, "to": 13 },
+          { "page": 1, "line": 16, "from": 16, "to": 22 }
+        ],
+        [
+          { "page": 1, "line": 17, "from": 0, "to": 19 },
+          { "page": 1, "line": 18, "from": 0, "to": 19 },
+          { "page": 1, "line": 18, "from": 21, "to": 27 }
+        ],
+        [
+          { "page": 1, "line": 17, "from": 0, "to": 19 },
+          { "page": 1, "line": 19, "from": 0, "to": 13 },
+          { "page": 1, "line": 19, "from": 15, "to": 21 }
+        ],
+        [
+          { "page": 1, "line": 17, "from": 0, "to": 19 },
+          { "page": 1, "line": 20, "from": 0, "to": 25 },
+          { "page": 1, "line": 20, "from": 27, "to": 33 }
+        ],
+        [
+          { "page": 1, "line": 17, "from": 0, "to": 19 },
+          { "page": 1, "line": 21, "from": 0, "to": 13 },
+          { "page": 1, "line": 21, "from": 15, "to": 21 }
+        ]
+      ]
+    }
+  ]
+}
