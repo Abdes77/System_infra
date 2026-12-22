@@ -180,6 +180,15 @@ describe('accountOf on Data Manager', () => {
     ['two accounts', [destination(ACCOUNT), destination(OTHER)]],
     ['a number', [destination(1234567890)]],
     ['a resource name', [destination(`customers/${ACCOUNT}`)]],
+    // Google reads both spellings of a member, so the second one could name another account.
+    [
+      'a second account in the other spelling',
+      [{ ...destination(ACCOUNT), operating_account: { account_id: OTHER } }],
+    ],
+    [
+      'a second id in the other spelling',
+      [{ operatingAccount: { accountId: ACCOUNT, account_id: OTHER } }],
+    ],
   ])('throws for destinations with %s', (_what, destinations) => {
     expect(() => accountOf(ingest(destinations))).toThrow(TypeError);
   });

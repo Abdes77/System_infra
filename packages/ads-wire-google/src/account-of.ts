@@ -47,11 +47,24 @@ function* textsOf(body: JsonObject): Generator<string> {
   }
 }
 
+/**
+ * The operating account of one destination. Google also takes the names of its proto file for a
+ * member (`operating_account`), so one beside ours could name a second account.
+ */
+function operatingAccountOf(destination: unknown): string {
+  const operating = member(destination, 'operatingAccount');
+  if (
+    member(destination, 'operating_account') !== undefined ||
+    member(operating, 'account_id') !== undefined
+  ) {
+    throw new TypeError('body names an operating account not as we write it');
+  }
+  return digits(member(operating, 'accountId'), 'operatingAccount');
+}
+
 function dataAccount(body: JsonObject): string {
   const destinations = member(body, 'destinations');
-  const accounts = (Array.isArray(destinations) ? destinations : []).map((destination) =>
-    digits(member(member(destination, 'operatingAccount'), 'accountId'), 'operatingAccount'),
-  );
+  const accounts = (Array.isArray(destinations) ? destinations : []).map(operatingAccountOf);
   const [account] = accounts;
   if (account === undefined) throw new TypeError('body names no operating account');
   if (accounts.some((other) => other !== account)) {

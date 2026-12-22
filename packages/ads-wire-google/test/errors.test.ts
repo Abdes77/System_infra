@@ -207,11 +207,25 @@ describe('failuresOf', () => {
       { index: null, error: { class: 'invalid', code: 'grpc_3', message } },
     ]);
     expect(failuresOf(partial([], 13))).toMatchObject([{ error: { class: 'transient' } }]);
-    for (const odd of ['x', 1, true, [], {}, { code: 99 }]) {
+    // `Number()` of the last one throws.
+    const codes = [99, -1, 1.5, '3', [3], { toString: 1, valueOf: 1 }];
+    for (const odd of ['x', 1, true, [], {}, ...codes.map((code) => ({ code }))]) {
       const [failure, ...more] = failuresOf(odd);
       expect(failure).toMatchObject({ index: null, error: { class: 'unknown' } });
       expect(more).toEqual([]);
     }
+  });
+});
+
+describe('many errors under one long message', () => {
+  it('are read in short time', () => {
+    const message = 'a '.repeat(10_000);
+    const errors = Array.from({ length: 20_000 }, () => ({}));
+    const start = performance.now();
+    const got = failuresOf({ code: 3, message, details: [{ '@type': FAILURE, errors }] });
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(got).toHaveLength(20_000);
+    expect(got.at(-1)?.error).toMatchObject({ code: 'grpc_3', message: message.slice(0, 999) });
   });
 });
 

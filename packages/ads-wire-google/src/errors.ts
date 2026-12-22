@@ -90,14 +90,18 @@ export function cleanText(text: string, max: number): string {
   );
 }
 
+const cleanCode = (text: string): string => cleanText(text, CODE_LENGTH);
+const cleanMessage = (text: string): string => cleanText(text, MESSAGE_LENGTH);
+
+/** Adds the outcome. Every text of `parts` is clean already. */
 function wireError(parts: Omit<WireError, 'outcome'>): WireError {
   const unsure = parts.class === 'transient' || parts.class === 'unknown';
   return {
     class: parts.class,
-    code: cleanText(parts.code, CODE_LENGTH),
-    message: cleanText(parts.message, MESSAGE_LENGTH),
+    code: parts.code,
+    message: parts.message,
     retryAfterMs: parts.retryAfterMs,
-    field: cleanText(parts.field ?? '', MESSAGE_LENGTH) || null,
+    field: parts.field,
     outcome: unsure ? 'unknown' : 'not_applied',
   };
 }
@@ -107,7 +111,7 @@ export function unknownError(message: string): WireError {
   return wireError({
     class: 'unknown',
     code: 'unreadable_answer',
-    message,
+    message: cleanMessage(message),
     retryAfterMs: null,
     field: null,
   });
@@ -205,27 +209,52 @@ function classOf(error: JsonObject, status: number): WireErrorClass {
 
 // ---------- the error ----------
 
-/** What an answer says about all its errors: it fills in what a single error leaves out. */
+/**
+ * What an answer says about all its errors: it fills in what a single error leaves out. Its texts
+ * are cleaned once here, not once per error: many small errors under one long message would
+ * otherwise hold the server up for minutes.
+ */
 interface Frame {
   envelope: unknown;
   status: number;
-  /** The code when Google names none. */
   code: string;
+  message: string;
   retryAfterMs: number | null;
 }
 
-function adsError(error: JsonObject, { envelope, status, code, retryAfterMs }: Frame): WireError {
+/** `code` counts when Google names none. */
+function frameOf(
+  envelope: unknown,
+  status: number,
+  code: string,
+  retryAfterMs: number | null,
+): Frame {
+  return {
+    envelope,
+    status,
+    code: cleanCode(text(envelope, 'status')) || code,
+    message: cleanMessage(text(envelope, 'message')),
+    retryAfterMs,
+  };
+}
+
+function adsError(error: JsonObject, frame: Frame): WireError {
+  const message = text(error, 'message');
+  const topics = topicsOf(error);
   return wireError({
-    class: classOf(error, status),
-    code: codeOf(error)?.join('.') || text(envelope, 'status') || code,
-    message: `${text(error, 'message') || text(envelope, 'message')}${topicsOf(error)}`,
-    retryAfterMs: delayOf(error) ?? retryAfterMs,
-    field: fieldOf(error),
+    class: classOf(error, frame.status),
+    code: cleanCode(codeOf(error)?.join('.') ?? '') || frame.code,
+    message:
+      message === '' && topics === ''
+        ? frame.message
+        : cleanMessage(`${message || frame.message}${topics}`),
+    retryAfterMs: delayOf(error) ?? frame.retryAfterMs,
+    field: cleanMessage(fieldOf(error)) || null,
   });
 }
 
 /** An error without a Google Ads failure: Data Manager, or only the outer object. */
-function plainError({ envelope, status, code, retryAfterMs }: Frame): WireError {
+function plainError({ envelope, status, code, message, retryAfterMs }: Frame): WireError {
   // All violations have the class of the status, so the first one decides.
   const violation = detailsOf(envelope, 'BadRequest').flatMap((detail) =>
     objects(detail, 'fieldViolations'),
@@ -234,23 +263,19 @@ function plainError({ envelope, status, code, retryAfterMs }: Frame): WireError 
   const daily = /PerDay/i.test(text(member(info, 'metadata'), 'quota_limit'));
   return wireError({
     class: status === 429 && daily ? 'quota' : classOfStatus(status),
-    code: text(violation, 'reason') || text(info, 'reason') || text(envelope, 'status') || code,
-    message: text(violation, 'description') || text(envelope, 'message'),
+    code: cleanCode(text(violation, 'reason') || text(info, 'reason')) || code,
+    message: cleanMessage(text(violation, 'description')) || message,
     retryAfterMs,
-    field: text(violation, 'field'),
+    field: cleanMessage(text(violation, 'field')) || null,
   });
 }
 
 /** The error of an answer whose status is not 2xx. */
 export function errorOf(response: WireResponse): WireError {
   const { status } = response;
-  const frame: Frame = {
-    envelope: member(parseJson(response.body), 'error'),
-    status,
-    code: `http_${status}`,
-    retryAfterMs: headerDelay(response.headers),
-  };
-  const errors = adsErrorsOf(frame.envelope);
+  const envelope = member(parseJson(response.body), 'error');
+  const frame = frameOf(envelope, status, `http_${status}`, headerDelay(response.headers));
+  const errors = adsErrorsOf(envelope);
   // One error decides all members together: the first that is not only our wrong input.
   const deciding = errors.find((error) => classOf(error, status) !== 'invalid') ?? errors[0];
   return deciding === undefined ? plainError(frame) : adsError(deciding, frame);
@@ -264,13 +289,15 @@ export function failuresOf(
   partialFailureError: unknown,
 ): { index: number | null; error: WireError }[] {
   if (partialFailureError === undefined || partialFailureError === null) return [];
-  const grpc = Number(member(partialFailureError, 'code'));
-  const frame: Frame = {
-    envelope: partialFailureError,
-    status: GRPC_STATUS[grpc] ?? 0,
-    code: Number.isSafeInteger(grpc) ? `grpc_${grpc}` : 'partial_failure',
-    retryAfterMs: null,
-  };
+  const code = member(partialFailureError, 'code');
+  // Only a real number: turning another value into one can throw.
+  const grpc = typeof code === 'number' && Number.isSafeInteger(code) ? code : null;
+  const frame = frameOf(
+    partialFailureError,
+    grpc === null ? 0 : (GRPC_STATUS[grpc] ?? 0),
+    grpc === null ? 'partial_failure' : `grpc_${grpc}`,
+    null,
+  );
   const errors = adsErrorsOf(partialFailureError);
   if (errors.length === 0) return [{ index: null, error: plainError(frame) }];
   return errors.map((error) => ({
