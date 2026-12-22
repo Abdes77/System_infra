@@ -1,0 +1,2709 @@
+{
+  "version": 1,
+  "project": "erp-final-TADI",
+  "branch": "claude/final-build-tadi",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2DGV1Q5UW4soUSqpk",
+  "requirements": {
+    "Q41.1601": "One table of platform differences; no other file names a platform in a condition",
+    "Q41.1602": "Tables of receipts, scopes, forms and reads of leads",
+    "Q41.1603": "Tables of record origins and of leads per day",
+    "Q41.1604": "Routes remember who held them, since when, and whether they were lost; leads off per platform",
+    "Q41.1605": "recordOrigin for every source: once, exactly one first row, our own ids",
+    "Q41.1606": "What is kept of an address, and what consent changes",
+    "Q41.1607": "An origin is read only by who may read the record",
+    "Q41.1608": "Sources are data; the recipe for later parts",
+    "Q41.1609": "A deleted record takes its origins and its person with it and never comes back",
+    "Q41.1610": "Record type by keys, lead role by a rule and never by a name",
+    "Q41.1611": "A lead form of a plan is made exactly once, with sealed keys",
+    "Q41.1612": "Which forms are read: our own, and those a person confirmed",
+    "Q41.1613": "A last read before an account closes; giving up a lost Page",
+    "Q41.1614": "The hourly sweep and the matching of routes",
+    "Q41.1615": "Whose Page it was at that moment: proofs of control with times",
+    "Q41.1620": "When a read is due, at most half of the pace",
+    "Q41.1621": "A read is complete or begun again; what each answer does to the cursor",
+    "Q41.1622": "The proof whose lead it is, after the answer and before storing",
+    "Q41.1623": "What is stored: sealed, limited, no value of a lead elsewhere",
+    "Q41.1624": "One unreadable lead does not stop the others",
+    "Q41.1625": "Errors of a read and leads_behind",
+    "Q41.1626": "The fields of a lead, nothing dropped",
+    "Q41.1627": "From a receipt to exactly one record, whatever is killed",
+    "Q41.1628": "Waiting and giving up after 60 days",
+    "Q41.1629": "The count of leads for reports",
+    "Q41.1630": "The open route and the challenge",
+    "Q41.1631": "Proof before the database",
+    "Q41.1632": "A bell only says read now",
+    "Q41.1640": "One tenant off",
+    "Q41.1641": "All tenants off without a deployment",
+    "Q41.1642": "Keeping and deleting by period",
+    "Q41.1643": "Alarms and alert rules",
+    "Q41.1650": "Tenant procedures: origin, forms, setForm",
+    "Q41.1651": "Staff procedures without a value of a lead",
+    "Q41.1660": "The simulated platforms give leads; fixtures before the code",
+    "Q41.1661": "Isolation and permission suites cover the track",
+    "Q41.1662": "Attack cases written before the code",
+    "Q41.1663": "KAD4: nothing lost, nothing twice",
+    "Q41.1664": "KAD18: the right tenant",
+    "Q41.1665": "KAD10: how fast",
+    "Q41.1666": "KAD19: 5,000 tenants",
+    "Q41.1667": "The normal pages pay nothing",
+    "Q41.1668": "Documents"
+  },
+  "kpis": [
+    {
+      "id": "KAD4",
+      "name": "Leads lost or twice, jobs killed or run twice",
+      "target": "0 of 10,000; each planted fault found",
+      "how": "node tools/kpi/ads-leads.mjs --only KAD4 --gate; --plant all --gate",
+      "step": "TADIS17a"
+    },
+    {
+      "id": "KAD18",
+      "name": "Leads or origins with the wrong tenant",
+      "target": "0 of 10,000; each planted fault found",
+      "how": "node tools/kpi/ads-leads.mjs --only KAD18 --gate; --plant all --gate",
+      "step": "TADIS17b"
+    },
+    {
+      "id": "KAD10",
+      "name": "From the platform to the CRM",
+      "target": "notified at most 5 minutes, polled at most 15",
+      "how": "node tools/kpi/ads-leads.mjs --only KAD10 --gate",
+      "step": "TADIS17b"
+    },
+    {
+      "id": "KAD19",
+      "name": "5,000 tenants; pages not slowed",
+      "target": "KAD10 holds with the worker; p95 at most 1.05 x; equal statements",
+      "how": "node tools/kpi/ads-leads.mjs --only KAD19 --gate",
+      "step": "TADIS18"
+    },
+    {
+      "id": "KAD13",
+      "name": "Leaks between tenants",
+      "target": "0",
+      "how": "pnpm kpi:k1 --gate and pnpm kpi:k2 --gate with the inputs of the track; every attack case; the full pnpm verify",
+      "step": "TADIS16"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "pass, not worse",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TADIS19"
+    },
+    {
+      "id": "K2",
+      "name": "Permissions",
+      "target": "pass, not worse",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TADIS19"
+    },
+    {
+      "id": "K4",
+      "name": "Background jobs lost or run twice",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TADIS19"
+    },
+    {
+      "id": "K6",
+      "name": "Size and start of the app",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TADIS19"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The free half"
+    },
+    {
+      "id": "M2",
+      "title": "What was merged"
+    },
+    {
+      "id": "M3",
+      "title": "From the platform to the CRM"
+    },
+    {
+      "id": "M4",
+      "title": "Safe to switch on, and proven"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TADIS02a",
+      "title": "[free] Attack cases first",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Which attacks exist and what must happen is the judgment of the whole track and no command can prove it; written before the code, they are frozen for every later builder.",
+      "depends_on": [],
+      "covers": [
+        "Q41.1662"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/attacks/cases.test.ts && pnpm test packages/server/test/advertising/leads/attacks/cases.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks --complete",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS02a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS02a --no-verify 'Rule 14:' 'Provides:' 'Left out:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS02b",
+      "title": "[free] Leads of Meta and LinkedIn, and what must come out of them",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Fixtures in one folder from two wire packages whose own fixtures exist; the mapping rules are written in the spec, and the reviewer recomputes them.",
+      "depends_on": [],
+      "covers": [
+        "Q41.1660"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/fixtures/fixtures.test.ts && pnpm test packages/server/test/advertising/leads/fixtures/fixtures.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS02b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS02b --no-verify 'Rule 14:' 'Provides:' 'Sources:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS03",
+      "title": "[free] Tables",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Six tenant tables whose keys decide whether a lead comes twice or is lost; isolation and restore lists must be complete and an applied migration is expensive to correct.",
+      "depends_on": [],
+      "covers": [
+        "Q41.1602",
+        "Q41.1603"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/db/test/ads-lead-tables.test.ts && test -f packages/db/test/tenant-tables.test.ts && pnpm test packages/db/test/ads-lead-tables.test.ts packages/db/test/tenant-tables.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/db",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS03 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS05a",
+      "title": "[free] Origins: writing and reading the row",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two writers at once must agree on one first row, and the reader decides who may see where a person came from: concurrency and access.",
+      "depends_on": [
+        "TADIS02a",
+        "TADIS03"
+      ],
+      "covers": [
+        "Q41.1605",
+        "Q41.1606",
+        "Q41.1607",
+        "Q41.1608",
+        "Q41.1629"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/origins/store.test.ts && test -f packages/server/test/origins/count.test.ts && test -f packages/server/test/origins/read.test.ts && test -f packages/server/test/origins/sources.test.ts && pnpm test packages/server/test/origins/store.test.ts packages/server/test/origins/count.test.ts packages/server/test/origins/read.test.ts packages/server/test/origins/sources.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/i18n",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS05a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS05a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS05a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS06a",
+      "title": "[free] Rules of the platforms, and the fields of a lead",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Data and pure functions in one folder against frozen fixtures; the reviewer is stronger.",
+      "depends_on": [
+        "TADIS02a",
+        "TADIS02b"
+      ],
+      "covers": [
+        "Q41.1601",
+        "Q41.1626"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/rules.test.ts && test -f packages/server/test/advertising/leads/map-fields.test.ts && pnpm test packages/server/test/advertising/leads/rules.test.ts packages/server/test/advertising/leads/map-fields.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS06a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS06a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS06a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks",
+        "packages/server/test/advertising/leads/fixtures/meta.json",
+        "packages/server/test/advertising/leads/fixtures/linkedin.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS07a",
+      "title": "[free] Record type and role: the rule",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides with whose rights strangers' data is written; permission code, with a rule that must not guess.",
+      "depends_on": [
+        "TADIS02a"
+      ],
+      "covers": [
+        "Q41.1610"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/binding.test.ts && pnpm test packages/server/test/advertising/leads/binding.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS07a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS07a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS07a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS10a",
+      "title": "[free] Whose lead it is by its time: the judgment",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions in one file against a frozen table of verdicts that a stronger model wrote; Opus reviews it and the Fable review of TADIS10c covers it.",
+      "depends_on": [
+        "TADIS02a"
+      ],
+      "covers": [
+        "Q41.1615"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/page-time.test.ts && pnpm test packages/server/test/advertising/leads/page-time.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS10a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS10a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS10a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS05b",
+      "title": "[free] Origins and receipts: deleting and keeping",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deletes personal data and must not bring a deleted person back at the next read; jobs over tenant rows in slices, run twice or killed.",
+      "depends_on": [
+        "TADIS02a",
+        "TADIS05a"
+      ],
+      "covers": [
+        "Q41.1609",
+        "Q41.1642",
+        "Q41.1606"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/origins/clean.test.ts && test -f packages/server/test/origins/keep.test.ts && test -f packages/server/test/isolation/jobs.test.ts && pnpm test packages/server/test/origins/clean.test.ts packages/server/test/origins/keep.test.ts packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS05b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS05b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS05b 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS10b",
+      "title": "[free] Receipts and the cursor",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One transaction decides whether a killed job loses or doubles leads, and personal data is sealed here: concurrency and data loss.",
+      "depends_on": [
+        "TADIS02a",
+        "TADIS02b",
+        "TADIS03",
+        "TADIS06a"
+      ],
+      "covers": [
+        "Q41.1623",
+        "Q41.1621"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/receipts.test.ts && test -f packages/server/test/advertising/leads/reads.test.ts && pnpm test packages/server/test/advertising/leads/receipts.test.ts packages/server/test/advertising/leads/reads.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS10b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS10b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS10b 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS11a",
+      "title": "[free] When to read, from where, and around a lead that cannot be read",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure arithmetic in one folder with its cases named in the brief; a simulated list in the test finds a lost lead, and Opus reviews.",
+      "depends_on": [
+        "TADIS02a",
+        "TADIS06a"
+      ],
+      "covers": [
+        "Q41.1620",
+        "Q41.1621",
+        "Q41.1624"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/due.test.ts && test -f packages/server/test/advertising/leads/read-rules.test.ts && test -f packages/server/test/advertising/leads/narrow.test.ts && pnpm test packages/server/test/advertising/leads/due.test.ts packages/server/test/advertising/leads/read-rules.test.ts packages/server/test/advertising/leads/narrow.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS11a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS11a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS12a",
+      "title": "[free] From a receipt to one record",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A state machine over transactions that can be killed anywhere, writing strangers' data with a role's rights; two people must never be joined.",
+      "depends_on": [
+        "TADIS02a",
+        "TADIS05b",
+        "TADIS06a",
+        "TADIS07a",
+        "TADIS10b"
+      ],
+      "covers": [
+        "Q41.1627",
+        "Q41.1628"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/write.test.ts && test -f packages/server/test/advertising/leads/write-stops.test.ts && pnpm test packages/server/test/advertising/leads/write.test.ts packages/server/test/advertising/leads/write-stops.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS12a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS12a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS12a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS00",
+      "title": "[free] The free half together",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Seams between eleven steps that different agents built side by side, and the only look at their whole diff before the run waits.",
+      "depends_on": [
+        "TADIS05b",
+        "TADIS10a",
+        "TADIS11a",
+        "TADIS12a"
+      ],
+      "covers": [
+        "Q41.1622",
+        "Q41.1627"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/free-half.test.ts && pnpm test packages/server/test/advertising/leads/free-half.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/advertising packages/server/test/origins packages/db",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks --complete",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS00",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS00 'Rule 14:' 'Provides:' 'Plan changes needed:' 'Read as a whole:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS01",
+      "title": "[after TADS] What was merged, and the later briefs",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Compares some thirty names across four merged tracks with twenty-six briefs; a wrong correction here is built twenty times, so it is Opus with a review, not the spec's Sonnet without one.",
+      "depends_on": [
+        "TADIS00"
+      ],
+      "covers": [
+        "Q41.1601"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tadk tadh tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test packages/server/test/advertising packages/server/test/origins packages/db",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS01 'Rule 14:' 'Provides:' 'Names:' 'Differs:' 'In main:' 'Shared files:' 'Plan changes needed:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS04a",
+      "title": "[after TADS] Platform side: a route that was lost, all leads off",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Definer functions across tenants decide who may ever read a Page's leads; 50 callers at once on one row.",
+      "depends_on": [
+        "TADIS01"
+      ],
+      "covers": [
+        "Q41.1604",
+        "Q41.1602",
+        "Q41.1643"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/db/test/ads-lead-platform.test.ts && test -f packages/server/test/advertising/leads/routes-lost.test.ts && test -f packages/server/test/isolation/platform-api.test.ts && test -f packages/server/test/isolation/client-functions.test.ts && pnpm test packages/db/test/ads-lead-platform.test.ts packages/server/test/advertising/leads/routes-lost.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/db",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS04a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS04a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS04a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS02c",
+      "title": "[after TADS] The simulated platform gives leads",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every later proof stands on this simulator: what it does not do wrong, the product is never tested against.",
+      "depends_on": [
+        "TADIS02b",
+        "TADIS01"
+      ],
+      "covers": [
+        "Q41.1660"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/sim-leads.test.ts && pnpm test packages/server/test/advertising/leads/sim-leads.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS02c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS02c 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS04b",
+      "title": "[after TADS] The feature key, `dueLimit`, and the switch for all tenants",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Small edits in three packages other tracks share, one of them the job runner of every tenant.",
+      "depends_on": [
+        "TADIS04a"
+      ],
+      "covers": [
+        "Q41.1620",
+        "Q41.1640",
+        "Q41.1641"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/jobs/test/schedules-due-limit.test.ts && test -f tools/test/ads-leads-switch.test.ts && test -f packages/server/test/advertising/leads/switch.test.ts && pnpm test packages/jobs/test/schedules-due-limit.test.ts tools/test/ads-leads-switch.test.ts packages/server/test/advertising/leads/switch.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/jobs packages/config packages/api-contract",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS04b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS04b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS04b 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS06b",
+      "title": "[after TADG and TADT] Leads of Google and TikTok",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two more fixtures after an exemplar, and words in a data file; nothing depends on it.",
+      "depends_on": [
+        "TADIS02b",
+        "TADIS06a"
+      ],
+      "covers": [
+        "Q41.1626",
+        "Q41.1660"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tadg tadt",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/fixtures/fixtures.test.ts && test -f packages/server/test/advertising/leads/map-fields.test.ts && test -f packages/server/test/advertising/leads/fixtures/wires.test.ts && pnpm test packages/server/test/advertising/leads/fixtures/fixtures.test.ts packages/server/test/advertising/leads/map-fields.test.ts packages/server/test/advertising/leads/fixtures/wires.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS06b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS06b 'Rule 14:' 'Provides:' 'Sources:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks",
+        "packages/server/test/advertising/leads/fixtures/meta.json",
+        "packages/server/test/advertising/leads/fixtures/linkedin.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS05c",
+      "title": "[after TADS] Origins: the landing address, the ad and its name",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The function every other source will call, across kernel, copy of the platform and origins, with addresses anybody can write.",
+      "depends_on": [
+        "TADIS05a",
+        "TADIS04a"
+      ],
+      "covers": [
+        "Q41.1605",
+        "Q41.1606",
+        "Q41.1607",
+        "Q41.1608",
+        "Q41.1629"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tadk tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/origins/record.test.ts && test -f packages/server/test/origins/unknown-ads.test.ts && test -f packages/server/test/origins/read.test.ts && pnpm test packages/server/test/origins/record.test.ts packages/server/test/origins/unknown-ads.test.ts packages/server/test/origins/read.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS05c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS05c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS05c 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS07b",
+      "title": "[after TADS] Record type and role: stored and checked",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Stores with whose rights strangers' data is written, and must stop at once when that is no longer right.",
+      "depends_on": [
+        "TADIS07a",
+        "TADIS04a"
+      ],
+      "covers": [
+        "Q41.1610"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/bind-leads.test.ts && pnpm test packages/server/test/advertising/leads/bind-leads.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS07b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS07b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS07b 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS08",
+      "title": "[after TADS] Lead forms from a plan",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Edits the pipeline that also moves money (steps, claim, read-back) for one kind of change that must be made exactly once.",
+      "depends_on": [
+        "TADIS04b",
+        "TADIS02c"
+      ],
+      "covers": [
+        "Q41.1611"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/form-steps.test.ts && test -f packages/server/test/advertising/leads/form-by-hand.test.ts && test -f packages/server/test/advertising/leads/link-form.test.ts && pnpm test packages/server/test/advertising/leads/form-steps.test.ts packages/server/test/advertising/leads/form-by-hand.test.ts packages/server/test/advertising/leads/link-form.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/advertising",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS08 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs fable TADIS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS09a",
+      "title": "[after TADS] The proof of a Page, and giving it up",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides when a tenant has lost a Page; a wrong yes takes a customer's leads away, a wrong no hands over somebody else's.",
+      "depends_on": [
+        "TADIS10a",
+        "TADIS04a",
+        "TADIS02c"
+      ],
+      "covers": [
+        "Q41.1615",
+        "Q41.1613"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/page-proof.test.ts && test -f packages/server/test/advertising/leads/give-up-page.test.ts && pnpm test packages/server/test/advertising/leads/page-proof.test.ts packages/server/test/advertising/leads/give-up-page.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS09a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS09a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS09a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS09b",
+      "title": "[after TADS] Forms at the platform, and scopes",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides which forms are this tenant's own; an agency's Page holds the people of other companies.",
+      "depends_on": [
+        "TADIS08",
+        "TADIS09a"
+      ],
+      "covers": [
+        "Q41.1612"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/forms.test.ts && test -f packages/server/test/advertising/leads/scopes.test.ts && pnpm test packages/server/test/advertising/leads/forms.test.ts packages/server/test/advertising/leads/scopes.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS09b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS09b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS09b 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS09c",
+      "title": "[after TADS] Closing an account, and the hourly sweep of routes",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Gives routes back and claims them again beside the server core's own tidying; a wrong move hands a Page to the wrong tenant or blocks its owner.",
+      "depends_on": [
+        "TADIS09b",
+        "TADIS05b"
+      ],
+      "covers": [
+        "Q41.1613",
+        "Q41.1614"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/closing.test.ts && test -f packages/server/test/advertising/leads/match-routes.test.ts && test -f packages/server/test/advertising/leads/sweep.test.ts && pnpm test packages/server/test/advertising/leads/closing.test.ts packages/server/test/advertising/leads/match-routes.test.ts packages/server/test/advertising/leads/sweep.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/advertising/accounts packages/server-admin/test/tenants",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS09c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS09c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS09c 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS15a",
+      "title": "[after TADS] Procedures for the tenant",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Who may see a person's answers and who may say whose form it is; three packages.",
+      "depends_on": [
+        "TADIS05c",
+        "TADIS07b",
+        "TADIS09b"
+      ],
+      "covers": [
+        "Q41.1650",
+        "Q41.1607"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/procedures.test.ts && test -f packages/permissions/test/matrix/part-41-leads.test.ts && pnpm test packages/server/test/advertising/leads/procedures.test.ts packages/permissions/test/matrix/part-41-leads.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/api-contract",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS15a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS15a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS15a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS10c",
+      "title": "[after TADS] Whose lead it is",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The one function that decides into which tenant a stranger's data goes; its independent review is on Fable by the owner's rule and the spec's outline.",
+      "depends_on": [
+        "TADIS02c",
+        "TADIS09c",
+        "TADIS10a",
+        "TADIS10b"
+      ],
+      "covers": [
+        "Q41.1615",
+        "Q41.1622",
+        "Q41.1623"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/accept.test.ts && pnpm test packages/server/test/advertising/leads/accept.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS10c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS10c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS10c 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs fable TADIS10c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS11b",
+      "title": "[after TADS] Reading one form or account",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A resumable read against four platforms that fail in different ways, with leases and pace; a gap loses leads in silence.",
+      "depends_on": [
+        "TADIS04b",
+        "TADIS07b",
+        "TADIS10c",
+        "TADIS11a"
+      ],
+      "covers": [
+        "Q41.1620",
+        "Q41.1621",
+        "Q41.1624",
+        "Q41.1625"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/read.test.ts && pnpm test packages/server/test/advertising/leads/read.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS11b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS11b 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS11c",
+      "title": "[after TADS] The read job, and the upkeep of Pages and forms",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides for every tenant what is asked next out of a scarce pace; what no code calls here, no code calls at all.",
+      "depends_on": [
+        "TADIS11b"
+      ],
+      "covers": [
+        "Q41.1612",
+        "Q41.1620",
+        "Q41.1625",
+        "Q41.1632"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/read-job.test.ts && test -f packages/server/test/advertising/leads/upkeep.test.ts && test -f packages/server/test/advertising/leads/expected.test.ts && pnpm test packages/server/test/advertising/leads/read-job.test.ts packages/server/test/advertising/leads/upkeep.test.ts packages/server/test/advertising/leads/expected.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS11c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS11c 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS12b",
+      "title": "[after TADS] The lead job",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Connects strangers' data with a tenant's role and record type; its independent review is on Fable by the owner's rule and the spec's outline.",
+      "depends_on": [
+        "TADIS04b",
+        "TADIS05c",
+        "TADIS07b",
+        "TADIS10c",
+        "TADIS12a"
+      ],
+      "covers": [
+        "Q41.1626",
+        "Q41.1627",
+        "Q41.1628"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/lead-job.test.ts && test -f packages/server/test/advertising/leads/write.test.ts && test -f packages/server/test/advertising/leads/write-stops.test.ts && pnpm test packages/server/test/advertising/leads/lead-job.test.ts packages/server/test/advertising/leads/write.test.ts packages/server/test/advertising/leads/write-stops.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS12b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS12b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS12b 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs fable TADIS12b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS13a",
+      "title": "[after TADS] The open route",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An address anybody on the internet can call, which must prove a platform before it touches a tenant; its independent review is on Fable by the owner's rule and the spec's outline.",
+      "depends_on": [
+        "TADIS11c"
+      ],
+      "covers": [
+        "Q41.1630",
+        "Q41.1631",
+        "Q41.1632"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/hooks.test.ts && test -f packages/server/test/request-path/route-limiter.test.ts && pnpm test packages/server/test/advertising/leads/hooks.test.ts packages/server/test/request-path/route-limiter.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/request-path",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS13a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS13a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS13a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs fable TADIS13a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS13b",
+      "title": "[after TADS] First whole",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first time everything from a plan's form to a record runs with the real jobs; seams between ten steps.",
+      "depends_on": [
+        "TADIS12b",
+        "TADIS13a"
+      ],
+      "covers": [
+        "Q41.1627",
+        "Q41.1632",
+        "Q41.1668"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/first-whole.test.ts && pnpm test packages/server/test/advertising/leads/first-whole.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/advertising packages/server/test/origins",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS13b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS13b 'Rule 14:' 'Provides:' 'Plan changes needed:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS14a",
+      "title": "[after TADS] Switching off, keeping on, alarms and figures",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Touches server, staff side and report; what waits must go on by itself and nothing may count twice.",
+      "depends_on": [
+        "TADIS11c",
+        "TADIS12b"
+      ],
+      "covers": [
+        "Q41.1614",
+        "Q41.1628",
+        "Q41.1629",
+        "Q41.1640",
+        "Q41.1642",
+        "Q41.1643"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/figures.test.ts && test -f packages/server/test/advertising/leads/waiting.test.ts && test -f packages/server/test/advertising/leads/off.test.ts && test -f packages/server-admin/test/fleet/ads-leads-rules.test.ts && pnpm test packages/server/test/advertising/leads/figures.test.ts packages/server/test/advertising/leads/waiting.test.ts packages/server/test/advertising/leads/off.test.ts packages/server-admin/test/fleet/ads-leads-rules.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/fleet packages/server/test/origins",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS14a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS14a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS14a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS15b",
+      "title": "[after TADS] Procedures for staff",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Staff act inside a customer's workspace; its independent review, with the tenant's procedures, is on Fable by the owner's rule and the spec's outline.",
+      "depends_on": [
+        "TADIS12b",
+        "TADIS14a",
+        "TADIS15a"
+      ],
+      "covers": [
+        "Q41.1651",
+        "Q41.1650",
+        "Q41.1607"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server-admin/test/advertising/leads.test.ts && pnpm test packages/server-admin/test/advertising/leads.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server-admin packages/api-contract-admin",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS15b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS15b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS15b 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs fable TADIS15b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS16",
+      "title": "[after TADS] Isolation",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing across the whole track, by an agent that built none of it.",
+      "depends_on": [
+        "TADIS13b",
+        "TADIS14a",
+        "TADIS15b"
+      ],
+      "covers": [
+        "Q41.1661",
+        "Q41.1662"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/isolation.test.ts && pnpm test packages/server/test/advertising/leads/isolation.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks --all",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks TADIS16",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS16",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS16 'Rule 14:' 'Provides:' 'Own cases:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS17a",
+      "title": "[after TADS] KAD4: nothing lost, nothing twice",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A proof with killed processes and planted faults; whatever it finds is repaired in concurrent code.",
+      "depends_on": [
+        "TADIS16"
+      ],
+      "covers": [
+        "Q41.1663"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f tools/kpi/test/ads-leads.test.ts && pnpm test tools/kpi/test/ads-leads.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/kpi/ads-leads.mjs --only KAD4 --gate",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "node tools/kpi/ads-leads.mjs --only KAD4 --plant all --gate",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS17a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS17a 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS17b",
+      "title": "[after TADS] KAD18 and KAD10: the right tenant, and how fast",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The random proof of the question the whole track stands on, with eight planted faults.",
+      "depends_on": [
+        "TADIS17a"
+      ],
+      "covers": [
+        "Q41.1664",
+        "Q41.1665"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f tools/kpi/test/ads-leads.test.ts && pnpm test tools/kpi/test/ads-leads.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/kpi/ads-leads.mjs --only KAD18 --gate",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "node tools/kpi/ads-leads.mjs --only KAD18 --plant all --gate",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "node tools/kpi/ads-leads.mjs --only KAD10 --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS17b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS17b 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS18",
+      "title": "[after TADS] KAD19: 5,000 tenants",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Measuring under load and mending what is too slow, without slowing the pages of anybody.",
+      "depends_on": [
+        "TADIS17b"
+      ],
+      "covers": [
+        "Q41.1666",
+        "Q41.1667"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/statements.test.ts && pnpm test packages/server/test/advertising/leads/statements.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/kpi/ads-leads.mjs --only KAD19 --gate",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS18",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS18 'Rule 14:' 'Provides:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS10d",
+      "title": "[after TADM] The proof of a managed Page connected",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Turns \"no\" into TADM's answer for managed Pages, so it decides whose lead it is; it is the part of TADIS10 the spec makes conditional and keeps that step's Fable review.",
+      "depends_on": [
+        "TADIS10c",
+        "TADIS17b"
+      ],
+      "covers": [
+        "Q41.1615"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tadm",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/managed-page.test.ts && pnpm test packages/server/test/advertising/leads/managed-page.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/advertising",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/kpi/ads-leads.mjs --only KAD18 --gate",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS10d",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS10d 'Rule 14:' 'Provides:' 'Left out:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs fable TADIS10d",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS14b",
+      "title": "[after TADV] The meter for leads",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One entry in a list; its test compares it with the report for two tenants, and the tests of its neighbours run too, so no review.",
+      "depends_on": [
+        "TADIS14a"
+      ],
+      "covers": [
+        "Q41.1629"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tadv",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/meter.test.ts && pnpm test packages/server/test/advertising/leads/meter.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/advertising/reach",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS14b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS14b 'Rule 14:' 'Provides:' 'Left out:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS20",
+      "title": "[after TADS] Documents",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Describes what is built; each statement can be looked up in the code, and the check command reads the documents.",
+      "depends_on": [
+        "TADIS18"
+      ],
+      "covers": [
+        "Q41.1668"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS20",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS20 --no-verify 'Rule 14:' 'Provides:' 'Screens for later:' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADIS19",
+      "title": "[after TADS] Acceptance",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs and reports; every command has a gate of its own and no design is left.",
+      "depends_on": [
+        "TADIS20"
+      ],
+      "covers": [
+        "Q41.1661",
+        "Q41.1663",
+        "Q41.1664",
+        "Q41.1665",
+        "Q41.1666"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tads",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs attacks --all",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pnpm kpi:k6 --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS19",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS19 'Rule 14:' 'Provides:' 'Readings:' 'Since the Fable reviews:' 'Deploy:' 'Deleted files:' 'Not verified:' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks"
+      ],
+      "review": null,
+      "skip_verify": true
+    }
+  ]
+}
