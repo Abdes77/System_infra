@@ -1,0 +1,720 @@
+# Spec of track TADK: the kernel of advertising (`@erp/ads`)
+
+Part 41, advertising (the owner, 21 December 2026, `docs/REQUIREMENTS.md` section 16). Design:
+`docs/design/part-41.md`: section 4 (money safety), 5 (row and outline of TADK), 9 (KAD1, the
+simulated platform), 10.1 (what the reviewer examines), 13 (reuse, shared files) and **14.4 and 14.5
+(the contracts)**. Step ids `TADKS01` to `TADKS19`. No migration, no online step, no procedure, no
+job, no feature key, no screen. Branch `claude/final-build-tadk`. Needs: nothing; the track starts
+on `main` as it is. The chain rules of this track are `autobuild/CHAIN.md` with the differences of
+`autobuild/CHAIN_E.md`. TADS waits for this track, so it is one of the two merged first.
+
+**How to read this spec.** Every exported shape is the one of design 14.4 and 14.5, word for word;
+it is not repeated here. This spec fixes how the functions behave. In a few places it is stricter
+than the text of design 4.2, 4.6 and 14.5, because that text lets a platform that keeps its
+published rule pass a limit. They are marked **[stricter]** and explained under "Decisions taken by
+default". Nothing here may be made looser by a planner or a builder.
+
+Words:
+
+- *Account, campaign, item, funds, journal, marker*: as design section 2.
+- *Guard*: `guardChanges`. *Watchdog*: `watchSpend`. *Caller*: the server code of TADS later; in
+  this track the tests.
+- *Worst case*: what is spent, plus the most that can still be spent if every platform spends as
+  much and as early as its published rule allows.
+- *Local day*: `YYYY-MM-DD` in the account's time zone. *Month*: `YYYY-MM` of a local day.
+- *Settled day*: a local day whose figure is taken as final. *Open day*: every other day.
+- *In flight*: a change that was sent and whose outcome is not known.
+- *Raising change*: a change that may add spending (Q41.120 says which).
+- *Milli-days* and *thousandths*: whole numbers; 1,000 is one day, or one time the budget.
+- *History*: one generated story of a tenant: budgets, payments, changes, crashes, midnights.
+
+## Where the track starts
+
+- No `packages/ads` exists on any branch. A new package is listed in `tools/checks/layout.mjs`
+  (`expected.packages`) and `.dependency-cruiser.cjs` (`folders`, `allowed`), as `packages/stock`
+  is. Its tests run in the `browser` project of `vitest.config.ts` (happy-dom); a file that needs
+  Node begins with `// @vitest-environment node`.
+- `@erp/money` exports `currencyDigits`, `isCurrency`, `isRate`, `isTimeZone`, `localDay`,
+  `RATE_DIGITS`, `Rate`. `convertAmount` rounds half away from zero; the guard must round up, so it
+  cannot use it. `localDay` makes a new `Intl` formatter on every call, too slow for KAD1.
+- `@erp/workflow/canonical` exports `canonicalJson`. `@noble/hashes` and `zod` are in the catalog
+  (import as `packages/records/src/rollup/match.ts` does). `fast-check` is not.
+- `packages/print/src/report/range.ts` holds `startOfDay` (first instant of a day in a zone, right
+  over daylight saving) as private code. `packages/ads` may not import `@erp/print`.
+- `tools/kpi/lib.mjs` (`record`, `writeReading`) and `tools/kpi/limits.mjs` (children started with
+  `node --import tsx`, rows of `docs/KPI_LOG.md` by `logRow` of `tools/kpi/k3.mjs`) are the pattern
+  of a KPI command.
+- Nothing uses the package yet; TADS, TADP, TADA and TADX will.
+
+Beside this track run TADN, TADW, TADH, TADY, TADG, TADF, TADB, TADT and TADL. Do not create
+`packages/ads-signals`, `packages/ads-text`, `packages/ads-wire-*` or
+`packages/server/src/advertising/`. `packages/ads-text` and the wires declare some of the same type
+names; no package imports the other.
+
+Every existing file the track edits:
+
+| File | Edit | Others with unmerged work there |
+| --- | --- | --- |
+| `tools/checks/layout.mjs` | `'ads'` in `expected.packages` | every new package of parts 40, 41 |
+| `.dependency-cruiser.cjs` | `'packages/ads'` in `folders`; `'packages/ads': [T('money'), T('workflow', { subs: ['canonical'] })]` in `allowed`. The line of `packages/server` is TADS's | the same |
+| `pnpm-workspace.yaml`, `pnpm-lock.yaml` | catalog lines `"fast-check": 5.0.1` and `"get-east-asian-width": 1.7.0` | part 40, TADN, TADB, TADT; TADY adds the same first line, TADW the same second line; the later merged keeps one |
+| `autobuild/kpi.json`, `docs/KPI_LOG.md`, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/DECISIONS.md`, `docs/BUILD_REPORT.md`, `docs/HUMAN_TODO.md` | added lines | all |
+
+New files outside the package: `tools/kpi/ads-kernel.mjs`, `tools/kpi/test/ads-kernel.test.ts`.
+
+## Requirements
+
+In brackets the part's requirement (design section 1) each one serves.
+
+### Package, model, data
+
+- **Q41.101 The package** (Q41.5 to Q41.7). `packages/ads`: `package.json` (`@erp/ads`,
+  `"sideEffects": false`, exports `"."` → `./src/index.ts` and `"./simulate"` →
+  `./src/simulate/index.ts`), `tsconfig.json`, `src/`, `test/`. Dependencies: `@erp/money`,
+  `@erp/workflow`, `@noble/hashes`, `zod`, `get-east-asian-width` (MIT); development: `fast-check`
+  (MIT), `typescript`, `vitest`. `src` is free of Node built-ins, of the clock (`Date.now`, `new
+  Date()` without an argument), of `Math.random` and of `toLocale…`; `test/imports.test.ts` (pattern
+  `packages/stock/test/imports.test.ts`) proves it. Source files: `model.ts`, `plan.ts`,
+  `plan-rules.ts`, `capabilities.ts`, `change.ts`, `diff.ts`, `calendar.ts`, `spend.ts`, `item.ts`,
+  `funds.ts`, `guard.ts`, `watch.ts`, `budget.ts`, `landing.ts`, `simulate/`. The index exports
+  every name of design 14.4 and 14.5 (without those of `simulate`) and the additions
+  `planVersionProblems` (Q41.108), `itemAfter` (Q41.112) and `largestBudget` (Q41.124), nothing
+  else; a test lists them.
+- **Q41.102 Types** (Q41.7). Every type of design 14.4 and 14.5 word for word, comments included.
+- **Q41.103 `CAPABILITIES`** (Q41.5, Q41.17). The table of design 14.4 exactly, deep-frozen, and the
+  values the design leaves out:
+
+  | | Google | Meta | Microsoft | TikTok | LinkedIn | Amazon |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `bids` | all three | all three | all three | all three | all three | `max_clicks` |
+  | `facets` | `interest` | `interest` | – | `interest` | `industry`, `job_function`, `seniority`, `firm_size` | – |
+  | `media`: `minImages`, `minVideos` | search 0, 0; performance_max 2, 0; demand_gen 1, 0 | feed 1, 0 | search 0, 0 | feed 1, 1 | feed 1, 0 | product 0, 0 |
+  | `media`: `ratios` | `1.91:1`, `1:1`, `4:5` | all but `16:9` | none | `9:16`, `1:1`, `16:9` | `1.91:1`, `1:1`, `4:5` | none |
+
+  At TikTok the one image is the video's cover. `texts` are the numbers of the length table of
+  design 14.7: per field the main rule only, as TADW's first rule per field. `managed.hardLimit`
+  says what a platform **can** have (design 4.8, 11). **No function of the package reads it**: guard
+  and watchdog hold with no hard limit anywhere, and a test proves that changing it changes no
+  result. `sources` name the page, the day read and `confirmed`. The step reads at least one page
+  per platform for the spending rule and the smallest budget. Read on 21 December 2026:
+
+  | Platform | Page | What it says |
+  | --- | --- | --- |
+  | Google | `https://support.google.com/google-ads/answer/10486637` | day 2 × the highest budget chosen that day; month 30.4 ×; after a change the rest of the month at most the new budget × the calendar days left; no day limit for "pay for conversions" and pay-per-lead goals |
+  | Meta | `https://www.facebook.com/business/help/190490051321426` | day 175 %; week ending Saturday at midnight 7 × |
+  | Microsoft | `https://learn.microsoft.com/en-us/advertising/guides/budget-bid-strategies` | "usually" less than 100 % over; month = budget × days in the month, **also for a campaign created during it**; after a budget change = spent so far + budget × days left, today included; a change works "within an hour or so" |
+  | LinkedIn | `https://www.linkedin.com/help/lms/answer/a422101` | day up to 100 % over. **7 × a week holds only for a schedule with no end date. With a start and an end date only the total is limited: budget × days of the schedule** |
+
+  For TikTok the step uses the way of design 8.6 (TADT read "at most 125 % on a day and 7 times the
+  amount in a week"). A page that allows **more** spending than the table: the higher value is used
+  and the report says so. A page that allows less: the table stays.
+
+### Plans
+
+- **Q41.104 `checkPlan`, structure** (Q41.7, Q41.8). Zod, strict objects. Never throws for any value
+  (a cycle, a `BigInt`, a getter that throws: one `shape` problem at `""`). First the size:
+  canonical JSON over 262,144 bytes of UTF-8 gives `too_large` alone. A `shape` problem gives `plan:
+  null`; every other problem returns the plan too. `shape` covers a wrong type, a missing or unknown
+  member, a list outside its limits in 14.4 (places and keywords may be empty in the shape, so that
+  their own codes are given), amounts that are not whole numbers from 0 to 100,000,000,000, and days
+  that do not exist. All problems are returned, in the order of the plan, at one path in the order
+  of the type `PlanProblemCode`. `planHash` is SHA-256 (hex) of the canonical JSON.
+- **Q41.105 `checkPlan`, rules** (Q41.8, Q41.17). Severity `error` unless said. The platform rows
+  agree with the refusals of the wire specs (`autobuild/specs/part-41/NOTES.md` section 8), so that
+  a valid plan is not refused by a wire:
+
+  | Code | Condition |
+  | --- | --- |
+  | `key_duplicate` | the same campaign key or form key twice in the plan; the same ad group key in one campaign; the same ad key in one ad group. The key pattern of the campaign holds for all keys |
+  | `account_unknown`, `account_platform` | `accountId` is not in `ctx.accounts`; its platform differs from the campaign's |
+  | `kind_not_supported` | not in the capability; `localServices` true (pay per lead has no day limit: design 4.2); `productIds` used outside kind `product` |
+  | `goal_not_supported` | not in the capability. **Warning**, `params.reason: 'not_optimised'`: `sales` at Meta and TikTok, which run it for visits |
+  | `budget_below_minimum` | `dailyMinor` under the smallest budget: `minDailyUsdCents` converted with `usdRates[currency]` (a `Rate` of `@erp/money` from US dollars to that currency) and rounded up. No rate and a currency other than `USD`: **warning**, `params.reason: 'no_rate'` |
+  | `dates` | `startDay` before the account's `today` or more than 365 days after it; `endDay` before `startDay` |
+  | `bid_not_supported` | a strategy not in `bids`; `max_clicks` for `performance_max`, and for `leads` at TikTok; `target_cost` without a `targetMinor` over 0; a target with another strategy; a `maxClickMinor` at Microsoft or Amazon, at Google, TikTok and LinkedIn with another strategy than `max_clicks`, at Meta with `target_cost` or for `leads` or `calls` |
+  | `place_missing` | no place, on every platform: without one Google and Microsoft advertise worldwide |
+  | `place_radius` | a radius outside 1 to 80, or without both coordinates, or coordinates without a radius or out of range; any radius at TikTok and LinkedIn; at Google outside `search`, or as an excluded place |
+  | `facet_not_supported` | a facet not in `facets`; at Google one outside `demand_gen`; an age or gender at Microsoft; an excluded place at TikTok; a language on Google `search`; an age outside 18 to 65, or `ageMin` over `ageMax`; at Google and TikTok an age off the platform's steps (from 18, 25, 35, 45, 55, Google also 65; to 24, 34, 44, 54, Google also 64; null: no end) |
+  | `targeting_restricted` | category `housing`, `employment` or `credit` with an age limit, a gender, a postal code, a radius under 25, any `targets` (except `job_function` at LinkedIn for `employment`), or at Meta any excluded place |
+  | `political_not_allowed` | the category `political` |
+  | `keywords_missing` | kind `search` and an ad group without a keyword |
+  | `keywords_not_supported` | keywords outside `search`; negative keywords at Meta, TikTok or LinkedIn |
+  | `keyword_text` | a keyword or negative keyword that is empty, over 80 characters or 10 words, or holds a control character; the same text and match twice in one ad group |
+  | `ads_count` | outside 1 to 6; not exactly 1 for `performance_max`; more ad groups than `maxAdGroups` |
+  | `text_count` | against `texts`; a field without an entry must be empty (`businessName` excepted: 1 to 100 characters then); at Meta more than one headline, one primary text or one description in an ad (one ad per variant) |
+  | `text_length` | against `texts` (Q41.106); at LinkedIn a campaign or ad group name over 180 bytes of UTF-8 (the marker needs the rest of 200) |
+  | `media_missing` | fewer images or videos than `media`; `performance_max` without an image `1.91:1`, an image `1:1` and a logo `1:1`; `demand_gen` without a logo |
+  | `media_ratio` | a ratio not listed; `params.reason: 'too_many'` or `'not_used'`: at Meta and LinkedIn more than one image, at Meta more than one video, a video at Google, Microsoft or LinkedIn, a logo outside Google |
+  | `url`, `url_domain` | not an absolute `https` address without user name, port, `{` and `}`, of at most 1,800 characters (LinkedIn 400; the marker needs the rest of 500); its host is no entry of `ctx.domains` and no subdomain of one. Also for `privacyUrl` and `thankYouUrl` |
+  | `lead_form_unknown` | `leadFormKey` names no form of the plan with the same account, or the platform has no lead forms; goal `leads` at Meta, TikTok or LinkedIn and an ad without a form |
+  | `phone_missing` | goal `calls` and an ad without a phone; a phone not `^\+[1-9]\d{6,14}$` |
+
+  `changed_in_place` and `gone_at_platform` never come from `checkPlan`. A test per platform holds
+  one smallest valid plan for each kind and goal of the table and one broken plan per row.
+- **Q41.106 Counting text** (Q41.9). Code points for Meta, LinkedIn and Amazon; for Google,
+  Microsoft and TikTok a wide or full-width code point counts 2, by `get-east-asian-width`, as TADW
+  does. `performance_max`: at least one description of at most 60, else `text_length`. Lead forms:
+  name 1 to 100, headline 1 to 60, description 1 to 200, 1 to 6 different fields; at Google and
+  LinkedIn no field `message` (`text_count`).
+- **Q41.107 Changes and markers** (Q41.6, Q41.12). `changeKey` and `objectMarker` as design 14.5.
+  Fixed here: `planKey`, `parentKey` and `LiveObject.planKey` are always the **whole path**: `c1`,
+  `c1/g1`, `c1/g1/a1`; a lead form's is its key; a keyword's is `c1/g1/<match>:<text>`. For the
+  creating kinds the hashed action is `{ kind, planKey, parentKey, marker }` with only the members
+  it has (`create_keywords`: `{ kind, parentKey, keywords }`, sorted by match, then text). `basisId`
+  of a create is `['plan', planId]` when the basis is a plan, else the whole basis. The marker is
+  RFC 4648 base 32 in lower case of the first 8 bytes of the hash, first 12 characters.
+  `test/fixtures/keys.json` holds at least 20 values that the test also computes with `node:crypto`.
+- **Q41.108 `planChanges`** (Q41.7). As design 14.5: pure, never throws for a plan that `checkPlan`
+  accepted, independent of the order of `live`. Fixed here:
+  - Objects are matched by kind, `planId` and path, only where `ours`. Of several live copies of one
+    path the smallest `id` counts; every other active copy is paused.
+  - `create_campaign.endDay` is the earlier of the plan's `endDay` and `endDays[accountId]`. No
+    entry in `endDays`: problem `dates` (error) at the campaign, and nothing of it is created.
+  - `set_budget` when the live daily budget is a number and differs. On a platform with `budgetOn:
+    'ad_group'` it is read from the campaign's one ad group, but **`objectId` of `set_budget`,
+    `set_end_day` and a campaign's `set_status` is always the campaign's id** (Q41.110).
+  - A live object that is `removed` while the plan has it: `gone_at_platform` (warning); it and what
+    is under it are left alone. Another `platform`, `kind` or `accountId` under one key:
+    `changed_in_place` (error), the same.
+  - A new text gives a new ad. The old one is paused only when the new one's `review` is `approved`.
+  - An ad, ad group or keyword that is in the plan and `paused` with `pausedBy: 'plan'` is switched
+    on again, not created twice. These changes come after the budgets and before the pauses.
+  - Keywords: missing ones in lists of at most 100, in plan order; those no longer in the plan are
+    paused. A form no longer in the plan stays.
+  - On a platform with `budgetOn: 'ad_group'` a second ad group is never made: another ad group key
+    under a live campaign is `changed_in_place`.
+  - Pausing a campaign gives one change, none for what is under it.
+  - `reason.code`: `plan_create`, `plan_budget`, `plan_resume`, `plan_pause`, `plan_replaced`,
+    `plan_start`; `figures` hold `version` and, for a budget, `fromMinor` and `toMinor`.
+  - Property over 2,000 generated pairs: applying the changes to the list and calling again gives no
+    change, and no two changes of one answer have the same key.
+
+  Addition, because `LiveObject` does not hold bids, targeting, negative keywords, names or a form's
+  texts: `planVersionProblems(previous: AdPlan, next: AdPlan): PlanProblem[]` gives
+  `changed_in_place` (error) for a campaign, ad group or form that keeps its key and changes a
+  member the difference cannot apply (of a campaign everything but `dailyMinor`, `endDay` and
+  `adGroups`; of an ad group its `name`; of a form everything). The caller runs it before it saves a
+  new version, so that no change is silently ignored.
+
+### Calendar
+
+- **Q41.109 `src/calendar.ts`** (Q41.5; internal). `localDayAt(instantMs, zone)`, `dayStart(day,
+  zone)` (first instant whose local day is that day or later, right where midnight is skipped or
+  repeated), `addDays`, `daysBetween`, `monthOf`, `firstDay`, `daysInMonth`, `weekStart(day,
+  startsOn)`. Days are handled as numbers of days since 1970. The formatter of a zone and its day
+  starts are kept in memory, at most 64 zones and 1,000 days each; this changes speed, never a
+  result. Rule 14: `startOfDay` of `packages/print` may be adapted (own code). The results are
+  compared with `localDay` of `@erp/money` for every hour of 2026 to 2028 in `America/New_York`,
+  `America/Los_Angeles`, `America/Phoenix`, `America/Havana`, `America/St_Johns`, `Europe/London`,
+  `Asia/Beirut`, `Asia/Kolkata`, `Australia/Lord_Howe`, `Pacific/Apia`, `Pacific/Kiritimati` and
+  `UTC`.
+
+### What an item can cost (`worstCase`)
+
+Notation for one item: `f` = `dayPerMille`; `b` = `dailyMinor`; `today` = local day of `now`; `S(D)`
+= sum of the figures read for the days `D`; `left(c)` = days from `c` to the end of its month, `c`
+included; `K(M)` = `fullMonthMilliDays`, or 1,000 × the days of `M` when it is null; "days of `M`" =
+their number. Sums are kept in thousandths of a minor unit and rounded **up** once per item and
+range.
+
+- **Q41.110 What the input means** (Q41.5).
+  - `GuardItem.id` is the **campaign's** object id on every platform. At LinkedIn `dailyMinor` and
+    `endDay` are those of its ad group and `status` is the campaign's own. A person's LinkedIn ad
+    group in a campaign of several is an item of its own, with its own id and `ours: false`.
+  - `days` holds the highest budget in force on each local day since `from`, **with every change
+    sent, also one in flight, from the day it was sent**. A row for tomorrow is allowed (an effect
+    that crosses midnight) and counts.
+  - `since` is the last change of the **daily budget** as `itemAfter` writes it. A status change
+    does not move it (a caller that writes one anyway falls under Q41.111, 5d).
+  - `figuresReadAt` later than `now` counts as `now`; null: no day is settled.
+  - Rows before `from` are ignored. Spending of an item that is not listed counts as read. A missing
+    `spend` row is 0, so a caller sets `figuresReadAt` only after a complete read.
+  - An ad, ad group or keyword that a change switches on is listed as an item with `dailyMinor: 0`
+    and `lifetimeLeftMinor: 0`: a **costless item**. It costs nothing in every range.
+- **Q41.111 The cost of one item over a range of days** (Q41.5). Ranges: `this` (the month of
+  `today`), `next` (the whole next month) and `end` (every day from `from` to the end day).
+  1. A day is settled when `dayStart(day + 1) + settleHours ≤ figuresReadAt`. Else it is open.
+  2. `B(d)`: before `today` the row of `days` (none: 0). For `today` and later the higher of the row
+     and, when the item is active and `d ≤ endDay` (or `endDay` is null), `b`. In the range `next`
+     the end day is ignored, unless it is before `today`: such an item costs 0 there.
+  3. `cost = 1,000 × S(settled days of the range) + Σ over groups max(1,000 × S(open days of the
+     group), bound(group))`. Groups are the open days of the range, cut by the platform's week
+     (`startsOn`) or by calendar month. A week across the edge of the range is cut there.
+  4. `bound` for a **week**: `min(f × ΣB, 7,000 × H − 1,000 × S(settled days of the whole week))`,
+     with `H` the highest `B` of the whole week, also outside the range. **[stricter]** Only `f ×
+     ΣB` when (i) the week begins before `from`, because its budgets are not known, or (ii) the
+     platform is LinkedIn and the item has an end day.
+  5. `bound` for a **month** `M` is `min(f × ΣB, second part)`. The second part:
+     - a. None when `M` begins before `from`, when `since.day` lies in a later month than `M`, or
+       when `b` is null.
+     - b. `since` null or in an earlier month: `K(M) × max(b, highest B in M) − 1,000 × S(settled
+       days of M)`.
+     - c. `since.day = c` in `M`, `p = previousMaxMinor` neither 0 nor `b`, Google or Microsoft: the
+       open days before `c` count `f × ΣB` alone; the days from `c` on count at most `f × p + 1,000
+       × left(c) × b − 1,000 × S(settled days from c on)`.
+     - d. The same with `p` 0 or equal to `b`: `max(K(M), 1,000 × days of M) × b` in place of `1,000
+       × left(c) × b`. **[stricter]**
+     - e. `since.day` in `M` at Amazon: none (no published rule for a changed budget).
+       **[stricter]**
+
+     A second part below 0 counts as 0. Which platforms start their month anew at a budget change
+     (Google, Microsoft) and which lose the week's cap with an end day (LinkedIn) are two private
+     constants of `spend.ts`, each with its source page.
+  6. Lifetime budget: when `lifetimeLeftMinor` is a number, the open part of every range is at most
+     1,000 × (what is read on its open days + `lifetimeLeftMinor`). With `dailyMinor` null this
+     **is** the open part.
+  7. An item that is or may be active, with `dailyMinor` and `lifetimeLeftMinor` both null, has no
+     worst case.
+  8. The range `end` of an active item without an end day: in a managed account no worst case
+     (Q41.114); in a connected account up to the last day of the next month.
+- **Q41.112 `itemAfter`** (Q41.6; addition, exported). The guard, KAD1 and later TADS keep `days`
+  and `since` with this one function, so that what was judged and what is stored never differ:
+
+  ```ts
+  export function itemAfter(item: GuardItem, action: ChangeAction, at: {
+    /** First and last instant at which the platform may have taken the change. Equal when known. */
+    sentAt: string; confirmedAt: string; platform: AdsPlatform; timeZone: string;
+  }): GuardItem;
+  ```
+
+  `t0` = local day of `sentAt`; `t1` = local day of `confirmedAt` + `effectMinutes`. It applies the
+  status, budget or end day. Every day from `t0` to `t1` gets the highest of its row, the old and
+  the new budget in force (0 when not active). `edits` gets `confirmedAt` for a budget change and
+  loses what is older than 24 hours before it. Only for a **budget** change: `since = { day: t1,
+  previousMaxMinor: p + ceil(b′ × x / f) }`, where `p` is the highest old budget in force on `t1`
+  before the change, `b′` the new budget and `x` the milli-days the uncertainty may add: 0 when `t0
+  = t1`; `1,000 × (t1 − t0)` within one month; else `max(0, K(month of t1) − 1,000 × left(t1))`.
+  Other actions return the item unchanged.
+- **Q41.113 Changes in flight** (Q41.6). For each item with changes in flight two states are
+  computed, and the higher cost counts for each range; the order of `inFlight` does not matter:
+  - A: the most dangerous status and end day: active if it is, or if a change in flight makes it so;
+    the latest end day (null is latest).
+  - B, only when a budget is in flight: A with `b* =` the highest of `b` and all `toMinor`. Week:
+    the rule with `b*`. Month, at every platform: days before `today` count `f × ΣB`; the days from
+    `today` on in this month `min(f × ΣB, f × B(today) + max(K(M), 1,000 × days of M) × b*)`; a
+    later month `min(f × ΣB, K(M) × b*)`, plus `f × b*` when `now` + `effectMinutes` lies in that
+    month.
+
+  A `create_campaign` in flight is an item `<accountId>/<planKey>`: paused, with its budget and end
+  day. A `set_status` with `objectId: null` finds it by `planKey`.
+- **Q41.114 `worstCase`** (Q41.5). Per account, in its own currency: `minor` = Σ cost over `this`,
+  `nextMinor` = Σ over `next`, `untilEndMinor` = Σ of the **open part** of `end` (what may still be
+  spent). Keys in order of id. `null` when an item has no worst case (Q41.111, 7 and 8) or the
+  account is malformed (Q41.116). **Funds needed** = Σ over all managed accounts of
+  `spentBeforeMinor` + settled figures since `from` + `untilEndMinor`; unknown when one of them is
+  null or has another currency than the funds. **Totals**: each account's amount converted to
+  `total.currency` with its rate and rounded up, then added. The conversion is exact (`BigInt`, 12
+  digits of the rate, `currencyDigits` of both currencies).
+- **Q41.115 Fixed cases, written before the code** (Q41.5). `test/fixtures/spend/*.json`, at least
+  80, each with its arithmetic in a `why` line that a person can follow, worked out by hand or by a
+  small script that shares no code with `src`. At least: every branch of Q41.111 (3 to 8) and
+  Q41.113; each platform; both edges of a week and of a month; February; a day of 23 and one of 25
+  hours; a change in the last effect minutes of a day and of a month; two uncertain days; figures
+  null, late, complete. Among them these (zone `UTC`, `b` 1,000, `from` 2027-01-01, the last settled
+  day as named; the two numbers are `this` and `next`, January and February 2027):
+
+  | Case | Google | Microsoft | Meta | LinkedIn, with an end day |
+  | --- | --- | --- | --- | --- |
+  | E1: first active on 16 January, `since` null, nothing spent, today 16 | 30,400; 30,400 | 31,000; 28,000 | 17,500; 29,750 | 32,000; 56,000 |
+  | E2: active since 1 January, 1,000 a day read to 11, today 13 | 30,400; 30,400 | 31,000; 28,000 | 31,750; 29,750 | 51,000; 56,000 |
+  | E3: 2,000 a day read to 8, today 10 | 30,400; 30,400 | 31,000; 28,000 | 38,750; 29,750 | 62,000; 56,000 |
+  | E4: E3, then **lowered** to 950 today | **40,900**; 28,880 | **40,900**; 26,600 | 37,963; 28,263 | 59,900; 53,200 |
+  | E5: 1,000 a day read to 18, raised to 1,200 today, 20 | 36,400; 36,480 | 36,400; 33,600 | 34,900; 35,700 | 48,800; 67,200 |
+  | E6: 1,000 a day read to 18, paused today, 20 | 22,000; 0 | 22,000; 0 | 21,500; 0 | 22,000; 0 |
+  | E7: 500 a day read to 18, budget in force all month, `since` 20 January with `p` 0, today 20 | 35,000; 30,400 | 35,000; 28,000 | 23,750; 29,750 | 35,000; 56,000 |
+
+  (E3 at Meta holds figures that break Meta's own rule on purpose: what was read always counts.)
+
+### The guard
+
+- **Q41.116 Never throws, fails closed** (Q41.5, Q41.6). `guardChanges`, `worstCase`, `watchSpend`,
+  `largestBudget` and `fundedUntil` throw for no input of the declared types. Malformed data make an
+  account "not computable": an amount that is not a whole number from 0 to 100,000,000,000
+  (`spentBeforeMinor` to 1,000,000,000,000), a day that does not exist, two items with one id, two
+  rows of one item and day, an unknown zone, a bad instant, a sum outside the safe integers. Two
+  accounts with one id, or a bad `now`, make every account not computable. Raising changes are then
+  refused with `unknown_budget`; lowering ones pass, so **bad data can never stop a pause**. There
+  is one verdict per change, in the given order.
+- **Q41.117 The rules, in order, for each change** (Q41.5, Q41.11). The item is found by `accountId`
+  and `objectId`, or by `planKey` among the creates in flight and the creates allowed earlier in the
+  list. The guard never computes a key again, so the caller may fill in an `objectId` that was null.
+  1. Basis `safety`: `allowed`, `[]`, for `set_status` `paused` or `removed` (also for an object not
+     in the input) and for a `set_budget` or `set_end_day` that is not raising. Else `refused`,
+     `['not_lowering']`. No other rule is looked at.
+  2. `input.stopped` or the account's `stopped`: `refused`, `['stopped']`, unless the change is a
+     `set_status` `paused` or `removed`, or a `set_budget` or `set_end_day` that is not raising.
+  3. The account is not in the input; the change names an item that is not found or not `ours`; or
+     `set_account_cap` on a connected account: `refused`, `['not_ours']`. Creates, `create_keywords`
+     and `set_account_cap` name no item.
+  4. `set_budget` with `toMinor` over the item's budget: `refused`, `['edit_rate']`, when the edits
+     of the last `perMinutes` (from `edits`, plus one at `now` for each budget change of the item in
+     flight or allowed earlier in the list) number `maxBudgetEdits` or more, or the last is less
+     than `gapSeconds` old.
+  5. Not raising (Q41.120): no money check; on to rule 7.
+  6. Raising: every reason that applies, in this order: `no_limit`, `no_rate`, `below_minimum`,
+     `unknown_budget`, `no_end_day`, `no_figures`, `month_cap`, `next_month_cap`, `total_cap`,
+     `next_total_cap`, `funds`. One or more: `refused`.
+  7. Mode of the account. Basis `staff` and `runner`: `allowed`, `[]`, in every mode. Else `suggest`
+     → `suggested`, `['suggest_only']`; `approve` → `needs_approval`, `['mode_approve']`, unless
+     `key` is in `approved`; `automatic` → `allowed`, `[]`. `approved` lifts nothing else.
+- **Q41.118 The reasons of rule 6** (Q41.5).
+  - `no_limit`: the account's `limitMinor` or `total.limitMinor` is null. 0 is a limit.
+  - `no_rate`: the change's account, or any account with a cost over 0 this or next month, has
+    another currency than the total and no valid rate (`isRate`).
+  - `below_minimum`: for `set_budget` and `set_status`, the budget after the change is 0 or less, or
+    under the platform's smallest budget where that can be computed: account in `USD`, or total in
+    `USD` with a rate. Compared exactly. The kind comes from a create in the list, else the smallest
+    value of the platform counts. Costless items are not checked.
+  - `unknown_budget`: an account of the input is not computable, for a cause other than a missing
+    rate or a missing end day (the change's own, or any other, because all count in the total); or
+    `set_budget` on an item whose `dailyMinor` is null.
+  - `no_end_day`: after the change the item has no end day, or one more than 35 days after the
+    account's `today`.
+  - `no_figures`: `tooOld(account)`: some row of `days` for a day before `today` is over 0, and
+    `now` − `R` is more than 24 hours. `R` is `figuresReadAt`; when null, the end of the first local
+    day with a budget over 0.
+  - `month_cap`, `next_month_cap`: the account's `minor`, `nextMinor` over its limit.
+  - `total_cap`, `next_total_cap`: the sum of the converted amounts over the total limit.
+  - `funds`: the change's account is managed, and `funds` is null, the need is unknown, or the need
+    is over `receivedMinor`.
+
+  An amount that cannot be computed gives no cap reason; its cause gives its own. "Over" is `>`: a
+  worst case equal to the limit is allowed.
+- **Q41.119 What counts while judging** (Q41.6). Everything in flight, every change **allowed**
+  earlier in the list, and the change itself, each both applied and not applied (the higher). An
+  allowed or judged change counts as the item before it and as `itemAfter(item, action, { sentAt:
+  now, confirmedAt: now, … })`, the higher per range. A second budget change of one item in the
+  list, or one on an item with a budget in flight, counts as in flight (state B). So a lowering in
+  the list makes no room for a later raise: room comes only when the platform has confirmed it.
+  Changes that are `suggested`, wait or are refused count nothing. `worstCase` in the verdict holds
+  the figures with the change counted, in every verdict; null when one of them cannot be computed.
+  `fundsNeededMinor` is null only without managed accounts.
+- **Q41.120 Which change is raising** (Q41.5).
+
+  | Action | Raising when |
+  | --- | --- |
+  | `set_status` `active` | the item is not costless |
+  | `set_budget` | `toMinor` is over the **lowest** value the budget may have now (its own and every one in flight or allowed); or the budget is null; or **[stricter]** the item's cost in any range is higher after the change (`itemAfter`) than before it |
+  | `set_end_day` | `toDay` is later than the earliest end day it may have now. From null to a day is not raising |
+  | everything else | never |
+
+  The last line of `set_budget` is case E4: at Google and Microsoft a changed budget starts a new
+  allowance for the rest of the month, so a campaign that spent early may spend **more** after a
+  small cut. Such a cut is judged by rule 6 (not by rule 4). When it is refused, a pause or a deeper
+  cut (`largestBudget`) is allowed.
+- **Q41.121 Same answer always** (Q41.5). Same input: same bytes of `JSON.stringify`. Any order of
+  `accounts`, `items`, `days`, `spend`, `edits`, `inFlight` and `approved` gives the same bytes. The
+  input is not changed (tests run on deep-frozen input).
+- **Q41.122 Fixed cases of the guard, before the code** (Q41.5). `test/fixtures/guard/*.json`, at
+  least 70: one or more per rule, per reason and per row of Q41.120; every pair of neighbouring
+  reasons together; a limit met exactly and passed by 1; each mode with each basis; a stop with each
+  action; two raises of which only the first fits; a create and its start in one list; a start whose
+  create is in flight; a refund that puts the present state over the funds; a pause with broken
+  data.
+
+### Watchdog, budgets, end days
+
+- **Q41.123 `watchSpend`** (Q41.5). For each account, in order of id, in its currency.
+  - `knownMinor`: all figures read for this month, settled or not. Known of the total: the converted
+    sum. Known of the funds: everything managed accounts ever spent.
+  - `couldCome(i)` for an interval of `i` minutes: the local days touched by the time from `R −
+    figureDelayMinutes` to `now + i + effectMinutes`; for each such day of this month and each item
+    `max(0, f × B(d) − 1,000 × figure of that day)`, rounded up per account; for an item with only a
+    lifetime budget, `lifetimeLeftMinor`. `R` is `figuresReadAt`, or `now` when null. For the funds
+    every touched day counts, also in another month. `B` counts everything in flight. **[stricter]**
+    A pause needs the platform's `effectMinutes`, not 30 minutes everywhere.
+  - Three tests: the account limit with the account's own amounts; the total with the converted
+    sums; the funds with all managed accounts. A null limit, total or funds counts as 0; a missing
+    rate counts as over.
+  - `base` interval: 15 when known is at least 80 % of any of the three, or the worst case of this
+    month does not fit the account limit or the total, or the funds needed exceed the funds, or one
+    of these cannot be computed; 60 from 50 %; else 180. For the funds the share is: this month's
+    known spending of managed accounts against the funds less what was spent before this month.
+  - **Pause** when known + `couldCome(15)` is over a limit; `cause` is the first of `limit`,
+    `total`, `funds` that holds. `total` gives the verdict to every account, `funds` to every
+    managed account. `cause` is `blind` when `tooOld(account)` (Q41.118) and an item may be active,
+    or the account is malformed.
+  - Else `near`, `nextCheckMinutes` 15, when `base` is 15 or known + `couldCome(base)` is over a
+    limit; else `ok` with `base`.
+  - An account in which no item of ours may be active never gets `pause`, but `near`. A malformed
+    one always gets `pause`.
+  - An active item whose budget is unknown adds nothing to `couldCome` and gives at least `near`.
+  - `couldComeMinor` is for the interval in `nextCheckMinutes`. `cause` is null unless `pause`.
+  - Cases (Google, `b` 1,000, active for days, zone `UTC`, limit 60,000, total and funds large, read
+    and `now` at 12:00, today's figure 900, worst case fits): known 45,000 → `ok`, 60, could come
+    1,100. Known 59,200 → `pause`, `limit`, 15, 1,100. Known 45,000 with read and `now` at 23:00 →
+    `ok`, 60, 3,100 (tomorrow is touched).
+  - At least 40 fixed cases in `test/fixtures/watch/*.json`, before the code.
+  - Property: a platform that keeps **only** the day rule and ignores week and month, figures on
+    time, checks when `nextCheckMinutes` says, pauses that work within `effectMinutes`: 0 of 2,000
+    histories pass the account limit, the total or the funds.
+- **Q41.124 `largestDaily`, `largestBudget`** (Q41.8, Q41.11). `largestDaily`: the largest whole `b
+  ≥ 0` for which a new item, active from `startDay` with an end day, costs at most `limitMinor −
+  spentThisMonthMinor` in the month of `startDay` and at most `limitMinor` in the whole next one, by
+  the function of Q41.111 (never by a second formula). 0 when the first is negative. For
+  `limitMinor` 60,000 and nothing spent:
+
+  | `startDay` | Google | Meta | Microsoft | TikTok | LinkedIn | Amazon |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 2027-01-01 | 1,973 | 1,804 | 1,935 | 1,889 | 967 | 1,935 |
+  | 2027-01-28 | 1,973 | 2,016 | 2,142 | 2,051 | 1,071 | 2,142 |
+
+  Property: the guard allows a start with that budget and refuses it with one minor unit more
+  (nothing else running, `now` at noon of `startDay`, funds large).
+
+  Addition, for policies, the runner and case E4: `largestBudget(input: Omit<GuardInput, 'changes' |
+  'approved'>, accountId: string, objectId: string): number`, the largest daily budget the item can
+  be given now for which rule 6 finds none of the four caps and not `funds`; 0 when there is none.
+  Found by halving; a test compares it with trying every value for small limits.
+- **Q41.125 `fundedUntil`** (Q41.6). For `D` from the earliest `today` of the managed accounts to 35
+  days later: the funds needed when every managed item that is or may be active, and whose end day
+  is not already past, ends on `D`. The answer is the last `D` whose need is at most
+  `receivedMinor`; null when the first is too much, when `funds` is null, or when the need is
+  unknown for another cause than a missing end day. Nothing active: 35 days later, if the spending
+  so far is covered. Without managed accounts: null. A caller that wants the day for campaigns that
+  do not exist yet adds them as active items.
+
+### The simulated platform and the proof
+
+- **Q41.126 `@erp/ads/simulate`** (Q41.5, Q41.6). `createSimPlatform` as design 14.5, for tests only
+  (a test proves that `src/index.ts` does not reach it). It is written from the published rules, not
+  from `spend.ts`: of `src` it imports types, `CAPABILITIES` and `calendar.ts` only (import test).
+  Amounts are whole minor units, rounded down.
+  - *Day*: at most `f` × the highest budget in force that day.
+  - *Week* (Meta, TikTok; LinkedIn without an end day): at most 7 × the highest budget of that week.
+    LinkedIn with an end day: only the day rule, and budget × the days of the whole schedule.
+  - *Month*: Google 30.4 × the budget, Microsoft and Amazon the days of the month × the budget,
+    whole also for a campaign that starts during it. A budget change at Google and Microsoft starts
+    anew: from that instant at most the new budget × the days left, today included, whatever was
+    spent before. At Amazon the higher budget goes on counting. A pause changes no allowance.
+  - *Greed* `max`: at every instant all that the rules allow is already spent, and until a lowering
+    works, all that the old state allows. `random`: a seeded part of it, with quiet stretches
+    followed by catching up.
+  - *Effect*: a change that lowers works at the end of `effectMinutes`. A change that raises works
+    at once or at the end, by seed. An end day ends spending at local midnight.
+  - *Fate*: `lost` applies and answers null; `refused` applies nothing and answers null. A create
+    with a marker it already has makes a second object, as Meta does.
+  - *Readers*: `figures(at)` gives, for each day, what was spent up to `at − figureDelayMinutes`,
+    and is complete for a day once `settleHours` have passed; `live(at)` lags by 0 to 60 seconds.
+  - Same seed and same calls: same bytes. At least 40 own cases, one or more per sentence above.
+- **Q41.127 The stand-in of the server** (Q41.6; `packages/ads/test/kad1/pipeline.ts`). It plays
+  design 4.4 to 4.7 around the simulator with the real `guardChanges`, `watchSpend`, `itemAfter`,
+  `fundedUntil`, `largestDaily`, `largestBudget` and `planChanges`: claim (guard with everything in
+  flight; the money counts from here), send, record, doubt, read back (a create must be missing in
+  two reads 60 seconds apart), end days moved daily when fewer than 21 days are left, watchdog when
+  due, pauses first. Its state (budgets, days, journal) is what a database would hold. **It never
+  reads the simulator's truth to decide.**
+- **Q41.128 Histories** (Q41.5; `test/kad1/history.ts`, `fast-check`). One history lasts 40 to 100
+  days and holds 1 to 4 accounts over the six platforms, both origins, currencies of 0, 2 and 3
+  digits, the zones of Q41.109, tight limits (at least half of the plans use `largestDaily`), and
+  events: start, stop, budget up and down, limit up and down, a plan's new version, policy raises
+  and cuts, end days; payments that succeed, fail or come late, refunds of unspent money, disputes;
+  a person's campaigns in a connected account (their budgets fixed); figures late or missing; rates
+  that differ between months; crashes *before the claim, after the claim, after sending, before
+  recording, after recording*; the whole system dead for 1 to 40 days; a change in the last minutes
+  of a day, of a month and before a clock change. `from` is the contract's day in half of the
+  histories and up to 7 days earlier in the other half.
+- **Q41.129 What must hold** (KAD1; Q41.5). Checked against the simulator's truth after every event
+  and at every local midnight:
+  1. **Account and month**: spent in month `M` ≤ the account's limit as it was at the last raising
+     change the guard allowed for that account before the end of `M`.
+  2. **Total and month**: the same for the sum over the accounts, each with its own month, converted
+     exactly with that month's rates, against the budget. (The stand-in gives the guard, per
+     currency, the higher of this and the next month's rate.)
+  3. **Funds, at every moment**: all spending of managed accounts ever ≤ the money received as it
+     was at the last raising change allowed for a managed account. A dispute can take money that is
+     already spent; it can never let more be spent.
+  4. **Stop**: once the pauses of a stop are confirmed and the effect time is over, nothing is
+     spent.
+  5. **Dead system**: from the 36th local day after the last allowed raise our campaigns spend
+     nothing.
+  6. **Verdicts**: Q41.121 on 1 of 20 guard calls (shuffled, compared byte for byte); no throw.
+  7. **Repeat**: no two live campaigns of one path after the last read-back.
+
+  A limit lowered under what is already bound cannot undo spending; that is why 1 to 3 compare with
+  the last allowed raise. The report also gives, apart and with the cause, the number of months
+  above the limit in force at their end.
+- **Q41.130 The proof is not empty** (Q41.5). The run fails unless: raising changes were allowed in
+  at least 80 % and refused in at least 50 % of the histories; at least 5 % of the histories hold an
+  account month of 95 % of its limit or more; each crash point, each reason of the guard and each
+  platform occurs in at least 1 % of them (`not_ours`, `suggest_only`, `mode_approve`,
+  `not_lowering`: at least once). **Planted faults**: with `--plant <name>` the stand-in spoils the
+  guard's input or answer. Each fault must give at least one violation within 20,000 histories, or
+  the generator is made stronger (a fault is never taken off the list): `forget_in_flight`,
+  `forget_open_days` (only settled figures and today count), `no_next_month`, `no_total`,
+  `no_funds`, `ignore_since`, `free_lowering` (E4 let through), `linkedin_as_tiktok`, `utc_days`,
+  `half_rate`.
+- **Q41.131 The command** (Q41.5). `node tools/kpi/ads-kernel.mjs [--histories <n>] [--seed <n>]
+  [--plant <name>|all] [--gate]`: default 100,000 histories and a fixed seed; children `node
+  --import tsx packages/ads/test/kad1/worker.ts`, one per processor; the histories are cut into
+  fixed chunks, each with its own seed, so that the number of processors does not change the result;
+  at most 30 minutes on 4 processors; every child is stopped at the end. It prints seed, histories,
+  months and moments checked, violations and the shares of Q41.130, writes `KAD1` to
+  `autobuild/kpi.json` and a row to `docs/KPI_LOG.md` (step from `KL_STEP`, as the other tools; no
+  row with `--plant`). Exit 1 with `--gate` on a violation or a missed share, and with `--plant`
+  when a fault is **not** found. A failing history is shrunk by `fast-check`, printed as JSON and
+  kept as a named case in `test/kad1/cases/`, which `pnpm test packages/ads` runs from then on.
+  `pnpm test` itself runs the cases and 500 histories.
+- **Q41.132 Speed.** `guardChanges` with 6 accounts of 20 items, 35 days and 10 changes: at most 5
+  ms at the median, measured in the KPI run and printed. All tests of the package take at most 30 s
+  on 4 processors (`pnpm verify` is nearly at its limit), no case over 5 s.
+
+### Landing addresses, documents
+
+- **Q41.133 `parseLanding` and `landingUrl`** (Q41.13). As design 14.5. `parseLanding` never throws;
+  an address over 8,192 bytes or unreadable gives empty members and nulls. Parameter names are
+  compared without case; the first value of a repeated one counts; an empty value is absent. A click
+  id over 500 characters is dropped (a cut one is useless), a UTM value is cut to 500; control
+  characters are removed. `platform`: `utm_source` when it is one of the six and `utm_medium` is
+  `paid`; else by click id in the order `gclid`, `gbraid`, `wbraid` (google), `msclkid`, `ttclid`,
+  `li_fat_id`, `fbclid` (last, because Facebook adds it to unpaid links too); else null. `marker`:
+  `utm_content` when it is `^[a-z2-7]{12}$`. `landingUrl` works on the text: it removes the four
+  names in any case, appends the four new pairs, and keeps every other byte, the order and the
+  fragment; run twice it gives the same; `TypeError` for an address that is not `https`.
+- **Q41.134 Documents.** `docs/ARCHITECTURE.md`: the package in the list and one section (what the
+  guard adds up, why a cut can be a raise, how KAD1 proves it). `docs/HOWTO.md`: "Change a
+  platform's spending rule" (source page, table, the two constants, fixtures, KAD1, independent
+  review) and "Read a failing KAD1 history". `docs/DECISIONS.md`: decisions 1 to 6 below.
+  `docs/BUILD_REPORT.md`. `docs/HUMAN_TODO.md`, id `TADK-1`: once a year, and when a platform
+  announces a change of its budgets, read the pages of `CAPABILITIES.sources` again and compare (30
+  minutes); it names the values that are still `confirmed: false`.
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KAD1 limits and funds hold | 0 violations of Q41.129 in 100,000 histories, with the shares of Q41.130 | `node tools/kpi/ads-kernel.mjs --gate` |
+| KAD1 is not blind | each of the 10 planted faults found | `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --gate` |
+| Watchdog alone | 0 of 2,000 histories over a limit with a platform that keeps only its day rule | `pnpm test packages/ads` |
+| K6 bundle | not worse than at the start (no app imports the package yet) | `pnpm kpi:k6 --gate` |
+
+K1 to K4 cannot move: no table, procedure, job or migration.
+
+## What changes for people using the app
+
+Nothing. The server core (TADS) is the first to use the package.
+
+## Frozen clauses changed
+
+None. The track changes no shape of design 14.4 and 14.5 and adds three functions.
+
+## Out of scope
+
+- Any database, journal, job, claim or connection (TADS). Moving money at a platform, the values of
+  account caps, exposure, ceiling, breaker, slow start, "one raise in 48 hours" (TADS, TADM, TADP).
+- The ledger, disputes and what counts as received (TADY). Taxes a platform adds to our invoice: the
+  figures are what the platform reports as spending.
+- Advertising rules of texts (TADW). Signals (TADN). Requests to platforms (wires).
+- A platform that breaks its own published rule: the watchdog limits the harm (design 4.10).
+- Any screen (builder rule 16).
+
+## Decisions taken by default
+
+**Where the design's text would have let a limit be passed.** While this spec was written, a
+day-by-day model of one item with a greedy platform was run, 60,000 random histories each for
+Google, Microsoft, Amazon, Meta and LinkedIn. With the item rules above 0 passed the worst case.
+With the design's text (an earlier run of 20,000 each) 34 to 44 % did at Google, Microsoft, Amazon
+and LinkedIn, by up to twice the figure at the first three. It was a sketch of the item cost only;
+KAD1 is the proof.
+
+1. **A lower budget can raise the cost** (E4). Google and Microsoft allow the rest of the month anew
+   after every budget change, whatever was spent before. Design 4.3 says that a lowering is never
+   refused for money. Here it is judged like a raise when the item's worst case grows. A pause is
+   always allowed.
+2. **A status change does not start the month anew.** Design 14.5 calls `since` the "last budget or
+   status change", and 4.2 then counts only the days left. But a campaign that is paused and resumed
+   keeps its whole month, and Microsoft gives a campaign created on the 20th the whole month too. So
+   `since` follows budget changes only, and a `since` that looks like a status change gets the
+   higher figure. The database column is already called `budget_since` (design 7).
+3. **LinkedIn has no weekly limit when a campaign has an end date**, and design 4.5 gives every
+   campaign one. So a LinkedIn item counts 2 × its budget every day, `largestDaily` is about half of
+   the others', and about half of the limit is used there. `totalBudget` (design 4.8, TADL2) can win
+   it back through `lifetimeLeftMinor`, which the function honours.
+4. **A week that begins before `from`** has unknown budgets, so its cap is not used. A caller avoids
+   the loss with a `from` no later than the start of the week that holds the first of the month.
+5. **Amazon after a change of budget**: no published rule was found, so only the day rule counts.
+6. **A pause works after `effectMinutes`** (60 on four platforms), not after 30 minutes (design
+   4.6).
+
+**Where the design left something open:**
+
+7. `since` is one day and one amount, but the instant of a change can be unknown for days (a lost
+   answer, a dead system). `itemAfter` puts the uncertainty into `previousMaxMinor`, so the shape
+   stays.
+8. `GuardItem.id` is the campaign's id everywhere, because `set_status` and `set_end_day` name the
+   campaign and a `GuardItem` has no parent. Otherwise the guard could not see a start at LinkedIn.
+9. Switching an ad on needs a target that can be checked for `not_ours`; costless items serve that.
+10. `GuardInput` has no US dollar rate and no campaign kind, so `below_minimum` is checked only
+    where it can be. A budget too small is refused by the platform and costs nothing; `checkPlan`
+    has the rates.
+11. An item whose end day is past costs nothing next month; only a later end day, a raise, revives
+    it.
+12. The share of the funds in the watchdog's interval is this month's. As 4.6 reads, a tenant of
+    long standing would be checked every 15 minutes for ever, because money received adds up since
+    the start.
+13. The order of the reasons is that of rule 6 in the design's text, not of the type `GuardReason`.
+14. A basis `undo` or `test` passes the mode like any other; staff's undo is given in `approved`.
+15. The unknown budget of any account refuses raises in all: the total cannot be shown to hold.
+16. `next_month_cap` looks one month ahead. A month weighs 28 to 35 budgets at Meta and 28 to 33.5
+    at TikTok, so a budget that fits now can stop fitting a month later, and its end day is then not
+    moved. The runner should lower it to `largestBudget` when that happens.
+17. `fast-check` 5.0.1 and `get-east-asian-width` 1.7.0 (both MIT). `@date-fns/tz` was looked at and
+    not taken: two small functions over `Intl` are enough, and the repository has one of them.
+
+**What the contract cannot carry; the binding supplies it** (`NOTES.md` section 8; no shape is
+changed):
+
+18. TikTok: the tenant's linked account (`managed.needsIdentity` says that it is needed). The cover
+    is the plan's image; the kernel asks for one image and one video. Lead forms are made there by
+    hand, so TADT2 answers `create_lead_form` with the form the tenant or staff made.
+19. Microsoft: the places go in a second request, and TADS and TADB2 read them back before any
+    start. The kernel only makes sure that a plan has a place.
+20. Google: a Performance Max ad group and its ad are one request; the kernel gives two changes and
+    TADG2 joins them. The end day of Meta, TikTok and Microsoft stands on the ad groups; the kernel
+    gives one `set_end_day` per campaign and the binding loops. Partly applied counts as in flight.
+21. Languages: which language a platform knows is a table of its wire; the kernel refuses only
+    languages on Google `search`. `maxResults` (Google 300, LinkedIn 250) is the wire's and not in
+    `Capability`.
+22. LinkedIn accounts count days in `UTC`: TADS gives the account that zone.
+
+## Screens for later
+
+None. The guard's figures and reasons appear on the staff screens of TADS and TADO.
+
+## Step outline
+
+Tier and effort are suggestions. Reviews marked *owed* are independent (an agent that did not see
+the work), on `opus` at `high`, "Fable owed" (a line in `autobuild/FABLE_OWED.md`). Gates follow
+`autobuild/CHAIN_C.md` difference 8: the step's own tests plus `node tools/verify.mjs --only
+typecheck`, `--only lint` and `--only check`, and the builder's line `Verify: exit 0`.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TADKS01 | Package and types | build | `packages/ads` skeleton, the lists, the catalog lines, every type of 14.4 and 14.5, import and export tests | sonnet, medium | sonnet, medium | Q41.101, Q41.102 |
+| TADKS02 | Capability data | build | `capabilities.ts` with sources read on the vendors' pages, and its check | opus, high | opus, high, owed | Q41.103 |
+| TADKS03 | `checkPlan`, structure | build | `plan.ts`, `planHash`, cases of shape, size and hostile values | opus, medium | opus, medium | Q41.104 |
+| TADKS04 | `checkPlan`, rules | build | `plan-rules.ts`, counting; first the cases per code and platform, then the code | opus, high | opus, high | Q41.105, Q41.106 |
+| TADKS05 | Changes, keys, landing addresses | build | `change.ts`, `landing.ts`, `keys.json` | opus, medium | opus, medium | Q41.107, Q41.133 |
+| TADKS06 | `planChanges`: creating | build | `diff.ts`: forms, campaigns, ad groups, keywords, ads, starts | opus, high | opus, high | Q41.108 |
+| TADKS07 | `planChanges`: changing | build | budgets, resuming, pauses, replaced ads, copies, problems, `planVersionProblems`, the "applied twice" property | opus, high | opus, high | Q41.108 |
+| TADKS08 | Calendar | build | `calendar.ts`, the hour-by-hour comparison | opus, high | opus, high | Q41.109 |
+| TADKS09 | Fixed cases of money | test | The spend, guard and watch fixtures with their `why`, their schemas, and runners that take the function as an argument (each later step switches its runner on, so no test is red in between) | opus, high | opus, high, owed | Q41.115, Q41.122, Q41.123 |
+| TADKS10 | Cost of an item | build | `spend.ts`, `item.ts` (`itemAfter`), ranges `this` and `next`, changes in flight | opus, high | opus, high, owed | Q41.110 to Q41.113 |
+| TADKS11 | Up to the end day, funds, `worstCase` | build | `funds.ts`, range `end`, lifetime budgets, conversion rounded up, `worstCase` | opus, high | opus, high, owed | Q41.111, Q41.114 |
+| TADKS12 | `guardChanges` | build | `guard.ts`; every guard fixture passes; order and freeze tests | opus, high | opus, high, owed | Q41.116 to Q41.121 |
+| TADKS13 | `watchSpend` | build | `watch.ts`; every watch fixture passes | opus, high | opus, high, owed | Q41.123 |
+| TADKS14 | Budgets and funded days | build | `budget.ts`: `largestDaily`, `largestBudget`, `fundedUntil`, their properties against the guard | opus, high | opus, high, owed | Q41.124, Q41.125 |
+| TADKS15 | The simulated platform | build | `simulate/`, its cases, the import test. The builder works from the vendors' pages and this spec and does not open `spend.ts` | opus, high | opus, high, owed | Q41.126 |
+| TADKS16 | Histories and the server's stand-in | test | `test/kad1/history.ts`, `pipeline.ts`, crash points | opus, high | opus, high, owed | Q41.127, Q41.128 |
+| TADKS17 | The proof | test | The checks, planted faults, the watchdog's property, `worker.ts`, `tools/kpi/ads-kernel.mjs` and its test; 100,000 histories with 0 violations | opus, high | opus, high, owed | Q41.123, Q41.129 to Q41.132 |
+| TADKS18 | Independent proof and harden | harden | An agent that did not see the work writes its own generator and month model from design section 4 and this spec, without opening `test/kad1/` (at least 20,000 histories), and looks for inputs that throw, slow down or pass a limit; every find becomes a named case and is mended | opus, high | opus, high, owed | Q41.101 to Q41.133 |
+| TADKS19 | Licences, acceptance, documents | accept | `pnpm check:licences`, and `THIRD_PARTY.md` if a file was copied; `pnpm accept:run --only verify,check:selftest --strict`; both KAD1 commands and `pnpm kpi:k6 --gate` in the report; the lines of Q41.134 | sonnet, high | sonnet, high | Q41.134, all |
+
+Order: as numbered. TADKS03 to TADKS07 (plans) and TADKS08 to TADKS14 (money) touch different files;
+both need TADKS01 and TADKS02, and TADKS09 also needs the keys of TADKS05. So two builders may work
+side by side. TADKS15 needs TADKS08; TADKS16 needs TADKS07, TADKS14 and TADKS15.
+
+The design counted 16 steps; this is 19: the fixed cases have a step of their own before the code,
+the proof is split into histories and checks, and the design's demand for a reviewer's own histories
+is a step. If TADKS17 or TADKS18 finds a violation, the function that is wrong is mended, with a new
+owed review of that change; a target, a check or the generator is never loosened.

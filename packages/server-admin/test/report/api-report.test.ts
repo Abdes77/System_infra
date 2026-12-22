@@ -142,6 +142,7 @@ describe('the staff API: the cron route', () => {
     const app = createAdminApp({
       getStaffSession: () => session(),
       fleetTick: false,
+      rolloutTick: false,
       cronDrainSeams: { databaseIds: ['no-such-database'] },
     });
     try {
