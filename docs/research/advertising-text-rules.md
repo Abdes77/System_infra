@@ -89,7 +89,7 @@ Counts `characters`: no page speaks of a double width.
 - The Ads Guide for one image gives no advice for the description. The 25 comes from the page about
   carousel ads, which also says "Text: 125 characters" and "Headline: 40 characters". Going past an
   advised length is only a warning.
-- `curl` gets status 400 from Meta's sites.
+- `curl` gets status 400 or an empty page from most of Meta's sites; it depends on the day.
 
 ### TikTok (`length.tiktok.json`)
 
@@ -148,6 +148,8 @@ with a short name; then, for every code, the pages to cite.
 | G-features | https://support.google.com/adspolicy/answer/14847686 (curl) | Not allowed: "Text ads missing a line of text", "Using the URL field as an additional line of text" |
 | G-claims | https://support.google.com/adspolicy/answer/15936857 (curl) | Not allowed: an improbable result as the likely one, miracle cures, "Get rich quick", promised returns. Who guarantees results needs a clear refund policy |
 | G-misrep | https://support.google.com/adspolicy/answer/15936666 (curl) | Not allowed: implying a tie to or the approval of another organisation or brand without consent |
+| G-offers | https://support.google.com/adspolicy/answer/15937063 (curl) | Not allowed: "promoting a price that is inaccurate", a deal that is over, an offer not easily found on the site ("Buy tablets from $40" when none costs $40) |
+| G-pricing | https://support.google.com/adspolicy/answer/15938375 (curl) | Not allowed: hiding the full cost or the way of paying, "Failing to disclose interest rates if applicable", a "free" app that costs money, a free trial without its terms |
 | G-health | https://support.google.com/adspolicy/answer/176031 (curl) | Healthcare and medicines: what is forbidden and what needs a certificate |
 | G-finance | https://support.google.com/adspolicy/answer/2464998 (curl) | Loans need repayment period, highest APR and an example of the total cost on the site; no loans of 36% APR and above in the US |
 | G-derog | https://support.google.com/adspolicy/answer/16489644 (curl) | Not allowed: content that promotes discrimination of a person or group by race, religion, disability, age, sex and the like |
@@ -175,6 +177,7 @@ with a short name; then, for every code, the pages to cite.
 | M-shock | https://transparency.meta.com/policies/ad-standards/objectionable-content/violent-graphic-content/ (WebFetch) | "Ads must not contain shocking, sensational or excessively violent content." |
 | M-profanity | https://transparency.meta.com/policies/ad-standards/objectionable-content/profanity/ (browser) | Profane words count even when misspelled or hidden by signs or emoji |
 | M-marks | https://transparency.meta.com/policies/ad-standards/intellectual-property-infringement/third-party-infringement/ (browser) | No content that violates the rights of a third party, trademarks included |
+| M-brand | https://transparency.meta.com/policies/ad-standards/intellectual-property-infringement/brand-usage/ (browser) | No references to Meta's brands with few exceptions: "limited reference" to "Facebook" or "Instagram" in ad text to make clear where the ad leads; never "FB", never a small first letter |
 | M-page-name | https://www.facebook.com/help/519912414718764 (browser, WebFetch) | A Page name has correct capitals, no needless signs, no slogan, no "Facebook" or "Meta". About the name only, not the ad text |
 
 ### Microsoft
@@ -185,12 +188,12 @@ script; `curl` and WebFetch get nothing.
 | Name | Page | Says |
 | --- | --- | --- |
 | S-general | https://help.ads.microsoft.com/#apex/ads/en/ext60209 (browser) | "One exclamation point or question mark is allowed per sentence"; no "BIG SALE" or "AmAzinG"; no two signs in a row ("$5.95/Mo!!!"); no emoticons, arrows, bullets; one price or % per ad; no pressure such as "supplies are running out" |
-| S-extensions | https://help.ads.microsoft.com/#apex/ads/en/ext60206 (browser) | "The use of a phone number in any portions of your ad copy, is disallowed." |
-| S-codes | https://learn.microsoft.com/en-us/advertising/guides/editorial-failure-reason-codes (curl) | The reasons of refusal: excessive capitals, repeated punctuation, repetitive words, phone numbers, trademarks |
+| S-extensions | https://help.ads.microsoft.com/#apex/ads/en/ext60206 (browser) | "The use of a phone number in any portions of your ad copy, is disallowed." It stands in the folded part "Phone numbers and ad call extensions", in a note for the United States, Canada, the United Kingdom, Hong Kong and Taiwan |
+| S-codes | https://learn.microsoft.com/en-us/advertising/guides/editorial-failure-reason-codes (curl) | The reasons of refusal: excessive capitals, repeated punctuation, repetitive words, phone numbers (8155: "which we do not allow"), trademarks |
 | S-truth | https://help.ads.microsoft.com/#apex/ads/en/60357/-1 (browser) | "Advertising must not have unproven claims or endorsements."; no fraudulent free offers; no use of arrests, bankruptcies or deaths; no "Your credit score is…" |
 | S-offensive | https://help.ads.microsoft.com/#apex/ads/en/60360/-1 (browser) | Nothing "meant to shock, harm, discriminate or offend"; no scare tactics |
-| S-finance | https://help.ads.microsoft.com/#apex/ads/en/60371/-1 (browser) | Risks, costs and fees must be disclosed where the law asks; terms of a special offer in the ad or by a clear link |
-| S-health | https://help.ads.microsoft.com/#apex/ads/en/60379/-1 (browser) | Follow the health advertising law of each market; no false approval by professionals |
+| S-finance | https://help.ads.microsoft.com/#apex/ads/en/60371/-1 (browser) | "Ads must not imply or promise guaranteed success."; no get-rich-quick, no "Services that guarantee financial returns"; Risks, costs and fees must be disclosed where the law asks; terms of a special offer in the ad or by a clear link |
+| S-health | https://help.ads.microsoft.com/#apex/ads/en/60379/-1 (browser) | Follow the health advertising law of each market; no false approval by professionals; not "permanent or guaranteed results"; superlatives such as "#1 Doctor Recommended" only with proof |
 | S-price | https://help.ads.microsoft.com/#apex/ads/en/60381/-1 (browser) | Prices are true and match the site; "Ads must state when conditions apply." |
 | S-politics | https://help.ads.microsoft.com/#apex/ads/en/60380/-1 (browser) | "Microsoft Advertising has prohibited political advertising since 2019." |
 | S-weapons | https://help.ads.microsoft.com/#apex/ads/en/60393/-1 (browser) | No products whose main use is violence: guns, ammunition, parts, knives as weapons |
@@ -248,7 +251,7 @@ help centre, which is empty without script.
 
 | Name | Page | Says |
 | --- | --- | --- |
-| FTC-ads | https://www.ftc.gov/business-guidance/resources/advertising-faqs-guide-small-business (WebFetch; `curl` got 404) | A company needs a "reasonable basis" before the ad runs; "Offering a money-back guarantee is not a substitute for substantiation."; rules for "free" and "sale"; "Comparative advertising is legal as long as it is truthful." |
+| FTC-ads | https://www.ftc.gov/business-guidance/resources/advertising-faqs-guide-small-business (WebFetch; `curl` got 403 or 404) | A company needs a "reasonable basis" before the ad runs; "Offering a money-back guarantee is not a substitute for substantiation."; rules for "free" and "sale"; "Comparative advertising is legal as long as it is truthful." |
 | FTC-health | https://www.ftc.gov/business-guidance/resources/health-products-compliance-guidance (WebFetch) | Health benefits need sound scientific proof, in general controlled tests on people |
 | FTC-earnings | https://www.ftc.gov/business-guidance/resources/bogus-business-opportunities (WebFetch) | "Insist on seeing proof in writing for earnings claims." Written for buyers |
 | HUD-booklet | https://www.hud.gov/sites/documents/fheo_booklet_eng.pdf (curl) | It is a violation to "Make, print, or publish any statement" that "indicates a preference, limitation, or discrimination" by race, color, religion, sex, disability, familial status or national origin |
@@ -257,7 +260,7 @@ help centre, which is empty without script.
 | CFPB-terms | https://www.consumerfinance.gov/rules-policy/regulations/1026/24/ (curl) | Down payment, number of payments, amount of a payment or finance charge in an ad call for the full terms; a rate is stated as "annual percentage rate" |
 | CFPB-equal | https://www.consumerfinance.gov/rules-policy/regulations/1002/4/ (curl) | No statement "in advertising or otherwise" that would discourage an applicant on a prohibited basis |
 
-Not opened: the guide on the word "free" (16 CFR part 251). Its page on ftc.gov answers 404 to `curl`, and
+Not opened: the guide on the word "free" (16 CFR part 251). Its page on ftc.gov refuses `curl`, and
 ecfr.gov sends the build machine to a block page. FTC-ads covers the point.
 
 ### Which pages to cite for each code
@@ -282,7 +285,7 @@ Style (TADWS05), by the eight checks:
 | `capitals` | G-caps | none found for ad text; name: M-page-name | S-general, S-codes | T-format | L-policy | A-guide |
 | `repeated_punctuation` | G-punct | none found for ad text; name: M-page-name | S-general, S-codes | T-format | L-policy, L-video | A-guide |
 | `symbols` | G-punct | none found for ad text; name: M-page-name; hidden profanity: M-profanity | S-general | T-format | L-video | A-guide |
-| `phone_in_text` | G-phone | none found | S-extensions | none found | none found | none found |
+| `phone_in_text` | G-phone | none found | S-extensions, S-codes | none found | none found | none found |
 | `url_in_text` | none found; nearest G-features | none found | none found | none found | none found; L-image allows it | none found |
 | `emoji` | G-punct | none found | S-general ("Emoticons") | T-ads | L-image (at most 10), L-policy (excessive) | none found |
 | `duplicate` | G-repeat | none found | S-codes (repetitive words) | none found | none found | none found |
@@ -291,18 +294,18 @@ Claims and forbidden content (TADWS05, TADWS06):
 
 | Code | Google | Meta | Microsoft | TikTok | LinkedIn | Amazon | Authority |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `superlative_unproven` | none found by name; nearest G-claims | none found; nearest M-practices | S-truth | T-claims | L-policy | A-guide, A-price | FTC-ads |
-| `guarantee` | G-claims | M-fraud, M-practices | none found by name; nearest S-truth | T-weight | none found by name; nearest L-policy | A-claims | FTC-ads |
-| `price_unproven` | none found for ad text; nearest G-misrep | M-practices | S-price, S-truth, S-general | T-claims | L-policy | A-price, A-guide | FTC-ads |
+| `superlative_unproven` | none found by name; nearest G-claims | none found; nearest M-practices | S-truth, S-health | T-claims | L-policy | A-guide, A-price | FTC-ads |
+| `guarantee` | G-claims | M-fraud, M-practices | S-finance, S-health | T-weight | none found by name; nearest L-policy | A-claims | FTC-ads |
+| `price_unproven` | G-offers, G-pricing | M-practices | S-price, S-truth, S-general | T-claims | L-policy | A-price, A-guide | FTC-ads |
 | `number_unproven` | none found by name; nearest G-claims | none found; nearest M-practices | S-truth | T-claims | L-policy | A-claims | FTC-ads |
 | `health_claim` | G-claims, G-health | M-health | S-health, S-truth | T-weight, T-health | L-policy | A-claims, A-health | FTC-health |
-| `money_claim` | G-claims | M-fraud, M-practices | none found by name; nearest S-finance | T-finance | none found by name; nearest L-policy | A-finance, A-jobs | FTC-earnings |
+| `money_claim` | G-claims | M-fraud, M-practices | S-finance | T-finance | none found by name; nearest L-policy | A-finance, A-jobs | FTC-earnings |
 | `personal_attribute` | none found for ad text; nearest G-personal | M-attributes | S-truth (personal situations only) | none found; nearest T-discrim | none found; nearest L-policy | none found; nearest A-finance | none found |
 | `discrimination` | G-derog | M-discrim, M-special | S-offensive | T-discrim, T-hec | L-policy | A-housing, A-jobs | HUD-booklet, HUD-manual, EEOC, CFPB-equal |
-| `credit_terms_missing` | G-finance (on the site) | M-finance | S-finance | T-finance | none found by name; nearest L-policy | A-finance | CFPB-terms |
+| `credit_terms_missing` | G-finance (on the site), G-pricing | M-finance | S-finance | T-finance | none found by name; nearest L-policy | A-finance | CFPB-terms |
 | `political` | G-politics | M-politics | S-politics | T-politics | L-policy | A-politics | not needed |
 | `forbidden_product` | G-danger, G-health | M-weapons, M-drugs, M-tobacco | S-weapons, S-drugs, S-tobacco | T-danger, T-health | L-policy | A-weapons | not needed |
-| `platform_name` | none found by name; nearest G-misrep, G-marks | M-page-name (name only), M-marks | none found by name; nearest S-marks | T-marks | L-policy | A-brand | not needed |
+| `platform_name` | none found by name; nearest G-misrep, G-marks | M-brand, M-page-name (name only) | none found by name; nearest S-marks | T-marks | L-policy | A-brand | not needed |
 | `shocking` | G-shock | M-shock, M-profanity | S-offensive | T-shock | L-policy | A-guide | not needed |
 
 Facts (TADWS07):
