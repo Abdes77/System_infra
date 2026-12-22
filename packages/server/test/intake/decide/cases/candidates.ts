@@ -248,6 +248,21 @@ export const MATCH_CASES: readonly MatchCase[] = [
     ],
   },
   {
+    name: 'two rows with one key that a taken and a free record have',
+    rows: [
+      [1, ['a', null]],
+      [2, ['a', null]],
+      [3, [null, 'p']],
+    ],
+    holders: [{ a: ['R', 'T'] }, { p: ['R'] }],
+    taken: ['T'],
+    answers: [
+      [1, severalRecords('R')],
+      [2, severalRecords('R')],
+      [3, severalRows('R')],
+    ],
+  },
+  {
     name: 'two rows share the key of a taken record, and each has a record of its own',
     rows: [
       [1, ['a', 'p']],

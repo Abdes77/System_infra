@@ -163,6 +163,21 @@ export const FIELD_CASES: readonly FieldCase[] = [
     ([a]) => ({ source: a, here: a.twin, base: null }),
     same,
   ),
+  // Nothing changed at all: line 4 would fit too, but the table is judged from the top.
+  ...each(
+    2,
+    'equal, and the base is that value',
+    EITHER,
+    ([a]) => ({ source: a, here: a.twin, base: a.json }),
+    same,
+  ),
+  ...each(
+    2,
+    'both empty, and the base is the empty value',
+    EITHER,
+    () => ({ source: EMPTY, here: null, base: EMPTY.json }),
+    same,
+  ),
   ...each(
     2,
     'both empty, base known',

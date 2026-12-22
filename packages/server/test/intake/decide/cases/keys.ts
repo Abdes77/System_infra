@@ -107,6 +107,12 @@ const URL_CASES: KeyCase[] = [
     key: 'wwwshop.example',
   },
   {
+    name: 'www. that does not begin the host stays',
+    type: 'url',
+    value: 'https://awww.example/shop',
+    key: 'awww.example/shop',
+  },
+  {
     name: 'only the last / of the path is left out',
     type: 'url',
     value: 'https://example.com/a/b//',

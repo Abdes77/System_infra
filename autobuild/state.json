@@ -4,20 +4,15 @@
   "started_at": "2026-12-22T02:45:02Z",
   "runner": "01Mqro96aJiCZMpH8AwKCg1q",
   "lean": true,
-  "current": {
-    "id": "TIMPD1S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a930a51079112e1f22ddc8f1fd128734c12e6067",
-    "issued": false,
-    "issued_at": "2026-12-22T02:45:06Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPD1S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:16:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPD1S01b": {
       "status": "todo",

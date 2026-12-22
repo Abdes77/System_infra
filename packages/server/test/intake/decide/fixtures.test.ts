@@ -264,11 +264,14 @@ describe('Q40.609 the table is complete', () => {
   // Line, source, here, base, what is equal, and whether the field may be required.
   type Row = [number, string, string, string, string, readonly boolean[]];
   const EITHER = [true, false];
+  const ALL_EQUAL = 'source is here and source is the base and here is the base';
   const TABLE: Row[] = [
     [1, 'unread', 'filled', 'filled', 'all differ', EITHER],
     [1, 'unread', 'filled', 'unknown', 'all differ', EITHER],
     [2, 'filled', 'filled', 'filled', 'source is here', EITHER],
     [2, 'filled', 'filled', 'unknown', 'source is here', EITHER],
+    [2, 'filled', 'filled', 'filled', ALL_EQUAL, EITHER],
+    [2, 'empty', 'empty', 'empty', ALL_EQUAL, EITHER],
     [2, 'empty', 'empty', 'filled', 'source is here', EITHER],
     [2, 'empty', 'empty', 'unknown', 'source is here', EITHER],
     [3, 'empty', 'filled', 'filled', 'here is the base', [true]],
@@ -301,7 +304,7 @@ describe('Q40.609 the table is complete', () => {
     const got = FIELD_CASES.map((c) => combination(c.line, c.facts));
     expect(new Set(got).size).toBe(got.length);
     expect(got.toSorted()).toEqual(expected.toSorted());
-    expect(got).toHaveLength(140);
+    expect(got).toHaveLength(156);
     const names = FIELD_CASES.map((c) => `${c.line} ${c.name}`);
     expect(new Set(names).size).toBe(names.length);
   });
