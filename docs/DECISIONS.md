@@ -5538,6 +5538,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS14: `setStatus` stays a success when TikTok lists our object and another one as changed. Why: ours did stop; `change.test.ts` has held it so since TADTS09.
 - TADTS14: `findAccounts` is an error too when the list ends with fewer rows than `total_number` counts, and so is `readBalance` when the account is not among them; `listAccounts` gives what it has. Why: "nothing found" leads to opening a second account for the same customer, and `account_not_listed` is said as certain; a list to choose from does no such harm.
 - TADTS14: `createAd` is no success when the answer lists fewer of our videos than were sent, nor `createAdGroup` when it states a `targeting_spec` that is no object. Why: both state something else than what was asked.
+- TADTS15: the corrections of `autobuild/SPEC.md` that the steps built, in one place: code 40016 is class `rate`; 40042 and 40044 are not on TikTok's page of codes and have no entry; 40050 has the outcome `unknown` (TADTS03); `wire.maxResults` is the measured 650 (TADTS12).
+- TADTS15: the call to action is sent as `call_to_action_list`, although TikTok's guides want `call_to_action_id` with a linked account, because `CreateAdInput` has no member for that id; TADT2 adds the portfolio operations. Until then `createAd` may be refused.
+- TADTS15: `listLeads` reads all three lead regions (TADTS11), the signature header read is `X-Open-Signature` (TADTS11b), and `auto_add_rule` is never sent (TADTS08).
+- TADTS15: `src/days.ts` was built in TADTS05, not TADTS06, because `endDay` needs it; the spec's step 03 was split into TADTS03 and TADTS03b, and step 11 into TADTS11 and TADTS11b.
+- TADTS15: the clone of this session was shallow, so `frozen:reviewed` failed; `git fetch --unshallow origin` brought the history (no file, branch or commit of ours changed), as for TADN-F2.
 
 ## Chain C test repairs 3 (22 December 2026)
 

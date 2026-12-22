@@ -28,6 +28,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
+| `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -45,6 +46,7 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+ads-wire-tiktok -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -131,6 +133,10 @@ Further rules, each enforced by a check in `pnpm verify`:
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
   `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
+- `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
+  `fflate` and `libphonenumber-js`. No package may import it yet, only `apps/client` and `apps/admin` through the
+  loops of `.dependency-cruiser.cjs` (track TADT); `packages/ads-wire-tiktok/test/imports.test.ts` keeps `src` to
+  relative paths and those four.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -7533,3 +7539,51 @@ Track T14E (design `docs/design/part-14.md`; sections 3.2, 3.3, 4.2, 4.3, 4.4, 1
 **Client data.** `BlockRuntime.useMoney?(opts?)` and the wrapper `useMoney` of `@erp/blocks` return `MoneyState` (`status`, `context`, `rates`); the wrapper answers `{ status: 'ready', context: null, rates: null }` when the runtime has none. `@erp/runtime` has two queries: `money.context` (asked the first time a block calls `useMoney`, fresh five minutes) and `money.rates.table` (only with `rates: true` and `money.currencies`, fresh one hour), both without the 30-second poll; a successful mutation whose key starts with `money` invalidates them (`invalidateMoney`, `watchMoneyChanges`). `minorDigits` of `packages/blocks/src/fields/format.ts` returns `currencyDigits` of `@erp/money`, so browser and server agree. The shell loads none of it; K6's shell grew by 1.29 kB for the digit table (see `docs/DECISIONS.md`, `T14ES11: K6`).
 
 **Screens are deferred.** By the owner's rule of 9 December 2026 (no new UI until the mockups) the Company and Currencies pages, the currency select and converted amounts in the money input and the `convertMoney` setting of the blocks are not built; the data and procedures they call are, and `autobuild/UI_DEFERRED.md` lists the four rows. `docs/BLOCKS.md` is unchanged for the same reason.
+
+## The TikTok wire (track TADT)
+
+`@erp/ads-wire-tiktok` (`packages/ads-wire-tiktok`) is a **wire**: the part that knows one advertising platform's
+API and does no input or output. For each operation `build(ctx, input)` gives a `WireRequest` and
+`parse(ctx, input, response)` gives a `WireAnswer` (a value, or a `WireError` with a class and an `outcome`). The
+server sends the request through the gate, which fills the credential placeholder; the package never sees a
+token and opens no connection. The one object is `wire` of `src/index.ts` (contract copy `src/wire.ts`), v1.3 of
+`business-api.tiktok.com`. Its shapes come from TikTok's documentation
+(`docs/research/advertising-wire-tiktok.md`); nothing was tried against TikTok. `WIRE_NOTES` (`src/notes.ts`) names
+page, day and open points of each member. Nothing imports the package yet.
+
+**Files** (`src/`). Common: `request.ts`, `answer.ts`, `errors.ts`, `refuse.ts`, `cursor.ts`, `paging.ts`, `amount.ts`,
+`days.ts`, `ids.ts`, `same.ts`, `operation.ts`, `request-id.ts`, `marker.ts`, `names.ts`, `hash.ts`, `csv.ts`,
+`account-of.ts`. Operations: `accounts.ts`, `bc-accounts.ts`, `identities.ts`, `objects.ts`, `find.ts`,
+`find-targets.ts`, `targeting.ts`, `bid.ts`, `figures.ts`, `create-campaign.ts`, `create-ad-group.ts`, `create-ad.ts`,
+`change.ts`, `media.ts`, `lead-forms.ts`, `leads.ts`, `lead-region.ts`, `lead-hook.ts`, `conversions.ts`, `results.ts`,
+`manager.ts`. Tables: `vendor/`. Tests: `test/conformance.test.ts` (KAD14, fixtures in `test/fixtures/`) and
+`test/harden/`.
+
+**What a caller must know.**
+
+- A list may bring an **empty page with a cursor**: read until `nextCursor` is null. When `listLeads` gives back the
+  cursor it was given, TikTok is still making the file: wait at least 5 seconds.
+- A **refusal** (what TikTok cannot do) throws a `TypeError` from `build`, before any request; its `cause` is a whole
+  `WireError` (class `invalid`, `outcome: 'not_applied'`, a `code` of `REFUSALS` in `src/refuse.ts`).
+- **`accountOf(request)`** gives the advertiser, or the Business Center for `/bc/*` and the balance list, and throws
+  for a request that could be read in two ways. It gives null for the two paths that name no account, `/bc/get/`
+  and `/event/track/`. For a transfer it gives the Business Center: the caller must compare the credited account
+  with the tenant.
+- The text of an **identity id** is `<type>:<id>`, and `BC_AUTH_TT:<id>:<bc id>` (`src/identities.ts`).
+- **`listLeads` reads three regions** (United States, Europe, the rest), one after the other, the likely one first,
+  because TikTok keeps a lead where the ad was shown. After any error on a cursor that begins with `ask` or `file`
+  the task is spent: start again with `cursor: null`, and drop repeats by lead id.
+- The lead notification is verified by the header **`X-Open-Signature`** alone (HMAC-SHA256 of the raw body,
+  lower-case hex). The other header TikTok's pages name, `Tiktok-Signature`, is not read.
+- **`setBudget` for an ad group never answers success**: TikTok's answer names no ad group. Read the value back with
+  `getObject`. Everywhere else an `unknown` outcome is read back too before anything is sent again.
+- **`wire.maxResults` is 650**: the gate takes a body of 262,144 bytes, and `test/max-results.test.ts` measures it.
+
+**Absent.** `submitReport`, `pollReport`, `downloadReport`, `readSearchTerms`, `createKeywords`,
+`addNegativeKeywords`, `setAccountCap`, `startImageUpload`, `createLeadForm`, `subscribeLeads`, `getLead`,
+`requestIdentity`, `identityState`, `closeAccount`. No sending, sign-in, token or pacing (track TADH).
+
+**What TADT2 adds:** its extra operations in files of their own beside these (`src/identity.ts` among them; nothing is
+added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
+`/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
+`tools/ads/live-tiktok.mjs`.

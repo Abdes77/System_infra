@@ -1082,6 +1082,10 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 
 The package `@erp/ads-wire-tiktok` turns our own advertising orders into requests for TikTok and reads TikTok's answers; it opens no connection itself. Its shapes come from TikTok's documentation (`docs/research/advertising-wire-tiktok.md`), and nothing was tried against TikTok.
 
+- **TADT-1** Ask a TikTok sales representative to allow managing Upgraded Smart+ campaigns through the API; TikTok's pages give the approval per advertising account, and without it nothing can be created on TikTok (the same request as in line 41-8).
+- **TADT-2** Have each customer link its own TikTok account to our Business Center, or ask TikTok to let us create Organization Accounts for customers by API (doc 1855027199571138, on request only), which would spare the customer this.
+- **TADT-3** Keep the Business Center prepaid: never switch on Balance Sharing or any Payment Portfolio (the balance of such an account cannot be read); the person who connects it is Admin and Finance Manager; ask TikTok for repeat protection on transfers.
+- **TADT-4** Make the Instant Forms in TikTok's editor, per advertising account; lead notifications are not switched on in the developer portal but by the call `/subscription/subscribe/` with our app secret, once per account or form library, which is not built yet.
 - **TADT-5** After track TADT2 is built and an approved TikTok advertising account is connected, run once `node tools/ads/live-tiktok.mjs` (TADT2 builds the command). It makes a stopped campaign, reads it back and removes it; nothing is spent. It confirms the shapes that TikTok's pages leave open.
 - TADT-5, every operation: which code TikTok answers when there is no money, no way to pay or an account quota is used up (its page of codes names none, so such an answer has the class its code has today, or `unknown`), and whether a message names the wrong field in a fixed form.
 - TADT-5, listAccounts: what `/advertiser/info/` answers for an account that a Business Center lists but the sign-in did not cover (today every such error but 40300 and 40301 ends the list), whether a Business Center still lists a deleted account, and what `total_page` is for an empty list.
@@ -1127,6 +1131,11 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, createAd: whether the answer gives back the identity, the video ids, the landing address and the form exactly as they were sent. Anything else is read as unknown, and the ad must then be read back.
 - TADT-5, listLeads: whether `form_id` in the file is the `page_id` that was asked for. Until that is known the two are not compared, and a file of another form would not be noticed.
 - TADT-5, manager.findAccounts: whether `total_number` counts exactly the accounts that the list gives, with a keyword and without. A list that ends with fewer is read as an error.
+- TADT-5, readFigures: how TikTok writes spending with more than two decimals, and what `total_page` is for an empty report.
+- TADT-5, readFigures: whether the days of a report follow `timezone` or `display_timezone` of the account, where the two differ on days with a clock change.
+- TADT-5, createAd: the longest ad text the Smart+ path takes, and whether `/smart_plus/ad/create/` shares the limit of 150 a minute of `/ad/create/`.
+- TADT-5, createAd: how long a call-to-action portfolio stays valid and whether one made for a goal and language works for other ads (for TADT2).
+- TADT-5, leadHook: whether the app may be subscribed to several advertising accounts with one address.
 
 ## Part 40: switching in (imports)
 
