@@ -1,0 +1,73 @@
+# TADPS09 · [free] Budgets: one step per account and day
+Mark: free. It needs nothing that is missing: `splitBudget` is in `main`, the pace is ours, and `fullDaily`, the smallest budgets
+and the account's limit are numbers of the input. The tenant's budget is not read.
+
+Requirements: Q41.1316, Q41.1322. Print them: `node autobuild/steps/tadp-checks.mjs req Q41.1316 Q41.1322`
+
+Beside: TADPS07b, TADPS08a and TADPS11a (disjoint files).
+
+## Outcome
+
+Each account day gives at most one new budget per campaign, computed together, so that the month's limit is used and not passed.
+What does not fit is paused, weakest first, and started again when there is room.
+
+## Read
+
+- autobuild/steps/TADP-contract.md, all of it (gate, free and waiting steps, rules of the track)
+- autobuild/SPEC.md, with `req`: Q41.1316, Q41.1322, Q41.1303, Q41.1306, Q41.1315
+- autobuild/steps/TADP-types.md, all of it
+- packages/server/src/advertising/pace.ts, packages/server/src/advertising/policies/{pace-sums,pace-verdict,day,format,series}.ts
+- packages/server/test/advertising/policies/cases/days.ts and days-budget.json
+- packages/ads-signals/src/{split,pacing,number}.ts
+
+## Owns
+
+- packages/server/src/advertising/policies/budget.ts
+- packages/server/test/advertising/policies/budget.test.ts
+- docs/DECISIONS.md: lines at the end (contract section 4)
+
+## Do not change
+
+- packages/server/src/advertising/pace.ts, packages/server/src/advertising/policies/pace-*.ts
+- packages/server/test/advertising/policies/cases/** — the specification for this step
+- What contract section 3 lists; files of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `planBudgets(input, findings)` is lines 1 to 6 of Q41.1316, `findings` those of `keep_course` and `move_budget`; it is called on
+  every account day, also without a finding. `fitChanges(input, decisions, room)` is the last sentence of line 6: cuts first, then
+  raises and starts only as far as the cuts taken pay for them, at most `room` in all.
+- Points 8 to 10, 12 and 14 of section 5 of TADP-types.md settle what the spec leaves open.
+- Locked: a person's campaign, one younger than `minAgeDays` of its rule, one with an open change. Their sum comes off the total
+  before `splitBudget` or any share is computed; a call that would throw is a defect.
+- The total for what is ours is also at most the higher of `mostAccount(input.pace)` and what ours have now: the pace holds raises
+  back and cuts nothing.
+- Every amount is a whole unit; rounding by largest remainder, ties by id; whoever is rounded, the sum never passes the total.
+- `figures` of a row: `state`, `ratio`, `total`, `before`, `after`; the same members in each.
+- Property test over 3,000 generated days (from `dayInput` with random amounts): the budgets that will run add up to at most the
+  total, or are the one campaign at its smallest budget with alarm `rule_note`; no raise above `mostDaily`; no amount below
+  `smallestMinor`; never the last campaign paused; at most one row per campaign; on the day after, with its result as input and
+  nothing else changed, no change above 5 % (no swinging); 60 days in a row with a steady spender end within the account's limit.
+
+## Done when
+
+- every day case with `"step": "TADPS09"` passes
+- the properties above hold
+- a limit lowered from 60,000 to 20,000 is followed on the next account day; a start that can never fit does not hold back the
+  raises
+- `node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/budget.test.ts` passes
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadp-checks.mjs scope`,
+  `free`, `attacks --step TADPS09` exit 0; the report has the lines `Rule 14:`, `Provides:`
+- last, **builder only**: `node autobuild/steps/tadp-checks.mjs save TADPS09` (a full `pnpm verify` to its end; contract section
+  1) prints `Verify: exit 0 in <s> s`, and the report has that line
+
+## Out of scope
+
+- Limits of accounts, the tenant's budget, moving money between platforms (TADPS11c). The claim.
+
+## Review
+
+Review on Fable at high effort, by an agent that did not see the work: independent, required because this code moves money. Look
+for a day on which the sum rises although the state is `over`, and for two days that undo each other. Look at: the arithmetic that
+raises, cuts, pauses and starts by budget (Q41.1316). The review report has the line `Reviewed on:` (contract section 2). A
+reviewer does not run the full `pnpm verify` (contract section 1).

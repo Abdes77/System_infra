@@ -1,0 +1,2512 @@
+{
+ "version": 1,
+ "project": "erp-final-TADP",
+ "branch": "claude/final-build-tadp",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1Prgu7E9uYMrzHa3c",
+ "requirements": {
+  "Q41.1301": "The pace is constants, never a parameter",
+  "Q41.1302": "pace.ts, the text shared with TADA",
+  "Q41.1303": "What the functions of the pace answer",
+  "Q41.1304": "The pace is enforced in the claim for everybody, and a launch passes it whole",
+  "Q41.1305": "Two raises at once: one is sent",
+  "Q41.1306": "The first day, what counts as running, what ran 48 hours ago",
+  "Q41.1307": "Tenant tables: a tenant's rules, decisions, recorded sums",
+  "Q41.1308": "Platform tables: rule sets and defaults",
+  "Q41.1309": "The lists of due kinds and alarm codes",
+  "Q41.1310": "The rule format and its check",
+  "Q41.1311": "Rule set 1 and what is not cleared",
+  "Q41.1312": "Numbered versions of rule sets",
+  "Q41.1313": "One version a day",
+  "Q41.1314": "Series from settled days of one account",
+  "Q41.1315": "Signals and conditions",
+  "Q41.1316": "Budgets: one step per account and day",
+  "Q41.1317": "Pauses; the last running ad stays",
+  "Q41.1318": "Useless search words",
+  "Q41.1319": "The port for a fresh text",
+  "Q41.1320": "Between platforms, once a month, off",
+  "Q41.1321": "Telling staff",
+  "Q41.1322": "At most 20 changes a day, in order",
+  "Q41.1323": "Modes are the journal's",
+  "Q41.1324": "The job advertising.decide",
+  "Q41.1325": "Killed or twice: once",
+  "Q41.1326": "The same decision",
+  "Q41.1327": "How long rows are kept",
+  "Q41.1328": "Staff procedures",
+  "Q41.1329": "Off without a deployment",
+  "Q41.1330": "5,000 tenants; nothing for normal pages",
+  "Q41.1331": "Exports"
+ },
+ "kpis": [
+  {
+   "id": "KAD6",
+   "name": "Same figures and rules, different decisions",
+   "target": "0 of 10,000 account days, 200 through the database",
+   "how": "node tools/kpi/ads-policies.mjs --only KAD6 --gate",
+   "step": "TADPS13b"
+  },
+  {
+   "id": "KAD6a",
+   "name": "Rules against the money",
+   "target": "0 in 10,000 histories of 60 days; raises allowed in >= 50 %, held back by pace in >= 30 %; every planted fault found",
+   "how": "node tools/kpi/ads-policies.mjs --only KAD6a --gate, and --plant all --gate",
+   "step": "TADPS13b"
+  },
+  {
+   "id": "KAD6b",
+   "name": "Killed half-way or run twice",
+   "target": "0 doubled, lost or different in 500 killed runs",
+   "how": "node tools/kpi/ads-policies.mjs --only KAD6b --gate",
+   "step": "TADPS13c"
+  },
+  {
+   "id": "KAD6c",
+   "name": "5,000 tenants decided",
+   "target": "within 60 minutes with one worker; p95 per account day <= 1.5 s, the large account <= 4 s",
+   "how": "node tools/kpi/ads-policies.mjs --only KAD6c --gate",
+   "step": "TADPS13c"
+  },
+  {
+   "id": "KAD6d",
+   "name": "Normal pages while they are decided",
+   "target": "p95 of records.list and the home page <= 1.05 x",
+   "how": "node tools/kpi/ads-policies.mjs --only KAD6d --gate",
+   "step": "TADPS13c"
+  },
+  {
+   "id": "KAD6e",
+   "name": "Switched off, one tenant and all",
+   "target": "nothing decided and no raise of a rule sent later than 60 s after",
+   "how": "node tools/kpi/ads-policies.mjs --only KAD6e --gate",
+   "step": "TADPS13c"
+  },
+  {
+   "id": "KAD1",
+   "name": "The kernel is unchanged",
+   "target": "0 violations",
+   "how": "node tools/kpi/ads-kernel.mjs --gate",
+   "step": "TADPS16a"
+  },
+  {
+   "id": "KAD2",
+   "name": "Limits and funds hold with the changed claim",
+   "target": "0 violations, gates unchanged",
+   "how": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
+   "step": "TADPS16a"
+  },
+  {
+   "id": "K1",
+   "name": "Tenant isolation",
+   "target": "pass, not worse",
+   "how": "pnpm kpi:k1 --gate",
+   "step": "TADPS16a"
+  },
+  {
+   "id": "K2",
+   "name": "Permissions",
+   "target": "pass, not worse",
+   "how": "pnpm kpi:k2 --gate",
+   "step": "TADPS16a"
+  },
+  {
+   "id": "K4",
+   "name": "Requests and jobs during an upgrade",
+   "target": "pass, not worse",
+   "how": "pnpm kpi:k4 --gate",
+   "step": "TADPS16a"
+  },
+  {
+   "id": "K6",
+   "name": "Navigation and shell size",
+   "target": "pass, not worse",
+   "how": "pnpm kpi:k6 --gate",
+   "step": "TADPS16a"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "The free half: pace, rules and decisions as pure functions"
+  },
+  {
+   "id": "M2",
+   "title": "After TADS: tables and the pace in the claim"
+  },
+  {
+   "id": "M3",
+   "title": "The daily job, staff, measures, acceptance"
+  }
+ ],
+ "steps": [
+  {
+   "id": "TADPS02a",
+   "title": "[free] Types; cases of pace, rule sets and attacks",
+   "milestone": "M1",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "What the pace answers, what a bad rule set is and what must never happen are worked out here by hand before the code; no command can tell that a case is wrong or missing, so opus writes and a second opus works them out again.",
+   "depends_on": [],
+   "covers": [
+    "Q41.1301",
+    "Q41.1302",
+    "Q41.1303",
+    "Q41.1304",
+    "Q41.1306",
+    "Q41.1310"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/cases.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --complete",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS02a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS02a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS04a",
+   "title": "[free] The pace, without the function that asks the kernel",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "The text of the file is given by the spec and every line of behaviour is a frozen case, so sonnet at medium builds it; opus reads it, and the Fable review of TADPS05a reads it again because it limits money.",
+   "depends_on": [
+    "TADPS02a"
+   ],
+   "covers": [
+    "Q41.1301",
+    "Q41.1302",
+    "Q41.1303"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/pace.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS04a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS04a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS06a",
+   "title": "[free] The rule format, its check and rule set 1",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Tables of keys, ranges and pairs that the spec gives in full, judged by 35 frozen cases; opus reads it because every rule a person can write passes through this check.",
+   "depends_on": [
+    "TADPS02a"
+   ],
+   "covers": [
+    "Q41.1301",
+    "Q41.1310",
+    "Q41.1311"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/format.test.ts packages/server/test/advertising/policies/defaults.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS06a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm check:imports",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm install --frozen-lockfile",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS06a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS06a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS02b",
+   "title": "[free] The account day; 60 days worked out by hand",
+   "milestone": "M1",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "These cases decide what every rule does with money; they are judgement on the spec, so opus works them out and a second opus does it again without looking.",
+   "depends_on": [
+    "TADPS04a",
+    "TADPS06a"
+   ],
+   "covers": [
+    "Q41.1314",
+    "Q41.1315",
+    "Q41.1316",
+    "Q41.1317",
+    "Q41.1318",
+    "Q41.1321",
+    "Q41.1322"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/days-cases.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS02b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS02b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS05a",
+   "title": "[free] Pace: the recorded sums and the verdict, as pure functions",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The hardest rule of the track and the one that holds back money for everybody: a table with many corners that TADPS05c only calls; opus builds it against frozen cases, and its review is required on Fable.",
+   "depends_on": [
+    "TADPS04a"
+   ],
+   "covers": [
+    "Q41.1301",
+    "Q41.1303",
+    "Q41.1304",
+    "Q41.1306"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/pace-sums.test.ts packages/server/test/advertising/policies/pace-verdict.test.ts packages/server/test/advertising/pace.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS05a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS05a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS05a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS05a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS07a",
+   "title": "[free] Series, windows, age and money of a day",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Small pure functions in one folder with their rules in the spec and named tests; opus reads them because a wrong window would shift every decision.",
+   "depends_on": [
+    "TADPS02b"
+   ],
+   "covers": [
+    "Q41.1314",
+    "Q41.1315"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/series.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS07a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS07a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS07b",
+   "title": "[free] Signals and conditions: the findings of a day",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Follows the table of Q41.1311 and the list of Q41.1315 inside one package, judged by the frozen days; opus reads the targets and the cases in which nothing may be judged.",
+   "depends_on": [
+    "TADPS07a"
+   ],
+   "covers": [
+    "Q41.1315",
+    "Q41.1310"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/findings.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS07b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS07b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS07b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS08a",
+   "title": "[free] Pauses, and the last running ad",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "One pure rule with frozen days; a wrong answer stops advertisements, so opus reads it and tries to stop the last one.",
+   "depends_on": [
+    "TADPS07a"
+   ],
+   "covers": [
+    "Q41.1317"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/pause.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS08a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS08a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS08a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS11a",
+   "title": "[free] Useless search words; the port for a fresh text",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Two small files the spec fixes, one of them shared word for word with TADA, with frozen cases; opus reads what a person's words are kept as.",
+   "depends_on": [
+    "TADPS07a"
+   ],
+   "covers": [
+    "Q41.1318",
+    "Q41.1319"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/terms.test.ts packages/server/test/advertising/refresh-port.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS11a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS11a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS11a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS09",
+   "title": "[free] Budgets: one step per account and day",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Seven rules that share one invariant, the day's total, and that move money: kept in one step so that nobody guesses the other half, built on opus, and its review is required on Fable.",
+   "depends_on": [
+    "TADPS05a",
+    "TADPS07a"
+   ],
+   "covers": [
+    "Q41.1316",
+    "Q41.1322"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/budget.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS09",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS09 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS09",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS09",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS08b",
+   "title": "[free] The whole decision of a day",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It joins four files that were built apart and sets their order and the bound of twenty, where one wrong place moves money; opus joins, and a second opus checks against all sixty days.",
+   "depends_on": [
+    "TADPS07b",
+    "TADPS08a",
+    "TADPS09",
+    "TADPS11a"
+   ],
+   "covers": [
+    "Q41.1315",
+    "Q41.1321",
+    "Q41.1322",
+    "Q41.1323",
+    "Q41.1326"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/decide.test.ts packages/server/test/advertising/policies",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS08b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS08b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS08b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS13a",
+   "title": "[free] The free half together: generated days, the same decision",
+   "milestone": "M1",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "Reads the whole pure half once as one thing, before anything stands on it, and builds the generator the measures need; opus for both, and a second opus who plants a fault.",
+   "depends_on": [
+    "TADPS08b"
+   ],
+   "covers": [
+    "Q41.1326",
+    "Q41.1301"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/determinism.test.ts packages/server/test/advertising",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS13a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS13a 'Rule 14:' 'Provides:' 'Plan changes needed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS13a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS01",
+   "title": "[after TADS] Check what was merged",
+   "milestone": "M2",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "Compares some forty names, shapes and shared files with twenty briefs and says what each must change; across packages, so opus, and a second opus reads the corrections.",
+   "depends_on": [
+    "TADPS13a"
+   ],
+   "covers": [
+    "Q41.1302",
+    "Q41.1309",
+    "Q41.1319"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies packages/server/test/advertising/pace.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS01 'Rule 14:' 'Provides:' 'Plan changes needed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS01",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS03a",
+   "title": "[after TADS] Platform tables: rule sets, defaults, lists",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Definer functions that every tenant's process may call, and rows that decide for all tenants: across packages and on the database, so opus, and the review is required on Fable (isolation).",
+   "depends_on": [
+    "TADPS01"
+   ],
+   "covers": [
+    "Q41.1308",
+    "Q41.1309",
+    "Q41.1311"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/db/test/ads-rule-sets.test.ts packages/db/test/ads-lists.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS03a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm db:migrate",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test packages/db",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS03a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS03a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS03a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS03b",
+   "title": "[after TADS] Tenant tables: a tenant's rules, decisions, the recorded sums",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Tenant tables with rights narrower than usual, on the database and in many shared lists, so opus, and the review is required on Fable (isolation).",
+   "depends_on": [
+    "TADPS03a"
+   ],
+   "covers": [
+    "Q41.1307",
+    "Q41.1306"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/db/test/ads-policies-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/tenant",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS03b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm db:migrate",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test packages/db",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS03b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS03b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS03b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS04b",
+   "title": "[after TADS] The full daily budget, asked from the kernel",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "One function of a few lines whose signature and rule stand in the spec, with cases; opus reads it, and TADPS05b's Fable review sees it in use.",
+   "depends_on": [
+    "TADPS01"
+   ],
+   "covers": [
+    "Q41.1302",
+    "Q41.1303"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/pace.test.ts packages/server/test/advertising/policies",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS04b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS04b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/policies/cases"
+   ]
+  },
+  {
+   "id": "TADPS05b",
+   "title": "[after TADS] What runs, and what ran: the recorded sums",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two edits in TADS's transactions that decide what the pace believes later; on the database and beside other writers, so opus, and the review is required on Fable (limits money).",
+   "depends_on": [
+    "TADPS03b",
+    "TADPS04b"
+   ],
+   "covers": [
+    "Q41.1306"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/pace-rows.test.ts packages/server/test/advertising/changes packages/server/test/advertising/sync",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS05b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS05b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS05b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS05b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS06b",
+   "title": "[after TADS] Rule sets by number; the rules in force",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two writers at once must get two numbers and a day must keep one version: small, but on the database with concurrency, so opus, and a second opus.",
+   "depends_on": [
+    "TADPS03b"
+   ],
+   "covers": [
+    "Q41.1312",
+    "Q41.1313"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/rules.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS06b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS06b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS06b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS05c",
+   "title": "[after TADS] The pace in the claim",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Every change that can spend passes this place, under locks and with twenty workers at once; opus builds it, and the review is required on Fable (limits money).",
+   "depends_on": [
+    "TADPS05b",
+    "TADPS06b"
+   ],
+   "covers": [
+    "Q41.1301",
+    "Q41.1304",
+    "Q41.1305",
+    "Q41.1329"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/pace-check.test.ts packages/server/test/advertising/changes packages/server/test/advertising",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS05c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD2",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS05c 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS05c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS05c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS05d",
+   "title": "[after TADS] A launch passes the pace whole, or is not begun",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A launch half done would pause the old campaign and never start the new one; an edit in another track's transaction, so opus, and the review is required on Fable (limits money).",
+   "depends_on": [
+    "TADPS05c"
+   ],
+   "covers": [
+    "Q41.1304"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/plans/pace.test.ts packages/server/test/advertising/plans",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS05d",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD2",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS05d 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS05d",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS05d",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS07c",
+   "title": "[after TADS] From the rows to an account day",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Turns rows of five tables into the one input everything is decided on, within twelve queries; a wrong column would look like a sound decision, so opus, and a second opus.",
+   "depends_on": [
+    "TADPS05b",
+    "TADPS06b"
+   ],
+   "covers": [
+    "Q41.1314",
+    "Q41.1316",
+    "Q41.1330"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/read.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS07c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS07c 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS07c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS10a",
+   "title": "[after TADS] Storing a decision once and handing it over",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The place where a killed process must neither double nor lose a change: a transaction boundary and a hand-over, so opus, and a second opus who kills it elsewhere.",
+   "depends_on": [
+    "TADPS05c",
+    "TADPS07c",
+    "TADPS13a"
+   ],
+   "covers": [
+    "Q41.1319",
+    "Q41.1323",
+    "Q41.1324",
+    "Q41.1325"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/to-change.test.ts packages/server/test/advertising/policies/store.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS10a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS10a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS10a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS10b",
+   "title": "[after TADS] The daily job, its key and its cleaning",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A job for 5,000 tenants that must run once a day, heal itself after a lost hint and stand still for tenants without the key; across packages with concurrency, so opus and a second opus.",
+   "depends_on": [
+    "TADPS10a"
+   ],
+   "covers": [
+    "Q41.1313",
+    "Q41.1324",
+    "Q41.1325",
+    "Q41.1327",
+    "Q41.1329",
+    "Q41.1330"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/job.test.ts packages/server/test/advertising/policies/kill.test.ts packages/jobs/test/schedules.test.ts packages/server/test/isolation/jobs.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS10b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/jobs",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS10b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS10b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS11b",
+   "title": "[after TADS] Reading the search words",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A resumable read of up to 10,000 rows of what people typed, before a decision that depends on its being complete; database and door together, so opus and a second opus.",
+   "depends_on": [
+    "TADPS10b"
+   ],
+   "covers": [
+    "Q41.1318"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/read-terms.test.ts packages/server/test/advertising/policies",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS11b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS11b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS11b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS12a",
+   "title": "[after TADS] What the rules would have done; what they decided",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A read for staff over up to 28 days that must write nothing and stop in time; it shares the job's code, so opus joins it and a second opus proves that nothing is written.",
+   "depends_on": [
+    "TADPS10b"
+   ],
+   "covers": [
+    "Q41.1328",
+    "Q41.1331"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/preview.test.ts packages/server/test/advertising/policies/exports.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS12a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS12a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS12a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS12b",
+   "title": "[after TADS] Staff procedures and the switches",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Eight procedures of which one switches the rules of all tenants; contract, handlers, audit and matrix across four packages, so opus, and the review is required on Fable (permissions).",
+   "depends_on": [
+    "TADPS12a"
+   ],
+   "covers": [
+    "Q41.1311",
+    "Q41.1328",
+    "Q41.1329"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server-admin/test/advertising/policies.test.ts packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test/contract.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS12b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server-admin packages/api-contract-admin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS12b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS12b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS12b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS13b",
+   "title": "[after TADS] KAD6 and KAD6a: the same decision, and rules against the money",
+   "milestone": "M3",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "The proof that no legal rule set and no plan gets past pace, guard or limit; its worth lies in hostile histories and planted faults, so opus, and the reviewer plants a fault of their own.",
+   "depends_on": [
+    "TADPS05d",
+    "TADPS11b",
+    "TADPS12b"
+   ],
+   "covers": [
+    "Q41.1326",
+    "Q41.1301",
+    "Q41.1304"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests tools/kpi/test/ads-policies.test.ts packages/server/test/advertising/policies/histories.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS13b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6",
+     "timeout_s": 3600
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6a",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6a-planted",
+     "timeout_s": 3600
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS13b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS13b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS13c",
+   "title": "[after TADS] KAD6b to KAD6e: killed, 5,000 tenants, normal pages, switched off",
+   "milestone": "M3",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "Four measures with real processes and a filled database, where a wrong set-up gives a good number; opus builds them, and a second opus reads what they really measure.",
+   "depends_on": [
+    "TADPS13b"
+   ],
+   "covers": [
+    "Q41.1325",
+    "Q41.1329",
+    "Q41.1330"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests tools/kpi/test/ads-policies.test.ts packages/server/test/advertising/policies",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS13c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6b",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6c",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6d",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6e",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS13c 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS13c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS11c",
+   "title": "[after TADS and the list for Q41.1320 from the chain session] Moving money between platforms",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Once a month it moves limits between a tenant's accounts in the transaction that stores the decision; database and money, so opus, and the review is required on Fable (moves limits).",
+   "depends_on": [
+    "TADPS04b",
+    "TADPS10b",
+    "TADPS12b"
+   ],
+   "covers": [
+    "Q41.1320",
+    "Q41.1311"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/split-accounts.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --step TADPS11c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs list",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS11c 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS11c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS11c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS14",
+   "title": "[after TADS] Isolation and attack",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Looks for the way past pace, guard and tenant that nobody planned, with the attack list as a floor; opus attacks, and a second opus attacks what the first did not.",
+   "depends_on": [
+    "TADPS13c",
+    "TADPS11c"
+   ],
+   "covers": [
+    "Q41.1301",
+    "Q41.1304",
+    "Q41.1330"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising/policies/attack.test.ts packages/server/test/advertising packages/server/test/isolation/jobs.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --all",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6a",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS14 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS14",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS15",
+   "title": "[after TADS] Review of the whole track",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Follows every path from a rule to a changed budget through all files at once, which no single review saw; opus repairs what it finds, and the review of the whole diff is required on Fable.",
+   "depends_on": [
+    "TADPS14"
+   ],
+   "covers": [
+    "Q41.1301",
+    "Q41.1304",
+    "Q41.1316",
+    "Q41.1320",
+    "Q41.1331"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising packages/server-admin/test/advertising/policies.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6a",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6a-planted",
+     "timeout_s": 3600
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD2",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS15 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs reviewed TADPS15",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS15",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "fable_review": true,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS16a",
+   "title": "[after TADS] Licences and acceptance",
+   "milestone": "M3",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Commands with a pass or a fail and a list of readings; nothing is decided, a failure is reported and not repaired, and opus reads whether the readings are what they claim.",
+   "depends_on": [
+    "TADPS15"
+   ],
+   "covers": [
+    "Q41.1330"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs tests packages/server/test/advertising",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm check:licences",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD1",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD2",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6a",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6a-planted",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6b",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6c",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6d",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs proof KAD6e",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm kpi:k4 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "pnpm kpi:k6 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs attacks --all",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs clean",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+     "timeout_s": 3000
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS16a 'Rule 14:' 'Provides:' 'Deploy:' 'Deleted files:' 'Fable owed:' 'For the chain session:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs verified TADPS16a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADPS16b",
+   "title": "[after TADS] Documents and what the owner must know",
+   "milestone": "M3",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Writes down what the reports and the code already say, in places the spec names; opus checks the words against the code.",
+   "depends_on": [
+    "TADPS16a"
+   ],
+   "covers": [
+    "Q41.1328",
+    "Q41.1329",
+    "Q41.1331"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs needs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs clean",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadp-checks.mjs report TADPS16b 'Rule 14:' 'Provides:' 'Places:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadp-checks.mjs",
+    "autobuild/specs"
+   ]
+  }
+ ]
+}
