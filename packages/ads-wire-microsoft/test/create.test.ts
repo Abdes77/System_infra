@@ -265,6 +265,9 @@ describe('an ad', () => {
     `https://www.example.com/a b/${MARKER}`,
     `https://www.example.com/${MARKER}\n`,
     `https:///${MARKER}`,
+    `https://?m=${MARKER}`,
+    `https://#${MARKER}`,
+    `https://:443/${MARKER}`,
   ])('refuses the address "%s"', (finalUrl) => {
     refused('bad_url', 'finalUrl', () => adOf({ finalUrl }));
   });
@@ -539,6 +542,7 @@ describe('the notes', () => {
       'only after readTargets shows a wanted place in force and the intent PeopleIn',
       'ResponsiveSearchAdsSetting added to ReturnAdditionalFields',
       'always refuses the campaign',
+      'An empty list of languages is sent as All',
       'insurance, education, employment and housing may not be targeted by personal traits',
       'nothing stops a wrong campaign',
     ]) {

@@ -183,7 +183,8 @@ export const createAd: WireOperations['createAd'] = {
   build(ctx, input) {
     const { finalUrl, headlines, descriptions, paths } = input;
     checkKind(input.campaignKind, 'campaignKind');
-    if (!/^https?:\/\/[^\s/]\S*$/.test(finalUrl)) {
+    // A host begins with a letter or a digit: `https://?m=…` has none.
+    if (!/^https?:\/\/[\p{L}\p{N}]\S*$/u.test(finalUrl)) {
       refuse('bad_url', 'finalUrl', 'The address must be a whole http:// or https:// address.');
     }
     checkMarked(finalUrl, input.marker, 'finalUrl');
@@ -241,7 +242,8 @@ export const CREATE_NOTES: Record<string, WireNote> = {
       `goal, localServices (nothing does: there is no field); ${NO_REQUEST_ID}. ` +
       'Refused: another kind than search, no budget or one of 0, target_cost without a target above 0, a ' +
       'name over 128 characters or without its marker, a language Microsoft does not offer for search, a ' +
-      'time zone it does not name. IsPolitical is true only for political, and Microsoft then always ' +
+      'time zone it does not name. An empty list of languages is sent as All: people of every language. ' +
+      'IsPolitical is true only for political, and Microsoft then always ' +
       'refuses the campaign. Its rule for sensitive trades: financial services (credit too), insurance, ' +
       'education, employment and housing may not be targeted by personal traits, place among them; ' +
       'nothing stops a wrong campaign when it is made. TimeZone is ctx.timeZone, and the last days of the ' +
