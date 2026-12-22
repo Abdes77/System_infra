@@ -11,7 +11,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-Empty.
+1. Pull request 115, rules: the board inside each chain's check-in; the owner speaks in one conversation (documents only), chain owner. Deploy: nothing
 
 ## Who builds what
 
