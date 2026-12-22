@@ -95,13 +95,22 @@ export function connect(url: string): postgres.Sql {
   return postgres(url, { max: 1, max_lifetime: null, onnotice: () => {} });
 }
 
-/** Holds a session advisory lock named `name` on `sql` while `fn` runs. */
+/** How often a runner asks again for the lock another one holds. */
+const LOCK_POLL_MS = 200;
+
+/**
+ * Holds a session advisory lock named `name` on `sql` while `fn` runs. A second runner asks again
+ * and again instead of waiting inside one statement: such a statement keeps a snapshot, which
+ * `create index concurrently` of the first runner waits for, so the two would block each other
+ * until PostgreSQL ends one of them.
+ */
 export async function withAdvisoryLock<T>(
   sql: postgres.Sql,
   name: string,
   fn: () => Promise<T>,
 ): Promise<T> {
-  await sql.unsafe('select pg_advisory_lock(hashtextextended($1, 0))', [name]);
+  const take = 'select pg_try_advisory_lock(hashtextextended($1, 0)) as taken';
+  while ((await sql.unsafe(take, [name]))[0]?.taken !== true) await sleep(LOCK_POLL_MS);
   try {
     return await fn();
   } finally {
