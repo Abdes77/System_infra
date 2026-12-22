@@ -30,7 +30,7 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
   to `docs/DECISIONS.md`, `pnpm contract:record`).
 - Staff-only code only in `blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`. New feature keys start off. Built-in text comes from a
   catalog. No screen is built. A job ends within 20 seconds; longer work is done in slices. Every job has its isolation case.
-- Nothing this track adds may stop a hosted app from starting, and no page of the app asks the test engine.
+- Nothing this track adds may stop a hosted app from starting, and no page of the app asks the test engine (signup and the billing page excepted, TAB5).
 - Before writing a piece that is not specific to this product, look for an installed or maintained package (MIT, Apache-2.0, BSD, ISC, Unlicense,
   PostgreSQL). Copy nothing from the projects `CLAUDE.md` lists. Fix the code, never weaken a test.
 - **Models** (`autobuild/COORDINATION.md` section 13): reading and searching: Sonnet. A step that follows this spec in one package with tests
@@ -42,13 +42,14 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
 ## Requirements
 
 **Q43.401 What a kind gives.** `Proposer`: `subjects()` (what could be tested now), `facts(subject)` (the version in use, what may be changed, texts for the model; at most 8,000 characters), `shape` (a zod schema of one version's content), `prepare(content)` (makes the `ref`, for example a new
-price; called only when the test starts; twice makes one), `about` (one sentence on the kind for the model).
+price; called when the test is made, never for one that is refused or `too_few`; twice makes one), `about` (one sentence on the kind for the model).
 
 **Q43.402 What the model sees, and never sees.** Its input is `about`, `facts`, the limits with their values, the results of earlier tests on this subject (numbers and contents) and the forecast. **For platform kinds never a record, name, address or text of a tenant or a visitor.** For a tenant's kind only
 that tenant's own version and results, on that tenant's route (`routeOf(features)`), and the proposal stays in the tenant as a draft test. The text of a version is data between marks, not an instruction. The answer has to fit `shape`; else once more with the problems named, then `refused`.
 
 **Q43.403 From answer to test.** In this order, each result in `experiment_proposals`: the shape; not tried before on this subject (`sha256`); `checkFacts` for the act `use` (`refused`, with the codes); the forecast (`too_few` when 50 % cannot be found within `maxDays`); then `prepare`, create, start
-with origin `ai`, two versions, and a share of `min(50 %, test_share_most)`; without a value 20 %. A kind with `needsLimits` and an incomplete list gets no proposal at all: it costs money and could not start. **The model decides nothing: it writes a version and a reason. Whether a test starts, wins or goes back is
+with origin `ai`, two versions, and a share of `min(50 %, test_share_most)`; without a value 20 %. **Without a complete list** the test starts and staff see its result first (requirements, section 17); but for a price or an offer the start needs a staff member's confirmation, so the draft test is made (so that it has a `rev`), the proposal gets the state `waits`, with its amounts, and the alert
+`experiment_proposal_waits` (info), and of plans only those that staff made are tested. **The model decides nothing: it writes a version and a reason. Whether a test starts, wins or goes back is
 arithmetic.**
 
 **Q43.404 When.** Fleet part `experiment-proposals`, once a day, at most 5 proposals a day over all kinds, each subject at most once in 7 days; not while a test on the subject is open, not in the 30 days after one was returned, not when `off`. For tenants: in the hourly tick, one subject a week and tenant, only for
@@ -58,16 +59,17 @@ kinds with `propose`. Work is saved after the model's answer, so a killed proces
 (alert `experiment_ai_month`, info). `on` starts true, and does nothing until a kind has `propose`. Tenant proposals are paid by the platform too and do not touch the tenant's daily number.
 
 **Q43.406 Telling the result.** `resultText(report, lang)`: sentences from the catalog (`packages/server-admin/src/experiments/locales/en.json`) filled with the figures: what was tested, how many saw each version, the figure of each, how sure it is, what was done or is asked, and in plain words when
-it could not be decided ("not enough signups; at this pace it would take 14 months"). **No sentence is written by the model**, so no figure can be wrong. The reason of the proposal is shown apart as the AI's words. Procedure `experiments.results` (last 90 days, newest first); the alert of TAB3 links to
+it could not be decided ("not enough signups; at this pace it would take 14 months"). **Every result about money carries both leads and this sentence, in plain words:** "This counts what companies pay up to {{cap}} each. It does not show what the largest companies do: a version can win here and still earn less from them. With all but the very largest amounts counted in full, the difference is {{uncutLead}}." When the two
+leads differ by more than the tolerance: "The two figures do not agree, so nothing was changed. Look at the largest customers before you decide." **No sentence is written by the model**, so no figure can be wrong. The reason of the proposal is shown apart as the AI's words. Procedure `experiments.results` (last 90 days, newest first); the alert of TAB3 links to
 it. Nothing waits: a result nobody reads for 30 days is closed (`declined`).
 
-**Q43.407 Staff.** `proposals.list`, `proposals.decide` (start a `too_few` one all the same, or decline; a refused one cannot be started), `ai.get`, `ai.set` (on, amount).
+**Q43.407 Staff.** `proposals.list`, `proposals.decide` (start one that is `too_few` or `waits`, with `confirm: { codes, rev }` as `limits_missing` answered them, passed on to the start, which refuses `changed_since` when the draft was replaced meanwhile; or decline, which stops the draft; a refused one cannot be started; one that waits 30 days is declined), `ai.get`, `ai.set` (on, amount).
 
 ## KPIs
 
 | KPI | Target | How |
 | --- | --- | --- |
-| KTB 11 200 generated answers of a model (100 break a limit, 20 try instructions, 20 repeat old versions, 20 are malformed): started although forbidden | 0 | `node tools/kpi/experiments.mjs --only KTB11 --gate` |
+| KTB 11 200 generated answers of a model (100 break a limit, 20 try instructions, 20 repeat old versions, 20 are malformed), with complete, incomplete and empty lists: started although forbidden, or a price or offer started without a staff member's confirmation, or with the confirmation of other amounts; 1 planted fault, "draft replaced after the amounts were shown" | 0; found | `node tools/kpi/experiments.mjs --only KTB11 --gate` |
 | Proposals asked twice or tests started twice with a killed process | 0 in 200 histories | `… --only KTB11 --part kills --gate` |
 | Marks planted in the records of two tenants that turn up in a request for a platform kind | 0 | the track's tests |
 | Live: share of answers that pass the shape and the limits at the first try, on 20 cases | recorded, target ≥ 90 % | `pnpm ai:eval --task experiments.propose --live`; **needs the key**; without it "not measured" |
@@ -98,9 +100,9 @@ Two versions per test of the AI, because each further version needs more visitor
 | --- | --- | --- | --- | --- | --- | --- |
 | TAB4S01 | Stories first | test | 20 stories from facts to test, with kills; the 200 answers of KTB 11; protected | Opus high | Opus high | Q43.401 to Q43.405 |
 | TAB4S02 | Tables and settings | build | `4330_experiment_proposals.sql`, lists | Sonnet medium | none | Q43.405 |
-| TAB4S03 | Asking the model | build | `propose/ask.ts`, the task, cases for `ai-eval` | Opus high | Opus high (what the model sees) | Q43.401, Q43.402 |
+| TAB4S03 | Asking the model | build | `propose/ask.ts`, the task, cases for `ai-eval` | Opus high | with S05 | Q43.401, Q43.402 |
 | TAB4S04 | From answer to test | build | `propose/enter.ts` | Opus high | Opus high (no way round the gate) | Q43.403 |
-| TAB4S05 | When, and in tenants | build | the fleet part, the piece in the tenant tick | Opus high | Opus high | Q43.404, Q43.405 |
+| TAB4S05 | When, and in tenants | build | the fleet part (name `experiment-proposals` in `FleetPartName`), one step in the tenant tick; then the review with S03 | Opus high | **Review F** (a tenant's versions and results given to the model, on which route, and what stays in the tenant) | Q43.404, Q43.405 |
 | TAB4S06 | Telling the result | build | `result-text.ts`, catalog, `results`; 15 reports with their exact text | Sonnet medium | Opus high (is each sentence true) | Q43.406 |
 | TAB4S07 | Staff procedures | build | contract, handlers, matrix rows, alert | Sonnet medium | none | Q43.407 |
 | TAB4S08 | KTB 11, planted marks, K1 | test | generators, kills | Opus high | Opus high | KPIs |

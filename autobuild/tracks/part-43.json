@@ -6,8 +6,8 @@
    "part": 43,
    "name": "Test engine: a test, its versions and shares, a visitor or company keeps its version, exposure record; built for thousands of tenants",
    "needs": [],
-   "steps_estimate": 12,
-   "branch": "claude/final-build-tab1",
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tab1-engine",
    "priority": 3
   },
   {
@@ -27,7 +27,7 @@
     "TAB1",
     "TAB7"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 12,
    "branch": "claude/final-build-tab2",
    "priority": 3
   },
@@ -58,14 +58,14 @@
   {
    "id": "TAB5",
    "part": 43,
-   "name": "What is tested first: plans, prices and offers at signup",
+   "name": "What is tested first: plans, prices and offers at signup, and what a company is charged after it",
    "needs": [
     "TAB2",
     "TAB3",
     "TOF1",
     "TOF2"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 12,
    "branch": "claude/final-build-tab5",
    "priority": 3
   },

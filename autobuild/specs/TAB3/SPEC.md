@@ -9,9 +9,8 @@ After this track a real kind can be tested: each version is checked before it ac
 ## Where the track starts
 
 - From TAB7: `checkFacts`, `limitsComplete`, `chooseVersion`, `nextMove`. **All rules are there. This track feeds them, does what they say, and writes no rule of its own.** A missing rule is added to `packages/experiment-rules` first, with its proof run again.
-- From TAB1: `startGate` (refuses every real kind until this track replaces it), `drawUnit` in `units.ts` (only `arm.ts`, made here, may import it), the stores, `openTests`, switches, the permission `experiments.limits`.
-- TAB2 (figures, ticks) is built at the same time. If it is in `main` when S09 starts, `watch.ts` is called from its `tick.ts` and `tenant-tick.ts`; if not, this track makes the two files as design 7.6 says, with its own part only, and TAB2 adds the rest. Verdicts come from `reportOf`; until TAB2
-  exists the tests give them.
+- From TAB1: `startGate` and `stageGate` (refuse every real kind until this track replaces them), the ticks with a list of steps (this track adds its file and one line to each), `closeTenantTests`, `drawUnit` in `units.ts` (only `arm.ts`, made here, may import it), the stores, `openTests`, switches, the permission `experiments.limits`.
+- TAB2 (figures) is built at the same time; neither waits. Verdicts come from its `reportOf`; until it is in `main` the tests give them. Whichever of the two merges second runs KTB 7 and KTB 8 with real figures.
 - Alerts: `defineAlertRule` (`packages/server-admin/src/fleet/alert-rules.ts`), `docs/HOWTO.md` "Add an alert rule". Staff audit without a person: `AUTO_AUDIT` in `credits/audit.ts`.
 
 ## Rules every step of this track follows
@@ -31,7 +30,7 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
   to `docs/DECISIONS.md`, `pnpm contract:record`).
 - Staff-only code only in `blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`. New feature keys start off. Built-in text comes from a
   catalog. No screen is built. A job ends within 20 seconds; longer work is done in slices. Every job has its isolation case.
-- Nothing this track adds may stop a hosted app from starting, and no page of the app asks the test engine.
+- Nothing this track adds may stop a hosted app from starting, and no page of the app asks the test engine (signup and the billing page excepted, TAB5).
 - Before writing a piece that is not specific to this product, look for an installed or maintained package (MIT, Apache-2.0, BSD, ISC, Unlicense,
   PostgreSQL). Copy nothing from the projects `CLAUDE.md` lists. Fix the code, never weaken a test.
 - **Models** (`autobuild/COORDINATION.md` section 13): reading and searching: Sonnet. A step that follows this spec in one package with tests
@@ -49,28 +48,30 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
 the limits are not complete the answer is `staff_first`**, whatever is stored. `kinds.setMode` for a family removes the rows' modes of its single kinds in the same transaction.
 
 **Q43.303 The list.** `limits.save` (permission `experiments.limits`, a reason of 3 to 500 characters, `expectedRev`): refuses an unknown code, a wrong type, a value outside `min` and `max`; refuses with `in_use_breaks` and the names of the versions while a version in use, or a winner that is
-being watched, breaks the new values; writes the new revision and the history row. `null` removes a value, which makes the list incomplete. **It is the only writer**: a test reads the source and fails when another file names the table in a write, and the client role is refused by the database.
+being watched, breaks the new values; writes the new revision and the history row. `null` removes a value; refused with `in_test` while a test of the kind is open. For a kind with `scope: 'tenant'` the save does not look into 5,000 tenants and is not refused: open tests there
+are checked again by each tenant's tick (Q43.307), and each act is checked anyway; the answer says so. **It is the only writer**: a test reads the source and fails when another file names the table in a write, and the client role is refused by the database.
 
-**Q43.304 The check at the start.** `startGate`: a known kind; `checkTest`; `needsLimits` and not complete: refused (`limits_incomplete`), whoever starts; every version, `a` included, passes `checkFacts` for the act `use` with its facts; `test_share_most` for a test of origin `ai`,
-`tests_at_once_most` for all. The revision checked against is stored as `limits_rev`. The gate runs inside the transaction of the start, with a lock on the kind's row, so that a list saved at the same moment is seen.
+**Q43.304 The check at the start.** `startGate`: a known kind; `checkTest`; every version, `a` included, passes `checkFacts` for the act `use` with its facts; `test_share_most` for a test of origin `ai` (20 % without a value), `tests_at_once_most` (3 without a value); neither for `watchedBy: 'kind'`. **A list that is not complete does not
+stop a start** (requirements, section 17: staff see it first): the codes without a value are written as `waived`. For a kind with `confirmsMissing` (price, offer) the start then answers `limits_missing` with the codes, the test's `rev` and, for each version, the lowest and highest amount per seat and month; it goes on only when **a staff member** calls again with
+exactly these codes and this `rev` (`confirm: { codes, rev }`). **The start is compare-and-set on that `rev`**: when the draft was replaced in between, by whom ever, it refuses with `changed_since` and shows the new amounts. `waived_by` is stored with the `rev` (`waived_rev`). Origins `ai` and `kind` can never confirm. The revision checked against is stored as `limits_rev`. The gate runs inside the transaction of the start, with a lock on the kind's row, so that a list saved at the same moment is seen. `stageGate` checks shape and `test_share_most` for every new
+stage in the same way, so that a share cannot be raised past the limit after the start; the stage of `applyVersion` (90 %) is made by the engine alone.
 
-**Q43.305 The check before each act.** `armFor` and `tenantArmFor` (design 7.3) are the only way to ask which version acts. They read policy, switch and test (10 seconds old at most, now with `fresh`), draw (`drawUnit`), get the facts from the kind with the caller's `facts`, call
-`chooseVersion`, and answer. A touch is reported with `experiment_touch` before the answer; if reporting fails the act is still refused. `facts` that throws counts as `fact_missing`. With `tenantId`, a company without the feature `experiments.core` gets the version in use, not counted. `none`: the caller must not act; critical alert `experiment_none_allowed`.
+**Q43.305 The check before each act.** `armFor` and `tenantArmFor` (design 7.3) are the only way to ask which version acts. They read policy, switch and test (10 seconds old at most, now with `fresh`), call `chooseVersion`, which asks for the draw (`drawUnit`) and for the check when it needs them; get the facts from the kind with the caller's `facts`, and answer. For the version in use `missing` is `skip`, for a challenger the test's `waived`. The unit is noted with `counts`, not with the version given. A touch is reported with `experiment_touch` before the answer; if reporting fails the act is still refused. `facts` that throws counts as `fact_missing`. With `tenantId`, a company without the feature `experiments.core` gets the version in use, not counted. **When something cannot be read:** older than 10 seconds gives `a`; with `fresh` the answer is `none`. `none`: the caller must not act; critical alert `experiment_none_allowed` (for a refusal, not for a failed read). `tenantArmsFor` (design 7.3) gives a page made near the visitor what the guard allows for the next 10 seconds: the versions left after the act `use`, never the test itself; paused, dropped, returning or off leaves `a` only.
 
-**Q43.306 A touch.** `experiment_touch` counts, and for a `never` limit sets in the same transaction: while `running`, the version dropped (`drop_code`, a new stage with its share at `a`); while `watching`, `return_wanted`. From then on `openTests` shows it, and `chooseVersion` gives `a`. For a
+**Q43.306 A touch.** `experiment_touch` (with the tenant's id for a tenant's test) counts, and for a `never` limit sets in the same transaction: while `running`, the version dropped (`drop_code`, a new stage with its share at `a`); while `watching`, `return_wanted`. From then on `openTests` shows it, and `chooseVersion` gives `a`. For a
 tenant's test the server does the same in the tenant with one `commitChange`; the platform only gets the count.
 
 **Q43.307 New limits, old tests.** The tick compares `limits_rev` of open tests with the kind's; for a newer one it checks every version again: a version that breaks is dropped, then the new revision is written. Until then `chooseVersion` gives `a`.
 
 **Q43.308 Applying.** `applyVersion`: a lock on kind and subject; `apply` of the kind and the row in `experiment_applies` in one transaction; with a test also the state `watching`, the winner, a stage of 9,000 for it and 1,000 for `a`, `watch_from`. The version is checked again right before (act `use`,
-`fresh`). The same call again changes nothing. By the AI only when `policyOf` says `ai_applies` at that moment, read in the transaction.
+`fresh`). The same call again changes nothing. When the report says `leadsDiffer`, only staff apply (`leads_differ`). **Every origin but `staff` applies only when `policyOf`, read in this transaction, says `ai_applies`** (so the list is complete); that binds a kind that watches itself too. Without a test only staff apply. A test in `waits` when the mode changes stays there: only `decide` applies it.
 
-**Q43.309 Undoing and going back.** `undoApply`: `undo` of the kind and the marks in one transaction; `changed_since` when something else is in use now (nothing is changed, staff are told). The watch uses the same function. The test ends as `returned`. An apply without a test can be undone too.
+**Q43.309 Undoing and going back.** `undoApply`: `undo` of the kind and the marks in one transaction; `changed_since` when something else is in use now (nothing is changed, staff are told). The watch uses the same function. The test ends as `returned`. An apply without a test can be undone too. When a test ends as `applied` the kind's `finish` runs in the same transaction; until then the previous version can still be given out. `closeTenantTests` (a tenant that lost `experiments.core`) undoes an apply still in `watching`, then ends the test.
 
 **Q43.310 The watch.** `watch.ts`, once per tick and test with `watchedBy: 'engine'`, order of design 7.6: returns wanted first; `nextMove` with the verdict; `watched_until` last, and only if everything before worked. Tests of `watchedBy: 'kind'` are not touched. After a return `calm_until` (30 days, in
 the test's row as `outcome_code` and time of end) is what TAB4 reads.
 
-**Q43.311 Staff.** Procedures `kinds.list` (kind, mode in force and stored, complete, what is missing, suggested values), `kinds.setMode`, `limits.get`, `limits.save`, `limits.history`, `applies.list`, `decide` (a test that `waits`, or one that runs: use a version or keep the old one, with a reason), `undo`.
+**Q43.311 Staff.** Procedures `kinds.list` (kind, mode in force and stored, complete, what is missing, suggested values), `kinds.setMode`, `limits.get`, `limits.save`, `limits.history`, `applies.list`, `start` with `confirm`, `decide` (a test that `waits`, or one that runs: use a version or keep the old one, with a reason), `undo`.
 Staff are told by warnings: `experiment_waits`, `experiment_applied`, `experiment_returned`, `experiment_worse` (staff applied it), `experiment_undo_blocked`; critical: `experiment_none_allowed`, `experiment_watch_silent`. **Nothing needs an answer to stay safe.**
 
 **Q43.312 What a test can never do.** The kinds' limits of the code say it; and by construction: no function of the engine takes a permission, a role, a tenant id of another tenant, a tax rate, a limit or a mode from a version's content. A test plants each of these in a version's content and shows that nothing reads it.
@@ -79,9 +80,9 @@ Staff are told by warnings: `experiment_waits`, `experiment_applied`, `experimen
 
 | KPI | Target | How |
 | --- | --- | --- |
-| KTB 7 the seven rules of design 5.7 with database, two ticks, killed processes, lists saved in between, 8 planted faults | 0 broken in 1,000 histories; 8 of 8 found | `node tools/kpi/experiments.mjs --only KTB7 --gate` |
+| KTB 7 the eight rules of design 5.7 with database, two ticks, killed processes, lists saved, emptied and extended by a currency in between, a tenant that loses the feature, 12 planted faults (a draft replaced after the amounts were shown, a kind that applies in *staff first*, a stage past the share limit, a mode changed while a winner waits among them) | 0 broken in 1,000 histories; 12 of 12 found | `node tools/kpi/experiments.mjs --only KTB7 --gate` |
 | KTB 8 touch to old version for all; worse figure to undo; in use after an undo | ≤ 1 s for `fresh` callers and ≤ 10 s for the others; ≤ 5 min; 100 % as before | `… --only KTB8 --gate` |
-| KTB 9 challengers after a switch, one tenant and all | 0 of 1,000 later than 10 s; 0 with `fresh` | `… --only KTB9 --gate` |
+| KTB 9 challengers after a switch, one tenant and all, by the server and by a page drawn from `tenantArmsFor`; with the database out of reach for 60 s | 0 of 1,000 later than 10 s; 0 with `fresh` | `… --only KTB9 --gate` |
 | KTB 3 normal pages, again | p95 ≤ 1.05 ×; 0 queries | `… --only KTB3 --gate` |
 | K1, K2 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
@@ -99,7 +100,7 @@ The codes of price, plan, offer (TAB5) and text (TAB6); the guard of automations
 
 ## Decisions taken by default
 
-Design D9 to D13 and D18. A figure that turns worse sends back what the AI applied, and only warns for what staff applied.
+Design D9 to D13, D18, D20 and D22. A figure that turns worse sends back what the AI applied, and only warns for what staff applied.
 
 ## Screens for later
 
@@ -117,7 +118,7 @@ Design D9 to D13 and D18. A figure that turns worse sends back what the AI appli
 | TAB3S06 | Touches, new limits | build | `touch.ts`, `recheck.ts` | Opus high | with S07 | Q43.306, Q43.307 |
 | TAB3S07 | Review of the guard | review | S02 to S06; the reviewer plants a fault of its own; findings repaired | Opus high (repairs) | **Review F** | Q43.301 to Q43.307 |
 | TAB3S08 | Applying and undoing | build | `apply.ts`, both homes, registries | Opus high | with S11 | Q43.308, Q43.309 |
-| TAB3S09 | The watch | build | `watch.ts` in both ticks | Opus high | with S11 | Q43.310 |
+| TAB3S09 | The watch | build | `watch.ts` in both homes, closing | Opus high | with S11 | Q43.309, Q43.310 |
 | TAB3S10 | Staff procedures and alerts | build | contract, handlers, rules, texts, matrix (`manage` without `limits` cannot save) | Sonnet medium | Opus high | Q43.311 |
 | TAB3S11 | KTB 7, KTB 8 and review of the whole | test, review | histories with kills, planted faults, times; then the review from the version to the return | Opus high | **Review F** | Q43.308 to Q43.310, KPIs |
 | TAB3S12 | KTB 9, KTB 3, K1, K2 | test | switches, pages, attack cases by an agent that did not see the work | Opus high | Opus high | KPIs |

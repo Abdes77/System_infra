@@ -28,7 +28,7 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
   to `docs/DECISIONS.md`, `pnpm contract:record`).
 - Staff-only code only in `blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`. New feature keys start off. Built-in text comes from a
   catalog. No screen is built. A job ends within 20 seconds; longer work is done in slices. Every job has its isolation case.
-- Nothing this track adds may stop a hosted app from starting, and no page of the app asks the test engine.
+- Nothing this track adds may stop a hosted app from starting, and no page of the app asks the test engine (signup and the billing page excepted, TAB5).
 - Before writing a piece that is not specific to this product, look for an installed or maintained package (MIT, Apache-2.0, BSD, ISC, Unlicense,
   PostgreSQL). Copy nothing from the projects `CLAUDE.md` lists. Fix the code, never weaken a test.
 - **Models** (`autobuild/COORDINATION.md` section 13): reading and searching: Sonnet. A step that follows this spec in one package with tests
@@ -42,16 +42,16 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
 **Q43.601 Groups.** A **group** is the texts of one mail that are tested together: `mail.trial_ending` (keys `billingMail.trial_ending.*`) and `mail.payment_failed` (`billingMail.payment_failed.*`), in a list in `packages/server/src/experiments/kinds/text.ts`. A key outside a group can never be tested. **Never in a group:** codes to
 sign in, security notices, notices of staff access, closing notices, terms, and the sentence that says why somebody gets the mail. `texts.groups` answers groups, keys and the words in use.
 
-**Q43.602 The kind.** `text`: family `text`, scope `platform`, delivery `drawn`, `watchedBy: 'engine'`, `needsLimits: false`, `minDays` 14, `maxDays` 90; unit: the company (tenant id), which keeps its wording for every mail of the group. Winner goal `revenue_30d` (an amount paid in the 30 days after the mail), shown `paid`. Act `send`.
+**Q43.602 The kind.** `text`: family `text`, scope `platform`, delivery `drawn`, `watchedBy: 'engine'`, `confirmsMissing: false`, `minDays` 14, `maxDays` 90; unit: the company (tenant id), which keeps its wording for every mail of the group. Winner goal `revenue_30d` (what the company paid in the 30 days after the mail, `measureRevenue` for a company), shown `paid`. Act `send`.
 
-**Q43.603 Versions.** `4350_text_versions.sql`: `text_versions` (never edited) and `texts_in_use`, function `texts_in_use()`. A version holds, for each key it changes, a language map that has English. A key it does not name stays as built in. In a language it does not have, the company gets the words in use and is **not counted**.
+**Q43.603 Versions.** `4350_text_versions.sql`: `text_versions` (never edited) and `texts_in_use`, function `texts_in_use()`. A version holds, for each key it changes, a language map that has English. A key it does not name stays as built in. A company whose mail language is missing in **any** version of the test does not take part: this is decided before the draw (`unit: null`), so that no side loses companies the other keeps.
 
 **Q43.604 What a text may be.** Limits of the code, checked at the start and before each mail: exactly the same `{{…}}` marks as the built-in text of that key; a subject of 5 to 120 characters, other parts 10 to 600; no link, e-mail address, telephone number, amount of money or percent sign, unless the built-in text has the same one; no
 `<`, `>`, invisible characters or direction marks. Staff code: `text_words_never` (whole words, any case).
 
 **Q43.605 Laying words over.** `emailText` gets an optional fourth argument, a map key → language → text, used first; without it nothing changes, byte for byte. The mail components pass it on. Values are filled in after that, in the same way.
 
-**Q43.606 Sending.** The job asks `armFor({ kind: 'text', subject: <group>, unit: <tenant id>, act: 'send', tenantId })` once per run, before the first mail; the unit's row makes a second run use the same words. A failure of the engine (database, an error) sends the built-in words: **a mail is never late or lost because of a test.** `none`
+**Q43.606 Sending.** The job asks `armFor({ kind: 'text', subject: <group>, unit: <tenant id>, act: 'send', tenantId })` once per run, before the first mail; the unit's row makes a second run use the same words. `fresh` is not used. A failure of the engine (database, an error) sends the built-in words: **a mail is never late or lost because of a test.** `none`
 sends the built-in words too, since they are not a version. A company without the feature `experiments.core` gets the words in use.
 
 **Q43.607 Applying.** `apply` moves the pointer in `texts_in_use`; `undo` moves it back. The words in use are read with `openTests` (10 seconds). The built-in text is the first version of every group.
@@ -91,7 +91,7 @@ Two groups first: they are the mails of the platform that lead to revenue. The u
 | Step | Title | Kind | Produces and proof | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TAB6S01 | Cases first | test | 60 texts with the answer of the check, 10 stories of sending; protected | Opus high | Opus high | Q43.603 to Q43.606 |
-| TAB6S02 | Tables | build | 4350, function, lists, isolation input | Opus high | Opus high (the function) | Q43.603 |
+| TAB6S02 | Tables | build | 4350, function, lists, isolation input | Opus high | **Review F** (the function, short) | Q43.603 |
 | TAB6S03 | The kind, groups, checks | build | `kinds/text.ts` | Sonnet medium | Opus high | Q43.601, Q43.602, Q43.604 |
 | TAB6S04 | Laying words over, sending | build | `emails/text.ts`, `emails/billing-notice.tsx`, `jobs/billing-notice.ts` | Opus high | Opus high | Q43.605, Q43.606 |
 | TAB6S05 | Applying, `texts.groups` | build | registration, procedure, matrix row | Sonnet medium | none | Q43.601, Q43.607 |

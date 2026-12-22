@@ -15,16 +15,18 @@ file and the requirements disagree, the requirements win. In code and tables a t
 - **A visitor or company keeps its version** while the test runs. Which one it gets is computed, so a page
   or a job does not wait for it.
 - **Nothing acts unchecked.** Every version, tested or in use, is checked against the staff's list of hard
-  limits right before it acts. A test cannot change the list. If the list of a kind is not written yet,
-  the AI puts nothing into use there; for plans, prices and offers no test even starts.
+  limits right before it acts. A test cannot change the list. While a list is not written, tests may run and staff
+  see the results, but the AI puts nothing into use there. A test of a price or an offer without a written limit starts
+  only when a staff member has seen the amounts and confirmed them.
 - **The old version comes back by itself** when a limit is touched or the figures turn worse, for 14
   days after a winner was put into use. When the watching stops, only the old version is given out.
 - **For what is sold, revenue decides**: what a company really paid in its first 60 days, without tax.
 - **Two modes per kind**: staff see the result and decide, or the AI puts the winner into use.
-- **The honest limit is the number of visitors.** To prove that a price earns 50 % more takes about 2,500
-  signups; 20 % more takes about 17,000. In the first year most price tests will end "not decided". The
-  engine says so before a test starts (section 5.4).
-- Seven tracks, 72 steps. Two can start today (TAB1, TAB7). No screen is built, and nothing changes for
+- **The honest limit is the number of visitors.** When one signup in ten pays, proving that a version earns 50 % more takes
+  about 2,600 to 4,600 signups with half on each version, and 5,000 to 9,400 at the AI's small share of 20 %; proving 20 %
+  more takes 16,000 to 30,000 and more. In the first year most price tests will end "not decided". The engine says so before
+  a test starts (section 5.4).
+- Seven tracks, 75 steps. Two can start today (TAB1, TAB7). No screen is built, and nothing changes for
   anybody until staff start a test.
 
 ## 1. What exists, and what is used
@@ -37,9 +39,10 @@ Checked on 22 December 2026 in this branch and by names on the remote branches. 
 | Dividing a budget, odd days | `splitBudget`, `anomaly` | Not used: a share of visitors is not a budget, and a test compares with its own control, not with the past |
 | Draft, publish, rollback | `packages/config` | It holds one tenant's configuration (`ConfigDoc`), so it cannot hold a price or a text. Its idea is kept: versions never edited, compare-and-set on a revision |
 | Waves of tenants, gate, pause | `packages/server-admin/src/fleet/rollouts/` | Bound to `template_versions`, compares nothing. Its patterns are used: state moved by compare-and-set, tick with a budget |
-| Work every half minute | A `FleetPart` (`fleet/tick.ts`), `claimSlot`, `takeLease` (`fleet/cursors.ts`) | one name in `FleetPartName` |
+| Work every half minute | A `FleetPart` (`fleet/tick.ts`), `claimSlot`, `takeLease` (`fleet/cursors.ts`) | two names in `FleetPartName` |
 | Work per tenant | `defineJob`, `defineSchedule`; a schedule costs one queue job per tenant **that has the job's feature** | |
 | Telling staff | `defineAlertRule` (`fleet/alerts.ts`): warnings are mailed once | rules |
+| A company changing seats or plan | `checkPlanChange` (`billing/change.ts`), `billing.plans` (`procedures/billing.ts`) | They take the price **in use** for the plan key, and only public plans. A company on another price or on a plan that is no longer public would be moved or refused: 10.2, O7 and O8 |
 | Plans | `plans.*` (`packages/server-admin/src/procedures/plans.ts`), `platform.plans`, `plan_features` | Prices: today one price per plan, found at Stripe by a lookup key equal to the plan key (`priceObjectOf`, `billing/checkout.ts`). Several prices come with TOF2 |
 | Offers | `platform.trial_offers`, `trials.offers.*`, `trial_offer_resolve`, `signup_set_offer` | The client call that completes a trial without a card: TOF1 |
 | Revenue | Webhook `invoice.paid` (`billing/events.ts`) | **No amount is stored anywhere.** TAB2 stores it |
@@ -65,7 +68,7 @@ TSI0 add too (who merges second keeps one).
 | Q43.5 | Arithmetic names the winner, right although it is asked every day | TAB7, TAB2 |
 | Q43.6 | Two modes per kind; plans, prices, offers, websites, texts start on *show staff first*, automations on *the AI applies it* | TAB3 |
 | Q43.7 | Staff write the hard limits; every version, tested or in use, is checked before it acts; no test can change the list | TAB7, TAB3 |
-| Q43.8 | No limits written: the AI applies nothing in that kind | TAB3 |
+| Q43.8 | No limits written: the AI applies nothing in that kind; tests run and staff see them first | TAB3 |
 | Q43.9 | A winner is put into use, the previous version is kept, and each can be undone | TAB3 |
 | Q43.10 | A touched limit or a worse figure puts the previous version back by itself | TAB7, TAB3 |
 | Q43.11 | The AI proposes and starts tests and reports the results; staff can start one too | TAB4, TAB1 |
@@ -111,12 +114,16 @@ version by who the visitor is (every unit is drawn by chance); tests a tenant's 
 
 | State | New units | Units that have a version |
 | --- | --- | --- |
-| `running`, before the last day of intake | drawn, counted | keep it |
+| `running`, before the last day of intake | drawn, counted. While the test is paused (5.1, line 4): `a`, not drawn | keep it; while paused they get `a` |
 | `running`, after it (waiting for the last results), and `waits` | version in use, not drawn | keep it |
 | `watching` | 90 % the winner, 10 % `a` | keep it, except units of a dropped version |
 | `ended` | version in use | version in use. **A company keeps the plan and price it bought** (owner, 22 December 2026) |
 
-`waits` ends by itself after 30 days as `declined`: the version in use stays.
+`waits` ends only by a decision of staff, or by itself after 30 days as `declined`: the version in use stays. Changing the mode of the kind does not apply a winner that waits.
+
+**A stored price is checked again whenever it is charged for the first time.** A company on a trial without a card pays weeks after it signed up. Every new Checkout
+checks the stored price against the limits of that moment. If it is refused, nothing is charged: the company is shown the price in use and confirms it.
+Renewals and seats of a running subscription are not acts of a version ("existing customers keep theirs"); a limit binds new sales.
 
 **Two homes, one engine.** Tests about things of the platform (plans, prices, offers, platform texts, automations)
 are rows of schema `platform`. Tests about a tenant's own things (its advertisements, its sites) are rows of schema
@@ -135,15 +142,20 @@ pure and lives in `packages/experiment-rules` (TAB7), proven before anything use
 
 `chooseVersion` looks in this order; the first line that fits decides. `current` is `a`, or the winner in `watching`.
 
-1. No open test: `current`, not counted.
-2. Switched off (all, kind, tenant), or the unit does not take part: `current`, not counted.
-3. The drawn version is dropped, or a return is wanted: `a`, not counted.
-4. The watcher has not confirmed the test in time (`now ≥ watchedUntil`): `a`, not counted.
-5. The limits have a newer revision than the one the versions were checked against: `a`, not counted.
-6. The act of the drawn version breaks a limit: `a`, and a touch is reported.
-7. The act of `a` breaks a limit too: **nothing is given** (`none`), critical alert.
+1. No open test: `current`.
+2. Switched off (all, kind, or the tenant of a tenant's test): `a`.
+3. A return is wanted: `a`.
+4. **Paused**: the watcher has not confirmed the test in time (`now ≥ watchedUntil`), the limits have a newer revision than the one the versions were checked against, or what was
+   read is older than 10 seconds: `a`. **Nobody is drawn or noted while a test is paused**, whichever version they would have got, so no side is thinned out.
+5. The caller has no unit, or the unit does not take part (no consent, no text in its language, a platform test and a company without the feature): `current`.
+6. The drawn version is dropped: `a`.
+7. The act of the drawn version breaks a limit, or a limit it needs has no value: `a`, and a touch is reported. **The unit stays counted in the version it drew**: leaving it out would leave out units
+   on one side only.
+8. The act of the version that is left breaks a limit: `a` if it was another one, else **nothing is given** (`none`), critical alert.
 
-Line 7 is rare by construction: the limits cannot be saved while a version in use breaks them (5.5).
+**The version in use is held to the limits of the code and to every staff limit that has a value; a staff limit without a value does not stop it.** So an empty list, a new currency or a code added by a
+deployment never stops signup. A challenger is refused by a missing value, unless a staff member started the test knowing it (5.5). Line 8 is rare by construction: a limit cannot be saved while a version
+in use breaks it.
 
 ### 5.2 Naming a winner, from drawn units
 
@@ -158,31 +170,61 @@ With `t` finished units, mean `G`, standard deviation `s`, `c` challengers and `
     r² = (−2·ln(2e) + ln(1 − 2·ln(2e))) / 500
     R  = s · sqrt( 2(t·r² + 1) / (t²·r²) · ln(1 + sqrt(t·r² + 1) / (2e)) )
 
-`G − R > 0`: the challenger is better. `G + R < 0`: it is worse and is dropped. (For `better: 'less'` the sign turns.)
+`G − R > 0`: the challenger is better. `G + R < 0`: it is worse and is dropped. (For `better: 'less'` the sign turns.) `w` makes unequal shares calm, but it also shrinks `G`; so **everything that is
+shown or compared with a size** (`lead`, `low`, `high`, the 10 % band, the forecast) **is `G` and `R` divided by the mean of `w`**. A true lead of 30 % then reads 29.8 to 30.2 % at 50/50, 80/20, 95/5 and growing shares.
 The bound may be looked at as often as one likes, and needs only number, sum and sum of squares per stage and version.
 
 | Condition | Value | Why |
 | --- | --- | --- |
 | Finished units per version | at least 50 | |
-| The rarer outcome expected per version (`n · min(m, 1 − m)`; for amounts: values that are not zero) | at least 15 | design 44 measured 9 % false alarms without it |
-| Days since the start | at least `minDays` (14) before a winner is named; a worse version is dropped at once | whole weeks |
-| Units per version against the shares | chi-square with p < 0.001 ends the test as `broken` | a fault in giving out makes every figure wrong |
-| Amounts | cut off at `capMinor`, fixed at the start | one very large customer must not decide |
+| The rarer outcome expected per version, for shares (`n · min(m, 1 − m)`) | at least 15 | without it, equal versions were called worse in 11 to 54 % of the runs of the review |
+| For amounts: values that are not zero, per version | at least 100 | with 15, equal versions were called worse in up to 10 % |
+| Both conditions hold for "better" **and for "worse"** | | only `minDays` is waived for "worse" |
+| Shares while `running` | no challenger has more than `a` (kinds the engine watches) | a challenger at 90 % was wrongly named the winner in up to 15 %, amounts |
+| Days since the start | at least `minDays` (14) before a winner is named; a version shown worse is dropped without waiting for them | whole weeks |
+| Units per version against the shares | chi-square per stage, looked at only when its units reach 200, 400, 800, …; p < 0.0001 ends the test as `broken` | a fault in giving out makes every figure wrong. A sound split is called broken in 0.09 to 0.11 % of the tests (at 0.001: 0.9 to 1.0 %) |
+| Amounts | cut off at `capMinor`, the 90th percentile of what paying companies paid, fixed at the start; a second total cut at `uncutCapMinor`, the 99th | one very large customer must not decide; what the first cut hides must not be the opposite |
 | "No difference" | `G − R` and `G + R` both inside ± `tolerance · m` (10 %) | |
 | Neither by the end | `undecided`; the version in use stays | |
 | Several better challengers | the one with the largest `G` | |
 
-Simulated for this design (`m` right, looked at every 20 units, 1,000 pairs of equal and 300 of unequal versions):
+Simulated for this design after its review (looked at every 20 units; equal versions: 3,000 pairs of 20,000 units; unequal: 400 pairs of 80,000 units; amounts lognormal with sigma 1 and 2, 10 % or 30 %
+of the units pay, cut at the 90th percentile of the payers, at least 100 payers per version; growing: 1,000 units at 5 %, 3,000 at 15 %, then 50 %):
 
-| | Shares 50/50 | Shares 80/20 | Growing 5, 15, 50 % |
+| Equal versions | 50/50 | 80/20 | Growing |
 | --- | --- | --- | --- |
-| Equal at 2, 5, 20, 50 %, or equal revenue: new version named the winner | 0.5 to 2.2 % | 0 to 1.8 % | 0.1 to 1.0 % |
-| Equal: new version called worse | 0.9 to 1.9 % | 1.3 to 4.2 % | 0.6 to 3.9 % |
-| 5 % → 7.5 %: found; units needed (median) | 100 %; 3,380 | 100 %; 6,160 | |
-| 5 % → 10 % | 100 %; 920 | 100 %; 1,960 | |
-| 20 % → 25 % | 100 %; 2,060 | 100 %; 3,620 | |
-| Revenue: 10 % pay → 15 % pay | 100 %; 2,540 | | |
-| Revenue: 10 % pay → 12 % pay | 98.7 %; 17,000 | | |
+| Shares of 2, 5, 20, 50 %: wrong winner; wrongly worse | 0.9 to 1.9 %; 0.7 to 1.5 % | 0.1 to 1.5 %; 1.6 to 2.3 % | 0.4 to 1.4 %; 1.2 to 2.7 % |
+| Amounts: wrong winner; wrongly worse | 0.5 to 1.7 %; 0.5 to 1.0 % | 0 to 0.3 %; 0.7 to 1.6 % | 0.2 to 0.7 %; 0.6 to 1.5 % |
+| Amounts, baseline half or double the truth | 0.6 to 0.8 %; 0.6 % | 0 to 0.1 %; 0.9 to 1.2 % | |
+
+| Really better | 50/50: found; units (median) | 80/20: found; units (median) |
+| --- | --- | --- |
+| 5 % → 6 % | 100 %; 19,060 | 93.5 %; 32,690 |
+| 5 % → 7.5 % | 100 %; 3,070 | 100 %; 6,170 |
+| 5 % → 10 % | 100 %; 880 | 100 %; 2,020 |
+| 20 % → 25 % | 100 %; 2,220 | 99.8 %; 3,960 |
+| Revenue, 10 % pay → 12 % | 96 to 100 %; 15,900 to 29,520 | 74 to 98 %; 29,460 to 43,080 |
+| Revenue, 10 % pay → 15 % | 100 %; 2,620 to 4,550 | 100 %; 4,980 to 9,420 |
+| Revenue, 30 % pay → 45 % | 100 %; 800 to 1,300 | 100 %; 1,290 to 2,610 |
+| Revenue, as many pay but 25 % more | 63 to 98 %; 22,100 to 39,460 | 27 to 88 %; 38,830 to 53,280 |
+
+(The first number of a range is sigma 1, the second sigma 2: how much company sizes differ.) **The cut-off hides part of a price rise**: 25 % more per payer reads as 14 to 17 %, because the largest tenth is cut. It makes the test
+slower, and **it proves more revenue from companies up to the cap, not from the largest ones**: the money above the cap (39 % of all revenue at sigma 1, 76 % at sigma 2) counts as if everybody there paid the same. A version that brings more payers while the
+largest companies pay less (a plan with a cap on seats, a volume price) looks better than it is. So for every goal of measure `amount`:
+
+- A **second total** is kept, cut at the 99th percentile of the payers, and gives `uncutLead` (the same sum, divided by the mean of `w`). A winner is named only while `uncutLead` is not below zero; else `too_early`, and `undecided` at the end.
+- The report shows both leads. When they differ by more than the tolerance (each as a part of its own baseline), the next move is `wait_for_staff`, never `apply`, also in the mode *the AI applies it*.
+
+Measured with 3,000 pairs of 120,000 units at 50/50, 10 % paying; the largest tenth pays 40 % less and 10 % more companies pay, so the new version really earns 7 to 22 % **less**:
+
+| Named the winner | sigma 1 | sigma 1.5 | sigma 2 |
+| --- | --- | --- | --- |
+| With the first lead alone | 21.0 % | 14.7 % | 10.8 % |
+| With both | 14.0 % | 6.3 % | 4.2 % |
+| Of all: applied by the AI without staff (both leads close) | 6.9 % | 0.8 % | 0.6 % |
+
+**This limit of the method stays, and staff read it with every such result** (TAB4 Q43.406): the test cannot say what the largest companies do. It costs no power: every really better version of the table above is found as often. But of the winners with half as many payers more, 16 to 20 % (sigma 1) and 57 % (sigma 2) go to staff because the leads differ.
+The review's first way, one total with 200 payers per version cut at the 99th percentile, has the same fault, smaller, and needs at least twice the paying companies.
 
 ### 5.3 Naming a winner, from a platform that gives out by itself
 
@@ -194,7 +236,7 @@ from day 7 to 28, two equal texts got a winner in 2.2 to 2.9 % of 1,500 simulate
 ### 5.4 Is it worth starting: the forecast
 
 `forecast` answers how many days a test needs to find a difference of 20 % and of 50 % at today's number of units
-(solving 5.2 for `t`). Before every start it is stored with the test and shown. **The AI starts a test only when a
+(solving 5.2 for `t`, with its minimum numbers). Before every start it is stored with the test and shown. **The AI starts a test only when a
 difference of 50 % can be found within `maxDays`**; otherwise it writes the proposal down as `too_few` and starts
 nothing. Staff may start it all the same. The deciding figure is not swapped for an earlier one to get an answer
 sooner: the owner's rule is revenue. The earlier figures (signed up, paid) are shown beside it.
@@ -211,7 +253,12 @@ staff member meets one sort of list.
 - Each save makes a new revision, keeps the old one in the history, and is refused (`in_use_breaks`) while a version in
   use breaks the new value. Staff change the version first. The tick then checks the versions of open tests again
   and only then writes the new revision on them (5.1, line 5).
-- A fact that is missing or of another type refuses (`fact_missing`). A needed value that is missing refuses (`limit_missing`).
+- A fact that is missing or of another type refuses (`fact_missing`). A staff limit without a value refuses a challenger (`limit_missing`) and does not stop the version in use (5.1).
+- **Starting without a complete list.** The requirement: tests run, the AI applies nothing by itself, staff see it first. So a test may start; the codes without a value are written on it (`waived`) and do not refuse its versions. A **price or an
+  offer** without a floor could charge a real company an amount nobody looked at; there the start asks a staff member to confirm: `experiments.start` answers `limits_missing` with the codes, the test's `rev` and the lowest and highest amount per seat and month of every version, and
+  starts when it is called again with exactly these codes **and this `rev`**. The start is compare-and-set on it: a draft that anybody or the AI replaced in between is refused (`changed_since`), and the new amounts are shown. So nobody confirms an amount he did not see. The AI cannot confirm: its proposal waits for staff. Of plans, the AI tests without a list only those that staff made. No written list is a condition for anything staff want to do.
+- While a test is open, a value of its kind can be changed and added, not removed (`in_test`). A value added later binds the test at once. A currency or code that appears later and has no value refuses the challenger.
+- A limit is judged **for new sales**: a stored price is held to `price_floor` and `price_cap` when it is first charged (section 4), not to `price_change_most`.
 - **No code that an AI, a job or a test runs can write the list**: the only writer is the staff procedure, with a permission
   of its own (`experiments.limits`), and the client database role has no right on the table.
 
@@ -219,8 +266,8 @@ First codes. Suggested values are shown to staff as a draft; none is in force be
 
 | Kind | Staff code | Fact | Suggested |
 | --- | --- | --- | --- |
-| all | `test_share_most` | share of all challengers together, for a test of the AI | 20 % |
-| all | `tests_at_once_most` | open tests of this kind, one tenant | 3 |
+| all kinds but those with `watchedBy: 'kind'` | `test_share_most` | share of all challengers together, for a test of the AI, at the start and at every new stage; 20 % while it has no value | 20 % |
+| all kinds but those with `watchedBy: 'kind'` | `tests_at_once_most` | open tests of this kind, one tenant; 3 while it has no value | 3 |
 | `price` | `price_floor` per currency; `price_cap` per currency | least and most per seat and month, minor units, after any discount | none: the owner's figure (C10) |
 | `price` | `price_change_most` | difference from the price in use | 30 % |
 | `plan` | `plan_features_never`; `plan_features_always` | feature keys a tested plan may never have; must have | `domains.custom`, …; `core` |
@@ -237,16 +284,20 @@ number. TAB5 and TAB6 list them exactly.
 | Cause | While `running` | In the 14 days of `watching` | How fast |
 | --- | --- | --- | --- |
 | A `never` limit was touched | the version is dropped | the previous version is back | In the call that reports it; every process sees it within 10 seconds, acts with money at once |
-| A goal or guard goal shown worse (5.2, with `e = 0.0125 / c`) | dropped | back | At most 5 minutes after the figures |
-| The watcher is silent | `a` is given | `a` is given | 60 minutes (platform), 3 hours (tenant) |
+| The winner goal shown worse (`e = 0.025 / c`; in `watching` 0.0125) or a guard goal shown worse (0.0125, divided by `c` and by the number of guard goals), with the conditions of 5.2 | dropped | back | At most 5 minutes after the figures |
+| The watcher is silent | paused: `a` for all | `a` for all | 60 minutes (platform), 3 hours (tenant) |
+| Test, switch or limits cannot be read | `a` for all; an act with money does not happen (`none`); a mail goes out with the built-in words | the same | when what was read is 10 seconds old |
 | Staff press *undo* | | back | at once |
 
+- Dividing the guard goals' error keeps the chance that an equal challenger is dropped by any of up to four goals at most at 3.75 % while `running` and 2.5 % in `watching`.
+- **`a` can still act until the test ends.** An applied winner does not close the old one: the old offer stays usable for the test, the old price and plan stay active (`finish`, 7.3).
+- A refund or a lost dispute after a unit's time is over no longer changes the figures of the test. The report names the day until which revenue is settled.
 - Back means: `apply` is undone (what was in use before is in use again), the test ends as `returned`, staff are told.
 - `most` limits: the act is refused and counted. It is treated like a touch when the new version has at least 3 refusals and three times the old one's rate, and a split this uneven would happen by chance at most once in 1,000 (binomial).
 - A winner that **staff** put into use is watched in the same way, but a worse figure only warns; a touch still brings the old version back.
 - After a return the same content is not started again by the AI, and the AI starts nothing on that subject for 30 days.
 - How well a worse winner is found with 90/10 (1,000 runs, 10,000 units): 20 % → 10 % always, after 1,740 units in the
-  median; 20 % → 15 % in 70 %; 5 % → 2.5 % in 57 %; equal ones sent back in 0 to 0.2 %.
+  median; 20 % → 15 % in 70 %; 5 % → 2.5 % in 57 %; equal ones sent back in 0 to 0.2 %, amounts in 0 to 0.1 %.
 - **What the 14 days cannot do.** They look at units drawn since the winner came into use. Revenue of a signup is known after 60 days, so for
   plans, prices and offers this time protects against faults and touched limits, not against lower revenue. The test before is the protection for
   that figure, and staff decide there by default.
@@ -258,10 +309,11 @@ Proven by generated histories (KTB 6 pure, KTB 7 with the database and killed pr
 1. No act of a version passes a limit.
 2. A dropped, returned or unchecked version is never given out.
 3. A unit gets one version while a test runs; only a drop, a return or a switch changes it, and only to a version in use.
-4. No winner is applied by the AI in the mode *show staff first*, or while the limits are not complete.
+4. Nobody but a staff member applies a winner in the mode *show staff first*, or while the limits are not complete: not the AI, not a kind that watches itself.
 5. A test never writes a limit, a mode, a goal or a version after its start.
 6. Two processes that move the same test: one wins, the other changes nothing.
-7. After an undo, what is in use is what was in use before, or the undo is refused because somebody changed it since.
+7. Signup and every version in use go on working with an empty list, an incomplete one, a new currency, a silent watcher and a return that is not finished.
+8. After an undo, what is in use is what was in use before, or the undo is refused because somebody changed it since.
 
 ## 6. Data
 
@@ -270,20 +322,20 @@ TAB1 4300 to 4309, TAB2 4310 to 4319, TAB3 4320 to 4329, TAB4 4330 to 4339, TAB5
 
 | Table | Track | Columns | Rules |
 | --- | --- | --- | --- |
-| `platform.experiments` | 4300 | `id` pk, `key` unique or null, `kind`, `subject`, `name`, `delivery`, `watched_by`, `state`, `versions jsonb`, `stages jsonb`, `goals jsonb`, `forecast jsonb`, `min_days`, `max_days`, `limits_rev`, `winner`, `outcome`, `outcome_code`, `origin` (`ai`, `staff`, `kind`), `staff_id`, `started_at`, `intake_until`, `watch_from`, `watched_until`, `ended_at`, `rev`, `created_at`, `updated_at` | Unique `(kind, subject)` where `state in ('running','waits','watching')`. A trigger refuses a change of `kind`, `subject`, `goals` and of a version's `ref` and `content` once `started_at` is set |
-| `platform.experiment_units` | 4300 | pk `(test_id, unit)`, `version`, `stage`, `share` (of 10,000), `counted`, `user_id`, `seen_at`, `goals_done`, `due_at` | Index `(test_id, due_at)` where `due_at is not null`; `(user_id)` where not null. Deleted 30 days after the test ended |
+| `platform.experiments` | 4300 | `id` pk, `key` unique or null, `kind`, `subject`, `name`, `delivery`, `watched_by`, `state`, `versions jsonb`, `stages jsonb`, `goals jsonb`, `forecast jsonb`, `min_days`, `max_days`, `limits_rev`, `waived text[]`, `waived_by`, `waived_rev`, `winner`, `outcome`, `outcome_code`, `origin` (`ai`, `staff`, `kind`), `staff_id`, `started_at`, `intake_until`, `watch_from`, `watched_until`, `ended_at`, `rev`, `created_at`, `updated_at` | Unique `(kind, subject)` where `state in ('running','waits','watching')`. A trigger refuses a change of `kind`, `subject`, `goals` and of a version's `ref` and `content` once `started_at` is set |
+| `platform.experiment_units` | 4300 | pk `(test_id, unit)`, `version`, `stage`, `share` (of 10,000), `counted`, `user_id` (of a visitor: the first person that took the row over), `seen_at`, `goals_done`, `due_at` | Index `(test_id, due_at)` where `due_at is not null`; `(user_id)` where not null. Deleted 30 days after the test ended |
 | `platform.experiment_events` | 4300 | `id` pk, `test_id`, `event`, `detail jsonb` (codes and numbers), `origin`, `staff_id`, `at` | Insert only. Kept |
 | `platform.experiment_switches` | 4300 | `scope` pk (`all`, `kind:<kind>`, `tenant:<id>`), `tenant_id`, `off`, `reason`, `set_by`, `at` | names a tenant |
 | `platform.experiment_index` | 4300 | pk `(tenant_id, test_id)`, `kind`, `state`, `outcome`, `rev`, `updated_at` | One row per tenant test, so that staff find it. **No figure, name or content.** Names a tenant |
 | `tenant.experiments`, `tenant.experiment_units`, `tenant.experiment_events` | 4301 | as above with `tenant_id` first; units without `user_id` | `tenant_fn.protect`; `keep` |
-| `platform.experiment_totals`; `tenant.experiment_totals` | 4310; 4311 | pk `(test_id, goal, stage, version, source)`, `n`, `sum numeric`, `squares numeric`, `hits`, `seq`, `updated_at` | Own units: added in the transaction that marks the unit measured. Handed in: **set**, a lower `seq` never overwrites. Kept |
-| `platform.revenue_entries` | 4312 | pk `(source, source_id, line)`, `tenant_id`, `amount_minor` (signed, without tax), `currency`, `paid_at`, `period_from`, `period_to` | Never changed, but the deletion of a tenant sets `tenant_id` null and keeps the row. Names a tenant |
+| `platform.experiment_totals`; `tenant.experiment_totals` | 4310; 4311 | pk `(test_id, goal, stage, version, source)` (the second total of an amount is the goal `<goal>:uncut`), `n`, `sum numeric`, `squares numeric`, `hits`, `seq`, `updated_at` | Own units: added in the transaction that marks the unit measured. Handed in: **set**, a lower `seq` never overwrites. Kept |
+| `platform.revenue_entries` | 4312 | pk `(source, source_id, line)`, `tenant_id`, `user_id` and `signed_up_at` (copied from the signup), `amount_minor` (signed, without tax), `currency`, `paid_at`, `period_from`, `period_to` | Never changed, but the deletion of a tenant (which deletes its signup too) sets `tenant_id` null and keeps the row, and `user_id` is set null 400 days after `paid_at`. Names a tenant |
 | `platform.experiment_kinds` | 4320 | `kind` pk (a kind, or `family:<family>`), `mode`, `limits jsonb`, `limits_rev`, `confirmed_at`, `confirmed_by`, `rev`, `updated_at` | No right for `erp_client` |
 | `platform.experiment_limit_history` | 4320 | pk `(kind, limits_rev)`, `limits jsonb`, `by`, `reason`, `at` | Insert only |
 | `platform.experiment_applies`; `tenant.experiment_applies` | 4320; 4322 | `id`, `test_id`, `kind`, `subject`, `version`, `before jsonb`, `after jsonb`, `by` (`ai`, `staff`, `watch`), `staff_id`, `reason`, `at`, `undone_at`, `undone_by`, `undo_code` | |
-| `platform.experiment_touches` | 4320 | pk `(kind, test_id, version, code, day)`, `count`, `last_at` | |
+| `platform.experiment_touches` | 4320 | pk `(kind, test_id, version, code, day)`, `tenant_id` (null for a platform test), `count`, `last_at` | Names a tenant; deleted with it |
 | `platform.experiments`, `tenant.experiments` + `return_wanted text` | 4320, 4322 | code of the touch | additive columns |
-| `platform.experiment_proposals` | 4330 | `id`, `kind`, `subject`, `sha256`, `state` (`written`, `refused`, `too_few`, `waits`, `started`, `declined`), `versions jsonb`, `reason`, `codes text[]`, `forecast jsonb`, `test_id`, `model`, `cost_micro_usd`, `at` | Unique `(kind, subject, sha256)` |
+| `platform.experiment_proposals` | 4330 | `id`, `kind`, `subject`, `sha256`, `state` (`written`, `refused`, `too_few`, `waits` for a confirmation, `started`, `declined`), `versions jsonb`, `reason`, `codes text[]`, `forecast jsonb`, `test_id`, `model`, `cost_micro_usd`, `at` | Unique `(kind, subject, sha256)` |
 | `platform.experiment_ai_use` | 4330 | pk `(month, kind)`, `calls`, `input_tokens`, `output_tokens`, `cost_micro_usd` | |
 | `platform.experiment_ai_settings` | 4330 | `id` pk (`one`), `on`, `month_most_micro_usd`, `rev` | |
 | `platform.text_versions`; `platform.texts_in_use` | 4350 | `id`, `group_key`, `texts jsonb` (key → language → text), `sha256`, `origin`, `at`; `group_key` pk, `version_id`, `rev` | A version is never edited |
@@ -326,6 +378,8 @@ export interface Goal {
   afterHours: number;
   baseline: number;
   capMinor: number | null;
+  /** Measure 'amount' only: the second total, cut at the 99th percentile of the payers, and its baseline. */
+  uncutCapMinor: number | null; uncutBaseline: number | null;
   currency: string | null;
   tolerance: number;                                        // 0.1
 }
@@ -348,6 +402,8 @@ export interface OpenTest {
   versions: readonly TestVersion[]; stages: readonly Stage[];
   winner: VersionKey | null; intakeUntil: string; watchedUntil: string | null;
   limitsRev: number | null; returnWanted: string | null; rev: number;
+  /** Limit codes without a value when it started; for a price or an offer confirmed by a staff member. */
+  waived: readonly string[];
 }
 export interface Draw { version: VersionKey; stage: number; share: number }
 
@@ -361,8 +417,8 @@ export function nextState(from: TestState, event: TestEvent): TestState | null;
 `TestEvent` (the moves of section 4) and `DueUnit` (`{ unit, seenAt, userId, version }`, used in 7.3) are written by TAB1.
 
 The draw: FNV-1a (32 bit) over `<test id>:<stage>:<unit>`, then the finaliser of MurmurHash3, modulo 10,000; the versions
-take their parts in the order `a` to `d`. In a check of 200 tests with 20,000 units, 2 failed a chi-square at 0.001; two
-tests, and two stages of one test, were independent in all 200.
+take their parts in the order `a` to `d`. In a check of 2,000 tests with 20,000 units, 2 (random ids) and
+1 (numbered ids) failed a chi-square at 0.001, where 2 are expected; two tests, and two stages of one test, were independent in all of 200.
 
 ### 7.2 `@erp/experiment-rules` (`packages/experiment-rules`, TAB7): pure, uses only `@erp/ads-signals`
 
@@ -372,14 +428,22 @@ export interface StageTotals { shares: Partial<Record<Key, number>>; totals: Par
 export type Key = 'a' | 'b' | 'c' | 'd';
 export interface GoalRules {
   measure: 'share' | 'amount' | 'rate'; better: 'more' | 'less'; baseline: number; tolerance: number;
+  uncutBaseline: number | null;                             // 'amount' only
 }
-export interface Lead { units: number; lead: number; low: number; high: number; enough: boolean }
-/** 5.2: how far challenger `key` is ahead of `a`; positive is better, whatever `better` says. */
-export function leadOf(stages: readonly StageTotals[], goal: GoalRules, key: Key, error: number): Lead;
+export interface Lead {
+  units: number; lead: number; low: number; high: number; enough: boolean;
+  /** 'amount' only: the lead of the second total. Null without one: then no winner is named. */
+  uncutLead: number | null;
+}
+/** 5.2: how far challenger `key` is ahead of `a`, in the goal's own unit (divided by the mean of w); positive is better, whatever `better` says. */
+export function leadOf(stages: readonly StageTotals[], goal: GoalRules, key: Key, error: number, uncut?: readonly StageTotals[]): Lead;
 
 export interface VerdictInput {
   goal: GoalRules; guards: readonly { goal: GoalRules; stages: readonly StageTotals[] }[];
   stages: readonly StageTotals[]; challengers: readonly Key[];
+  /** The second total of a winner goal of measure 'amount'. */
+  uncut?: readonly StageTotals[];
+  /** Counts of a stage at the moments its units reached 200, 400, 800 … */
   drawnCounts: readonly { shares: Partial<Record<Key, number>>; counts: Partial<Record<Key, number>> }[];
   days: number; minDays: number; complete: boolean;         // complete: no result is still to come
 }
@@ -389,10 +453,13 @@ export interface Verdict {
   /** Challengers shown worse, by the winner goal or a guard goal: to be dropped now. */
   drop: readonly { key: Key; goal: number }[];
   leads: Partial<Record<Key, Lead>>;
+  /** The winner's two leads differ by more than the tolerance: `nextMove` then never answers `apply`. */
+  leadsDiffer: boolean;
 }
 export function verdictOf(input: VerdictInput): Verdict;
 /** 5.3, `compareRates`. */
 export function verdictOfRates(a: Total, b: Total, days: number, maxDays: number): Verdict;
+/** One stage, asked only when its units reach 200, 400, 800 … */
 export function splitIsBroken(shares: Partial<Record<Key, number>>, counts: Partial<Record<Key, number>>): boolean;
 export function forecast(input: {
   goal: GoalRules; spread: number; share: number; unitsPerDay: number; afterHours: number;
@@ -409,7 +476,10 @@ export interface StaffLimits { rev: number; values: Readonly<Record<string, Fact
 export type LimitAnswer =
   | { ok: true }
   | { ok: false; code: string; kind: 'never' | 'most' | 'fact_missing' | 'limit_missing' };
-export function checkFacts(specs: readonly LimitSpec[], limits: StaffLimits, act: string, facts: Facts): LimitAnswer;
+/** `missing`: what a staff limit without a value does. 'skip' for a version in use and a stored price, a list of waived
+ *  codes for a challenger. A fact that is missing always refuses. */
+export function checkFacts(specs: readonly LimitSpec[], limits: StaffLimits, act: string, facts: Facts, missing: 'skip' | { waived: readonly string[] }): LimitAnswer;
+export function missingCodes(specs: readonly LimitSpec[], values: StaffLimits['values'], currencies: readonly string[]): string[];
 export function limitsComplete(specs: readonly LimitSpec[], values: StaffLimits['values'], currencies: readonly string[], confirmed: boolean): boolean;
 
 export interface GuardInput {
@@ -417,14 +487,18 @@ export interface GuardInput {
     state: 'running' | 'waits' | 'watching'; winner: Key | null; returnWanted: boolean;
     dropped: readonly Key[]; watchedUntil: string; limitsRev: number;
   };
-  now: string; off: boolean; takesPart: boolean; limitsRev: number;
-  drawn: Key | null;
-  /** Asked at most twice: for the drawn version and for `a`. */
+  now: string; readAt: string;                              // when test, switch and limits were read
+  off: boolean; takesPart: boolean; limitsRev: number;
+  /** Called only when 5.1 reaches a draw; null: intake is over and the unit has no row. */
+  draw: () => Key | null;
+  /** Asked at most twice. For a version in use without staff values, for a challenger with its waived codes. */
   check: (key: Key) => LimitAnswer;
 }
 export interface GuardAnswer {
-  give: Key | 'none'; counted: boolean;
-  why: 'no_test' | 'off' | 'not_drawn' | 'drawn' | 'dropped' | 'watch_silent' | 'limits_changed' | 'refused' | 'none_allowed';
+  give: Key | 'none';
+  /** The version the unit belongs to in the figures: the drawn one, also when `a` was given for a refusal. Null: not counted. */
+  counts: Key | null;
+  why: 'no_test' | 'off' | 'returning' | 'not_taking_part' | 'paused' | 'dropped' | 'refused' | 'drawn' | 'none_allowed';
   touch: { key: Key; code: string } | null;
 }
 export function chooseVersion(input: GuardInput): GuardAnswer;
@@ -451,8 +525,8 @@ export interface TestKind {
   watchedBy: 'engine' | 'kind';
   /** Uses the mode of another kind: `ads.text` follows `automation:advertising.text`. */
   follows?: string;
-  /** No test starts while the staff list is not complete: plan, price, offer. */
-  needsLimits: boolean;
+  /** price, offer: with limits missing, a staff member confirms the amounts at the start (5.5). */
+  confirmsMissing: boolean;
   acts: readonly string[]; limits: readonly LimitSpec[];
   goals(subject: string): readonly Goal[];                  // the KPIs, set beforehand
   minDays: number; maxDays: number;
@@ -474,7 +548,8 @@ export function openTest(id: string, opts?: { fresh?: boolean }): Promise<OpenTe
 
 export interface Arm {
   testId: string | null; version: VersionKey | 'none'; ref: string | null; content: Json;
-  counted: boolean; why: GuardAnswer['why'];
+  /** GuardAnswer.counts: the version to note for the unit, not always the one given. */
+  counts: VersionKey | null; why: GuardAnswer['why'];
 }
 /** TAB3. The one way to ask which version acts, for platform things. Checks the limits, keeps the unit's row. */
 export function armFor(input: {
@@ -489,6 +564,12 @@ export function armFor(input: {
 export function tenantArmFor(db: TenantDb, input: {
   tenantId: string; kind: string; subject: string; unit: string | null; act: string; facts?: Json; stage?: number;
 }): Promise<Arm & { stage: number | null; share: number | null }>;
+/** For a page made or kept near the visitor: what the guard allows now. The page draws with `drawArm` among `shares`; a version not
+ *  in `allowed` becomes `a`. After `validUntil` (10 s from now) only `a` may be given, uncounted. */
+export function tenantArmsFor(db: TenantDb, input: { tenantId: string; kind: string; subject: string }): Promise<{
+  testId: string | null; allowed: readonly { version: VersionKey; ref: string; content: Json }[];
+  stages: readonly Stage[]; current: VersionKey; validUntil: string;
+}>;
 /** Inside the caller's own commitChange, at most 500 rows, a repeated row changes nothing. */
 export function noteTenantUnits(tx: TenantWriteTx, testId: string, rows: readonly {
   unit: string; version: VersionKey; stage: number; seenAt: string;
@@ -503,6 +584,7 @@ export function putTenantTotals(db: TenantDb, actor: Actor, input: PutTotals): P
 export function tickTenantTest(db: TenantDb, actor: Actor, testId: string, now: Date): Promise<TestReport>;   // TAB2, TAB3
 export function registerTenantApply(kind: string, fns: ApplyFns<TenantWriteTx>): void;                // TAB3
 
+/** For a goal of measure 'amount' the source sends a second row for each, `goal: '<goal>:uncut'`, cut at `uncutCapMinor`. */
 export interface PutTotals {
   testId: string;
   /** Who counted: a tenant's id, an account's id, or 'all'. At most 60 characters. */
@@ -519,12 +601,17 @@ export interface ApplyFns<Tx> {
   apply(tx: Tx, input: { subject: string; version: TestVersion; testId: string | null }): Promise<{ before: Json; after: Json }>;
   /** Puts `before` back, or answers `changed_since` when `after` is no longer in use. */
   undo(tx: Tx, input: { subject: string; before: Json; after: Json }): Promise<'done' | 'changed_since'>;
+  /** The test ended as `applied`: what was kept usable for `a` may be closed now. Repeating it changes nothing. */
+  finish?(tx: Tx, input: { subject: string; before: Json; after: Json }): Promise<void>;
 }
 ```
 
 `Proposer` (declared by TAB1, called by TAB4): `{ about: string; subjects(): Promise<string[]>; facts(subject): Promise<Json>; shape: ZodType; prepare(content: Json): Promise<{ ref: string; content: Json }> }`.
-With `tenantId`, `armFor` gives a company without the feature `experiments.core` the version in use, not counted (kinds of the family `automation` have their own keys).
+With `tenantId`, `armFor` gives a company without the feature `experiments.core` the version in use, not counted. A tenant's own test in a tenant without the feature counts as switched off and is closed by the tick (7.6). (Kinds of the family `automation` have their own keys.)
 A unit is at most 120 characters. `unit: null` (a visitor who gave no consent) gets the version in use and is not counted.
+
+**What was read more than 10 seconds ago never gives a challenger.** When a read fails, `openTests`, `openTest` and `policyOf` answer the old value with its `readAt`, and the guard gives `a`. With `fresh` a failed
+read throws; `armFor` then answers `none`, and the caller does nothing (signup refuses, a mail uses the built-in words).
 
 **The mode while the limits are not complete is `staff_first`**, whatever staff set; `policyOf` answers that.
 
@@ -532,14 +619,16 @@ A unit is at most 120 characters. `unit: null` (a visitor who gave no consent) g
 
 ```ts
 export function createPlatformTest(tx: SqlRunner, input: TestInput, by: By): Promise<{ testId: string }>;
-export function startPlatformTest(tx: SqlRunner, testId: string, by: By): Promise<void>;
-/** Begins a new stage. Compare-and-set on `rev`. */
+/** `confirm`: exactly the codes and the `rev` that `limits_missing` named; only from a staff member. Another `rev`: `changed_since`. */
+export function startPlatformTest(tx: SqlRunner, testId: string, by: By, confirm?: { codes: readonly string[]; rev: number }): Promise<void>;
+/** Begins a new stage after `checkTest`, and after the share limit for the origins `ai` and `staff` on a test of the AI. */
 export function setPlatformShares(tx: SqlRunner, testId: string, shares: Stage['shares'], by: By): Promise<{ stage: number }>;
 export function stopPlatformTest(tx: SqlRunner, testId: string, why: { outcome: Outcome; code: string }, by: By): Promise<void>;
 export function putPlatformTotals(tx: SqlRunner, input: PutTotals): Promise<void>;                     // TAB2
 export function reportOf(testId: string): Promise<TestReport>;                                         // TAB2
 export function registerPlatformApply(kind: string, fns: ApplyFns<SqlRunner>): void;                   // TAB3
-/** Applies in the caller's transaction and writes the record. Also without a test (staff). */
+/** Applies in the caller's transaction and writes the record. Every origin but `staff` only while `policyOf`, read in this
+ *  transaction, says `ai_applies`. Without a test: staff only. */
 export function applyVersion(tx: SqlRunner, input: {
   kind: string; subject: string; testId: string | null; version: VersionKey | TestVersion; reason: string;
 }, by: By): Promise<{ applyId: string }>;                                                              // TAB3
@@ -547,13 +636,19 @@ export function undoApply(tx: SqlRunner, applyId: string, reason: string, by: By
 export type By = { origin: 'ai' | 'kind' | 'watch' } | { origin: 'staff'; staffId: string };
 export interface TestReport {
   state: TestState; outcome: Outcome | null; verdict: Verdict['state']; winner: VersionKey | null;
-  leads: Verdict['leads']; days: number; units: Partial<Record<VersionKey, number>>;
+  /** Both leads: `lead` and, for amounts, `uncutLead`. */
+  leads: Verdict['leads']; leadsDiffer: boolean; settledUntil: string | null; days: number; units: Partial<Record<VersionKey, number>>;
   waitingFor: 'units' | 'days' | 'results' | 'staff' | null;
 }
 ```
 
 Every write is in `platform.experiment_events`; one of a staff member also in `platform.staff_audit`, one of the AI or the watch
-there with no staff id and `source: 'auto'`, as `AUTO_AUDIT` (`credits/audit.ts`) does.
+there with no staff id and `source: 'auto'`, as `AUTO_AUDIT` (`credits/audit.ts`) does. The procedure `experiments.stop` always ends a test as `stopped`; the other outcomes come from the engine, or from a kind that watches itself, and `applied` only where a row of
+`experiment_applies` exists.
+
+**Staff who read a tenant's test** (`list`, `get`, `events`, `report` with a `tenantId`) are recorded, as section 9 of the requirements asks (B5): one row in the tenant's audit log (`experiments.staff_read`), one in `platform.staff_audit`, and the notification
+`staff.read_tests` to the tenant's admins, each at most once per staff member, tenant and day. `tenant.staff_access` is not used: its rows are sign-ins as one of the tenant's users. `support` therefore reads tests of tenants only with that record. The list over
+all tenants reads `platform.experiment_index`, which has codes only.
 
 Router `experiments` of the admin contract. New permissions: `experiments.read` (also `support`), `experiments.manage`,
 `experiments.limits`.
@@ -577,15 +672,15 @@ row too, as `tenant-config.ts` does. Setting the mode of a family removes the ro
 `experiments_open()`; `experiment_unit_note(p_test, p_unit, p_before, p_version, p_stage, p_share, p_user)`, answers the stored row,
 which wins over the drawn one; `experiment_index_put(p_tenant, p_test, p_kind, p_state, p_outcome, p_rev)`;
 `experiment_off(p_kind, p_tenant)` (TAB1). `revenue_put(p_rows)` (TAB2). `experiment_policy(p_kind)`; `experiment_touch(p_kind, p_test,
-p_version, p_code)`, which counts, and for a `never` limit sets the drop or `return_wanted` in the same transaction (TAB3). `texts_in_use()` (TAB6). None takes a table
+p_version, p_code, p_tenant)`, which counts, and for a `never` limit sets the drop or `return_wanted` in the same transaction (TAB3). `texts_in_use()` (TAB6). None takes a table
 or column name, none returns a row of another tenant, and none writes a limit, mode, goal or content.
 
 ### 7.6 Jobs
 
 | Job | Where | When | Does |
 | --- | --- | --- | --- |
-| Fleet part `experiments` | `packages/server-admin/src/experiments/tick.ts` | 30 s | In this order: returns wanted; watch and confirm (`watched_until` = now + 60 min, last, only when all before worked); due units, 500 a slice; verdict per test every 5 min; delete old units |
-| `experiments.tenant-tick`, queue `automation`, feature `experiments.core` | `packages/server/src/experiments/tenant-tick.ts` | hourly, per tenant with the feature | The same for the tenant's tests, `watched_until` + 3 h; ends after one query when there is none |
+| Fleet part `experiments` | `packages/server-admin/src/experiments/tick.ts` | 30 s | Made by TAB1 with an empty list of steps, filled by TAB2 and TAB3. In this order: returns wanted; close open tests of tenants that lost `experiments.core` (from `experiment_index`, every 5 min: an apply still in `watching` is undone, the test ends as `stopped`); watch and confirm (`watched_until` = now + 60 min, last, only when all before worked); due units, 500 a slice; verdict per test every 5 min; delete old units |
+| `experiments.tenant-tick`, queue `automation`, feature `experiments.core` | `packages/server/src/experiments/tenant-tick.ts` | hourly, per tenant with the feature | Made by TAB1 in the same way, with its isolation case. The same for the tenant's tests, `watched_until` + 3 h; ends after one query when there is none |
 | Fleet part `experiment-proposals` | `packages/server-admin/src/experiments/propose/` | daily slot | TAB4 |
 
 Feature key `experiments.core` (off): "Things of this workspace may be tested, and it takes part in tests of the platform's texts".
@@ -603,8 +698,8 @@ days and 30 more, are 120 million rows, read only by `(test_id, unit)` and `(tes
 the unit measured, so it counts once. Handed-in totals are set. Moves are compare-and-set on `rev`. Applying and its record are one
 transaction. (KTB 2, KTB 7)
 
-**The app's normal pages.** No page, no start of the app and no procedure of a page asks the engine. It is asked at signup, by a site, by a job, by a mail.
-(KTB 3)
+**The app's normal pages.** No start of the app and no procedure of a page asks the engine, with one exception: the billing page of the person who pays. It is asked at signup, by a site, by a job, by a mail. A check keeps the list of files that may import
+`@erp/server/experiments`. (KTB 3)
 
 **Off, without a deployment.** `experiments.switch` for all, one kind or one tenant; the feature key for a tenant's own tests. At most 10
 seconds; at once for acts with money. (KTB 9)
@@ -613,22 +708,22 @@ seconds; at once for acts with money. (KTB 9)
 | --- | --- | --- | --- | --- |
 | KTB 1 | Units whose version changed over 3 stages; tests whose split fails a chi-square at 0.001 | 0 of 1,000,000; ≤ 5 of 1,000 | TAB1 | `node tools/kpi/experiments.mjs --only KTB1 --gate` |
 | KTB 2 | Units lost, doubled or with two versions, with killed processes and two at once | 0 in 1,000 histories | TAB1 | `… --only KTB2 --gate` |
-| KTB 3 | p95 of `records.list` and the home page with 200 open tests, against none; queries added | ≤ 1.05 ×; 0 | TAB1, again TAB3 | `… --only KTB3 --gate` |
+| KTB 3 | p95 of `records.list` and the home page with 200 open tests, against none; queries added; files outside the list that import the engine | ≤ 1.05 ×; 0; 0 | TAB1, again TAB3 | `… --only KTB3 --gate` |
 | KTB 4 | 5,000 tenants, 10,000 tenant tests, 200 platform tests, 10 million units: asking for a version; platform tick; tenant tick | p95 ≤ 10 ms; ≤ 2 s; p95 ≤ 1 s | TAB1 (asking), TAB2 | `… --only KTB4 --gate` |
-| KTB 5 | Equal versions: a wrong winner. Half again as good: found | ≤ 5 % of 3,000 per row; ≥ 95 % of 1,000 | TAB7 | `node tools/kpi/experiment-rules.mjs --only KTB5 --gate` |
-| KTB 6 | The seven rules of 5.7, pure | 0 broken in 100,000 histories; 10 of 10 planted faults found | TAB7 | `… --only KTB6 --gate` |
+| KTB 5 | Equal versions: a wrong winner, and wrongly worse, each. Half again as good: found. A sound split called broken. The lead shown against the true one at 50/50, 80/20, 95/5 | each ≤ 3.5 % of 3,000 per row; ≥ 95 % of 1,000; ≤ 0.5 % of 3,000; within 2 % of it. A version whose largest tenth pays 40 % less while 10 % more pay: named winner ≤ 14.0, 6.3 and 4.2 % at sigma 1, 1.5 and 2, as measured, and sent past staff ≤ 6.9, 0.8 and 0.6 %, each with 2 points for chance | TAB7 | `node tools/kpi/experiment-rules.mjs --only KTB5 --gate` |
+| KTB 6 | The eight rules of 5.7, pure | 0 broken in 100,000 histories; 15 of 15 planted faults found | TAB7 | `… --only KTB6 --gate` |
 | KTB 7 | The same with database, two ticks, killed processes | 0 in 1,000 histories | TAB3 | `node tools/kpi/experiments.mjs --only KTB7 --gate` |
 | KTB 8 | From a touch to the old version, for all; from the figures; in use after an undo | ≤ 1 s with `fresh`, ≤ 10 s for the others; ≤ 5 min; 100 % as before | TAB3 | `… --only KTB8 --gate` |
-| KTB 9 | Challengers given out after a switch, for one tenant and for all | 0 of 1,000 later than 10 s; 0 at all with `fresh` | TAB3 | `… --only KTB9 --gate` |
+| KTB 9 | Challengers given out after a switch, for one tenant and for all, by the server and by a page kept near the visitor; with the database out of reach for 60 s | 0 of 1,000 later than 10 s; 0 at all with `fresh` | TAB3 | `… --only KTB9 --gate` |
 | KTB 10 | Revenue stored against generated invoices, refunds, repeated and missing events | equal to the minor unit in 1,000 histories | TAB2 | `… --only KTB10 --gate` |
 | KTB 11 | 200 generated AI answers, 100 of them breaking a limit: started although forbidden | 0 | TAB4 | `… --only KTB11 --gate` |
-| KTB 12 | 10,000 generated signups: charged another price than shown, below the floor, or a paying company whose price changed | 0 | TAB5 | `… --only KTB12 --gate` |
+| KTB 12 | 10,000 generated companies from signup through seats and plan changes: charged another price than shown (signup, plans page, Checkout), below a floor of that moment, a paying company whose price changed, a signup that could not go on | 0 | TAB5 | `… --only KTB12 --gate` |
 | KTB 13 | Mails with a tested text: a placeholder lost, a changed link, another key changed | 0 of 1,000 | TAB6 | `… --only KTB13 --gate` |
 | K1, K2 | Isolation, permissions | pass | each | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## 9. Isolation, permissions, and what is reviewed on Fable
 
-**Changes.** Eight definer functions, five tenant tables, three staff permissions. No change to sign-in.
+**Changes.** Eight definer functions, five tenant tables, one tenant job, three staff permissions. No change to sign-in.
 
 **Attack cases for K1.** `experiment_index_put` and `experiment_off` with another tenant's id from a tenant's job; a tenant's test read, moved and handed totals with
 another tenant's `testId`; `experiments.tenant-tick` with events naming B and C; marks planted in A's versions and units that turn up in a platform
@@ -640,13 +735,16 @@ without `limits` cannot save limits.
 
 | Review | Track, step | Why |
 | --- | --- | --- |
-| The definer functions, the tenant tables and the permissions | TAB1S09 | point 1 |
+| The definer functions, the tenant tables, the tenant job and the permissions of TAB1 | TAB1S11 | point 1 |
+| `revenue_put`, the tenant's totals, what the ticks do in a tenant | TAB2S09 | point 1 |
+| A tenant's versions and results given to the model; proposals inside a tenant | TAB4S05 (with S03) | point 1 |
+| `texts_in_use` | TAB6S02 | point 1 |
 | The guard and the verdict as arithmetic, with their proof | TAB7S07 | point 3 |
 | The guard on the server: limits, `armFor`, touches | TAB3S07 | point 3 |
 | Applying, watching, returning, and the track as a whole | TAB3S11 | point 3 |
-| Prices, plans and offers applied by a test | TAB5S10 | point 2 |
+| Prices, plans and offers applied by a test, seats and plan changes | TAB5S11 | point 2 |
 
-Every other review: Opus, high, by an agent that did not see the work.
+Eight reviews. Every other review: Opus, high, by an agent that did not see the work.
 
 **Frozen clauses.** `packages/db/test/contract/platform-api.test.ts` (the list of functions grows, TAB1 to TAB3) and
 `docs/contracts/tenancy.md` where it lists them. Each with a record line. `client-role.extras.json` grows and is not frozen.
@@ -657,18 +755,18 @@ Every other review: Opus, high, by an agent that did not see the work.
 
 | # | Asked | Answer |
 | --- | --- | --- |
-| P1 | A test about `automation:<key>`, unit a short text or a tenant | `defineTestKind({ key: 'automation:' + def.key, family: 'automation', scope: 'platform', delivery: 'drawn', watchedBy: 'kind', needsLimits: false, … })`. The unit is any text up to 120 characters |
+| P1 | A test about `automation:<key>`, unit a short text or a tenant | `defineTestKind({ key: 'automation:' + def.key, family: 'automation', scope: 'platform', delivery: 'drawn', watchedBy: 'kind', confirmsMissing: false, … })`. The unit is any text up to 120 characters |
 | P2 | Computed, no write, the same again | `drawArm(await openTest(testId), unit, stage?)`: `a` is the old version, `b` the new |
-| P3 | The share grows, a unit keeps its version, the row keeps the share | `setPlatformShares` begins a stage. TSI3 keeps `stage` and `share` in `tenant.automation_units` and passes the stored `stage` |
+| P3 | The share grows, a unit keeps its version, the row keeps the share | `setPlatformShares` begins a stage. `a` keeps at least 10 %; `test_share_most` and `tests_at_once_most` do not apply with `watchedBy: 'kind'`, the stages of automations are part 44's own rule. TSI3 keeps `stage` and `share` in `tenant.automation_units` and passes the stored `stage` |
 | P4 | Stopped at once by a program | `stopPlatformTest(tx, testId, { outcome: 'returned', code }, { origin: 'kind' })`; processes see it within 10 s. The return itself is part 44's own row |
 | P5 | Results as totals per stage and version | `putPlatformTotals`; `source` is the tenant's id or `all`; `hits` is the number of values that are not zero (for a share the same as `sum`) |
-| P6 | One call: better, no difference, not enough yet; valid daily | `(await reportOf(testId)).verdict`: `winner`, `no_difference`, `no_better`, `too_early`, `undecided`, `broken` |
+| P6 | One call: better, no difference, not enough yet; valid daily | `(await reportOf(testId)).verdict`: `winner`, `no_difference`, `no_better`, `too_early`, `undecided`, `broken`. An `amount` needs 100 values that are not zero in each version, so `hits` must be right. The leads are true sizes, not scaled ones. **For an `amount` a second total cut at the 99th percentile is needed** (`<goal>:uncut`, 7.3; `uncutCapMinor` and `uncutBaseline` in the goal); without it no winner is named |
 | P7 | Staff limits by code, codes per kind, revision, complete | `policyOf(kind).limits` is `{ rev, values, complete }`, the `StaffLimits` of `@erp/automations`. TSI2 passes the limits with `value: { staff: true }` in `TestKind.limits`, with `type` |
 | P8 | The mode; the first one while not complete | `policyOf(kind).mode`: `staff_first` or `ai_applies` |
-| P9 | Applying calls a registered function, undo another | `registerPlatformApply(kind, { apply, undo })`; `applyVersion(tx, …)` runs in the caller's transaction, so stage 4 and the record are one |
+| P9 | Applying calls a registered function, undo another | `registerPlatformApply(kind, { apply, undo })`; `applyVersion(tx, …)` runs in the caller's transaction, so stage 4 and the record are one. When `leadsDiffer`, `applyVersion` refuses every origin but `staff` (`leads_differ`), so stage 3 ends as `waits_for_staff`. With origin `kind` it refuses (`staff_first`) unless the mode is *the AI applies it* and the list is complete at that moment |
 
 **Who does what.** With `watchedBy: 'kind'` the engine's tick only sums and answers: it does not confirm, drop, apply, return or end. The guard of
-such a kind is `choose` and `mayAct` of `@erp/automations`, not `chooseVersion`. For P6 a test needs its baselines from TSI3 (`means`) at the start.
+such a kind is `choose` and `mayAct` of `@erp/automations`, not `chooseVersion`. When `openTest` cannot read for 10 seconds TSI1 passes `arm: null`: the version in use, not counted. For P6 a test needs its baselines from TSI3 (`means`) at the start.
 `drawArm`, `defineTestKind`, `openTest`, `createPlatformTest` … come with TAB1; P5 and P6 with TAB2; P7 to P9 with TAB3.
 
 ### 10.2 TAB5 and part 42 (TOF1, TOF2, TOF3)
@@ -683,16 +781,18 @@ TAB5 needs these of TOF2. Its first step finds the real names; a missing point g
 | O4 | The signup stores plan **and price**; Checkout is made from the stored price, not from the plan key; the first Checkout of a company on a card-less trial (`createTenantCheckout`, `billing.plans`) uses the stored price too |
 | O5 | A paying company keeps its price when another one comes into use (the owner's answer to C15) |
 | O6 | One function makes a new price (row and Stripe) from a staff process, and doing it twice makes one |
+| O7 | A change of seats keeps the price the subscription has. `billing.plans`, `billing.preview` and `billing.change` show and use, for the company's own plan, the subscribed price, or for a company on a trial the stored one; never the one in use now |
+| O8 | A company whose plan is no longer public can still change its seats, and sees its plan |
 
 Of TOF1: signup completes a trial without a card (without it half of an offer test could not finish). **TOF3 is not needed**: a version of an offer is the id of a
 `trial_offers` row, and `trials.offers.save` exists.
 Part 42 may rely on: `plans.save`, the price functions and `trials.offers.save` get one call added by TAB5, `assertNotBelowLimits`, so that a staff member cannot
-put a price under the floor either; and a plan, price or offer in an open test cannot be retired or ended (`CONFLICT`, `in_test`).
+put a price under a floor either; and a plan, price or offer in an open test cannot be retired, ended or edited (`CONFLICT`, `in_test`); editing one that a draft names raises the draft's `rev`. `billing.plans`, `billing.preview`, `billing.change` and `createTenantCheckout` ask TAB5's `priceForSale` for any plan that is not the company's own, so that a returned winner is not sold there. If TOF2 leaves O7 or O8 open, TAB5 builds them (step S08).
 
 ### 10.3 Advertising's text tests (TADX, part 41)
 
 - Kind `ads.text`, staff codes of its own if TADX wants any (one confirmation of the list is needed in any case, 5.5): `family: 'automation'`, `follows: 'automation:advertising.text'`, `scope: 'tenant'`, `delivery: 'outside'`, `watchedBy: 'engine'`,
-  `needsLimits: false`, one goal with `measure: 'rate'`. Subject: the ad group's id in `tenant.ads_objects`. Two versions; `ref` is the id of each ad there.
+  `confirmsMissing: false`, one goal with `measure: 'rate'`. Subject: the ad group's id in `tenant.ads_objects`. Two versions; `ref` is the id of each ad there.
 - After each day's figures: `putTenantTotals({ source: <account id>, seq: <day as YYYYMMDD>, rows })` with `n` = tries, `sum` = `hits` = hits, `squares` = 0, `stage` 1; then
   `tickTenantTest`. The verdict comes from `compareRates`.
 - `registerTenantApply('ads.text', …)`: `apply` hands the pause of the losing ad to `proposeChanges`; `undo` resumes it. `guardChanges` still decides every change: a test
@@ -705,11 +805,11 @@ put a price under the floor either; and a plan, price or offer in an open test c
 
 - TWS6 registers `site.page` (texts or parts of one page) and `site` (one site against another): `family: 'site'`, `scope: 'tenant'`, `delivery: 'drawn'`, `watchedBy: 'engine'`. `ref` is
   the id of the saved version of the page or site. Goals from the tracked visits: a lead, a booking, a sale (`amount`).
-- To show a page: `tenantArmFor(db, { …, unit: <visitor id> })`. Where a page is made near the visitor, `drawArm` runs there with the open tests in the page's data; it is pure and
-  small. The visitor id comes from TWS3. **No consent: `unit: null`**, the version in use, not counted.
+- To show a page: `tenantArmFor(db, { …, unit: <visitor id> })`. Where a page is made or kept near the visitor, it takes `tenantArmsFor` (what the guard allows, for 10 seconds)
+  and runs `drawArm` there among those; after `validUntil` it shows `a`. **Never the open tests themselves**: a kept page would go on showing a version that was taken back. The list is fetched apart from the page's own data. The visitor id comes from TWS3. **No consent: `unit: null`**, the version in use, not counted.
 - TWS3 writes visits in batches with one `commitChange`; `noteTenantUnits(tx, …)` goes into that change. One call per visitor would write one audit row per visitor.
 - A test with growing shares: TWS3 keeps `stage` beside the visitor id and passes it.
-- The owner's own site shows plans and prices: it calls `armFor` (platform) with `unit: 'visitor:<id>'` and puts `visitorToken(id)` (TAB5) into the link to signup, so that the price seen is the price charged.
+- The owner's own site shows plans and prices: it calls `armFor` (platform) with `unit: 'visitor:<id>'` and puts `visitorToken(id)` (TAB5) into the link to signup, so that the price seen is the price charged. The first person who signs up with a token takes that visitor's version over; another person with the same link is drawn anew.
 - TWS6 needs **TAB3** as well as TAB2.
 
 ## 11. Screens
@@ -721,21 +821,20 @@ modes* (per kind: mode, the list with suggested values, history), *Proposals of 
 
 | Track | Name | Needs | Steps |
 | --- | --- | --- | --- |
-| TAB1 | The engine: a test, versions, shares, who got what; tables, staff procedures | none | 12 |
+| TAB1 | The engine: a test, versions, shares, who got what; tables, staff procedures, the empty ticks | none | 13 |
 | TAB7 | The arithmetic: naming a winner, hard limits, the guard, as a pure package with its proof | none | 8 |
-| TAB2 | The figures: results of units, totals handed in, revenue, the verdict on a schedule | TAB1, TAB7 | 11 |
+| TAB2 | The figures: results of units, totals handed in, revenue, the verdict on a schedule | TAB1, TAB7 | 12 |
 | TAB3 | Modes, the staff list of limits, the check before an act, applying, watching, returning | TAB1, TAB7 | 13 |
 | TAB4 | The AI proposes and starts tests and reports the results | TAB2, TAB3 | 9 |
-| TAB5 | Tested first: plans, prices and offers at signup | TAB2, TAB3, TOF1, TOF2 | 11 |
+| TAB5 | Tested first: plans, prices and offers at signup, and what a company is charged after it | TAB2, TAB3, TOF1, TOF2 | 12 |
 | TAB6 | Tested first: the platform's texts | TAB2, TAB3 | 8 |
 
-72 steps; the first cut had 52. TAB7 is cut out because the guard has to be proven alone and can start today. TAB6 is cut out of TAB5 because texts need nothing of part 42. The tick is
-built by TAB2 (figures, verdict) and TAB3 (moves): each adds its own file, called from `tick.ts` and `tenant-tick.ts` of TAB2; if TAB3 merges first it adds the two files
-with its own part, and TAB2 adds the rest.
+75 steps; the first cut had 52. TAB7 is cut out because the guard has to be proven alone and can start today. TAB6 is cut out of TAB5 because texts need nothing of part 42. TAB1 makes the fleet part, the tenant job and their files with an empty list of steps; TAB2 and TAB3 each add one
+file and one line to it, so they can be built side by side. Whichever of the two merges second runs KTB 7 and KTB 8 again with real figures.
 
 **Shared files, added lines only:** `packages/config/src/features.ts`, `packages/db/src/{tenant-tables,platform-api,contract}.ts`, `packages/server/package.json` (one export), `packages/server/src/jobs/index.ts`,
 `packages/server-admin/src/{fleet/tick,fleet/alert-rules,restore/outside,procedures/index,procedures/delete}.ts`, `packages/api-contract-admin/src/{contract,roles}.ts`, `.dependency-cruiser.cjs`,
-`tools/checks/layout.mjs`, `tools/kpi/experiments.mjs`. TAB5 alone changes `packages/server/src/procedures/signup.ts` and `billing/checkout.ts`, after TOF1 and TOF2. TAB2 alone changes `billing/events.ts`. TAB6 alone changes `emails/`.
+`tools/checks/layout.mjs`, `tools/kpi/experiments.mjs`. TAB5 alone changes `packages/server/src/procedures/{signup,billing}.ts` and `billing/{checkout,change}.ts`, after TOF1 and TOF2. TAB2 alone changes `billing/events.ts`. TAB6 alone changes `emails/`.
 
 ## 13. Decisions
 
@@ -750,24 +849,29 @@ with its own part, and TAB2 adds the rest.
 | D7 | Revenue is what was paid in the first 60 days, without tax, spread over the days it pays for, after the longest trial of the test | The amount on the day of payment: a yearly plan would win only because it is paid at once. The price list: nobody has paid it yet |
 | D8 | The version in use at the start is `a` for the whole test, also after a winner was applied | Renaming: "the safe version" would mean different things in different states |
 | D9 | Limits as a list of codes with values, checked by facts | Free rules written by staff: they could contain a mistake nobody can prove. A model that judges: it can be talked round |
-| D10 | For plans, prices and offers no test starts without a complete list, whoever starts it | Only "the AI applies nothing": a price nobody bounded could reach a real customer in a small test |
+| D10 | Without a written list tests run and staff see the result first, as section 17 says; a price or an offer without its limits needs a staff member's confirmation of the amounts at the start | No test at all before the list is written: stricter than the requirement, and owner work as a condition. No confirmation: a price nobody looked at could be charged |
 | D11 | A new limit value is refused while a version in use breaks it | Accepting it and stopping what is in use: signup would stand still in that second |
 | D12 | The old version keeps 10 % for 14 days, in both modes | Replacing completely: a worse figure could not be seen any more |
-| D13 | Watching that stops gives out `a` | An alarm only: the owner wants "our staff nothing" |
+| D13 | Watching that stops gives out `a`, and nobody is drawn meanwhile | An alarm only: the owner wants "our staff nothing" |
 | D14 | The AI starts a test only when it can be decided | Starting all: real customers would see tests that never teach anything |
 | D15 | A promise (campaign code, offer for an address) wins over a test and is not counted | Testing over it: the customer would not get what was promised |
 | D16 | The unit at signup is the signed-in person | A cookie before sign-in: it needs consent in the EU, and the app has no public price page. The website brings its own visitor |
 | D17 | Two pure packages | One: TAB1 and TAB7 could not start side by side |
 | D18 | Limits have a permission of their own | `experiments.manage` for both: who starts tests could also remove the brake |
 | D19 | At most one open test per subject; tests of plan, price and offer may run at the same time | One test at a time at signup: with few signups each would wait for months. The draws are independent, and the guard checks the sum (price after the offer's discount) |
+| D20 | A unit whose drawn version was refused stays counted in it | Leaving it out: only units of one side would be missing |
+| D21 | Amounts are cut at the 90th percentile of the payers, with at least 100 payers per version; a second lead cut at the 99th percentile must not be below zero, and staff decide when the two differ | One total at the 99th percentile with 200: at least twice as many companies needed, and it has the same blind spot, smaller. The first lead alone: named a version that earns less in 11 to 21 % where the largest companies paid less. With 15: equal versions called worse in up to 10 % |
+| D22 | The version in use is not stopped by a limit without a value | Refusing it: signup would stand still on the day the engine is released |
+| D23 | A stored price is checked again when it is first charged; renewals are not | Trusting the check at signup: a trial lies weeks before the charge. Checking renewals: "existing customers keep theirs" |
+| D24 | A broken split ends the test at p < 0.0001, looked at when the units double | Pausing and waiting for staff at p < 0.001: 1 % of sound tests would wait for a person |
 
 ## 14. Stand-ins and the owner's list
 
 Lines for `docs/HUMAN_TODO.md`:
 
-- 43-1 (TAB3): write and confirm the hard limits of `plan`, `price` and `offer` in the admin app (`experiments.limits.save`). Until then nothing of them is tested. The price floor follows C10.
-- 43-2 (TAB2): add the event `charge.refunded` to the Stripe webhook endpoint (item 5.3, point 3); then run the command of `docs/RUNBOOK.md`, "Revenue from Stripe", once for the past.
-- 43-3 (TAB5): have the lawyer confirm that different companies may be shown different prices at the same time, and whether the terms must say it. Until confirmed, staff should not start a price test with real customers.
+- 43-1 (TAB3, no condition for anything): write the hard limits of `price`, `offer`, `plan` in the admin app (`experiments.limits.save`). Until then the AI applies nothing there, and each price or offer test asks a staff member to confirm its amounts. The price floor follows C10.
+- 43-2 (TAB2): add the events `charge.refunded` and `charge.dispute.funds_withdrawn` (and `charge.dispute.funds_reinstated`) to the Stripe webhook endpoint (item 5.3, point 3); then run the command of `docs/RUNBOOK.md`, "Revenue from Stripe", once for the past.
+- 43-3 (TAB5): have the lawyer confirm that different companies may be shown different prices at the same time, and whether the terms must say it. The confirmation at the start of a price test names this point while the line is open.
 - 43-4 (TAB4): with the AI key set, `pnpm ai:eval --task experiments.propose --live`.
 
 Stand-ins: Stripe by the stand-in of `packages/server/test/billing`, the model by `setMockFixtures`, TOF2 by its merged code, sites and advertisements by one stand-in kind per scope
@@ -778,18 +882,24 @@ Stand-ins: Stripe by the stand-in of `packages/server/test/billing`, the model b
 - `autobuild/tracks/part-41.json`: TADX needs TAB3 too, and `tenant.ads_tests` (4170) falls away (10.3). `autobuild/specs/TADX/SPEC.md` does not exist in this checkout or on any remote branch; it must quote 10.3.
 - `autobuild/tracks/part-45.json`: TWS6 needs TAB3 too (10.4). TWS3 keeps a visitor id with consent and writes in batches.
 - `docs/design/part-44.md` 8.1: answered in 10.1. TSI2S01 and TSI3S01 can use the names directly.
-- Part 42: the design of TOF2 must hold O1 to O6 (10.2), above all O4 (the price is stored with the signup).
-- `docs/plan/OWNER_PLAN_2026-12-22.md`: part 43 has 72 steps (52), about 0.22 weeks (0.16); TAB7 needs nothing either.
+- Part 42: the design of TOF2 must hold O1 to O8 (10.2), above all O4 (the price is stored with the signup) and O7 (a change of seats keeps the price): today `checkPlanChange` (`packages/server/src/billing/change.ts`) sets the price in use, so without O7 a company that pays an old price loses it when it adds a seat, with or without tests.
+- `docs/plan/OWNER_PLAN_2026-12-22.md`: part 43 has 75 steps (52), about 0.23 weeks (0.16); TAB7 needs nothing either.
 - `docs/REQUIREMENTS.md` section 17 and `docs/OPEN_QUESTIONS.md` C15: the owner has answered ("existing customers keep theirs", `autobuild/OWNER_WORDS.md`, message 23); both still call it a default.
 
 ## Lines for DECISIONS
 
 - 22 December 2026, part 43, D1 and D2: one test engine for all kinds; tests of a tenant's own things (advertisements, sites) are kept in the tenant with their figures, tests of the platform's things on the platform. Rejected: an engine per part; one platform table for all, because a tenant's figures would leave it.
 - 22 December 2026, part 43, D3 and D4: which version a unit gets is computed from test, stage and unit; a grown share is a new stage, and a unit keeps the version of the stage it came in.
-- 22 December 2026, part 43, D5 and D6: the winner is named by a bound that may be looked at daily (arXiv 2103.06476), at 2.5 % error, after at least 14 days, 50 units and 15 of the rarer outcome per version; `compareRates` decides for advertisements, where the platform gives out by itself.
-- 22 December 2026, part 43, D7: revenue in a test is what a company paid in the 60 days after it was drawn (plus the longest trial in the test), without tax, spread over the days it pays for, in the test's currency at the ECB rate of the day of payment.
+- 22 December 2026, part 43, D5 and D6: the winner is named by a bound that may be looked at daily (arXiv 2103.06476), at 2.5 % error, after at least 14 days, 50 units and 15 of the rarer outcome per version (for amounts 100 payers per version, cut at the 90th percentile of the payers, with a second lead cut at the 99th that must not be below zero; when the two leads differ by more than 10 % staff decide, in both modes); the same numbers are needed to call a version worse; `compareRates` decides for advertisements, where the platform gives out by itself.
+- 22 December 2026, part 43, D7: revenue in a test is what a company paid in the 60 days after it was drawn (plus the longest trial in the test), without tax, spread over the days it pays for, in the test's currency at the ECB rate of the day of payment; refunds and lost disputes count until the unit is measured.
 - 22 December 2026, part 43, D9 and D18: hard limits are values by code; only the staff procedure with the permission `experiments.limits` writes them.
-- 22 December 2026, part 43, D10: no test of a plan, price or offer starts, by the AI or by staff, before the list of its limits is written; for other kinds a test may run and staff see the result.
+- 22 December 2026, part 43, D10: without written limits tests run, the AI applies nothing and staff see the results first (requirements, section 17). A price or an offer without its limits starts only after a staff member confirmed the lowest and highest amount of each version, tied to the revision of the test that was shown; the AI's proposal waits for that. Rejected: no test before the list exists, because it is stricter than the requirement and makes owner work a condition.
+- 22 December 2026, part 43, D22: a staff limit without a value never stops the version in use, only a challenger.
+- 22 December 2026, part 43, D23: a stored price is checked against the limits of the moment when it is first charged; if it is refused the company sees the price in use and confirms it. Renewals and seats of a running subscription are not acts of a version: existing customers keep their price.
+- 22 December 2026, part 43, D20: a unit whose drawn version was refused by a limit stays counted in that version; while a test is paused nobody is drawn.
+- 22 December 2026, part 43, D24: a test whose units do not match its shares (p < 0.0001, looked at when the units double) ends as broken.
+- 22 December 2026, part 43: every origin but staff applies a winner only in the mode *the AI applies it* with a complete list, also a kind that watches itself; the limits on the share and the number of tests are not for kinds with `watchedBy: 'kind'` (the automations of part 44, which fixes their stages).
+- 22 December 2026, part 43: staff who read a tenant's test leave a row in the tenant's audit log and the tenant's admins are notified, once per staff member, tenant and day.
 - 22 December 2026, part 43, D11: a limit cannot be saved while a version in use breaks it.
 - 22 December 2026, part 43, D12 and D13: after a winner is applied the previous version keeps 10 % for 14 days; when the watcher is silent for 60 minutes (3 hours in a tenant) only the previous version is given out.
 - 22 December 2026, part 43: a winner that staff applied goes back by itself only when a limit is touched; when its figures turn worse staff are warned. Rejected: the machine undoing a decision of staff because of a figure.
@@ -798,4 +908,4 @@ Stand-ins: Stripe by the stand-in of `packages/server/test/billing`, the model b
 - 22 December 2026, part 43, D19: tests of plan, price and offer may run at the same time, one per subject; the limits are checked on what results from all of them together.
 - 22 December 2026, part 43: a result that waits for staff for 30 days ends as declined; the version in use stays.
 - 22 December 2026, part 43: the proposals of the AI are paid by the platform, at most 50 US dollars a month (staff setting).
-- 22 December 2026, part 43: the tracks are TAB1 to TAB7; the texts (TAB6) are cut out of TAB5, the arithmetic and the guard (TAB7) are a track of their own; TAB5 needs TOF1 and TOF2, not TOF3.
+- 22 December 2026, part 43: the tracks are TAB1 to TAB7 (TAB1 on the branch `claude/final-build-tab1-engine`, because an older fix has the other name); the texts (TAB6) are cut out of TAB5, the arithmetic and the guard (TAB7) are a track of their own; TAB5 needs TOF1 and TOF2, not TOF3.
