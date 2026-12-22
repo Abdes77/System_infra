@@ -30,6 +30,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 119, repository clean-up (documents only), order 12, chain owner. Deploy: nothing
 5. Pull request 120, chain A: K1 names failed cases, finding of order 9, CHAIN.md tidied (order 13), chain a. Deploy: nothing
 6. Pull request 121, The owner's plan of 22 December 2026 (documents and catalog, no code), chain owner. Deploy: nothing
+7. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
 
 ## Who builds what
 
@@ -95,7 +96,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-22T21:23Z, orders read 17 of 17; 20 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 17; 10 places
 - c: last heard from 2026-12-22T21:25Z, orders read 17 of 17; 14 places
-- d: last heard from 2026-12-22T21:23Z, orders read 17 of 17; 14 places
+- d: last heard from 2026-12-22T21:33Z, orders read 17 of 17; 14 places
 - e: last heard from 2026-12-22T20:34Z, orders read 14 of 17; 10 places
 
 ## Held by the owner
