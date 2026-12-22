@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-18T04:39:54Z",
   "runner": "016VpDmm795ZB1KZbFQSyBGr",
   "lean": true,
@@ -104,17 +104,18 @@
     "TS7AS02",
     "TS7AS03",
     "TS7AS04",
+    "TS7AS04b",
     "TS7AS05",
     "TS7AS06",
     "TS7AS07",
     "TS7AS08",
     "TS7AS09",
     "TS7AS10",
-    "TS7AS11",
+    "TS7AS11a",
+    "TS7AS11b",
     "TS7AS12",
     "TS7AS13"
   ],
   "watchdog": "trig_01Q2jrqxDaiCnYGoHEqMeK5n",
-  "runner_started_at": "2026-12-18T04:39:58Z",
-  "reason": "the owner asked"
+  "runner_started_at": "2026-12-18T04:39:58Z"
 }

@@ -12,10 +12,11 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmm795ZB1KZbFQSyBGr",
   "notes": [
-    "Owner rules of 15 to 17 December 2026 applied: plan.models leaves out fable, so no step builds on Fable, the retry ladder tops out at opus at high, and no review runs on Fable; every review is opus at high. The reviews the spec gave to Fable (TS7AS03, TS7AS06, TS7AS11) run on Opus at high and the orchestrator writes a line for each into autobuild/FABLE_OWED.md (their briefs say so).",
+    "Owner rules of 15 to 17 December 2026 applied: plan.models leaves out fable, so no step builds on Fable, the retry ladder tops out at opus at high, and no review runs on Fable; every review is opus at high. The reviews the spec gave to Fable (TS7AS03, TS7AS06, TS7AS11, now TS7AS11a and TS7AS11b) run on Opus at high and the orchestrator writes a line for each into autobuild/FABLE_OWED.md (their briefs say so).",
     "Slow tests: every test that starts a private PostgreSQL cluster is a *.slow.test.ts file (vitest.config.ts already keeps those out of pnpm test and pnpm verify; ERP_SLOW_TESTS=1 collects them) and runs in the new acceptance suite \"standby\"; the rehearsal is the acceptance suite \"rehearse:standby\". Only fast tests (pure functions, the shared test databases, local stand-ins) enter pnpm verify, which runs at about 800 s of its 1000 s.",
     "Changes against the spec outline: (0) TS7AS06 now depends on TS7AS05 (status.mjs) and TS7AS10 on TS7AS04 (standby:migrate); TS7AS07, TS7AS08 and TS7AS09 build on opus at high after plan review round 1; TS7AS13 skips verify (documents only); (1) TS7AS12 also makes room in tools/accept/suites.json for its two suites, because core plus extras already add up to the 16,200 s cap (CHAIN.md \"Room in the acceptance time budget\"); (2) TS7AS10 is kind integrate (the first run of all engine commands together; its review covers TS7AS04, TS7AS05 and TS7AS07 as they run); (3) TS7AS08 depends on nothing (it uses no standby code) and builds on opus at medium because the \"inside a started transaction\" rule needs a design choice in packages/db; (4) Q31.2 adds no install step to ci.yml: the cluster tests are slow tests, which CI verify never collects; (5) all reviews on opus at high (owner rule 3), including those the spec put on opus medium or sonnet medium; (6) the switch-back cleanup sets the old primary's role to \"standby\", not \"none\" (design 2.9 contradicts its own init guard; TS7AS09 records it).",
-    "Reuse found on main and named in the briefs (each gets a DECISIONS line \"reuse existing <thing> instead of port\"): tools/db/lib.mjs roles and local passwords (no private initdb helper existed); tools/backup secret cleaning (cleaner, secretsOf), parseDatabases, tableCounts; @erp/db migrate(), assertDirectUrl, loadDbEnv, assertSafeDbRole (its query parameterised, not copied); tools/uptime/monitors.json for the standby-lag heartbeat; the heartbeat call of tools/backup/run.mjs; logRow, stepTag, writeReading of tools/kpi; checkOptions of tools/backup/args.mjs; testApp, signInAs and the rehearsal helpers of tools/rehearse; kpi:k3:compare for K3. Not in main and built here: pg-local.mjs, tools/deploy/regions.mjs (tools/deploy did not exist; vercel.json regions fra1 exist), the SERVICE_UNAVAILABLE code and a connection-failure mapping (none existed), table digests (part 30 verification is not merged). @erp/regions (TS7D) is not needed by TS7A."
+    "Reuse found on main and named in the briefs (each gets a DECISIONS line \"reuse existing <thing> instead of port\"): tools/db/lib.mjs roles and local passwords (no private initdb helper existed); tools/backup secret cleaning (cleaner, secretsOf), parseDatabases, tableCounts; @erp/db migrate(), assertDirectUrl, loadDbEnv, assertSafeDbRole (its query parameterised, not copied); tools/uptime/monitors.json for the standby-lag heartbeat; the heartbeat call of tools/backup/run.mjs; logRow, stepTag, writeReading of tools/kpi; checkOptions of tools/backup/args.mjs; testApp, signInAs and the rehearsal helpers of tools/rehearse; kpi:k3:compare for K3. Not in main and built here: pg-local.mjs, tools/deploy/regions.mjs (tools/deploy did not exist; vercel.json regions fra1 exist), the SERVICE_UNAVAILABLE code and a connection-failure mapping (none existed), table digests (part 30 verification is not merged). @erp/regions (TS7D) is not needed by TS7A.",
+    "Plan change of 22 December 2026, after TS7AS10 and the pause (autobuild/PAUSED.md): (1) TS7AS04b is new and runs next: seeding migrations break the copy; the fix lives in tools/standby, migration files unchanged; nothing done depends on it, TS7AS11a does. (2) TS7AS11 is split: TS7AS11a (harden) fixes the five known defects of the reviews, TS7AS11b (integrate) audits the engine and closes the milestone, so main is merged with no step in progress, when this track is at the head of the landing order (owner, 22 December 2026). (3) Gates of TS7AS04b, TS7AS11a and TS7AS11b follow COORDINATION.md section 7 on main (CHAIN_C.md difference 8): skip_verify, the step's own checks, tools/verify.mjs --only typecheck, lint and check, and the report line \"Verify: exit 0 in <n> s\" of one full pnpm verify by the builder; the full pnpm verify stays in TS7AS12 and at closing. (4) TS7AS12 and TS7AS13 run after the merge of main: each brief starts with what to compare then, and a replan follows."
   ],
   "requirements": {
     "Q31.1": "Platform 3100_standby.sql and tenant 3101_standby.sql with the idempotent statements of design 3.1, no grant to an application role; db:migrate twice on dev, test, split; check:migrations; frozen catalog and role tests unchanged",
@@ -387,6 +388,93 @@
         "tools/standby/test/roles.test.ts",
         "tools/standby/test/setup.slow.test.ts",
         "tools/standby/test/sync.slow.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS7AS04b",
+      "title": "standby:migrate purges the standby's own seed rows so that seeding migrations keep the copy streaming and equal",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Plan change after TS7AS04 (its builder and reviewer found it): a migration that seeds rows runs on both sides and its replicated inserts collide on the standby; a mechanism right for existing and new tables, ON CONFLICT, non-deterministic values and a kill half-way needs judgment and is proven only on clusters; opus at high, reviewed on opus at high. It changes no tenant isolation, sign-in or permission.",
+      "depends_on": [
+        "TS7AS04"
+      ],
+      "covers": [
+        "Q31.6"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "bash -c 'grep -qE \"^Verify: exit 0 in [0-9.,]+ ?s\" autobuild/reports/TS7AS04b.md || { echo \"the report has no line Verify: exit 0 in <n> s of a full pnpm verify\"; exit 1; }'",
+        "pnpm test tools/standby/test tools/checks/test/ci-workflow",
+        "pnpm test tools/standby/test/seeds.test.ts",
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test/migrate-seeds.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test",
+          "timeout_s": 2400
+        },
+        "bash -c 'if pgrep -fa \"[.]tmp/standby/\"; then echo \"a private cluster is still running\"; exit 1; fi; if [ -n \"$(ls -A .tmp/standby 2>/dev/null)\" ]; then echo \".tmp/standby is not empty\"; exit 1; fi'",
+        "bash -c 'git diff --quiet HEAD -- packages && [ -z \"$(git ls-files --others --exclude-standard -- packages)\" ] || { echo \"a file under packages changed\"; exit 1; }'",
+        "bash -c 'if git diff HEAD -U0 -- tools/standby/test/migrate.test.ts tools/standby/test/no-leak.test.ts tools/checks/test/ci-workflow/ci-workflow.test.ts | grep -E \"^-[^-].*(expect\\(|\\.to[A-Z])\"; then echo \"an assertion of an earlier step was removed or changed\"; exit 1; fi'",
+        "bash -c 'grep -qE \"^      STANDBY_SOURCE_URLS: .*secrets.STANDBY_SOURCE_URLS\" .github/workflows/ci.yml || { echo \"the migrate job lacks STANDBY_SOURCE_URLS\"; exit 1; }'",
+        "bash -c 'grep -q \"TS7AS04b\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no TS7AS04b line\"; exit 1; }'",
+        "bash -c 'git diff --numstat HEAD -- \"docs/*.md\" | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed from shared documents: only added lines are allowed\"; exit 1; }'"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "e2e",
+        "tools/accept",
+        "tools/kpi",
+        "packages",
+        "tools/standby/test/pg-local.test.ts",
+        "tools/standby/test/pg-local.slow.test.ts",
+        "tools/standby/test/tables.test.ts",
+        "tools/standby/test/config.test.ts",
+        "tools/standby/test/roles.test.ts",
+        "tools/standby/test/setup.slow.test.ts",
+        "tools/standby/test/sync.slow.test.ts",
+        "tools/standby/test/migrate.slow.test.ts",
+        "tools/standby/test/status.test.ts",
+        "tools/standby/test/watch.slow.test.ts",
+        "tools/standby/test/switch.test.ts",
+        "tools/standby/test/switch.slow.test.ts",
+        "tools/standby/test/switch-back.slow.test.ts",
+        "tools/standby/test/cleanup.test.ts",
+        "tools/standby/test/hosting.test.ts",
+        "tools/standby/test/fake-vercel.ts"
       ],
       "review": {
         "model": "opus",
@@ -813,15 +901,98 @@
       }
     },
     {
-      "id": "TS7AS11",
-      "title": "Harden: role requirements, publication list, fence, switch order, secrets; KSB5 over every command; threat model",
+      "id": "TS7AS11a",
+      "title": "Harden, the known defects: one fence, a primary lost after detach, a failed fence, the function region, 503 at sign-in while fenced",
       "milestone": "M2",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "A security pass over the whole engine plus the open points of three isolation reviews; opus at high (no Fable builds). Independent review (tenant isolation and secrets, design 5.1) on opus at high in place of the spec's Fable review; FABLE_OWED line by the orchestrator.",
+      "why": "Five defects of the reviews in the fence, the switch and the sign-in path, where a wrong fix lets two databases take writes or hides a half-done sign-in; opus at high, independent review of fence and sign-in end to end on opus at high (REQUIREMENTS section 12).",
       "depends_on": [
-        "TS7AS10"
+        "TS7AS10",
+        "TS7AS04b"
+      ],
+      "covers": [
+        "Q31.5",
+        "Q31.8",
+        "Q31.9",
+        "Q31.10",
+        "Q31.11"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "bash -c 'grep -qE \"^Verify: exit 0 in [0-9.,]+ ?s\" autobuild/reports/TS7AS11a.md || { echo \"the report has no line Verify: exit 0 in <n> s of a full pnpm verify\"; exit 1; }'",
+        "pnpm test tools/standby/test packages/server/test/request-path packages/server/test/auth packages/server/test/isolation packages/server-admin/test/gate packages/server-admin/test/auth packages/db/test/connection-failure.test.ts",
+        "pnpm test tools/standby/test/fence.test.ts",
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test/switch-lost-primary.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test",
+          "timeout_s": 2400
+        },
+        "bash -c 'if pgrep -fa \"[.]tmp/standby/\"; then echo \"a private cluster is still running\"; exit 1; fi; if [ -n \"$(ls -A .tmp/standby 2>/dev/null)\" ]; then echo \".tmp/standby is not empty\"; exit 1; fi'",
+        {
+          "cmd": "pnpm rehearse:standby --gate",
+          "timeout_s": 1800
+        },
+        "bash -c 'if pgrep -fa \"[.]tmp/standby/\"; then echo \"a private cluster is still running\"; exit 1; fi; if [ -n \"$(ls -A .tmp/standby 2>/dev/null)\" ]; then echo \".tmp/standby is not empty\"; exit 1; fi'",
+        "bash -c 'l=$(grep -l \"revoke connect on database\" tools/standby/*.mjs | grep -v \"^tools/standby/fence.mjs$\"); [ -s tools/standby/fence.mjs ] && [ -z \"$l\" ] || { echo \"the fence statements are not in fence.mjs alone: $l\"; exit 1; }'",
+        "node -e \"const fs=require('node:fs');const d='tools/standby/';const g={};for(const f of fs.readdirSync(d).filter((x)=>x.endsWith('.mjs')))g[f]=[...fs.readFileSync(d+f,'utf8').matchAll(/from '\\.\\/([\\w-]+\\.mjs)'/g)].map((m)=>m[1]);const walk=(f,path)=>{if(path.includes(f)){console.error('import cycle: '+[...path,f].join(' > '));process.exit(1)}for(const n of g[f]||[])walk(n,[...path,f])};for(const f in g)walk(f,[]);console.log('no import cycle in '+Object.keys(g).length+' files')\"",
+        "bash -c 'git diff --quiet HEAD -- packages/db/src/connection-failure.ts packages/db/test/connection-failure.test.ts || { echo \"the classifier changed\"; exit 1; }'",
+        "bash -c 'if git diff HEAD -U0 -- tools/standby/test packages/server/test/request-path packages/server/test/auth packages/server-admin/test | grep -E \"^-[^-].*(expect\\(|\\.to[A-Z])\"; then echo \"an assertion of an earlier step was removed or changed\"; exit 1; fi'",
+        "bash -c 'grep -q \"TS7AS11a\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no TS7AS11a line\"; exit 1; }'",
+        "bash -c 'git diff --numstat HEAD -- \"docs/*.md\" | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed from shared documents: only added lines are allowed\"; exit 1; }'"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "e2e",
+        ".github",
+        "tools/accept",
+        "tools/kpi",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TS7AS11b",
+      "title": "Harden, the audit: role requirements, publication list, switch order, secrets; KSB5 over every command; threat model",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "A security pass over the whole engine and the open points of three isolation reviews; opus at high (no Fable builds). Kind integrate, because the milestone closes after it and main is merged then. Independent review (tenant isolation and secrets, design 5.1) on opus at high over all of tools/standby, in place of the spec's Fable review.",
+      "depends_on": [
+        "TS7AS11a"
       ],
       "covers": [
         "Q31.4",
@@ -829,8 +1000,13 @@
         "Q31.8",
         "Q31.13"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test tools/standby",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "bash -c 'grep -qE \"^Verify: exit 0 in [0-9.,]+ ?s\" autobuild/reports/TS7AS11b.md || { echo \"the report has no line Verify: exit 0 in <n> s of a full pnpm verify\"; exit 1; }'",
+        "pnpm test tools/standby tools/seed",
         "bash -c 'test -s tools/standby/test/no-leak.slow.test.ts || { echo \"no-leak.slow.test.ts is missing\"; exit 1; }'",
         {
           "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test",
@@ -843,8 +1019,9 @@
         },
         "bash -c 'if pgrep -fa \"[.]tmp/standby/\"; then echo \"a private cluster is still running\"; exit 1; fi; if [ -n \"$(ls -A .tmp/standby 2>/dev/null)\" ]; then echo \".tmp/standby is not empty\"; exit 1; fi'",
         "bash -c 'grep -q \"^## Standby copy and switch-over (track TS7A)\" docs/THREAT_MODEL.md || { echo \"docs/THREAT_MODEL.md lacks the TS7A section\"; exit 1; }'",
-        "bash -c 'grep -q \"TS7AS11\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no TS7AS11 line\"; exit 1; }'",
-        "bash -c 'git diff --numstat HEAD -- \"docs/*.md\" | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed from shared documents: only added lines are allowed\"; exit 1; }'"
+        "bash -c 'git diff --numstat HEAD -- \"docs/*.md\" | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed from shared documents: only added lines are allowed\"; exit 1; }'",
+        "bash -c 'grep -q \"TS7AS11b\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no TS7AS11b line\"; exit 1; }'",
+        "bash -c 'grep -q \"Plan changes needed:\" autobuild/reports/TS7AS11b.md || { echo \"the report lacks Plan changes needed:\"; exit 1; }'"
       ],
       "protect": [
         "CLAUDE.md",
@@ -890,7 +1067,7 @@
       "effort": "high",
       "why": "Runs and records, plus a mechanical budget edit whose every number is checked against a recorded measurement by a check; sonnet at high for the long command sequence and the start-commit worktree; no review because the checks rerun every suite and verify the timeouts; skip_verify because accept:run runs verify itself.",
       "depends_on": [
-        "TS7AS11",
+        "TS7AS11b",
         "TS7AS08"
       ],
       "covers": [
@@ -1016,6 +1193,8 @@
         "bash -c 'grep -q \"^## Final build, track TS7A\" docs/BUILD_REPORT.md || { echo \"BUILD_REPORT lacks the TS7A section\"; exit 1; }; sec=$(sed -n \"/^## Final build, track TS7A/,/^## /p\" docs/BUILD_REPORT.md); for q in Q31.1 Q31.2 Q31.3 Q31.4 Q31.5 Q31.6 Q31.7 Q31.8 Q31.9 Q31.10 Q31.11 Q31.12 Q31.13 KSB1 KSB2 KSB3 KSB4 KSB5; do echo \"$sec\" | grep -q \"$q\" || { echo \"BUILD_REPORT TS7A section misses $q\"; exit 1; }; done'",
         "bash -c 'for w in standby:migrate STANDBY_URLS STANDBY_REPLICATOR_URLS STANDBY_SOURCE_URLS SWITCH_ SERVICE_UNAVAILABLE; do grep -q \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done; for w in STANDBY_URLS STANDBY_HEARTBEAT_URL STANDBY_HOSTING_REGION; do grep -q \"$w\" .env.example || { echo \".env.example misses $w\"; exit 1; }; done'",
         "bash -c 'grep -q \"erp_replicator\" docs/HUMAN_TODO.md && grep -q \"standby-lag\" docs/HUMAN_TODO.md || { echo \"HUMAN_TODO lacks the TS7A owner lines\"; exit 1; }'",
+        "bash -c 'for w in \"--urls-from-env\" \"not set up yet\" STANDBY_SOURCE_URLS STANDBY_HOSTING_REGION fra1; do grep -q -e \"$w\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $w\"; exit 1; }; done; sec=$(sed -n \"/^## Set up the standby/,/^## [^S]/p\" docs/RUNBOOK.md); echo \"$sec\" | grep -q erp_backup || { echo \"the set-up section does not name erp_backup\"; exit 1; }; m=$(echo \"$sec\" | grep -n standby:migrate | head -1 | cut -d: -f1); i=$(echo \"$sec\" | grep -n standby:init | head -1 | cut -d: -f1); [ -n \"$m\" ] && [ -n \"$i\" ] && [ \"$m\" -le \"$i\" ] || { echo \"the set-up section does not run standby:migrate before standby:init\"; exit 1; }'",
+        "bash -c 'if git diff HEAD -U0 -- docs/HUMAN_TODO.md | grep -E \"^[+][0-9]+[.]\" | grep -v \"^[+]9[.]TS7A-[0-9]\"; then echo \"a new HUMAN_TODO item has no id 9.TS7A-<n>\"; exit 1; fi'",
         "pnpm check",
         "bash -c 'grep -q \"UI_DEFERRED: none\" autobuild/reports/TS7AS13.md || { echo \"the report lacks UI_DEFERRED: none\"; exit 1; }'",
         "bash -c 'git diff --quiet HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml pnpm-workspace.yaml vitest.config.ts || { echo \"code, a test or a tool changed\"; exit 1; }; new=$(git ls-files --others --exclude-standard -- packages apps tools templates e2e); [ -z \"$new\" ] || { echo \"new files outside this step:\"; echo \"$new\"; exit 1; }'"
