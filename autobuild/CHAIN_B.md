@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-22 04:31: PR #107 revision 2 (T12D patch 24eb4d47, applied on main 21a6bcd4, head 08cd4e27). A draft-only field is drawn again, unpublished, read-only and always empty; record access stays on the published config. builder-flow.spec.ts passes unchanged; 61 browser specs; exploit test now 20 cases; fresh independent review approved. Known low gaps (charts grouped by a new field; a button that sets only a new field reports success in live preview) noted for the owner. Waiting for CI.
+
 - 2026-12-22 03:32: PR #105 (T06C follow-up: slow test, FINDINGS, DECISIONS) merged as 1c2cd8e5, on its green CI at d7f48a99 plus a clean merge of main 691aa9ae (T14S, chain A). That merge touched none of #105's three files. PR #107 (preview fix) failed e2e in builder-flow.spec.ts:151: the preview no longer draws a draft-only field's column. That is the repair's own effect, not a flake. Sent back to T12D: draw the draft's fields, keep record access and values on the published roles, re-review. The browser test is not changed.
 
 - 2026-12-22 03:01: T13F merged (PR #106, 694a913e); the lock is released. Main merged by chain B into #107 (f5a278d9, no conflict) and #105 (d7f48a99, FINDINGS only, both sides kept); both wait for GitHub CI. No place is free (T13F was already counted as closing; 10 running).
