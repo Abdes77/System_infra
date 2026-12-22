@@ -40,9 +40,10 @@ interface Scope {
 // ---------- texts ----------
 
 const CONTROL = /\p{Cc}/u;
-const VISIBLE = /[^\s\p{Cc}\p{Cf}]/u;
+/** Neither a space nor a character that shows nothing: U+FE0F, U+3164 and U+2800 are not `\p{Cf}`. */
+const VISIBLE = /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
 /** Not `\p{Emoji}`, which holds the digits. */
-const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
+const EMOJI = /\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u20e3/u;
 
 const isBlank = (text: string) => !VISIBLE.test(text);
 

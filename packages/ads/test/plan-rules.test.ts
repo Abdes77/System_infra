@@ -430,6 +430,16 @@ for (const member of ['region', 'city', 'postalCode'] as const) {
     },
   );
 }
+// None of these is a space or a format character, and none shows anything.
+for (const [what, city] of [
+  ['a variation selector', '\ufe0f'],
+  ['a Hangul filler', '\u3164'],
+  ['an empty Braille cell', '\u2800'],
+] as const) {
+  broken('place_missing', 'meta', `a city of ${what}`, `${T}/places/0/city`, ({ place }) => {
+    place.city = city;
+  });
+}
 
 // ---------- place_radius ----------
 for (const platform of ['google', 'meta', 'microsoft', 'amazon'] as const) {
@@ -909,6 +919,17 @@ broken(
   },
   { reason: 'characters' },
 );
+broken(
+  'text_length',
+  'tiktok',
+  'names with a lone skin tone and a keycap',
+  [`${C}/name`, `${G}/name`],
+  ({ c, g }) => {
+    c.name = 'Roofs \u{1f3fd}';
+    g.name = 'Roofs 1\ufe0f\u20e3';
+  },
+  { reason: 'characters' },
+);
 broken('text_length', 'linkedin', 'names of 183 bytes', [`${C}/name`, `${G}/name`], ({ c, g }) => {
   c.name = line(61, '€');
   g.name = line(61, '€');
@@ -1334,6 +1355,11 @@ describe('valid plans', () => {
       'names of 180 bytes',
       ({ c, g }) =>
         Object.assign(c, { name: line(60, '€') }) && Object.assign(g, { name: line(60, '€') }),
+    ],
+    [
+      'tiktok',
+      'digits and signs in a name, which are no emoji',
+      ({ c }) => Object.assign(c, { name: 'Roofs #1 * 2027' }),
     ],
     ['meta', 'an emoji in a name', ({ c }) => Object.assign(c, { name: 'Roofs 🏠' })],
     [
