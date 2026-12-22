@@ -1,0 +1,148 @@
+# Spec of track TSI1: every automation as numbered versions
+
+Part 44 (`docs/REQUIREMENTS.md` section 18). Design: `docs/design/part-44.md`; **read sections 4, 5.1, 5.6 to 5.8, 6,
+7.2, 7.3 and 9.1 of it, nothing else.** Branch `claude/final-build-tsi1`. Needs TSI0 in `main`. Migrations 4400 to
+4409. Steps `TSI1S01` to `TSI1S13`. Feature keys `automations.trials`, `automations.replay` (both off).
+
+The track gives automations a place for their versions, a way to pick one for a run, a record of what
+each version did, and the staff's way to look and to put one back. It connects the first automation,
+reading facts from a tenant's website. After it, nothing runs differently: the version in use is the
+one in the code.
+
+## Where the track starts
+
+Facts checked on 22 December 2026; step 1 checks them again.
+
+- **The pattern for the tables**: `platform.template_versions` and `packages/server-admin/src/config/template-store.ts`
+  (rows that do not change); `platform.scripts.active_version_id` and `script_versions` (a pointer). `packages/config`'s
+  `publish` and `rollback` take a tenant database and `ConfigDoc`: do not use them.
+- `canonicalJson`: `@erp/workflow`, subpath `canonical`. Hashes: `@noble/hashes`.
+- **Definer functions**: `packages/db/migrations/platform/1901_script_api.sql` is a good example. `platformApi()` in
+  `packages/db/src/platform-api.ts`; interface in `packages/db/src/contract.ts`. It uses its own connections: a
+  tenant transaction cannot include a call.
+- **Tick**: `packages/server-admin/src/fleet/tick.ts`, `FleetPart { name, run(ctx) }`; the names are the closed list
+  `FleetPartName`. `claimSlot`, `takeLease`, `releaseLease` in `fleet/cursors.ts`. Cron and worker call the tick
+  already; the cron leaves it at most 12 seconds together with all other parts.
+- **Audit by the system**: `AUTO_AUDIT = { source: 'auto', staffId: null }` in `packages/server-admin/src/credits/audit.ts`.
+- **Staff permission and procedures**: `STAFF_PERMISSIONS` in `packages/api-contract-admin/src/roles.ts`; the pattern
+  of `packages/server-admin/src/procedures/rollouts.ts`; `docs/HOWTO.md`, "Add a staff permission".
+- **The first automation**: job `knowledge.extract` (`packages/server/src/knowledge/jobs.ts`), `runKnowledgeExtract`
+  in `extract.ts`. The request is built by `extractionInput(input)` in `model.ts` from
+  `EXTRACTION_SYSTEM_PROMPT` and `RECORD_FACTS_TOOL.description`; `askForFacts(input, ask)` calls the model;
+  `verifyFacts(proposed, page)` of `@erp/knowledge` checks. Written with `ctx.commit(storeWebsiteFacts(...))`. The model and
+  the text are not recorded today. A person's change sets `edited_by` on `tenant.knowledge_items` (also when only the
+  order changed), archiving by a person too; `removeSource` archives without it.
+
+## Rules every step of this track follows
+
+Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so that you need not search:
+
+- Tenant data only through `getTenantDb(tenantId)`; writes only through `commitChange`, or inside the
+  write of the automation's own `commitChange`; ids from `newId()`; times in UTC; money in minor units with
+  a currency code; filters are JSON. No SQL names a platform table and a tenant table together: the
+  two may be in different databases.
+- A migration is additive, named `NNNN_words.sql`, in the numbers of this track, and never edited after it
+  was applied. A tenant table starts its key with `tenant_id`, calls `tenant_fn.protect`, gets a line
+  in `TENANT_TABLES` and a row factory in `packages/db/test/tenant-rows.ts`. A platform table that names a
+  tenant goes into `RESTORE_OUTSIDE` (`packages/server-admin/src/restore/outside.ts`) and into the tenant's
+  deletion (`packages/server-admin/src/procedures/delete.ts`).
+- A definer function in `platform_api` needs the interface and wrapper of `@erp/db`, an entry in
+  `packages/server/test/isolation-inputs/platform-api.ts`, and the lists of
+  `packages/db/test/contract/platform-api.test.ts` (a frozen list that grows: clause and reason to
+  `docs/DECISIONS.md`, `pnpm contract:record`).
+- Staff-only code stays in the four staff packages. New feature keys start off. Built-in text comes
+  from a catalog. No screen is built.
+- A job lasts at most 20 seconds in every queue (`RUN_LIMIT_MS`, `packages/jobs/src/run.ts`).
+- Nothing this track adds may stop a hosted app from starting.
+- Copy nothing from the projects `CLAUDE.md` lists. Fix the code, never weaken a test.
+- **Models** (`autobuild/COORDINATION.md` section 13): reading and searching: Sonnet. A step that follows this
+  spec in one package with tests named: Sonnet, medium. A step on the database, on concurrency or across
+  packages, or one that failed once: Opus, high. A review: an agent that did not see the work, Opus, high.
+  **Review F** below: Fable, high, before the merge, only while the account's Fable usage of the week is
+  under 70 %; above that the review runs on Opus and a line goes to `autobuild/FABLE_OWED.md`.
+- Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`;
+  one full `pnpm verify` ends the track. Start the database with `pg_ctlcluster 16 main start`.
+
+## Requirements
+
+**Q44.201 Tables.** `4400_automations.sql` (platform: `automations`, `automation_versions`, `automation_events`,
+`automation_switches`), `4401_automation_api.sql` (platform: `automation_totals` and the functions),
+`4402_automation_units.sql` (tenant). Columns and rules of design section 6. Only `state` and `limits_rev` of a version can be
+updated, by column grants; events are insert only. `tenant.automation_units` is a counter like
+`workflow_usage` (restore class `counter`), so it is written without an audit row of its own.
+
+**Q44.202 Registering.** `registerAutomation(def, server)` at import time of the automation's module. The tick part
+`automations` compares each definition's base with the stored versions: new content becomes a version with origin
+`code`. When the version in use came from code, the new one is in use at once and the old one `previous`; otherwise it is
+`ready`. `format` higher than stored: `upgrade` for the version in use and the previous one, as new
+versions; not possible: the base is in use. Two processes at once: one version is written (unique hash). The admin app must
+know the definitions: they are exported by `@erp/server` as data, without the code that runs them.
+
+**Q44.203 Picking.** `withVersion` of design 7.2. One call `automation_state(key, tenant)` per run, contents kept in memory by key and
+number (at most 200). `takesPart` comes from the feature key. Until TSI3 there is no trial and `arm` is null. The platform
+does not answer: the run fails and is repeated like every job; it does not go on with a guess. The state is
+missing (not registered yet): the base, number 0. `freeze` and `base` are part of the state, so they work with the next run.
+
+**Q44.204 The record.** `noteRun(tx, outcome)` inserts or updates the unit's row in the automation's own
+transaction. A failed run writes the row in a transaction of its own. The unit is the automation's text, at most 120
+characters, with no personal data (an id). The label `<key>@<number>` goes into the automation's own run record where it has one.
+
+**Q44.205 Totals.** After the transaction `withVersion` computes the tenant's totals of the unit's day from
+`automation_units` and calls `automation_totals_put`; `seq` is runs plus finished units plus grades, and a lower one
+changes nothing. A failure of this call is logged and does not fail the run. The daily job
+`automations.results` (schedule once a day, only for tenants with rows of the last 60 days) asks
+`server.results` for units that became finished, writes them, and puts the days again: it also repairs what a kill left out.
+
+**Q44.206 Limits of the code.** `PickedVersion.mayAct` calls `mayAct` with the staff limits
+`{ rev: 0, values: {}, complete: false }` until TSI2, counts touches in the unit's row, and answers. The automation does its safe
+thing when refused.
+
+**Q44.207 Staff.** Router `automations` of design 7.3, rows of TSI1. `write` checks with `checkContent` and stores a version `written`; it
+does not put it in use. `putBack` takes a version that was in use before (state `kept` or `returned`), the expected `rev` and
+a reason of 3 to 500 characters. `switch` takes scope all, automation or tenant. All changes are
+compare-and-set on `rev`, an event, and a staff audit row. A `returned` version is put back only with `confirm: true`.
+
+**Q44.208 The first automation.** `knowledge.extract`, unit: the page. Parts: `look_for` (text), `wording` (text),
+`tool_hint` (text). The base is today's text cut into parts, so that the request built from it is **byte for byte**
+the one of before; the rules about data and about what never to do stay in the fixed frame. Acts: `store_fact`. Limits: `facts_per_page` (most, staff),
+`fact_not_on_page` (never, fixed; `verifyFacts` gives the fact). Figures: `kept` (share, more, after 336 hours, names the
+winner): facts of the page that no person edited or archived; `readable` (share, more, after 1 hour).
+
+**Q44.209 The recipe.** `docs/HOWTO.md`, "Make an automation improvable": what is a part and what is fixed, the unit, acts and
+limits, figures, the byte-for-byte test, the files; at most 60 lines. TWS4, TCH and part 39 will follow it.
+
+**Q44.210 Deletion, retention.** Units and totals older than 180 days are deleted by the daily cleanup; a deleted
+tenant leaves nothing in the three platform tables that name one.
+
+## KPIs
+
+| KPI | Target | How |
+| --- | --- | --- |
+| KSI 9 the same requests with the base | 100 % of 200 recorded inputs | a test in `packages/server/test/automations/` against requests stored **before** step 8 |
+| KSI 5, part 1: picking, 5,000 tenants, 10 automations | p95 ≤ 10 ms | `node tools/kpi/automations-server.mjs --only KSI5 --part pick --gate` |
+| KSI 11 runs after a switch that do not follow it | 0 of 1,000 | `… --only KSI11 --gate` |
+| Kills between the four points of a run (picked, committed, totals, done), and every run twice | units and totals equal the work done in 500 of 500 | `… --only KSI3 --part units --gate` |
+| K1, K2 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+
+## Out of scope
+
+Trials and returning by itself (TSI3), staff limits (TSI2), cases (TSI2), inbox and advertising (TSI5, TSI6), `packages/server/src/inbox/**`
+(three tracks work there), screens. The lines for `autobuild/UI_DEFERRED.md` are in design section 11.
+
+## Step outline
+
+| Step | Title | Kind | Produces and proof | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TSI1S01 | Check what is there | docs | The facts above checked by a Sonnet agent, differences noted in the track's plan; the other branches that touch `knowledge/` named | Sonnet medium | none | all |
+| TSI1S02 | Requests of today | test | 200 inputs and their requests stored as fixtures, protected from then on | Sonnet medium | Opus high | KSI 9 |
+| TSI1S03 | Platform tables and functions | build | 4400, 4401, wrappers, inputs, lists; `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k1 --gate` | Opus high | **Review F** (with S06: isolation of the definer functions, and picking) | Q44.201 |
+| TSI1S04 | Units | build | 4402, lists, factories; same commands | Opus high | Opus high | Q44.201 |
+| TSI1S05 | Registering | build | `register.ts`, the tick part, code changes and formats, 20 processes at once | Opus high | Opus high | Q44.202 |
+| TSI1S06 | Picking and the record | build | `with-version.ts`, `note.ts`, `totals.ts`; kill points as fixed cases | Opus high | **Review F** (one review for S03 and S06) | Q44.203 to Q44.206 |
+| TSI1S07 | Results and cleanup | build | `automations.results`, retention, deletion of a tenant | Opus high | Opus high | Q44.205, Q44.210 |
+| TSI1S08 | The first automation | build | `knowledge/automation.ts`, `model.ts` built from parts, KSI 9 | Opus high | Opus high | Q44.208 |
+| TSI1S09 | Staff permission and procedures | build | Contract, router, roles, matrix rows first; `pnpm test packages/server-admin packages/api-contract-admin` | Opus high | **Review F** (permission) | Q44.207 |
+| TSI1S10 | Isolation | harden | Inputs and job inputs of K1, K2, by an agent that did not see the work | Opus high | Opus high | K1, K2 |
+| TSI1S11 | Measurements | test | `tools/kpi/automations-server.mjs` with the three measurements above | Opus high | Opus high | KPIs |
+| TSI1S12 | Licences and acceptance | accept | `pnpm accept:run --only verify,check:selftest --strict`, KPIs, `docs/KPI_LOG.md` | Sonnet medium | none | all |
+| TSI1S13 | Documents | docs | The recipe, ARCHITECTURE, DECISIONS, `UI_DEFERRED.md`; "Deploy: migrations 4400 to 4402 run; nothing behaves differently" | Sonnet medium | none | Q44.209 |

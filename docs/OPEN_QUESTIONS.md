@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Eight owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and C15 to C18 at the end of this file (added 22 December 2026). C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Twelve owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C15 to C18 and C44.1 to C44.4 (added 22 December 2026). C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -43,3 +43,12 @@ Recorded for when the owner is back; each has the default that is built until he
 - **C16. Does the export to other systems (TINT, TINT2, paused by the owner on 21 December 2026) resume?** Default: it stays paused until he says so; the tracks that need it (TCH) wait.
 - **C17. Which company provides voice for the assistant** (speech to text and back)? Default: chosen by the design of part 46 among providers with an EU region, behind a replaceable adapter; its key is asked for in `docs/HUMAN_TODO.md`.
 - **C18. May a plain working screen be built before the mock-ups, where a part cannot be tried without one** (the assistant's button and panel, the staff pages for offers and plans)? Default: yes, from the existing design system, replaced when the mock-up comes (`docs/REQUIREMENTS.md` section 23).
+
+### Part 44, automations that improve themselves
+
+Numbered by part, because several parts are designed at the same time (`docs/design/part-44.md`, section 14).
+
+- **C44.1. Which hard limits hold for each automation?** Section 17 of the requirements gives this list to staff. Default: until staff have written the limits of an automation, a better version is tried and shown to them, and does not replace the old one by itself. A suggested list is offered to them as a draft.
+- **C44.2. May a tenant's own past cases be used to try a new version inside that tenant?** Nothing but counts and grades leaves the tenant. Default: yes, built with its own feature key (`automations.replay`), which stays off until the customer contract says so; without it, new versions are tried on invented cases only.
+- **C44.3. How much may the improver spend on AI in a month?** Default: 100 US dollars for all automations together, changed by staff; at the amount it stops until the next month. It starts switched off.
+- **C44.4. After a new version has won, may the old one keep 10 % of the cases for 14 days?** Only while both run can it be seen that the new one falls below the old one. Default: yes.
