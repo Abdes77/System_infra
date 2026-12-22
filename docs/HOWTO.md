@@ -1587,3 +1587,29 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
+## Raise the Google Ads API version
+
+The package is `packages/ads-wire-google` (what it does: `docs/ARCHITECTURE.md`, "Google Ads wire"). It is on
+`v26`. `src/wire.ts` is never changed here: it is the frozen contract.
+
+1. **Release notes.** Read Google's release notes (<https://developers.google.com/google-ads/api/docs/release-notes>)
+   for every version from ours to the new one, and the end days
+   (<https://developers.google.com/google-ads/api/docs/sunset-dates>). Note what touches an operation, an error
+   code or a field, and add it to `docs/research/advertising-wire-google.md`.
+2. **Definitions.** Download the two definition documents, the first with the new version in its address
+   (`https://googleads.googleapis.com/$discovery/rest?version=v<n>` and
+   `https://datamanager.googleapis.com/$discovery/rest?version=v1`) into `.tmp/`, and run
+   `node packages/ads-wire-google/test/extract-fields.mjs <ads.json> <datamanager.json>`, then
+   `pnpm exec biome check --write packages/ads-wire-google/test/fixtures/v26-fields.json` (the file keeps its name).
+3. **Constants.** `API_VERSION` in `src/request.ts` (`wire.apiVersion` in `src/index.ts` is that constant) and
+   `apiVersionSunset` in `src/index.ts`: the first day of the month Google names.
+4. **Addresses in the tests.** Change `/v26/` in `test/fields.ts` and in the fixtures, and the `v26` that other
+   test files name themselves (error types, addresses; `test/account-of.test.ts` also has `v25` as "another version").
+5. **Run** `pnpm test packages/ads-wire-google`. An unknown name shows a field or value that is gone or renamed.
+   The extract holds names only, so a changed meaning does not show there: step 1 is for that.
+6. **Fixtures.** Read the pages of the changed operations again. For every shape that changed, write the fixture
+   from the new page first, see it fail, then change the code. Set `read` (and `page`, `confirmed`) in the
+   fixtures, and page, day and note in `src/notes.ts`. No fixture is deleted.
+7. **Live check.** Run `node tools/ads/live-google.mjs` when it exists (TADG2 builds it), see `docs/HUMAN_TODO.md`,
+   TADG-1. Then `pnpm verify`, and add a line to `docs/DECISIONS.md`.

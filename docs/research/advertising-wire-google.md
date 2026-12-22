@@ -872,3 +872,12 @@ One line per shape a live check must confirm. Until then the safe reading above 
 - That a credit already on an account budget is added to a newly proposed limit, and what Google does with a proposed limit below the amount served (C14).
 - The time zone of `approvedStartDateTime` and `approvedEndDateTime` (googleAds.readAccountBudget); for proposals it is the account's.
 - How soon a new account is in `customer_client` (manager.findAccounts).
+
+## 8. Found while building
+
+Where the package as built differs from the text above, and two points the list in section 7 lacks.
+
+- **Interests (OP6).** The safe reading of OP6 would send `userInterest` with the ad group. The wire does not: it refuses every entry in `targeting.targets` (`target_not_supported`), also in `createCampaign`, so that no paused campaign is left without its ad group.
+- **Results in one request (sendResults).** Google takes 2,000 events; the gate takes a body of 262,144 bytes, so the wire takes 450 results (`maxResults`).
+- **`setBudget` (OP3).** The wire sends both operations. The plan of step TADGS10 said to build only the first if Google refuses the second; this document says never to send the first alone. A live check that shows a refusal needs that decision (`docs/HUMAN_TODO.md`, TADG-1).
+- **A live check also looks at:** whether Google ever gives a negative conversion value (it makes a page of `readFigures` unreadable), and whether a page of `listLeads` can hold a lead whose form belongs to another account (it makes the page unreadable).
