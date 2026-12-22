@@ -319,6 +319,42 @@ export async function runDirectly(
   return job.handler(ctx);
 }
 
+export interface SeededDeliveries {
+  endpointId: string;
+  /** How many rows; default 1. */
+  rows?: number;
+  /** Default `queued`. */
+  status?: string;
+  /** Default: now. */
+  createdAt?: Date;
+  nextAt?: Date | null;
+  outboxId?: string | null;
+}
+
+/** Writes delivery rows as they are given, without a job; resolves to their ids. */
+export async function seedDeliveries(db: TenantDb, input: SeededDeliveries): Promise<string[]> {
+  const ids = Array.from({ length: input.rows ?? 1 }, () => newId());
+  await inChange(db, (tx) =>
+    tx.query(
+      `insert into tenant.webhook_deliveries (tenant_id, id, endpoint_id, event_id, topic, status,
+         created_at, next_at, outbox_id)
+       select $1::uuid, x, $3::uuid, x, 'record.updated', $4, $5::timestamptz, $6::timestamptz,
+              $7::uuid
+         from unnest($2::uuid[]) as x`,
+      [
+        tx.tenantId,
+        ids,
+        input.endpointId,
+        input.status ?? 'queued',
+        input.createdAt ?? new Date(),
+        input.nextAt ?? null,
+        input.outboxId ?? null,
+      ],
+    ),
+  );
+  return ids;
+}
+
 /** Lets nobody through before `count` callers have arrived. */
 export function meeting(count: number): () => Promise<void> {
   let arrived = 0;

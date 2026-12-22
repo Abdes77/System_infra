@@ -11,6 +11,7 @@ import { feedExpireJob } from './feed/expire-job.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
 import { staffAccessStarted } from './staff-access.ts';
 import { usageSweepJob } from './usage-sweep.ts';
+import { webhookPauseAlert } from './webhooks/pause-alert.ts';
 
 /** The time one call of the route may still use. */
 export interface Budget {
@@ -39,6 +40,8 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
   'signin.policy_changed': async (event) => {
     await applyPolicy(event.tenantId);
   },
+  // The platform paused a webhook (`webhooks.deliver`): its administrators are told by mail.
+  'webhook.pause': webhookPauseAlert,
 };
 
 /** The rows one batch of the outbox job claims. */

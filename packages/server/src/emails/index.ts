@@ -61,6 +61,11 @@ import {
   staffAccessSubject,
 } from './staff-access.tsx';
 import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx';
+import {
+  WebhookPausedEmail,
+  type WebhookPausedEmailProps,
+  webhookPausedSubject,
+} from './webhook-paused.tsx';
 
 /** The address check of the sending code (tenant mail, workflow emails), for other senders. */
 export { plausibleAddress } from '../email/sender.ts';
@@ -87,6 +92,7 @@ export type {
   SignInCodeEmailProps,
   StaffAccessEmailProps,
   TestEmailProps,
+  WebhookPausedEmailProps,
 };
 
 async function message(to: string, subject: string, element: ReactElement): Promise<EmailContent> {
@@ -166,6 +172,18 @@ export function domainFailedMessage(
     to,
     domainFailedSubject(props.domain, props.lang),
     createElement(DomainFailedEmail, props),
+  );
+}
+
+/** The alert that the platform paused a webhook, ready for `sendEmail`. */
+export function webhookPausedMessage(
+  to: string,
+  props: WebhookPausedEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    webhookPausedSubject(props.tenant, props.lang),
+    createElement(WebhookPausedEmail, props),
   );
 }
 

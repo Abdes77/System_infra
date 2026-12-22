@@ -434,6 +434,8 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // T08ES06's email step of a workflow: tenant mail to addresses its formulas compute (part 8,
     // 2.38), so it is external.
     'packages/server/src/workflows/steps/email.ts': ['tenant:external'],
+    // T09ES05's alert to a tenant's admins that a webhook was paused (design part 9, 2.19).
+    'packages/server/src/webhooks/pause-alert.ts': ['tenant:member'],
   };
 
   it('names platform: true or a tenant with its audience in every call', () => {

@@ -13,14 +13,22 @@
 // delivery, B's and C's deliveries and endpoints, and two more deliveries of A name B's and C's
 // endpoint. The receiver gets one call: A's record, signed with A's secret. `produced` asserts
 // that and returns what was received, body and headers.
+//
+// `on.webhook.pause` mails the admins of a paused endpoint's workspace. A, B and C each have an
+// endpoint; A's events name A's, B's and C's, one with B's tenant beside A's endpoint. Only A's
+// owner is mailed, about A's endpoint; no mail goes to B's or C's admins.
+//
+// `webhooks.cleanup` deletes and ends old deliveries. B and C hold deliveries made 100 days ago,
+// which a run of A must leave; A has one old, one without an endpoint and one stuck.
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { publishedConfig } from '../../src/workflows/principal.ts';
 import { inChange } from '../inbox/support.ts';
 import { signedWith, startWebhookReceiver, type WebhookReceiver } from '../webhooks/receiver.ts';
-import { addEndpoint, deliveriesOf, queueDelivery } from '../webhooks/support.ts';
-import type { JobInputs } from './types.ts';
+import { addEndpoint, deliveriesOf, queueDelivery, seedDeliveries } from '../webhooks/support.ts';
+import type { JobCaseIds, JobInputs } from './types.ts';
 
 /** Endpoint id -> its name, of all three tenants. */
 const names = new Map<string, string>();
@@ -91,7 +99,116 @@ const deliverJob = (payload: Record<string, string>) => ({
   payload,
 });
 
+/** Tenant id -> its endpoint of the pause case. */
+const paused = new Map<string, string>();
+/** When the pause case wrote its events. */
+let pausedSince = 0;
+
+async function pausedEndpoint(tenantId: string, mark: string): Promise<void> {
+  const id = await addEndpoint(getTenantDb(tenantId), {
+    name: `${mark} paused`,
+    events: ['webhooktest.nothing'],
+    status: 'paused',
+  });
+  paused.set(tenantId, id);
+}
+const pausedOf = (tenantId: string): string => {
+  const found = paused.get(tenantId);
+  if (!found) throw new Error(`no endpoint was made for tenant ${tenantId}`);
+  return found;
+};
+
+const DAY_MS = 86_400_000;
+/** A's rows of the cleanup case: what must be deleted, and what must end stuck. */
+let cleanable: { gone: string[]; stuck: string } = { gone: [], stuck: '' };
+
+/** A delivery made 100 days ago, of a new endpoint of the tenant. */
+async function oldDelivery(tenantId: string, mark: string): Promise<string> {
+  const db = getTenantDb(tenantId);
+  const endpointId = await addEndpoint(db, {
+    name: `${mark} old`,
+    events: ['webhooktest.nothing'],
+  });
+  const createdAt = new Date(Date.now() - 100 * DAY_MS);
+  const [id] = await seedDeliveries(db, { endpointId, status: 'delivered', createdAt });
+  return id as string;
+}
+
+const cleanupJob = (payload: Record<string, string>) => ({
+  topic: 'job.webhooks.cleanup',
+  payload,
+});
+
 export const jobs: JobInputs = {
+  'on.webhook.pause': {
+    setup: async ({ b, c }) => {
+      await pausedEndpoint(b.tenantId, b.subdomain);
+      await pausedEndpoint(c.tenantId, c.subdomain);
+    },
+    prepare: async ({ a }) => pausedEndpoint(a.tenantId, a.subdomain),
+    events: ({ a, b, c }: JobCaseIds) => {
+      pausedSince = Date.now();
+      const endpointId = pausedOf(a.tenantId);
+      return [
+        { topic: 'webhook.pause', payload: { endpointId, reason: 'failing' } },
+        {
+          topic: 'webhook.pause',
+          payload: { endpointId: pausedOf(b.tenantId), reason: 'failing' },
+        },
+        {
+          topic: 'webhook.pause',
+          payload: { endpointId: pausedOf(c.tenantId), reason: 'role_gone' },
+        },
+        // The tenant named in the payload is never the tenant of the job.
+        {
+          topic: 'webhook.pause',
+          payload: { endpointId, reason: 'role_gone', tenantId: b.tenantId, userId: b.ownerId },
+        },
+      ];
+    },
+    produced: async ({ a, b, c }) => {
+      const mail = await readFakeInboxSince(a.ownerEmail, pausedSince);
+      // Control: the two events that name A's endpoint were mailed to A's owner.
+      const own = mail.filter((m) => m.text.includes(`${a.subdomain} paused`));
+      if (own.length !== 2 || mail.length !== 2) {
+        throw new Error(`on.webhook.pause: A's owner got ${own.length} mails of ${mail.length}`);
+      }
+      for (const other of [b.ownerEmail, `owner.${c.subdomain}@example.test`]) {
+        const got = await readFakeInboxSince(other, pausedSince);
+        if (got.length > 0) throw new Error(`on.webhook.pause: ${other} got ${got.length} mails`);
+      }
+      return mail;
+    },
+  },
+  'webhooks.cleanup': {
+    setup: async ({ b, c }) => {
+      await oldDelivery(b.tenantId, b.subdomain);
+      await oldDelivery(c.tenantId, c.subdomain);
+    },
+    prepare: async ({ a }) => {
+      const db = getTenantDb(a.tenantId);
+      const old = await oldDelivery(a.tenantId, a.subdomain);
+      const [orphan] = await seedDeliveries(db, { endpointId: newId(), status: 'held' });
+      const endpointId = await addEndpoint(db, { events: ['webhooktest.nothing'] });
+      const nextAt = new Date(Date.now() - 2 * DAY_MS);
+      const [stuck] = await seedDeliveries(db, { endpointId, nextAt });
+      cleanable = { gone: [old, orphan as string], stuck: stuck as string };
+    },
+    events: ({ b, c }) => [
+      cleanupJob({}),
+      cleanupJob({ tenantId: b.tenantId }),
+      cleanupJob({ tenantId: c.tenantId }),
+    ],
+    produced: async ({ a }) => {
+      const rows = await deliveriesOf(getTenantDb(a.tenantId));
+      const left = rows.filter((d) => cleanable.gone.includes(d.id));
+      const stuck = rows.find((d) => d.id === cleanable.stuck);
+      if (left.length > 0 || stuck?.status !== 'expired' || stuck.lastCode !== 'stuck') {
+        throw new Error(`webhooks.cleanup: A kept ${left.length} rows, stuck is ${stuck?.status}`);
+      }
+      return null;
+    },
+  },
   'webhooks.fanout': {
     setup: async ({ a, b, c }) => {
       await endpointOf(b.tenantId, b.subdomain, a.sharedTypeId);
