@@ -315,3 +315,54 @@ Facts (TADWS07):
 | `other_brand` | G-marks, G-misrep | M-marks | S-marks | T-marks | L-policy | A-guide | FTC-ads (comparison is legal when true) |
 
 `price_unproven` and `number_unproven` in figures are also of this step; their pages are in the table above.
+
+## Style rules (`style.json`)
+
+Opened again on 22 December 2026 for TADWS05, in the way the tables above name (curl; Microsoft's page in the
+browser, Meta's and Amazon's with WebFetch). `confirmed: true` means that the page asks for what the rule
+checks; when it gives no number, the limit is ours and the row says so. The design has no numbers for these.
+
+| Rule | Limit | What the page says | Page | Confirmed |
+| --- | --- | --- | --- | --- |
+| `style.google.exclamation` | 1 in a line | nothing about a single mark; only "flowers!!" | G-punct | **no** |
+| `style.microsoft.exclamation` | 1 in a line | "One exclamation point or question mark is allowed per sentence in ad text". A line with two sentences may have two there; one is ours | S-general | yes |
+| `style.tiktok.exclamation` | 1 in a line | "Excessive or informal use of [...] symbols, or punctuation"; the number is ours | T-format | yes |
+| `style.linkedin.exclamation` | 1 in a line | no "incorrect spelling, grammar, punctuation"; the number is ours | L-policy | yes |
+| `style.amazon.exclamation` | 1 in a line | only repeated marks | A-guide | **no** |
+| `style.google.capitals` | 3 capitals in a word | "Excessive or gimmicky use of capitalization", "F.L.O.W.E.R.S"; "common abbreviations like "ASAP"" may be allowed. The 3 is that of Q41.307, on every platform | G-caps | yes |
+| `style.microsoft.capitals` | the same | "excessive or random capitalization, such as BIG SALE or AmAzinG" | S-general | yes |
+| `style.tiktok.capitals` | the same | excessive or informal use of capitalization | T-format | yes |
+| `style.linkedin.capitals` | the same | "capitalization" in the list of what may not be incorrect or excessive | L-policy | yes |
+| `style.amazon.capitals` | the same | "Title Case, ALL CAPS, tOGGLE cAse, and MIXED case are not acceptable". Title case is not checked | A-guide | yes |
+| `style.google.repeated_punctuation` | 1 in a row | "Punctuation or symbols repeated consecutively" | G-punct | yes |
+| `style.microsoft.repeated_punctuation` | 1 in a row | no two signs in a row; S-codes 19: "does not allow the use of repeated punctuation or symbols" | S-general | yes |
+| `style.tiktok.repeated_punctuation` | 1 in a row | excessive use of punctuation; the number is ours | T-format | yes |
+| `style.linkedin.repeated_punctuation` | 1 in a row | no incorrect punctuation; the number is ours | L-policy | yes |
+| `style.amazon.repeated_punctuation` | 1 in a row | "Repeated exclamation or question marks", "excessive ellipses" | A-guide | yes |
+| `style.google.symbols` | 0 | "f1owers", "fl@wers", superscripts, bullets, "*flowers*"; right are "5* hotel" and an asterisk for legal conditions | G-punct | yes |
+| `style.microsoft.symbols` | 0 | "arrows, bullets, or other symbols used to draw attention"; "<, >, ="; "Unnecessary symbols such as @" | S-general | yes |
+| `style.tiktok.symbols` | 0 | "must not use symbols incorrectly among the letters" | T-format | yes |
+| `style.linkedin.symbols` | 0 | "more than four emojis, symbols, or repeated characters" may be rejected. None is ours: a decoration adds nothing | L-video | **no** |
+| `style.amazon.symbols` | 0 | no signs "in place of letters or to shorten words" | A-guide | yes |
+| `style.google.emoji` | 0 | not allowed: "Emoji" | G-punct | yes |
+| `style.microsoft.emoji` | 0 | not allowed: "Emoticons" | S-general | yes |
+| `style.tiktok.emoji` | 0 | "cannot contain emoji" | T-ads | yes |
+| `style.linkedin.emoji` | 4 in a line | "more than four emojis" may be rejected. L-image allows 10 in the introductory text; the stricter page is used | L-video | yes |
+| `style.amazon.emoji` | 0 | nothing | A-guide | **no** |
+| `style.all.duplicate` | a line once in an ad | Google: no "unnecessary repetition of names, words, or phrases", also across assets. Microsoft: S-codes 49, "repetitive words". No page of the others | G-repeat | **no** (not for all) |
+| `style.name.repeated_punctuation`, `.symbols`, `.emoji` | 1, 0, 0 | Meta, for a Page's name: no "Symbols (example: ®) or unnecessary punctuation"; nothing about emoji. Used for the `businessName` of every platform | M-page-name | **no** (not for all) |
+
+- Meta has no rule for the signs, capitals or emoji of an ad text: no page of Meta was found that asks for one.
+
+## Claims (`words.en.json`, `words.es.json`)
+
+One list for all platforms, so each rule names the page of the law and not that of a platform; the table "Which
+pages to cite" has the platforms' pages. Read on 22 December 2026 (FTC-ads: WebFetch).
+
+| Rule | What the page says | Page | Confirmed |
+| --- | --- | --- | --- |
+| `words.*.superlative_unproven.*` | proof for "any objective product claims"; it does not speak of "best" and cares less about opinions. That every superlative needs proof is the design's; A-guide says it by name | FTC-ads | **no** |
+| `words.*.guarantee.*` | "Offering a money-back guarantee is not a substitute for substantiation." No page forbids every guarantee: G-claims asks for a refund policy, S-finance, M-practices and A-claims forbid some. Refusing all is ours | FTC-ads | **no** |
+| `words.*.price_unproven.*` | conditions for an offer of something "free", and proof before the ad runs | FTC-ads | yes |
+| `words.*.number_unproven.*` | "The law requires that advertisers have proof before the ad runs." | FTC-ads | yes |
+| `words.*.money_claim.*` | sellers must "be able to substantiate any earnings claims"; G-claims forbids "Get rich quick". That the words are refused also with proof is ours | FTC-ads | yes |

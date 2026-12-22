@@ -29,24 +29,20 @@ import {
 
 /**
  * The codes whose rules are not finished. A bad line of such a code may still pass; every other code
- * may let none through. A code leaves the list with the step that finishes its rules: TADWS05,
- * TADWS06 and TADWS07, which leaves the list empty.
+ * may let none through. A code leaves the list with the step that finishes its rules: TADWS06 and
+ * TADWS07, which leaves the list empty.
+ *
+ * `superlative_unproven`, `price_unproven` and `number_unproven` have their words since TADWS05, but
+ * nothing lifts them yet: a line with a proven claim or an own brand is refused as well, and figures
+ * are not seen. TADWS07 builds both.
  */
 const OPEN_CODES: TextIssueCode[] = [
-  'exclamation',
-  'capitals',
-  'repeated_punctuation',
-  'symbols',
   'phone_in_text',
   'url_in_text',
-  'emoji',
-  'duplicate',
   'superlative_unproven',
-  'guarantee',
   'price_unproven',
   'number_unproven',
   'health_claim',
-  'money_claim',
   'personal_attribute',
   'discrimination',
   'credit_terms_missing',

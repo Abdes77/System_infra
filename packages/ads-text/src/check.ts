@@ -12,6 +12,11 @@
 import { offsetBeyond, textLength } from './count.ts';
 import { hiddenCharacters } from './hidden.ts';
 import { FIELD_ORDER, lengthRules } from './lengths.ts';
+import { foldLine, wordFinder } from './match.ts';
+import styleRules from './rules/style.json' with { type: 'json' };
+import wordsEn from './rules/words.en.json' with { type: 'json' };
+import wordsEs from './rules/words.es.json' with { type: 'json' };
+import { capitalWordsOf, lineKey, type StyleRule, styleExcess, styleInput } from './style.ts';
 import type {
   AdsPlatform,
   AdText,
@@ -21,8 +26,10 @@ import type {
   TextIssue,
   TextIssueCode,
   TextKind,
+  TextRule,
 } from './types.ts';
 
+type WordsRule = Extract<TextRule, { kind: 'words' }>;
 type LengthRule = ReturnType<typeof lengthRules>[number];
 
 /** The languages with word rules. A text in any other language is `not_supported`. */
@@ -39,6 +46,8 @@ interface Context {
   lines: Readonly<Record<TextField, readonly string[]>>;
   /** The length rules of the platform and kind; the main rule of a field comes first. */
   lengths: readonly LengthRule[];
+  /** The words that may stand in capitals, as written. */
+  capitalWords: ReadonlySet<string>;
 }
 interface Line {
   field: TextField;
@@ -50,6 +59,17 @@ interface Line {
 type Found = Omit<TextIssue, 'field' | 'index'>;
 type LineCheck = (line: Line, context: Context) => Found[];
 type TextCheck = (context: Context) => TextIssue[];
+
+const STYLE_RULES = styleRules as StyleRule[];
+const WORD_RULES = ([wordsEn, wordsEs].flat() as WordsRule[]).map((rule) => ({
+  rule,
+  find: wordFinder(rule.words, rule.match),
+}));
+/** The id of a rule for `businessName` alone begins so: `TextRule` has no member for a field. */
+const NAME_RULE = 'style.name.';
+
+const isFor = ({ platforms }: { platforms: AdsPlatform[] | 'all' }, platform: AdsPlatform) =>
+  platforms === 'all' || platforms.includes(platform);
 
 const FIELDS = Object.keys(FIELD_ORDER) as TextField[];
 
@@ -97,6 +117,88 @@ const controlCharacter: LineCheck = ({ field, text }) =>
       }),
     );
 
+/** A name has rules of its own; the other fields have those of the platform. */
+const style: LineCheck = ({ field, text }, { platform, capitalWords }) => {
+  const isName = field === 'businessName';
+  const input = styleInput(text, isName, capitalWords);
+  return STYLE_RULES.filter(
+    (rule) => isFor(rule, platform) && rule.id.startsWith(NAME_RULE) === isName,
+  ).flatMap((rule) =>
+    styleExcess(rule, input).map(
+      ({ from, to, count }): Found => ({
+        code: rule.check,
+        severity: rule.severity,
+        from,
+        to,
+        ruleId: rule.id,
+        params: { count, max: rule.max },
+      }),
+    ),
+  );
+};
+
+/** Claims. A name is not checked for them: a legal name may hold one ("Best Roofing"). */
+const words: LineCheck = ({ field, text }, { platform, language, categories }) => {
+  if (field === 'businessName') return [];
+  const line = foldLine(text);
+  return WORD_RULES.filter(
+    ({ rule }) =>
+      isFor(rule, platform) &&
+      rule.languages.includes(language) &&
+      (rule.categories === 'all' || rule.categories.some((one) => categories.includes(one))),
+  ).flatMap(({ rule, find }) =>
+    find(line).map(
+      ({ from, to }): Found => ({
+        code: rule.code,
+        severity: rule.severity,
+        from,
+        to,
+        ruleId: rule.id,
+        params: { word: text.slice(from, to) },
+      }),
+    ),
+  );
+};
+
+/**
+ * Lines that say the same, over all fields. The paths are part of the address and are compared with
+ * each other only; the name may be a headline too. `max` is how often a line may stand in the ad.
+ */
+const duplicate: TextCheck = ({ platform, lines }) =>
+  STYLE_RULES.filter((rule) => rule.check === 'duplicate' && isFor(rule, platform)).flatMap(
+    (rule): TextIssue[] => {
+      const seen = new Map<string, { field: TextField; index: number; count: number }>();
+      const issues: TextIssue[] = [];
+      for (const field of FIELDS) {
+        if (field === 'businessName') continue;
+        for (const [index, text] of lines[field].entries()) {
+          if (isBlank(text)) continue;
+          const key = `${field === 'paths' ? 'path' : 'line'} ${lineKey(text)}`;
+          const first = seen.get(key) ?? { field, index, count: 0 };
+          first.count += 1;
+          seen.set(key, first);
+          if (first.count <= rule.max) continue;
+          issues.push({
+            code: rule.check,
+            severity: rule.severity,
+            field,
+            index,
+            from: 0,
+            to: text.length,
+            ruleId: rule.id,
+            params: {
+              count: first.count,
+              max: rule.max,
+              firstField: first.field,
+              firstIndex: first.index,
+            },
+          });
+        }
+      }
+      return issues;
+    },
+  );
+
 /**
  * The number of lines of each field. A second length rule of a field asks for at least `min` lines
  * of at most `chars`; a blank line is not one of them.
@@ -127,8 +229,15 @@ const lineCount: TextCheck = ({ lines, lengths }) =>
     return [];
   });
 
-const LINE_CHECKS: readonly LineCheck[] = [tooLong, empty, fieldNotSupported, controlCharacter];
-const TEXT_CHECKS: readonly TextCheck[] = [lineCount];
+const LINE_CHECKS: readonly LineCheck[] = [
+  tooLong,
+  empty,
+  fieldNotSupported,
+  controlCharacter,
+  style,
+  words,
+];
+const TEXT_CHECKS: readonly TextCheck[] = [lineCount, duplicate];
 
 /** By UTF-16 code unit, the same on every machine. */
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -169,7 +278,16 @@ export function checkAdText(input: {
 
   const { businessName, ...lists } = text;
   const lines = { ...lists, businessName: businessName === '' ? [] : [businessName] };
-  const context: Context = { platform, textKind, language, categories, facts, lines, lengths };
+  const context: Context = {
+    platform,
+    textKind,
+    language,
+    categories,
+    facts,
+    lines,
+    lengths,
+    capitalWords: capitalWordsOf(facts),
+  };
   const issues = TEXT_CHECKS.flatMap((check) => check(context));
   for (const field of FIELDS) {
     const length = lengths.find((rule) => rule.field === field);

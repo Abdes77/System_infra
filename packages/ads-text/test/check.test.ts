@@ -1,5 +1,7 @@
 // @vitest-environment node
-// The frame of the checker and the structural codes (Q41.306).
+// The frame of the checker and the structural codes (Q41.306). The lines here are made to break one
+// structural rule and are no good ad text ("xxxx", an emoji in a name), so `check` leaves out what the
+// rules of style and claims say about them; `checkAll` leaves out nothing.
 import { describe, expect, it } from 'vitest';
 import {
   type AdsPlatform,
@@ -11,6 +13,7 @@ import {
   type TextIssueCode,
   type TextKind,
 } from '../src/index.ts';
+import { STRUCTURAL_CODES } from './examples.ts';
 
 const NONE: AdText = {
   headlines: [],
@@ -32,9 +35,9 @@ const FEED: AdText = {
   primaryTexts: ['Bread and cakes from our own oven.'],
   businessName: 'Corner Bakery',
 };
-const PMAX: AdText = { ...SEARCH, longHeadlines: ['Bread and cakes from our own oven'] };
+const PMAX: AdText = { ...SEARCH, longHeadlines: ['See what comes out of the oven today'] };
 
-function check(
+function checkAll(
   platform: AdsPlatform,
   textKind: TextKind,
   text: AdText,
@@ -49,6 +52,8 @@ function check(
     facts: { proven: [], brands: [], otherBrands: [] },
   });
 }
+const check = (...input: Parameters<typeof checkAll>): TextIssue[] =>
+  checkAll(...input).filter(({ code }) => STRUCTURAL_CODES.includes(code));
 const search = (change: Partial<AdText>) => check('google', 'search', { ...SEARCH, ...change });
 const feed = (change: Partial<AdText>) => check('meta', 'feed', { ...FEED, ...change });
 
@@ -73,16 +78,16 @@ const core = (
 
 describe('checkAdText', () => {
   it('finds nothing in a good text', () => {
-    expect(search({})).toEqual([]);
-    expect(feed({})).toEqual([]);
-    expect(check('google', 'performance_max', PMAX)).toEqual([]);
+    expect(checkAll('google', 'search', SEARCH)).toEqual([]);
+    expect(checkAll('meta', 'feed', FEED)).toEqual([]);
+    expect(checkAll('google', 'performance_max', PMAX)).toEqual([]);
   });
 
   it('changes nothing it is given and answers the same twice', () => {
     const text = { ...SEARCH, headlines: ['\u200b', 'x'.repeat(31)], businessName: ' ' };
     const before = structuredClone(text);
-    const first = check('google', 'search', text);
-    expect(check('google', 'search', text)).toEqual(first);
+    const first = checkAll('google', 'search', text);
+    expect(checkAll('google', 'search', text)).toEqual(first);
     expect(text).toEqual(before);
   });
 });
@@ -216,7 +221,7 @@ describe('not_supported', () => {
       ['meta', 'search'],
       ['__proto__', 'constructor'],
     ] as [AdsPlatform, TextKind][]) {
-      expect(check(platform, textKind, broken, 'fr')).toEqual([
+      expect(checkAll(platform, textKind, broken, 'fr')).toEqual([
         core('not_supported', 'businessName', 0, 0, 0, { platform, textKind }),
       ]);
     }
@@ -225,7 +230,7 @@ describe('not_supported', () => {
   it.each(['fr', 'FR-ca', '', '-en', 'eng', 'en_US', ' en', 'x-en', '\ud83d'])(
     'is one issue for the language "%s"',
     (language) => {
-      expect(check('google', 'search', broken, language)).toEqual([
+      expect(checkAll('google', 'search', broken, language)).toEqual([
         core('not_supported', 'businessName', 0, 0, 0, { language }),
       ]);
     },
@@ -234,7 +239,7 @@ describe('not_supported', () => {
   it.each(['en', 'es', 'EN', 'en-US', 'es-MX', 'ES-419', 'en-Latn-GB'])(
     'reads the language %s by its first subtag',
     (language) => {
-      expect(check('google', 'search', SEARCH, language)).toEqual([]);
+      expect(checkAll('google', 'search', SEARCH, language)).toEqual([]);
     },
   );
 
@@ -371,6 +376,7 @@ describe('any strings', () => {
   }
   const PIECES = ['a', '5', ' ', '\n', '茶', '\u0301', '\u200d', '\ufe0f', '\u{1f468}', '\u2764'];
   PIECES.push('\ud83d', '\ude00', '\u{1f1ea}', '\u{1f3fd}', '\u20e3', '\u{e0067}', '\u202e');
+  PIECES.push('!', '$', '*', '«', 'F.', 'SALE', 'free ', '´', 'ﬁ', '²', '½', ':)', '‼', 'İ', '𝐁');
 
   it('never throw, and no offset leaves the line or splits a pair', () => {
     const next = numbers();
@@ -385,7 +391,7 @@ describe('any strings', () => {
         paths: [line()],
         businessName: line(),
       };
-      for (const issue of check(
+      for (const issue of checkAll(
         round % 2 ? 'meta' : 'google',
         round % 2 ? 'feed' : 'search',
         text,
