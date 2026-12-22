@@ -15,12 +15,21 @@
 // `me` from the device or from a cache never confirms anything; one that names somebody else stops
 // the sending. All tabs of a browser share one session, and a sign-in in another tab changes it
 // while the connection stays up; so `me.get` is asked again directly before a send, unless it was
-// asked within the last second (`SESSION_FRESH_MS`). Every command goes through
-// `records.create`, `records.update` or `records.remove` under the session's own rights.
+// asked within the last second (`SESSION_FRESH_MS`). Before the first send of each connection
+// `offline.check` is asked as well: a device an admin revoked sends nothing (permissions §5.5).
+// Every command goes through `records.create`, `records.update` or `records.remove` under the
+// session's own rights.
 //
 // Fresh (2.8). Each tab keeps the profile's working sets fresh (`createWorksetFreshness`): on the
 // timers of `workset-schedule.ts`, and with each answer of the tenant's change feed (`onFeed`; no
 // poller here).
+//
+// The end (2.16; T21CS10a). A grant that is not `active` (the feature gone counts as `unknown`) goes
+// to `applyGrant` of wipe.ts, in every tab (`over`). Revoked by an admin: sending stops first, in
+// every tab, and everything of the profile is wiped. Otherwise the replay goes on, and once no change
+// is left the writer wipes the queue and the grant; a change that needs the user's attention keeps
+// both. An answer counts only when `me.get`, asked after it came, still names this profile
+// (`ownSession`), and so do the rows of a check or a download.
 //
 // Nothing here logs; the offline key goes to `idbQueueStorage` and nowhere else.
 import type { TenantContract } from '@erp/api-contract';
@@ -50,9 +59,11 @@ import {
   readOfflineMessage,
   toWireError,
 } from './channel.ts';
+import type { OfflineCheckAnswer } from './grant.ts';
 import { idbQueueStorage, isRow } from './idb-queue.ts';
 import type { OfflineRuntime, SubmitAnswer } from './runtime.ts';
 import { createReadSource } from './source.ts';
+import { applyGrant, wipeOnPermissions } from './wipe.ts';
 import {
   type CheckedSets,
   createWorkingSets,
@@ -102,7 +113,10 @@ export interface StartOfflineOptions {
   workingSets?: WorkingSets;
   /** Asks `offline.policy`: which working sets the device keeps. Without it none is downloaded. */
   policy?: () => Promise<WorkingSetPolicy>;
-  /** Hears every grant the server answers that is not `active`: the wipe rules (2.16) follow. */
+  /**
+   * Hears every grant the server answers that is not `active`, in place of the wipe rules (2.16):
+   * without it the binding applies them itself.
+   */
   onGrant?: (grant: OfflineGrantAnswer) => void;
   /** Default: the browser's (`pageLocks`, `pageChannel`); without both the tab is alone. */
   locks?: FeedLocks;
@@ -125,8 +139,13 @@ export type OfflineBinding = OfflineRuntime & {
   recheckAll(): Promise<CheckedSets>;
   /** After an enrolment, and "Update now": re-checks and downloads at once, on any connection. */
   syncNow(): Promise<WorkingSetSync>;
-  /** Ends offline use in this tab; resolves once it writes nothing more and the lock is free. */
-  stop(): Promise<void>;
+  /** The app's own `me` of this profile: other rights than at the last re-check start one. */
+  sawRights(permissionsVersion: number): void;
+  /**
+   * Ends offline use in this tab; resolves once it writes nothing more and the lock is free. With
+   * `signedOut` the profile's other tabs end theirs too, and wipe what they still wrote.
+   */
+  stop(signedOut?: boolean): Promise<void>;
 };
 
 /** A final outcome of a send, with the error the send ended in. */
@@ -159,6 +178,20 @@ const FEED_FEATURE = 'changes.feed';
 
 const noop = (): void => {};
 
+/** What the wipe rules read of a grant. */
+type Refusal = Pick<OfflineGrantAnswer, 'state' | 'reason'>;
+
+/** What `offline.check` stands for when the feature is gone (`NOT_FOUND`). */
+const FEATURE_GONE: OfflineCheckAnswer = {
+  grant: { state: 'unknown', reason: null, until: null, maxDays: 0 },
+  permissionsVersion: 0,
+  configVersion: 0,
+  types: [],
+  same: [],
+  changed: [],
+  checkedAt: '',
+};
+
 function safely(callback: () => void): void {
   try {
     callback();
@@ -173,6 +206,7 @@ function safely(callback: () => void): void {
  */
 export async function startOffline(options: StartOfflineOptions): Promise<OfflineBinding> {
   const { api, connection, profile } = options;
+  const { offline } = api;
   const { tenantId, userId } = profile;
   const now = options.now ?? Date.now;
   const makeId = options.newId ?? freshId;
@@ -183,6 +217,10 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   let writer = false;
   /** The writer has taken over: it answers requests and replays. */
   let ready = false;
+  /** The queue takes nothing more and is never sent again: it is wiped, or about to be. */
+  let closed = false;
+  /** The grant that ended offline use: what is queued is sent first. */
+  let leaving: Refusal | null = null;
 
   // ---------- timers ----------
 
@@ -210,7 +248,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   // ---------- the storage: only the writer writes, and every write is told ----------
 
-  const stored = idbQueueStorage({ profile: `${tenantId}:${userId}`, key: options.offlineKey });
+  const profileName = `${tenantId}:${userId}`;
+  const stored = idbQueueStorage({ profile: profileName, key: options.offlineKey });
   /** While the queue is created: its first load must not touch what another tab is sending. */
   let opening = true;
   /** Settles when the storage call under way ended. */
@@ -223,7 +262,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   const toldGone = new Set<number>();
 
   function asWriter<T>(work: () => Promise<T>): Promise<T> {
-    if (!writer || stopped) return Promise.reject(new OfflineError());
+    if (!writer || stopped || closed) return Promise.reject(new OfflineError());
     const run = work();
     writing = run.then(noop, noop);
     return run;
@@ -286,6 +325,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   queue.subscribe(() => {
     view = null;
     tell();
+    void leaveWhenSent();
   });
   const byCommand = (commandId: string): QueueItem | null =>
     queue.items().find((item) => item.commandId === commandId) ?? null;
@@ -342,6 +382,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   let outdated = false;
   /** The last send stopped because the session is not the queue's profile. */
   let turnedAway = false;
+  /** The connection (`epoch`) in which the server last said what becomes of this device's queue. */
+  let heardIn = -1;
   /** When the server was asked for the answer that last confirmed the session. */
   let confirmedAt = Number.NEGATIVE_INFINITY;
 
@@ -367,9 +409,9 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
         linkListeners.delete(listener);
       };
     },
-    // A send this tab itself ended (`stop`) says nothing of the connection.
+    // A send this tab itself ended (`stop`, `end`) says nothing of the connection.
     reportFailure: (error) => {
-      if (!stopped) connection.reportFailure(error);
+      if (!stopped && !closed) connection.reportFailure(error);
     },
     reportAnswer: (ms) => {
       if (!stopped) connection.reportAnswer(ms);
@@ -402,9 +444,21 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   const askMe = () => within(REPLAY_TIMEOUT_MS, (signal) => api.me.get(undefined, { signal }));
 
+  /**
+   * The `permissionsVersion` of the session, when the server says now that it is this profile's.
+   * Rejects for anybody else: an answer that came before is then not this profile's to keep.
+   */
+  async function ownSession(): Promise<number | undefined> {
+    const askedAt = now();
+    const me = await askMe();
+    if (!isProfile(me)) throw new OfflineError();
+    confirmedAt = askedAt;
+    return me.permissionsVersion;
+  }
+
   /** Asks the server who the session is; the replay runs only once it is the queue's profile. */
   async function confirm(): Promise<void> {
-    if (stopped || !ready || confirmed || confirming || outdated) return;
+    if (stopped || closed || !ready || confirmed || confirming || outdated) return;
     if (connection.state() === 'offline') return;
     cancelConfirm();
     confirming = true;
@@ -422,7 +476,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       return;
     }
     confirming = false;
-    if (stopped) return;
+    if (stopped || closed) return;
     if (began !== epoch) {
       void confirm();
       return;
@@ -435,6 +489,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     }
     confirmedAt = askedAt;
     setConfirmed(true);
+    void fresh.sawRights(me.permissionsVersion, true);
     replayer.start();
   }
 
@@ -490,30 +545,43 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   /**
    * Throws unless the server says that the session is the profile of `item`, asked at most
    * `SESSION_FRESH_MS` ago. What remains is that time and the command's own way to the server, which
-   * cannot be told whom the command is meant for.
+   * cannot be told whom the command is meant for. Before the first send of a connection the device's
+   * grant is asked too: an admin may have revoked it meanwhile, and then nothing may go out.
    */
   async function confirmSession(item: QueueItem, signal?: AbortSignal): Promise<void> {
     checkProfile(item);
-    const askedAt = now();
-    const age = askedAt - confirmedAt;
-    if (age >= 0 && age < SESSION_FRESH_MS) return;
+    let askedAt = now();
     let me: Me;
     try {
+      if (offline && heardIn !== epoch) {
+        await fresh.askGrant();
+        if (stopped || closed || signal?.aborted) throw new DOMException('stopped', 'AbortError');
+        checkProfile(item);
+        askedAt = now();
+      }
+      const age = askedAt - confirmedAt;
+      if (age >= 0 && age < SESSION_FRESH_MS) return;
       me = await api.me.get(undefined, signal && { signal });
     } catch (error) {
       const { kind } = classify(error, item);
-      // `me.get` was refused, not the command: that says nothing against the user's change.
-      if (kind === 'refused' || kind === 'conflict' || kind === 'verify') {
+      // The question was refused, not the command: that says nothing against the user's change.
+      if (
+        error instanceof OfflineError ||
+        kind === 'refused' ||
+        kind === 'conflict' ||
+        kind === 'verify'
+      ) {
         confirmLater();
         turnAway();
       }
       throw error;
     }
     // Given up meanwhile (`stop`, the time limit): nothing may go out any more.
-    if (stopped || signal?.aborted) throw new DOMException('stopped', 'AbortError');
+    if (stopped || closed || signal?.aborted) throw new DOMException('stopped', 'AbortError');
     if (!isProfile(me)) turnAway();
     checkProfile(item);
     confirmedAt = askedAt;
+    void fresh.sawRights(me.permissionsVersion, true);
   }
 
   async function send(item: QueueItem, signal?: AbortSignal): Promise<RecordRow | null> {
@@ -651,6 +719,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   /** Makes the change `op` in the queue; answers the item that carries it. */
   function change(request: string, op: QueueOp): Promise<QueueItem | null> {
     return inTurn(async () => {
+      if (closed) throw new OfflineError();
       commandFor = request;
       try {
         switch (op.op) {
@@ -813,6 +882,11 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       void confirm();
       return;
     }
+    if (message.kind === 'over') {
+      fresh.rest();
+      await end({ state: 'revoked', reason: message.all ? 'admin' : 'user' });
+      return;
+    }
     if (message.kind === 'landed') {
       await place(message.landed);
       return;
@@ -885,6 +959,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       if (asked.delete(request)) run(request, op).then(resolve, reject);
     }
     void confirm();
+    void leaveWhenSent();
   }
 
   const waitingForLock = new AbortController();
@@ -923,10 +998,22 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   // ---------- the working sets ----------
 
-  const { offline } = api;
   const askPolicy = options.policy;
   const fresh = createWorksetFreshness({
-    check: offline && ((input, ms) => within(ms, (signal) => offline.check(input, { signal }))),
+    check:
+      offline &&
+      (async (input, ms) => {
+        const asked = epoch;
+        try {
+          const answer = await within(ms, (signal) => offline.check(input, { signal }));
+          // Only the device's own user is ever answered `active`.
+          if (answer.grant.state === 'active') heardIn = asked;
+          return answer;
+        } catch (error) {
+          if (errorCodeOf(error) !== 'NOT_FOUND') throw error;
+          return FEATURE_GONE;
+        }
+      }),
     profile,
     sets: options.workingSets,
     policy: askPolicy && (() => within(REPLAY_TIMEOUT_MS, () => askPolicy())),
@@ -934,8 +1021,17 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     scope: device.source.scope,
     typeOf: device.source.type,
     somebodyElse: seesSomebodyElse,
-    onRenewed: device.reread,
-    onGrant: (grant) => safely(() => options.onGrant?.(grant)),
+    session: ownSession,
+    wipe: () => wipeOnPermissions(profileName),
+    onRenewed() {
+      // The user may work offline again: what is left stays.
+      if (!closed) leaving = null;
+      return device.reread();
+    },
+    onGrant(grant) {
+      if (options.onGrant) safely(() => options.onGrant?.(grant));
+      else void end(grant, true).catch(noop);
+    },
   });
   const schedule = createWorksetSchedule({
     fresh,
@@ -950,16 +1046,76 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   function keepFresh(): void {
     if (!offline) return;
     unhear = onFeed((answer, tenantId) => {
-      if (tenantId === profile.tenantId) void fresh.onFeedAnswer(answer);
+      if (tenantId !== profile.tenantId) return;
+      void fresh.onFeedAnswer(answer);
+      void fresh.sawRights(answer.permissionsVersion, false);
     });
     schedule.start();
   }
 
   // ---------- the end ----------
 
+  /** Whoever waits for the writer's answer gets one. */
+  function dropAsked(): void {
+    for (const { taken, resolve, reject } of asked.values()) {
+      if (taken) resolve({ kind: 'queued', item: taken.item });
+      else reject(new OfflineError());
+    }
+    asked.clear();
+  }
+
+  /** Offline use ended with `grant` (2.16); with `tell` this tab says so to the others. */
+  async function end(grant: Refusal, tell = false): Promise<void> {
+    if (stopped) return;
+    if (closed) {
+      // Another tab finished what this one began, or this one did already.
+      await device.reread();
+      return;
+    }
+    leaving = grant;
+    heardIn = epoch;
+    const all = grant.state === 'revoked' && grant.reason === 'admin';
+    if (all) {
+      // Nothing more is sent: before the first wait, and before anything is wiped.
+      closed = true;
+      replayer.stop();
+      abortSend();
+      setConfirmed(false);
+      release(true);
+      dropAsked();
+    }
+    if (tell) post({ kind: 'over', all });
+    // What this tab was writing would land after the wipe.
+    if (all) await writing;
+    await applyGrant(profileName, grant);
+    if (all) {
+      // No writer tells a tab that follows it: what the storage lacks is gone.
+      followed = [];
+      await queue.reload().catch(noop);
+    }
+    await leaveWhenSent();
+    await device.reread();
+  }
+
+  /** The rest of "sent first, then wiped": the writer's, once no change is left in the queue. */
+  async function leaveWhenSent(): Promise<void> {
+    const over = () => !leaving || closed || stopped || !ready || queue.items().length > 0;
+    if (over()) return;
+    await inTurn(async () => {
+      await queue.reload();
+      if (over() || !leaving) return;
+      closed = true;
+      await writing;
+      await applyGrant(profileName, leaving, true);
+      post({ kind: 'over', all: false });
+      await device.reread();
+    }).catch(noop);
+  }
+
   let ending: Promise<void> | null = null;
-  function stop(): Promise<void> {
+  function stop(signedOut = false): Promise<void> {
     if (ending) return ending;
+    if (signedOut) post({ kind: 'over', all: true });
     stopped = true;
     writer = false;
     ready = false;
@@ -973,11 +1129,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
     release(true);
-    for (const { taken, resolve, reject } of asked.values()) {
-      if (taken) resolve({ kind: 'queued', item: taken.item });
-      else reject(new OfflineError());
-    }
-    asked.clear();
+    dropAsked();
     waitingForLock.abort();
     ending = Promise.all([writing, freshEnded]).then(() => {
       giveLock();
@@ -1011,7 +1163,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       };
     },
     writes: {
-      active: device.granted,
+      active: () => !closed && device.granted(),
       submit: (submitted) => route({ op: 'submit', change: submitted }),
     },
     queue: {
@@ -1028,6 +1180,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     },
     recheckAll: fresh.recheckAll,
     syncNow: fresh.syncNow,
+    sawRights: (permissionsVersion) => void fresh.sawRights(permissionsVersion, false),
     stop,
   };
 }

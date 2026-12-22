@@ -13,7 +13,13 @@
 // once `stop()` has ended (`offlineEnding`). A sign-in in another tab, which this page learns later,
 // is the binding's own matter: it asks `me.get` before it sends.
 //
+// What ends it on this device (docs/design/part-21.md 2.16): the binding applies the grants the
+// server answers; this module asks before a sign-out loses unsent changes (`setAskSignOut`), empties
+// what another user left, and starts the binding also where no copy is kept any more
+// (`offlineWithoutCopy`), so that a queue is still sent.
+//
 // Nothing here logs, and the device key goes to `wrapDeviceKey` and Web Crypto only.
+import { getI18n } from '@erp/i18n';
 import {
   BOOT_DEADLINE_MS,
   bootDevice,
@@ -29,6 +35,8 @@ import {
   keepsProfile,
   loadOfflineUse,
   type OfflineBinding,
+  type OfflineGrant,
+  wipeOtherProfiles,
 } from '@erp/runtime';
 import type { QueryClient } from '@tanstack/react-query';
 import {
@@ -206,6 +214,8 @@ async function openAgain(start: OfflineStart): Promise<boolean> {
 
 interface Held {
   profile: string;
+  /** The enrolment the binding was made for. */
+  deviceId: string;
   binding: OfflineBinding;
   /** The device key the working sets are sealed with; null when the grant had none. */
   deviceKey: CryptoKey | null;
@@ -220,24 +230,46 @@ let started: string | null = null;
 /** Grows each time the session ended or changed: a start begun before that binds nothing. */
 let left = 0;
 
+/** Asks whether to sign out although `count` changes are not sent yet: they are deleted. */
+type AskSignOut = (count: number) => boolean | Promise<boolean>;
+
+let askSignOut: AskSignOut = (count) =>
+  window.confirm(getI18n().t('offline:signOut.question', { count }));
+
+/** Has the app ask in its own way. */
+export function setAskSignOut(ask: AskSignOut): void {
+  askSignOut = ask;
+}
+
+function show({ profile, deviceId, binding }: Held): void {
+  const maySignOut = async (): Promise<boolean> => {
+    const count = binding.queue.items().length;
+    return count === 0 || askSignOut(count);
+  };
+  showOffline({ held: { profile, deviceId, offline: binding, maySignOut } });
+}
+
 /** Ends `held`; resolves once it writes nothing more, at the latest after `STOP_LIMIT_MS`. */
-async function stopped({ binding, stopSeen }: Held): Promise<void> {
+async function stopped({ binding, stopSeen }: Held, signedOut = false): Promise<void> {
   stopSeen();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, STOP_LIMIT_MS);
   });
-  await Promise.race([binding.stop().catch(noop), limit]);
+  await Promise.race([binding.stop(signedOut).catch(noop), limit]);
   clearTimeout(timer);
 }
 
-/** Ends offline use in this page: the session is over, or somebody else's. The queue is kept. */
-function leave(): void {
+/**
+ * Ends offline use in this page: the session is over, or somebody else's. The queue is kept, unless
+ * the user signed out (api.ts wipes it once this has ended).
+ */
+function leave(signedOut = false): void {
   left += 1;
   started = null;
   if (!held) return;
   const { profile } = held;
-  const ended = Promise.all([offlineView().ending?.ended, stopped(held)]).then(() => {
+  const ended = Promise.all([offlineView().ending?.ended, stopped(held, signedOut)]).then(() => {
     if (offlineView().ending === ending) showOffline({ ending: null });
   });
   const ending = { profile, ended };
@@ -245,8 +277,8 @@ function leave(): void {
   showOffline({ held: null, ending });
 }
 
-onAppEvent('signed-out', leave);
-onAppEvent('unauthenticated', leave);
+onAppEvent('signed-out', () => leave(true));
+onAppEvent('unauthenticated', () => leave());
 
 let following = false;
 /**
@@ -259,18 +291,39 @@ function followMe(): void {
   const [key] = meQuery().queryKey;
   queryClient.getQueryCache().subscribe(({ type, query }) => {
     if (type !== 'updated' || query.queryKey[0] !== key || started === null) return;
-    const me = query.state.data as (Owner & { support?: unknown }) | undefined;
+    const me = query.state.data as Me | undefined;
     if (!me) return;
     const other = profileOf(me) !== started;
     if (other || me.support != null) leave();
+    else held?.binding.sawRights(me.permissionsVersion);
+    if (other && me.support == null) void emptyOthers(me);
     if (other) void queryClient.resetQueries({ queryKey: configQuery().queryKey, exact: true });
   });
 }
 
+type Me = Awaited<ReturnType<typeof api.me.get>>;
+
+/** What another profile left goes, by the rule of its kind (2.16), once its binding has ended. */
+async function emptyOthers(me: Owner): Promise<void> {
+  await offlineView().ending?.ended;
+  await wipeOtherProfiles(profileOf(me), Date.now()).catch(noop);
+}
+
+/**
+ * The server's `me` on a page that starts without a device copy (the tenant's mode, the feature, a
+ * refusal): what others left goes, and a grant of this user's own still gets its binding, which
+ * sends the queue and hears from `offline.check` whether offline use is over.
+ */
+export async function offlineWithoutCopy(me: Me): Promise<void> {
+  if (me.support != null) return;
+  await emptyOthers(me);
+  await startOfflineApp(me, undefined);
+}
+
 type OfflineUse = Awaited<ReturnType<typeof loadOfflineUse>>;
 
-/** The binding of `me`'s profile, whose grant holds `offlineKey`. */
-async function bind(me: Owner, offlineKey: CryptoKey, use: OfflineUse): Promise<Held> {
+/** The binding of `me`'s profile, whose grant is `grant`. */
+async function bind(me: Owner, grant: OfflineGrant, use: OfflineUse): Promise<Held> {
   const profile = profileOf(me);
   const { createWorkingSets, noteSeen, startOffline, unwrapDeviceKey } = use;
   const deviceKey = await unwrapDeviceKey(profile);
@@ -281,7 +334,7 @@ async function bind(me: Owner, offlineKey: CryptoKey, use: OfflineUse): Promise<
     // The API client reports every answer already (`watchRequests`): a send counts once.
     connection: { ...theConnection(), reportAnswer: noop },
     profile: { tenantId: me.tenant.id, userId: me.user.id },
-    offlineKey,
+    offlineKey: grant.key,
     recordTypes: () => queryClient.getQueryData(configQuery().queryKey)?.config.recordTypes ?? [],
     ...(deviceKey ? { workingSets: createWorkingSets({ api, profile, deviceKey, now }) } : {}),
     policy: () => api.offline.policy(),
@@ -293,21 +346,31 @@ async function bind(me: Owner, offlineKey: CryptoKey, use: OfflineUse): Promise<
   const seen = setInterval(() => {
     if (binding.source.open()) void noteSeen(profile, Date.now()).catch(noop);
   }, SEEN_MS);
-  return { profile, binding, deviceKey, stopSeen: () => clearInterval(seen) };
+  return {
+    profile,
+    deviceId: grant.deviceId,
+    binding,
+    deviceKey,
+    stopSeen: () => clearInterval(seen),
+  };
 }
 
-async function begin(me: Owner, rawKey: string | null, since: number): Promise<void> {
+async function begin(me: Owner, rawKey: string | null | undefined, since: number): Promise<void> {
   if (since !== left) return;
   const profile = profileOf(me);
   if (!(await hasOfflineGrant(profile))) return;
   const use = await loadOfflineUse();
+  if (since !== left) return;
   if (rawKey) await use.wrapDeviceKey(profile, rawKey);
   const grant = await use.loadGrant(profile);
   if (!grant || since !== left) return;
   const before = held;
   const key = before?.deviceKey;
-  if (!before || (rawKey && !(key && (await use.sealsWith(key, rawKey))))) {
-    const next = await bind(me, grant.key, use);
+  if (
+    before?.deviceId !== grant.deviceId ||
+    (rawKey && !(key && (await use.sealsWith(key, rawKey))))
+  ) {
+    const next = await bind(me, grant, use);
     if (since !== left) {
       await stopped(next);
       return;
@@ -315,7 +378,7 @@ async function begin(me: Owner, rawKey: string | null, since: number): Promise<v
     // Another session of the same user: the new one takes over before the old one goes, so what is
     // on screen keeps its source.
     held = next;
-    showOffline({ held: { profile, offline: next.binding } });
+    show(next);
     if (before) await stopped(before);
   }
   if (rawKey) void held?.binding.recheckAll().catch(noop);
@@ -326,10 +389,10 @@ let turn: Promise<void> = Promise.resolve();
 /**
  * Starts, or follows up, offline use for `me`: after every answer of `device.open` with its device
  * key (wrapped for the next start without a connection; then the server re-checks what the device
- * keeps), and after a start without a connection with null. Resolves once the binding is there, or
+ * keeps), after a start without a connection with null, and without a copy with none. Resolves once the binding is there, or
  * at once without a grant; never rejects.
  */
-export function startOfflineApp(me: Owner, rawDeviceKey: string | null): Promise<void> {
+export function startOfflineApp(me: Owner, rawDeviceKey: string | null | undefined): Promise<void> {
   theConnection();
   if (rawDeviceKey === null) noteNoAnswer();
   followMe();

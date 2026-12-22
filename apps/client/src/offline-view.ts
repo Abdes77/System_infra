@@ -15,7 +15,14 @@ export const profileOf = (me: Owner): string => `${me.tenant.id}:${me.user.id}`;
 /** Offline use as it is now; a new object at each change. */
 interface View {
   /** The profile with offline use in this page. */
-  held: { profile: string; offline: OfflineRuntime } | null;
+  held: {
+    profile: string;
+    /** The device's enrolment on the server. */
+    deviceId: string;
+    offline: OfflineRuntime;
+    /** Asks the user when changes are not sent yet; false when they do not want to sign out. */
+    maySignOut: () => Promise<boolean>;
+  } | null;
   /** The profile whose offline use is ending, and when it has. */
   ending: { profile: string; ended: Promise<void> } | null;
 }

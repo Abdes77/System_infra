@@ -311,9 +311,9 @@ export function TenantShell() {
             label: t('auth:signOut'),
             onSelect: async () => {
               // This device stops receiving this user's pushes (loaded only here: not in the shell).
-              await import('../pwa/push').then((m) => m.disablePush({ api })).catch(() => {});
-              await signOut();
-              await router.navigate({ to: '/login' });
+              const before = () =>
+                import('../pwa/push').then((m) => m.disablePush({ api })).catch(() => {});
+              if (await signOut({ before })) await router.navigate({ to: '/login' });
             },
           },
         ]}

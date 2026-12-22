@@ -21,6 +21,9 @@
 // off-device fields) is deleted before it is downloaded again: its rows may hold what the user no
 // longer sees (permissions §5.3). Only after all of it is stored does an `active` answer renew the
 // window. Any other grant ends the freshness here and goes to the wipe rules (`onGrant`).
+// Nothing an answer brought is stored, and no grant is applied, before the server said that the
+// session still is this profile's (`session`): the browser's cookie may be somebody else's by now.
+// A set is of the `permissionsVersion` it was downloaded under; another one wipes every set (2.16).
 //
 // The feed. `onFeedAnswer` checks the ids an answer lists, and downloads again what it cannot list.
 //
@@ -85,6 +88,8 @@ export interface WorkingSetManifest {
   ruleDigest: string;
   /** The type's off-device fields at the download, sorted: the type digest does not cover them. */
   offDevice: string[];
+  /** The user's `permissionsVersion` at the download. */
+  permissionsVersion?: number;
   downloadedAt: string;
   checkedAt: string;
   /** How many chunks the type has in `rows`. */
@@ -116,6 +121,17 @@ export interface WorkingSetsOptions {
   capBytes?: number;
 }
 
+/** What a download is told by whoever asks for it for a signed-in user. */
+export interface DownloadGuard {
+  /** The rights the download runs under, noted in the manifest. */
+  permissionsVersion?: number | undefined;
+  /**
+   * Asked once the rows have come and before they are stored; a rejection drops them: the browser's
+   * session may be somebody else's by now (a sign-in in another tab).
+   */
+  confirm: () => Promise<void>;
+}
+
 export interface WorkingSets {
   /**
    * Makes the device hold what `policy` says (nothing is done unless it is `eligible`): deletes
@@ -123,9 +139,13 @@ export interface WorkingSets {
    * manifest or whose type digest, off-device fields or rule changed. One type's failure does not
    * stop the others.
    */
-  syncAll(policy: WorkingSetPolicy, types: readonly WorkingSetType[]): Promise<WorkingSetSync>;
+  syncAll(
+    policy: WorkingSetPolicy,
+    types: readonly WorkingSetType[],
+    guard?: DownloadGuard,
+  ): Promise<WorkingSetSync>;
   /** Downloads one set and replaces the type's rows. Rejects, and keeps the old rows, on failure. */
-  syncType(set: WorkingSet, type: WorkingSetType): Promise<void>;
+  syncType(set: WorkingSet, type: WorkingSetType, guard?: DownloadGuard): Promise<void>;
   /** The type's rows, newest change first; null when the device keeps no set of the type. */
   rows(typeId: string): Promise<RecordRow[] | null>;
   manifest(typeId: string): Promise<WorkingSetManifest | null>;
@@ -491,18 +511,23 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
     set: WorkingSet,
     type: WorkingSetType,
     since: number,
+    guard: DownloadGuard | undefined,
   ): Promise<boolean> {
     if (set.typeId !== type.typeId) throw new TypeError('syncType: the set and the type differ.');
     const ruleDigest = await ruleDigestOf(set);
     const at = new Date(now()).toISOString();
     const rows = await download(set, type, since);
     if (!rows) return false;
+    await guard?.confirm();
     return writeTurn(async () => {
       if (wipes !== since) return false;
       const head = {
         digest: type.digest,
         ruleDigest,
         offDevice: sortedFields(type.offDevice),
+        ...(guard?.permissionsVersion === undefined
+          ? {}
+          : { permissionsVersion: guard.permissionsVersion }),
         downloadedAt: at,
         checkedAt: at,
         maxRows: set.maxRows,
@@ -661,7 +686,7 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
   }
 
   return {
-    async syncAll(policy, types) {
+    async syncAll(policy, types, guard) {
       const done: WorkingSetSync = { downloaded: [], deleted: [], failed: [] };
       if (!policy.eligible) return done;
       const since = wipes;
@@ -691,7 +716,7 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
               held !== null &&
               sameType(held, type) &&
               held.ruleDigest === (await ruleDigestOf(set));
-            return same ? false : replaceSet(set, type, since);
+            return same ? false : replaceSet(set, type, since, guard);
           });
           if (wrote) done.downloaded.push(set.typeId);
         } catch {
@@ -701,9 +726,9 @@ export function createWorkingSets(options: WorkingSetsOptions): WorkingSets {
       return done;
     },
 
-    async syncType(set, type) {
+    async syncType(set, type, guard) {
       const since = wipes;
-      await typeTurn(set.typeId, () => replaceSet(set, type, since));
+      await typeTurn(set.typeId, () => replaceSet(set, type, since, guard));
     },
 
     async rows(typeId) {
@@ -815,6 +840,13 @@ export interface WorksetFreshnessOptions {
   typeOf: (typeId: string) => RecordTypeDef | null;
   /** This page knows that the session is another tenant's or user's than the profile's. */
   somebodyElse: () => boolean;
+  /**
+   * Asks the server who the session is: the `permissionsVersion` of the profile's user; rejects for
+   * anybody else. Asked after an answer came, before anything of it is stored, wiped or renewed.
+   */
+  session: () => Promise<number | undefined>;
+  /** Deletes the working sets of this profile: its user's rights changed (2.16). */
+  wipe: () => Promise<void>;
   /** The window was renewed. */
   onRenewed: () => Promise<void>;
   /** The server answered a grant that is not `active`. */
@@ -829,6 +861,11 @@ export interface WorksetFreshness {
   recheckAll(): Promise<CheckedSets>;
   /** Brings the sets up to date with an answer of the tenant's change feed; never rejects. */
   onFeedAnswer(answer: FeedAnswer): Promise<void>;
+  /**
+   * Asks for the device's grant alone; one that is not `active` goes to `onGrant` before this
+   * resolves. Rejects without an answer for this profile, and without a grant on this device.
+   */
+  askGrant(): Promise<void>;
   /** Re-checks and downloads at once, also after a grant that was not `active`. */
   syncNow(): Promise<WorkingSetSync>;
   /** `recheckAll`, then what the policy asks for and what is due again; a failure is owed. */
@@ -840,6 +877,14 @@ export interface WorksetFreshness {
   owed(): boolean;
   /** Nothing runs by itself: it stopped, or the server answered a grant that is not `active`. */
   resting(): boolean;
+  /** Offline use ends on this device: nothing runs by itself, and no download stores its rows. */
+  rest(): void;
+  /**
+   * An answer names the user's `permissionsVersion`. When a set was downloaded under another one:
+   * with `sure` (the server's `me` for this profile) the sets go at once, and either way everything
+   * is re-checked and downloaded again.
+   */
+  sawRights(permissionsVersion: number | undefined, sure: boolean): Promise<void>;
   /** Ends all of it; resolves once nothing more is written. */
   stop(): Promise<void>;
 }
@@ -884,6 +929,14 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
   let refused = false;
   /** A re-check and a download are due that could not run, or failed. */
   let owed = false;
+  /** The `permissionsVersion` of the last answer of a check that was this profile's. */
+  let rights: number | undefined;
+  /** The one everything here follows: nothing is to be done when it is seen again. */
+  let settled: number | undefined;
+  /** A re-check renewed the window from here. */
+  let renewed = false;
+  /** A change of the rights is being carried out. */
+  let moving = false;
   /** When a download of every set, and of one type, was last wanted. */
   let allWantedAt = Number.NEGATIVE_INFINITY;
   const wantedAt = new Map<string, number>();
@@ -911,8 +964,64 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
 
   async function readPolicy(): Promise<WorkingSetPolicy | null> {
     alive();
-    policy = (await options.policy?.()) ?? null;
+    const read = (await options.policy?.()) ?? null;
+    // Somebody else's would delete this profile's sets.
+    if (read) await options.session();
+    alive();
+    policy = read;
     return policy;
+  }
+
+  // ---------- the user's rights ----------
+
+  /** Whether a set was downloaded under another `permissionsVersion` than `now`. */
+  async function holdsOldRights(now: number): Promise<boolean> {
+    for (const typeId of (await sets?.typeIds()) ?? []) {
+      const under = (await sets?.manifest(typeId))?.permissionsVersion;
+      if (under !== undefined && under !== now) return true;
+    }
+    return false;
+  }
+
+  async function dropSets(): Promise<void> {
+    alive();
+    // A download under way read its rows under the old rights.
+    await sets?.cancel();
+    await options.wipe();
+  }
+
+  async function sawRights(seen: number | undefined, sure: boolean): Promise<void> {
+    if (seen === undefined || seen === settled || moving || stopped || refused) return;
+    moving = true;
+    try {
+      const old = await holdsOldRights(seen);
+      // Another tab may have re-checked under them already.
+      const stamp = (await loadGrant(name))?.stamp.permissionsVersion;
+      if (stopped || refused) return;
+      if (old && sure) await dropSets();
+      if (sure || !old) settled = seen;
+      if (old || (renewed && stamp !== seen)) void update().catch(noop);
+    } catch {
+      owed = true;
+    } finally {
+      moving = false;
+    }
+  }
+
+  /** What a download beginning now is told: it stores its rows only for this profile's session. */
+  function guard(): DownloadGuard {
+    const under = rights;
+    return {
+      permissionsVersion: under,
+      async confirm() {
+        const now = await options.session();
+        alive();
+        if (now === undefined || now === under) return;
+        // Read under other rights than its manifest would say.
+        void sawRights(now, true);
+        throw new OfflineError();
+      },
+    };
   }
 
   const setOf = (from: WorkingSetPolicy | null, typeId: string): WorkingSet | undefined =>
@@ -924,6 +1033,15 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
   }
 
   // ---------- the check ----------
+
+  interface Checked {
+    /** The last answer; null without a grant on this device. */
+    answer: OfflineCheckAnswer | null;
+    /** The types whose set went and is downloaded again. */
+    stale: Set<string>;
+    /** The user's rights changed: only a whole re-check renews the stamp. */
+    moved: boolean;
+  }
 
   /** An id the server answered neither as the same nor with its row is gone for this user. */
   async function apply(
@@ -974,43 +1092,73 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
   /**
    * Checks `items` and stores what the server answered; then deletes the sets of `typeIds` whose
    * type changed. Answers the last answer (null without a grant on this device) and the types that
-   * need a download. Rejects when a check or a write fails. `loading`: the types that were being
-   * downloaded when the versions of `items` were read.
+   * need a download. Rejects when a check or a write fails, and stores nothing when the session is
+   * not this profile's. Under other rights than a set was downloaded with, every set goes and is to
+   * be downloaded again. `loading`: the types that were being downloaded when the versions of
+   * `items` were read.
    */
   async function check(
     items: readonly CheckItem[],
     typeIds: readonly string[],
     loading: readonly string[] = [],
-  ): Promise<{ answer: OfflineCheckAnswer | null; stale: Set<string> }> {
+  ): Promise<Checked> {
     const stale = new Set<string>();
     const ask = options.check;
     const grant = ask ? await loadGrant(name) : null;
-    if (!ask || !grant) return { answer: null, stale };
+    if (!ask || !grant) return { answer: null, stale, moved: false };
+    const heard: { slice: CheckItem[]; answer: OfflineCheckAnswer }[] = [];
     let answer: OfflineCheckAnswer | null = null;
     for (const slice of slicesOf(items)) {
       alive();
       answer = await ask({ deviceId: grant.deviceId, items: slice }, CHECK_TIMEOUT_MS);
-      alive();
-      if (answer.grant.state !== 'active') {
-        refuse(answer.grant);
-        return { answer, stale };
-      }
-      await apply(answer, slice, stale, loading);
+      if (answer.grant.state !== 'active') break;
+      heard.push({ slice, answer });
     }
+    if (!answer) return { answer, stale, moved: false };
+    // One question for all of it: the answers may be another user's (a sign-in in another tab).
+    const seen = await options.session();
+    alive();
+    if (answer.grant.state !== 'active') {
+      // Of a device that enrolled again meanwhile it says nothing.
+      if ((await loadGrant(name))?.deviceId !== grant.deviceId) throw new OfflineError();
+      alive();
+      refuse(answer.grant);
+      return { answer, stale, moved: false };
+    }
+    const { permissionsVersion } = answer;
+    const versions = [...heard.map((h) => h.answer.permissionsVersion), seen];
+    if (versions.some((v) => v !== undefined && v !== permissionsVersion)) {
+      // The rights changed between the answers: they do not belong together. Asked again later.
+      if (seen !== undefined && (await holdsOldRights(seen))) await dropSets();
+      owed = true;
+      throw new OfflineError();
+    }
+    rights = permissionsVersion;
+    if (await holdsOldRights(permissionsVersion)) {
+      await dropSets();
+      const stale = new Set(answer.types.map((type) => type.typeId));
+      return { answer, stale, moved: true };
+    }
+    const moved = renewed && grant.stamp.permissionsVersion !== permissionsVersion;
+    for (const { slice, answer: part } of heard) await apply(part, slice, stale, loading);
     for (const typeId of typeIds) {
-      const type = answer?.types.find((t) => t.typeId === typeId);
+      const type = answer.types.find((t) => t.typeId === typeId);
       alive();
       if ((await sets?.remove(typeId, type)) && type) stale.add(typeId);
     }
-    return { answer, stale };
+    return { answer, stale, moved };
   }
 
-  /** The end of offline use as the server sees it: what is stored is for the wipe rules. */
-  function refuse(grant: OfflineGrantAnswer): void {
+  function rest(): void {
     refused = true;
     owed = false;
     clearPostponed();
     void sets?.cancel();
+  }
+
+  /** The end of offline use as the server sees it: what is stored is for the wipe rules. */
+  function refuse(grant: OfflineGrantAnswer): void {
+    rest();
     options.onGrant(grant);
   }
 
@@ -1045,6 +1193,8 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
       // Another tab ended offline use meanwhile: nothing may be downloaded after its wipe.
       if (!(await saved)) throw new Error('The grant of this device went while it was checked.');
       refused = false;
+      renewed = true;
+      settled = answer.permissionsVersion;
       await options.onRenewed();
       return { answer, stale };
     });
@@ -1065,7 +1215,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
     // A set whose type changed was deleted before: what the feed names now is not lost.
     arriving = [set.typeId];
     try {
-      await sets?.syncType(set, type);
+      await sets?.syncType(set, type, guard());
       return true;
     } catch {
       owed = true;
@@ -1095,7 +1245,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
     if (!sets || !from?.eligible || refused) return none();
     alive();
     arriving = from.workingSets.map((set) => set.typeId);
-    const done = await sets.syncAll(from, types).finally(() => {
+    const done = await sets.syncAll(from, types, guard()).finally(() => {
       arriving = [];
     });
     for (const type of types) {
@@ -1205,8 +1355,8 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
     named: ReadonlyMap<string, ReadonlySet<string>>,
     typeIds: readonly string[],
   ): Promise<readonly WorkingSetType[]> {
-    const { answer, stale } = await checks(async () => {
-      if (refused) return { answer: null, stale: new Set<string>() };
+    const { answer, stale, moved } = await checks(async () => {
+      if (refused) return { answer: null, stale: new Set<string>(), moved: false };
       if (!policy) await readPolicy();
       const loading = arriving;
       const versions = new Map<string, number>();
@@ -1224,6 +1374,11 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
     });
     const types = answer?.types ?? [];
     await replace(stale, types);
+    if (moved) {
+      await recheckAll().catch(() => {
+        owed = true;
+      });
+    }
     return types;
   }
 
@@ -1231,6 +1386,12 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
     recheckAll,
     onFeedAnswer,
     update,
+
+    async askGrant() {
+      const { answer, moved } = await check([], []);
+      if (!answer) throw new OfflineError();
+      if (moved) void update().catch(noop);
+    },
 
     syncNow() {
       refused = false;
@@ -1247,6 +1408,8 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
 
     owed: () => owed,
     resting: () => stopped || refused,
+    rest,
+    sawRights,
 
     async stop() {
       stopped = true;

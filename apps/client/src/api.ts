@@ -1,14 +1,16 @@
 // The client of the tenant API (`/api/rpc`) with TanStack Query. Every request carries the build
 // id; an answer of `REFRESH_REQUIRED` or `UNAUTHENTICATED` becomes an app event that the shell
 // listens to (the refresh prompt, the way back to the sign-in page). Signing out and any
-// `UNAUTHENTICATED` answer wipe every device copy of the address (docs/design/part-13.md 2.9).
+// `UNAUTHENTICATED` answer wipe what this address keeps on the device (docs/design/part-13.md 2.9,
+// part-21.md 2.16).
 import type { TenantContract } from '@erp/api-contract';
 import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
-import { wipeAllDeviceCopies } from '@erp/runtime';
+import { wipeOnSignOut, wipeOnUnauthenticated } from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { MutationCache, QueryClient, queryOptions } from '@tanstack/react-query';
+import { offlineView } from './offline-view';
 
 export type AppEventName =
   | 'refresh-required'
@@ -205,21 +207,22 @@ export const queryClient = new QueryClient({
 // A chunk that fails to load means the build changed under the open page.
 window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-required'));
 
-/** The longest a sign-out waits for the device copy to be wiped (IndexedDB may hang). */
+/** The longest a sign-out waits for one of its parts: the network or IndexedDB may hang. */
 const WIPE_LIMIT_MS = 2000;
 
-/** `wipe`, never rejecting and never waited for longer than `WIPE_LIMIT_MS`. */
-async function bounded(wipe: Promise<void>): Promise<void> {
+/** `work`, never rejecting and never waited for longer than `WIPE_LIMIT_MS`. */
+async function bounded(work: Promise<unknown>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, WIPE_LIMIT_MS);
   });
-  await Promise.race([wipe.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
+  await Promise.race([work.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
 }
 
-// A refused session: the copy was sealed under it and is of no use to anyone now.
+// A refused session: the copy was sealed under it and is of no use to anyone now. Unsent changes
+// stay, sealed, for the same user's next sign-in.
 onAppEvent('unauthenticated', () => {
-  void bounded(wipeAllDeviceCopies());
+  void bounded(wipeOnUnauthenticated());
 });
 
 export const meQuery = () =>
@@ -332,15 +335,23 @@ export async function verifyCode(email: string, otp: string): Promise<boolean> {
 }
 
 /**
- * Ends the session and forgets everything fetched while it lasted: the cache, and every device
- * copy of this address, whether or not the server answered.
+ * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
+ * keeps on the device, whether or not the server answered. With unsent changes the user is asked
+ * first (`setAskSignOut` in offline.ts): false, and nothing is done, when they decline. `before` runs
+ * once it is certain; then the device's enrolment is revoked, best effort, while the session lasts.
  */
-export async function signOut(): Promise<void> {
+export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
+  const { held } = offlineView();
+  if (held && !(await held.maySignOut())) return false;
+  await before?.();
+  if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
   try {
     await post('/api/auth/sign-out', {});
   } finally {
     queryClient.clear();
     emitAppEvent('signed-out');
-    await bounded(wipeAllDeviceCopies());
+    // The binding first: what it is still writing would land after the wipe.
+    await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));
   }
+  return true;
 }

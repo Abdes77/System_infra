@@ -184,6 +184,13 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** No copy is kept for `me`: a device that still holds a grant goes on in offline.ts (2.16). */
+async function withoutCopy(me: Me | undefined): Promise<void> {
+  if (me && (await hasOfflineGrant())) {
+    await (await import('./offline')).offlineWithoutCopy(me);
+  }
+}
+
 /** The boot of this start (or of the background start), when there is one. */
 export function currentDeviceBoot(): DeviceBoot | null {
   return current;
@@ -442,8 +449,14 @@ export function refreshAfterStart(client: QueryClient = queryClient): void {
 function followWithoutCopy(client: QueryClient, held = true): void {
   stopBackground?.();
   let started = false;
+  let without = false;
   const consider = (me: Me | undefined) => {
-    if (started || !me || !allowsCopy(me)) return;
+    if (started || !me) return;
+    if (!allowsCopy(me)) {
+      if (!without) void withoutCopy(me).catch(() => undefined);
+      without = true;
+      return;
+    }
     started = true;
     stop();
     void openInBackground(client).catch(() => undefined);
@@ -470,7 +483,7 @@ async function openInBackground(client: QueryClient): Promise<void> {
     BACKGROUND_LIMIT_MS,
     null,
   );
-  if (!boot) return;
+  if (!boot) return withoutCopy(client.getQueryData<Me>(ME_KEY));
   // The copy was stopped while `device.open` was on its way: nothing is written for this page.
   if (stopped !== generation) {
     await boot.wipe().catch(() => undefined);

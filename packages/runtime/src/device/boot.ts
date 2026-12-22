@@ -17,6 +17,7 @@ import type { TenantContract } from '@erp/api-contract';
 import type { ContractRouterClient } from '@orpc/contract';
 import type { QueryClient } from '@tanstack/react-query';
 import { errorCodeOf } from '../data/errors.ts';
+import { wipeOnFormat, wipeOtherProfiles } from '../offline-app/wipe.ts';
 import { importDeviceKey, unseal } from './crypto.ts';
 import {
   type Branding,
@@ -175,14 +176,14 @@ const SERVER_CODES = new Set([
 
 /**
  * True when a failed `device.open` leaves the profile for the next start: a network error (no
- * API code), a 5xx answer, or `TENANT_LOCKED`. Any other refusal (`UNAUTHENTICATED`, `FORBIDDEN`,
+ * API code), a 5xx answer, a rate limit (429), or `TENANT_LOCKED`. Any other refusal (`UNAUTHENTICATED`, `FORBIDDEN`,
  * `NOT_FOUND`, `VALIDATION` such as `index_too_large`, …) wipes it. The app's re-check of the
  * tenant's mode while it is open follows the same rule.
  */
 export function keepsProfile(error: unknown): boolean {
   if (error === TIMED_OUT) return true;
   const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
-  if (typeof status === 'number' && status >= 500) return true;
+  if (typeof status === 'number' && (status >= 500 || status === 429)) return true;
   if (typeof code !== 'string') return true;
   return code === 'TENANT_LOCKED' || SERVER_CODES.has(code);
 }
@@ -321,6 +322,7 @@ async function startFromCopy(
   if (rows.length > 1) await store.dropOtherProfiles();
   if (row.format !== DEVICE_FORMAT) {
     await store.wipe();
+    await wipeOnFormat(row.profile);
     return null;
   }
   if (offline && browserOffline()) return offline();
@@ -349,6 +351,8 @@ async function startFromCopy(
     await store.wipe();
     return startProfile(confirmed);
   }
+  // In the background: nothing of another profile is ever read by this start.
+  void wipeOtherProfiles(profile, Date.now()).catch(() => undefined);
 
   const key = await importDeviceKey(rawKey);
   store.setKey(key);
@@ -393,6 +397,7 @@ async function startProfile(answer: OpenedAnswer): Promise<DeviceBoot | null> {
   const branding = row?.branding ?? null;
   await store.setProfile({ storeId: answer.storeId, branding });
   await store.dropOtherProfiles();
+  await wipeOtherProfiles(store.name, Date.now());
   return makeBoot(emptyParts(answer, store, branding));
 }
 

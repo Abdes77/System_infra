@@ -28,6 +28,15 @@ export type {
   SubmitAnswer,
 } from './runtime.ts';
 export {
+  applyGrant,
+  OTHER_QUEUE_KEEP_MS,
+  wipeOnFormat,
+  wipeOnPermissions,
+  wipeOnSignOut,
+  wipeOnUnauthenticated,
+  wipeOtherProfiles,
+} from './wipe.ts';
+export {
   type CheckedSets,
   createWorkingSets,
   type OfflineGrantAnswer,

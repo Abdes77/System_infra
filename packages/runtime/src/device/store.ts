@@ -155,7 +155,7 @@ function database(): Promise<IDBDatabase> {
 }
 
 /** Every row of `profile` in `entries` or in the index `byUse`: `[profile]` up to `[profile, []]`. */
-function rangeOf(profile: string): IDBKeyRange {
+export function rangeOf(profile: string): IDBKeyRange {
   return IDBKeyRange.bound([profile], [profile, []]);
 }
 
@@ -241,10 +241,11 @@ export async function listDeviceProfiles(): Promise<DeviceProfileRow[]> {
 }
 
 /**
- * True when the device holds an offline grant of `profile`, whether or not it still opens: what
- * tells the app to load the code of offline use (`src/offline-app`), which reads the grant itself.
+ * True when the device holds an offline grant of `profile` (without one: of anybody), whether or not
+ * it still opens: what tells the app to load the code of offline use (`src/offline-app`), which
+ * reads the grant itself.
  */
-export async function hasOfflineGrant(profile: string): Promise<boolean> {
+export async function hasOfflineGrant(profile?: string): Promise<boolean> {
   const db = await database();
   return transact(
     db,
@@ -266,17 +267,34 @@ async function deleteDatabase(): Promise<void> {
   await req(indexedDB.deleteDatabase(DEVICE_DB));
 }
 
-/** Deletes every profile and every entry of the database (sign-out, design 2.9). */
-export async function wipeAllDeviceCopies(): Promise<void> {
+/**
+ * One wipe over `stores`, in one transaction. When IndexedDB refuses or fails it, the whole
+ * database goes instead, the queue of unsent changes included: privacy before keeping work.
+ */
+export async function wipeStores(
+  stores: string[],
+  work: (tx: IDBTransaction) => Promise<unknown>,
+): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
   await database()
-    .then((db) =>
-      transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
-        await req(tx.objectStore(PROFILES).clear());
-        await req(tx.objectStore(ENTRIES).clear());
-      }),
-    )
+    .then((db) => transact(db, stores, 'readwrite', work))
     .catch(deleteDatabase);
+}
+
+/** Deletes every row of `stores`. */
+export async function clearStores(tx: IDBTransaction, stores: string[]): Promise<void> {
+  for (const store of stores) await req(tx.objectStore(store).clear());
+}
+
+/** T13A's two stores: the profiles and their entries. */
+export const COPY_STORES = [PROFILES, ENTRIES];
+
+/**
+ * Deletes every profile and every entry of the database (tenant mode `memory`). What ends a
+ * session empties more: `wipeOnSignOut` and `wipeOnUnauthenticated` (offline-app/wipe.ts).
+ */
+export function wipeAllDeviceCopies(): Promise<void> {
+  return wipeStores(COPY_STORES, (tx) => clearStores(tx, COPY_STORES));
 }
 
 /** How `openDeviceStore` opens a store. */

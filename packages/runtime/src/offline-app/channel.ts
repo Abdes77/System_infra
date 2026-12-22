@@ -33,6 +33,11 @@ export type OfflineMessage =
   /** A tab started: a writer the server has not confirmed (any more) asks it again. */
   | { kind: 'kick' }
   /**
+   * Offline use of the profile ends on this device (2.16): with `all` nothing more is sent and
+   * everything is wiped; else the queue is sent first.
+   */
+  | { kind: 'over'; all: boolean }
+  /**
    * The queue was written. `types`: the types whose rows on the server may have changed by it;
    * `gone`: the items it removed.
    */
@@ -186,6 +191,7 @@ export function readOfflineMessage(value: unknown, profile: QueueProfile): Offli
   if (value.tenantId !== profile.tenantId || value.userId !== profile.userId) return null;
   const { kind, request } = value;
   if (kind === 'holder' || kind === 'kick') return { kind };
+  if (kind === 'over') return { kind, all: value.all === true };
   if (kind === 'wrote') {
     const { types, gone } = value;
     if (!isTexts(types) || !Array.isArray(gone) || !gone.every((seq) => isWhole(seq, 1)))

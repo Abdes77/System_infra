@@ -3080,6 +3080,10 @@
   "offline": {
     "errors": {
       "unavailable": "Not available offline"
+    },
+    "signOut": {
+      "question_one": "{{count}} change is not sent yet; signing out deletes it. Sign out?",
+      "question_other": "{{count}} changes are not sent yet; signing out deletes them. Sign out?"
     }
   }
 }

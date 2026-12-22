@@ -24,6 +24,7 @@ import {
 } from '../device/format.ts';
 import { req, transact } from '../device/idb.ts';
 import { deviceDatabase } from '../device/store.ts';
+import { wrapWipes } from './wipe.ts';
 
 /** `seenAt` is written at most once in this many milliseconds of device time (design 2.5). */
 export const OFFLINE_SEEN_WRITE_MS = 60_000;
@@ -166,15 +167,17 @@ async function readGrant(
 /**
  * Applies `change` to the grant of `profile`: `compute` sees the row and its stamp and answers
  * the new `wrap` and/or `stamp`, or null for no write. The write lands only while the stored row
- * is still the one read; else it reads again. Resolves with what was written, or null.
+ * is still the one read; else it reads again. Resolves with what was written, or null; with
+ * `since` (`wrapWipes()` as it was), null too once a wipe took the `wrap` or the grant.
  */
 async function update<T extends Partial<Pick<OfflineGrantRow, 'wrap' | 'stamp'>>>(
   profile: string,
   compute: (row: OfflineGrantRow, stamp: OfflineStamp) => Promise<T | null>,
+  since?: number,
 ): Promise<T | null> {
   for (let attempt = 0; attempt < WRITE_TRIES; attempt++) {
     const read = await readGrant(profile);
-    if (!read) return null;
+    if (!read || (since !== undefined && wrapWipes() !== since)) return null;
     const change = await compute(read.row, read.stamp);
     if (!change) return null;
     const db = await deviceDatabase();
@@ -183,6 +186,7 @@ async function update<T extends Partial<Pick<OfflineGrantRow, 'wrap' | 'stamp'>>
       const now = await req<OfflineGrantRow | undefined>(store.get(profile));
       if (
         !usable(now) ||
+        (since !== undefined && wrapWipes() !== since) ||
         now.deviceId !== read.row.deviceId ||
         !sameSealed(now.stamp, read.row.stamp) ||
         !sameSealed(now.wrap, read.row.wrap)
@@ -216,7 +220,7 @@ async function askPersist(): Promise<void> {
  * the `device.open` answer) sealed under it into `wrap`, and the stamp of the answer's window,
  * written in one `put`. Then asks the browser to persist the storage, without waiting for it: a
  * browser may ask the user first. Other changes of the profile never wait for the server's answer;
- * when `forgetGrant` ran before it came, nothing is written and this rejects.
+ * when `forgetGrant`, or a wipe of a grant, ran before it came, nothing is written and this rejects.
  */
 export async function enrollDevice(
   api: OfflineEnrollApi,
@@ -226,10 +230,11 @@ export async function enrollDevice(
 ): Promise<OfflineGrant> {
   const profile = `${me.tenant.id}:${me.user.id}`;
   checkDeviceKey(rawDeviceKey, 'enrollDevice');
-  const before = forgotten.get(profile);
+  const gone = () => `${forgotten.get(profile)} ${wrapWipes()}`;
+  const before = gone();
   const answer = await api.offline.enroll({ label });
   const grant = await serial(profile, async () => {
-    if (forgotten.get(profile) !== before) {
+    if (gone() !== before) {
       throw new Error('enrollDevice: the grant was forgotten while the device enrolled.');
     }
     const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
@@ -254,9 +259,12 @@ export async function enrollDevice(
       format: OFFLINE_FORMAT,
     };
     const db = await deviceDatabase();
-    await transact(db, [OFFLINE_STORE], 'readwrite', (tx) =>
-      req(tx.objectStore(OFFLINE_STORE).put(row)),
-    );
+    await transact(db, [OFFLINE_STORE], 'readwrite', async (tx) => {
+      if (gone() !== before) {
+        throw new Error('enrollDevice: the grant was wiped while the device enrolled.');
+      }
+      await req(tx.objectStore(OFFLINE_STORE).put(row));
+    });
     seenKnown.set(profile, Date.parse(now));
     return { deviceId: row.deviceId, key, wrap: row.wrap, stamp };
   });
@@ -339,15 +347,19 @@ export function noteSeen(profile: string, now: number): Promise<boolean> {
 
 /**
  * Seals the device key `rawKey` (the base64url text of a `device.open` answer) under the offline
- * key of `profile` into `wrap`. Resolves false (nothing written) without a grant.
+ * key of `profile` into `wrap`. Resolves false (nothing written) without a grant, and when a wipe
+ * of 2.16 took the `wrap` meanwhile.
  */
 export function wrapDeviceKey(profile: string, rawKey: string): Promise<boolean> {
   checkProfile(profile, 'wrapDeviceKey');
   checkDeviceKey(rawKey, 'wrapDeviceKey');
+  const since = wrapWipes();
   return serial(profile, async () => {
-    const written = await update(profile, async (row) => ({
-      wrap: await seal(row.key, rawKey, offlineWrapAad(profile)),
-    }));
+    const written = await update(
+      profile,
+      async (row) => ({ wrap: await seal(row.key, rawKey, offlineWrapAad(profile)) }),
+      since,
+    );
     return written !== null;
   });
 }

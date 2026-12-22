@@ -33,11 +33,6 @@ import {
   loadDesignSettingsPage,
 } from './views/settings/design';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
-import {
-  loadNavigationSettingsPage,
-  NavigationSettingsPage,
-  NavigationSettingsPending,
-} from './views/settings/navigation';
 import { orgDeps } from './views/settings/org-deps';
 import {
   loadOrganisationPage,
@@ -53,7 +48,7 @@ import { registry, TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
 
-// The settings pages for members, the groups and the domain are their own chunks: the start
+// The settings pages for members, the groups, the domain and navigation are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
 // The groups page checks the feature and `manageMembers` itself. Each chunk also holds its data
 // loader (`loadData`), which the route's loader runs through `load` (TNAV2S04).
@@ -64,6 +59,10 @@ const MembersPage = pageChunk(
 const DomainPage = pageChunk(
   () => import('./views/settings/domain'),
   (m) => m.DomainPage,
+);
+const NavigationSettingsPage = pageChunk(
+  () => import('./views/settings/navigation'),
+  (m) => m.NavigationSettingsPage,
 );
 const LazyGroups = pageChunk(
   () => import('./views/settings/groups'),
@@ -83,6 +82,7 @@ function chunkPending(namespace: string, key: string) {
 const MembersPending = chunkPending('shell', 'members.loading');
 const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');
+const NavigationSettingsPending = chunkPending('shell', 'navigation.loading');
 const EmailPending = chunkPending('email', 'loading');
 const ConnectionsPending = chunkPending('connectors', 'loading');
 
@@ -214,9 +214,9 @@ const staffAccessRoute = createRoute({
 const navigationSettingsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/navigation',
-  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
   gcTime: 0,
-  loader: () => loadNavigationSettingsPage(),
+  loader: () => NavigationSettingsPage.load(),
   pendingComponent: NavigationSettingsPending,
   component: () => (isAppHost() ? <NotFound /> : <NavigationSettingsPage />),
 });

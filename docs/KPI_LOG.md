@@ -1733,3 +1733,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T21CS09e | K6 | navigation p95 101.4 ms; shell 329.65 kB gzip | target met; visited p95 101.4 ms, hovered p95 54.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | S081 | K6 | navigation p95 92.8 ms; shell 329.65 kB gzip | target met; visited p95 92.8 ms, hovered p95 38.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | S081 | K6 | navigation p95 83.1 ms; shell 329.65 kB gzip | target met; visited p95 83.1 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T21CS10a | K6 | navigation p95 95.7 ms; shell 329.13 kB gzip | target met; visited p95 95.7 ms, hovered p95 52.4 ms; browser test e2e/perf/navigation.spec.ts |
