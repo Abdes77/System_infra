@@ -307,3 +307,20 @@ code).
 | T06C | merge of main (T06B) | independent review of the billing-stage merge in the portal API and the limits (trial offer limits applied; fix: `limits.measure` reads the billing-aware allowance) and the merged frozen `docs/contracts/tenancy.md` and `platform-api.test.ts` with one record line rewritten; reviewed on Opus at high, approved | 3f743bda, review 979a6c44d |
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
+
+## Track TADG: Google Ads wire
+
+Written with the plan (22 December 2026): builders may not write here. Each review runs on Opus at high by
+an agent that did not see the work (`autobuild/CHAIN_C.md` difference 4); a Fable second look is owed.
+The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TADG | plan review | completeness and architecture critic of the plan (to run on Opus at high) | `autobuild/archive/TADG/PLAN_REVIEW.md` after closing |
+| TADG | TADGS04a | second look at the independent review of ids, query text and amounts (what may stand in an address, a resource name or a query) | `git log --oneline --grep '^TADGS04a'` |
+| TADG | TADGS04b | second look at the independent review of the request frame and `accountOf` (credentials in a request, isolation between accounts) | `git log --oneline --grep '^TADGS04b'` |
+| TADG | TADGS07 | second look at the independent review of `createCampaign` (money) | `git log --oneline --grep '^TADGS07'` |
+| TADG | TADGS10 | second look at the independent review of budget, status, bid and keyword changes (money) | `git log --oneline --grep '^TADGS10'` |
+| TADG | TADGS12b | second look at the independent review of lead forms, leads and the key of a notification | `git log --oneline --grep '^TADGS12b'` |
+| TADG | TADGS13 | second look at the independent review of results and hashing (personal data) | `git log --oneline --grep '^TADGS13'` |
+| TADG | TADGS14 | second look at the independent review of the manager account and the account cap (money) | `git log --oneline --grep '^TADGS14'` |
