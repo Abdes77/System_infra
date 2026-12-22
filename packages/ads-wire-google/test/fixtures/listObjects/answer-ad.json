@@ -1,0 +1,418 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Every review value. The approval decides first, whatever the review status says; only without a known approval does `REVIEW_IN_PROGRESS` mean `pending`. `reviewReasons` are the topics. A search ad has no name: an empty text. The asset groups follow.",
+  "context": {},
+  "input": {
+    "kind": "ad",
+    "parentId": null,
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00042"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~441",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/441",
+            "id": "441",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "approvalStatus": "APPROVED",
+            "reviewStatus": "REVIEWED"
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~442",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/442",
+            "id": "442",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "approvalStatus": "APPROVED",
+            "reviewStatus": "REVIEW_IN_PROGRESS",
+            "policyTopicEntries": [
+              {
+                "topic": "ONE_WEBSITE_PER_AD_GROUP",
+                "type": "DESCRIPTIVE"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~443",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/443",
+            "id": "443",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "approvalStatus": "APPROVED_LIMITED",
+            "reviewStatus": "REVIEWED",
+            "policyTopicEntries": [
+              {
+                "topic": "ALCOHOL",
+                "type": "LIMITED"
+              },
+              {
+                "topic": "TRADEMARKS_IN_AD_TEXT",
+                "type": "LIMITED"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~444",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/444",
+            "id": "444",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "approvalStatus": "AREA_OF_INTEREST_ONLY",
+            "reviewStatus": "REVIEWED",
+            "policyTopicEntries": [
+              {
+                "topic": "ALCOHOL",
+                "type": "AREA_OF_INTEREST_ONLY"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~445",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/445",
+            "id": "445",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "approvalStatus": "DISAPPROVED",
+            "reviewStatus": "UNDER_APPEAL",
+            "policyTopicEntries": [
+              {
+                "topic": "DESTINATION_NOT_WORKING",
+                "type": "PROHIBITED"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~446",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/446",
+            "id": "446",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "approvalStatus": "UNKNOWN",
+            "reviewStatus": "REVIEW_IN_PROGRESS"
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~447",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/447",
+            "id": "447",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "reviewStatus": "REVIEW_IN_PROGRESS"
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~448",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/448",
+            "id": "448",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "approvalStatus": "UNKNOWN",
+            "reviewStatus": "ELIGIBLE_MAY_SERVE"
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~449",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/449",
+            "id": "449",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          }
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,adGroupAd.ad.id,adGroupAd.ad.name,adGroupAd.status,adGroupAd.ad.finalUrls,adGroupAd.ad.finalUrlSuffix,adGroupAd.policySummary.approvalStatus,adGroupAd.policySummary.reviewStatus,adGroupAd.policySummary.policyTopicEntries"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "222~441",
+          "parentId": "222",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "222~442",
+          "parentId": "222",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": ["ONE_WEBSITE_PER_AD_GROUP"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "222~443",
+          "parentId": "222",
+          "name": "",
+          "status": "active",
+          "review": "limited",
+          "reviewReasons": ["ALCOHOL", "TRADEMARKS_IN_AD_TEXT"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "222~444",
+          "parentId": "222",
+          "name": "",
+          "status": "active",
+          "review": "limited",
+          "reviewReasons": ["ALCOHOL"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "222~445",
+          "parentId": "222",
+          "name": "",
+          "status": "active",
+          "review": "rejected",
+          "reviewReasons": ["DESTINATION_NOT_WORKING"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "222~446",
+          "parentId": "222",
+          "name": "",
+          "status": "active",
+          "review": "pending",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "222~447",
+          "parentId": "222",
+          "name": "",
+          "status": "active",
+          "review": "pending",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "222~448",
+          "parentId": "222",
+          "name": "",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "222~449",
+          "parentId": "222",
+          "name": "",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        }
+      ],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "asset_group",
+          "token": "0"
+        }
+      }
+    }
+  }
+}

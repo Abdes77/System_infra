@@ -1,0 +1,52 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/quotas",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Second turn: only `permission` and `notFound` leave an account out; every other error is given, so that no account is lost silently. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "account",
+        "token": "1234567890,9876543210"
+      }
+    }
+  },
+  "status": 429,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00021"
+  },
+  "body": {
+    "error": {
+      "code": 429,
+      "message": "Resource has been exhausted (e.g. check quota).",
+      "status": "RESOURCE_EXHAUSTED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "quotaError": "RESOURCE_EXHAUSTED"
+              },
+              "message": "Too many requests."
+            }
+          ],
+          "requestId": "exampleRequestId00021"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "quota",
+      "code": "quotaError.RESOURCE_EXHAUSTED",
+      "message": "Too many requests.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

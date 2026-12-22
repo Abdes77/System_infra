@@ -1,0 +1,29 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/ad_group_ad",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The second page of the first stage.",
+  "context": {},
+  "input": {
+    "kind": "ad",
+    "parentId": null,
+    "cursor": {
+      "$cursor": {
+        "stage": "ad",
+        "token": "444"
+      }
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, ad_group.id, ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.status, ad_group_ad.ad.final_urls, ad_group_ad.ad.final_url_suffix, ad_group_ad.policy_summary.approval_status, ad_group_ad.policy_summary.review_status, ad_group_ad.policy_summary.policy_topic_entries FROM ad_group_ad WHERE ad_group_ad.status != 'REMOVED' AND ad_group.status != 'REMOVED' AND campaign.status != 'REMOVED' AND ad_group_ad.ad.id > 444 ORDER BY ad_group_ad.ad.id LIMIT 500"
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A budget of the period `CUSTOM_PERIOD` holds the whole amount and no daily one.",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00030"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/118",
+          "id": "118",
+          "campaignBudget": "customers/1234567890/campaignBudgets/784",
+          "advertisingChannelType": "DEMAND_GEN",
+          "name": "Fair week",
+          "status": "ENABLED",
+          "endDateTime": "2027-01-31 23:59:59"
+        },
+        "campaignBudget": {
+          "resourceName": "customers/1234567890/campaignBudgets/784",
+          "totalAmountMicros": "300000000",
+          "period": "CUSTOM_PERIOD",
+          "explicitlyShared": false,
+          "referenceCount": "1"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.name,campaign.status,campaign.endDateTime,campaignBudget.amountMicros,campaignBudget.totalAmountMicros,campaignBudget.period,campaignBudget.explicitlyShared,campaignBudget.referenceCount"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "118~784~D",
+          "parentId": null,
+          "name": "Fair week",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": 30000,
+          "sharedBudgetId": null,
+          "endDay": "2027-01-31",
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

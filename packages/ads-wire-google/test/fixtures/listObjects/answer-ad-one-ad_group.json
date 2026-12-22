@@ -1,0 +1,188 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/ad_group_ad",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "One ad group: the list ends. The statuses, and the forms of an address: with parameters of its own and a `#` part, of two the first, without a suffix, and none (the ad has another form). A Demand Gen ad has a name.",
+  "context": {},
+  "input": {
+    "kind": "ad",
+    "parentId": "224",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00043"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/113",
+          "id": "113",
+          "campaignBudget": "customers/1234567890/campaignBudgets/779",
+          "advertisingChannelType": "DEMAND_GEN"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/224",
+          "id": "224"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/224~441",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/441",
+            "id": "441",
+            "finalUrls": ["https://example.com/offer?size=2#top"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "approvalStatus": "APPROVED",
+            "reviewStatus": "REVIEWED"
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/113",
+          "id": "113",
+          "campaignBudget": "customers/1234567890/campaignBudgets/779",
+          "advertisingChannelType": "DEMAND_GEN"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/224",
+          "id": "224"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/224~442",
+          "status": "PAUSED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/442",
+            "id": "442",
+            "finalUrls": ["https://example.com/offer", "https://example.com/second"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345",
+            "name": "Windows film"
+          },
+          "policySummary": {
+            "approvalStatus": "APPROVED",
+            "reviewStatus": "REVIEWED"
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/113",
+          "id": "113",
+          "campaignBudget": "customers/1234567890/campaignBudgets/779",
+          "advertisingChannelType": "DEMAND_GEN"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/224",
+          "id": "224"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/224~443",
+          "status": "UNKNOWN",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/443",
+            "id": "443",
+            "finalUrls": ["https://example.com/offer"]
+          },
+          "policySummary": {
+            "approvalStatus": "APPROVED",
+            "reviewStatus": "REVIEWED"
+          }
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/113",
+          "id": "113",
+          "campaignBudget": "customers/1234567890/campaignBudgets/779",
+          "advertisingChannelType": "DEMAND_GEN"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/224",
+          "id": "224"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/224~444",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/444",
+            "id": "444"
+          },
+          "policySummary": {
+            "approvalStatus": "APPROVED",
+            "reviewStatus": "REVIEWED"
+          }
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,adGroupAd.ad.id,adGroupAd.ad.name,adGroupAd.status,adGroupAd.ad.finalUrls,adGroupAd.ad.finalUrlSuffix,adGroupAd.policySummary.approvalStatus,adGroupAd.policySummary.reviewStatus,adGroupAd.policySummary.policyTopicEntries"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "224~441",
+          "parentId": "224",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?size=2&utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345#top"
+        },
+        {
+          "kind": "ad",
+          "id": "224~442",
+          "parentId": "224",
+          "name": "Windows film",
+          "status": "paused",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "224~443",
+          "parentId": "224",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer"
+        },
+        {
+          "kind": "ad",
+          "id": "224~444",
+          "parentId": "224",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/understand-api-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The first error is `invalid`, so the second decides class, code, message and field together; the third, with its waiting time, does not count. Google's page shows a failure with several errors. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00049"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "fieldError": "REQUIRED"
+              },
+              "message": "The required field was not present.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "name"
+                  }
+                ]
+              }
+            },
+            {
+              "errorCode": {
+                "policyFindingError": "POLICY_FINDING"
+              },
+              "message": "The resource has been disapproved since the policy summary includes policy topics of type PROHIBITED.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 2
+                  },
+                  {
+                    "fieldName": "ad_group_ad_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "ad"
+                  }
+                ]
+              },
+              "details": {
+                "policyFindingDetails": {
+                  "policyTopicEntries": [
+                    {
+                      "topic": "ALCOHOL",
+                      "type": "PROHIBITED"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "errorCode": {
+                "quotaError": "RESOURCE_TEMPORARILY_EXHAUSTED"
+              },
+              "message": "Too many requests in a short amount of time.",
+              "details": {
+                "quotaErrorDetails": {
+                  "rateScope": "ACCOUNT",
+                  "rateName": "Requests per account",
+                  "retryDelay": "3.5s"
+                }
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00049"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "policy",
+      "code": "policyFindingError.POLICY_FINDING",
+      "message": "The resource has been disapproved since the policy summary includes policy topics of type PROHIBITED. (ALCOHOL)",
+      "retryAfterMs": null,
+      "field": "mutate_operations[2].ad_group_ad_operation.create.ad",
+      "outcome": "not_applied"
+    }
+  }
+}

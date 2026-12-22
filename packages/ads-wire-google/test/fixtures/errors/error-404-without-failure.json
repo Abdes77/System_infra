@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/understand-api-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The status and its name are in the table of the page; the message is invented and no page shows this body.",
+  "context": {},
+  "input": null,
+  "status": 404,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00055"
+  },
+  "body": {
+    "error": {
+      "code": 404,
+      "message": "Requested entity was not found.",
+      "status": "NOT_FOUND"
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "notFound",
+      "code": "NOT_FOUND",
+      "message": "Requested entity was not found.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

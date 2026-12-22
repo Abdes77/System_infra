@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Another 429 is `rate`. Without an `ErrorInfo` the code is `error.status`. The page always speaks of an `ErrorInfo`.",
+  "context": {},
+  "input": null,
+  "status": 429,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "retry-after": "7"
+  },
+  "body": {
+    "error": {
+      "code": 429,
+      "message": "Resource has been exhausted (e.g. check quota).",
+      "status": "RESOURCE_EXHAUSTED"
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "rate",
+      "code": "RESOURCE_EXHAUSTED",
+      "message": "Resource has been exhausted (e.g. check quota).",
+      "retryAfterMs": 7000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

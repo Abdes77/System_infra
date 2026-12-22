@@ -1,0 +1,45 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The message is longer than 1,000 characters and is cut to exactly 1,000. The code is in the definition, the text is not Google's own. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00045"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "campaignError": "DUPLICATE_CAMPAIGN_NAME"
+              },
+              "message": "Part0001 Part0002 Part0003 Part0004 Part0005 Part0006 Part0007 Part0008 Part0009 Part0010 Part0011 Part0012 Part0013 Part0014 Part0015 Part0016 Part0017 Part0018 Part0019 Part0020 Part0021 Part0022 Part0023 Part0024 Part0025 Part0026 Part0027 Part0028 Part0029 Part0030 Part0031 Part0032 Part0033 Part0034 Part0035 Part0036 Part0037 Part0038 Part0039 Part0040 Part0041 Part0042 Part0043 Part0044 Part0045 Part0046 Part0047 Part0048 Part0049 Part0050 Part0051 Part0052 Part0053 Part0054 Part0055 Part0056 Part0057 Part0058 Part0059 Part0060 Part0061 Part0062 Part0063 Part0064 Part0065 Part0066 Part0067 Part0068 Part0069 Part0070 Part0071 Part0072 Part0073 Part0074 Part0075 Part0076 Part0077 Part0078 Part0079 Part0080 Part0081 Part0082 Part0083 Part0084 Part0085 Part0086 Part0087 Part0088 Part0089 Part0090 Part0091 Part0092 Part0093 Part0094 Part0095 Part0096 Part0097 Part0098 Part0099 Part0100 Part0101 Part0102 Part0103 Part0104 Part0105 Part0106 Part0107 Part0108 Part0109 Part0110 Part0111 Part0112 Part0113 Part0114 Part0115 Part0116 Part0117 Part0118 Part0119 Part0120 Part0121 Part0122 Part0123 Part0124 Part0125 Part0126 Part0127 Part0128 Part0129 Part0130 Part0131 Part0132 Part0133 Part0134 Part0135 Part0136 Part0137 Part0138 Part0139 Part0140 Part0141 Part0142 Part0143 Part0144 Part0145 Part0146 Part0147 Part0148 Part0149 Part0150"
+            }
+          ],
+          "requestId": "exampleRequestId00045"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "conflict",
+      "code": "campaignError.DUPLICATE_CAMPAIGN_NAME",
+      "message": "Part0001 Part0002 Part0003 Part0004 Part0005 Part0006 Part0007 Part0008 Part0009 Part0010 Part0011 Part0012 Part0013 Part0014 Part0015 Part0016 Part0017 Part0018 Part0019 Part0020 Part0021 Part0022 Part0023 Part0024 Part0025 Part0026 Part0027 Part0028 Part0029 Part0030 Part0031 Part0032 Part0033 Part0034 Part0035 Part0036 Part0037 Part0038 Part0039 Part0040 Part0041 Part0042 Part0043 Part0044 Part0045 Part0046 Part0047 Part0048 Part0049 Part0050 Part0051 Part0052 Part0053 Part0054 Part0055 Part0056 Part0057 Part0058 Part0059 Part0060 Part0061 Part0062 Part0063 Part0064 Part0065 Part0066 Part0067 Part0068 Part0069 Part0070 Part0071 Part0072 Part0073 Part0074 Part0075 Part0076 Part0077 Part0078 Part0079 Part0080 Part0081 Part0082 Part0083 Part0084 Part0085 Part0086 Part0087 Part0088 Part0089 Part0090 Part0091 Part0092 Part0093 Part0094 Part0095 Part0096 Part0097 Part0098 Part0099 Part0100 Part0101 Part0102 Part0103 Part0104 Part0105 Part0106 Part0107 Part0108 Part0109 Part0110 Part0111 P",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/customer_client",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A manager without clients. That an answer without rows has no `results` is not shown on a page (research, section 7).",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "clients",
+        "token": "9876543210:0:1234567890"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00016"
+  },
+  "body": {
+    "fieldMask": "customerClient.id,customerClient.descriptiveName,customerClient.currencyCode,customerClient.timeZone,customerClient.status,customerClient.manager,customerClient.level"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "account",
+          "token": "1234567890"
+        }
+      }
+    }
+  }
+}

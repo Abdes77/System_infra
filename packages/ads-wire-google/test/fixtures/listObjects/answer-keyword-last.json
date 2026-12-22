@@ -1,0 +1,74 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/keyword_view",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The last page has no token: the list ends. The same criterion number in another ad group is another keyword.",
+  "context": {},
+  "input": {
+    "kind": "keyword",
+    "parentId": null,
+    "cursor": {
+      "$cursor": {
+        "stage": "keyword",
+        "token": "ExamplePageToken0002"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00046"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/223",
+          "id": "223"
+        },
+        "adGroupCriterion": {
+          "resourceName": "customers/1234567890/adGroupCriteria/223~551",
+          "criterionId": "551",
+          "keyword": {
+            "text": "gutter repair",
+            "matchType": "EXACT"
+          },
+          "status": "ENABLED",
+          "approvalStatus": "APPROVED"
+        },
+        "keywordView": {
+          "resourceName": "customers/1234567890/keywordViews/223~551"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,adGroupCriterion.criterionId,adGroupCriterion.keyword.text,adGroupCriterion.keyword.matchType,adGroupCriterion.status,adGroupCriterion.approvalStatus,adGroupCriterion.disapprovalReasons,adGroupCriterion.finalUrls"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "keyword",
+          "id": "223~551",
+          "parentId": "223",
+          "name": "gutter repair",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

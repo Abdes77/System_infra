@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/account-management/listing-accounts",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No account at all: the list ends. That Google then leaves the empty list out follows from its JSON rules, no page shows it.",
+  "context": {},
+  "input": {
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00010"
+  },
+  "body": {},
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": null
+    }
+  }
+}

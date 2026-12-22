@@ -1,0 +1,53 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Google names no budget: the budget part of the id is `0` and the amount null. No page says when that happens.",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00033"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/121",
+          "id": "121",
+          "advertisingChannelType": "SEARCH",
+          "name": "Without budget",
+          "status": "ENABLED"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.name,campaign.status,campaign.endDateTime,campaignBudget.amountMicros,campaignBudget.totalAmountMicros,campaignBudget.period,campaignBudget.explicitlyShared,campaignBudget.referenceCount"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "121~0~S",
+          "parentId": null,
+          "name": "Without budget",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

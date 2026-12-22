@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/account-management/get-account-hierarchy",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Second turn: the first id of the token is both the account and `login-customer-id`.",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "account",
+        "token": "1234567890,9876543210"
+      }
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "1234567890"
+    },
+    "body": {
+      "query": "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.status, customer.manager FROM customer LIMIT 1"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "page": "https://developers.google.com/google-ads/api/rest/common/search",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Nothing found. That an answer without rows has no `results` is not shown on a page (research, section 7).",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "marker": "abcdefgh2345",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00069"
+  },
+  "body": {
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.name,campaign.status,campaign.endDateTime,campaignBudget.amountMicros,campaignBudget.totalAmountMicros,campaignBudget.period,campaignBudget.explicitlyShared,campaignBudget.referenceCount"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": null
+    }
+  }
+}

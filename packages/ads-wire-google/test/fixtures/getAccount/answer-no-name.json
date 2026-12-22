@@ -1,0 +1,41 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The definition calls the name optional; the account id stands in for it.",
+  "context": {},
+  "input": {},
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00007"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890",
+          "currencyCode": "USD",
+          "timeZone": "America/New_York",
+          "status": "ENABLED",
+          "manager": false
+        }
+      }
+    ],
+    "fieldMask": "customer.id,customer.descriptiveName,customer.currencyCode,customer.timeZone,customer.status,customer.manager"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "accountId": "1234567890",
+      "managerId": "9876543210",
+      "name": "1234567890",
+      "currency": "USD",
+      "timeZone": "America/New_York",
+      "usable": true,
+      "payable": null,
+      "cap": null
+    }
+  }
+}

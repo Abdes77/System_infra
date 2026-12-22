@@ -1,0 +1,59 @@
+{
+  "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "All violations are `invalid`, so the first decides.",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "There was a problem with the request.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "INVALID_ARGUMENT",
+          "domain": "datamanager.googleapis.com",
+          "metadata": {
+            "requestId": "t-00000000-0000-4000-8000-000000000002"
+          }
+        },
+        {
+          "@type": "type.googleapis.com/google.rpc.RequestInfo",
+          "requestId": "t-00000000-0000-4000-8000-000000000002"
+        },
+        {
+          "@type": "type.googleapis.com/google.rpc.BadRequest",
+          "fieldViolations": [
+            {
+              "field": "events.events[0].user_data.user_identifiers[1]",
+              "description": "The HEX encoded value is malformed.",
+              "reason": "INVALID_HEX_ENCODING"
+            },
+            {
+              "field": "events.events[1].user_data.user_identifiers[2]",
+              "description": "The HEX encoded value is malformed.",
+              "reason": "INVALID_HEX_ENCODING"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "INVALID_HEX_ENCODING",
+      "message": "The HEX encoded value is malformed.",
+      "retryAfterMs": null,
+      "field": "events.events[0].user_data.user_identifiers[1]",
+      "outcome": "not_applied"
+    }
+  }
+}

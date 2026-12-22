@@ -1,0 +1,83 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The topics are added to the message in brackets, in the order Google gives them. The code and its text are in the definition. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00020"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "policyFindingError": "POLICY_FINDING"
+              },
+              "message": "The resource has been disapproved since the policy summary includes policy topics of type PROHIBITED.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "ad_group_ad_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "ad"
+                  }
+                ]
+              },
+              "details": {
+                "policyFindingDetails": {
+                  "policyTopicEntries": [
+                    {
+                      "topic": "ALCOHOL",
+                      "type": "PROHIBITED",
+                      "evidences": [
+                        {
+                          "textList": {
+                            "texts": ["Example wine"]
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "topic": "TRADEMARKS_IN_AD_TEXT",
+                      "type": "FULLY_LIMITED"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00020"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "policy",
+      "code": "policyFindingError.POLICY_FINDING",
+      "message": "The resource has been disapproved since the policy summary includes policy topics of type PROHIBITED. (ALCOHOL, TRADEMARKS_IN_AD_TEXT)",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].ad_group_ad_operation.create.ad",
+      "outcome": "not_applied"
+    }
+  }
+}
