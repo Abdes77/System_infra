@@ -12,6 +12,8 @@ Decisions of chain B are written here (and in the track's `docs/DECISIONS.md` wh
 
 ## Log (newest first)
 
+- 2026-12-22 00:21: PR #103 (T06C test-setup fix for the red main) merged as 4c7e7e79 after a clean-copy pass (verify 1,382 s, e2e 2,070 s, checks ok). Its GitHub verify failed only in oauth.test.ts TOAU 1 and 4, an outside flake: merged without waiting, because main was red and this fixes it; the failed job is re-run once. Main merged into T20E (docs/DECISIONS.md only, both sides kept) as 4cd2fb9c; T20E gate started.
+
 - 2026-12-21 23:58: PR #103 (T06C test-setup fix): clean-copy verify exit 0 (1,382 s); e2e running. Its GitHub verify failed only in oauth.test.ts TOAU attacks 1 and 4 (outside flake, seen before in T11E gates); import-start passes. The failed job is re-run once when its run completes (owner rule). T11E fixed the T05 signin-social clock race in PR #102 (test only, reviewed).
 
 - 2026-12-21 23:40: T12D may plan its step gates as T15J, T12E and T09A do (skip_verify plus typecheck, lint, check and a required full-verify line from the agent; full verify and e2e at acceptance and closing). Full verify takes 1,460–1,560 s on its container, so the 1,000 s gate cannot pass. No limit is raised. T06C: the import job is not slower (KL4 5,000 rows in 101 s); the slow test drained every queue and is fixed in a second PR after #103. Outside flake noted: changes.test.ts "feed.expire() called as erp_client" lock timeout (T06A).
