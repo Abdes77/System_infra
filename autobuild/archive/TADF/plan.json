@@ -1,0 +1,978 @@
+{
+  "version": 1,
+  "project": "erp-final-tadf",
+  "branch": "claude/final-build-tadf",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewyb5KSy22DdJd25ANu",
+  "requirements": {
+    "Q41.701": "Each operation is described from Meta's own page: method, fields, answer, errors, page, day, what is not confirmed",
+    "Q41.702": "The package stands alone: only @noble/hashes, no node: module, no network, clock or chance",
+    "Q41.703": "src/wire.ts is the one contract file byte for byte, held by its SHA-256",
+    "Q41.704": "The entry exports wire: AdsWire with exactly the named operations, WIRE_NOTES and PAGE_TOKEN_OPERATIONS",
+    "Q41.705": "Every operation has a build, an answer and an error fixture with page and day; the run prints KAD14",
+    "Q41.706": "Meta's numbers for zones, currencies and languages are data with page and day",
+    "Q41.707": "Requests: address, plain placeholders in header and query, encoded input, limits, cursor",
+    "Q41.708": "accountOf reads the account back from the finished request; two ids throw",
+    "Q41.709": "Errors map to one class, outcome and wait; parse never throws",
+    "Q41.710": "Money converts between minor units and Meta's unit with whole numbers, writing rounds down",
+    "Q41.711": "Days become instants in the account's zone; ids never become numbers",
+    "Q41.712": "Accounts and Pages are read with usable, payable and cap",
+    "Q41.713": "Campaigns, ad sets and ads are read, listed and found by marker",
+    "Q41.714": "Places and interests are found",
+    "Q41.715": "Daily figures are read at each level; a missing key number is an error",
+    "Q41.716": "A campaign is created paused, with goal and budget; what cannot be expressed throws",
+    "Q41.717": "Special categories are declared and their targeting limits enforced",
+    "Q41.718": "An ad set always has an end, places and no automatic audience",
+    "Q41.719": "One ad with one text and one picture or video, Meta's own changes switched off",
+    "Q41.720": "Images go as bytes, videos by link, the video state is read",
+    "Q41.721": "Status and daily budget change; removed is archived",
+    "Q41.722": "The end day changes for one ad set per request",
+    "Q41.723": "Bids are created and changed only in the allowed combinations",
+    "Q41.724": "The account cap is sent in whole units, rounded down, and never as 0",
+    "Q41.725": "Lead forms, leads and the signed notification",
+    "Q41.726": "Results are sent hashed, each with its own answer",
+    "Q41.727": "Our manager account: create, find, ask for a Page, read its state",
+    "Q41.728": "The shared documents and the two owner lines"
+  },
+  "kpis": [
+    {
+      "id": "KAD14",
+      "name": "Meta operations with a build, an answer and an error fixture, each with page and date, built and passing",
+      "target": "100 % (31 of 31)",
+      "how": "packages/ads-wire-meta/test/conformance.test.ts prints it; node autobuild/steps/tadf-checks.mjs kad14 reads it",
+      "step": "TADFS15"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation speed and client shell size",
+      "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip, not worse than at the start (no app imports the package)",
+      "how": "pnpm kpi:k6, run once by the builder; node autobuild/steps/tadf-checks.mjs k6 TADFS15 reads the record",
+      "step": "TADFS15"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Vendor facts"
+    },
+    {
+      "id": "M2",
+      "title": "Package, tables and fixtures before the code"
+    },
+    {
+      "id": "M3",
+      "title": "Shared ground and reading"
+    },
+    {
+      "id": "M4",
+      "title": "Campaigns, ads and changes of money"
+    },
+    {
+      "id": "M5",
+      "title": "Leads, results, manager account and the finished entry"
+    },
+    {
+      "id": "M6",
+      "title": "Hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TADFS01a",
+      "title": "Read Meta's pages: reading, errors, tables",
+      "milestone": "M1",
+      "kind": "docs",
+      "model": "opus",
+      "effort": "high",
+      "why": "What a vendor's page really says is copied into every later step, so opus at high; no command can check a fact, so a second agent at high opens the pages that carry money and errors.",
+      "depends_on": [],
+      "covers": [
+        "Q41.701"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS01a",
+        "node autobuild/steps/tadf-checks.mjs report TADFS01a",
+        "node autobuild/steps/tadf-checks.mjs research a"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS01b",
+      "title": "Read Meta's pages: changing, manager, open points",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "As TADFS01a, for requests that spend money or cannot be undone; kind integrate so that the run stops and acts on its line \"Plan changes needed\".",
+      "depends_on": [
+        "TADFS01a"
+      ],
+      "covers": [
+        "Q41.701"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS01b",
+        "node autobuild/steps/tadf-checks.mjs report TADFS01b",
+        "node autobuild/steps/tadf-checks.mjs research b"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS02",
+      "title": "Package and contract",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A copy of a known shape and of one file with a known hash; the plan's own script proves hash, dependencies, imports and the exact lines of the shared lists, so sonnet at medium without a review.",
+      "depends_on": [
+        "TADFS01b"
+      ],
+      "covers": [
+        "Q41.702",
+        "Q41.703"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS02",
+        "node autobuild/steps/tadf-checks.mjs report TADFS02",
+        "node autobuild/steps/tadf-checks.mjs package",
+        "pnpm install --frozen-lockfile",
+        "node autobuild/steps/tadf-checks.mjs cases s02",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS03a",
+      "title": "Vendor tables and the run over fixtures",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The runner judges every later step and a zone number can never be corrected at Meta, so opus at high; the review compares tables with a page, which medium does well.",
+      "depends_on": [
+        "TADFS02"
+      ],
+      "covers": [
+        "Q41.705",
+        "Q41.706"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS03a",
+        "node autobuild/steps/tadf-checks.mjs report TADFS03a",
+        "node autobuild/steps/tadf-checks.mjs cases s03a",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS03b",
+      "title": "Fixtures: reading",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Expected values worked out before the code are the specification, which is judgment; the review compares with a reviewed document, so medium.",
+      "depends_on": [
+        "TADFS03a"
+      ],
+      "covers": [
+        "Q41.705"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS03b",
+        "node autobuild/steps/tadf-checks.mjs report TADFS03b",
+        "node autobuild/steps/tadf-checks.mjs fixtures reads",
+        "pnpm test packages/ads-wire-meta",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS03c",
+      "title": "Fixtures: campaign, ad set, ad, media",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "As TADFS03b, for requests that spend money and carry legal limits, so the review runs at high.",
+      "depends_on": [
+        "TADFS03b"
+      ],
+      "covers": [
+        "Q41.705"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS03c",
+        "node autobuild/steps/tadf-checks.mjs report TADFS03c",
+        "node autobuild/steps/tadf-checks.mjs fixtures ads",
+        "pnpm test packages/ads-wire-meta",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS03d",
+      "title": "Fixtures: changes, lead forms, results, manager",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "As TADFS03c, for units of money, permanent values and personal data.",
+      "depends_on": [
+        "TADFS03c"
+      ],
+      "covers": [
+        "Q41.705"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS03d",
+        "node autobuild/steps/tadf-checks.mjs report TADFS03d",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "pnpm test packages/ads-wire-meta",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS04a",
+      "title": "Requests, JSON, errors, account",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Credentials and the account check carry every operation, so opus at high and an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADFS03d"
+      ],
+      "covers": [
+        "Q41.707",
+        "Q41.708",
+        "Q41.709",
+        "Q41.711"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS04a",
+        "node autobuild/steps/tadf-checks.mjs report TADFS04a",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS04a",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s04a",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS04b",
+      "title": "Money and time",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every amount and end date passes here, so opus at high and an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADFS04a"
+      ],
+      "covers": [
+        "Q41.710",
+        "Q41.711"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS04b",
+        "node autobuild/steps/tadf-checks.mjs report TADFS04b",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS04b",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s04b",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS05",
+      "title": "Reading accounts, Pages, objects, figures",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Fixtures and shared ground fix the behaviour; opus because it is the exemplar and invoices rest on the figures, medium because no decision is left.",
+      "depends_on": [
+        "TADFS03d",
+        "TADFS04a",
+        "TADFS04b"
+      ],
+      "covers": [
+        "Q41.712",
+        "Q41.713",
+        "Q41.715"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS05",
+        "node autobuild/steps/tadf-checks.mjs report TADFS05",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS05",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s05",
+        "node autobuild/steps/tadf-checks.mjs open s05",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS06",
+      "title": "Targets, campaign, ad set, categories",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Many rules that interact, legal limits among them, so opus at high and a review at high.",
+      "depends_on": [
+        "TADFS03d",
+        "TADFS04a",
+        "TADFS04b"
+      ],
+      "covers": [
+        "Q41.714",
+        "Q41.716",
+        "Q41.717",
+        "Q41.718",
+        "Q41.723"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS06",
+        "node autobuild/steps/tadf-checks.mjs report TADFS06",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS06",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s06",
+        "node autobuild/steps/tadf-checks.mjs open s06",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS07",
+      "title": "Ad and media",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An ad is an object that spends money and carries checked text, and Meta changes ads by default, so opus at high and a review at high.",
+      "depends_on": [
+        "TADFS03d",
+        "TADFS04a",
+        "TADFS04b"
+      ],
+      "covers": [
+        "Q41.719",
+        "Q41.720"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS07",
+        "node autobuild/steps/tadf-checks.mjs report TADFS07",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS07",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s07",
+        "node autobuild/steps/tadf-checks.mjs open s07",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS08",
+      "title": "Status, budget, end day, bid, cap",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A unit error costs a hundredfold, so opus at high and an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADFS03d",
+        "TADFS04a",
+        "TADFS04b",
+        "TADFS06"
+      ],
+      "covers": [
+        "Q41.721",
+        "Q41.722",
+        "Q41.723",
+        "Q41.724"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS08",
+        "node autobuild/steps/tadf-checks.mjs report TADFS08",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS08",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s08",
+        "node autobuild/steps/tadf-checks.mjs open s08",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts",
+        "packages/ads-wire-meta/test/conformance.test.ts",
+        "packages/ads-wire-meta/test/conformance/run.ts",
+        "packages/ads-wire-meta/test/conformance/context.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS10",
+      "title": "Lead forms, leads, hook",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The signature check guards an open address, so opus at high and an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADFS03d",
+        "TADFS04a",
+        "TADFS04b"
+      ],
+      "covers": [
+        "Q41.725"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS10",
+        "node autobuild/steps/tadf-checks.mjs report TADFS10",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS10",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s10",
+        "node autobuild/steps/tadf-checks.mjs open s10",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts",
+        "packages/ads-wire-meta/test/conformance.test.ts",
+        "packages/ads-wire-meta/test/conformance/run.ts",
+        "packages/ads-wire-meta/test/conformance/context.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS11",
+      "title": "Results",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Personal data leaves here only as hashes, so opus at high and an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADFS03d",
+        "TADFS04a",
+        "TADFS04b"
+      ],
+      "covers": [
+        "Q41.726"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS11",
+        "node autobuild/steps/tadf-checks.mjs report TADFS11",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS11",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s11",
+        "node autobuild/steps/tadf-checks.mjs open s11",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts",
+        "packages/ads-wire-meta/test/conformance.test.ts",
+        "packages/ads-wire-meta/test/conformance/run.ts",
+        "packages/ads-wire-meta/test/conformance/context.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS12",
+      "title": "Manager account; the entry complete",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Permanent values at Meta and the assembly of all parts, so opus at high and an independent review at high (Fable owed); kind integrate so that its line \"Plan changes needed\" is acted on.",
+      "depends_on": [
+        "TADFS03d",
+        "TADFS04a",
+        "TADFS04b",
+        "TADFS05",
+        "TADFS06",
+        "TADFS07",
+        "TADFS08",
+        "TADFS10",
+        "TADFS11"
+      ],
+      "covers": [
+        "Q41.704",
+        "Q41.727"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS12",
+        "node autobuild/steps/tadf-checks.mjs report TADFS12",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS12",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s12",
+        "node autobuild/steps/tadf-checks.mjs open s12",
+        "node autobuild/steps/tadf-checks.mjs kad14",
+        "node autobuild/steps/tadf-checks.mjs package",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts",
+        "packages/ads-wire-meta/test/conformance.test.ts",
+        "packages/ads-wire-meta/test/conformance/run.ts",
+        "packages/ads-wire-meta/test/conformance/context.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS13",
+      "title": "Harden",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing is judgment by an agent that did not see the work, so opus at high and an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADFS12"
+      ],
+      "covers": [
+        "Q41.702",
+        "Q41.707",
+        "Q41.708",
+        "Q41.709",
+        "Q41.710",
+        "Q41.711",
+        "Q41.712",
+        "Q41.713",
+        "Q41.714",
+        "Q41.715",
+        "Q41.716",
+        "Q41.717",
+        "Q41.718",
+        "Q41.719",
+        "Q41.720",
+        "Q41.721",
+        "Q41.722",
+        "Q41.723",
+        "Q41.724",
+        "Q41.725",
+        "Q41.726",
+        "Q41.727"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS13",
+        "node autobuild/steps/tadf-checks.mjs report TADFS13",
+        "node autobuild/steps/tadf-checks.mjs drift TADFS13",
+        "node autobuild/steps/tadf-checks.mjs fixtures all",
+        "node autobuild/steps/tadf-checks.mjs cases s13",
+        "node autobuild/steps/tadf-checks.mjs kad14",
+        "node autobuild/steps/tadf-checks.mjs package",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages/ads-wire-meta/src/wire.ts",
+        "packages/ads-wire-meta/test/conformance.test.ts",
+        "packages/ads-wire-meta/test/conformance/run.ts",
+        "packages/ads-wire-meta/test/conformance/context.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS15",
+      "title": "Acceptance",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs three commands and copies their readings; the gate checks the record of the full run, KAD14 and K6 itself, so sonnet at medium without a review.",
+      "depends_on": [
+        "TADFS13"
+      ],
+      "covers": [
+        "Q41.701",
+        "Q41.702",
+        "Q41.703",
+        "Q41.704",
+        "Q41.705",
+        "Q41.706",
+        "Q41.707",
+        "Q41.708",
+        "Q41.709",
+        "Q41.710",
+        "Q41.711",
+        "Q41.712",
+        "Q41.713",
+        "Q41.714",
+        "Q41.715",
+        "Q41.716",
+        "Q41.717",
+        "Q41.718",
+        "Q41.719",
+        "Q41.720",
+        "Q41.721",
+        "Q41.722",
+        "Q41.723",
+        "Q41.724",
+        "Q41.725",
+        "Q41.726",
+        "Q41.727"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS15",
+        "node autobuild/steps/tadf-checks.mjs report TADFS15",
+        "node autobuild/steps/tadf-checks.mjs fullrun TADFS15",
+        "node autobuild/steps/tadf-checks.mjs package",
+        "node autobuild/steps/tadf-checks.mjs importers",
+        "node autobuild/steps/tadf-checks.mjs k6 TADFS15",
+        "node autobuild/steps/tadf-checks.mjs cases s13",
+        "node autobuild/steps/tadf-checks.mjs kad14",
+        {
+          "cmd": "pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TADFS16",
+      "title": "Documents",
+      "milestone": "M6",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes down what is built, so sonnet at medium; no command can compare prose with code, so opus reviews.",
+      "depends_on": [
+        "TADFS15"
+      ],
+      "covers": [
+        "Q41.728"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf-checks.mjs scope TADFS16",
+        "node autobuild/steps/tadf-checks.mjs report TADFS16",
+        "node autobuild/steps/tadf-checks.mjs docs",
+        "node tools/checks/kpi-log.mjs KAD14",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "autobuild/steps/tadf-checks.mjs",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates"
+      ],
+      "skip_verify": true
+    }
+  ]
+}
