@@ -1,0 +1,105 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Members and states stand on the page. The unit of a budget when it is read does not (\"defined in your account currency\"): taken as the unit it is set in, 2000 is 20.00 USD. For the live check.",
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "4001",
+          "name": "Spring [k3x9m2p7q4wd]",
+          "status": "PAUSED",
+          "effective_status": "PAUSED",
+          "daily_budget": "2000"
+        },
+        {
+          "id": "4002",
+          "name": "Summer",
+          "status": "ACTIVE",
+          "effective_status": "WITH_ISSUES",
+          "daily_budget": "1550",
+          "issues_info": [
+            {
+              "error_code": 1815869,
+              "error_message": "The text of the message.",
+              "error_summary": "The summary",
+              "error_type": "HARD_ERROR",
+              "level": "CAMPAIGN"
+            }
+          ]
+        },
+        {
+          "id": "4003",
+          "name": "Autumn",
+          "status": "ACTIVE",
+          "effective_status": "IN_PROCESS",
+          "lifetime_budget": "150000"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        },
+        "next": "https://graph.facebook.com/v27.0/act_1001/campaigns?limit=100&after=Qg"
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "campaign",
+        "id": "4001",
+        "parentId": null,
+        "name": "Spring [k3x9m2p7q4wd]",
+        "status": "paused",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": 2000,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      },
+      {
+        "kind": "campaign",
+        "id": "4002",
+        "parentId": null,
+        "name": "Summer",
+        "status": "active",
+        "review": "limited",
+        "reviewReasons": ["CAMPAIGN: The summary: The text of the message."],
+        "dailyMinor": 1550,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      },
+      {
+        "kind": "campaign",
+        "id": "4003",
+        "parentId": null,
+        "name": "Autumn",
+        "status": "active",
+        "review": "pending",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": 150000,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": "Qg"
+  }
+}

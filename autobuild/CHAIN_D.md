@@ -1,5 +1,11 @@
 # Chain D
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 Chain D builds part 40, "switching in" (`docs/design/part-40.md`): imports from the platforms a
 customer uses today, from files and from documents. The owner ordered it in a conversation on
 21 December 2026 ("I want you to start working on this at full speed"; pull requests may be opened

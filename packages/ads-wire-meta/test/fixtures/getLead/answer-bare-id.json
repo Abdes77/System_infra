@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/retrieving",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A lead id has 15 to 17 digits. One sent as a bare number is made up to test that no digit is lost (JavaScript rounds this one).",
+  "input": {
+    "id": "91000000000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "bodyText": "{\"created_time\":\"2026-12-20T08:49:14+0000\",\"id\":91000000000000001,\"form_id\":\"9001\",\"field_data\":[{\"name\":\"email\",\"values\":[\"joe@example.com\"]}]}"
+  },
+  "value": {
+    "id": "91000000000000001",
+    "formId": "9001",
+    "at": "2026-12-20T08:49:14.000Z",
+    "campaignId": null,
+    "adGroupId": null,
+    "adId": null,
+    "fields": [
+      {
+        "name": "email",
+        "value": "joe@example.com"
+      }
+    ],
+    "clickId": null,
+    "test": false
+  }
+}
