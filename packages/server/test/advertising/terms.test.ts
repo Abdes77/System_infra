@@ -76,6 +76,16 @@ describe('the text', () => {
     expect(all).toContain('discriminate by gender, age, race or ethnicity');
   });
 
+  it('names the fee for managed accounts only, and stops only the campaigns we run', () => {
+    // Design 4.11 and Q41.1141: a connected account has no fee, and its own campaigns are not ours.
+    expect(advertisingText('terms.price', { fee: 15 })).toContain(
+      'For accounts that we manage, our fee of 15 %',
+    );
+    for (const key of ['stop', 'unpaidWorkspace', 'end']) {
+      expect(advertisingText(`terms.${key}`)).toContain('the campaigns we run for you');
+    }
+  });
+
   it('throws for a missing key or value', () => {
     expect(() => advertisingText('terms.nothing')).toThrow('no text for');
     expect(() => advertisingText('terms')).toThrow('no text for');

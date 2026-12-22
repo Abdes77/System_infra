@@ -6019,4 +6019,5 @@ Choices of the step:
 - TADSS07a: `readPages` gives `take` the cursor after the page, so both can be stored in one change, asks `more()` after each page (a run always gets one page further) and counts a not-ready answer as a page, so a list that never gets ready ends `too_large` and is alarmed.
 - TADSS07a: `core/terms.ts` also gives `termsText(feeBp)`, the paragraphs in the order shown, so that version and text are read in one place.
 - TADSS07a: the terms keep the design's sentence "You never pay more than your budget and the fee." for managed accounts only and say beside it that tax comes on top; for a connected account the platform bills the tenant and the sentence cannot hold.
-- TADSS07a: the clock test scans with a few patterns after dropping comments, because TypeScript 7 gives no parser to import.
+- TADSS07a: the clock test reads the files with the parser that vitest brings (`parseAst`, as the tests of the wire packages do), so comments, regular expressions and nested templates hide nothing.
+- TADSS07a (review): the terms name the fee for managed accounts only (Q41.1186: no fee on a connected account's spending) and say that a stop pauses the campaigns we run, because campaigns people made in a connected account are never changed (Q41.1141).

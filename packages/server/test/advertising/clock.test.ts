@@ -2,6 +2,7 @@
 // Q41.1106: one clock, local days across changes of clocks, and no other reader of the time.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseAst } from 'vitest/node';
 import {
   addDays,
   adsNow,
@@ -92,23 +93,52 @@ describe('days and months', () => {
     expect(() => addDays('2027-01-01', 1.5)).toThrow(RangeError);
     expect(() => monthOf('2027-13-01')).toThrow();
     expect(() => dayStart('2027-02-30', 'UTC')).toThrow();
-    expect(() => dayStart('2027-01-01', 'Mars/Olympus')).toThrow();
-    expect(() => localDayOf('2027-01-01T00:00:00Z', 'Mars/Olympus')).toThrow(RangeError);
+    for (const zone of ['Mars/Olympus', '+02:00', '']) {
+      expect(() => dayStart('2027-01-01', zone)).toThrow(RangeError);
+      expect(() => localDayOf('2027-01-01T00:00:00Z', zone)).toThrow(RangeError);
+    }
   });
 });
 
 // ---------- no other reader of the time ----------
 
-/** Comments, then strings and regular expressions (so that a `//` inside one starts no comment). */
-const TOKENS =
-  /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`)|(?<=[(,=:[!&|?{};]\s*)\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//g;
-/** `Date.now`, `new Date` without an argument, `Date()`. */
-const DATE_CLOCK =
-  /\bDate\s*\.\s*now\b|\bnew\s+Date\b(?!\s*\(\s*[^\s)])|(?<![.\w$])(?<!\bnew\s+)Date\s*\(\s*\)/g;
 const SQL_CLOCK =
   /(?:(?<![.\w$])|(?<=pg_catalog\.))now\s*\(\s*\)|\b(?:clock_timestamp|statement_timestamp|transaction_timestamp|current_timestamp|current_date|localtimestamp)\b/gi;
 
-/** The lines (from 1) of `text` that read a clock: `Date` in code, or SQL in a string. */
+interface Node {
+  type: string;
+  start: number;
+  end: number;
+  [key: string]: unknown;
+}
+
+function nodes(value: unknown, out: Node[] = []): Node[] {
+  if (typeof value !== 'object' || value === null) return out;
+  if (typeof (value as Node).type === 'string') out.push(value as Node);
+  for (const child of Object.values(value)) nodes(child, out);
+  return out;
+}
+
+/** `Date`, also as `globalThis.Date`. */
+const isDate = (value: unknown): boolean => {
+  const node = value as Node;
+  return node.type === 'MemberExpression' ? isDate(node.property) : node.name === 'Date';
+};
+
+/** `Date.now`, `new Date` without an argument, `Date()`. */
+function readsDate(n: Node): boolean {
+  if (n.type === 'MemberExpression') {
+    const property = n.property as Node;
+    return isDate(n.object) && (property.name === 'now' || property.value === 'now');
+  }
+  if (n.type === 'CallExpression') return isDate(n.callee);
+  return n.type === 'NewExpression' && isDate(n.callee) && (n.arguments as Node[]).length === 0;
+}
+
+/**
+ * The lines (from 1) of `text` that read a clock: `Date` in code, or SQL in a string. Read with the
+ * parser that vitest brings, so comments, regular expressions and nested templates hide nothing.
+ */
 function clockLines(text: string): number[] {
   const lines = text.split('\n');
   const found = new Set<number>();
@@ -116,18 +146,16 @@ function clockLines(text: string): number[] {
     const line = text.slice(0, at).split('\n').length;
     if (!(lines[line - 1] as string).includes('-- lease')) found.add(line);
   };
-  const blank = (part: string) => part.replace(/[^\n]/g, ' ');
-  let code = text;
-  for (const token of text.matchAll(TOKENS)) {
-    const [whole, comment, string] = token;
-    if (comment !== undefined) {
-      code = code.slice(0, token.index) + blank(whole) + code.slice(token.index + whole.length);
-    } else if (string !== undefined) {
-      const sql = string.replace(/\bupdated_at\s*=\s*now\(\)/gi, blank);
-      for (const match of sql.matchAll(SQL_CLOCK)) add(token.index + match.index);
+  for (const n of nodes(parseAst(text, { lang: 'ts' }))) {
+    if (readsDate(n)) add(n.start);
+    if (n.type !== 'TemplateElement' && !(n.type === 'Literal' && typeof n.value === 'string')) {
+      continue;
     }
+    const sql = text
+      .slice(n.start, n.end)
+      .replace(/\bupdated_at\s*=\s*now\(\)/gi, (part) => ' '.repeat(part.length));
+    for (const match of sql.matchAll(SQL_CLOCK)) add(n.start + match.index);
   }
-  for (const match of code.matchAll(DATE_CLOCK)) add(match.index);
   return [...found].sort((x, y) => x - y);
 }
 
@@ -166,8 +194,14 @@ describe('no other reader of the time', () => {
       'const ok5 = input.now();',
       "const ok6 = 'http://x'; const r = /\\/*'/; // it's Date.now() here",
       'const j = Date.now(); /* after those, code is still read */', // 19
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the planted text is source code
+      'const k = sql`${on ? sql`and due_at > now()` : f({ a: `${1}` })} and at < now()`;', // 20
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the planted text is source code
+      'const l = sql`${on ? sql`and due_at > now()` : sql``}`;', // 21
+      "const m = () => { return /['`]/.test(x) ? 'select now()' : ''; };", // 22
+      'const n = Date.now();', // 23
     ].join('\n');
-    expect(clockLines(planted)).toEqual([1, 2, 3, 4, 6, 7, 9, 10, 11, 12, 19]);
+    expect(clockLines(planted)).toEqual([1, 2, 3, 4, 6, 7, 9, 10, 11, 12, 19, 20, 21, 22, 23]);
   });
 
   it('finds none in the files of this part', () => {

@@ -2,7 +2,7 @@
 // part that decides something takes `now` as an argument. Instants are ISO texts in UTC, a day is
 // `YYYY-MM-DD` and a month `YYYY-MM`, both in the time zone of an advertising account. Calendar and
 // zone arithmetic is that of `@erp/money` and `@erp/scheduling`.
-import { localDay } from '@erp/money';
+import { isTimeZone, localDay } from '@erp/money';
 import { addDays as calendarAddDays, startOfLocalDay } from '@erp/scheduling';
 
 /** An instant names its zone: without one `Date` would read it in the zone of the process. */
@@ -65,5 +65,7 @@ export function monthOf(day: string): string {
  * instant that exists when the clock skips it; the first of the two when it happens twice.
  */
 export function dayStart(day: string, timeZone: string): string {
+  // The same zones as `localDayOf`: a fixed offset is none.
+  if (!isTimeZone(timeZone)) throw new RangeError(`not a time zone: ${timeZone}`);
   return startOfLocalDay(day, timeZone).toISOString();
 }
