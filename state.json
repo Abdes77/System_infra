@@ -396,6 +396,14 @@
    "scope": "all",
    "kind": "order",
    "text": "As this is the account that coordinates all the work. It should never run out of usage. [...] stopping, for example, all work that is other than coordination on this account until the usage resets, which is always Tuesday 4 p.m. GMT for this account. [...] The 2 other accounts can take the work (said on 22 December 2026 in the owner's coordinating conversation, about the first account, chain A. 1. The coordinating conversation reads the first account's weekly usage every hour. When it is high, it stops the building of chain A, and marks chain A away on this board with this order: the chains of the two other accounts then take what chain A left, as section 2 of COORDINATION.md says, without waiting 6 hours. 2. Chain A's own hourly check-in may be switched off for such a stop, as the one exception to rule 2 of order 10: the coordinating conversation is on the same account and switches it on again. 3. The first account no longer has a five-hour limit. Chain A therefore does not raise its number of places by 2 a day any more: it stays at 10 until a later order.)"
+  },
+  {
+   "n": 12,
+   "at": "2026-12-22T19:44:22.673Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "I want you to clean and reorganize the files in the github repo system_infra to make sure there are not more documents that needed that could cause problems, or things from previous versions that have been dropped. Everything should be as organized as possible (said on 22 December 2026 in the owner's coordinating conversation. 1. That conversation does this clean-up on its own branch and lands it through the lane; no chain starts a clean-up of its own. 2. Until it lands, no chain moves, renames or deletes documents outside its own tracks. 3. Building goes on unchanged.)"
   }
  ],
  "parts": {
