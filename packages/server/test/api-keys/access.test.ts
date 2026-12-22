@@ -229,11 +229,17 @@ describe('withKeyAccess', () => {
     );
     expect(person.grants.customize).toBe(true);
     const ctx = await withKeyAccess(
-      { ...person, attributesHash: 'x', buildAccess: async () => person },
+      {
+        ...person,
+        drawn: person.config ?? undefined,
+        attributesHash: 'x',
+        buildAccess: async () => person,
+      },
       principal(LIMITED_ROLE),
     );
     if (ctx === 'role_gone') throw new Error(ctx);
     expect(ctx).toMatchObject({ user: null, session: null, config: null, attributesHash: '' });
+    expect(ctx.drawn).toBeUndefined();
     expect(ctx.buildAccess).toBeUndefined();
     expect(ctx.grants).toEqual(noGrants());
     expect(ctx.actor.userId).toBeNull();
@@ -383,6 +389,30 @@ describe('the record store of a key', () => {
 });
 
 describe('the handlers', () => {
+  it('totals with `convert` answer a key from its role’s own store: converted, or refused as without', async () => {
+    const query = { typeId: DEAL, measures: [{ fn: 'sum' as const, field: AMOUNT }] };
+    const convert = { currency: 'EUR' };
+    const ask = async (roleId: string, input: typeof query & { convert?: typeof convert }) => {
+      const context = await keyContext(roleId);
+      const features = [...context.features, 'money.currencies'];
+      return call(procedures.records.totals, input, { context: { ...context, features } });
+    };
+    const plain = await ask(ROLE_IDS.admin, query);
+    expect(plain.conversion).toBeUndefined();
+    const converted = await ask(ROLE_IDS.admin, { ...query, convert });
+    expect(converted.conversion).toMatchObject({ currency: 'EUR', rates: {}, missing: [] });
+    expect(converted.groups).toEqual(plain.groups);
+    // The limited role never sees the amount: `convert` changes nothing about that.
+    const refusal = (input: typeof query & { convert?: typeof convert }) =>
+      ask(LIMITED_ROLE, input).then(
+        () => 'answered',
+        (e: { code?: string; data?: unknown }) => ({ code: e.code, data: e.data }),
+      );
+    const refused = await refusal(query);
+    expect(refused).toMatchObject({ code: 'VALIDATION' });
+    expect(await refusal({ ...query, convert })).toEqual(refused);
+  });
+
   it('each public one answers with a key’s context', async () => {
     const context = await keyContext(ROLE_IDS.admin);
     const { records } = procedures;

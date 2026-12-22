@@ -1,0 +1,72 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page wants dsa_payor and dsa_beneficiary for a place in the European Union; left out, Meta takes both from the account's defaults, and without those it refuses (100/3858079, 100/3858081). So they are not sent. The clock changes on 28 March 2027. 5 is German. Not confirmed: WEBSITE with LINK_CLICKS under OUTCOME_TRAFFIC. The table of goals on the campaign's page leaves the destination of that pair empty; the ad set's page only lists \"Website\" for traffic.",
+  "ctx": {
+    "currency": "EUR",
+    "timeZone": "Europe/Berlin"
+  },
+  "input": {
+    "campaignId": "4001",
+    "name": "Frühling [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "visits",
+    "dailyMinor": null,
+    "startDay": "2027-03-15",
+    "endDay": "2027-04-15",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:DE",
+          "label": "Germany"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": ["de"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "a0000000000000000000000000000007"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adsets?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "a0000000000000000000000000000007"
+    },
+    "body": {
+      "name": "Frühling [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "ACTIVE",
+      "billing_event": "IMPRESSIONS",
+      "destination_type": "WEBSITE",
+      "optimization_goal": "LINK_CLICKS",
+      "start_time": "2027-03-15T00:00:00+0100",
+      "end_time": "2027-04-15T23:59:59+0200",
+      "targeting": {
+        "geo_locations": {
+          "countries": ["DE"]
+        },
+        "locales": [5],
+        "targeting_automation": {
+          "advantage_audience": 0
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

@@ -84,7 +84,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
   // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; TINB3's
   // `inbox_ai_turns` (model calls already made) is `keep`; T19A adds script_invocations (keep);
-  // T20A's four portal tables are keep (T20AS01).
+  // T20A's four portal tables are keep (T20AS01). T14E's three money tables (`legal_entities`,
+  // `currencies`, `exchange_rates`) are `restore`, classified at its merge of main (chain C).
   // T11A's two dated twins of the audit log and the outbox are `keep` like the old tables (T11AS01).
   // T05S02 adds the sign-in policy `signin_policy` as `keep` (a security setting a restore must
   // never weaken).
@@ -102,8 +103,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(39);
   });
 
-  it('has 50 restore, 37 keep, two counters, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(50);
+  it('has 53 restore, 37 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(53);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(37);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');

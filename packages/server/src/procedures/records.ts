@@ -9,6 +9,7 @@ import {
   ReferencedError,
 } from '@erp/records';
 import { accessContext, tenantContext } from '../middleware/context.ts';
+import { convertedTotals } from '../money/convert-totals.ts';
 import { impl } from './base.ts';
 
 /** Runs a store call and raises the contract error for what the store refused. */
@@ -57,8 +58,12 @@ export const records = {
   ),
   totals: impl.records.totals.handler(({ input, context, errors }) =>
     mapped(errors, () => {
-      const { fresh, ...query } = input;
-      return accessContext(context).store.totals(query, fresh === undefined ? {} : { fresh });
+      // With `convert`: the caller's own store sums per currency, then the sums are converted
+      // (docs/design/part-14.md 4.2, `../money/convert-totals.ts`).
+      const { fresh, convert, ...query } = input;
+      const t = accessContext(context);
+      if (convert !== undefined) return convertedTotals(t, { ...query, convert, fresh });
+      return t.store.totals(query, fresh === undefined ? {} : { fresh });
     }),
   ),
   labels: impl.records.labels.handler(({ input, context, errors }) =>

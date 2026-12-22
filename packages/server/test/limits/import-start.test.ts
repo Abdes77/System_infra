@@ -8,7 +8,7 @@
 // Tenant W enforces (`records.count` 5,000); tenant O observes, with `import.rows` 50.
 import type { UsageItem, UsageNow } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
@@ -77,6 +77,8 @@ function recordsUsed(records: number): void {
 
 beforeAll(async () => {
   [w, o] = await Promise.all([crmWorkspace(), crmWorkspace()]);
+  // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
+  await Promise.all([w, o].map((ws) => grantTenantFeature(ws.tenantId, 'records.csv')));
   await Promise.all([limit(w.tenantId, W_LIMITS), limit(o.tenantId, O_LIMITS)]);
   app = testApp({ usage: async () => {} });
   oApp = testApp({

@@ -29,6 +29,7 @@ export async function withKeyAccess(
     user: null,
     session: null,
     config: null,
+    drawn: undefined,
     grants: noGrants(),
     attributesHash: '',
     buildAccess: undefined,

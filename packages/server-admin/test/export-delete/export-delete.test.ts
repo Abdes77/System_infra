@@ -823,6 +823,54 @@ describe('tenant export and deletion', () => {
     expect(await hoursOfB()).toEqual(before);
   });
 
+  it('exports and deletes the portal names of the tenant (T20ES01) and keeps those of B', async () => {
+    const subdomain = unique('xp');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('p')}@example.test`],
+    });
+    const portalName = (owner: string, label: string, status: 'pending' | 'active') =>
+      withConn('migrator', 'platform', async (c) => {
+        const hostname = `${label}.${unique('pd')}.example.test`;
+        await c.query(
+          `insert into platform.portal_domains (hostname, tenant_id, status, verified_at)
+           values ($1, $2::uuid, $3, case when $3 = 'active' then now() end)`,
+          [hostname, owner, status],
+        );
+        return hostname;
+      });
+    const ofA = [
+      await portalName(tenantId, 'shop', 'active'),
+      await portalName(tenantId, 'help', 'pending'),
+    ].sort();
+    await portalName(b.tenantId, 'b', 'active');
+    const namesOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.portal_domains x where x.tenant_id = $1::uuid', [
+          b.tenantId,
+        ]),
+      );
+    const before = await namesOfB();
+    expect(before.length).toBeGreaterThan(0);
+
+    const entries = untar(await exportBytes(tenantId));
+    const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
+      counts: Record<string, number>;
+    };
+    expect(manifest.counts['platform.portal_domains']).toBe(2);
+    const exported = lines(entries.get('platform/portal_domains.jsonl'));
+    expect(exported.map((r) => r.hostname)).toEqual(ofA);
+    expect(exported.map((r) => r.tenant_id)).toEqual([tenantId, tenantId]);
+
+    await deleteTenant(tenantId);
+    expect(
+      await platformCount('platform.portal_domains where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await namesOfB()).toEqual(before);
+  });
+
   it('deletes the Calendly routes of the tenant (TSCHS03b) and keeps those of B', async () => {
     const subdomain = unique('xs');
     const { tenantId } = await seedTenant({

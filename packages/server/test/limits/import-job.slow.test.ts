@@ -7,11 +7,10 @@
 // Crashes are injected as in import-job.test.ts: a module mock of `recipientAccess` whose record
 // store calls a hook after each write it made.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerServerJobs } from '../../src/jobs/index.ts';
 import {
   RECORDS_IMPORT_JOB,
   type RecordsImportOptions,
@@ -53,10 +52,14 @@ let app: ReturnType<typeof testApp>;
 
 beforeAll(async () => {
   ws = await crmWorkspace();
+  // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
+  await grantTenantFeature(ws.tenantId, 'records.csv');
   app = testApp({ usage: async () => {} });
   resetJobs();
+  // Only the import. Each `record.*` event also starts one `automation` job per subscriber, and a
+  // tenant runs one of those at a time: with all product jobs the loop below would wait for their
+  // backlog (two passes a row), not for the import. import-job.test.ts runs beside all of them.
   registerRecordsImportJob(opts);
-  registerServerJobs();
 }, 120_000);
 
 afterAll(async () => {
@@ -125,8 +128,9 @@ const named = (tag: string) =>
 const deals = (n: number, tag: string) =>
   `name,stage\r\n${Array.from({ length: n }, (_, i) => `${tag} ${i},lead\r\n`).join('')}`;
 
+/** Runs the imports until nothing is left to do (the default limit of 200 passes). */
 async function runImports(): Promise<string[]> {
-  const ran = await runJobsUntilIdle({ tenantIds: [ws.tenantId], maxPasses: 2000 });
+  const ran = await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
   return ran.filter((r) => r.job === RECORDS_IMPORT_JOB).map((r) => r.outcome);
 }
 
