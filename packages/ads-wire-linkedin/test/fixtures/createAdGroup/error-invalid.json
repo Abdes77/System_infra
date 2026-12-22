@@ -1,0 +1,65 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows this error for the total budget, and `/Campaign/dailyBudget/amount` as the path of the daily budget.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "name": "Roofers [cd34]",
+    "marker": "cd34",
+    "status": "paused",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": 500,
+    "startDay": "2027-01-01",
+    "endDay": "2027-01-31",
+    "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 450 },
+    "targeting": {
+      "places": [{ "kind": "platform", "id": "urn:li:geo:103644278", "label": "United States" }],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "fedcba9876543210fedcba9876543210"
+  },
+  "response": {
+    "status": 400,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+      "serviceErrorCode": 10007,
+      "status": 400,
+      "code": "FIELD_VALUE_TOO_LOW",
+      "errorDetailType": "com.linkedin.common.error.BadRequest",
+      "errorDetails": {
+        "inputErrors": [
+          {
+            "input": {
+              "inputPath": { "fieldPath": "/Campaign/dailyBudget/amount" },
+              "value": { "decimalValue": "5.00" }
+            },
+            "minValue": "10.00",
+            "code": "FIELD_VALUE_TOO_LOW",
+            "description": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00"
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "FIELD_VALUE_TOO_LOW",
+      "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+      "retryAfterMs": null,
+      "field": "/Campaign/dailyBudget/amount",
+      "outcome": "not_applied"
+    }
+  }
+}
