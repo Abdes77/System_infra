@@ -186,9 +186,9 @@ between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
   owner's own word; their permission check refuses a resume that reached them from another
   session. Chain E did nothing for them and claimed none of their tracks: order 18 of the
   board, "NEEDS THE OWNER", names the three sentences.
-- **Started early** (order 15): TADS (needs TADK and TADH), TADM, TADP, TADA and TADV (need
-  TADS; TADA also TADW). Each is told when a need is in `main`. TADI starts early when its
-  spec holds TADM's Page proof (`pageProof`, `pageHolders`).
+- **Started early** (order 15): TADS (needs TADK and TADH), TADM, TADP, TADA, TADV and TADI (need
+  TADS; TADA also TADW). Each is told when a need is in `main`. TADM's spec takes in what TADI's
+  asks of its Page proof (`signedFrom`, `after`, `giveUpPage`; NOTES section 8).
 - **Part 39.** The redesign (design session on `claude/final-build-tlfr`) is corrected after
   its Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md`: four blockers); the reviewer
   looks at the blockers once more; then `autobuild/specs/part-39/HANDOVER.md` goes to TADY,
