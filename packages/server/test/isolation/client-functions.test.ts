@@ -206,6 +206,14 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: pacing, stops and the alarm count of the advertising transport, track TADH (migration
+  // 4100; pg_temp last): buckets and stops of no tenant by platform and name; a tenant's share and
+  // its alarm count by the tenant id the server passes. They answer a time, a count or nothing.
+  ads_pace_take: at('CF-8'),
+  ads_hold_get: at('CF-8'),
+  ads_hold_put: at('CF-8'),
+  ads_hold_clear: at('CF-8'),
+  ads_alarm_note: at('CF-8'),
 };
 
 /**

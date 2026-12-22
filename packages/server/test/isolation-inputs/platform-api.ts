@@ -1113,6 +1113,74 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The advertising transport (TADHS06). The stops and the app's buckets belong to no tenant, so a
+  // call carries A's id inside the bucket or account name and swaps it. `ads_pace_take` and
+  // `ads_alarm_note` trust the server with the tenant id, like `usage_add`; the ids of B that name
+  // no tenant must reach nothing. All five answer a time, a count of stops or nothing. What they
+  // write for which tenant: packages/db/test/ads-pace.test.ts.
+  ads_pace_take: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 5 },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  ads_hold_get: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}*`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  ads_hold_put: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 1000 },
+    ],
+  },
+  ads_hold_clear: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  ads_alarm_note: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'wrong_account' },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and

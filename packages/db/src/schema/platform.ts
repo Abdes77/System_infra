@@ -15,6 +15,7 @@ import {
   jsonb,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -514,5 +515,97 @@ export const scheduleHookRoutes = platformSchema.table(
       sql`char_length(${t.externalId}) between 1 and 320`,
     ),
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
+  ],
+);
+
+const ADS_PLATFORM_KEYS = sql.raw(
+  "('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')",
+);
+
+/**
+ * Requests our whole app sent to an advertising platform, per bucket and window (track TADH,
+ * migration 4100): reached by erp_client only through `platform_api.ads_pace_take`.
+ */
+export const adsPace = platformSchema.table(
+  'ads_pace',
+  {
+    platform: text('platform').notNull(),
+    bucket: text('bucket').notNull(),
+    windowStart: at('window_start').notNull(),
+    used: integer('used').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.bucket, t.windowStart] }),
+    check('ads_pace_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_pace_bucket_check', sql`char_length(${t.bucket}) between 1 and 120`),
+    check('ads_pace_used_check', sql`${t.used} >= 0`),
+    index('ads_pace_window_idx').on(t.windowStart),
+  ],
+);
+
+/** One tenant's part of the requests to a platform in a window, of no bucket (migration 4100). */
+export const adsPaceTenants = platformSchema.table(
+  'ads_pace_tenants',
+  {
+    platform: text('platform').notNull(),
+    windowStart: at('window_start').notNull(),
+    tenantId: uuid('tenant_id').notNull(),
+    used: integer('used').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.windowStart, t.tenantId] }),
+    check('ads_pace_tenants_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_pace_tenants_used_check', sql`${t.used} >= 0`),
+    index('ads_pace_tenants_window_idx').on(t.windowStart),
+  ],
+);
+
+/**
+ * The stop of an account at an advertising platform, or of the whole platform (account `*`), over
+ * all processes (migration 4100): reached by erp_client only through `platform_api.ads_hold_*`.
+ */
+export const adsHolds = platformSchema.table(
+  'ads_holds',
+  {
+    platform: text('platform').notNull(),
+    account: text('account').notNull(),
+    until: at('until').notNull(),
+    safetyUntil: at('safety_until').notNull(),
+    streak: smallint('streak').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.account] }),
+    check('ads_holds_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_holds_account_check', sql`char_length(${t.account}) between 1 and 100`),
+    check('ads_holds_streak_check', sql`${t.streak} >= 0`),
+  ],
+);
+
+/**
+ * How often a code happened to a tenant on a day (UTC), the count behind the staff alarm
+ * (migration 4100): written by erp_client only through `platform_api.ads_alarm_note`.
+ */
+export const adsAlarms = platformSchema.table(
+  'ads_alarms',
+  {
+    platform: text('platform').notNull(),
+    tenantId: uuid('tenant_id').notNull(),
+    day: date('day').notNull(),
+    code: text('code').notNull(),
+    count: integer('count').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.tenantId, t.day, t.code] }),
+    check('ads_alarms_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_alarms_code_check', sql`${t.code} in ('wrong_account')`),
+    check('ads_alarms_count_check', sql`${t.count} >= 1`),
   ],
 );

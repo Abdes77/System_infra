@@ -578,6 +578,65 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * Takes requests from a bucket of an advertising platform and from the tenant's share of it, both
+   * or neither: 0 when taken, else the milliseconds until the caller may ask again (at least 1).
+   * `ADS_PACE_INPUT` for a cost below 1 or above `max`, a window outside 1 to 3,600 seconds, a
+   * share below 1 or a tenant without one.
+   */
+  ads_pace_take(take: AdsPaceTake): Promise<number>;
+  /**
+   * What the account still has to wait, the platform-wide stop included, and both streaks, which
+   * stay after a stop has ended. `platformAccount` is the account of the platform-wide row (`*`);
+   * only tests pass their own.
+   */
+  ads_hold_get(
+    platform: AdsPlatformKey,
+    account: string,
+    platformAccount?: string,
+  ): Promise<AdsHold>;
+  /**
+   * Stops the account (`*`: the whole platform) for the wait the platform named, at most 24 hours;
+   * with null, or below 1, for 60 seconds, doubled each time to 30 minutes. Never shortens a stop.
+   */
+  ads_hold_put(
+    platform: AdsPlatformKey,
+    account: string,
+    retryAfterMs: number | null,
+  ): Promise<void>;
+  /** Resets the streak of the account; a stop that still runs keeps its time. */
+  ads_hold_clear(platform: AdsPlatformKey, account: string): Promise<void>;
+  /**
+   * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
+   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
+   */
+  ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+}
+
+/** The advertising platforms the checks of migration 4100 know. */
+export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
+/** What `platform.ads_alarms` counts. */
+export type AdsAlarmCode = 'wrong_account';
+/** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
+export interface AdsPaceTake {
+  platform: AdsPlatformKey;
+  /** At most 120 characters. */
+  bucket: string;
+  windowSeconds: number;
+  /** What the whole app may use in one window of the bucket. */
+  max: number;
+  /** The tenant and what it may use in one window of the platform. */
+  tenant: { id: string; max: number } | null;
+  cost: number;
+}
+/** What `ads_hold_get` answers; 0 milliseconds: no stop. */
+export interface AdsHold {
+  normalMs: number;
+  safetyMs: number;
+  /** The stops of the account in a row; above 0, an accepted answer calls `ads_hold_clear`. */
+  streak: number;
+  /** The same of the platform-wide row. */
+  platformStreak: number;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -768,7 +827,8 @@ export type PlatformErrorCode =
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
-  | 'OAUTH_STATE_LIMIT';
+  | 'OAUTH_STATE_LIMIT'
+  | 'ADS_PACE_INPUT';
 
 // ---------- write path (tenancy.md §5) ----------
 

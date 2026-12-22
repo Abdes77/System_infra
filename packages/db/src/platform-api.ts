@@ -73,6 +73,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'ADS_PACE_INPUT',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -851,6 +852,52 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async ads_pace_take(take) {
+      const r = await first(
+        `select platform_api.ads_pace_take(
+           $1::text, $2::text, $3::int, $4::int, $5::uuid, $6::int, $7::int) as wait`,
+        [
+          take.platform,
+          take.bucket,
+          take.windowSeconds,
+          take.max,
+          take.tenant?.id ?? null,
+          take.tenant?.max ?? null,
+          take.cost,
+        ],
+      );
+      return (r as Row).wait as number;
+    },
+    async ads_hold_get(platform, account, platformAccount = '*') {
+      const r = (await first(
+        'select * from platform_api.ads_hold_get($1::text, $2::text, $3::text)',
+        [platform, account, platformAccount],
+      )) as Row;
+      return {
+        normalMs: r.normal_ms as number,
+        safetyMs: r.safety_ms as number,
+        streak: r.streak as number,
+        platformStreak: r.platform_streak as number,
+      };
+    },
+    async ads_hold_put(platform, account, retryAfterMs) {
+      // The function holds a day at most; cut here too, so that no wait is too long for an int.
+      await rows('select platform_api.ads_hold_put($1::text, $2::text, $3::int)', [
+        platform,
+        account,
+        retryAfterMs === null ? null : Math.ceil(Math.min(Math.max(retryAfterMs, 0), 86_400_000)),
+      ]);
+    },
+    async ads_hold_clear(platform, account) {
+      await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
+    },
+    async ads_alarm_note(platform, tenantId, code) {
+      await rows('select platform_api.ads_alarm_note($1::text, $2::uuid, $3::text)', [
+        platform,
+        tenantId,
+        code,
+      ]);
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
