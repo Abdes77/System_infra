@@ -7,15 +7,21 @@
 // limit, history and key-rotation cases with this platform's tables, the ingest job run directly
 // and a fixed clock instead of waiting; its config, pre-chat, photo and typing cases are not ported
 // (no config or pre-chat call; uploads are TINB2S18's; no typing indicator).
-import { platformApi } from '@erp/db';
+import { type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import type { JobContext } from '@erp/jobs';
+import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { modelHooks } from '../../../src/adapters/model.ts';
+import { replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
+import { INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
 import { sealChannelSecrets } from '../../../src/inbox/channels/secrets.ts';
 import { ingestStaged } from '../../../src/inbox/ingest.ts';
 import { queueOutbound } from '../../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../../src/inbox/records.ts';
 import { refusalHooks } from '../../../src/inbox/refusal.ts';
+import { INBOX_SEND_JOB, runSend } from '../../../src/inbox/send/job.ts';
 import {
   generateWidgetKey,
   newWidgetSigningSecret,
@@ -24,6 +30,7 @@ import {
 import { WIDGET_MESSAGE_LIMIT, WIDGET_SESSION_LIMIT } from '../../../src/inbox/widget/limits.ts';
 import { createWidgetService } from '../../../src/inbox/widget/service.ts';
 import { peekWidgetToken, signWidgetToken } from '../../../src/inbox/widget/token.ts';
+import { TEST_BUSINESS } from '../ai/fixtures.ts';
 import {
   grantFeatures,
   type InboxTenant,
@@ -638,5 +645,59 @@ describe('history', () => {
     // A cursor that is not one starts from the beginning.
     const fromStart = await service.listMessages({ token: mine.token, origin: SITE, after: '!!' });
     expect(fromStart.ok && fromStart.value.items[0]?.id).toBe(firstId);
+  });
+
+  it('a draft the AI wrote in a real run of the reply job never reaches the visitor, nor does its send job', async () => {
+    const DRAFT = 'We can come by on Monday.';
+    await grantFeatures(a.tenantId, ['inbox.ai.reply']);
+    await inChange(a.db, async (tx) => {
+      const ai = { enabled: true, hours: { afterHoursMode: 'normal' }, business: TEST_BUSINESS };
+      await tx.query('update tenant.inbox_settings set ai = $2::jsonb where tenant_id = $1::uuid', [
+        tx.tenantId,
+        JSON.stringify(ai),
+      ]);
+      await tx.query(
+        `update tenant.inbox_channels set ai_mode = 'draft' where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, chA.id],
+      );
+    });
+    const mine = await start(chA);
+    const firstId = await postAndIngest(a, mine.token, 'Can you come by?');
+    const conversationId = await conversationOf(a, firstId);
+    const job = (name: string, payload: Json): JobContext => ({
+      ...jobContext(a, newId()),
+      job: name,
+      event: { id: newId(), topic: `job.${name}`, payload, createdAt: new Date() },
+    });
+    replyHooks.now = () => new Date(Date.now() + 60_000);
+    modelHooks.languageModel = new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: 'text', text: DRAFT }],
+        finishReason: { unified: 'stop', raw: 'end_turn' },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 },
+        },
+        warnings: [],
+      }),
+    });
+    try {
+      await runReply(job(INBOX_REPLY_JOB, { conversationId }));
+    } finally {
+      modelHooks.languageModel = null;
+      replyHooks.now = () => new Date();
+    }
+    const written = await rows<{ message_id: string; state: string }>(
+      a,
+      `select message_id, state from tenant.inbox_messages
+        where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'out'`,
+      [conversationId],
+    );
+    expect(written.map((m) => m.state)).toEqual(['draft']);
+    // Not even when its send job ran by mistake.
+    await runSend(job(INBOX_SEND_JOB, { messageId: written[0]?.message_id as string }));
+    const seen = await service.listMessages({ token: mine.token, origin: SITE });
+    expect(seen).toMatchObject({ ok: true, value: { items: [{ id: firstId }] } });
+    expect(JSON.stringify(seen)).not.toContain(DRAFT);
   });
 });
