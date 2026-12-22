@@ -368,6 +368,38 @@ describe('rows', () => {
     expect(values(await rowOf(5))[10]).toEqual({ boolValue: false });
   });
 
+  it('has the languages and zones, and times in the second spreadsheet', async () => {
+    const world = fake.world();
+    const about = async (id: string) =>
+      ((await ok(world, asking(id, 'spreadsheet'))) as unknown as JsonObject).properties;
+    expect(await about(SPREADSHEET_A)).toEqual({
+      title: 'Kundregister (påhittat)',
+      locale: 'sv_SE',
+      timeZone: 'Europe/Stockholm',
+    });
+    expect(await about(SPREADSHEET_B)).toMatchObject({ timeZone: 'GMT-07:00' });
+    const orders = await page(world, SPREADSHEET_B, [range('Orders', 2, 'C', 31)]);
+    const created = (orders.sheets[0]?.data[0]?.rowData ?? []).map((row) => row.values?.[2]);
+    expect(created).toHaveLength(30);
+    for (const cell of created) {
+      expect(cell?.effectiveFormat?.numberFormat.type).toBe('DATE_TIME');
+    }
+    expect(created.slice(0, 2).map((cell) => cell?.effectiveValue?.numberValue)).toEqual([
+      46083.5625, 46204.5,
+    ]);
+  });
+
+  it('writes a format for every number that is shown in another form', async () => {
+    const body = await page(fake.world(), SPREADSHEET_A, [range('Kunder', 3, 'Z', 3250)]);
+    const bare = (body.sheets[0]?.data[0]?.rowData ?? [])
+      .flatMap((row) => row.values ?? [])
+      .filter((cell) => {
+        const n = cell.effectiveValue?.numberValue;
+        return n !== undefined && !cell.effectiveFormat && cell.formattedValue !== String(n);
+      });
+    expect(bare).toEqual([]);
+  });
+
   it('has the small tabs', async () => {
     const world = fake.world();
     const list = await ok(world, asking(SMALL_ID, 'spreadsheet'));
@@ -504,6 +536,20 @@ describe('edit', () => {
       undefined,
       15,
     ]);
+  });
+
+  it('noRows goes on below the grid, where a moved end leads the kit', () => {
+    const far = asking(SPREADSHEET_A, 'cells', [
+      range('Kunder', 2, 'Z', 2),
+      range('Kunder', 2, 'Z', 2),
+      range('Kunder', 3097, 'Z', 3865),
+    ]);
+    const body = fake.edit(far, {}, { noRows: true, next: '1006' }) as unknown as Body;
+    const [head, last, rows] = body.sheets[0]?.data ?? [];
+    expect(head?.rowData).toHaveLength(1);
+    expect(last).toEqual(head);
+    expect(rows).toEqual({ startRow: 3096 });
+    expect(body.sheets[0]?.properties?.gridProperties?.rowCount).toBe(5_000_000);
   });
 
   it('next moves the end of the grid', async () => {

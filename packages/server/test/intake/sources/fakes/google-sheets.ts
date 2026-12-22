@@ -148,7 +148,12 @@ function customer(n: number): Row {
     text(`kund${k}@example.com`),
     text(`08-465 004 ${two(k % 100)}`),
     undefined,
-    number(11_000 + (k % 1000), `11${String(k % 1000).padStart(3, '0')}`.replace(/(..)$/, ' $1')),
+    number(
+      11_000 + (k % 1000),
+      `11${String(k % 1000).padStart(3, '0')}`.replace(/(..)$/, ' $1'),
+      'NUMBER',
+      '000 00',
+    ),
     text(`Kontakt ${k}`),
     date(45_000 + (k % 900)),
     dateTime(45_658 + (k % 300) + 0.5, '12:00'),
@@ -401,6 +406,10 @@ const gridOf = (found: Tab): JsonObject => ({
   columnCount: found.columnCount,
 });
 
+/**
+ * `headerOnly`: every row but the header counts as empty, and so do the rows below the grid: after
+ * `next` has moved its end, the kit asks for rows there and wants an empty page, not a 400.
+ */
 function answerOf(
   data: ReadonlyMap<string, Spreadsheet>,
   asked: Asked,
@@ -446,7 +455,7 @@ function answerOf(
       found === undefined ||
       range.from > range.to ||
       range.first > range.last ||
-      range.to > found.rows.length ||
+      (range.to > found.rows.length && !headerOnly) ||
       range.last > found.columnCount
     ) {
       return googleError(400, 'INVALID_ARGUMENT', `Unable to parse range: ${range.title}`);

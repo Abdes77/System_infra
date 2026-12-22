@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T22:08:28Z",
   "runner": "01Mqro9795BWwa9cvmtVTBKp",
   "lean": true,
-  "current": {
-    "id": "TIMPVGS02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "f37ff2e24cd1169b5e34ae9865f46ce7ef25f182",
-    "issued": false,
-    "issued_at": "2026-12-22T22:27:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVGS01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TIMPVGS02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T22:36:33Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVGS03": {
       "status": "todo",
@@ -78,13 +73,5 @@
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z",
-  "last_failure": {
-    "id": "TIMPVGS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/google-sheets-fake.test.ts\"]}' > .tmp/google-ts-TIMPVGS02.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS02.json\" exited with code 1 (twice in a row). Last output:\n…compatible with index signature.\n        Type 'undefined' is not assignable to type 'Json'.\npackages/server/test/intake/sources/fakes/google-sheets.ts(528,3): error TS2411: Property 'properties' of type '(JsonObject & { gridProperties?: JsonObject | undefined; }) | undefined' is not assignable to 'string' index type 'Json'.\npackages/server/test/intake/sources/fakes/google-sheets.ts(529,3): error TS2411: Property 'data' of type '(JsonObject & { startRow?: Json | undefined; rowData?: { values?: JsonObject[] | undefined; }[] | undefined; })[] | undefined' is not assignable to 'string' index type 'Json'.\npackages/server/test/intake/sources/fakes/google.ts(35,15): error TS2345: Argument of type '{ error: { details?: undefined; code: number; message: string; status: string; } | { details: { '@type': string; reason: string; domain: string; }[]; code: number; message: string; status: string; }; }' is not assignable to parameter of type 'Json'.\n  Types of property 'error' are incompatible.\n    Type '{ details?: undefined; code: number; message: string; status: string; } | { details: { '@type': string; reason: string; domain: string; }[]; code: number; message: string; status: string; }' is not assignable to type 'Json | undefined'.\n      Type '{ details?: undefined; code: number; message: string; status: string; }' is not assignable to type 'Json | undefined'.\n        Type '{ details?: undefined; code: number; message: string; status: string; }' is not assignable to type 'undefined'.",
-    "log": "autobuild/logs/TIMPVGS02.build.1.log",
-    "at": "2026-12-22T22:27:10Z"
-  }
+  "runner_started_at": "2026-12-22T22:08:31Z"
 }
