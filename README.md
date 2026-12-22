@@ -22,6 +22,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 1. Pull request 115, rules: the board inside each chain's check-in; the owner speaks in one conversation (documents only), chain owner. Deploy: nothing
 2. Pull request 116, TADL, chain e. Deploy: nothing
 3. Pull request 117, TADT, chain e. Deploy: nothing
+4. Pull request 119, repository clean-up (documents only), order 12, chain owner. Deploy: nothing
 
 ## Who builds what
 
