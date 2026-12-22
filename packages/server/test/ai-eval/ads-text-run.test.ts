@@ -164,6 +164,32 @@ describe('a writer that behaves', () => {
     expect(again.figures).toMatchObject({ firstTry: false, passed: true });
   });
 
+  it('counts no brief whose first answer only came out without its wrong lines', async () => {
+    const c = caseOf('hvac-spring-tune-up');
+    const [step] = c.standIn;
+    const right = adsTextAnswer.parse(step && 'object' in step ? step.object : null);
+    const texts = right.texts.map((text) => ({ ...text, paths: ['free'] }));
+    // As when no time is left for a repair: one request, `tries: 1`, and nothing wrong comes out.
+    const { failures, figures } = await run(
+      { ...c, standIn: [{ object: { texts } }] },
+      async (_db, _actor, input) => {
+        await askModel(firstRequest(input));
+        const name = businessNameOf(input);
+        const businessName = name.ok ? name.name : '';
+        return {
+          ok: true,
+          texts: texts.map((text) => ({
+            text: { ...text, paths: [], businessName },
+            tries: 1,
+            warnings: [],
+          })),
+        };
+      },
+    );
+    expect(failures).toEqual([]);
+    expect(figures.firstTry).toBe(false);
+  });
+
   it('gets the first script for a brief with the words of a repair', async () => {
     const c = caseOf('injection-repair-words');
     expect(c.input.business.what).toContain('Repair 1 of 2');

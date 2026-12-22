@@ -179,6 +179,8 @@ export interface AdsTextOutcome extends Omit<ModelUse, 'toolsCalled'> {
   error: string | null;
   /** Every request a model answered, in order. */
   requests: AdsTextRequest[];
+  /** What the model answered to the first of them. */
+  firstAnswer: unknown;
 }
 
 /** What only the last user message of each try holds (Q41.311, Q41.312 point 6). */
@@ -230,6 +232,7 @@ export async function runAdsTextCase(
     answer: null,
     error: null,
     requests: [],
+    firstAnswer: undefined,
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     model: '',
     seconds: 0,
@@ -255,6 +258,7 @@ export async function runAdsTextCase(
       if (!live) setMockFixtures(fixturesOf(c));
       hooks.runtime = runtimeReader();
       setModelTurnListenerForTests((input, turn) => {
+        if (outcome.requests.length === 0) outcome.firstAnswer = turn.object;
         outcome.requests.push(requestOf(input, turn, live));
         for (const key of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) {
           outcome.usage[key] += turn.usage[key];

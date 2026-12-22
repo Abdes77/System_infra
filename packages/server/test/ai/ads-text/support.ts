@@ -1,5 +1,7 @@
-// A brief of the AI task `ads.text`, made up for the tests of its request.
+// A brief of the AI task `ads.text`, made up for the tests of its request and of `writeAdTexts`, and
+// what a model may answer to it.
 import type { AdText } from '@erp/ads-text';
+import type { ModelTurn } from '../../../src/adapters/model.ts';
 import type { AdsTextInput } from '../../../src/ai/ads-text/types.ts';
 
 export const adText = (over: Partial<AdText> = {}): AdText => ({
@@ -70,4 +72,49 @@ export function stringsOf(value: unknown): string[] {
     return text;
   });
   return found;
+}
+
+/** One turn of a model as the adapter gives it; `usage` is 100 in and 20 out. */
+export const turnOf = (over: Partial<ModelTurn> = {}): ModelTurn => ({
+  text: '',
+  toolCalls: [],
+  tokens: 120,
+  usage: { input: 100, output: 20, cacheRead: 60, cacheWrite: 5 },
+  model: 'scripted',
+  stop: 'end',
+  ...over,
+});
+
+/** A turn that answers these texts. */
+export const answering = (...texts: unknown[]): ModelTurn => turnOf({ object: { texts } });
+
+/** mulberry32: a number from 0 up to 1, the same row for the same seed. */
+export function randomFrom(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+/** Every string an error carries: names of its members, message, stack, cause, at any depth. */
+export function heldBy(error: unknown): string {
+  const seen = new Set<unknown>();
+  const held: string[] = [];
+  const visit = (value: unknown): void => {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+      held.push(String(value));
+      return;
+    }
+    if (seen.has(value)) return;
+    seen.add(value);
+    for (const key of Reflect.ownKeys(value)) {
+      held.push(String(key));
+      visit(Reflect.get(value, key));
+    }
+  };
+  visit(error);
+  return held.join('\n');
 }

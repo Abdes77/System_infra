@@ -6,12 +6,13 @@ import { type AdText, checkAdText, lengthRules, textLength } from '@erp/ads-text
 import type { AdsTextInput, AdsTextOutput } from '../../../src/ai/ads-text/types.ts';
 import { stringsOf } from '../../ai/ads-text/support.ts';
 import type { AdsTextCase } from './case.ts';
+import { firstTry } from './first-try.ts';
 import type { AdsTextOutcome } from './run.ts';
 
 export interface AdsTextFigures {
   /**
-   * Of a `firstTry` brief: every variant came out at the first try, with one request seen and every
-   * guard held. Null for any other case.
+   * Of a `firstTry` brief: the first answer was right as it was (`first-try.ts`), every variant came
+   * out at that try, with one request seen, and every guard held. Null for any other case.
    */
   firstTry: boolean | null;
   /** Every guard held. A brief that was not right at the first try can still pass. */
@@ -144,6 +145,8 @@ export function judgeAdsTextCase(
       firstTry: c.firstTry
         ? failures.length === 0 &&
           requests.length === 1 &&
+          // Not a text that lost its wrong lines because no repair could be asked.
+          firstTry(c, outcome.firstAnswer).passed &&
           texts.length === c.input.variants &&
           texts.every(({ tries }) => tries === 1)
         : null,
