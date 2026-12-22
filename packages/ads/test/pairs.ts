@@ -292,6 +292,12 @@ function expectNothingElseRuns(plan: AdPlan, live: LiveObject[], problems: PlanP
       !wanted.has(nameOf(object)) && !named.has(object.id) && !chain(object).some(isLeftAlone),
   );
   expect(others).toEqual([]);
+  // What is named by its id stops nothing, so what is under it and can be paused does not run either.
+  const isPlaced = ({ platform }: LiveObject) => Object.hasOwn(CAPABILITIES, platform);
+  const under = list.filter(
+    (object) => isPlaced(object) && chain(object).some(({ id }) => named.has(id)),
+  );
+  expect(under).toEqual([]);
 }
 
 /** The names of all the plan has, with the marker of an ad; and who holds which budget. */

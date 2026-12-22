@@ -510,6 +510,15 @@ describe('planChanges, an account the plan has no campaign in any more', () => {
       changes: ['plan_pause paused ad_group c1/g1 z-live-0002'],
       problems: [stillRuns('z-live-0001', 'c1', 'acc-google')],
     });
+    // Also when the plan's own campaign, of the same path, is left alone.
+    const away = having(liveOf(SMALL), { 'campaign c1': { platform: 'microsoft' } });
+    expect(answer(SMALL, [...away, ...second.slice(away.length)])).toEqual({
+      changes: ['plan_pause paused ad_group c1/g1 z-live-0002'],
+      problems: [
+        stillRuns('z-live-0001', 'c1', 'acc-google'),
+        problem('changed_in_place', '/campaigns/0', { reason: 'platform' }),
+      ],
+    });
   });
 });
 

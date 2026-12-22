@@ -86,7 +86,9 @@ function readLive(live: readonly LiveObject[], planId: string) {
     const parent = own.get(parentId);
     return parent === undefined || isOpen(parent, steps - 1);
   };
-  const isUnderClosedPath = ({ planKey }: LiveObject) => {
+  /** Only for one whose parent is not in the list: else the parent says where it is, not the path. */
+  const isUnderClosedPath = ({ parentId, planKey }: LiveObject) => {
+    if (parentId !== null && own.has(parentId)) return false;
     const steps = (planKey ?? '').split('/');
     return [1, 2].some((depth) => closedPaths.has(steps.slice(0, depth).join('/')));
   };
