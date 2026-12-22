@@ -55,7 +55,7 @@ import {
   type SliceAnswer,
   type SliceContext,
 } from './operations.ts';
-import { exportKey, isOpsKey, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
+import { exportKey, isOpsKeyOf, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
 import { tarEnd, tarEntry } from './tar.ts';
 import { hashBack, type OpsWriter, openWriter, type WriterCursor } from './writer.ts';
 
@@ -664,8 +664,9 @@ export function createExportExpiry(
     const only = ctx.tenantIds ? [...ctx.tenantIds] : null;
     let removed = 0;
     for (;;) {
-      const due = await db.query<{ id: string; key: string | null }>(
-        `select id::text as id, result->>'key' as key from platform.tenant_operations
+      const due = await db.query<{ id: string; tenant_id: string; key: string | null }>(
+        `select id::text as id, tenant_id::text as tenant_id, result->>'key' as key
+           from platform.tenant_operations
           where kind = 'export' and state = 'done' and finished_at < $1::timestamptz
             and result is not null and not (result ? 'removedAt')
             and ($2::uuid[] is null or tenant_id = any ($2::uuid[]))
@@ -676,7 +677,8 @@ export function createExportExpiry(
         if (ctx.left() < EXPIRY_RESERVE_MS) {
           return { ran: true, units: removed, detail: { stopped: 'budget' } };
         }
-        if (isOpsKey(op.key)) {
+        // Only a file of the operation's own tenant.
+        if (isOpsKeyOf(op.key, op.tenant_id)) {
           await store.remove(op.key);
           await store.remove(`${op.key}${PENDING_SUFFIX}`);
         }

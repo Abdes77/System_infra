@@ -46,7 +46,7 @@ import {
   type LifecyclePartReport,
   type LifecyclePartRun,
 } from './operations.ts';
-import { type OpsStore, opsStore } from './ops-store.ts';
+import { isOpsKeyOf, type OpsStore, opsStore } from './ops-store.ts';
 import { platformDatabaseIds } from './parts-tick.ts';
 import {
   abortRetainedFile,
@@ -448,8 +448,9 @@ export function createRetainedExpiry(seams: Pick<ArchiveSeams, 'store'> = {}): L
     const now = ctx.now.toISOString();
     let removed = 0;
     for (;;) {
-      const due = await db.query<{ id: string; object_key: string }>(
-        `select id::text as id, object_key from platform.retained_archives
+      const due = await db.query<{ id: string; tenant_id: string; object_key: string }>(
+        `select id::text as id, tenant_id::text as tenant_id, object_key
+           from platform.retained_archives
           where removed_at is null and expires_at < $1::timestamptz
             and ($2::uuid[] is null or tenant_id = any($2::uuid[]))
           order by expires_at, id limit $3`,
@@ -469,7 +470,8 @@ export function createRetainedExpiry(seams: Pick<ArchiveSeams, 'store'> = {}): L
             [file.id, now],
           );
           if (!still) return false;
-          await store.remove(file.object_key);
+          // Only a file of the row's own tenant.
+          if (isOpsKeyOf(file.object_key, file.tenant_id)) await store.remove(file.object_key);
           await tx.query(
             `update platform.retained_archives set removed_at = $2::timestamptz
               where id = $1::uuid`,

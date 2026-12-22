@@ -66,6 +66,14 @@ export function isOpsKey(key: unknown): key is string {
   return typeof key === 'string' && (RETAINED_KEY.test(key) || EXPORT_KEY.test(key));
 }
 
+/** Whether `key` is a key of a finished ops file of this tenant, never another tenant's. */
+export function isOpsKeyOf(key: unknown, tenantId: string): key is string {
+  const tenant = tenantId.toLowerCase();
+  return (
+    isOpsKey(key) && (key.startsWith(`retained/${tenant}/`) || key.startsWith(`exports/${tenant}/`))
+  );
+}
+
 /** `key` when it is a finished ops file's key; a TypeError for anything else. */
 export function checkOpsKey(key: unknown): string {
   if (!isOpsKey(key)) throw new TypeError('ops-store: not a key of the ops store');

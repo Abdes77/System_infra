@@ -37,6 +37,7 @@ import type {
 import { authDb, type SqlRunner } from '@erp/db';
 import { DEFAULT_CLOSED_KEEP_DAYS, DELETE_AT_SQL, EXTENDED } from '../lifecycle/auto.ts';
 import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
+import { exportKeyOf } from '../lifecycle/export.ts';
 import {
   cancelOperation,
   getOperation,
@@ -45,7 +46,7 @@ import {
   type OperationRow,
   operationOf,
 } from '../lifecycle/operations.ts';
-import { isOpsKey, opsStore } from '../lifecycle/ops-store.ts';
+import { isOpsKeyOf, opsStore } from '../lifecycle/ops-store.ts';
 import { impl } from './base.ts';
 import { decodeCursor, encodeCursor } from './tenant-restore.ts';
 
@@ -251,7 +252,12 @@ export const lifecycleExportLink = impl.lifecycle.exportLink.handler(
     const key = result.key;
     const fileName = result.fileName;
     const expired = () => errors.NOT_FOUND({ message: 'export_expired' });
-    if (result.removedAt !== undefined || !isOpsKey(key) || typeof fileName !== 'string') {
+    // Only the operation's own file is linked: a noted key of anything else opens nothing.
+    if (
+      result.removedAt !== undefined ||
+      key !== exportKeyOf(operation) ||
+      typeof fileName !== 'string'
+    ) {
       throw expired();
     }
     const store = opsStore();
@@ -439,7 +445,8 @@ export const lifecycleArchiveLink = impl.lifecycle.archiveLink.handler(
          from platform.retained_archives where id = $1::uuid and removed_at is null`,
       [input.archiveId],
     );
-    if (!row) throw errors.NOT_FOUND();
+    // Only a file of the row's own tenant is linked.
+    if (!row || !isOpsKeyOf(row.object_key, row.tenant_id)) throw errors.NOT_FOUND();
     const store = opsStore();
     if (!store) throw errors.CONFLICT({ data: { reason: 'no_store' } });
     if (!(await store.stat(row.object_key))) throw errors.NOT_FOUND();
