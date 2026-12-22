@@ -1,32 +1,29 @@
-STATUS: BLOCKED
-The work is complete and 15 of the 16 checks exit 0; the check "product code changed in the contract step" compares with 7353f3d1d, the commit before the merge of main e3d1551ff, and is impossible as written.
-Attempt 1: the gate refused it with "changed files it must not touch", because origin/main was merged (e3d1551ff) after the step was issued and the gate compared the protected paths with the tree before that merge; the work was kept unchanged.
-Attempt 2: the gate found no `- TIMPCOS04` line for TIMPCP in the section "Final build, track TIMPCO" of `docs/DECISIONS.md`: after that merge the section is no longer the last one, and this step's lines stood at the end of the file.
-Attempt 3: five of the six lines were moved, unchanged, to the end of the TIMPCO section; the record line of `docs/contracts/records.md` stays at the end of the file (see Deviations). Nothing else changed.
+STATUS: DONE
+Built again after the plan was corrected: the earlier attempts stopped at gate points that came from merges of origin/main during the step (the hash of the protected paths, the section of `docs/DECISIONS.md`, the base of check 8). The work is the same patch, applied on e05ff5a3d (main aa4710f4, T13E, merged); every check and the full verify ran again on that tree.
 
 # TIMPCOS04: contracts and callers
 
-Changed frozen files: `docs/contracts/records.md` and `docs/contracts/permissions.md`. Also changed: `tools/contract-frozen.json` (by `pnpm contract:record`), `docs/DECISIONS.md` (six new lines). New: `packages/records/test/owner/callers.test.ts`. `autobuild/state.json` is changed too, by the orchestrator, not by this step.
+Changed frozen files: `docs/contracts/records.md` and `docs/contracts/permissions.md`. Also changed: `tools/contract-frozen.json` (by `pnpm contract:record`). New: `packages/records/test/owner/callers.test.ts`. The four `- TIMPCOS04:` lines and the two record lines of this step in `docs/DECISIONS.md` are in HEAD already (kept by the orchestrator). `autobuild/state.json` is changed by the orchestrator, not by this step.
 
 ## Fixed lines
 
-Clause number: §6.17. After `git fetch origin` on 22 December 2026, in attempts 1 and 2, no remote branch held §6.17 in `docs/contracts/records.md`; `origin/claude/final-build-t12d` holds §6.16.
+Clause number: §6.17. After a new `git fetch origin` on 22 December 2026 no remote branch holds §6.17 in `docs/contracts/records.md`; `origin/claude/final-build-t12d` holds §6.16.
 Clause against code: none
-Scan proven: `packages/server/src/zz-scan-proof.ts` (a renamed import of `setRecordOwner` from `@erp/records`) made "only the listed callers use it, and each of them does" fail with `unlisted: ["packages/server/src/zz-scan-proof.ts"]`, 1 failed and 49 passed; the file was removed and the test passes again, 50 of 50 (run in attempt 1).
+Scan proven: `packages/server/src/zz-scan-proof.ts` (a renamed import of `setRecordOwner` from `@erp/records`) made "only the listed callers use it, and each of them does" fail with `unlisted: ["packages/server/src/zz-scan-proof.ts"]`, 1 failed and 49 passed; the file was removed and the test passes again, 50 of 50. Done again on the merged tree.
 Verify: exit 0
-1,445.5 s, ended 08:59 UTC on 22 December 2026, in attempt 1. Test Files 1438 passed, 26 skipped (1464); Tests 53413 passed, 48 skipped (53461), 0 failed. Copy: `.tmp/timpco-verify-TIMPCOS04.json`. The run still counts: it ran on e3d1551ff with these same sources, and no file that `git ls-files -co --exclude-standard` lists under packages, apps, tools, templates and docs/contracts (the gate's own list) is newer than the copy. Only `docs/DECISIONS.md` changed since; the check that reads it ran again.
+1,420.3 s, on e05ff5a3d with the work of this step, 22 December 2026. Test Files 1448 passed, 26 skipped (1474); Tests 53542 passed, 48 skipped (53590), 0 failed. Copy: `.tmp/timpco-verify-TIMPCOS04.json`.
 
 ## Done when
 
 - "the four clauses stand in the two documents, with one number everywhere": records.md §6.8 (one sentence after "the time of the transaction."), §6.12 (last row of the table), §6.17 (new, after §6.15); permissions.md §4.3 (last paragraph). All four say §6.17; `grep '§6.16' docs/contracts/*.md` finds nothing. How each point was checked is below.
-- "`docs/DECISIONS.md` has the line for TIMPCP": the line that starts `- TIMPCOS04, for TIMPCP:`, now in the section "Final build, track TIMPCO" (event `record.updated`, a workflow on `updated` with neither `fields` nor `when`, its case 52).
+- "`docs/DECISIONS.md` has the line for TIMPCP": the line that starts `- TIMPCOS04, for TIMPCP:`, in the section "Final build, track TIMPCO" (event `record.updated`, a workflow on `updated` with neither `fields` nor `when`, its case 52).
 - "`node tools/checks/frozen.mjs` exits 0": `frozen ok: 53 frozen files match the manifest`. Both record lines name `autobuild/reports/TIMPCOS05.review.md`. `--reviewed` fails only because that report does not exist yet, as the brief says.
 - "no file under `packages/*/test/contract/` changed": `git diff --name-only HEAD -- 'packages/*/test/contract' 'packages/*/src'` prints nothing.
-- "`callers.test.ts` passes with an empty list": 50 of 50, run again in attempt 3. `const CALLERS: readonly string[] = [];` is one line. The scan is proven above.
-- "typecheck, lint, check exit 0": `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, each exit 0, run again in attempt 3. The package configs leave test files out, so `callers.test.ts` was also checked with `tsc` and a temporary config in attempt 1: exit 0.
+- "`callers.test.ts` passes with an empty list": 50 of 50, alone and in the full verify. `const CALLERS: readonly string[] = [];` is one line. The scan is proven above.
+- "typecheck, lint, check exit 0": `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, each exit 0. The package configs leave test files out, so `callers.test.ts` was also checked with `tsc` and a temporary config when it was written: exit 0; the file has not changed since.
 - "one full `pnpm verify` exits 0, the copy exists": above.
-- The 16 checks of TIMPCOS04 in `autobuild/plan.json`, all run in attempt 3: 15 exit 0, check 8 exits 1.
-- Check 8 ("product code changed in the contract step") fails because of the merge, not of this step, and this step cannot repair it. It compares `packages/*/src` with the last TIMPCOS03 commit (7353f3d1d), and origin/main was merged after that commit (e3d1551ff). It lists 63 files, exactly those of `git diff --name-only 7353f3d1d e3d1551ff -- 'packages/*/src/*'`; against HEAD nothing under `packages/*/src` is changed or new. Compared with HEAD, or with e3d1551ff, the check passes. The plan belongs to the orchestrator, so it was not edited.
+- The 16 checks of TIMPCOS04 in `autobuild/plan.json`, all run after the full verify: 16 exit 0, the corrected check 8 included.
+- What T13E changed: `git diff --name-only e3d1551ff HEAD` over `docs/contracts`, `packages/records`, `packages/permissions`, `packages/db`, `packages/server/src/portal`, `packages/*/test/contract` and the frozen guard lists only `packages/db/test/storage-state.test.ts`. So the hashes of the record lines still hold, and the line of records.md is still the last one for that file. The scan of the new sources finds no use of `setRecordOwner`, no new file that names `owner_id` and no new user of `locked`.
 
 ## The clause, point by point
 
@@ -49,17 +46,15 @@ Read against `packages/records/src/store/owner.ts` and what it calls; the test n
 
 Deviations:
 
-- Attempt 3 was asked to move all six lines of `docs/DECISIONS.md` into the TIMPCO section. With all six moved, `node tools/checks/frozen.mjs` failed: "docs/contracts/records.md: the last record line has sha256 1fdb7aee…, the manifest has e501c34d…". The guard takes the last record line of a file in the whole document, and T14E's line for records.md stands in a later section. So this one line stays at the end of the document, where `docs/HOWTO.md` puts it; the four `- TIMPCOS04` lines and the record line of permissions.md were moved.
-- `pnpm contract:record` printed a `merge of:` line for records.md, because HEAD is the merge of main 9568fb04. That form asks for no clause and no review and would be untrue here, so the line is a normal change record with clause, reason and review (a DECISIONS line says so).
+- The record line of records.md stands at the end of the T14E section of `docs/DECISIONS.md`, not in the TIMPCO section with the other five lines: `frozen.mjs` takes the last record line of a file in the whole document, and T14E's line for records.md comes after the TIMPCO section. At the next merge of main it must again be the last one for that file.
+- `pnpm contract:record` printed a `merge of:` line for records.md, because HEAD was then the merge of main 9568fb04. That form asks for no clause and no review and would be untrue here, so the line is a normal change record with clause, reason and review (a DECISIONS line says so).
 - The scan reads more than the brief names: every folder of `packages/*` except tests, fixtures and build output, so the migrations and online steps too; and folders named `test` inside `packages/*/src`, because `packages/server/src/inbox/channels/test` ships.
 - For `.set(…)` only the first argument counts: `packages/runtime/src/offline/overlay.ts` keeps rows in a map with `.set(id, { … ownerId … })`, which writes no table.
 - permissions.md §4.3: the sentences are a paragraph of their own at the end of the clause, so a merge touches no existing line.
 
 Notes:
 
-- In attempt 1 a first full verify was stopped by me after a few seconds to correct one sentence of §6.17 (when the command id is claimed); the hash and record line were renewed and the run above started on the final files.
-- Trial merges with `git merge-file` in attempt 1: T12D conflicts with this step only after §6.15 (its §6.16 and our §6.17: keep both, in number order). TINB2 conflicts in §1.8, which it does with `origin/main` alone too. TS10A, T13D and T14F merge clean.
-- `origin/main` has moved on to aa4710f44 (T13E) or later since the merge in this branch; this step did not merge it. At the next merge of main the last record line of each contract file must again be the one with the manifest's hash.
+- Trial merges with `git merge-file` before main aa4710f4 was merged, which changed neither document: T12D conflicts with this step only after §6.15 (its §6.16 and our §6.17: keep both, in number order). TINB2 conflicts in §1.8, which it does with `origin/main` alone too. TS10A, T13D and T14F merge clean.
 
 Existing code used (rule 14): nothing was searched for; the step is platform text and a test. The file walk follows `packages/permissions/test/contract/system-importers.test.ts`.
 
