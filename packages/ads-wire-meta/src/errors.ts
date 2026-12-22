@@ -90,7 +90,7 @@ function classOf(
 const isSecret = (word: string) =>
   /EAA[A-Za-z0-9]{9}/.test(word) ||
   /^\d{5,}(?:\||%7C)./i.test(word) ||
-  /^[0-9a-f]{32,}$/i.test(word) ||
+  /[0-9a-f]{32}/i.test(word) ||
   word.length >= 50;
 
 /** Text of the vendor as it may be shown and stored: no control character, no credential. */

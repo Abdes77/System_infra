@@ -30,6 +30,10 @@ export function digits(id: string): string {
 /** The path of an ad account: `/act_<digits>`. */
 export const actPath = (accountId: string): string => `/act_${digits(accountId)}`;
 
+/** In written JSON a quote inside a text is escaped, so this finds members, never a text. */
+const hasCredential = (json: string): boolean =>
+  CREDENTIALS.some((name) => json.includes(`"${name}":`));
+
 function queryPart(name: string, value: string | number | object): string {
   if (!/^[a-z_]+$/.test(name) || CREDENTIALS.includes(name)) {
     throw new TypeError(`${name} is no query member of a request`);
@@ -38,6 +42,13 @@ function queryPart(name: string, value: string | number | object): string {
     throw new TypeError(`${name} must be a whole number`);
   }
   const text = typeof value === 'object' ? writeJson(value) : String(value);
+  if (typeof value === 'object' && hasCredential(text)) {
+    throw new TypeError('a query holds no credential');
+  }
+  // A Page answers with its own token when `fields` asks for it, at any depth.
+  if (name === 'fields' && CREDENTIALS.some((word) => text.includes(word))) {
+    throw new TypeError('no request asks for a credential');
+  }
   return `${name}=${encodeURIComponent(wellFormed(text))}`;
 }
 
@@ -70,8 +81,7 @@ export function postRequest(
   options: PostOptions = {},
 ): WireRequest {
   const text = writeJson(body);
-  // In written JSON a quote inside a text is escaped, so this finds members, never a text.
-  if (CREDENTIALS.some((name) => text.includes(`"${name}":`))) {
+  if (hasCredential(text)) {
     throw new TypeError('a body holds no credential');
   }
   const headers: Record<string, string> = {

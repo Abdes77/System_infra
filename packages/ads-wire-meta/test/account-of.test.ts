@@ -94,6 +94,7 @@ describe('accountOf', () => {
     ['a path with an encoded slash', '/act_1001%2Fads'],
     ['a path with dots', '/act_1002/../act_1001/ads'],
     ['a business path, encoded', '/%31001/%61daccount'],
+    ['the Pages of a business, as a list', '/1001?fields=%5B%22id%22%2C%22client_pages%22%5D'],
     ['the Pages of a business', '/1001?fields=id,pending_client_pages.limit(5)%7Bid%7D'],
   ])('account-of: an id in %s is found', (_where, rest) => {
     expect(accountOf(get(rest))).toBe('1001');

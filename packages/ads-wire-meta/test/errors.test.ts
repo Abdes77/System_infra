@@ -277,6 +277,7 @@ describe('broken answers', () => {
     ['a short value after its name', '{"access_token": "abc"}', '{"access_token": "[secret]"}'],
     ['a token of the app', 'Bad 1234567890|AbCdEf_gh', 'Bad [secret]'],
     ['a secret or proof', `Bad ${hex}${hex} and ${hex.repeat(4)}`, 'Bad [secret] and [secret]'],
+    ['a secret after an encoded sign', `Bad client_secret%3D${hex}${hex}`, 'Bad [secret]'],
     ['a long word', `Bad ${'xY7'.repeat(20)}`, 'Bad [secret]'],
   ])('errors-broken: %s does not stand in a message', (_what, message, want) => {
     expect(messageOf(message)).toBe(want);

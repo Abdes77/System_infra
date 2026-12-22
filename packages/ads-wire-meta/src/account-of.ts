@@ -16,11 +16,12 @@ function tryJson(text: string): unknown {
   }
 }
 
-/** The names a `fields` list asks for, without what stands inside brackets. */
+/** The names `fields` asks for, as text or as a JSON list, without what stands inside brackets. */
 function topFields(fields: string): string[] {
+  const list = tryJson(fields);
   let depth = 0;
   let top = '';
-  for (const c of fields) {
+  for (const c of Array.isArray(list) ? list.join(',') : fields) {
     if (c === '{' || c === '(') depth += 1;
     if (depth === 0) top += c;
     if (c === '}' || c === ')') depth -= 1;

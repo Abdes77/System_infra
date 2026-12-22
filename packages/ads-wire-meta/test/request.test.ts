@@ -64,6 +64,7 @@ describe('requests', () => {
       expect(() => getRequest('/search', { [name]: 'x' })).toThrow(TypeError);
       expect(() => postRequest('/1', {}, { [name]: 'x' })).toThrow(TypeError);
       expect(() => postRequest('/1', {}, { a: [{ [name]: { b: 1 } }] })).toThrow(TypeError);
+      expect(() => getRequest('/search', { filtering: [{ [name]: 'x' }] })).toThrow(TypeError);
       // As a person's words in a text it harms nothing.
       const words = `"${name}": "x", ${name}`;
       expect(postRequest('/1', {}, { message: words }).body).toBe(
@@ -71,6 +72,14 @@ describe('requests', () => {
       );
     },
   );
+
+  it('request-secrets: no request asks for a token, as text, as a list or inside brackets', () => {
+    for (const fields of ['id,access_token', 'accounts{id,access_token}', ['id', 'access_token']]) {
+      expect(() => getRequest('/me/accounts', { fields })).toThrow(TypeError);
+      expect(() => postRequest('/1', { fields }, {})).toThrow(TypeError);
+    }
+    expect(getRequest('/search', { q: 'access_token' }).url).toContain('q=access_token&');
+  });
 
   it('request-encoding: every text stays inside its own part of the query', () => {
     for (const text of NASTY) {
