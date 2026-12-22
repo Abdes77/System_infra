@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T12:14:03Z",
   "runner": "01Mqro95gP4B5JzgWEUWapHv",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPAS01A",
+    "phase": "review",
+    "attempt": 1,
+    "base": "bc71ca0b8b2234c5d5c629b85054166469aaf2e1",
+    "issued": false,
+    "issued_at": "2026-12-22T21:19:13Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPAS01": {
       "status": "todo",
@@ -49,7 +58,7 @@
     },
     "TIMPAS01A": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },
@@ -74,6 +83,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPAS01.md) says:\nTIMPAS01 is built, but `pnpm verify` cannot exit 0 while one protected test keeps the old list of feature keys. The AI task `intake.map` has its settings row, the feature key `intake.ai` exists (off, in no plan) and `packages/server` imports `@erp/intake`.\n\n## What blocks the step\n\n**File that must change:** `packages/api-contract/test/contract.test.ts`. `packages/api-contract` is in this step's `protect` list in `autobuild/plan.json`, so my edit was undone.\n\n**Test that fails without it:** `feature keys > has core, builder, ... then the builder help key ai.builder, re-exported unchanged from @erp/config` (line 201).\n`pnpm test packages/api-contract/test/contract.test.ts` exits 1, with `Tests  1 failed | 17 passed (18)`:\n\n```\nAssertionError: expected [ 'core', 'builder', …(62) ] to deeply equal [ 'core', 'builder', …(61) ]\n    \"ai.builder\",\n+   \"intake.ai\",\n  ]\n ❯ packages/api-contract/test/contract.test.ts:203:40\n```\n\n**Exact change needed, two edits:**\n\n1. In the expected list, add one entry after `'ai.builder',` (line 266), as the last entry:\n   ```ts\n         'ai.builder',\n         'intake.ai',\n       ]);\n   ```\n2. In the test title, replace `then the builder help key ai.builde",
     "log": null,
     "at": "2026-12-22T21:18:27Z"
-  },
-  "reason": "replan and merge of main"
+  }
 }
