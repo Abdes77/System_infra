@@ -19,7 +19,8 @@
 //                     override of the tenant's database (`reopen` after a restart); platform and
 //                     sign-in rows stay live. `close` (at `finish`, and the kind's `cleanup` when
 //                     the export failed or was cancelled) ends the snapshot pools and deletes the
-//                     branch.
+//                     branch: by the ref of a finished source phase, else by the branch's name
+//                     (a process that ended inside `open` left no ref, or not every id).
 //   exportBranches    hourly part (LIFECYCLE_HOURLY): `sweep` of `erp-export-*` branches older
 //                     than EXPORT_BRANCH_MAX_AGE_MS that a dead export left.
 //
@@ -34,10 +35,14 @@ import {
   snapshotTenantDb,
   type TenantDb,
 } from '@erp/db';
-import { neonProjectIdFromEnv, neonProjectIdsFromEnv, neonSource } from '../restore/neon.ts';
+import {
+  type NeonSource,
+  neonProjectIdFromEnv,
+  neonProjectIdsFromEnv,
+  neonSource,
+} from '../restore/neon.ts';
 import {
   PLATFORM_DATABASE,
-  type RestoreSource,
   RestoreSourceError,
   RestoreSourceNotReadyError,
   type RestoreSourceRef,
@@ -95,7 +100,7 @@ export interface ExportBranchOptions {
 }
 
 /** TRST1's Neon source on `erp-export-*` branches, from the environment. */
-function exportNeon(env: Env, options: ExportBranchOptions): RestoreSource {
+function exportNeon(env: Env, options: ExportBranchOptions): NeonSource {
   return neonSource({
     apiUrl: env.NEON_API_URL,
     apiKey: env.NEON_API_KEY ?? '',
@@ -152,8 +157,8 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
   /** Overrides of the snapshots this process opened or reopened, by `refKey`. */
   const opened = new Map<string, Record<string, SnapshotOverride>>();
   /**
-   * The last ref an `open` of this process answered, by operation id: `close` uses it when the
-   * cursor never kept it (a cancel or a lost lease before the source phase's checkpoint).
+   * The last ref an `open` of this process answered, by operation id: `close` ends its snapshot
+   * pools when the cursor never kept it (a cancel before the source phase's checkpoint).
    */
   const known = new Map<string, RestoreSourceRef>();
 
@@ -227,11 +232,12 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
     },
 
     async close(_tenantId, state, operationId) {
-      const ref = (isBranchState(state) ? state.ref : undefined) ?? known.get(operationId);
-      if (!ref) return;
-      const key = refKey(ref);
-      const overrides = opened.get(key);
-      if (overrides) {
+      if (state.kind === 'live') return;
+      const kept = isBranchState(state) ? state : undefined;
+      for (const ref of [kept?.ref, known.get(operationId)]) {
+        const key = ref ? refKey(ref) : '';
+        const overrides = opened.get(key);
+        if (!overrides) continue;
         const seen = new Set<string>();
         for (const override of Object.values(overrides)) {
           const id = JSON.stringify([override.host ?? null, override.database ?? null]);
@@ -241,8 +247,13 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
         }
         opened.delete(key);
       }
-      // Deletes the branches the ref names; an absent branch is done (safe to call twice).
-      await exportNeon(envOf(), options).close(ref);
+      // Deletes the branches; an absent branch is done (safe to call twice).
+      if (kept?.ref && kept.ready === true) {
+        await exportNeon(envOf(), options).close(kept.ref);
+      } else if (kept || envOf().NEON_API_KEY?.trim()) {
+        // The source phase never finished: its cursor may name no branch, or not every one.
+        await exportNeon(envOf(), options).closeRun(operationId);
+      }
       known.delete(operationId);
     },
   };

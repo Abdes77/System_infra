@@ -189,8 +189,18 @@ function apiBase(apiUrl: string): URL {
   return u;
 }
 
+/** The Neon source: a restore source that can also remove a run's branches without their ref. */
+export interface NeonSource extends RestoreSource {
+  /**
+   * Deletes the branches an `open` of this run made, found by their name in every project of
+   * `projectIds`: for a caller whose `open` never answered (its process ended, or the call that
+   * made the branch timed out), so that no ref names them. None found is done.
+   */
+  closeRun(runId: string): Promise<void>;
+}
+
 /** A source over Neon branches. Creating it registers Neon's endpoint host suffix. */
-export function neonSource(options: NeonSourceOptions): RestoreSource {
+export function neonSource(options: NeonSourceOptions): NeonSource {
   const apiKey = options.apiKey.trim();
   if (!apiKey) throw unavailable('NEON_API_KEY is not set');
   const base = apiBase(options.apiUrl?.trim() || NEON_API_URL);
@@ -549,6 +559,24 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
       for (const [projectId, branchId] of branches) {
         try {
           await deleteBranch(projectId, branchId);
+        } catch (error) {
+          firstError ??= error;
+        }
+      }
+      if (firstError) throw firstError;
+    },
+
+    async closeRun(runId) {
+      if (typeof runId !== 'string' || !RUN_ID.test(runId))
+        throw unavailable('the run id is not a UUID');
+      const name = `${prefix}${runId.toLowerCase()}`;
+      let firstError: unknown = null;
+      for (const projectId of allProjects()) {
+        try {
+          for (const branch of await restoreBranches(projectId, name)) {
+            if (branch.name !== name || branch.default || branch.protected) continue;
+            await deleteBranch(projectId, branch.id);
+          }
         } catch (error) {
           firstError ??= error;
         }

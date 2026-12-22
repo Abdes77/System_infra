@@ -7,6 +7,7 @@
 // the key is in no cursor, result, error or log line; without the key the export is `live`. The
 // additions to `neonSource`: the prefix, an open without a moment, the stand-in host refused in
 // production and behind a non-loopback API.
+import * as erpDb from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
@@ -29,6 +30,17 @@ import { neonSource } from '../../src/restore/neon.ts';
 import { RestoreSourceError, RestoreSourceNotReadyError } from '../../src/restore/source.ts';
 import { newTenant, operationRow, stubStores } from './delete-support.ts';
 import { checkTables, exportedFile, readArchive, runExport } from './export-support.ts';
+
+// TRST1's snapshot reads, wrapped (not replaced) so the tests see that the tenant rows of a branch
+// export are read through `snapshotTenantDb` with the branch's override and its pools are closed.
+vi.mock('@erp/db', async (original) => {
+  const real = await original<typeof import('@erp/db')>();
+  return {
+    ...real,
+    snapshotTenantDb: vi.fn(real.snapshotTenantDb),
+    closeSnapshot: vi.fn(real.closeSnapshot),
+  };
+});
 
 const KEY = 'neon-export-test-key-SECRET-9876543210';
 const PROJECT = 'export-project-1234';
@@ -124,6 +136,8 @@ describe('exports from a Neon branch (T11FS08)', () => {
     await control('POST', '/_mock/config', { readyAfter: 5 });
     try {
       const id = await newExport(a.tenantId);
+      vi.mocked(erpDb.snapshotTenantDb).mockClear();
+      vi.mocked(erpDb.closeSnapshot).mockClear();
       // A slice of 2.6 s (the clock never moves): each open may wait 0.6 s, two reads of the
       // branch on the source's clock, so reads 1-2 and 3-4 answer `more` and read 5 is ready.
       const state = await runOperationInline(id, 2_600, {
@@ -148,6 +162,15 @@ describe('exports from a Neon branch (T11FS08)', () => {
       expect(made.filter((c) => c.startsWith('DELETE'))).toHaveLength(1);
       expect(made.at(-1)).toMatch(/^DELETE /);
       expect(await branchNames()).not.toContain(`${EXPORT_BRANCH_PREFIX}${id}`);
+      // The tenant rows came from the branch's endpoint through the snapshot reads, whose pools
+      // were ended before the branch was deleted.
+      const snapshotReads = vi.mocked(erpDb.snapshotTenantDb).mock.calls;
+      expect(snapshotReads.length).toBeGreaterThan(5);
+      for (const [tenantId, override] of snapshotReads) {
+        expect(tenantId).toBe(a.tenantId);
+        expect(override).toEqual({ host: mock.endpointHost });
+      }
+      expect(vi.mocked(erpDb.closeSnapshot)).toHaveBeenCalledWith({ host: mock.endpointHost });
 
       const store = opsStore();
       if (!store) throw new Error('no ops store');
@@ -175,6 +198,10 @@ describe('exports from a Neon branch (T11FS08)', () => {
     });
     expect(failed.state).toBe('failed');
     expect((await operationRow(failing))?.cursor.phase).toBe('tables');
+    expect((await operationRow(failing))?.cursor.source).toMatchObject({
+      kind: 'branch',
+      ready: true,
+    });
 
     const cancelled = await newExport(b.tenantId);
     const ran = await runExport(cancelled, {
@@ -187,11 +214,17 @@ describe('exports from a Neon branch (T11FS08)', () => {
       start: START,
     });
     expect(ran.state).toBe('cancelled');
+    expect((await operationRow(cancelled))?.cursor.source).toMatchObject({
+      kind: 'branch',
+      ready: true,
+    });
 
     // A cancel that comes while the branch is not ready, before the phase kept its ref.
     await control('POST', '/_mock/config', { readyAfter: 1_000 });
+    let waitingId = '';
     try {
       const waiting = await newExport(b.tenantId);
+      waitingId = waiting;
       const inner = branchSource();
       const cancelling: ExportSource = {
         snapshot: inner.snapshot,
@@ -212,9 +245,76 @@ describe('exports from a Neon branch (T11FS08)', () => {
     } finally {
       await control('POST', '/_mock/config', { readyAfter: 2 });
     }
+    // Each of the three made its branch (looked up by name, then created), and each was deleted.
+    const log = await calls();
+    for (const id of [failing, cancelled, waitingId]) {
+      expect(log.some((c) => c.includes(`search=${EXPORT_BRANCH_PREFIX}${id}`))).toBe(true);
+    }
+    expect(log.filter((c) => c === `POST /api/v2/projects/${PROJECT}/branches`).length).toBe(
+      log.filter((c) => c.startsWith(`DELETE /api/v2/projects/${PROJECT}/branches/`)).length,
+    );
     const names = await branchNames();
     for (const id of operations) expect(names).not.toContain(`${EXPORT_BRANCH_PREFIX}${id}`);
     expect(names.filter((n) => n.startsWith(EXPORT_BRANCH_PREFIX))).toEqual([]);
+  });
+
+  it('deletes the branch in another process when the cursor names none, or not every one', async () => {
+    const plant = async (project: string, id: string) =>
+      control('POST', '/_mock/branches', { project, name: `${EXPORT_BRANCH_PREFIX}${id}` });
+    const other = 'export-project-5678';
+    vi.stubEnv('NEON_PROJECT_ID_B', other);
+    try {
+      // A holder that died inside `open`: Neon has the branch, the cursor is still empty. Another
+      // process (a new source, which remembers nothing) runs the owed cleanup of the cancel.
+      const died = await newExport(b.tenantId);
+      const neighbour = newId();
+      await plant(PROJECT, died);
+      await plant(PROJECT, neighbour);
+      const cancelled = await cancelOperation(died, 'cancelled');
+      await createExportRunner({ source: branchSource() }).cleanup(cancelled);
+      expect(await branchNames()).not.toContain(`${EXPORT_BRANCH_PREFIX}${died}`);
+      expect(await branchNames()).toContain(`${EXPORT_BRANCH_PREFIX}${neighbour}`);
+
+      // Two projects: the cursor of a slice that waited names the first project's branch only.
+      const waited = newId();
+      const first = (await plant(PROJECT, waited)).branch as { id: string };
+      await plant(other, waited);
+      const state = {
+        kind: 'branch',
+        databaseId: 'b',
+        waits: 1,
+        ref: {
+          kind: 'neon',
+          runId: waited,
+          databases: {},
+          ids: { [`branch:${PROJECT}`]: first.id },
+        },
+      };
+      await branchSource().close(b.tenantId, state, waited);
+      expect(await branchNames()).not.toContain(`${EXPORT_BRANCH_PREFIX}${waited}`);
+      await branchSource().close(b.tenantId, {}, neighbour);
+      expect(await branchNames()).not.toContain(`${EXPORT_BRANCH_PREFIX}${neighbour}`);
+    } finally {
+      // Empty is unset for the Neon project names.
+      vi.stubEnv('NEON_PROJECT_ID_B', '');
+    }
+  });
+
+  it('deletes the branch of a failed export also when the object store fails in the cleanup', async () => {
+    const id = await newExport(b.tenantId);
+    await control('POST', '/_mock/branches', {
+      project: PROJECT,
+      name: `${EXPORT_BRANCH_PREFIX}${id}`,
+    });
+    const cancelled = await cancelOperation(id, 'cancelled');
+    const runner = createExportRunner({
+      source: branchSource(),
+      store: () => {
+        throw new Error('store_down');
+      },
+    });
+    await expect(runner.cleanup(cancelled)).rejects.toThrow('store_down');
+    expect(await branchNames()).not.toContain(`${EXPORT_BRANCH_PREFIX}${id}`);
   });
 
   it('sweeps only erp-export branches older than 24 hours', async () => {

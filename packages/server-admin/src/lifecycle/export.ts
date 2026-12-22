@@ -617,16 +617,21 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
         where id = $1::uuid and state in ('failed', 'cancelled')`,
       [operation.id],
     );
-    const store = storeOf();
-    if (store && UUID.test(operation.tenantId)) {
-      const key = exportKeyOf(operation);
-      // Every unfinished upload of the key (the cursor's and any a holder that died started),
-      // the pending object and a file whose finish completed before the end was written.
-      if (store.kind === 's3') await store.abortOtherUploads(key, null);
-      await store.remove(`${key}${PENDING_SUFFIX}`);
-      await store.remove(key);
+    try {
+      const store = storeOf();
+      if (store && UUID.test(operation.tenantId)) {
+        const key = exportKeyOf(operation);
+        // Every unfinished upload of the key (the cursor's and any a holder that died started),
+        // the pending object and a file whose finish completed before the end was written.
+        if (store.kind === 's3') await store.abortOtherUploads(key, null);
+        await store.remove(`${key}${PENDING_SUFFIX}`);
+        await store.remove(key);
+      }
+    } finally {
+      // Also when the store fails: a cleanup is not tried again, and the branch is a copy of the
+      // whole database.
+      await source.close(operation.tenantId, c.source, operation.id);
     }
-    await source.close(operation.tenantId, c.source, operation.id);
   }
 
   return { run, cleanup };
