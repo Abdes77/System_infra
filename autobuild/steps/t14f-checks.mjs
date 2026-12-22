@@ -38,13 +38,17 @@ const read = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, p
 const git = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 const stepArg = (id) => (STEP.test(id ?? '') ? id : stop('usage: <step id> such as T14FS02'));
 
-/** What the branch is compared with: the start, or `main` as last merged once `main` holds the start. */
+/**
+ * What the branch is compared with: the start with `main`, as last merged, on top. The start holds
+ * chain C's own records, which `main` does not have, so the start never becomes part of `main` and
+ * neither of the two alone is right after a merge of `main` (the result is a tree, not a commit).
+ */
 function base() {
-  if (git('merge-base', '--is-ancestor', START, 'origin/main').status === 0) {
-    const m = git('merge-base', 'HEAD', 'origin/main').stdout.trim();
-    if (m) return m;
-  }
-  return START;
+  const m = git('merge-base', 'HEAD', 'origin/main').stdout.trim();
+  if (!m) return START;
+  const merged = git('merge-tree', '--write-tree', START, m);
+  if (merged.status !== 0) stop(`the start and main ${m.slice(0, 9)} do not merge cleanly`);
+  return merged.stdout.split('\n')[0].trim();
 }
 
 /** What the full verify does not judge and what commands of a gate write: not part of the source tree. */
