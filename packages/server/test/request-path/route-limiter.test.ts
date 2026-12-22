@@ -129,13 +129,14 @@ describe('addressKey', () => {
 });
 
 describe('OPEN_ROUTE_LIMITS', () => {
-  it('lists the open webhook prefixes and the widget calls, each per minute', () => {
+  it('lists the open webhook prefixes, the widget calls and single sign-on, each per minute', () => {
     expect(OPEN_ROUTE_LIMITS).toEqual([
       { route: '/api/inbox/hooks/*', windowSeconds: 60, max: 600 },
       { route: '/api/schedule/hooks/*', windowSeconds: 60, max: 600 },
       { route: '/api/hooks/*', windowSeconds: 60, max: 600, keyByHost: true },
       { route: '/api/inbox/widget/session', windowSeconds: 60, max: 20 },
       { route: '/api/inbox/widget/config', windowSeconds: 60, max: 60 },
+      { route: '/api/sso/*', windowSeconds: 60, max: 60, keyByHost: true },
     ]);
   });
 });
@@ -273,6 +274,30 @@ describe('routeLimiter mounted by createApp', () => {
 });
 
 describe('the default app mounts OPEN_ROUTE_LIMITS', () => {
+  it('60 calls of /api/sso/* a minute from one address on one hostname pass; call 61 is 429', async () => {
+    // The clock stands at the start of a window (see the next case).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
+    try {
+      const app = testApp();
+      const from = (path: string, host: string, method = 'GET') =>
+        send(app, path, { address: '203.0.113.51', host, method });
+      const paths = ['/api/sso/start', '/api/sso/oidc/callback', '/api/sso/confirm'];
+      for (let i = 0; i < 60; i += 1) {
+        const path = paths[i % 3] as string;
+        // No such workspace: the routes answer 404, and are counted together.
+        const res = await from(path, 'nobody.erp.test', path.endsWith('confirm') ? 'POST' : 'GET');
+        expect(res.status).toBe(404);
+      }
+      const over = await from('/api/sso/start', 'nobody.erp.test');
+      expect(over.status).toBe(429);
+      expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect((await from('/api/sso/start', 'nobody-else.erp.test')).status).toBe(404);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('600 POST /api/inbox/hooks/test with an empty body from one address answer 401; call 601 is 429', {
     timeout: 30_000,
   }, async () => {

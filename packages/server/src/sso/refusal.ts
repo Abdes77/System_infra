@@ -9,6 +9,10 @@
  * - `sso_connection_changed`: the connection is no longer active, or was changed since the sign-in
  *   began: sign in again.
  * - `sso_not_member`: the person is no member and the connection adds none.
+ * - `sso_state_invalid`: the answer of the identity provider does not belong to a sign-in this
+ *   browser began on this host in the last ten minutes.
+ * - `sso_provider_unavailable`: the identity provider's settings could not be read.
+ * - `sso_response_invalid`: the identity provider refused, or its answer fails a check.
  * - `seat_limit`: the person would be added, but no seat is free.
  */
 export type SsoRefusalCode =
@@ -18,12 +22,18 @@ export type SsoRefusalCode =
   | 'sso_code_invalid'
   | 'sso_connection_changed'
   | 'sso_not_member'
+  | 'sso_state_invalid'
+  | 'sso_provider_unavailable'
+  | 'sso_response_invalid'
   | 'seat_limit';
 
-/** A single sign-on the rules refuse. */
+/** A single sign-on the rules refuse; `cause` is the error of the protocol library, for the log. */
 export class SsoRefused extends Error {
-  constructor(readonly code: SsoRefusalCode) {
-    super(`single sign-on refused: ${code}`);
+  constructor(
+    readonly code: SsoRefusalCode,
+    options?: ErrorOptions,
+  ) {
+    super(`single sign-on refused: ${code}`, options);
     this.name = 'SsoRefused';
   }
 }

@@ -13,6 +13,7 @@ import { oauthCallbackRoute } from './oauth-callback.ts';
 import { openapiRoute } from './openapi.ts';
 import { scheduleHooksRoute } from './schedule-hooks.ts';
 import { signinOptionsRoute } from './signin.ts';
+import { ssoRoute } from './sso.ts';
 import type { RouteModule } from './types.ts';
 
 export type { RouteModule } from './types.ts';
@@ -30,6 +31,7 @@ export const routes: readonly RouteModule[] = [
   inboxHooksRoute(),
   manifestRoute,
   signinOptionsRoute,
+  ssoRoute,
   oauthCallbackRoute,
   scheduleHooksRoute(),
   openapiRoute,

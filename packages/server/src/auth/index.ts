@@ -97,6 +97,7 @@ export {
   FEATURE_SIGNIN_POLICY,
   type PolicyFacts,
   type PolicyOf,
+  policyFeatures,
   policyOf,
   type SigninPolicy,
   type SigninPolicyRow,

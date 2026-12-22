@@ -160,7 +160,7 @@ export interface OpenRouteLimit {
 /**
  * The open routes limited by default. The provider prefixes cannot know the tenant before the
  * database is read, so they count per address across tenants (docs/DECISIONS.md, track TOBX);
- * `/api/hooks/*` names its tenant by hostname and counts per hostname too. The widget rows are
+ * `/api/hooks/*` and `/api/sso/*` name their tenant by hostname and count per hostname too. The widget rows are
  * the source's `EDGE_LIMITS`; message polling is not limited here (many visitors share one NAT
  * address; the session token and the database counters bound it). A later open route adds its
  * row here.
@@ -171,6 +171,7 @@ export const OPEN_ROUTE_LIMITS: readonly OpenRouteLimit[] = [
   { route: '/api/hooks/*', windowSeconds: 60, max: 600, keyByHost: true },
   { route: '/api/inbox/widget/session', windowSeconds: 60, max: 20 },
   { route: '/api/inbox/widget/config', windowSeconds: 60, max: 60 },
+  { route: '/api/sso/*', windowSeconds: 60, max: 60, keyByHost: true },
 ];
 
 /**

@@ -224,7 +224,12 @@ export interface PolicyOf {
   version: number;
 }
 
-async function runtimeFeatures(tenantId: string): Promise<readonly string[]> {
+/** The features the policy reads: `deps.tenantFeatures`, else those of `tenant_runtime`. */
+export async function policyFeatures(
+  tenantId: string,
+  deps: Pick<AuthDeps, 'tenantFeatures'> = {},
+): Promise<readonly string[]> {
+  if (deps.tenantFeatures) return deps.tenantFeatures(tenantId);
   const runtime = await platformApi().tenant_runtime(tenantId);
   return runtime?.features ?? [];
 }
@@ -251,7 +256,7 @@ export async function policyOf(
 ): Promise<PolicyOf> {
   const deployed = deployedMethods(env, deps.builtMethods);
   if (tenantId === null) return { policy: effectivePolicy(null, null, deployed), version: 0 };
-  const features = await (deps.tenantFeatures ?? runtimeFeatures)(tenantId);
+  const features = await policyFeatures(tenantId, deps);
   let row: SigninPolicyRow | null = null;
   if (features.includes(FEATURE_SIGNIN_POLICY)) {
     row = await getTenantDb(tenantId).read(async (tx) => {
