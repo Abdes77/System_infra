@@ -461,6 +461,33 @@ then these.
    `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
    behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
 
+## Say that your module uses a connection
+
+A module that keeps the id of a connection registers itself, so that `connectionUses` can say
+what would be cut off. The registry is `packages/server/src/connectors/uses.ts`; its kinds are
+registered at the end of that file.
+
+1. A tenant table with a column `connection_id`: add one line there with `tableUse` (your kind and
+   your table), like this one:
+
+   ```ts
+   defineConnectionUse(tableUse('inbox', 'inbox_channels'));
+   ```
+
+2. Anything else: call `defineConnectionUse` with your own `count(ctx, connectionId)`. A
+   configuration object goes through `configUse(kind, names)`, which reads the published version and
+   the open draft; `names` gets the body and the connection's id and key.
+3. A `count` counts only this workspace (`ctx.db`, with `tenant_id` in the query) and answers a
+   number: no name, id or text of what uses the connection. The same kind twice stops the start.
+
+The catalog test in `packages/server/test/connectors/uses.test.ts` reads the tenant databases and
+fails for a table with a `connection_id` that is neither registered nor an exception, until this is
+done; the test itself needs no change. A table is an exception instead
+(`CONNECTION_USE_EXCEPTIONS` in the same file) when its rows are no use of the connection: they
+belong to it and go with it, as `connector_calls` and `integration_oauth` do. The test does not see
+a use held by key, inside JSON or in a table of schema `platform`: each of those needs its own
+`count`, and nothing fails when it is missing.
+
 ## Call an outside system
 
 Server code reaches another host only through `egress()` of `packages/server/src/adapters/egress.ts`

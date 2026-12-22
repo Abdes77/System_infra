@@ -2318,6 +2318,9 @@ Every answer of `/api/rpc` carries `cache-control: no-store` unless it already n
 `cache-control`: a handler's answer and every refusal of the request path alike (T13AS03,
 `rpcStage` in `packages/server/src/middleware/rpc.ts`; docs/design/part-13.md §4.1).
 
+Behind two of these procedures (track TIMPDW): a stored import line may carry `version`, the version of its record the row was decided on, so that the job writes the row at that version (the store merges it or refuses it with `conflict`) and never creates with it, and `importStart` never writes it.
+`connectionUses` (`packages/server/src/connectors/uses.ts`) answers which kinds of thing in one workspace use a connection and how many of each, with no name or id of them, and `connections.remove` does not ask it.
+
 The client app calls the API with one oRPC client, `api` in `apps/client/src/api.ts`
 (TanStack Query on top): every request carries `x-build-id`, and the answers
 `REFRESH_REQUIRED` and `UNAUTHENTICATED` become app events the shell listens to.

@@ -5822,3 +5822,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADNS10: TADP's default rule `notify_anomaly` must filter `leads` (only `low`, or a median above 0), because one lead after 14 days of none is `high` in `anomaly`.
 - TADNS10: TADP merges a policy's `params` over `DEFAULTS` before the call: `p` is the whole set or absent, and a missing or unknown member throws.
 - TADNS10: the package cannot know which platform a figure came from; design decision A21 (a platform's figures steer only that platform) is TADP's to keep.
+- TIMPDWS05: the `verify` suite of `pnpm accept:run` ended at its limit of 1,000 s alone (1,001.1 s, no failing test; `check:selftest` passed), so it was not repeated: one full `pnpm verify` ran to its end and exited 0 in 1,674 s (`autobuild/CHAIN_C.md`, difference 5). No limit was raised.
+- TIMPDWS05: the two sentences of `docs/ARCHITECTURE.md` (a line's `version`; `connectionUses`) stand as one paragraph below the procedure table of section 10, not in its rows, so that no line of another track is rewritten.
