@@ -1,4 +1,4 @@
-import type { AdsWire } from './wire.ts';
+import type { AdsWire, WireOperations } from './wire.ts';
 
 export const PLATFORM: AdsWire['platform'] = 'meta';
 export const API_VERSION: AdsWire['apiVersion'] = 'v27.0';
@@ -13,3 +13,12 @@ export const MEDIA_BY: AdsWire['mediaBy'] = 'bytes';
  * test `results-size:` of `test/results.test.ts`.
  */
 export const MAX_RESULTS: AdsWire['maxResults'] = 250;
+/**
+ * These need the Page's own token, and the proof made from it. The wire knows no other name for it,
+ * so the caller puts both in under `oauthAccessToken` and `appSecretProof`.
+ */
+export const PAGE_TOKEN_OPERATIONS = [
+  'listLeadForms',
+  'createLeadForm',
+  'subscribeLeads',
+] as const satisfies readonly (keyof WireOperations)[];

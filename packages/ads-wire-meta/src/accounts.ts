@@ -13,9 +13,10 @@ import { member, readAnswer } from './errors.ts';
 import { fromMeta } from './money.ts';
 import { actPath, getRequest } from './request.ts';
 import { currencyUnit, digitsOf } from './tables.ts';
-import type { WireAccount, WireIdentity, WireOperations } from './wire.ts';
+import type { Paged, WireAccount, WireIdentity, WireOperations } from './wire.ts';
 
-const FIELDS =
+/** What `readAccount` needs of an account. */
+export const ACCOUNT_FIELDS =
   'account_id,name,currency,timezone_name,account_status,business,funding_source,spend_cap,amount_spent,user_tasks';
 
 /** Active, unsettled, pending settlement, in grace period, any active. All others are not usable. */
@@ -65,19 +66,22 @@ export function readAccount(json: unknown): WireAccount {
   };
 }
 
+/** One page of accounts. */
+export function readAccounts(json: unknown): Paged<WireAccount> {
+  const { items, nextCursor } = readPage(json);
+  return { items: items.map(readAccount), nextCursor };
+}
+
 export const listAccounts: WireOperations['listAccounts'] = {
   effect: 'read',
-  build: (_ctx, input) => getRequest('/me/adaccounts', { fields: FIELDS, ...pageQuery(input) }),
-  parse: (_ctx, _input, response) =>
-    readAnswer(response, (json) => {
-      const { items, nextCursor } = readPage(json);
-      return { items: items.map(readAccount), nextCursor };
-    }),
+  build: (_ctx, input) =>
+    getRequest('/me/adaccounts', { fields: ACCOUNT_FIELDS, ...pageQuery(input) }),
+  parse: (_ctx, _input, response) => readAnswer(response, readAccounts),
 };
 
 export const getAccount: WireOperations['getAccount'] = {
   effect: 'read',
-  build: (ctx) => getRequest(actPath(ctx.accountId), { fields: FIELDS }),
+  build: (ctx) => getRequest(actPath(ctx.accountId), { fields: ACCOUNT_FIELDS }),
   parse: (_ctx, _input, response) => readAnswer(response, readAccount),
 };
 

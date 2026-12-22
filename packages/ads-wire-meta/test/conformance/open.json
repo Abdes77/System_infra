@@ -1,4 +1,4 @@
 {
   "fixtures": [],
-  "code": ["createAccount", "findAccounts", "requestIdentity", "identityState"]
+  "code": []
 }
