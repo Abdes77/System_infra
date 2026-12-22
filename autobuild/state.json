@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-18T19:23:51Z",
   "runner": "016VpDmn71B6eCykWV8NqTL5",
   "lean": true,
@@ -92,6 +92,5 @@
     "TSCH2S10"
   ],
   "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
-  "runner_started_at": "2026-12-18T19:24:00Z",
-  "reason": "the owner asked"
+  "runner_started_at": "2026-12-18T19:24:00Z"
 }

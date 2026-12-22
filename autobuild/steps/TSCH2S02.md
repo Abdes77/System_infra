@@ -134,5 +134,4 @@ shapes; that no input reaches a host, path, query or header unchecked (try the n
 anywhere; that writes are repeat-safe and own events are left out; that the token is only a placeholder; that the tests run
 through the real gate. A duplicate of existing code (a second OAuth flow, token store or refresh beside TOAU's, an HTTP
 client beside the gate, an event type beside `CalendarEvent`) is a MUST finding: replace it with the existing code. Do not
-read `autobuild/reports/TSCH2S02.md` before you have formed your own findings. Write only your review report: TSCH2S08b
-records this review's row in `autobuild/FABLE_OWED.md`.
+read `autobuild/reports/TSCH2S02.md` before you have formed your own findings. Write only your review report.

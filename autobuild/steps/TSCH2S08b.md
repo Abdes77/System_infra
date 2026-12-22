@@ -3,11 +3,15 @@
 ## Outcome
 
 An agent that saw none of the work reads the outside-call, permission, table and restore side of the track's diff against
-`main` and repairs what it finds (`docs/REQUIREMENTS.md` section 12), and records every Fable-owed review of the track. You
-are that agent: you start fresh, with this brief only. It would have run on Fable; under the owner's rule of 9 December 2026
-(`autobuild/CHAIN.md`, "Fable reviews wait for the owner") it runs on Opus at high and a Fable pass is owed. TSCH2S08a
-reviewed the AI tools, the lead lock and the busy spans; do not redo it. Design `docs/design/part-37.md` 2 (M2), 5;
-`autobuild/SPEC.md` Q37.50, Q37.54, Q37.55, Q37.57.
+`main` and repairs what it finds (`docs/REQUIREMENTS.md` section 12). You are that agent: you start fresh, with this brief
+only. TSCH2S08a reviewed the booking callers, the AI tools, the caller lock and the busy spans; do not redo it. Design `docs/design/part-37.md` 2 (M2), 5;
+`autobuild/SPEC.md` Q37.50, Q37.51, Q37.54, Q37.55, Q37.57.
+
+**Model.** This is one of the two reviews of the track that the owner's rule of 22 December 2026 on models requires on
+Fable (a change to tenant isolation and permissions). The plan holds it at opus/high; just before it starts the orchestrator switches it to
+fable/high by a replan when the account's Fable usage for the week is under 70 % (`autobuild/PLAN_REVIEW.md`, "Order 14").
+Your report has the line `Model: <model>`, as `autobuild/plan.json` holds it for this step.
+On Opus, add its row to `autobuild/FABLE_OWED.md` (below).
 
 Examine, in this order, each with the code path named:
 
@@ -27,7 +31,7 @@ Examine, in this order, each with the code path named:
    feature, grant `customize`, effect; `connect` also requires `config.edit.workflows` and `connectors.oauth` (decided; check
    it holds); only the tenant's own calendar connection; `choose` fills the cache at once.
 6. The tables (`packages/db/migrations/tenant/3730_*`, `3731_*`, `3732_*`, `3733_*`): protected, keys starting with `tenant_id`,
-   checks that keep text out, restore kind `keep`.
+   checks that keep text, names and raw tokens out (`caller_key` of `schedule_holds` and `schedule_offers`), restore kind `keep`.
 7. The restore lock (`packages/server-admin/src/restore/swap.ts`, `lockBeforeSwap` in `packages/db/src/tenant-tables.ts`):
    taken before any row is replaced, from the manifest only, no deadlock with the hold writers or the built-in replay steps; the `TSCH2S07b` cases of
    `packages/server-admin/test/restore/swap.test.ts` fail without it (try it).
@@ -45,21 +49,19 @@ findings (`"step": "TSCH2S08b"`, `closedBy`, the lock) and `For the chain sessio
 security finding" and TSCH2S08a's brief say; flakes and timings near a limit as lines in `autobuild/FINDINGS.md` (id
 `TSCH2-08b-<n>`).
 
-**FABLE_OWED** (reviewers write only their own report, so this step owns the track's rows). In the table of
-`autobuild/FABLE_OWED.md`, in its format `| TSCH2 | <step> | <what Fable was to do> | autobuild/archive/TSCH2/FABLE_OWED.md |`,
-make sure there is one row for each independent review: TSCH2S01 (tables), TSCH2S02 (Google connector: scopes, token),
-TSCH2S04 (sync job: tenant row and connection), TSCH2S05b (AI booking tools), TSCH2S05c (prompt part), TSCH2S06 (procedures,
-grants), TSCH2S07b (restore lock order), TSCH2S08a and TSCH2S08b (whole-track reviews), each "done on Opus at high; Fable
-second look owed". For a step whose `autobuild/reports/<id>.review.md` is missing or empty, write the row as `| TSCH2 | <id> |
-review dropped, covered by TSCH2S08a/TSCH2S08b | … |` and name it in your report.
+**FABLE_OWED.** Only this review and TSCH2S08a may be owed on Fable; the reviews of the other steps are final on Opus and get no
+row. Read `model` of both steps in `autobuild/plan.json`. For each of the two that is not `fable`, add one row to the table of
+`autobuild/FABLE_OWED.md`: `| TSCH2 | <step> | independent review (section 12, isolation and permissions) of <its scope>, done on
+Opus at high because Fable usage was at 70 % or more; owed on Fable after the reset | autobuild/archive/TSCH2/ |`. For one that
+ran on `fable`, write no row. The gate compares the rows with the plan.
 
 ## Read
 
 - `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `docs/design/part-37.md` sections 2 (M2), 5; `autobuild/SPEC.md` "Requirements"
 - `git fetch origin main`, then `git diff origin/main...HEAD --stat` (three dots: only the track's own changes; never merge main), then the files named above
-- `docs/HOWTO.md` "Close a security finding"; the head of `autobuild/FABLE_OWED.md` and its TSCH rows
-- Do not read `autobuild/reports/**` before you have formed your own findings (the `.review.md` files only for the FABLE_OWED rows, after).
+- `docs/HOWTO.md` "Close a security finding"; the head of `autobuild/FABLE_OWED.md`
+- Do not read `autobuild/reports/**` before you have formed your own findings.
 
 ## Owns
 
@@ -68,7 +70,7 @@ review dropped, covered by TSCH2S08a/TSCH2S08b | … |` and name it in your repo
 
 ## Do not change
 
-- Every frozen file; `tools/kpi/**`, `tools/checks/**`; the attack cases of TSCH and TSCH2S07a, the TSCH2-KS3 and TSCH2-KS4 cases and the `TSCH2S07b` cases (add cases, never loosen one); `e2e/**`.
+- Every frozen file; `tools/kpi/**`, `tools/checks/**`; the attack cases of TSCH, TSCH2S07a and TSCH2S07c, the TSCH2-KS3, TSCH2-KS4 and TSCH2-KS5 cases and the `TSCH2S07b` cases (add cases, never loosen one); `e2e/**`.
 
 ## Done when
 
@@ -78,12 +80,12 @@ review dropped, covered by TSCH2S08a/TSCH2S08b | … |` and name it in your repo
   commands below
 - `node tools/checks/findings.mjs --closed TSCH2S08b`, `--schema` and `--report` exit 0
 - `pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/scheduling/test packages/server/test/connectors packages/server/test/procedures/schedule-calendars.test.ts packages/server-admin/test/restore packages/db/test/schedule-calendars.test.ts packages/db/test/tenant-tables.test.ts` passes; `pnpm kpi:k1 --gate` passes (run it in the background)
-- every row of the FABLE_OWED list above exists, each with its `.review.md` or marked "review dropped"
+- `autobuild/FABLE_OWED.md` has a TSCH2 row for exactly those of TSCH2S08a and TSCH2S08b that did not run on Fable, and none for another step
 - your report lists each of the eight points and the spot-checks with what you checked and found, and `For the chain session:`
 
 ## Out of scope
 
-- The AI side (TSCH2S08a); new features; style; the acceptance run (TSCH2S09).
+- The booking side (TSCH2S08a); new features; style; the acceptance run (TSCH2S09).
 
 ## For the reviewer (a fresh agent; scope: this step's own diff)
 

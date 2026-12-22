@@ -96,5 +96,4 @@ Check that the lock is taken before any row is replaced, in the swap's own trans
 order cannot deadlock with `writeHold`, the sweep, the Calendly events, `setHoldState` or the calendar job; that case 1 fails
 with the lock step removed (try it); that the cases share one tenant and one dry run and use the real `writeHold`. A duplicate of existing
 code (a second lock, or a schedule-specific branch inside the generic swap) is a MUST finding: replace it with the existing
-code. Do not read `autobuild/reports/TSCH2S07b.md` before you have formed your own findings. Write only your review report:
-TSCH2S08b records this review's row in `autobuild/FABLE_OWED.md`.
+code. Do not read `autobuild/reports/TSCH2S07b.md` before you have formed your own findings. Write only your review report.

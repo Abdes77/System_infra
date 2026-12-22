@@ -1,23 +1,24 @@
-# TSCH2S07a · Hardening: the attack cases of Q37.55
+# TSCH2S07a · Hardening: the attack cases of Q37.55 for the inbox AI and the calendars
 
 ## Outcome
 
 Every way the track could let the AI book or cancel outside its tenant or lead, read another
 tenant's calendar, leak a token or keep calendar text is tried by a test that fails when its
-guard is removed (`autobuild/SPEC.md` Q37.55; design `docs/design/part-37.md` 5; KPIs K1, K2).
+guard is removed (`autobuild/SPEC.md` Q37.55; design `docs/design/part-37.md` 5; KPIs K1, K2). The website visitor and the signed-in user are
+TSCH2S07c's.
 
 1. Add to `packages/server/test/isolation/schedule.test.ts` (TSCH's file; keep its cases), each
    case titled `TSCH2 attack <n>: …`, with a comment naming the line of code it guards, at least:
    1. the AI tools of a turn of tenant A book only in A: after `book_meeting`, B and C hold no new
       hold or record, whatever ids the model adds to the input;
-   2. a slot id offered in a conversation of tenant B (its `inbox_ai_turns.offered_slots`) is
+   2. a slot id offered in a conversation of tenant B (its rows of `tenant.schedule_offers`) is
       refused by `book_meeting` in A;
    3. a slot id offered in another conversation of A (another lead) is refused in this one;
    4. `cancel_meeting` in lead L1's conversation leaves L2's AI booking, a member's manual booking
       and a Calendly booking of the same tenant untouched;
    5. a model input naming a booking id, a lead id, a conversation id or a tenant id is dropped,
       and the action still acts on the turn's own lead;
-   6. two conversations of one lead booking at once give one future booking (`schedule_lead_booked`);
+   6. two conversations of one lead booking at once give one future booking (`schedule_caller_booked`);
    7. the job `schedule.calendars.sync` of A with a row of B naming A's connection id (planted as
       the migrator) never calls A's connection for B: B's run fails closed (no connection of B) and
       records only a code;
@@ -62,14 +63,14 @@ its 1,000 s limit on this machine already.
 - `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `autobuild/SPEC.md` Q37.55; `docs/design/part-37.md` section 5
 - `packages/server/test/isolation/schedule.test.ts` lines 1–120 (its world and style)
-- `packages/server/src/inbox/ai/tools/schedule.ts`, `packages/server/src/schedule/calendars/{busy,sync,link}.ts`, `packages/scheduling/src/text.ts`, `packages/server/src/inbox/ai/tools/providers.ts`, `schedule/book.ts` (`leadBookings`)
+- `packages/server/src/inbox/ai/tools/schedule.ts`, `packages/server/src/schedule/calendars/{busy,sync,link}.ts`, `packages/scheduling/src/text.ts`, `packages/server/src/inbox/ai/tools/providers.ts`, `schedule/booking-callers.ts`, `schedule/book.ts` (`callerBookings`)
 - `packages/server/test/schedule/ai-tools.test.ts` lines 1–80 and `calendar-fake.ts` (the scripted model and the fake)
 - `docs/THREAT_MODEL.md` boundary table (`grep -n '^| ' docs/THREAT_MODEL.md | head -40`)
 
 ## Owns
 
 - `packages/server/test/isolation/schedule.test.ts` (added cases)
-- Repairs in `packages/server/src/inbox/ai/tools/**`, `inbox/ai/reply/{generate,job,commit}.ts`, `packages/server/src/schedule/**`, `packages/server/src/procedures/schedule.ts`, each with its case
+- Repairs in `packages/server/src/inbox/ai/tools/**`, `inbox/ai/reply/{generate,job}.ts`, `packages/server/src/schedule/**`, `packages/server/src/procedures/schedule.ts`, each with its case
 - `docs/THREAT_MODEL.md` (one row), `docs/security/findings.json`, `findings.lock.json`, `docs/HUMAN_TODO.md` (open findings only); measurement output of `pnpm kpi:k1` and `pnpm kpi:k2`
 
 ## Do not change
@@ -90,7 +91,7 @@ its 1,000 s limit on this machine already.
 
 ## Out of scope
 
-- The restore lock (TSCH2S07b); the independent review (TSCH2S08a, TSCH2S08b); new features.
+- The cases of the website visitor and the signed-in user (TSCH2S07c); the restore lock (TSCH2S07b); the independent review (TSCH2S08a, TSCH2S08b); new features.
 
 ## For the reviewer
 

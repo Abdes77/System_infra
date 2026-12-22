@@ -31,8 +31,8 @@ and `THIRD_PARTY.md` row if you port text.
 4. **The reply-job case.** One scripted conversation through `runReply` (the claim, `readContext`, `decideTurn`, the
    commit): a tenant with `schedule.core` and `inbox.ai.reply` on, the schedule bound, a channel in `auto` mode; the
    customer asks for a time, the model calls `offer_times` and writes the times; the next message picks one, the model
-   calls `book_meeting`; the turn rows hold the offer, the booking exists with source `ai` and `lead_id`, both turn rows
-   carry the `:schedule.` version, and a turn of a tenant without `schedule.core` carries the base version.
+   calls `book_meeting`; `tenant.schedule_offers` holds the offer under the conversation, the booking exists with source `ai`
+   and the lead as its hold's caller, both turn rows carry the `:schedule.` version, and a turn of a tenant without `schedule.core` carries the base version.
 
 Tests `packages/server/test/schedule/ai-prompt.test.ts`: the part present only with the tools; its position after the core
 text; the version rule (present, absent, changed text, the 64-character bound); the reply-job case. Scripted models, one
@@ -76,5 +76,4 @@ The part shapes what the AI says about meetings. Check that the default prompt i
 the model to write out its reasoning, keeps customer text as data, and matches the tools' rules (auto mode only for booking
 and cancelling); that the version rule is deterministic and bounded; that the reply-job case runs the real job. A duplicate
 of existing code (a second prompt builder or version scheme beside TINB3's) is a MUST finding: replace it with the existing
-code. Do not read `autobuild/reports/TSCH2S05c.md` before you have formed your own findings. Write only your review report:
-TSCH2S08b records this review's row in `autobuild/FABLE_OWED.md`.
+code. Do not read `autobuild/reports/TSCH2S05c.md` before you have formed your own findings. Write only your review report.

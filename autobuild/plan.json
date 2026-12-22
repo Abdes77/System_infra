@@ -13,19 +13,20 @@
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmn71B6eCykWV8NqTL5",
   "requirements": {
     "Q37.50": "Connectors google_calendar (fixed hosts www.googleapis.com, oauth2.googleapis.com and accounts.google.com for the browser sign-in) and microsoft_calendar (graph.microsoft.com, login.microsoftonline.com) through TOAU's oauth member; operations free_busy, create_event, get_event, delete_event, list_calendars; the pure parts ported into @erp/scheduling (calendars/*), the wiring in the server; every write repeat-safe by the booking id; the platform's own events never read back as busy; vendor details checked against the vendors' documentation when reachable, otherwise a HUMAN_TODO line; no live call with real keys in the build",
-    "Q37.51": "Tenant 3730_schedule_calendars (one row per tenant: connection, provider, chosen calendar, zone, busy_cache of spans only, synced_at, error_code) with additive 3731 schedule_holds.lead_id and calendar_error_code and 3732 inbox_ai_turns.offered_slots, and 3733 the lead index of schedule_holds (made concurrently, so a file of its own); tenant_fn.protect, Drizzle, row factory, client-role extras, restore kind keep",
+    "Q37.51": "Tenant 3730_schedule_calendars (one row per tenant: connection, provider, chosen calendar, zone, busy_cache of spans only, synced_at, error_code) with additive 3731 schedule_holds.caller_kind, caller_key and calendar_error_code, 3732_schedule_offers (the times offered to a caller, by kind and key, with an expiry) and 3733 the caller index of schedule_holds (made concurrently, so a file of its own); tenant_fn.protect, Drizzle, row factories, client-role extras, restore kind keep",
     "Q37.52": "Job schedule.calendars.sync (every 300 s for a tenant with schedule.calendars and a chosen calendar, and on the booking's confirm and cancel events and on schedule.calendars.changed): a 14-day slice of busy spans into busy_cache; schedule.slots, schedule.book and the AI pass those spans (a required input); a confirmed manual or AI booking gets its calendar event and the event id on its hold, a cancelled one has its event deleted, each once; a hold whose write fails for good keeps its code and leaves the selection",
-    "Q37.53": "AI tools in the inbox engine through TINB3's turnTools extra hook (AI SDK tool()), as a list of named tool providers: offer_times (preference by parsePreference and pickOffers), book_meeting({ slot_id }) (only a slot offered in this conversation, re-checked free, booked through scheduleRecords with source ai and the lead's details, at most one future booking per lead) and cancel_meeting (only this lead's AI bookings); present only when schedule.core and inbox.ai.reply are on and the schedule is bound; book_meeting and cancel_meeting only in auto mode; a booking of a turn whose guard fails is cancelled again; the prompt part only with the tools, with its own prompt version",
+    "Q37.53": "AI tools in the inbox engine through TINB3's turnTools extra hook (AI SDK tool()), as a list of named tool providers, thin adapters over the module of Q37.58 with the caller inbox lead: offer_times (preference by parsePreference and pickOffers), book_meeting({ slot_id }) (only a slot offered in this conversation, re-checked free, booked through scheduleRecords with source ai and the lead's details, at most one future booking per lead) and cancel_meeting (only this lead's AI bookings); present only when schedule.core and inbox.ai.reply are on and the schedule is bound; book_meeting and cancel_meeting only in auto mode; a booking of a turn whose guard fails is cancelled again; the prompt part only with the tools, with its own prompt version",
     "Q37.54": "Procedures schedule.calendars.list, .connect ({ connectionId } of a calendar connector; also needs config.edit.workflows and connectors.oauth, as connections.oauth.start; answers TOAU's sign-in URL), .disconnect, .choose ({ calendarId }); feature schedule.calendars (off), grant customize, effect, isolation inputs, billing-stage lists; connect and choose start a sync at once",
-    "Q37.55": "Isolation: the AI books only in its tenant and cancels only its lead's bookings; a calendar connection of tenant A is never read for B; tokens are never returned, logged or cached; busy_cache holds times only; only named booking fields reach the outside calendar",
+    "Q37.55": "Isolation: the AI books only in its tenant and cancels only its lead's bookings; no kind of caller uses another caller's slot, booking or tenant; a calendar connection of tenant A is never read for B; tokens are never returned, logged or cached; busy_cache holds times only; only named booking fields reach the outside calendar",
     "Q37.56": "No screen and no browser test; screens as UI_DEFERRED rows; every ported file in THIRD_PARTY.md; documents, HUMAN_TODO lines (OAuth apps, live checks), the reuse and plan lines of DECISIONS",
-    "Q37.57": "Added by the plan (owner, 18 December 2026; TSCH close finding in autobuild/FINDINGS.md): the tenant-restore swap takes the booking lock (the tenant's schedule_settings row, for update) before it replaces any row, so no hold is written beside a restore; proven by a test"
+    "Q37.57": "Added by the plan (owner, 18 December 2026; TSCH close finding in autobuild/FINDINGS.md): the tenant-restore swap takes the booking lock (the tenant's schedule_settings row, for update) before it replaces any row, so no hold is written beside a restore; proven by a test",
+    "Q37.58": "Added by the owner's order 14 of 22 December 2026 (booking tools callable by the website and the assistant): one caller-neutral server module packages/server/src/schedule/booking-callers.ts (offerTimes, bookOffered, cancelBookings; nothing of inbox/) for three typed callers, inbox lead, website visitor and signed-in user: books only a slot offered to that same caller and free at that moment (tenant.schedule_offers), cancels only what belongs to the caller, one future booking per lead and per visitor under the booking lock, the tenant from the server context only; a visitor is known by an unguessable token of which only the hash is stored; a user acts only through their own store and actor, so never beyond their own permissions; proven by server tests and attack cases for all three; no endpoint, screen, public procedure or feature key for the website or the assistant; documented for them in docs/HOWTO.md"
   },
   "kpis": [
     {
       "id": "K1",
       "name": "Isolation",
-      "target": "0 leaks; tenant table schedule_calendars, the four schedule.calendars procedures and the job schedule.calendars.sync covered",
+      "target": "0 leaks; tenant tables schedule_calendars and schedule_offers, the four schedule.calendars procedures and the job schedule.calendars.sync covered",
       "how": "pnpm kpi:k1 --gate",
       "step": "TSCH2S09"
     },
@@ -58,6 +59,13 @@
       "step": "TSCH2S04"
     },
     {
+      "id": "TSCH2-KS5",
+      "name": "Booking callers",
+      "target": "inbox lead, website visitor and signed-in user: 0 bookings of a slot not offered to that same caller, 0 cancels outside the caller's reach, 0 second future bookings of a lead or visitor, in every attack case",
+      "how": "pnpm test packages/server/test/schedule/booking-callers.test.ts",
+      "step": "TSCH2S05a2"
+    },
+    {
       "id": "TSCH2-E2E",
       "name": "Browser suite and screens",
       "target": "0 new browser tests; no change under apps or the UI packages",
@@ -86,15 +94,16 @@
   "steps": [
     {
       "id": "TSCH2S01",
-      "title": "Tenant 3730 schedule_calendars, 3731 schedule_holds.lead_id and calendar_error_code, 3732 inbox_ai_turns.offered_slots, 3733 the lead index",
+      "title": "Tenant 3730 schedule_calendars, 3731 schedule_holds caller and calendar_error_code, 3732 schedule_offers, 3733 the caller index",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Four additive migrations on the TSCH and TINB3 shapes, fully specified in the brief and proven by the table tests, K1 and K4; opus at medium as the spec says; tenant isolation changes, so an independent opus review at high (Fable owed).",
+      "effort": "high",
+      "why": "Four additive migrations on the database, fixed before any code uses them: who a booking belongs to and what was offered are decided by their checks; opus at high (a step on the database), proven by the table tests, K1 and K4; an independent opus review at high, final, as tenant isolation changes.",
       "depends_on": [],
       "covers": [
-        "Q37.51"
+        "Q37.51",
+        "Q37.58"
       ],
       "skip_verify": true,
       "checks": [
@@ -105,7 +114,7 @@
         "pnpm db:migrate && pnpm db:migrate",
         "pnpm db:migrate --target test && pnpm db:migrate --target test",
         "pnpm check:migrations",
-        "pnpm test packages/db/test/schedule-calendars.test.ts packages/db/test/schedule-tables.test.ts packages/db/test/schedule-routes.test.ts packages/db/test/inbox-ai-tables.test.ts packages/db/test/tenant-tables.test.ts",
+        "pnpm test packages/db/test/schedule-calendars.test.ts packages/db/test/schedule-tables.test.ts packages/db/test/schedule-routes.test.ts packages/db/test/tenant-tables.test.ts",
         "pnpm test:contract packages/db/test/contract/client-role.test.ts",
         "! grep -il 'create extension' packages/db/migrations/tenant/373*.sql",
         "test $(ls packages/db/migrations/tenant/373[0-3]_*.sql | wc -l) -eq 4 && test -z \"$(ls packages/db/migrations/platform | grep '^373')\" && head -n 5 packages/db/migrations/tenant/3733_*.sql | grep -qx -- '-- erp:no-transaction'",
@@ -171,7 +180,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The first calendar vendor sets the pattern the Microsoft step copies (operations, input bounds, paging, repeat-safe writes, own-event marking, the provider layer, the fake), so opus at high; it decides OAuth scopes and where the token goes, so an independent opus review at high (Fable owed).",
+      "why": "The first calendar vendor sets the pattern the Microsoft step copies (operations, input bounds, paging, repeat-safe writes, own-event marking, the provider layer, the fake) across the server, scheduling, config and contract packages, so opus at high; it decides OAuth scopes and where the token goes, so an independent opus review at high, final.",
       "depends_on": [],
       "covers": [
         "Q37.50"
@@ -251,8 +260,8 @@
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
-      "effort": "high",
-      "why": "Second unit after the exemplar: the provider layer, the fake, the input bounds and the pattern are fixed by TSCH2S02, the source file is ported with its cases, and the brief pins the Graph-specific answers (transactionId repeat, isCancelled, skip token), so sonnet at high is enough; an opus review at high catches the Graph details.",
+      "effort": "medium",
+      "why": "Second unit after the exemplar: it follows TSCH2S02 file by file with its test cases named, the provider layer, the fake and the input bounds exist, and the brief pins the Graph-specific answers (transactionId repeat, isCancelled, skip token), so sonnet at medium; an opus review at high catches the Graph details.",
       "depends_on": [
         "TSCH2S02"
       ],
@@ -334,7 +343,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A job that calls out with a tenant connection and writes back in separate transactions, per-hold failures that must not starve the batch, exactly-once event writes and the busy spans wired into the booking re-check: judgment on ordering and failure, proven by KS4 and K1; opus at high, and an independent opus review at high (Q37.55; Fable owed).",
+      "why": "A job that calls out with a tenant connection and writes back in separate transactions, per-hold failures that must not starve the batch, exactly-once event writes and the busy spans wired into the booking re-check: judgment on ordering and failure, proven by KS4 and K1; opus at high, and an independent opus review at high (Q37.55), final.",
       "depends_on": [
         "TSCH2S01",
         "TSCH2S02",
@@ -421,7 +430,7 @@
     },
     {
       "id": "TSCH2S05a",
-      "title": "A lead's bookings: lead_id on the hold, one future booking per lead under the booking lock, leadBookings",
+      "title": "Bookings of a caller: caller_kind and caller_key on the hold, one future booking per caller under the booking lock, callerBookings",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -432,7 +441,8 @@
       ],
       "covers": [
         "Q37.53",
-        "Q37.55"
+        "Q37.55",
+        "Q37.58"
       ],
       "skip_verify": true,
       "checks": [
@@ -441,7 +451,7 @@
         "node tools/verify.mjs --only check",
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S05a.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
         "pnpm test packages/server/test/schedule packages/server/test/procedures/schedule.test.ts",
-        "grep -q 'concurrent' packages/server/test/schedule/lead-bookings.test.ts",
+        "grep -q 'concurrent' packages/server/test/schedule/caller-holds.test.ts",
         "pnpm check:no-crm-code",
         "grep -q '^New test time:' autobuild/reports/TSCH2S05a.md"
       ],
@@ -498,20 +508,107 @@
       ]
     },
     {
-      "id": "TSCH2S05b",
-      "title": "AI tools offer_times, book_meeting, cancel_meeting as a named tool provider in the inbox turn; offers kept; auto mode and guard rules (TSCH2-KS3)",
-      "milestone": "M3",
+      "id": "TSCH2S05a2",
+      "title": "Booking callers: offer, book and cancel for an inbox lead, a website visitor or a signed-in user in one module without the inbox; offers and identity kept (TSCH2-KS5)",
+      "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Tools the model drives against real bookings: what counts as offered, auto mode only, the cancel after a failed guard, and the wiring into TINB3 turn without a second loop decide KS3 and isolation; opus at high, and an independent opus review at high (tenant isolation; Fable owed).",
+      "why": "The permission boundary of booking for three kinds of caller: who proves what, whose offer and whose booking it is, the user's own store against the system store, and calls at once; opus at high, and an independent opus review at high that attacks it; the whole-track review TSCH2S08a looks again.",
       "depends_on": [
         "TSCH2S04",
         "TSCH2S05a"
       ],
       "covers": [
-        "Q37.53",
+        "Q37.58",
         "Q37.55"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S05a2.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server/test/schedule",
+        "for k in inbox_lead website_visitor user; do grep -q \"'$k'\" packages/server/test/schedule/booking-callers.test.ts || { echo \"no case for $k\"; exit 1; }; done; grep -q 'TSCH2-KS5' packages/server/test/schedule/booking-callers.test.ts",
+        "test -s packages/server/src/schedule/booking-callers.ts && test -s packages/server/src/schedule/offers.ts && ! grep -nE \"from '[^']*inbox/\" packages/server/src/schedule/booking-callers.ts packages/server/src/schedule/offers.ts",
+        "test -z \"$(git status --porcelain -- packages/api-contract packages/config packages/server/src/procedures packages/server/src/inbox packages/server/src/portal)\"",
+        "pnpm check:imports",
+        "pnpm check:db-access",
+        "pnpm check:no-crm-code",
+        "test $(grep -c 'TSCH2S05a2.*reuse existing' docs/DECISIONS.md) -ge 2",
+        "grep -q '^New test time:' autobuild/reports/TSCH2S05a2.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/scheduling/test/availability.test.ts",
+        "packages/scheduling/test/dst.test.ts",
+        "packages/scheduling/test/defaults.ts",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/records.test.ts",
+        "packages/server/test/schedule/settings.test.ts",
+        "packages/server/test/schedule/calendly-connector.test.ts",
+        "packages/server/test/schedule/calendly-connect.test.ts",
+        "packages/server/test/schedule/calendly-sync.test.ts",
+        "packages/db/test/schedule-tables.test.ts",
+        "packages/db/test/schedule-routes.test.ts",
+        "packages/server/test/schedule/slots.test.ts",
+        "packages/server/test/schedule/book.test.ts",
+        "packages/server/test/schedule/sweep.test.ts",
+        "packages/server/test/schedule/calendly-hook.test.ts",
+        "packages/server/test/inbox",
+        "packages/server/test/procedures/schedule.test.ts",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/billing-stage/read-only-display.test.ts",
+        "packages/server/test/billing-stage/unclassified.test.ts",
+        "packages/db/test/schedule-calendars.test.ts",
+        "packages/server/test/schedule/calendars.test.ts",
+        "packages/scheduling/test/text.test.ts",
+        "packages/server/test/schedule/caller-holds.test.ts"
+      ]
+    },
+    {
+      "id": "TSCH2S05b",
+      "title": "AI tools offer_times, book_meeting, cancel_meeting: thin adapters over the booking callers module, as a named tool provider in the inbox turn; auto mode and guard rules (TSCH2-KS3)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Tools the model drives against real bookings: auto mode only, the cancel after a failed guard, and the wiring into TINB3 turn without a second loop decide KS3 and isolation; opus at high, and an independent opus review at high, final.",
+      "depends_on": [
+        "TSCH2S04",
+        "TSCH2S05a2"
+      ],
+      "covers": [
+        "Q37.53",
+        "Q37.55",
+        "Q37.58"
       ],
       "skip_verify": true,
       "checks": [
@@ -522,9 +619,10 @@
         "pnpm test packages/server/test/schedule packages/server/test/inbox/ai",
         "grep -q 'TSCH2-KS3' packages/server/test/schedule/ai-tools.test.ts",
         "test -z \"$(grep -rlE 'generateText|streamText' packages/server/src/schedule packages/server/src/inbox/ai/tools)\"",
+        "! grep -rnE '\\b(bookSlot|cancelBooking|scheduleRecords|scheduleSlots)\\b' packages/server/src/inbox/ai/tools",
         "pnpm check:imports",
         "pnpm check:no-crm-code",
-        "test $(grep -c 'TSCH2S05b.*reuse existing' docs/DECISIONS.md) -ge 2",
+        "test $(grep -c 'TSCH2S05b.*reuse existing' docs/DECISIONS.md) -ge 1",
         "grep -q '^New test time:' autobuild/reports/TSCH2S05b.md"
       ],
       "review": {
@@ -578,7 +676,8 @@
         "packages/db/test/schedule-calendars.test.ts",
         "packages/server/test/schedule/calendars.test.ts",
         "packages/scheduling/test/text.test.ts",
-        "packages/server/test/schedule/lead-bookings.test.ts"
+        "packages/server/test/schedule/caller-holds.test.ts",
+        "packages/server/test/schedule/booking-callers.test.ts"
       ]
     },
     {
@@ -586,9 +685,9 @@
       "title": "Booking part of the prompt, the prompt-version rule, and the reply-job run of the tools",
       "milestone": "M3",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "medium",
-      "why": "A short prompt part, a version rule and one end-to-end case through runReply, fully specified and pinned by the unchanged TINB3 prompt tests; opus at medium because prompt text needs judgment; it shapes what the AI says about bookings, so an independent opus review at high (Fable owed).",
+      "why": "A short prompt part, a version rule and one end-to-end case through runReply, in one package, fully specified with the tests named and pinned by the unchanged TINB3 prompt tests; sonnet at medium; it shapes what the AI says about bookings, so an independent opus review at high, final.",
       "depends_on": [
         "TSCH2S05b"
       ],
@@ -656,7 +755,8 @@
         "packages/db/test/schedule-calendars.test.ts",
         "packages/server/test/schedule/calendars.test.ts",
         "packages/scheduling/test/text.test.ts",
-        "packages/server/test/schedule/lead-bookings.test.ts",
+        "packages/server/test/schedule/caller-holds.test.ts",
+        "packages/server/test/schedule/booking-callers.test.ts",
         "packages/server/test/schedule/ai-tools.test.ts"
       ]
     },
@@ -667,7 +767,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Four procedures on the Calendly pattern that decide who may start an OAuth flow and read calendars, with the extra grant check on connect; opus at high, and an independent opus review at high (permissions; Fable owed).",
+      "why": "Four procedures across the contract and the server on the Calendly pattern that decide who may start an OAuth flow and read calendars, with the extra grant check on connect; opus at high, and an independent opus review at high (permissions), final.",
       "depends_on": [
         "TSCH2S01",
         "TSCH2S02",
@@ -753,7 +853,8 @@
         "packages/scheduling/test/calendars-microsoft.test.ts",
         "packages/server/test/schedule/calendars.test.ts",
         "packages/scheduling/test/text.test.ts",
-        "packages/server/test/schedule/lead-bookings.test.ts",
+        "packages/server/test/schedule/caller-holds.test.ts",
+        "packages/server/test/schedule/booking-callers.test.ts",
         "packages/server/test/schedule/ai-tools.test.ts",
         "packages/server/test/schedule/ai-prompt.test.ts"
       ]
@@ -773,7 +874,8 @@
       "covers": [
         "Q37.52",
         "Q37.53",
-        "Q37.54"
+        "Q37.54",
+        "Q37.58"
       ],
       "skip_verify": true,
       "checks": [
@@ -847,7 +949,8 @@
         "packages/scheduling/test/calendars-microsoft.test.ts",
         "packages/server/test/schedule/calendars.test.ts",
         "packages/scheduling/test/text.test.ts",
-        "packages/server/test/schedule/lead-bookings.test.ts",
+        "packages/server/test/schedule/caller-holds.test.ts",
+        "packages/server/test/schedule/booking-callers.test.ts",
         "packages/server/test/schedule/ai-tools.test.ts",
         "packages/server/test/schedule/ai-prompt.test.ts",
         "packages/server/test/procedures/schedule-calendars.test.ts"
@@ -855,12 +958,12 @@
     },
     {
       "id": "TSCH2S07a",
-      "title": "Hardening: the attack cases of Q37.55 (TSCH2 attack 1 to 14)",
+      "title": "Hardening: the attack cases of Q37.55 for the inbox AI and the calendars (TSCH2 attack 1 to 14)",
       "milestone": "M4",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Finding the cases that would leak across tenants, leads, modes, tokens and calendar text needs judgment across the tools, the job and the procedures; opus at high; an opus review at high as the spec gives one, and TSCH2S08a and TSCH2S08b spot-check the cases.",
+      "why": "Finding the cases that would leak across tenants, leads, modes, tokens and calendar text needs judgment across the tools, the job and the procedures; opus at high; an opus review at high, and TSCH2S08a and TSCH2S08b spot-check the cases.",
       "depends_on": [
         "TSCH2S06b"
       ],
@@ -948,7 +1051,8 @@
         "packages/scheduling/test/calendars-microsoft.test.ts",
         "packages/server/test/schedule/calendars.test.ts",
         "packages/scheduling/test/text.test.ts",
-        "packages/server/test/schedule/lead-bookings.test.ts",
+        "packages/server/test/schedule/caller-holds.test.ts",
+        "packages/server/test/schedule/booking-callers.test.ts",
         "packages/server/test/schedule/ai-tools.test.ts",
         "packages/server/test/schedule/ai-prompt.test.ts",
         "packages/server/test/procedures/schedule-calendars.test.ts",
@@ -961,8 +1065,8 @@
       "milestone": "M4",
       "kind": "harden",
       "model": "opus",
-      "effort": "xhigh",
-      "why": "An intricate lock-order repair inside the shared restore swap transaction that must not deadlock with any hold writer or slow the swap, proven by concurrency cases on the swap harness; opus at xhigh, and an independent opus review at high.",
+      "effort": "high",
+      "why": "An intricate lock-order repair inside the shared restore swap transaction that must not deadlock with any hold writer or slow the swap, proven by concurrency cases on the swap harness; opus at high (on the database, on concurrency), and an independent opus review at high, final.",
       "depends_on": [],
       "covers": [
         "Q37.57"
@@ -1038,20 +1142,125 @@
       ]
     },
     {
-      "id": "TSCH2S08a",
-      "title": "Independent review A: the AI tools' reach, the lead rule and lock, busy spans",
+      "id": "TSCH2S07c",
+      "title": "Hardening: attack cases of the booking callers, website visitor, signed-in user and lead (TSCH2 attack 15 to 21)",
       "milestone": "M4",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "The independent review of docs/REQUIREMENTS.md section 12 for the AI side, by an agent that saw none of the work, on opus at high (Fable owed); its own repairs get a fresh opus review at high.",
+      "why": "The new permission boundary attacked in the isolation world by an agent that did not build it: another caller's slot, booking, token, commandId or tenant, and calls at once; opus at high with an independent opus review at high; TSCH2S08a spot-checks it.",
+      "depends_on": [
+        "TSCH2S07a"
+      ],
+      "covers": [
+        "Q37.58",
+        "Q37.55"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S07c.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule",
+        "test $(grep -oE \"it\\(['\\\"\\`]TSCH2 attack [0-9]+:\" packages/server/test/isolation/schedule.test.ts | sort -u | wc -l) -ge 21",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        "node tools/checks/findings.mjs --schema",
+        "grep -q '^New test time:' autobuild/reports/TSCH2S07c.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/scheduling/test/availability.test.ts",
+        "packages/scheduling/test/dst.test.ts",
+        "packages/scheduling/test/defaults.ts",
+        "packages/server/test/schedule/binding.test.ts",
+        "packages/server/test/schedule/records.test.ts",
+        "packages/server/test/schedule/settings.test.ts",
+        "packages/server/test/schedule/calendly-connector.test.ts",
+        "packages/server/test/schedule/calendly-connect.test.ts",
+        "packages/server/test/schedule/calendly-sync.test.ts",
+        "packages/db/test/schedule-tables.test.ts",
+        "packages/db/test/schedule-routes.test.ts",
+        "packages/server/test/schedule/slots.test.ts",
+        "packages/server/test/schedule/book.test.ts",
+        "packages/server/test/schedule/sweep.test.ts",
+        "packages/server/test/schedule/calendly-hook.test.ts",
+        "packages/server/test/connectors/oauth.test.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/connectors/oauth-job.test.ts",
+        "packages/server/test/connectors/oauth-fake.ts",
+        "packages/server/test/inbox",
+        "packages/server/test/procedures/schedule.test.ts",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/billing-stage/read-only-display.test.ts",
+        "packages/server/test/billing-stage/unclassified.test.ts",
+        "packages/db/test/schedule-calendars.test.ts",
+        "packages/server/test/schedule/google-calendar.test.ts",
+        "packages/scheduling/test/calendars-google.test.ts",
+        "packages/server/test/schedule/microsoft-calendar.test.ts",
+        "packages/scheduling/test/calendars-microsoft.test.ts",
+        "packages/server/test/schedule/calendars.test.ts",
+        "packages/scheduling/test/text.test.ts",
+        "packages/server/test/schedule/caller-holds.test.ts",
+        "packages/server/test/schedule/booking-callers.test.ts",
+        "packages/server/test/schedule/ai-tools.test.ts",
+        "packages/server/test/schedule/ai-prompt.test.ts",
+        "packages/server/test/procedures/schedule-calendars.test.ts",
+        "packages/server/test/schedule/calendars-flow.test.ts"
+      ]
+    },
+    {
+      "id": "TSCH2S08a",
+      "title": "Independent review A: the booking callers, the AI tools' reach, the caller rule and lock, busy spans",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent review of docs/REQUIREMENTS.md section 12 for the booking side, by an agent that saw none of the work, on opus at high; its own repairs get a fresh opus review at high. The orchestrator switches it to fable at high by a replan just before it starts when the account's Fable usage is under 70 % (the one Fable review of the track; how: autobuild/PLAN_REVIEW.md, Order 14); otherwise it runs as planned and gets a FABLE_OWED row.",
       "depends_on": [
         "TSCH2S07a",
-        "TSCH2S07b"
+        "TSCH2S07b",
+        "TSCH2S07c"
       ],
       "covers": [
         "Q37.53",
-        "Q37.55"
+        "Q37.55",
+        "Q37.58"
       ],
       "skip_verify": true,
       "checks": [
@@ -1062,7 +1271,8 @@
         "node tools/checks/findings.mjs --closed TSCH2S08a",
         "node tools/checks/findings.mjs --schema",
         "node tools/checks/findings.mjs --report",
-        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/server/test/inbox/ai"
+        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/server/test/inbox/ai",
+        "grep -qE '^Model: (fable|opus)' autobuild/reports/TSCH2S08a.md"
       ],
       "review": {
         "model": "opus",
@@ -1097,17 +1307,18 @@
     },
     {
       "id": "TSCH2S08b",
-      "title": "Independent review B: tokens, connectors, calendar writes, procedures, tables, restore lock; FABLE_OWED rows",
+      "title": "Independent review B: tokens, connectors, calendar writes, procedures, tables, restore lock",
       "milestone": "M4",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "The independent review of docs/REQUIREMENTS.md section 12 for the outside calls, tokens, permissions and the restore lock, by a second fresh agent on opus at high (Fable owed); it owns the FABLE_OWED rows because reviewers write only their report; its repairs get a fresh opus review at high.",
+      "why": "The independent review of docs/REQUIREMENTS.md section 12 for the outside calls, tokens, permissions and the restore lock, by a second fresh agent on opus at high; its repairs get a fresh opus review at high. The orchestrator switches it to fable at high by a replan just before it starts when the account's Fable usage is under 70 % (the one Fable review of the track; how: autobuild/PLAN_REVIEW.md, Order 14); otherwise it runs as planned and gets a FABLE_OWED row.",
       "depends_on": [
         "TSCH2S08a"
       ],
       "covers": [
         "Q37.50",
+        "Q37.51",
         "Q37.54",
         "Q37.55",
         "Q37.57"
@@ -1126,7 +1337,8 @@
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
-        "for i in 01 02 04 05b 05c 06 07b 08a; do grep -q \"| TSCH2 | TSCH2S$i |\" autobuild/FABLE_OWED.md && { test -s autobuild/reports/TSCH2S$i.review.md || grep -q \"| TSCH2 | TSCH2S$i | review dropped\" autobuild/FABLE_OWED.md; } || { echo \"no FABLE_OWED row or review of TSCH2S$i\"; exit 1; }; done; grep -q \"| TSCH2 | TSCH2S08b |\" autobuild/FABLE_OWED.md"
+        "node -e \"const fs=require('fs');const steps=JSON.parse(fs.readFileSync('autobuild/plan.json','utf8')).steps;const owed=steps.filter(s=>['TSCH2S08a','TSCH2S08b'].includes(s.id)&&s.model!=='fable').map(s=>s.id).sort();const rows=[...fs.readFileSync('autobuild/FABLE_OWED.md','utf8').matchAll(/^[|] TSCH2 [|] (TSCH2S[0-9a-z]+)/gm)].map(m=>m[1]).sort();if(rows.join()!==owed.join()){console.error('FABLE_OWED rows of TSCH2: '+(rows.join()||'none')+', expected: '+(owed.join()||'none'));process.exit(1)}\"",
+        "grep -qE '^Model: (fable|opus)' autobuild/reports/TSCH2S08b.md"
       ],
       "review": {
         "model": "opus",
@@ -1161,7 +1373,7 @@
     },
     {
       "id": "TSCH2S09",
-      "title": "Acceptance: one full verify, one accept:run of the track, K1, K2, K4, TSCH2-KS3, TSCH2-KS4, no browser test, no screen",
+      "title": "Acceptance: one full verify, one accept:run of the track, K1, K2, K4, TSCH2-KS3, TSCH2-KS4, TSCH2-KS5, no browser test, no screen",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
@@ -1178,13 +1390,14 @@
         "Q37.54",
         "Q37.55",
         "Q37.56",
-        "Q37.57"
+        "Q37.57",
+        "Q37.58"
       ],
       "skip_verify": true,
       "checks": [
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S09.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
         "node -e \"const s=require('./docs/acceptance/suites.json');const since=Date.parse(require('child_process').execSync('git log -1 --format=%cI HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml').toString().trim());let bad=0;for(const id of ['test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=s.find(x=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>=since)){console.error('suite',id,e?e.result:'missing',e?e.at:'');bad=1}}process.exit(bad)\"",
-        "pnpm test packages/server/test/schedule/ai-tools.test.ts packages/server/test/schedule/calendars.test.ts",
+        "pnpm test packages/server/test/schedule/ai-tools.test.ts packages/server/test/schedule/calendars.test.ts packages/server/test/schedule/booking-callers.test.ts",
         "git fetch -q origin main && { [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && git merge-base origin/main HEAD >/dev/null && git diff --quiet origin/main...HEAD -- e2e",
         "git fetch -q origin main && { [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && git merge-base origin/main HEAD >/dev/null && git diff --quiet origin/main...HEAD -- apps packages/blocks packages/blocks-staff packages/ui packages/builder",
         "git fetch -q origin main && { [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && git merge-base origin/main HEAD >/dev/null && node tools/checks/frozen.mjs --reviewed",
@@ -1236,7 +1449,7 @@
     },
     {
       "id": "TSCH2S10",
-      "title": "Documents: architecture, how-to, runbook, human to-do, build report, UI_DEFERRED rows, THIRD_PARTY, reuse and plan lines",
+      "title": "Documents: architecture, how-to (calendars; booking for a caller), runbook, human to-do, build report, UI_DEFERRED rows, THIRD_PARTY, reuse and plan lines",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
@@ -1246,19 +1459,21 @@
         "TSCH2S08b"
       ],
       "covers": [
-        "Q37.56"
+        "Q37.56",
+        "Q37.58"
       ],
       "skip_verify": true,
       "checks": [
         "node tools/verify.mjs --only check",
         "pnpm test packages/api-contract/test/contract.test.ts",
         "grep -qE '^Deploy: .+' autobuild/reports/TSCH2S10.md",
+        "grep -q '^## Book for a caller: website, assistant, inbox' docs/HOWTO.md && grep -q 'newVisitorToken' docs/HOWTO.md && grep -q '^For the closing (orchestrator):' autobuild/reports/TSCH2S10.md",
         "grep -q '^## Booking from the inbox AI and connected calendars (track TSCH2)' docs/ARCHITECTURE.md && grep -q '^## Final build, track TSCH2' docs/BUILD_REPORT.md",
         "grep -q '^## Connect a Google or Microsoft calendar' docs/HOWTO.md && grep -q 'test:live schedule-google' docs/HUMAN_TODO.md && grep -q 'test:live schedule-microsoft' docs/HUMAN_TODO.md",
         "grep -q '### Track TSCH2' autobuild/UI_DEFERRED.md && grep -q 'schedule.calendars.connect' autobuild/UI_DEFERRED.md",
         "for f in packages/server/src/connectors/types/google-calendar.ts packages/server/src/connectors/types/microsoft-calendar.ts packages/scheduling/src/calendars/google.ts packages/scheduling/src/calendars/microsoft.ts; do grep -q \"$f\" THIRD_PARTY.md || { echo \"no THIRD_PARTY row for $f\"; exit 1; }; done",
         "test $(grep -c 'TSCH2.*reuse existing' docs/DECISIONS.md) -ge 10 && test $(grep -c 'TSCH2 (plan):' docs/DECISIONS.md) -ge 12",
-        "grep -q 'schedule_holds.lead_id' autobuild/designs/modules-cs.md",
+        "grep -q 'schedule_holds.caller_key' autobuild/designs/modules-cs.md",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/owner-docs.mjs",
         "node tools/checks/findings.mjs --report",

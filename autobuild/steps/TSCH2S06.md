@@ -105,5 +105,4 @@ This decides who may sign a calendar in and read its calendars. Check each proce
 TOAU's flow unchanged; that another tenant's ids give `NOT_FOUND` with nothing written; that no answer, audit row or error
 holds a token, verifier or state; that each isolation input really swaps the tenant; that `choose` makes the cache fill at
 once. A duplicate of existing code (a second OAuth start, connection store or token reader) is a MUST finding: replace it
-with the existing code. Do not read `autobuild/reports/TSCH2S06.md` before you have formed your own findings. Write only
-your review report: TSCH2S08b records this review's row in `autobuild/FABLE_OWED.md`.
+with the existing code. Do not read `autobuild/reports/TSCH2S06.md` before you have formed your own findings. Write only your review report.

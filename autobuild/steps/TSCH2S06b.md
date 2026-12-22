@@ -3,7 +3,7 @@
 ## Outcome
 
 The pieces of TSCH2S01–TSCH2S06 work together, the seams are fixed, the architecture says what was built, and the later
-briefs match the code (an `integrate` step, `autobuild/PLANNING.md` section 4; `autobuild/SPEC.md` Q37.52–Q37.54).
+briefs match the code (an `integrate` step, `autobuild/PLANNING.md` section 4; `autobuild/SPEC.md` Q37.52–Q37.54, Q37.58).
 
 1. **End to end, against the fakes**, in `packages/server/test/schedule/calendars-flow.test.ts`, once per vendor
    (`describe.each` over Google and Microsoft of `packages/server/test/schedule/calendar-fake.ts`), one tenant with
@@ -13,17 +13,19 @@ briefs match the code (an `integrate` step, `autobuild/PLANNING.md` section 4; `
    `schedule.calendars.choose` → `runJobsUntilIdle` fills the cache from a busy event of the fake → a scripted AI turn calls
    `offer_times` (no offer on the busy span) and the next one `book_meeting` → the job creates exactly one event at the fake
    with the booking's id on the hold → a scripted `cancel_meeting` → the job deletes it exactly once → a second run of the
-   job makes no call. Through the procedures, `decideTurn` (or `runReply`) and the job as they are, never their internals.
+   job makes no call. In the same tenant, a website visitor and a signed-in user (TSCH2S05a2's module, called as server code
+   would) are not offered the AI's slot or the busy span, and each books another one that gets its event. Through the procedures, `decideTurn` (or `runReply`) and the job as they are, never their internals.
 2. **Seams.** Repair what the run shows broken between the steps (names, events, missing wiring), each with the case that
    shows it. A behaviour change inside a step's own code goes into the report under `Plan changes needed:` instead,
    unless it is a plain bug, proven by a test.
 3. **Architecture.** Add `## Booking from the inbox AI and connected calendars (track TSCH2)` to `docs/ARCHITECTURE.md`
-   (added lines only; TSCH2S10 completes it): the connectors and the provider layer, the table and the two columns, the
+   (added lines only; TSCH2S10 completes it): the connectors and the provider layer, the two tables and the hold's three columns, the
    job (triggers, event writes once each, the per-hold error code, the busy cache, own events left out), `calendarBusy` as
-   a required input, the tool provider list and the three tools (auto mode, offers, the lead rule, guard failure), the
+   a required input, the booking callers module (`booking-callers.ts`: interface, the rules per caller, where offers and
+   identity are kept, what an endpoint over it owes), the tool provider list and the three tools (auto mode, guard failure), the
    prompt part and its version rule, the four procedures (feature, grants, the extra grant on `connect`, effect, inputs,
    outputs, codes). Each statement as the code holds it.
-4. **Plan changes needed.** Read the briefs `autobuild/steps/TSCH2S07a.md`, `TSCH2S07b.md`, `TSCH2S08a.md`, `TSCH2S08b.md`,
+4. **Plan changes needed.** Read the briefs `autobuild/steps/TSCH2S07a.md`, `TSCH2S07b.md`, `TSCH2S07c.md`, `TSCH2S08a.md`, `TSCH2S08b.md`,
    `TSCH2S09.md`, `TSCH2S10.md`, `TSCH2-common.md` and list, under `Plan changes needed:` in your report, each statement that no longer
    matches the code (a path, a name, a code, a case), with the correction; or "none". You do not edit the briefs.
 
@@ -35,13 +37,13 @@ No screen, no browser test. Flakes and timings near a limit: a line in `autobuil
 ## Read
 
 - `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
-- `autobuild/SPEC.md` Q37.52–Q37.54; `autobuild/reports/TSCH2S0*.md` "Deviations" (`grep -n -A8 '^Deviations' autobuild/reports/TSCH2S0*.md`)
+- `autobuild/SPEC.md` Q37.52–Q37.54, Q37.58; `autobuild/reports/TSCH2S0*.md` "Deviations" (`grep -n -A8 '^Deviations' autobuild/reports/TSCH2S0*.md`)
 - `packages/server/test/procedures/schedule-calendars.test.ts`, `packages/server/test/schedule/ai-tools.test.ts`, `calendars.test.ts` lines 1–80 each (their support)
 - `docs/ARCHITECTURE.md`: `grep -n '^## ' docs/ARCHITECTURE.md`, and the TSCH section (`## Scheduling …`) as the model
 
 ## Owns
 
-- `packages/server/test/schedule/calendars-flow.test.ts` (new); repairs of seams in `packages/server/src/schedule/**`, `packages/server/src/inbox/ai/tools/**`, `inbox/ai/reply/{generate,job,commit}.ts`, `packages/server/src/procedures/schedule.ts`, each with its case
+- `packages/server/test/schedule/calendars-flow.test.ts` (new); repairs of seams in `packages/server/src/schedule/**`, `packages/server/src/inbox/ai/tools/**`, `inbox/ai/reply/{generate,job}.ts`, `packages/server/src/procedures/schedule.ts`, each with its case
 - `docs/ARCHITECTURE.md` (the new section, added lines only)
 
 ## Do not change
@@ -60,7 +62,7 @@ No screen, no browser test. Flakes and timings near a limit: a line in `autobuil
 
 ## Out of scope
 
-- Attack cases (TSCH2S07a); the restore lock (TSCH2S07b); the rest of the documents (TSCH2S10).
+- Attack cases (TSCH2S07a, TSCH2S07c); the restore lock (TSCH2S07b); the rest of the documents (TSCH2S10).
 
 ## For the reviewer
 

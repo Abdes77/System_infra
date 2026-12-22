@@ -50,8 +50,9 @@ What to build:
      without `calendar_error_code` → `createEvent`; holds `cancelled` with a `calendar_event_id` → `deleteEvent`. The event
      carries **exactly these values**, read through `scheduleRecords`: the booking's `title` as the event title, its
      `starts_at` and `ends_at`, and a description of `customer_name`, `customer_phone`, `customer_email` (each through
-     `inertLine`, on its own capped line) plus one catalog line saying who booked (the AI or a member); nothing else of the
-     record (no notes, location, lead, unbound field). Words from a catalog `packages/server/src/schedule/locales/en.json`
+     `inertLine`, on its own capped line) plus one catalog line saying who booked, read from the hold: the website (`caller_kind`
+     `website_visitor`, TSCH2S01), the AI (source `ai`) or a member; nothing else of the record or the hold (no notes,
+     location, unbound field, never `caller_key`). Words from a catalog `packages/server/src/schedule/locales/en.json`
      with a `scheduleText` helper shaped as `inbox/text.ts`. The id is stored with `… set calendar_event_id = $id where …
      and calendar_event_id is null`, whatever the hold's state by then; after a delete, `calendar_event_id = null` where it
      still holds that id (a hold cancelled during its create is cleaned up next run). Calendly holds are never written.
@@ -114,7 +115,7 @@ No screen, no browser test. Flakes and timings near a limit: a line in `autobuil
 
 ## Out of scope
 
-- The AI tools (TSCH2S05b); the procedures and the `schedule.calendars.changed` event (TSCH2S06); moving events.
+- The callers' module (TSCH2S05a2); the AI tools (TSCH2S05b); the procedures and the `schedule.calendars.changed` event (TSCH2S06); moving events.
 
 ## For the reviewer (independent: you did not see the work)
 
@@ -124,4 +125,4 @@ hold failing for good cannot block the batch; that only the named fields reach t
 that `calendarBusy` is required and reaches `bookSlot`'s re-check; that TSCH's tests only gained the argument. A duplicate of
 existing code (a third `plainLine`, a second slot search or job registry, an outside call beside the provider layer) is a
 MUST finding: replace it with the existing code. Do not read `autobuild/reports/TSCH2S04.md` before you have formed your
-own findings. Write only your review report: TSCH2S08b records this review's row in `autobuild/FABLE_OWED.md`.
+own findings. Write only your review report.

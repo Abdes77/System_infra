@@ -23,19 +23,20 @@ fetch -q --unshallow origin` (a shallow clone makes `frozen.mjs --reviewed` and 
    those entries (each `pass`, recorded after the last commit that changed code or a test) and does not run it again, so run it
    exactly once and after your last change of anything but documents. A suite that was stopped by its time limit alone is run
    once more, by itself (`--only <id>`; owner, "Keep going"), and gets a line in `autobuild/FINDINGS.md`. Record: K1 0 leaks
-   with `schedule_calendars`, the four `schedule.calendars.*` procedures and the job `schedule.calendars.sync` covered (name
+   with `schedule_calendars`, `schedule_offers`, the four `schedule.calendars.*` procedures and the job `schedule.calendars.sync` covered (name
    the `TSCH2 attack <n>:` cases); K2 100 %; K4 passes with tenant `3730`–`3733` (and any `373x` TSCH2S08b added), which the
    rehearsal holds back and applies under load (its detail names them); the wall times against their limits.
-3. TSCH2-KS3 `pnpm test packages/server/test/schedule/ai-tools.test.ts` and TSCH2-KS4 `pnpm test packages/server/test/schedule/calendars.test.ts`.
+3. TSCH2-KS3 `pnpm test packages/server/test/schedule/ai-tools.test.ts`, TSCH2-KS4 `pnpm test packages/server/test/schedule/calendars.test.ts`
+   and TSCH2-KS5 `pnpm test packages/server/test/schedule/booking-callers.test.ts` (one after the other).
 4. `git diff --quiet origin/main...HEAD -- e2e` (no browser test added) and `git diff --quiet origin/main...HEAD -- apps
    packages/blocks packages/blocks-staff packages/ui packages/builder` (no screen).
 5. The latest GitHub `e2e` run: `gh api "repos/Abdes77/System_infra/actions/runs?branch=main&per_page=5"` and its jobs;
    write what it says (or that GitHub started no jobs).
 6. `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema`; no finding of the track open at
    high.
-7. As a reading, not a gate: the rows of `autobuild/FABLE_OWED.md` for TSCH2S01, S02, S04, S05b, S05c, S06, S07b, S08a,
-   S08b and their `autobuild/reports/<id>.review.md` (or "review dropped"), as TSCH2S08b left them.
-8. Each requirement of `autobuild/SPEC.md` (Q37.50 to Q37.57): one line naming the test or file that proves it; Q37.57 by the
+7. As a reading, not a gate: on which model TSCH2S08a and TSCH2S08b ran (the line `Model:` of their reports) and the row of
+   `autobuild/FABLE_OWED.md` of each that ran on Opus.
+8. Each requirement of `autobuild/SPEC.md` (Q37.50 to Q37.58): one line naming the test or file that proves it; Q37.57 by the
    `TSCH2S07b` cases of `packages/server-admin/test/restore/swap.test.ts`.
 
 Write each reading, with target and verdict, as rows of `docs/KPI_LOG.md` (added lines only). A missed KPI target is
@@ -64,8 +65,8 @@ reported, not hidden, and does not stop the documents step (TSCH2S10 writes "not
 
 - the full `pnpm verify` of item 1 ended with exit 0 and the report has the line `Verify: exit 0 in <s> s`
 - the accept command of item 2 exited 0 once, and `docs/acceptance/suites.json` holds `pass` for its seven suites
-- TSCH2-KS3 and TSCH2-KS4 pass; both diffs of item 4 are empty; `frozen.mjs --reviewed` and `findings.mjs --schema` exit 0
-- the report has the readings of K1, K2, K4, TSCH2-KS3, TSCH2-KS4, the timings, the GitHub `e2e` run, the FABLE_OWED reading and the requirement lines; on any failed reading it starts `STATUS: BLOCKED`
+- TSCH2-KS3, TSCH2-KS4 and TSCH2-KS5 pass; both diffs of item 4 are empty; `frozen.mjs --reviewed` and `findings.mjs --schema` exit 0
+- the report has the readings of K1, K2, K4, TSCH2-KS3, TSCH2-KS4, TSCH2-KS5, the timings, the GitHub `e2e` run, the FABLE_OWED reading and the requirement lines; on any failed reading it starts `STATUS: BLOCKED`
 
 ## Out of scope
 

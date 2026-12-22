@@ -127,3 +127,67 @@ On the merged tree (22 December 2026, before any step): the phases `typecheck`, 
 (84 s) and the schedule and inbox tables (7 s). Not run: the full `pnpm verify`, K2, K4, the browser suite. `pnpm kpi:k1` was
 stopped unfinished after about 220 s when the track was paused, so there is no reading; its limit in `accept:run` is 240 s and the
 last recorded run took 218.8 s, so TSCH2S09 may pass it by time.
+
+
+# Order 14 (22 December 2026)
+
+The owner's order 14: "TSCH2 (booking tools callable by website and assistant)". The website's booking part is track TWS2 of
+part 45, the assistant is part 46; neither exists yet and nothing of them is planned here. The models follow the owner's rule
+of the same day (`autobuild/COORDINATION.md` section 13 of the board's branch). 17 steps now (15 before);
+`node autobuild/ab.mjs validate`: 0 errors, 0 warnings. Everything marked "Decided" above holds for the inbox caller.
+
+## Change 1: one module for three callers (Q37.58, KPI TSCH2-KS5)
+- **New step TSCH2S05a2** builds `packages/server/src/schedule/booking-callers.ts` (`offerTimes`, `bookOffered`,
+  `cancelBookings`; nothing of `inbox/`), before the inbox tools. **TSCH2S05b** is now thin AI SDK adapters over it. The step
+  numbers after it did not move, so older references stay true.
+- **Where things are kept.** Offers: a new tenant table `3732_schedule_offers.sql` (caller kind, key, slot id, expiry; nothing
+  of the customer) instead of `inbox_ai_turns.offered_slots`; `inbox/ai/reply/commit.ts` and that table are no longer touched.
+  Who a booking belongs to: `schedule_holds.caller_kind` and `caller_key` (`3731`) instead of `lead_id`, written under the
+  booking lock; the index `3733` follows. Still four migrations, none applied before this change.
+- **Identity.** Lead: ids of the inbox's claim (offers under the conversation, the booking under the lead). Visitor: a
+  43-character random token, the portal's scheme reused; only its hash is stored, so an id that analytics or a page shows opens
+  nothing. User: `actor.userId`, with the user's own store and actor.
+- **What belongs to a signed-in user** is what their own store lets them read and update, exactly as `schedule.cancel` today:
+  less would take from the user, more would pass their permissions. The one-booking rule is not theirs.
+- **A visitor's booking** has the source `manual` (no new template choice, which existing tenants would lack); the hold says
+  `website_visitor`, and the calendar event's line says the website.
+- **Changed for the inbox:** an offer counts from the moment it is made, also when the turn is lost later. Harmless: the slot
+  is checked again at booking, only the same conversation can use it, and nothing books without the customer's next message.
+- **New step TSCH2S07c**: attack cases 15 to 21 for the three callers, split from TSCH2S07a (14 cases already) so that each fits
+  one attempt. TSCH2S06b, TSCH2S08a, TSCH2S09 and TSCH2S10 (HOWTO "Book for a caller") cover the module.
+
+## The design read once as an attacker, and what it changed
+1. A system caller's `commandId` shares one namespace (`created_by` null), so a visitor who names another booking's
+   `commandId` would be answered that booking: it is ignored for leads and visitors (attack 20).
+2. After a repeated `book_meeting`, a failed guard would have cancelled the earlier, wanted booking: only a booking the turn
+   itself made is cancelled (KS3 case).
+3. "Unknown" and "not yours" give one answer for slots and bookings (attacks 15, 16).
+4. `db`, `store` and `actor` are one typed caller, and TSCH2S10 says they come from one request context: mixing two tenants
+   would write a hold in one and a record in the other.
+5. The visitor's preference text runs through patterns: at most 200 characters; every other input is bounded.
+6. An anonymous page loaded again and again would write a row, an audit row and an event each time: nothing is written while
+   the stored offers have over half their life left.
+7. **Not solved here:** one person can make many tokens and fill a tenant's calendar. The module cannot see it; TWS2's endpoint
+   must limit per address and refuse bots. It is in the HOWTO text of TSCH2S10 and the threat model row of TSCH2S07c.
+
+## Change 2: models
+- opus/high: TSCH2S01 (was medium: on the database), S02, S04, S05a, S05a2, S05b, S06, S06b, S07a, S07b (was xhigh), S07c, S08a,
+  S08b. sonnet/medium: S03 (was high), S05c (was opus/medium: one package, tests named), S09, S10. Every step review: opus/high.
+- TSCH2S03 also adds one pure file outside `packages/server`; it stays on sonnet because it follows TSCH2S02 file by file. If its
+  first attempt fails, the orchestrator may move it to opus/high (the table: a step that failed once).
+- `models` stays `["haiku","sonnet","opus"]`: `ab.mjs` escalates to the top of that list, and Fable builds nothing.
+- The step reviews are final on Opus. The rows of `autobuild/FABLE_OWED.md` for them, and the checks for those rows, are gone.
+
+### The one Fable review: for the orchestrator
+After TSCH2S07c is done and before `next` hands out TSCH2S08a, read the account's Fable usage of the week.
+- **Under 70 %:** in `autobuild/plan.json` add `"fable"` to `models`, set `model` `fable` and `effort` `high` on TSCH2S08a and
+  TSCH2S08b, and run `node autobuild/ab.mjs replan`. Their `review` stays opus/high. Look at the usage again before TSCH2S08b: at 70 % or more, set
+  TSCH2S08b back to opus and replan. When TSCH2S08b is done, take `"fable"` out of `models` again, set both steps' `model` back to
+  `opus` (the validator refuses a model that is not in the list) and replan, so that no later step can escalate to Fable. The
+  model that ran is the line `Model:` of each report.
+- **At 70 % or more:** change nothing. TSCH2S08b writes a row of `autobuild/FABLE_OWED.md` for each of the two that ran on Opus
+  (its gate compares the rows with the plan).
+
+## At closing (order 13)
+The orchestrator deletes `autobuild/specs/TSCH2/`, repoints every link to it and archives no patches of failed attempts;
+TSCH2S10's report repeats it with the links found.

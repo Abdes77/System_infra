@@ -52,7 +52,8 @@ Main and the other tracks count on; "the next free id" collides at the merge. Th
 - **The `docs/HUMAN_TODO.md` item of an open finding** (`findings.mjs` accepts only `<n>.<n>`): `12.` and the finding's number,
   a line that starts `12.3730 (from <step>, track TSCH2) `; the finding's `reason` says `docs/HUMAN_TODO.md item 12.3730`.
 - **Every other `docs/HUMAN_TODO.md` item**: `12.TSCH2-<n>` (TSCH2S02 writes `12.TSCH2-1`, TSCH2S03 `12.TSCH2-2`), in section 12.
-- **KPI ids**: `TSCH2-KS3` (AI booking) and `TSCH2-KS4` (calendars), the design's KS3 and KS4 with the track's id; the test
+- **KPI ids**: `TSCH2-KS3` (AI booking) and `TSCH2-KS4` (calendars), the design's KS3 and KS4 with the track's id, and
+  `TSCH2-KS5` (booking callers, order 14); the test
   titles carry them.
 
 ## Rules of the hosted app and of the branch

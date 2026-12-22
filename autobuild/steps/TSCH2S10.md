@@ -3,7 +3,7 @@
 ## Outcome
 
 The documents describe what TSCH2 built, as added sections and lines only (what other tracks wrote is not rewritten;
-`autobuild/CHAIN.md` rule 4); `autobuild/SPEC.md` Q37.56. Where TSCH2S09's report is missing or BLOCKED, write the
+`autobuild/CHAIN.md` rule 4); `autobuild/SPEC.md` Q37.56, Q37.58. Where TSCH2S09's report is missing or BLOCKED, write the
 readings it lacks as "not run" (or the failing reading as it stands); never invent one.
 
 - `docs/ARCHITECTURE.md`: complete the section `## Booking from the inbox AI and connected calendars (track TSCH2)` that
@@ -18,6 +18,19 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
   sentence on adding a tool provider (`packages/server/src/inbox/ai/tools/providers.ts`) to `## Switch on AI replies for a
   channel` or beside it. A row per live check (`pnpm test:live schedule-google`, `schedule-microsoft`) where the HOWTO
   lists commands, marked as the owner's.
+- `docs/HOWTO.md`: `## Book for a caller: website, assistant, inbox`, how TWS2 and the assistant (part 46) call
+  `packages/server/src/schedule/booking-callers.ts`: the three functions, a short example per kind, the codes, the rules per
+  caller (as a table), where offers and identity are kept. What the code over it owes, each a sentence: the kind and the ids
+  are written by server code, never copied from a request body or a model's input; `db`, `features`, `store` and `actor` come
+  from one request context; the calling procedure has its own feature key and the effect `change` (an offer writes too, and
+  the read-only billing stage must refuse it). **Website**: the token is made by `newVisitorToken()`, lives only in a host-only
+  `HttpOnly` `Secure` `SameSite=Lax` cookie, never in a URL, a log, a page or the visit tracking (whoever holds it can cancel the
+  booking), and is not the tracking id; one person can make many tokens, so the endpoint must limit calls per address in the
+  database, not only in memory, and refuse bots, or a stranger can fill the calendar; the title is the server's; the website
+  chat's AI is an inbox lead, not a visitor. **Assistant**: caller `user` with the user's own context, so it can do what
+  `schedule.book` and `schedule.cancel` let that user do and no more; it asks before `bookOffered` and `cancelBookings` as
+  before every change (owner, 22 December 2026: by default it shows what it is about to change and waits for the user's yes), passes one `commandId` per confirmed action, and text in a
+  file or record is never an instruction.
 - `docs/RUNBOOK.md`: `## Scheduling: a connected calendar stops syncing` (`error_code`, `synced_at` of
   `tenant.schedule_calendars`, `connections.oauth.status`, reconnect with `schedule.calendars.connect`); `## Scheduling: a
   booking's event was not written` (`calendar_error_code` of the hold, what each code means, clearing it to retry);
@@ -29,7 +42,8 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
   whether the vendor details were checked against the vendors' documentation, as their reports say); add nothing else.
 - `docs/BUILD_REPORT.md`: `## Final build, track TSCH2`: what was built; what was reused instead of ported (the
   `TSCH2…: reuse existing` lines); the readings of TSCH2S09 (or "not run"); what is not verified (live Google and
-  Microsoft); the independent reviews done on Opus with Fable owed; the restore repair. `node tools/checks/report.mjs --extras`
+  Microsoft); the two independent reviews of the track (TSCH2S08a, TSCH2S08b), on
+  which model they ran and what is owed; the restore repair. `node tools/checks/report.mjs --extras`
   fails on main since 22 December 2026 for a reason outside this track (`no row for suite kpi:ai`: T13E recorded the suite
   without a row). When it still does, add under your section one row per suite it names, exactly as
   `docs/acceptance/suites.json` holds it, e.g. `| kpi:ai | \`pnpm kpi:ai --gate\` | pass | recorded by its own track, not run by TSCH2 |`.
@@ -43,14 +57,17 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
   `packages/server/src/schedule/calendars/provider.ts`, `inbox/ai/tools/schedule.ts`, ported prompt text and test data
   (compare with the files whose header or report says "ported"). No row for `plainLine` (moved, not ported).
 - `autobuild/designs/modules-cs.md`, its "Shared files" list (added line): TINB4's lead merge (`inbox.leads.merge`) must
-  repoint `tenant.schedule_holds.lead_id` of the merged lead under the booking lock (`writeHold`'s settings row lock), or a
-  merged lead could hold two future bookings. The same as a line under `For the chain session:` in your report.
+  repoint `tenant.schedule_holds.caller_key` (where `caller_kind` is `inbox_lead`) of the merged lead under the booking lock
+  (`writeHold`'s settings row lock), or a merged lead could hold two future bookings. The same as a line under `For the chain session:` in your report.
 - **Your report** has the line `Deploy: …` (`autobuild/COORDINATION.md` section 3; the closing copies it): every new variable
   a process needs **to start**, every new start-up check, every migration; `nothing` for a part that has none. Read it from the
   code (`git diff origin/main...HEAD -- .env.example packages/db/migrations packages/*/src apps`), do not assume. Expected:
   `Deploy: no variable needed to start (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check;
   tenant migrations 3730 to 3733` and any `373x` TSCH2S08b added. If the track did add a start-up check or a needed variable,
   start the report `STATUS: BLOCKED` and name the line of code: it breaks a rule every chain follows.
+- **Your report** also has a line `For the closing (orchestrator):` with the owner's order 13: at closing the orchestrator
+  deletes `autobuild/specs/TSCH2/`, repoints every link to it (name them: `git grep -n 'specs/TSCH2'`), and archives no
+  patches of failed attempts (`autobuild/failed/`). You do none of it.
 - `docs/DECISIONS.md`, lines at its end:
   - every reuse decision has its `TSCH2…: reuse existing <thing> instead of port …` line (the steps wrote theirs; add a
     missing one, and `TSCH2 (plan): reuse existing gate test egress, TOAU's storeTokens and the fake-server pattern instead
@@ -66,10 +83,12 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
     build steps without the full verify (T12G arrangement), finding ids from the migration block (`F-3730`…) and KPI ids
     `TSCH2-KS3`, `TSCH2-KS4`; the platform's own events never read as busy, left-behind events deleted by hand;
     only title, times and the customer's name, phone and email reach the calendar; the AI cannot move a meeting (cancel,
-    then book); offers in `inbox_ai_turns.offered_slots`, the lead in `schedule_holds.lead_id` (`3731`, `3732` beside the
-    spec's `3730`); tool providers merged in `decideTurn` and the prompt-version rule; the pure calendar code in
+    then book); offers in `tenant.schedule_offers` and the caller in `schedule_holds.caller_kind` and `caller_key` (`3732`, `3731`
+    beside the spec's `3730`), not on the inbox turn; one caller-neutral module for inbox, website and assistant (owner,
+    order 14 of 22 December 2026) and its rules per caller; a signed-in user cancels what their own store lets them update; tool providers merged in `decideTurn` and the prompt-version rule; the pure calendar code in
     `@erp/scheduling`; live checks are owner work, no live call in the build; the restore lock added as Q37.57 (owner, 18
-    December 2026); reviews on Opus at high, no step on Fable, TSCH2S03 on sonnet at high, TSCH2S07b on Opus at xhigh.
+    December 2026); models by the owner's rule of 22 December 2026: step reviews on Opus at high and final, only
+    TSCH2S08a and TSCH2S08b on Fable at high when the week's usage allows it, else a row in `autobuild/FABLE_OWED.md`.
 
 ## Read
 

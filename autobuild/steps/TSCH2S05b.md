@@ -7,6 +7,11 @@ the one the customer picks and cancel the lead's meeting, the booked slot always
 free at booking time, never a double booking, never a booking from a draft or from a reply the guard refused
 (`autobuild/SPEC.md` Q37.53, Q37.55; KPI TSCH2-KS3). The prompt part and the reply-job run are TSCH2S05c.
 
+**Thin adapters.** Every booking rule is in TSCH2S05a2's `packages/server/src/schedule/booking-callers.ts` (`offerTimes`,
+`bookOffered`, `cancelBookings`). A tool checks its input, calls the module as the caller `{ kind: 'inbox_lead', db, features,
+leadId, conversationId }` and turns the answer into text for the model. No slot search, offer store, ownership check,
+`bookSlot`, `cancelBooking` or `scheduleRecords` call in the inbox. A rule the module lacks is added there, with its case.
+
 **No own AI harness** (owner, 14 December 2026; builder rule 14). The tools are AI SDK `tool()`s with zod inputs, given to
 the existing turn through TINB3's hook: `turnTools(actions, extra)` of `packages/server/src/inbox/ai/tools/definitions.ts`
 (its `extra` adds tools, never replaces a kept one), called by `decideTurn` in `inbox/ai/reply/generate.ts`, which runs one
@@ -23,52 +28,42 @@ id and what `readContext` already reads of the lead (id, name, email, phone), an
 and the features of the **same** runtime row it read (`activeRuntime`) to `decideTurn`; no second read of the runtime. The
 model `route` (T13C: a tenant with `ai.route_eu` is served on the eu route or not at all) is passed on unchanged.
 
-**Reuse first** (builder rule 15), with these paths: `scheduleSlots` and `bookSlot` with the required `calendarBusy` from
-`readCalendarBusy` (TSCH2S04); `leadId`, `leadBookings`, `cancelBooking` (TSCH2S05a, `schedule/book.ts`); `scheduleRecords`
-(`schedule/records.ts`); `readScheduleSettings`, `readScheduleBinding`; `parsePreference`, `pickOffers`, `localMoment`,
-`weekdayOf`, `minutesOf`, `meetingLabel` of `@erp/scheduling`; the lead fields `name`, `email`, `phone` of the inbox binding;
-the `inboxText` catalog. Port only the three tools' descriptions and result wording (source `packages/ai/src/tools/
-definitions.ts`, `engine/tools.ts`) and the offer and book rules of `scheduling/src/server/bookings.ts` that still apply, from
-https://github.com/Abdes77/customer-support, branch `claude/autobuild`, commit `5e75fe36b576617e6b0c1c77781239d5c18196c1`
-(clone at `/tmp/claude-0/s/951955551850/scratchpad/cs/src` or `git clone --depth 1 --branch claude/autobuild
-https://github.com/Abdes77/customer-support <your scratch dir>/cs`); header and `THIRD_PARTY.md` row. Add at the end of
-`docs/DECISIONS.md`: `TSCH2S05b: reuse existing turnTools extra hook and inboxModelTurn (AI SDK) instead of port of the
-source's engine tool runner` and `TSCH2S05b: reuse existing preference.ts, pickOffers, bookSlot and cancelBooking instead
-of port of the source's offer and book code in server/bookings.ts`.
+**Port** (builder rule 15) only the three tools' descriptions and result wording (source `packages/ai/src/tools/
+definitions.ts`, `engine/tools.ts`) from https://github.com/Abdes77/customer-support, branch `claude/autobuild`, commit
+`5e75fe36b576617e6b0c1c77781239d5c18196c1` (clone at `/tmp/claude-0/s/951955551850/scratchpad/cs/src` or `git clone --depth 1 --branch
+claude/autobuild https://github.com/Abdes77/customer-support <your scratch dir>/cs`); header and `THIRD_PARTY.md` row. Add at the
+end of `docs/DECISIONS.md`: `TSCH2S05b: reuse existing turnTools extra hook, inboxModelTurn (AI SDK) and the module
+schedule/booking-callers.ts instead of port of the source's engine tool runner`.
 
 The provider `schedule` (`packages/server/src/inbox/ai/tools/schedule.ts`) gives tools only when `schedule.core` and
 `inbox.ai.reply` are on and the schedule is bound; otherwise none and the turn is exactly TINB3's. **Decided (plan review
 round 1): `book_meeting` and `cancel_meeting` only when `claim.aiMode === 'auto'`; a draft turn gets `offer_times` at most.**
 No input schema has an id field other than `slot_id`; other keys are dropped.
-- `offer_times({ preference: string | null, count: 1..5 })`: rejected (`status: rejected` with an instruction) when the lead
-  has a live future booking (the result names its time; in auto mode it says to use `cancel_meeting` first if the customer
-  wants another time). Else the free slots, the preference read by `parsePreference` in the business's zone (the customer's
-  is unknown here), `pickOffers` with `spread: true`, count capped at 5; the result lists `{ id, label }` (local time with
-  its zone) and says to offer only these. The ids become the turn's offer (the last offer of the turn counts).
-- `book_meeting({ slot_id })`: only for an id of this turn's offer or of the conversation's `inbox_ai_turns.offered_slots`
-  of the last 7 days, else rejected ("get times with offer_times first"). The same slot already booked for this lead
-  answers "already booked" and books nothing. Else `bookSlot` with `scheduleRecords`, `source: 'ai'`, `leadId`,
-  `calendarBusy`, `commandId` from `newId()`, the lead's name (a catalog fallback when none), email and phone, a catalog
-  title. `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_lead_booked` become rejected
-  results saying what to do (offer again; cancel first); any other error is thrown. The turn records the booking it made.
-- `cancel_meeting({ reason })`: cancels through `cancelBooking` with `scheduleRecords` the lead's live future bookings of
-  source `ai` (`leadBookings`); none → rejected. Never another lead's, a manual or a Calendly booking.
+- `offer_times({ preference: string | null, count: 1..5 })` → `offerTimes`. The result lists `{ id, label }` (local time with
+  its zone) and says to offer only these. `schedule_caller_booked` is `status: rejected` naming the meeting's time; in auto
+  mode it says to use `cancel_meeting` first if the customer wants another time.
+- `book_meeting({ slot_id })` → `bookOffered` with the lead's name (a catalog fallback when none), email and phone and a
+  catalog title. A refusal becomes a rejected result saying what to do (get times with `offer_times` first; offer again;
+  cancel first); `repeated` answers "already booked"; any other error is thrown. The turn records the booking it made itself
+  (not a repeated one).
+- `cancel_meeting({ reason })` → `cancelBookings` (this lead's live future AI bookings); none → rejected.
 - **Guard failure (decided)**: when the guard then refuses the reply (the turn becomes `handoff`), a booking made in that
-  turn is cancelled again through `cancelBooking` (fail closed) and the handoff note names that cancelled meeting: catalog
-  text added to the system text the failed guard gives in auto mode (`ai.handoff.customerNotice` in `decideTurn`;
-  `reply/handoff.ts` only picks who is notified and holds no text); a cancel made in that turn stays (the customer asked for it).
-- **Offers kept**: `TurnDecision` gains `offeredSlots: string[]` (at most 5), written by `reply/commit.ts` to
-  `inbox_ai_turns.offered_slots`; a lost turn writes no row, so its offers do not count. A booking made in a turn lost
-  later (a member took over) stays.
+  turn is cancelled again through `cancelBookings` with its id (fail closed) and the handoff note names that cancelled
+  meeting: catalog text added to the system text the failed guard gives in auto mode (`ai.handoff.customerNotice` in
+  `decideTurn`; `reply/handoff.ts` only picks who is notified and holds no text); a cancel made in that turn stays (the
+  customer asked for it).
+- **Offers kept**: the module keeps them (`tenant.schedule_offers`, under the conversation, 7 days) at the moment they are
+  made; `inbox_ai_turns` and `reply/commit.ts` are not changed. A booking made in a turn lost later (a member took over) stays.
 
 Tests `packages/server/test/schedule/ai-tools.test.ts`, cases titled `TSCH2-KS3`, through `decideTurn` with the AI SDK's
 `MockLanguageModelV4` (as `packages/server/test/inbox/ai/conversations.ts`): offer then book an offered free slot (record
-with source `ai`, the lead's details, the hold's `lead_id`); a slot never offered refused; **offer → a member's manual
-booking takes the offered slot → `book_meeting` refused → `offer_times` again → book, all within `stepCountIs(6)`, and
-`offeredSlots` is the last offer**; a calendar-busy slot never offered; two leads on one slot at once → one booking; one
+with source `ai`, the lead's details, the hold's caller the lead); a slot never offered refused; **offer → a member's manual
+booking takes the offered slot → `book_meeting` refused → `offer_times` again → book, all within `stepCountIs(6)`**; a
+calendar-busy slot never offered; two leads on one slot at once → one booking; one
 lead from two conversations at once → one future booking; a retried `book_meeting` books once; `cancel_meeting` reaches
 only this lead's AI booking; **a draft-mode turn has no `book_meeting` or `cancel_meeting` and books nothing**; **a turn whose
-guard fails after `book_meeting` leaves no live booking and its decision names the cancelled meeting**; **after a
+guard fails after `book_meeting` leaves no live booking and its decision names the cancelled meeting, and a turn whose guard
+fails after a repeated `book_meeting` leaves the earlier booking**; **after a
 `book_meeting`, a run of `schedule.calendars.sync` against the fake makes one create, and after `cancel_meeting` one
 delete**; the tools absent with `schedule.core` off and with the schedule unbound; an id the model adds is dropped; after
 every script every booking's slot was offered in its conversation and no two live holds overlap. Scripted models, one
@@ -82,20 +77,20 @@ test tenants, as TINB3's do. No screen, no browser test. Flakes and timings near
 
 - `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `autobuild/SPEC.md` Q37.53, "Decisions taken by default"
-- `packages/server/src/inbox/ai/tools/definitions.ts`; `inbox/ai/reply/generate.ts` lines 48–55, 87–175 and 188–333; `reply/job.ts` lines 110–200; `reply/commit.ts` lines 175–216; `inbox/ai/model.ts` lines 1–30
+- `packages/server/src/schedule/booking-callers.ts` (the module) and `packages/server/test/schedule/booking-callers.test.ts` lines 1–80
+- `packages/server/src/inbox/ai/tools/definitions.ts`; `inbox/ai/reply/generate.ts` lines 48–55, 87–175 and 188–333; `reply/job.ts` lines 110–200; `inbox/ai/model.ts` lines 1–30
 - `packages/server/test/inbox/ai/tools.test.ts` lines 1–60, `conversations.ts` lines 1–60 (scripted model, test tenants)
-- `packages/server/src/schedule/book.ts` (`bookSlot`, `leadBookings`), `slots.ts`, `calendars/busy.ts`, `calendars/sync.ts` (the run); `packages/scheduling/src/slots.ts` (`pickOffers`), `preference.ts` lines 1–40
 - Source `packages/ai/src/tools/definitions.ts` (the three tools), `engine/tools.ts` lines 130–260
 
 ## Owns
 
-- `packages/server/src/inbox/ai/tools/providers.ts`, `tools/schedule.ts` (new); `inbox/ai/reply/generate.ts`, `reply/job.ts`, `reply/commit.ts` (the wiring above); `inbox/locales/en.json` (additions)
+- `packages/server/src/inbox/ai/tools/providers.ts`, `tools/schedule.ts` (new); `inbox/ai/reply/generate.ts`, `reply/job.ts` (the wiring above); `inbox/locales/en.json` (additions)
 - `packages/server/test/schedule/ai-tools.test.ts` (new) and a support file beside it if needed
-- `THIRD_PARTY.md` (rows), `docs/DECISIONS.md` (lines at the end)
+- `THIRD_PARTY.md` (rows), `docs/DECISIONS.md` (lines at the end); `packages/server/src/schedule/booking-callers.ts` only for a bug proven by a case
 
 ## Do not change
 
-- Every frozen file; TINB3's tests (`packages/server/test/inbox/**`); TSCH's tests; the tests of TSCH2S01–S05a; `packages/server/test/procedures/schedule.test.ts`, `isolation/{jobs,procedures}.test.ts`, `billing-stage/{read-only-display,unclassified}.test.ts`; `TURN_TOOLS`; the prompt (TSCH2S05c); migrations; `e2e/**`.
+- Every frozen file; TINB3's tests (`packages/server/test/inbox/**`); TSCH's tests; the tests of TSCH2S01–S05a2; `packages/server/test/procedures/schedule.test.ts`, `isolation/{jobs,procedures}.test.ts`, `billing-stage/{read-only-display,unclassified}.test.ts`; `TURN_TOOLS`; the prompt (TSCH2S05c); migrations; `e2e/**`.
 
 ## Done when
 
@@ -104,7 +99,7 @@ test tenants, as TINB3's do. No screen, no browser test. Flakes and timings near
   over). The gate reads that line and runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the
   commands below
 - `pnpm test packages/server/test/schedule packages/server/test/inbox/ai` passes, the `TSCH2-KS3` cases of `ai-tools.test.ts` among them
-- no `generateText` or `streamText` in `packages/server/src/schedule` or `packages/server/src/inbox/ai/tools`; `pnpm check:imports`, `pnpm check:no-crm-code` pass; both `TSCH2S05b: reuse existing …` lines are in `docs/DECISIONS.md`
+- no `generateText` or `streamText` in `packages/server/src/schedule` or `packages/server/src/inbox/ai/tools`; no `bookSlot`, `cancelBooking` or `scheduleRecords` in `packages/server/src/inbox/ai/tools`; `pnpm check:imports`, `pnpm check:no-crm-code` pass; the `TSCH2S05b: reuse existing …` line is in `docs/DECISIONS.md`
 - your report has `New test time: <n> s` (vitest JSON reporter, files you added; budget about 15 s; over it a FINDINGS line and bounded cases, never a dropped one)
 
 ## Out of scope
@@ -114,9 +109,9 @@ test tenants, as TINB3's do. No screen, no browser test. Flakes and timings near
 ## For the reviewer (independent: you did not see the work)
 
 This changes what the AI may do with tenant data. Check that the tenant, conversation, lead and mode come only from the
-claim, the context and the run's one runtime row, and the model route is unchanged; that `book_meeting` cannot book an unoffered or busy slot, nor in draft mode; that a refused guard
-leaves no booking; that `cancel_meeting` reaches only this lead's AI bookings; that the provider merge is minimal and keeps
-TINB3's turn unchanged when no provider gives tools; that there is no second model loop. A duplicate of existing code (a
-tool runner, a model call, a slot search or preference parser beside `@erp/scheduling`, a booking path beside `bookSlot`) is
-a MUST finding: replace it with the existing code. Do not read `autobuild/reports/TSCH2S05b.md` before you have formed your
-own findings. Write only your review report: TSCH2S08b records this review's row in `autobuild/FABLE_OWED.md`.
+claim, the context and the run's one runtime row, and the model route is unchanged; that the tools hold no booking rule of
+their own; that nothing books in draft mode; that a refused guard leaves no booking the turn made and cancels no other; that
+the provider merge is minimal and keeps TINB3's turn unchanged when no provider gives tools; that there is no second model
+loop. A duplicate of existing code (a tool runner, a model call, any rule of `booking-callers.ts` written again) is a MUST
+finding: replace it with the existing code. Do not read `autobuild/reports/TSCH2S05b.md` before you have formed your own
+findings. Write only your review report.
