@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TVSP2",
-  "branch": "claude/final-build-tvsp2",
+  "branch": "claude/final-build-tvsp2-b",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnuBYi12xSJ4F4zMYG",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3ADxEFTwcEbVKWKhW",
   "requirements": {
     "QVSP2.1": "Measure first: 3 whole pnpm verify runs (and 1 cold) on this 4-CPU container, each on a clean test database, per phase and per file, CPU idle and import share, every test over 3.5 s, K1/K2 coverage; main's last GitHub verify jobs; what grew since TVSP's readings; a new test-count baseline on this tree; in the step report and docs/KPI_LOG.md",
     "QVSP2.2": "The tests seen timing out or failing on GitHub (records scope-index-review implies, tenant-restore cli capture, server request-path superuser start) are measured under full load (TVSP's harness, with a per-test limit option for a test that declares its own) and repaired by cause where slow or flaky; each passes 20 of 20 runs under load within its own limit; the one sensitive file changed for it (the client API entry) has an independent review",
