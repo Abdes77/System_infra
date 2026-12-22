@@ -327,6 +327,8 @@ describe('GET /api/audit/export: the query', () => {
       [{ ...window, staffOnly: 'yes' }, [{ path: 'staffOnly', code: 'invalid_value' }]],
       [{ ...window, actorUserId: 'me' }, [{ path: 'actorUserId', code: 'invalid_id' }]],
       [{ ...window, action: 'a'.repeat(201) }, [{ path: 'action', code: 'too_long' }]],
+      [{ ...window, action: 'a\0b' }, [{ path: 'action', code: 'invalid_value' }]],
+      [{ ...window, objectKind: '\0' }, [{ path: 'objectKind', code: 'invalid_value' }]],
     ];
     for (const [query, issues] of cases) {
       const res = await refusal(await get(query));
@@ -458,6 +460,27 @@ describe('GET /api/audit/export: the download is in the log', () => {
     const after = await events();
     expect(after).toHaveLength(eventsBefore.length + 1);
     expect(after.at(-1)?.payload).toEqual(detail);
+  });
+
+  it('writes none for a HEAD request, which gets the headers and no row', async () => {
+    const before = (await exportRows()).length;
+    const head = (query: Query, session: TestSession | null) =>
+      app.fetch(
+        new Request(`https://${ws.host}/api/audit/export?${new URLSearchParams(query)}`, {
+          method: 'HEAD',
+          headers: session ? { cookie: session.cookie } : {},
+        }),
+      );
+    const res = await head(window, ws.members.admin.session);
+    expect([res.status, await res.text()]).toEqual([200, '']);
+    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toContain('attachment');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    // The checks are those of the download.
+    expect((await head(window, null)).status).toBe(401);
+    expect((await head(window, ws.members.viewer.session)).status).toBe(403);
+    expect((await head({}, ws.members.admin.session)).status).toBe(422);
+    expect(await exportRows()).toHaveLength(before);
   });
 
   it('names the staff member of a support session', async () => {

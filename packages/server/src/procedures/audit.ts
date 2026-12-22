@@ -86,6 +86,10 @@ export function auditFilterIssues(
   if (given.actorUserId !== undefined && !UUID.test(given.actorUserId)) {
     issues.push({ path: 'actorUserId', code: 'invalid_id' });
   }
+  // PostgreSQL refuses a NUL character in a parameter; no row's text holds one.
+  for (const path of ['action', 'objectKind'] as const) {
+    if (given[path]?.includes('\0')) issues.push({ path, code: 'invalid_value' });
+  }
   return issues;
 }
 

@@ -530,12 +530,27 @@ export interface AuditCursor {
 export const encodeAuditCursor = (atText: string, id: string): string =>
   Buffer.from(JSON.stringify([atText, id])).toString('base64url');
 
+/** `at` as the database prints it, or an ISO time: year, month, day, then the time and its zone. */
+const CURSOR_AT =
+  /^(\d{4})-(\d{2})-(\d{2})[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?(Z|[+-](0\d|1[0-4])(:?[0-5]\d){0,2})$/;
+
+/**
+ * True when the database reads `text` as a time. `Date.parse` alone is wider: it takes a comment
+ * in brackets (with any character in it) and a 30 February, which PostgreSQL refuses.
+ */
+function isCursorTime(text: string): boolean {
+  const [, year, month, day] = CURSOR_AT.exec(text) ?? [];
+  if (!year || !month || !day || year === '0000') return false;
+  const date = new Date(`${year}-${month}-${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(8, 10) === day;
+}
+
 /** The position an opaque cursor names, or null when it is no cursor of this reader. */
 export function decodeAuditCursor(cursor: string): AuditCursor | null {
   try {
     const [at, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[];
     if (typeof at !== 'string' || typeof id !== 'string' || !UUID.test(id)) return null;
-    if (Number.isNaN(Date.parse(at))) return null;
+    if (!isCursorTime(at)) return null;
     return { at, id };
   } catch {
     return null;

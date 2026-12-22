@@ -75,6 +75,10 @@ export const auditList = impl.audit.list.handler(async ({ input, context, errors
   const filter = input.filter ?? {};
   if (!validDate(filter.from)) issues.push({ path: 'filter.from', code: 'invalid_date' });
   if (!validDate(filter.to)) issues.push({ path: 'filter.to', code: 'invalid_date' });
+  // PostgreSQL refuses a NUL character in a parameter; no row's text holds one.
+  for (const key of ['action', 'objectKind', 'actor'] as const) {
+    if (filter[key]?.includes('\0')) issues.push({ path: `filter.${key}`, code: 'invalid_value' });
+  }
   const cursor = input.cursor === undefined ? null : decodeAuditCursor(input.cursor);
   if (input.cursor !== undefined && !cursor) {
     issues.push({ path: 'cursor', code: 'invalid_cursor' });

@@ -349,6 +349,46 @@ Residual risks of the portal sign-in, accepted:
 - The audit rows of `portal.profileSet` name the portal user in `actor_user_id`, a column that
   otherwise holds members (DECISIONS, T20AS10); readers that resolve it to a member find nobody.
 
+## Staff access and the tenant's audit log (track T12G)
+
+Added by track T12G (design `docs/design/part-12.md`, 2.28 and 5.4, without the grants the owner
+dropped; tenancy.md §1.4, §1.5, §3, §5.3). What is new: the redeem of a support link asks whether
+its staff member may still sign in; every staff request that opens a tenant database first writes
+a row in that tenant's own audit log; the tenant's admins (feature `audit.log`, grant
+`manageMembers`) read and export that log. So asset 5 above, the audit log "readable by staff
+only", and the client role's "`INSERT` only on `audit_log_v2`" in the track T11A table describe the
+time before this track. Actors: a staff member who was disabled or lost `support.signin`, a staff
+member who looks at a tenant unseen, a tenant admin whose role hides fields, another tenant, code
+running as `erp_client`.
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| Support link to tenant session (track T12G) | a staff member is disabled, or loses `support.signin`, and still enters by a link made just before, or by a redeem or a start already running | the shared staff-change lock and the fresh rights in `support.start`; `endSupportAccess` in the commit of the change; `handoff_staff_allowed` twice in the redeem, each time behind the shared lock. What remains is in "What is accepted" | `packages/server/test/support/staff-access-flow.test.ts`, `packages/server/test/support/redeem-staff-check.test.ts`, `packages/server-admin/test/support/start-lock.test.ts` |
+| `platform_api.handoff_staff_allowed` (track T12G) | the client role, which may call this definer function, learns about staff or about another tenant's support sign-ins | it answers one boolean and never null, changes nothing and has no tenant argument: true only for a `support` hand-off whose staff member may sign in now; false alike for an unknown id, a tenant's or user's id, a `self` hand-off and a refused staff member. The caller must already know the hand-off's id (a version 7 UUID, mostly random; a tenant's own rows name only its own hand-offs), and then learns one bit about that staff member, no name, tenant or user. The redeem asks only after it compared the hand-off's tenant with the host's | `packages/server/test/isolation/audit-log.test.ts`, `packages/server/test/support/redeem-staff-check.test.ts`, `packages/server/test/isolation/client-functions.test.ts` |
+| Staff API to tenant database (track T12G) | a staff member exports a tenant, reads its configuration, log or storage, changes its configuration, upgrades it or handles its jobs, and the tenant never knows | `staffTenantDb` is the way a staff request opens a tenant database: it commits the row `staff_access.<access>` (the staff member's id and display name, never an email; the procedure) in the tenant's log, then hands the database out. Fail closed: without the row the call throws and nothing was read. One row per request and tenant. `tenantRestore.*` logs through its own change before it reads. A source guard fails on any other place that opens a tenant database | `packages/server-admin/test/tenant-access/logged.test.ts`, `packages/server/test/support/staff-access-flow.test.ts`, `packages/server/test/isolation/audit-log.test.ts` |
+| Client role to the audit log (track T12G) | a request of tenant A reads B's rows, by a filter, a cursor of B or the export; code of the client app changes the log | `erp_client` holds `SELECT` and `INSERT` on both log tables and nothing more; forced row-level security binds each read to the tenant of the transaction, and the reader names the tenant too; staff names come from the tenant's own rows, never from staff tables | `packages/server/test/isolation/audit-log.test.ts`, `packages/db/test/logs/reader.test.ts`, `packages/db/test/contract/write-path.test.ts` (§5.3) |
+| Record details in the log (track T12G) | an admin whose role hides a field, or who cannot read a record, finds its values in the log or the export | every row of a record, and of a booking's hold, passes the record store's re-check with the reader's access now: hidden fields are cut, a record or type they cannot read gives `{}`. `audit.list` and the export share the code | `packages/server/test/procedures/audit.test.ts`, `packages/server/test/procedures/audit-export.test.ts`, `packages/server/test/isolation/audit-log.test.ts` |
+| The export (track T12G) | the whole log leaves the workspace unseen; another site makes an admin's browser start exports in their name; a cell runs as a formula | the checks of `audit.list`; the row `audit.export` (who, window, format, filters) is committed before the first byte, and without it nothing is sent; at most 366 days; a request another hostname started is refused; a `HEAD` request reads and records nothing; cells are neutralised | `packages/server/test/procedures/audit-export.test.ts` |
+
+Staff reads of a tenant database that write no row, and why:
+
+- `tenants.get`, the template usage of `templates.*` and `upgrades.candidates` read the published
+  version and its template pins only, no record and no log row; so does the fleet health tick,
+  which no staff member starts.
+- `tenants.delete` deletes the log with the tenant; `platform.staff_audit` keeps the record.
+- The phases of a tenant restore run in the worker; the request that started them is logged.
+- `isolation.run` checks grants and policies and reads no tenant's rows.
+
+Track T12H takes the staff API's reach into tenant databases away.
+
+Residual risks, accepted:
+
+- A row whose detail is `{}` still shows who did what to which record id and when.
+- Inside a support session the tenant's log holds the start and every change, with both identities;
+  what the staff member only reads there leaves no row of its own.
+- Any database role may take an advisory lock, so code that runs as `erp_client` could hold the
+  staff-change lock and make staff changes, support starts and redeems wait. It gains no access.
+
 ## What is accepted
 
 - F-01: the owner decided on 7 December 2026 to fix it before launch, changing the frozen
@@ -362,7 +402,22 @@ Residual risks of the portal sign-in, accepted:
 - Custom domains (R61) are built (S097), but three safety rules of the design (a pending request
   holds a name, an hourly check, deactivation after about 48 hours of failure) are not; they are
   added before launch (`docs/HUMAN_TODO.md` item 1.10).
-- `support.start` takes no staff lock, so a request already in flight when a disable commits can still create one support hand-off (valid 60 s). Accepted until track T12G replaces the flow with its grant flow.
+- Support sign-in and a staff member who loses the right to it (T12GS01): `support.start` takes the
+  staff-change lock in its shared form and re-reads the caller's rights inside it, so a start
+  waits for a running staff change and is then refused, and a change waits for a running start and
+  then deletes its hand-off (`endSupportAccess`). The redeem asks `handoff_staff_allowed` before it
+  writes the `staff_access` row, and again after it created the session; on false it deletes the
+  session and sends no cookie. Each question first takes the same lock, shared, so it waits for a
+  change that is still running and sees what that change committed. What remains, accepted:
+  - A disable (or a role change that takes `support.signin` away) that commits after the second
+    check finds a support session. Its deletion is `endSupportAccess`'s, in that same commit: no
+    session survives the change's commit. Until that commit the session works, and a request that
+    read it just before may still finish.
+  - When the second check refuses, the `staff_access` row, its audit row and the email to the admins
+    stay: the tenant is told of a sign-in that was attempted and got no session.
+  - A staff user or role changed outside the staff API (SQL by hand, or `ensureStaffUser`, which the
+    seed uses) takes no lock and calls no `endSupportAccess`: the redeem still refuses their
+    unused links, but a session that is already open lasts until its one-hour end.
 - Reference exchange rates (track T14R, design part 14 section 5 item 1): code running as the
   client role can still insert plausible wrong rates (within 50 % of the day before) into
   `platform.fx_rates` for a weekday not stored yet, plant a row for a weekday the ECB did not

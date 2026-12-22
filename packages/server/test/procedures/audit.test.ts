@@ -237,6 +237,15 @@ describe('audit.list: who may call it', () => {
     expect(cursor.data.data?.issues).toEqual([{ path: 'cursor', code: 'invalid_cursor' }]);
     const id = await list({ actorUserId: 'me' });
     expect(id.data.data?.issues).toEqual([{ path: 'actorUserId', code: 'invalid_id' }]);
+    // A character PostgreSQL refuses in a text is an answer, not a failed statement.
+    const nul = await list({ action: 'a\0b', objectKind: '\0' });
+    expect([nul.status, nul.data.data?.issues]).toEqual([
+      422,
+      [
+        { path: 'action', code: 'invalid_value' },
+        { path: 'objectKind', code: 'invalid_value' },
+      ],
+    ]);
     for (const limit of [0, 101]) expect((await list({ limit })).status).toBeLessThan(500);
     expect((await list({ limit: 101 })).status).toBeGreaterThanOrEqual(400);
   });

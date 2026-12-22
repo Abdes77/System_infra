@@ -348,13 +348,25 @@ describe('platform_api.handoff_staff_allowed, asked as erp_client with A set', (
   });
 
   it("answers one boolean and nothing else for B's support hand-off", async () => {
-    const handoff = await supportHandoff(b.tenantId, bOwner.userId, await staffMember());
+    const staffId = await staffMember();
+    const handoff = await supportHandoff(b.tenantId, bOwner.userId, staffId);
     const rows = await ask(handoff.id);
     expect(rows).toHaveLength(1);
     expect(Object.keys(rows[0] as object)).toEqual(['handoff_staff_allowed']);
-    // One bit about the staff member, none about B's tenant, user or staff.
-    expect(typeof rows[0]?.handoff_staff_allowed).toBe('boolean');
+    // One bit about the staff member, none about B's tenant, user or staff. It is true while they
+    // may sign in, so the `false` of the ids above is an answer about those ids.
+    expect(rows[0]?.handoff_staff_allowed).toBe(true);
+    await withConn('migrator', 'platform', (c) =>
+      c.query('update staff."user" set banned = true where id = $1::uuid', [staffId]),
+    );
+    expect(await ask(handoff.id)).toEqual([{ handoff_staff_allowed: false }]);
   });
+});
+
+/** A window with every row of the last day, up to a minute from now. */
+const span = () => ({
+  from: new Date(Date.now() - 86_400_000).toISOString(),
+  to: new Date(Date.now() + 60_000).toISOString(),
 });
 
 describe('audit.list in A, with rows of both tenants', () => {
@@ -370,6 +382,7 @@ describe('audit.list in A, with rows of both tenants', () => {
       ['the object kind', { objectKind: KIND }],
       ['staff only', { staffOnly: true }],
       ["staff only, B's user", { staffOnly: true, actorUserId: bOnlyUser }],
+      ['a time window', span()],
     ];
     for (const [what, filter] of filters) {
       expect((await walkB(filter)).length, `B holds rows: ${what}`).toBeGreaterThan(0);
@@ -408,12 +421,6 @@ describe('audit.list in A, with rows of both tenants', () => {
   });
 });
 
-/** The window of the exports: every row of the last day, up to a minute from now. */
-const span = () => ({
-  from: new Date(Date.now() - 86_400_000).toISOString(),
-  to: new Date(Date.now() + 60_000).toISOString(),
-});
-
 const download = (
   query: Record<string, string>,
   session: TestSession,
@@ -448,9 +455,25 @@ async function exported(
 
 describe("the export on A's host", () => {
   it('holds no row of B in either format, with any filter', async () => {
-    // B's own export holds its rows: the same window has them.
-    const theirs = await download({ ...span(), format: 'jsonl' }, bOwner, b.host);
-    expect(await theirs.text()).toContain(B_MARK);
+    const filters: Record<string, string>[] = [
+      { actorUserId: bOnlyUser },
+      { actorUserId: a.members.admin.userId },
+      { action: PLANT },
+      { action: ONLY_B },
+      { objectKind: KIND },
+      { staffOnly: 'true' },
+    ];
+    // B's own export holds its rows, for the window alone and under each filter.
+    for (const filter of [{}, ...filters]) {
+      const theirs = await download({ ...span(), ...filter, format: 'jsonl' }, bOwner, b.host);
+      expect(theirs.status).toBe(200);
+      const planted = (await theirs.text())
+        .split('\n')
+        .filter((line) => line !== '')
+        .map((line) => JSON.parse(line) as Item)
+        .filter((i) => i.objectId.startsWith(B_MARK));
+      expect(planted.length, `B exports rows: ${JSON.stringify(filter)}`).toBeGreaterThan(0);
+    }
     for (const format of ['csv', 'jsonl'] as const) {
       const whole = await exported(format);
       expectNothingOfB(whole.items, format);
@@ -458,14 +481,7 @@ describe("the export on A's host", () => {
       expect(whole.items.map((i) => i.objectId)).toEqual(
         expect.arrayContaining(['a-both', 'a-staff', 'a-older', 'a-oldest']),
       );
-      for (const filter of [
-        { actorUserId: bOnlyUser },
-        { actorUserId: a.members.admin.userId },
-        { action: PLANT },
-        { action: ONLY_B },
-        { objectKind: KIND },
-        { staffOnly: 'true' },
-      ] as Record<string, string>[]) {
+      for (const filter of filters) {
         const part = await exported(format, filter);
         const what = `${format} ${JSON.stringify(filter)}`;
         expectNothingOfB(part.items, what);
@@ -477,6 +493,10 @@ describe("the export on A's host", () => {
   it("is 401 for a session of B and refused to A's member without manageMembers", async () => {
     const exportsIn = async () => (await walkA({ action: 'audit.export' })).length;
     const before = await exportsIn();
+    // Both sessions are alive on B, so the 401 below is about the workspace.
+    for (const session of [bShared, bOwner]) {
+      expect((await app.as(session, b.host).call('me.get')).status).toBe(200);
+    }
     // The same person as A's admin, signed in to B; and B's owner.
     for (const session of [bShared, bOwner]) {
       for (const format of ['csv', 'jsonl']) {

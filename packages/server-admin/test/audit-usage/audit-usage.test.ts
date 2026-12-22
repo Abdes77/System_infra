@@ -157,6 +157,19 @@ describe('audit.list', () => {
     expect((await staff.call('audit.list', { tenantId: 'x' }, owner.cookie)).status).toBe(422);
     expect((await list({ cursor: 'nope' })).status).toBe(422);
     expect((await list({ filter: { from: 'yesterday-ish' } })).status).toBe(422);
+    // A character PostgreSQL refuses in a text is an answer, not a failed statement.
+    const nul = await list({ filter: { action: '\0', objectKind: 'a\0', actor: '\0a' } });
+    expect([nul.status, nul.data]).toMatchObject([
+      422,
+      {
+        data: {
+          issues: ['action', 'objectKind', 'actor'].map((key) => ({
+            path: `filter.${key}`,
+            code: 'invalid_value',
+          })),
+        },
+      },
+    ]);
     expect((await staff.call('audit.list', { tenantId: newId() }, owner.cookie)).status).toBe(404);
   });
 

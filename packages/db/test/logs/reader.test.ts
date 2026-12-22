@@ -265,6 +265,23 @@ describe('readAuditPage', () => {
     const id = newId();
     const good = Buffer.from(JSON.stringify([AT, id])).toString('base64url');
     expect(decodeAuditCursor(good)).toEqual({ at: AT, id });
+    const at = (text: string) =>
+      decodeAuditCursor(Buffer.from(JSON.stringify([text, id])).toString('base64url'));
+    // As the database prints it, in any session time zone.
+    for (const text of ['2026-03-03 03:03:03.333333+00', '2024-02-29 23:59:59-03:30']) {
+      expect(at(text), text).toEqual({ at: text, id });
+    }
+    // Times `Date.parse` takes and PostgreSQL refuses.
+    for (const text of [
+      '1 Jan 2026 (\0)',
+      '2026-01-01 00:00:00+00 (x)',
+      '2026-02-30 00:00:00+00',
+      '2026-13-01 00:00:00+00',
+      '0000-01-01 00:00:00+00',
+      '+012026-01-01T00:00:00Z',
+    ]) {
+      expect(at(text), text).toBeNull();
+    }
     expect(auditDateOf('2026-01-01')).toBe(Date.parse('2026-01-01'));
     expect(auditDateOf('yesterday-ish')).toBeNull();
     expect(auditDateOf('+012000-01-01T00:00:00Z')).toBeNull();

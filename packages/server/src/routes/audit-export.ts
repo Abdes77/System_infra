@@ -204,9 +204,19 @@ export function mountAuditExport(app: Hono<AppEnv>, path: string, deps: Authoriz
     const read = readQuery(c);
     if ('issues' in read) return fail(c, 'VALIDATION', { issues: read.issues });
     const { query } = read;
+    const requestId = c.get('requestId');
+    // The UTC days of the window: a time's colons do not belong in a file name.
+    const day = (text: string) => new Date(auditDateOf(text) as number).toISOString().slice(0, 10);
+    const headers = {
+      'content-type': FORMATS[query.format],
+      'content-disposition': `attachment; filename="audit-${day(query.from)}-${day(query.to)}.${query.format}"`,
+      'x-request-id': requestId,
+    };
+    // Hono answers HEAD with this handler: it asks for the headers only. No row of the log leaves,
+    // so none is read and no export is recorded.
+    if (c.req.method === 'HEAD') return new Response(null, { status: 200, headers });
 
     await recordExport(t, query);
-    const requestId = c.get('requestId');
     const filter = auditFilterOf({ from: query.from, to: query.to, ...query.filters });
     const body = await exportBody(t, filter, query.format, (error) => {
       // The app's `onError` does not see a failure after the answer began.
@@ -214,15 +224,6 @@ export function mountAuditExport(app: Hono<AppEnv>, path: string, deps: Authoriz
         .then(() => deps.report?.(error, { requestId }))
         .catch(() => {});
     });
-    // The UTC days of the window: a time's colons do not belong in a file name.
-    const day = (text: string) => new Date(auditDateOf(text) as number).toISOString().slice(0, 10);
-    return new Response(body, {
-      status: 200,
-      headers: {
-        'content-type': FORMATS[query.format],
-        'content-disposition': `attachment; filename="audit-${day(query.from)}-${day(query.to)}.${query.format}"`,
-        'x-request-id': requestId,
-      },
-    });
+    return new Response(body, { status: 200, headers });
   });
 }
