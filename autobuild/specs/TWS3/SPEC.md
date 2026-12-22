@@ -3,7 +3,7 @@
 Part 45 (`docs/design/part-45.md`, sections 7, 11, 13). Asks a visitor once, clearly; keeps an identifier and visits only after a yes; and tells for each lead which visit and which advertisement brought it.
 
 Step ids are `TWS3S01` and so on; requirement ids `Q45.<n>`. Migrations 4520 to 4529. Feature key `sites.tracking`. Branch `claude/final-build-tws3`.
-Needs: TWS1 and TADI in `main`. Steps S01 to S06 need TWS1 only. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+Needs: TWS1, TWS18 and TADI in `main`. Steps S01 to S06 need TWS1 and TWS18 only. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
 sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
@@ -20,12 +20,14 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 ```ts
 export interface SiteOutcome {
   siteId: string; versionId: string; pageKey: string; sectionId: string;
-  kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string; recordId: string;
+  kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
   visitorId: string | null; amount: { minor: number; currency: string } | null;
   landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
-}
+}   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
 // one row per (kind, recordId); event site.outcome.recorded { id }
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+  customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
 `packages/server/src/sites/visitor.ts` (TWS1; everyone is `null` until TWS3 sets a reader):
@@ -36,15 +38,18 @@ export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor 
 export function setVisitorReader(read: typeof visitorOf): void;
 ```
 
-The door of every public endpoint (`packages/server/src/sites/door/`, TWS8):
+The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
 
 ```ts
 export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number }
+export interface Ticket { id: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket, the command id of what is sent
 export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
-  | { ok: true; body: FormValues; ticket: { versionId: string; pageKey: string; sectionId: string } }
-  | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }>;
-export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; commandId: string; person: { name: string; email: string | null; phone: string | null }; answers: EntryAnswer[]; visitor: SiteVisitor | null; landingUrl: string | null }): Promise<{ entryId: string }>;
+  | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
+  | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
+  | { ok: false; status: 200; code: 'confirm'; ticket: string }>;       // no script: show what was typed with a fresh ticket
 ```
+
+Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket` (`no-store`) when a field is first touched.
 
 ## Rules that hold for every step
 
@@ -53,7 +58,9 @@ export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; com
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -66,15 +73,15 @@ export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; com
 
 - **Q45.301 Tables.** 4520 `tenant.site_visitors`: `id`, `site_id`, `token_hash`, `marketing`, `landing`, `referrer_host`, `landed_at`, `country`, `stage`, `skipped jsonb`, `last_seen_day`. 4521 `tenant.site_consents` (insert only): `id`, `site_id`, `visitor_id`, `at`, `statistics`, `marketing`, `wording`, `language`. 4522 `tenant.site_beacons` (`transient`):
   `id`, `site_id`, `visitor_id`, `version_id`, `page_key`, `at`. 4523 `tenant.site_visits`: `id`, `site_id`, `visitor_id`, `started_at`, `ended_at`, `pages int`, `first_page`, `landing_page`, `utm jsonb`, `platform`, `outcome`. 4524 `tenant.site_days`: per site, day, page and version: visits, views, outcomes, sums.
-- **Q45.302 The question** in the page's language, from the catalog: two purposes (*statistics and improvement*, *advertising*), "Accept", "Refuse" and "Choose" alike and on one layer, nothing ticked, no blocking of the page, reachable by keyboard, a footer link to change it. It works without script as a form. `Sec-GPC: 1` counts as a refusal. Again after 12 months, after a
+- **Q45.302 The question** in the page's language, from the catalog: two purposes (*statistics and improvement*, *advertising*), "Accept", "Refuse" and "Choose" alike and on one layer, nothing ticked, no blocking of the page, reachable by keyboard, a footer link to change it. The question is asked by the script. Without script there is no beacon and nothing to ask for: the footer link leads to `GET /_s/c`, a `no-store` page that shows the present answer and can change it. `Sec-GPC: 1` counts as a refusal. Again after 12 months, after a
   refusal after 6, or when `wording` changes.
-- **Q45.303 Cookies.** `__Host-vs_c` (the answer, only after one); `__Host-vs_v` (32 random bytes, only with *statistics*, 180 days, not prolonged; the database holds the hash). `Secure`, `HttpOnly`, `SameSite=Lax`. Without consent nothing else is stored or read, and no beacon is sent.
-- **Q45.304 Answers.** `POST /_s/c` through `openDoor`: one `commitChange` (visitor, consent, landing). The landing address comes from the page only with *advertising*; with *statistics* alone only `utm` values and the path.
-- **Q45.305 Beacons.** `POST /_s/v` `{ page, version }`: at most 60 a minute a visitor; writes one row to `site_beacons` by `tenant_fn.site_beacon`, without audit row. The exception to "writes only through `commitChange`" is one line in `docs/DECISIONS.md` with its reason (one audit row per page view) and is in the review.
+- **Q45.303 Cookies.** `__Host-vs_c` (the answer and the text's version, only after an answer; **readable by our script**, because kept pages are the same for all and the script must know whether to ask and whether it may send; it identifies nobody); `__Host-vs_v` (32 random bytes, only with *statistics*, 180 days, not prolonged; the database holds the hash). `HttpOnly`. Both `Secure`, `SameSite=Lax`. The server trusts only `__Host-vs_v` and its row. Without consent nothing else is stored or read, and no beacon is sent.
+- **Q45.304 Answers.** `POST /_s/c` through `openDoor`: one `commitChange` (visitor, consent, landing). The landing address comes from the page only with *advertising*; with *statistics* alone only `utm` values and the path. The same change calls the list `onConsent(tx, { visitor, versionId, pageKey, fresh })`, into which TWS6 puts its draw.
+- **Q45.305 Beacons.** `POST /_s/v` `{ page, version }`: at most 60 a minute a visitor; writes one row to `site_beacons` by one named helper in `packages/db` (`insertBeacon`, a plain insert as the tenant), without audit row. The exception to "writes only through `commitChange`" is one line in `docs/DECISIONS.md` with its reason (one audit row per page view) and is in the review.
 - **Q45.306 Folding.** Job `sites.visits`, every minute for tenants that have beacons: at most 5,000 rows, read with `for update skip locked`, folded and deleted **in one `commitChange`** with one audit row. A visit ends after 30 minutes of silence. A list `onVisitsFolded(tx, rows)` lets TWS6 add its units.
 - **Q45.307 The reader** `setVisitorReader`: cookie → hash → visitor of this site, kept 60 s.
 - **Q45.308 Origin of an outcome.** Job on `site.outcome.recorded`: `recordOrigin` with `website_form`, `website_booking` or `website_sale` (new entries in `sources.json`), source key = the outcome's id, `granted` only with *advertising*, else `denied`; then `landing` of the outcome is emptied. The visit gets its `outcome`.
-- **Q45.309 Taking it back.** `/_s/c` with a refusal, or a request through the tenant: visitor and visits deleted, `visitor_id` of outcomes emptied, `setOriginConsent(…, 'denied')` for their records, both cookies ended; the consent rows stay as proof without the token.
+- **Q45.309 Taking it back.** `/_s/c` with a refusal, or a request through the tenant: visitor and visits deleted, `visitor_id` of outcomes emptied, `visitor_id` of entries emptied, `setOriginConsent(…, 'denied')` for their records, `__Host-vs_v` ended; `__Host-vs_c` now holds the refusal, so that the question does not come back at once. The consent rows stay as proof.
 - **Q45.310 Kept**: beacons a day, visits 90 days (13 months with an outcome), consents 25 months, sums as long as the site. The cleaning is spread by tenant over the day.
 - **Q45.311 Never**: the visitor's address in a row or log, a fingerprint, a script or picture of another company.
 
@@ -82,7 +89,7 @@ export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; com
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS11 consent | 5,000 generated visits without, with and with withdrawn consent, with and without script: 0 cookies beyond those named, 0 rows or beacons without consent, 0 rows left after withdrawal | `node tools/kpi/sites.mjs --only KWS11 --gate` |
+| KWS11 consent | 5,000 generated visits without, with and with withdrawn consent, with and without script: 0 cookies beyond those named, 0 rows or beacons without consent, 0 rows of the visitor left after withdrawal, `site_consents` apart; the question not asked again too early | `node tools/kpi/sites.mjs --only KWS11 --gate` |
 | KWS12 visits at scale | 10 million beacons of 5,000 tenants with killed jobs: every beacon in exactly one visit; p95 at most 5 s a tenant and tick | `… --only KWS12 --gate` (10,000 in `pnpm verify`) |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
@@ -119,7 +126,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TWS3S01 | Tables | build | 4520 to 4524, the working table and its function | opus, high | opus, high | Q45.301, Q45.305 |
+| TWS3S01 | Tables | build | 4520 to 4524, the working table and its helper | opus, high | opus, high | Q45.301, Q45.305 |
 | TWS3S02 | The question | build | dialog with and without script | opus, high | opus, high | Q45.302 |
 | TWS3S03 | Answers and cookies | build | `/_s/c`, the reader | opus, high | opus, high | Q45.303, Q45.304, Q45.307 |
 | TWS3S04 | Beacons | build | script and route | sonnet, medium | opus, high | Q45.305, Q45.311 |

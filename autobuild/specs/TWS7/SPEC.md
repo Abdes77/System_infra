@@ -34,7 +34,7 @@ A part of a site (`@erp/site`, TWS7), one folder `packages/site/src/parts/<key>/
 
 ```ts
 export interface PartDef<C> {
-  key: string; feature: string | null; variants: readonly string[];
+  key: string; feature: string | null; entitlement: string | null; variants: readonly string[];
   schema: z.ZodType<C>;
   data: readonly string[];            // loaders the server fills before rendering
   script: string | null;              // module of the browser script; all scripts together at most 15 kB gzip
@@ -42,6 +42,9 @@ export interface PartDef<C> {
   render(input: PartRenderInput<C>): ReactElement;  // { content, variant, language, data, base }
 }
 ```
+
+Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
+`registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
 A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
@@ -53,7 +56,9 @@ the example sites, which KWS1 and KWS2 measure.
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -67,9 +72,9 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.701 The document.** `src/doc.ts`: `SiteDoc`, `SitePage`, `SiteSection`, `SiteLegal`, `SiteDesign`, `Text` exactly as below, with Zod
   schemas and limits: 40 pages, 30 sections a page, 5 languages, 12 entries in `nav` and `footer`, 400 kB as JSON. Unknown members are refused.
 - **Q45.702 Parts.** `definePart` and `PARTS` (contract below). A part is code of ours; a document can only name it.
-- **Q45.703 The check.** `checkSite(doc: unknown, options: { features: readonly string[]; imageIds: ReadonlySet<string> }): { ok: true; doc: SiteDoc;
+- **Q45.703 The check.** `checkSite(doc: unknown, options: { features: readonly string[]; entitlements: readonly string[]; imageIds: ReadonlySet<string> }): { ok: true; doc: SiteDoc;
   notes: SiteProblem[] } | { ok: false; problems: SiteProblem[] }`, `SiteProblem = { path: string; code: string }`. Refused: a broken schema; an unknown part or
-  variant, or one whose feature is missing; a path twice, not matching `^/[a-z0-9/-]{0,120}$` or starting with `/_s`; an address other than
+  variant, or one whose feature or entitlement is missing; a path twice, not matching `^/[a-z0-9/-]{0,120}$` or starting with `/_s`; an address other than
   `https:`, `mailto:`, `tel:` or a page key; a picture without a text alternative or not in `imageIds`; a colour pair in use with a contrast under
   4.5 to 1 (3 to 1 for large text and controls); missing company name, address or e-mail; no page with the part `legal` and none with the
   privacy text; a text over its slot's length; a missing default language. It never throws.
@@ -82,9 +87,9 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.706 Structured data.** `schema.org` JSON-LD (types from `schema-dts`): the business, opening hours, breadcrumbs, questions and answers. Written with
   `<` as an escape, so that no text can end the script element. Ratings are never written.
 - **Q45.707 The twelve parts of presentation**: `hero`, `text`, `services`, `gallery`, `team`, `quotes`, `faq`, `area`, `hours`, `contact`, `cta`, `legal`, two or three variants each.
-  A map is a link, never an embedded one. `legal` holds the legal details and the base privacy text of the catalog, filled from `SiteLegal`.
+  `hours` and `contact` show what stands in the document; their data name `profile.current` lets the server put in newer values of the tenant's own (TWS4). A map is a link, never an embedded one. `legal` holds the legal details and the base privacy text of the catalog, filled from `SiteLegal`.
 - **Q45.708 The browser script.** `src/client/`: a loader that starts only the modules the page names; built by `pnpm build:site-script` into one file, at most
-  15 kB gzip with the modules of all parts (a check fails above). This track ships the loader and the navigation menu.
+  15 kB gzip with the modules of all parts (a check fails above). The chat is a second file, loaded only when the visitor opens it, at most 25 kB, with its own check. This track ships the loader and the navigation menu.
 - **Q45.709 Help for the others.** `canonicalSite(doc): string` (stable order, for the hash made on the server); `diffSites(a, b): SiteChange[]` by section id;
   `applySiteChanges(doc, changes): SiteDoc` with `replaceText`, `replaceContent`, `setVariant`, `addSection`, `removeSection`, `moveSection`, `addPage`, `removePage`, `setDesign`:
   what is not named stays the same, byte for byte.

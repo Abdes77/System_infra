@@ -19,8 +19,8 @@ The contract for callers:
 ```ts
 export interface PaymentPurpose { key: string; paid(tx: TenantWriteTx, p: PaymentRow): Promise<void>; expired(tx: TenantWriteTx, p: PaymentRow): Promise<void>; refunded(tx: TenantWriteTx, p: PaymentRow, amountMinor: number): Promise<void> }
 export function definePaymentPurpose(p: PaymentPurpose): PaymentPurpose;
-export function startPayment(db: TenantDb, input: { purpose: string; referenceId: string; commandId: string; currency: string;
-  lines: { name: string; quantity: number; unitMinor: number }[]; email: string | null; automaticTax: boolean; successUrl: string; cancelUrl: string }): Promise<{ paymentId: string; url: string }>;
+export function preparePayment(tx: TenantWriteTx, input: { purpose: string; referenceId: string; commandId: string; currency: string;
+  lines: { name: string; quantity: number; unitMinor: number }[]; email: string | null; automaticTax: boolean; successUrl: string; cancelUrl: string }): Promise<{ paymentId: string; payUrl: string }>;
 export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: string; amountMinor: number; commandId: string }): Promise<PaymentRow>;
 ```
 
@@ -31,7 +31,9 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -45,11 +47,11 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
 - **Q45.901 Accounts.** Platform 4530 `platform.payment_accounts`: `tenant_id` primary key, `provider`, `account_id` unique, `state` (`open`, `ready`, `limited`, `closed`), `updated_at`; reached through `platform_api.payment_account_*` only.
 - **Q45.902 Connecting.** `payments.account.get|connect|disconnect` (feature `payments.tenant`, grant `customize`; `connect` needs a fresh sign-in): Stripe's own pages collect everything; we store the id and what it may do. An account is never moved to another tenant.
 - **Q45.903 Payments.** Tenant 4531 `tenant.payments`: `id`, `purpose`, `reference_id`, `amount_minor`, `currency`, `state` (`started`, `paid`, `expired`, `refunded`, `partly_refunded`, `disputed`), `session_id`, `intent_id`, `account_id`; 4532 `tenant.payment_events`: primary key `(tenant_id, event_id)`.
-- **Q45.904 Starting.** `startPayment(db, input): Promise<{ paymentId; url }>` (below): called outside a transaction, with our payment id as Stripe's idempotency key; the row exists before the call; a repeated call gives the same page. Amounts are whole minor units and at least Stripe's minimum.
+- **Q45.904 Starting.** `preparePayment(tx, input)` (below) writes the row inside the caller's own change and calls nobody. It answers with an address on the **client app**, `/api/pay/<token>` (32 random bytes, stored as a hash). That route opens Stripe's page for the stored row, with our payment id as Stripe's idempotency key, and sends the browser on; opened twice, it is the same page. So the app of the public sites never holds the key that can act on every connected account. Amounts are whole minor units and at least Stripe's minimum.
 - **Q45.905 Events.** `POST /api/hooks/payments` on the client app: signature; `account` → tenant; the session or intent must belong to a payment **of that tenant**; then one `commitChange` that stores the event id, moves the state and calls the purpose's handler in the same transaction. A
   failure stores nothing, so Stripe's repeat works. Late, repeated and swapped events end in the same state. Amount and currency must equal ours, else state stays and an alarm is raised.
 - **Q45.906 Looking again.** A job asks Stripe about payments `started` for over 30 minutes and once a day about yesterday's, so that a lost event is found.
-- **Q45.907 Refunds.** `refundPayment(db, actor, { paymentId, amountMinor, commandId })`: never more than was paid, also with two calls at once; a grant of its own, `payments.refund`.
+- **Q45.907 Refunds.** `refundPayment(db, actor, { paymentId, amountMinor, commandId })`: never more than was paid, also with two calls at once; the grant `customize` and a fresh sign-in (the list of grants is a frozen contract; a grant of its own is not worth changing it).
 - **Q45.908 Never.** No card data, no key and no full event in logs, audit rows or answers. The platform takes no fee; the field for one (`application_fee_amount`) is not sent.
 - **Q45.909 Switched off** for a tenant: no new payment starts; events of running ones are still worked off.
 
@@ -66,7 +68,7 @@ Nothing until `payments.tenant` is on and the tenant has connected an account.
 
 ## Independent review
 
-**Fable, high** (code that moves money): account and tenant, foreign events, two refunds at once, the amount, what happens between the row and the call, what an admin of one tenant can do with an id of another.
+**Fable, high** (code that moves money): account and tenant, foreign events, two refunds at once, the amount, the pay address (guessed, reused, after a cancel), what an admin of one tenant can do with an id of another.
 
 ## Frozen clauses changed
 
@@ -75,7 +77,7 @@ have it reviewed.
 
 ## Owns
 
-`packages/server/src/tenant-payments/**`, `packages/api-contract/src/contract/payments.ts`, migrations 4530 to 4534 (platform and tenant), the route `/api/hooks/payments`, `tools/kpi/payments.mjs`.
+`packages/server/src/tenant-payments/**`, `packages/api-contract/src/contract/payments.ts`, migrations 4530 to 4534 (platform and tenant), the routes `/api/hooks/payments` and `/api/pay/:token` of the client app, `tools/kpi/payments.mjs`.
 
 ## Out of scope
 
@@ -96,7 +98,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWS9S01 | The adapter and its stand-in | build | connected accounts, Checkout, refunds, events; recorded answers | opus, high | opus, high | Q45.902, Q45.908 |
 | TWS9S02 | Tables | build | 4530 to 4532, functions, grants | opus, high | opus, high | Q45.901, Q45.903 |
 | TWS9S03 | Connecting | build | procedures, states | opus, high | opus, high | Q45.902 |
-| TWS9S04 | Starting a payment | build | `startPayment`, crash cases | opus, high | opus, high | Q45.904 |
+| TWS9S04 | Starting a payment | build | `preparePayment`, `/api/pay/:token`, crash cases | opus, high | opus, high | Q45.904 |
 | TWS9S05 | Events | build | the route, one transaction, foreign events | opus, high | fable, high | Q45.905 |
 | TWS9S06 | Looking again | build | the two jobs | sonnet, medium | opus, high | Q45.906, Q45.909 |
 | TWS9S07 | Refunds | build | limits under a lock | opus, high | fable, high | Q45.907 |

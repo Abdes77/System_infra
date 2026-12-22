@@ -23,7 +23,9 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.

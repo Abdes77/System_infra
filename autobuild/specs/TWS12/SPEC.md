@@ -3,7 +3,7 @@
 Part 45 (`docs/design/part-45.md`, sections 11, 13). The owner's staff see all sites, stop one or all at once, and get reports about bad ones. Watching itself needs no person.
 
 Step ids are `TWS12S01` and so on; requirement ids `Q45.<n>`. Migrations 4565 to 4569. Feature key `sites.core`. Branch `claude/final-build-tws12`.
-Needs: TWS1 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+Needs: TWS1 and TWS18 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
 sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
@@ -12,15 +12,18 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 - `stopSite` (TWS1), `platform.site_switch`, `platform_api.site_switch()`. Staff access to a tenant's data is recorded and the tenant's admins are told.
 - No SQL joins platform and tenant schemas: the list comes from `platform.site_domains`; details are read per tenant.
 
-The door of every public endpoint (`packages/server/src/sites/door/`, TWS8):
+The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
 
 ```ts
 export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number }
+export interface Ticket { id: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket, the command id of what is sent
 export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
-  | { ok: true; body: FormValues; ticket: { versionId: string; pageKey: string; sectionId: string } }
-  | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }>;
-export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; commandId: string; person: { name: string; email: string | null; phone: string | null }; answers: EntryAnswer[]; visitor: SiteVisitor | null; landingUrl: string | null }): Promise<{ entryId: string }>;
+  | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
+  | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
+  | { ok: false; status: 200; code: 'confirm'; ticket: string }>;       // no script: show what was typed with a fresh ticket
 ```
+
+Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket` (`no-store`) when a field is first touched.
 
 ## Rules that hold for every step
 
@@ -29,7 +32,9 @@ export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; com
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -43,7 +48,7 @@ export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; com
 - **Q45.1201 Overview.** `staff.sites.list` (by tenant, state, flag; pages of 50) and `staff.sites.get`: addresses, state, last yes, sums of the last 30 days; never a visitor, an entry or an order.
 - **Q45.1202 Stopping.** `staff.sites.stop({ siteId, code })`, `allow`: with a reason, an audit row in the tenant and a notice to its admins; a stopped site cannot be put online by the tenant.
 - **Q45.1203 The switch for all.** `staff.sites.switch({ on, reason })`, a permission of its own.
-- **Q45.1204 A look before going online.** `siteRisk(doc)`, in code: words and questions that ask for codes, sign-in or bank details, names of protected brands (banks, authorities, large services; a list as data), addresses that look like them, links to hosts on the list of bad ones. A flagged version waits (`site_waits_for_staff`) and staff are told; everything else goes online at the
+- **Q45.1204 A look before going online.** `siteRisk(doc)`, in code: words and questions that ask for codes, sign-in or bank details, names of protected brands (banks, authorities, large services; a list as data), addresses that look like them, links to hosts on the list of bad ones. It runs when a version is saved (`setRiskCheck`, TWS1), so that the trigger, the go-live path and the picker of tests all respect it. A flagged version waits (`site_waits_for_staff`) until `staff.sites.clear` adds `staff_cleared`, and staff are told; everything else goes online at the
   tenant's yes without anybody.
 - **Q45.1205 Reports.** "Report this site" in the footer of every site → `/_s/report` through the door → platform 4565 `platform.site_reports` (`id`, `tenant_id`, `site_id`, `page`, `reason`, `text`, `state`); three reports from different addresses in a day raise an alarm. The reporter's e-mail is optional and deleted after 90 days.
 - **Q45.1206 Watching.** The rate of errors, slow pages, robots refused and failed entries per site goes to the existing monitoring; an alarm for all, not per tenant.
@@ -53,7 +58,7 @@ export function enterLead(tx: TenantWriteTx, input: { site: SiteRef; ticket; com
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS23 staff | from a stop to the last page at most 90 s, one site and all; list of 10,000 sites p95 at most 300 ms | `node tools/kpi/sites.mjs --only KWS23 --gate` |
+| KWS23 staff | from a stop to the last page at most 90 s, one site and all, behind the stand-in cache of KWS6; list of 10,000 sites p95 at most 300 ms | `node tools/kpi/sites.mjs --only KWS23 --gate` |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
@@ -71,7 +76,7 @@ have it reviewed.
 
 ## Owns
 
-`packages/server-admin/src/sites/**`, `packages/api-contract-admin/src/contract/sites.ts`, `packages/server/src/sites/risk.ts` with its lists, `apps/site/server/routes/report.ts`, migrations 4565 to 4569, `tools/kpi/sites/kws23.mjs`. In `store.ts` of TWS1 the one call of `siteRisk` before going online.
+`packages/server-admin/src/sites/**`, `packages/api-contract-admin/src/contract/sites.ts`, `packages/server/src/sites/risk.ts` with its lists, `apps/site/server/routes/report.ts`, migrations 4565 to 4569, `tools/kpi/sites/kws23.mjs`. The files of TWS1 are not changed.
 
 ## Out of scope
 

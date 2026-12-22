@@ -1,12 +1,13 @@
 {
- "about": "The tracks of part 45, websites and the shared knowledge base (docs/REQUIREMENTS.md section 19; design docs/design/part-45.md of 22 December 2026, reviewed in docs/design/part-45-review.md). Home: chain D. Same fields as autobuild/tracks.json. The ids TWS1 to TWS6 of the first cut keep their meaning; TWS7 to TWS17 were cut out of them or were missing. TWS1 (steps S01 to S06) and TWS11 (S01 to S04) may start before their need is merged (claim --early). Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 45, websites and the shared knowledge base (docs/REQUIREMENTS.md section 19; design docs/design/part-45.md of 22 December 2026, reviewed in docs/design/part-45-review.md). Home: chain D. Same fields as autobuild/tracks.json. The ids TWS1 to TWS6 of the first cut keep their meaning; TWS7 to TWS18 were cut out of them or were missing. TWS1 (steps S01 to S05) and TWS11 (S01 to S04) may start before their needs are merged (claim --early). Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TWS1",
    "part": 45,
    "name": "Website engine, the server: versions, the tenant's yes, subdomains and own domains, fast serving, switches, any number of sites",
    "needs": [
-    "TWS7"
+    "TWS7",
+    "TWS18"
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tws1",
@@ -30,6 +31,7 @@
    "name": "Tracking and consent: which visit from which advertisement became which lead; feeds tests and advertising",
    "needs": [
     "TWS1",
+    "TWS18",
     "TADI"
    ],
    "steps_estimate": 11,
@@ -83,11 +85,12 @@
   {
    "id": "TWS8",
    "part": 45,
-   "name": "The public door against robots, and forms that create leads in the CRM",
+   "name": "Forms that create leads in the CRM",
    "needs": [
-    "TWS1"
+    "TWS1",
+    "TWS18"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 8,
    "branch": "claude/final-build-tws8",
    "priority": 3
   },
@@ -117,7 +120,8 @@
    "part": 45,
    "name": "Ways into the knowledge base: previous website (contact, hours, colours, pictures), public pages, answers; kept fresh",
    "needs": [
-    "TWS5"
+    "TWS5",
+    "TWS18"
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tws11",
@@ -128,7 +132,8 @@
    "part": 45,
    "name": "Staff side of sites: overview, stop one or all, a look at suspicious sites, reports",
    "needs": [
-    "TWS1"
+    "TWS1",
+    "TWS18"
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tws12",
@@ -195,6 +200,15 @@
    ],
    "steps_estimate": 4,
    "branch": "claude/final-build-tws17",
+   "priority": 3
+  },
+  {
+   "id": "TWS18",
+   "part": 45,
+   "name": "The public door against robots, and safe pictures",
+   "needs": [],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tws18",
    "priority": 3
   }
  ]

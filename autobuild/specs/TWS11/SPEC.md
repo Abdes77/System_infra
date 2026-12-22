@@ -3,14 +3,15 @@
 Part 45 (`docs/design/part-45.md`, section 6). Fills the profile, the pictures and the facts from the previous website, from public pages about the business and from the tenant's answers, and keeps them fresh.
 
 Step ids are `TWS11S01` and so on; requirement ids `Q45.<n>`. Migrations 4545 to 4549. Feature key `knowledge.profile`. Branch `claude/final-build-tws11`.
-Needs: TWS5 in `main`. Steps S01 to S04 are pure functions and may start before (`claim --early`). This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+Needs: TWS5 and TWS18 in `main`. Steps S01 to S04 are pure functions and may start before (`claim --early`). This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
 sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
 - `crawlSlice(site, store, options)`, `readPage(url, options)` (`packages/server/src/knowledge/crawl.ts`) with `sitePolicy`: https only, public addresses only, robots rules by `robots-parser`, 60 pages a run, depth 3, 2 MiB and 5 s a call. `extractPage` (`packages/knowledge/src/html.ts`) gives title, description, text, links and `structured` (JSON-LD);
   `structured` is not passed on, `mailto:` and `tel:` links are dropped, there is no sitemap, no picture, no colour.
-- Facts are made by the job `knowledge.extract` on `knowledge.page.changed`; TSI1 (chain E) rewrites `extract.ts` and `model.ts`. **This track does not change them.** In `crawl-job.ts` it adds one call, `onPageRead(page)`.
+- Facts are made by the job `knowledge.extract` on `knowledge.page.changed`; TSI1 (chain E) rewrites `extract.ts` and `model.ts`. This track makes one additive change there (Q45.1112), on whatever `main` holds then.
+- `insertFact` in `extract.ts` writes the origin `website` as a fixed word, and the event `knowledge.page.changed` carries no audience, file or page.
 - One source per tenant today, three readings a day, no new reading by itself. `saveProfile`, `knowledge_profile`, `knowledge_images` (TWS5).
 
 `readKnowledge(db, reader, ask)` (`packages/server/src/knowledge/read.ts`, TWS5) → `{ facts: { id, category, title, content, origin, byPerson, pinned, sourceUrl, takenAt }[], profile, images, website, pages, withheld, revision }`; the reader
@@ -23,7 +24,9 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -34,16 +37,18 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 
 ## Requirements
 
+- **Q45.1112 Facts from other sources.** The event, `insertFact` and the update of a fact take `{ origin: 'website' | 'public' | 'file'; audience: 'public' | 'internal'; fileId: string | null; page: number | null }`, default as today. TWS16 depends on it. 4545 widens `knowledge_sources.kind` by `public_page`.
+- **Q45.1113 What the reading needs.** `extractPage` (`html.ts`) also returns `mailto:` and `tel:` addresses; `onPageRead({ url, html, structured, contacts, styles })` is called in `crawl-job.ts` with the raw page and at most three style sheets of the same host, 512 kB together.
 - **Q45.1101 Reading a page for the profile**, pure, in `packages/knowledge/src/profile/`: `contactFrom(page)` (JSON-LD, `mailto:`, `tel:`, address blocks, company and VAT numbers of the EU, the United States and Canada by form and check digit), `hoursFrom(page)` (JSON-LD, tables, lists; Swedish and English), `socialFrom(page)`. Each value with its address and how sure it is.
 - **Q45.1102 Colours and logo**: `brandFrom({ html, css })`: theme colour, CSS variables, colours of header and buttons by weight; logo from JSON-LD, icons, the header's picture.
 - **Q45.1103 Sitemap**: read with the crawler's own limits to order the pages, at most 500 addresses, no compressed bombs.
 - **Q45.1104 Joining**: `mergeProfile(old, found[])`: a person's value always stays; two pages that differ give the more frequent value and a question.
-- **Q45.1105 Pictures** only of the tenant's own website, from pages read: at most 60, 10 MB each, smallest side 400 px except the logo; decoded and encoded again as `images.ts` of TWS1 does (if TWS1 is not in `main`, with the same package here and handed over later); the text alternative and address kept.
+- **Q45.1105 Pictures** only of the tenant's own website, from pages read: at most 60, 10 MB each, smallest side 400 px except the logo; made safe by `safePicture` (TWS18); the text alternative and address kept.
 - **Q45.1106 Public pages about the business.** Candidates: links of the own site and `sameAs`, plus addresses the tenant gives, at most 5. The tenant confirms each once ("Is this you?"); only then it is read, one page, robots rules kept. A list in code names the networks whose terms forbid reading; those are never fetched. `PublicSearch` is an adapter with a stand-in, off without a
   key (open point C45-5). Facts from there have origin `public`.
 - **Q45.1107 Whose website.** Before the first reading the admin confirms that the website and its pictures are the company's own; the confirmation is kept.
 - **Q45.1108 Questions.** 4545 `tenant.knowledge_questions`: `id`, `key`, `asked_for`, `state`, `answer`. `askTenant(tx, keys)`, `knowledge.questions.list|answer`. An answer becomes a profile field or a fact of origin `answer` and is a person's word.
-- **Q45.1109 Fresh.** Every 30 days a new reading, spread by tenant; only changed pages cost a model turn. What the website no longer says is archived unless a person changed it.
+- **Q45.1109 Fresh.** Every 30 days a new reading, spread by tenant, never of a website that is one of ours (TWS1, Q45.114); only changed pages cost a model turn. What the website no longer says is archived unless a person changed it. A new value goes into the profile and never by itself onto a site.
 - **Q45.1110 People.** Only the names and roles the website itself shows; no private address or phone, no fact about health, faith or the like.
 - **Q45.1111** Procedures `knowledge.publicPages.list|add|confirm|remove`, `knowledge.questions.*` (feature `knowledge.profile`, grant `customize`).
 
@@ -70,11 +75,11 @@ have it reviewed.
 
 ## Owns
 
-`packages/knowledge/src/profile/**`, `packages/server/src/knowledge/{brand,public-pages,questions,refresh}*.ts`, migrations 4545 to 4549, the 20 recorded websites (made for the test, no copies of real ones), `tools/kpi/knowledge/kws16.mjs`; one call in `crawl-job.ts`.
+`packages/knowledge/src/profile/**`, `packages/server/src/knowledge/{brand,public-pages,questions,refresh}*.ts`, migrations 4545 to 4549, the 20 recorded websites (made for the test, no copies of real ones), `tools/kpi/knowledge/kws16.mjs`; additions in `crawl-job.ts`, `html.ts`, and the additive input of `extract.ts` (Q45.1112).
 
 ## Out of scope
 
-Making facts from text (`extract.ts`), files (TWS16), running scripts of a page, sources that need a sign-in.
+How facts are made from text (TSI1), files (TWS16), running scripts of a page, sources that need a sign-in.
 
 ## Decisions taken by default
 
@@ -91,7 +96,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWS11S02 | Colours and logo | build | `brandFrom` | opus, high | opus, high | Q45.1102 |
 | TWS11S03 | Sitemap | build | reader with limits | sonnet, medium | opus, high | Q45.1103 |
 | TWS11S04 | Joining | build | `mergeProfile` | sonnet, medium | opus, high | Q45.1104 |
-| TWS11S05 | Into the crawl | build | `onPageRead`, the profile, the confirmation | opus, high | opus, high | Q45.1105, Q45.1107 |
+| TWS11S05 | Into the crawl | build | `onPageRead`, the profile, the confirmation, facts from other sources | opus, high | opus, high | Q45.1107, Q45.1112, Q45.1113 |
 | TWS11S06 | Pictures | build | hostile pictures | opus, high | opus, high | Q45.1105 |
 | TWS11S07 | Public pages | build | candidates, confirmation, the adapter | opus, high | opus, high | Q45.1106, Q45.1110 |
 | TWS11S08 | Questions | build | table, procedures | sonnet, medium | opus, high | Q45.1108, Q45.1111 |

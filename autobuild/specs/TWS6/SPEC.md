@@ -8,7 +8,7 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 
 ## Where the track starts
 
-- `setVersionPicker` (TWS1), `site_visitors.stage` and `skipped`, `onVisitsFolded(tx, rows)` (TWS3), `recordSiteOutcome` rows (TWS1), `tenant_fn.site_go_live` (TWS1).
+- `setVersionPicker` (TWS1), `site_visitors.stage` and `skipped`, `onVisitsFolded(tx, rows)` (TWS3), `onConsent(tx, { visitor, versionId, pageKey, fresh })` (TWS3), `recordSiteOutcome` rows and the go-live path of `store.ts` (TWS1).
 - Sites start in the mode "show staff first" (`docs/REQUIREMENTS.md` section 17). Goals: at most four, two to four versions.
 
 From part 43 (section 10.4; TAB1 to TAB3), quoted:
@@ -37,7 +37,9 @@ export function setVisitorReader(read: typeof visitorOf): void;
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -49,12 +51,12 @@ export function setVisitorReader(read: typeof visitorOf): void;
 ## Requirements
 
 - **Q45.601 Kinds.** `site.page` (two versions that differ in one page) and `site` (any two versions of one site): `family: 'site'`, `scope: 'tenant'`, `delivery: 'drawn'`, `watchedBy: 'engine'`; `ref` = the version's id; `content` = the list of changes against `a`, cut to 16 kB; `current` = the live version. Goals: lead, booking (`share`), sale (`amount`).
-- **Q45.602 A yes for each version.** A challenger is refused as a fact (`approved: false`) unless it has an approval `yes` with its hash; its text says "may be shown to visitors and may become the site". Losing that approval ends its showing within 10 s.
-- **Q45.603 The picker.** Visitor with consent: `tenantArmsFor`, then `drawArm` with `<site id>:<visitor id>`; otherwise the live version. A page of a site with an open test is `no-store`, so that no kept page hides a version or shows one that was taken back.
+- **Q45.602 A yes for each version.** A challenger is refused as a fact (`approved: false`) unless it has an approval `yes` with its hash, purpose `test` or `go_live`, not withdrawn; its text says "may be shown to visitors and may become the site". The picker reads this itself: after `sites.withdraw`, a staff stop or a flag it shows `a` within 10 s.
+- **Q45.603 The picker.** Visitor with consent: `tenantArmsFor`, then `drawArm` with `<site id>:<visitor id>`; otherwise the live version. Drawing begins 90 seconds after the test opened, when no kept copy of the page is left. A page of a site with an open test is `no-store`, so that no kept page hides a version or shows one that was taken back.
 - **Q45.604 The first page view.** The consent message carries `fresh`: nothing typed and not scrolled past the first screen. Not fresh: the page goes into `skipped`, the visitor sees `a` there for the whole test and is not counted. Fresh: drawn and counted at once, and only then loaded again if the drawn version is another. `fresh` is fixed before the draw.
-- **Q45.605 Units.** `noteTenantUnits` inside the change of TWS3's folding, and at the draw of Q45.604. `stage` is kept beside the visitor and passed on.
+- **Q45.605 Units.** `noteTenantUnits` inside the change of TWS3's folding (`onVisitsFolded`), and at the draw of Q45.604 inside TWS3's `onConsent`. `stage` is kept beside the visitor and passed on.
 - **Q45.606 Figures.** `measure` counts outcomes of the unit's visitor after `seenAt`; an outcome taken back counts no more; a refunded sale counts with what is left.
-- **Q45.607 Apply and undo.** `apply` calls `site_go_live` with the challenger's own approval; `undo` puts the earlier one back, or says `changed_since` if a person has approved something else meanwhile.
+- **Q45.607 Apply and undo.** `apply` sets the live version with the challenger's own approval, through TWS1's store and its trigger; `undo` puts the earlier one back, or says `changed_since` if a person has approved something else meanwhile.
 - **Q45.608 Between sites.** Two sites of one tenant on two addresses are compared by their daily sums, shown and never decided by the engine: nobody drew the visitors.
 
 ## KPIs of this track

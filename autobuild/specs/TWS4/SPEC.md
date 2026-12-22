@@ -20,7 +20,7 @@ A part of a site (`@erp/site`, TWS7), one folder `packages/site/src/parts/<key>/
 
 ```ts
 export interface PartDef<C> {
-  key: string; feature: string | null; variants: readonly string[];
+  key: string; feature: string | null; entitlement: string | null; variants: readonly string[];
   schema: z.ZodType<C>;
   data: readonly string[];            // loaders the server fills before rendering
   script: string | null;              // module of the browser script; all scripts together at most 15 kB gzip
@@ -28,6 +28,9 @@ export interface PartDef<C> {
   render(input: PartRenderInput<C>): ReactElement;  // { content, variant, language, data, base }
 }
 ```
+
+Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
+`registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
 A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
@@ -39,7 +42,9 @@ the example sites, which KWS1 and KWS2 measure.
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -58,8 +63,10 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.406 The claims check**, in code: figures, prices, dates, hours, names, certificates, guarantees and words of the list "best, only, guaranteed" in any language of the site must be in a named fact; quotes word for word. A sentence that fails is written once more, then left out. Nothing of an `internal` fact can be there, since the reader never gets one.
 - **Q45.407 Looks.** `designFrom` with the profile's colours; pictures from the knowledge base by role and size, each with its text alternative (from the old page or the section, never guessed about a person).
 - **Q45.408 Feedback** (task `site.feedback`): the tenant's words → a list for `applySiteChanges`, checked like the rest. Other sections stay the same, byte for byte. A correction of a fact is offered to the knowledge base as well. What the engine cannot do is answered in one sentence.
-- **Q45.409 Showing it.** A finished version sends the admins one notice with the private link, and the link leads to a plain page in the app (`docs/REQUIREMENTS.md` section 23, default C18): the picture of the site, "Yes, put it online", "This should change", until the mock-up replaces it. The page names the version; the yes is bound to its hash.
+- **Q45.409 Showing it.** A finished version sends the admins one notice with the private link, and the link leads to a plain page in the app (`docs/REQUIREMENTS.md` section 23, default C18): the address and date of the version, a button that opens the private link, "Yes, put it online", "This should change", until the mock-up replaces it. The page names the version; the yes is bound to its hash.
 - **Q45.410 Without a model** (`ai.sends` `off`, no credit, provider away): the standard plan filled with facts word for word. Never an error to the tenant for the AI's sake.
+- **Q45.413 What is shown live.** Loader `profile.current` for `hours` and `contact`: a newer value replaces the one in the document **only if a person of the tenant wrote it** (`from` `person` or `answer`). What a new reading of the web found is never shown by itself: it leads to a proposal (Q45.411).
+- **Q45.414 Pictures.** `adoptKnowledgeImage(tx, siteId, imageId)`: from the knowledge base to the site's pictures, by `addSiteImage`. A picture hidden later leads to a proposal without it; until the yes it stays, and `sites.pause` takes everything away at once.
 - **Q45.411 Later changes.** When `revision` has changed in a way that touches a used fact, a new version is proposed, at most once a week, never put online.
 - **Q45.412 Costs.** At most 40 model turns a run and 6 runs a day a tenant; the usage is stored with the run and counted as for `chat`.
 
@@ -110,7 +117,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWS4S02 | The plan | build | task, check, standard plans of 12 trades | opus, high | opus, high | Q45.404 |
 | TWS4S03 | The claims check | build | in code, 300 cases in four languages | opus, high | opus, high | Q45.406 |
 | TWS4S04 | The texts | build | task, second try | opus, high | opus, high | Q45.405 |
-| TWS4S05 | Looks | build | colours, pictures | sonnet, medium | opus, high | Q45.407 |
+| TWS4S05 | Looks and live values | build | colours, pictures, the loader | opus, high | opus, high | Q45.407, Q45.413, Q45.414 |
 | TWS4S06 | Missing details; without a model | build | questions, the plain filling | sonnet, medium | opus, high | Q45.403, Q45.410 |
 | TWS4S07 | Feedback | build | task and changes | opus, high | opus, high | Q45.408 |
 | TWS4S08 | Notice and the plain page | build | link, page, two choices | sonnet, medium | opus, high | Q45.409 |

@@ -40,7 +40,9 @@ export function readKnowledge(db: TenantDb, reader: KnowledgeReader, ask: Knowle
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -54,7 +56,7 @@ export function readKnowledge(db: TenantDb, reader: KnowledgeReader, ask: Knowle
 - **Q45.501 Columns.** 4540: `knowledge_items.audience text not null default 'public'` (`public`, `internal`), `taken_at timestamptz`; the list of `origin` grows by `file`, `public`, `answer`. Procedures `knowledge.items.create|update` take `audience`.
 - **Q45.502 Profile and pictures.** 4541 `tenant.knowledge_profile` (one row per tenant): each field `{ value, from: 'website' | 'public' | 'answer' | 'person', url, at }` for `names`, `legalName`, `registerNumber`, `vatNumber`, `address`, `phone`, `email`,
   `hours`, `languages`, `colors`, `logoId`, `social`; 4542 `tenant.knowledge_images` (`id`, `source`, `page_url`, `object_key`, `sha256`, `width`, `height`, `role`, `alt`, `hidden`). `saveProfile(db, actor, fields)`: a field from a person is never
-  overwritten by another origin. Procedures `knowledge.profile.get|update` (feature `knowledge.core`, grant `customize`).
+  overwritten by another origin. Procedures `knowledge.profile.get|update` (feature `knowledge.core`, grant `customize`; giving public pages and answers is TWS11's, under `knowledge.profile`).
 - **Q45.503 The one function** `readKnowledge` (contract below) in `packages/server/src/knowledge/read.ts`. A reader that speaks to the public gets only `public` facts; archived facts and hidden pictures never; feature `knowledge.core` off: an
   empty answer. One read transaction; at most 60 core facts, 20 found, 200 pages, 100 pictures. `revision` changes when anything the reader could see changes.
 - **Q45.504 Readers are a list** in `knowledge/readers.ts` (`defineKnowledgeReader`); an unregistered key throws. This track registers `website`, `reply`, `advertising`, `finder`, `assistant`, `search`, `extract`.
@@ -95,7 +97,7 @@ Filling the profile and pictures (TWS11), files (TWS16), embeddings, playbooks (
 
 ## Decisions taken by default
 
-- Existing and new facts are `public`: they are used in replies to leads today, and an admin has to act to hide one.
+- Existing and new facts are `public`: they are used in replies to leads today. An admin who writes a fact not meant for outsiders marks it `internal`; the procedure's answer repeats which audience it has.
 - Members see internal facts, as they see all facts in `knowledge.search` today.
 - Contact details in facts are the business's own and are not masked.
 

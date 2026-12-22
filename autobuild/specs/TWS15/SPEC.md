@@ -16,7 +16,7 @@ A part of a site (`@erp/site`, TWS7), one folder `packages/site/src/parts/<key>/
 
 ```ts
 export interface PartDef<C> {
-  key: string; feature: string | null; variants: readonly string[];
+  key: string; feature: string | null; entitlement: string | null; variants: readonly string[];
   schema: z.ZodType<C>;
   data: readonly string[];            // loaders the server fills before rendering
   script: string | null;              // module of the browser script; all scripts together at most 15 kB gzip
@@ -24,6 +24,9 @@ export interface PartDef<C> {
   render(input: PartRenderInput<C>): ReactElement;  // { content, variant, language, data, base }
 }
 ```
+
+Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
+`registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
 A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
@@ -35,7 +38,9 @@ the example sites, which KWS1 and KWS2 measure.
   ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
   `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -46,7 +51,7 @@ the example sites, which KWS1 and KWS2 measure.
 
 ## Requirements
 
-- **Q45.1501 The part `plans`** (feature `sites.plans`), refused by `checkSite` unless the tenant has the entitlement `staff`. Name, price, period, what is in it, trial and offer come from part 42's data at every showing; the document holds only headings and order.
+- **Q45.1501 The part `plans`** (feature `sites.plans`), with `entitlement: 'staff'`, which `checkSite` and the loader `plans.current` both ask for. Name, price, period, what is in it, trial and offer come from part 42's data at every showing; the document holds only headings and order.
 - **Q45.1502 The version.** With consent `armFor` for each plan, price and offer shown, `unit: 'visitor:<id>'`; without consent the version in use. The page is `no-store`.
 - **Q45.1503 The link to signup** carries `visitorToken(id)`, only with consent; an offer's code for a campaign wins over a test (part 43, D15).
 - **Q45.1504 The same price.** What the page shows and what `signup.quote` answers with that link are equal, tax wording included; if the platform's figures cannot be read, the page shows no price and links to signup.
@@ -56,7 +61,7 @@ the example sites, which KWS1 and KWS2 measure.
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS26 the price seen | 1,000 generated visits with tests, offers, changes in between, with and without consent: 0 where the price shown and the price of `signup.quote` differ without the page saying so | `node tools/kpi/sites.mjs --only KWS26 --gate` |
+| KWS26 the price seen | 1,000 generated visits with tests, offers, changes in between, with and without consent: 0 where the price shown and the price `signup.quote` answers with that link differ; 0 prices shown that could not be read | `node tools/kpi/sites.mjs --only KWS26 --gate` |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
