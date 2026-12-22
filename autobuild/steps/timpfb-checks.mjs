@@ -123,7 +123,7 @@ if (cmd === 'scope') {
   const [base] = git('merge-base', 'origin/main', 'HEAD');
   const own = [
     /^packages\/server\/src\/kept-files\/[a-z-]+\.ts$/,
-    /^packages\/server\/test\/kept-files\/[a-z-]+\.ts$/,
+    /^packages\/server\/test\/kept-files\/[a-z-]+(?:\.test)?\.ts$/,
     /^packages\/server\/test\/isolation\/kept-files\.test\.ts$/,
     /^autobuild\//,
     /^docs\/acceptance\//,

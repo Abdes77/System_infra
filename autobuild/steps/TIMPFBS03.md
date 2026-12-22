@@ -100,3 +100,9 @@ wrongly for this kind; say in the report which you chose.
 
 ## Out of scope
 `attach.ts`, `storage.ts`, `fetch-link.ts` (they stay stubs); a job or schedule that calls these functions.
+
+## Second start of this step (orchestrator, 22 December 2026)
+A first builder finished the whole step and was stopped only by a wrong pattern in `timpfb-checks.mjs scope`, which is
+now corrected. Its work is `autobuild/failed/TIMPFBS03.patch` and its report `autobuild/reports/TIMPFBS03.md`. Run
+`git apply autobuild/failed/TIMPFBS03.patch`, read the code against this brief as if it were your own, repair what is
+wrong, run every "Done when" command again and write the report new, with `STATUS: DONE` when all hold.

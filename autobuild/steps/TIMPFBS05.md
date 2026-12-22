@@ -69,6 +69,7 @@ both, build neither again. Nothing is logged here.
   (`too_large`) and a slow one (`timeout`); a server that never answers; name not found, refused connection and a certificate not trusted (`unreachable`);
   201, 204, 206, 301, 304, 403, 404 and 500 (`refused`); every program error of step 0.
 - Two entries of one host with different prefixes: both prefixes allowed, a third refused, in both orders.
+- An allowed address with `%2F` in its **query** (signed storage links have it) is `ok`: the design forbids it in the path only.
 - A test titled `KTIMPFB1: …`: 500 addresses from a seeded generator (it prints the seed) mixing hosts, look-alikes, ports, user names,
   IP forms, encodings, dot segments, schemes and braces. **Every** host it makes, the look-alikes too, resolves to an allowed
   loopback address and leads to a counting trap server, so only the code can stop a request. The expected verdict comes from a table over the pieces the generator
