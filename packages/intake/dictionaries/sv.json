@@ -13,7 +13,7 @@
     "Personens namn",
     "Namn på kontaktperson"
   ],
-  "person.first_name": ["Förnamn", "Tilltalsnamn", "Kontaktpersonens förnamn"],
+  "person.first_name": ["Förnamn", "Kontaktpersonens förnamn"],
   "person.middle_name": ["Mellannamn"],
   "person.last_name": ["Efternamn", "Släktnamn", "Kontaktpersonens efternamn"],
   "person.salutation": ["Tilltal", "Tilltalsform", "Hälsningsfras", "Herr/Fru"],
@@ -96,7 +96,6 @@
   "person.job_title": [
     "Jobbtitel",
     "Yrkestitel",
-    "Arbetstitel",
     "Befattning",
     "Tjänstetitel",
     "Yrke",
@@ -266,7 +265,7 @@
   ],
   "money.currency": ["Valuta", "Valutakod", "Avtalsvaluta", "Fakturavaluta", "Currency"],
   "money.tax": ["Momsbelopp", "Moms kr", "Total moms", "Moms totalt"],
-  "money.discount": ["Rabatt", "Rabattbelopp", "Rabatt kr", "Total rabatt"],
+  "money.discount": ["Rabattbelopp", "Rabatt kr", "Total rabatt"],
   "money.unit_price": [
     "Pris",
     "Styckpris",

@@ -128,6 +128,20 @@ describe('the header dictionaries', () => {
     expect(conceptOf(sv, 'Namn')).toBe('record.name');
   });
 
+  it('D2: a word that is an amount or a rate is not listed, nor one that only looks like a match', () => {
+    // `Discount %` is the header `Discount` (D1): a rate must not be read as an amount of money.
+    const rates = ['VAT %', 'Tax %', 'Discount %', 'Rebate %', 'Moms %', 'Rabatt %'];
+    // `Arbetstitel` is a working title; `Tilltalsnamn` stands beside `Förnamn` in Swedish files.
+    const others = ['Arbetstitel', 'Tilltalsnamn'];
+    for (const [, file] of EACH) {
+      expect([...rates, ...others].filter((word) => conceptOf(file, word) !== undefined)).toEqual(
+        [],
+      );
+    }
+    expect(conceptOf(en, 'Discount amount')).toBe('money.discount');
+    expect(conceptOf(sv, 'Rabattbelopp')).toBe('money.discount');
+  });
+
   it('D3: concept names are general and carry no record type of a template', () => {
     const objects = join(pkgRoot, '../../templates/crm/objects');
     const types = new Set<string>();

@@ -391,7 +391,7 @@
     "Invoice currency"
   ],
   "money.tax": ["Tax amount", "Taxes", "Total tax", "VAT amount", "Total VAT"],
-  "money.discount": ["Discount", "Discount amount", "Total discount", "Rebate"],
+  "money.discount": ["Discount amount", "Total discount"],
   "money.unit_price": [
     "Unit price",
     "Price",
