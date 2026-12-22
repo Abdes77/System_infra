@@ -8,7 +8,9 @@ const EMAIL =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const TOKEN = /(?<![0-9A-Fa-f])[0-9A-Fa-f]{64}(?![0-9A-Fa-f])/g;
 const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z0-9+.-]+:\/\/)[^\s/@:]*:[^\s/@]*@/g;
-const SECRET = /\b(?:(?:sk|rk)_(?:live|test)_|whsec_)[A-Za-z0-9_]+/g;
+// A `whsec_` signing secret is standard base64, so it holds `+`, `/` and ends in `=`; the whole
+// value goes.
+const SECRET = /\b(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9_]+|whsec_[A-Za-z0-9_+/]+={0,2})/g;
 // The patterns below are the owner's own (customer-support, observability/src/scrub.ts). Each
 // starts only where a run of its characters starts, and every repetition that is not bounded
 // consumes what it matches, so none of them is retried at every position of a long run.

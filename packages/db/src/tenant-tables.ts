@@ -140,6 +140,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // T09E: an endpoint holds sealed signing secrets (a credential) and says where data goes; a
+  // delivery is evidence of a call made outside the database. Never rewound.
+  webhook_endpoints: { restore: 'keep' },
+  webhook_deliveries: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

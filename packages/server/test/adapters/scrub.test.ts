@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { scrubError, scrubSecrets } from '../../src/adapters/scrub.ts';
 import { cleanText } from '../../src/middleware/stack.ts';
+import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 
 const PNPM_FRAME =
   '/app/node_modules/.pnpm/@opentelemetry+api@1.9.0_f945e731a61c1a37cecbbe15b9dc65df/node_modules/@opentelemetry/api/build/src/index.js';
@@ -121,6 +122,22 @@ describe('scrubSecrets: patterns taken from the owner’s code', () => {
     expect(scrubSecrets('a1b2c3d4'.repeat(16))).toBe('a1b2c3d4'.repeat(16));
   });
 
+  it('removes a whole whsec_ signing secret, with its +, / and = characters', () => {
+    const secrets = [
+      'whsec_ab+cd/efGH+ij/klMN+op/qrST+uv/wxYZ0123456=',
+      'whsec_+/abc/+def==',
+      'whsec_/x',
+      newWebhookSecret(),
+    ];
+    for (const secret of secrets) {
+      expect(scrubSecrets(`signing with ${secret} failed`)).toBe('signing with [secret] failed');
+      expect(scrubSecrets(`{"current":"${secret}"}`)).toBe('{"current":"[secret]"}');
+      expect(scrubSecrets(`secret=${secret}&x=1`)).toBe('secret=[secret]&x=1');
+      expect(cleanText(`old ${secret}, new ${secret}`)).toBe('old [secret], new [secret]');
+      expect(scrubError(new Error(secret))).not.toContain(secret.slice('whsec_'.length));
+    }
+  });
+
   it('leaves the output of the older patterns as it was', () => {
     const token = 'a1b2c3d4'.repeat(8);
     expect(
@@ -142,7 +159,7 @@ describe('scrubSecrets and scrubError take linear time', () => {
     ['a', 'a'.repeat(N)],
     ['1-1.1 1(1)', repeated('1-1.1 1(1)')],
     ['+1 (1', repeated('+1 (1')],
-    ...['1', '1-', '+1', '(1', 'bearer ', 'token=', 'a1', 'api_key: ', '1 '].map(
+    ...['1', '1-', '+1', '(1', 'bearer ', 'token=', 'a1', 'api_key: ', '1 ', 'whsec_/+'].map(
       (unit): [string, string] => [unit, repeated(unit)],
     ),
   ];
