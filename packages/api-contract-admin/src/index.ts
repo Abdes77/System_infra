@@ -118,6 +118,17 @@ export {
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
 export {
+  type RecordTypeMoveItem,
+  type RecordTypeMoveSettings,
+  type RecordTypeMoveSettingsInput,
+  type RecordTypeMoveStateValue,
+  recordTypeMoveItemSchema,
+  recordTypeMoveSettingsInputSchema,
+  recordTypeMoveSettingsSchema,
+  recordTypeMoveStateSchema,
+  recordTypeMovesContract,
+} from './record-type-moves.ts';
+export {
   isStaffPermission,
   ROLE_VOCABULARY,
   STAFF_PERMISSIONS,
