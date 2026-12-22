@@ -1224,6 +1224,9 @@ importers:
       imapflow:
         specifier: 'catalog:'
         version: 2.12.2
+      jose:
+        specifier: 'catalog:'
+        version: 6.3.0
       libphonenumber-js:
         specifier: 'catalog:'
         version: 1.13.17
@@ -1270,9 +1273,6 @@ importers:
       imapkit:
         specifier: 'catalog:'
         version: 5.3.2(smtp-server@3.21.7)
-      jose:
-        specifier: 'catalog:'
-        version: 6.3.0
       smtp-server:
         specifier: 'catalog:'
         version: 3.21.7
