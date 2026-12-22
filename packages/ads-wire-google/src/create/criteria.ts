@@ -1,6 +1,6 @@
 // Whom a campaign reaches (Q41.613): places, languages, ages, gender and excluded words. A limit
 // Google does not take is refused and never dropped.
-import { type CampaignLetter, digits } from '../ids.ts';
+import { accountNamed, type CampaignLetter, digits } from '../ids.ts';
 import type { JsonObject } from '../read.ts';
 import { type Refusal, refusal } from '../refuse.ts';
 import languages from '../vendor/languages.json' with { type: 'json' };
@@ -79,11 +79,15 @@ export function languageNumber(tag: string): string | null {
   return null;
 }
 
-/** 1 to 80 characters and at most 10 words, for a keyword and for an excluded one. */
+/**
+ * 1 to 80 characters and at most 10 words, for a keyword and for an excluded one. One that reads like
+ * the name of an account would make `accountOf` keep the whole request back.
+ */
 export function isKeyword(text: string): boolean {
   if (typeof text !== 'string') return false;
   const words = text.split(/\s+/).filter((word) => word !== '').length;
-  return words >= 1 && words <= KEYWORD_WORDS && [...text].length <= KEYWORD_LENGTH;
+  const fits = words >= 1 && words <= KEYWORD_WORDS && [...text].length <= KEYWORD_LENGTH;
+  return fits && accountNamed(text) === null;
 }
 
 // ---------- checks and refusals ----------

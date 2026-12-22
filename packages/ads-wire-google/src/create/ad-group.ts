@@ -20,7 +20,7 @@ import {
   genderExclusions,
   targetsRefusal,
 } from './criteria.ts';
-import { madeIn } from './links.ts';
+import { failureIn, madeIn } from './links.ts';
 
 /** A number for the ad group, which does not exist yet; its limits name it by this. */
 const NEW_AD_GROUP = '-1';
@@ -88,33 +88,35 @@ function exclusions({ ageMin, ageMax, gender }: CreateAdGroupInput['targeting'])
   ].map((limit) => ({ negative: true, ...limit }));
 }
 
+function operationsOf(ctx: WireContext, input: CreateAdGroupInput): JsonObject[] {
+  const { campaign, letter } = campaignOfKind(input.campaignId, input.campaignKind);
+  const adGroup = resource(ctx, 'adGroups', NEW_AD_GROUP);
+  const create = {
+    resourceName: adGroup,
+    campaign: resource(ctx, 'campaigns', campaign),
+    name: input.name,
+    status: newStatus(input.status),
+  };
+  if (letter === 'S')
+    return [{ adGroupOperation: { create: { ...create, type: 'SEARCH_STANDARD' } } }];
+  return [
+    // On by itself, and then Google goes beyond the ages and the gender (OP18).
+    { adGroupOperation: { create: { ...create, optimizedTargetingEnabled: false } } },
+    ...exclusions(input.targeting).map((limit) => ({
+      adGroupCriterionOperation: { create: { adGroup, ...limit } },
+    })),
+  ];
+}
+
 export const createAdGroup: WireOperations['createAdGroup'] = operation({
   effect: 'change',
   check,
   refuse,
-  build(ctx, input) {
-    const { campaign, letter } = campaignOfKind(input.campaignId, input.campaignKind);
-    const adGroup = resource(ctx, 'adGroups', NEW_AD_GROUP);
-    const create = {
-      resourceName: adGroup,
-      campaign: resource(ctx, 'campaigns', campaign),
-      name: input.name,
-      status: newStatus(input.status),
-    };
-    if (letter === 'S') {
-      return mutate(ctx, [
-        { adGroupOperation: { create: { ...create, type: 'SEARCH_STANDARD' } } },
-      ]);
-    }
-    return mutate(ctx, [
-      // On by itself, and then Google goes beyond the ages and the gender (OP18).
-      { adGroupOperation: { create: { ...create, optimizedTargetingEnabled: false } } },
-      ...exclusions(input.targeting).map((limit) => ({
-        adGroupCriterionOperation: { create: { adGroup, ...limit } },
-      })),
-    ]);
-  },
-  read(ctx, _input, json) {
+  build: (ctx, input) => mutate(ctx, operationsOf(ctx, input)),
+  read(ctx, input, json) {
+    // An ad group whose exclusions are not in the answer may reach anybody.
+    const error = failureIn(ctx, operationsOf(ctx, input), json);
+    if (error !== null) return { ok: false, error };
     // One answer for each operation, in the same order: the ad group is the first.
     const [first] = listAt(json, 'mutateOperationResponses');
     const made = objectAt(first as JsonObject, 'adGroupResult');

@@ -143,6 +143,16 @@ export function accountIn(resourceName: unknown): string | null {
   return /^customers\/([1-9]\d{0,18})$/.exec(resourceName)?.[1] ?? null;
 }
 
+/**
+ * `customers/<number>` or `customers/<number>/…` as a whole text. Wider than Google's own form
+ * (letters of any case, digits of any script, more or encoded slashes, space around), so that no
+ * spelling slips through.
+ */
+const RESOURCE = /^[\s/]*customers(?:\/|%2F)(?:[\s/+\p{Cf}-]|%2F)*(\p{Nd}+)\s*(?:\/|%2F|$)/iu;
+
+/** The number of the account such a text names, as it is written there; null for any other text. */
+export const accountNamed = (text: string): string | null => RESOURCE.exec(text)?.[1] ?? null;
+
 export function checkMarker(marker: string): string {
   return partsOf(marker, MARKER, 'marker')[0];
 }

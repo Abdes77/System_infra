@@ -29,6 +29,10 @@ const FORBIDDEN = new Set([
   'importScripts',
   'document',
   'navigator',
+  'caches',
+  'Image',
+  'Audio',
+  'FontFace',
   // the clock and timers
   'performance',
   'Temporal',
@@ -41,6 +45,25 @@ const FORBIDDEN = new Set([
   'nextTick',
   'asyncLoop',
   'AbortSignal',
+  'scheduler',
+  // clocks and chance made from memory that is shared or collected, and code of another language
+  'SharedArrayBuffer',
+  'Atomics',
+  'WeakRef',
+  'FinalizationRegistry',
+  'WebAssembly',
+  // the time zone and the language of the machine
+  'resolvedOptions',
+  'getTimezoneOffset',
+  'getFullYear',
+  'getMonth',
+  'getDate',
+  'getDay',
+  'getHours',
+  'getMinutes',
+  'toLocaleString',
+  'toLocaleDateString',
+  'toLocaleTimeString',
   // random values (`randomBytes` is exported by `@noble/hashes/utils.js`)
   'crypto',
   'getRandomValues',
@@ -53,6 +76,13 @@ const FORBIDDEN = new Set([
   'window',
   'self',
   'global',
+  'frames',
+  'getPrototypeOf',
+  'getOwnPropertyDescriptor',
+  'getOwnPropertyDescriptors',
+  'getOwnPropertyNames',
+  '__proto__',
+  '__lookupGetter__',
   'eval',
   'Function',
   'Reflect',
@@ -78,6 +108,48 @@ function nameOf(value: unknown): string | null {
   }
   return null;
 }
+
+/** The value behind what only the types see: `x as T`, `x!`, `(x)`. */
+function bare(value: unknown): Node | null {
+  let node = value;
+  while (isNode(node) && /^(TS.*Expression|ParenthesizedExpression)$/.test(node.type)) {
+    node = node.expression;
+  }
+  return isNode(node) ? node : null;
+}
+
+/** The text that literals put together with `+` or in a template give, else null. */
+function textOf(value: unknown): string | null {
+  const node = bare(value);
+  if (node === null) return null;
+  if (node.type === 'BinaryExpression' && node.operator === '+') {
+    const [left, right] = [textOf(node.left), textOf(node.right)];
+    return left === null || right === null ? null : left + right;
+  }
+  if (node.type === 'TemplateLiteral') {
+    const parts = (node.expressions as unknown[]).map(textOf);
+    const texts = (node.quasis as { value: { cooked: string } }[]).map((q) => q.value.cooked);
+    if (parts.includes(null)) return null;
+    return texts.map((text, i) => text + (parts[i] ?? '')).join('');
+  }
+  return node.type === 'Identifier' ? null : nameOf(node);
+}
+
+/** What may stand in the brackets of `a[…]`: a name, a member, or a number that is counted. */
+function isPlainKey(value: unknown): boolean {
+  const node = bare(value);
+  if (node?.type === 'BinaryExpression') {
+    return [node.left, node.right].every((side) => {
+      const part = bare(side);
+      return part?.type === 'CallExpression'
+        ? nameOf((part.callee as Node).property) === 'indexOf'
+        : isPlainKey(part) && textOf(part) === null;
+    });
+  }
+  return ['Identifier', 'MemberExpression', 'Literal'].includes(node?.type ?? '');
+}
+
+const FORMAT = /^format(ToParts|Range|RangeToParts)?$/;
 
 /** True when this use of the name `Date` or `Math` cannot reach the clock or a random value. */
 function isSafeUse(name: 'Date' | 'Math', node: Node, parent: Node): boolean {
@@ -162,7 +234,16 @@ export function sourceViolations(file: string, source: string): string[] {
         break;
       case 'MemberExpression': {
         const member = nameOf(node.property);
+        // Only as an object of its own: it is also a member at Google.
+        if (nameOf(bare(node.object)) === 'location') refuse('uses location');
         const byText = node.computed === true && (node.property as Node).type !== 'Identifier';
+        if (byText && !isPlainKey(node.property)) refuse('reaches a member by a name it makes');
+        if (
+          FORMAT.test(member ?? '') &&
+          !(parent.type === 'CallExpression' && parent.callee === node)
+        ) {
+          refuse(`takes ${member} without calling it`);
+        }
         if (member === 'constructor') refuse('reaches .constructor');
         else if (byText && member !== null && FORBIDDEN_MEMBERS.has(member)) {
           refuse(`reaches ['${member}']`);
@@ -173,13 +254,28 @@ export function sourceViolations(file: string, source: string): string[] {
         if (parent.type === 'ObjectPattern' && FORBIDDEN_MEMBERS.has(nameOf(node.key) ?? '')) {
           refuse(`reaches .${nameOf(node.key)}`);
         }
+        if (parent.type === 'ObjectPattern') {
+          if (FORMAT.test(nameOf(node.key) ?? '')) refuse('takes a formatter apart');
+          if (node.computed === true && !isPlainKey(node.key)) {
+            refuse('reaches a member by a name it makes');
+          }
+        }
+        break;
+      case 'AssignmentExpression':
+        if (nameOf(node.left) === 'location') refuse('sets location');
+        break;
+      case 'BinaryExpression':
+      case 'TemplateLiteral':
+      case 'Literal':
+        // Kept in a variable it would reach the member all the same.
+        if (FORBIDDEN_MEMBERS.has(textOf(node) ?? '')) refuse(`holds the text ${textOf(node)}`);
         break;
       case 'CallExpression': {
         const callee = node.callee as Node;
         if (nameOf(callee) === 'Date') refuse('calls Date(), which reads the clock');
         // A date formatter without a value (or with `undefined`) formats the present moment.
         const method = callee.type === 'MemberExpression' ? nameOf(callee.property) : null;
-        const first = (node.arguments as Node[])[0];
+        const first = bare((node.arguments as Node[])[0]) ?? undefined;
         const noValue =
           first === undefined ||
           first.type === 'SpreadElement' ||
@@ -333,6 +429,7 @@ describe('the purity rule', () => {
     'const a = value instanceof Date;',
     'const a = Math.floor(value);',
     'const a = formatter.format(date);',
+    'const a = list[list.indexOf(b) + 1] ?? list[i] ?? table[key as string] ?? list[0];',
   ])('accepts %s', (source) => {
     expect(check(source)).toEqual([]);
   });
@@ -399,6 +496,31 @@ describe('the purity rule', () => {
     'Bun.connect(options);',
     'const a = Date!.now();',
     'const a = new (Date as never)();',
+    // What the rule let through before (TADGS15b).
+    "[].filter['constr' + 'uctor']('return 1')();",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: source text under test
+    "[].filter[`constr${'uctor'}`]('return 1')();",
+    "[].filter[['constr', 'uctor'].join('')]('return 1')();",
+    "const { ['constr' + 'uctor']: make } = [].filter;",
+    "const key = 'constructor'; [].filter[key]('return 1')();",
+    "const key = 'constr' + 'uctor'; [].filter[key]('return 1')();",
+    'Object.getOwnPropertyDescriptors(Object.getPrototypeOf(run));',
+    'const a = formatter.format.call(formatter);',
+    'const a = [undefined].map(formatter.format);',
+    'const { format } = formatter; format();',
+    'const a = formatter.format(undefined as never);',
+    'const a = formatter.format(undefined!);',
+    'const a = new Intl.DateTimeFormat().resolvedOptions().timeZone;',
+    'const a = new Date(0).getTimezoneOffset();',
+    'const a = new Date(0).toLocaleString();',
+    'const Picture = Image; new Picture().src = url;',
+    "caches.open('x').then((cache) => cache.add(url));",
+    'location.href = url;',
+    'location = url;',
+    "new FontFace('x', url).load();",
+    'const a = new WeakRef(value).deref();',
+    'Atomics.wait(memory, 0, 0, 1);',
+    'WebAssembly.instantiate(bytes);',
   ])('refuses %s', (source) => {
     expect(check(source)).not.toEqual([]);
   });

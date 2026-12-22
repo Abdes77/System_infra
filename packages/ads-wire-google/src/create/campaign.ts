@@ -16,7 +16,7 @@ import {
   negativeKeywordsRefusal,
   targetingRefusal,
 } from './criteria.ts';
-import { madeIn } from './links.ts';
+import { failureIn, madeIn } from './links.ts';
 import { IN_THE_PLACES, kindFields, NOT_POLITICAL } from './settings.ts';
 
 // Numbers for objects that do not exist yet; the rest of the request names them by these.
@@ -100,23 +100,28 @@ function campaignOf(
   };
 }
 
+function operationsOf(ctx: WireContext, input: CreateCampaignInput): JsonObject[] {
+  const letter = letterOfKind(input.kind) as CampaignLetter;
+  const campaign = resource(ctx, 'campaigns', NEW_CAMPAIGN);
+  const criteria = campaignCriteria(letter, input.targeting, input.negativeKeywords);
+  return [
+    { campaignBudgetOperation: { create: budgetOf(ctx, input) } },
+    { campaignOperation: { create: campaignOf(ctx, letter, input) } },
+    ...criteria.map((criterion) => ({
+      campaignCriterionOperation: { create: { campaign, ...criterion } },
+    })),
+  ];
+}
+
 export const createCampaign: WireOperations['createCampaign'] = operation({
   effect: 'change',
   check,
   refuse,
-  build(ctx, input) {
-    const letter = letterOfKind(input.kind) as CampaignLetter;
-    const campaign = resource(ctx, 'campaigns', NEW_CAMPAIGN);
-    const criteria = campaignCriteria(letter, input.targeting, input.negativeKeywords);
-    return mutate(ctx, [
-      { campaignBudgetOperation: { create: budgetOf(ctx, input) } },
-      { campaignOperation: { create: campaignOf(ctx, letter, input) } },
-      ...criteria.map((criterion) => ({
-        campaignCriterionOperation: { create: { campaign, ...criterion } },
-      })),
-    ]);
-  },
+  build: (ctx, input) => mutate(ctx, operationsOf(ctx, input)),
   read(ctx, input, json) {
+    // A campaign whose places are not in the answer may run without them.
+    const error = failureIn(ctx, operationsOf(ctx, input), json);
+    if (error !== null) return { ok: false, error };
     // One answer for each operation, in the same order.
     const [budget, campaign] = listAt(json, 'mutateOperationResponses') as JsonObject[];
     const madeOf = (response: JsonObject | undefined, result: string, collection: string): string =>

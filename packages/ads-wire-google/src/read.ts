@@ -3,6 +3,7 @@
 // `unknown`. Only own members count, so `toString` or `__proto__` never answer for Google. `null`
 // is the same as absent, as the JSON form of protocol buffers says.
 import { digits } from './ids.ts';
+import type { WireContext } from './wire.ts';
 
 export type JsonObject = Record<string, unknown>;
 
@@ -78,6 +79,18 @@ export function digitsAt(o: JsonObject, key: string): string {
   }
 }
 
+/** Throws unless the text is the name of an object of this kind in this account. */
+export function checkOwn(
+  { accountId }: Pick<WireContext, 'accountId'>,
+  o: JsonObject,
+  key: string,
+  collection: string,
+): void {
+  if (!textAt(o, key).startsWith(`customers/${accountId}/${collection}/`)) {
+    throw new Unreadable(`${key} does not name an object of this account`);
+  }
+}
+
 function optNumber(o: JsonObject, key: string): number | null {
   const value = member(o, key);
   if (value === undefined) return null;
@@ -98,6 +111,13 @@ export function numberAt(o: JsonObject, key: string): number {
 /** As `numberAt`, but absent is 0. Never for a cost: a missing cost must not read as "free". */
 export function numberOr0(o: JsonObject, key: string): number {
   return optNumber(o, key) ?? 0;
+}
+
+/** A count: whole and not negative; absent is 0. */
+export function countOr0(o: JsonObject, key: string): number {
+  const value = numberOr0(o, key);
+  if (!Number.isSafeInteger(value) || value < 0) throw new Unreadable(`${key} is not a count`);
+  return value;
 }
 
 export function flagAt(o: JsonObject, key: string): boolean {

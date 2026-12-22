@@ -72,10 +72,15 @@ const answered = (body: unknown, status = 200): WireResponse => ({
   headers: {},
   body: new TextEncoder().encode(JSON.stringify(body)),
 });
+const CRITERION_MADE = {
+  campaignCriterionResult: { resourceName: 'customers/1234567890/campaignCriteria/111~21167' },
+};
 const made = (budget: unknown, campaign: unknown) => ({
   mutateOperationResponses: [
     { campaignBudgetResult: { resourceName: budget } },
     { campaignResult: { resourceName: campaign } },
+    // `INPUT` has one place, and Google answers every operation.
+    CRITERION_MADE,
   ],
 });
 const MADE = made('customers/1234567890/campaignBudgets/777', 'customers/1234567890/campaigns/111');
@@ -120,11 +125,20 @@ const limitsOf = (input: CreateCampaignInput): JsonObject[] =>
     return limit;
   });
 
+/** The answer that made the campaign, with a result for each operation that is sent. */
+const madeFor = (input: CreateCampaignInput, ctx: WireContext) => {
+  const { mutateOperations = [] } = bodyOf(input, ctx) as { mutateOperations?: unknown[] };
+  const criteria = mutateOperations.slice(2).map(() => CRITERION_MADE);
+  return { mutateOperationResponses: [...MADE.mutateOperationResponses.slice(0, 2), ...criteria] };
+};
+
 /** The code and field of the refusal, which holds whatever comes back; null when there is none. */
 function refusedAs(input: CreateCampaignInput, ctx = CONTEXT): [string, string | null] | null {
-  const answers = [answered(MADE), answered({ error: {} }, 500), answered('<html>', 403)].map(
-    (response): WireAnswer<{ id: string }> => createCampaign.parse(ctx, input, response),
-  );
+  const answers = [
+    answered(madeFor(input, ctx)),
+    answered({ error: {} }, 500),
+    answered('<html>', 403),
+  ].map((response): WireAnswer<{ id: string }> => createCampaign.parse(ctx, input, response));
   const [first] = answers;
   if (first === undefined || first.ok) return null;
   for (const answer of answers) expect(answer).toEqual(first);

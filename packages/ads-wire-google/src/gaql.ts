@@ -3,8 +3,8 @@
 // are not quoted: whoever writes one into a condition checks it with `digits` (ids.ts).
 import { checkDay } from './time.ts';
 
-/** Control characters and the two Unicode line ends. */
-const CONTROL = /[\p{Cc}\u2028\u2029]/u;
+/** Control characters, the two Unicode line ends, and half a character pair: it is no character. */
+const CONTROL = /[\p{Cc}\p{Surrogate}\u2028\u2029]/u;
 const FIELD = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/;
 const ORDER = /^[a-z][a-z0-9_.]*(?: (?:ASC|DESC))?(?:, [a-z][a-z0-9_.]*(?: (?:ASC|DESC))?)*$/;
 

@@ -90,6 +90,8 @@ const TOKEN =
 
 /** One line without control characters and tokens, at most `max` characters long. */
 export function cleanText(text: string, max: number): string {
+  // An answer can hold hundreds of thousands of errors without any text.
+  if (text === '') return '';
   return (
     text
       // Bounds the work on a huge text. A token cut here still begins like one.
@@ -303,10 +305,13 @@ function plainError(frame: Frame, violation?: JsonObject): WireError {
 }
 
 /** An error for each field violation of Data Manager, in Google's order. */
-const violationsIn = (frame: Frame): WireError[] =>
-  detailsOf(frame.envelope, 'BadRequest')
+function violationsIn(frame: Frame): WireError[] {
+  // One error stands for all that say nothing: an answer can hold hundreds of thousands of them.
+  const empty = plainError(frame);
+  return detailsOf(frame.envelope, 'BadRequest')
     .flatMap((detail) => objects(detail, 'fieldViolations'))
-    .map((violation) => plainError(frame, violation));
+    .map((one) => (Object.keys(one).length === 0 ? empty : plainError(frame, one)));
+}
 
 /**
  * The violation that speaks for all of them: a conversion that is too new, because then waiting
@@ -363,8 +368,23 @@ export function failuresOf(
   );
   const errors = adsErrorsOf(partialFailureError);
   if (errors.length === 0) return [{ index: null, error: dataError(frame) }];
-  return errors.map((error) => ({
-    index: indexOf(pathOf(error)[0]),
-    error: adsError(error, frame),
-  }));
+  // As in `violationsIn`.
+  const empty = { index: null, error: adsError({}, frame) };
+  return errors.map((error) =>
+    Object.keys(error).length === 0
+      ? empty
+      : { index: indexOf(pathOf(error)[0]), error: adsError(error, frame) },
+  );
+}
+
+/** The errors that name an operation, by its place: read once, not once for each operation. */
+export function byPlace(failures: ReturnType<typeof failuresOf>): Map<number, WireError[]> {
+  const places = new Map<number, WireError[]>();
+  for (const { index, error } of failures) {
+    if (index === null) continue;
+    const errors = places.get(index);
+    if (errors === undefined) places.set(index, [error]);
+    else errors.push(error);
+  }
+  return places;
 }

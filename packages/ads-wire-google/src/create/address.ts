@@ -22,8 +22,8 @@ function cut(whole: string): { address: string; query: string | null; fragment: 
  */
 export function splitAddress(url: string, marker: string): { finalUrl: string; suffix: string } {
   checkMarker(marker);
-  // `URL` would silently cut out spaces and line ends, so they are refused here.
-  if (typeof url !== 'string' || !/^https:\/\/[^\s/?#]/i.test(url) || /\s/.test(url)) {
+  // `URL` would silently cut out spaces, line ends and control characters, so they are refused here.
+  if (typeof url !== 'string' || !/^https:\/\/[^\s/?#]/i.test(url) || /[\s\p{Cc}]/u.test(url)) {
     throw new TypeError('finalUrl is not an https address');
   }
   if (!URL.canParse(url)) throw new TypeError('finalUrl is not an https address');

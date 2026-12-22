@@ -16,7 +16,8 @@ import type {
 import { checkMedia, isBetween, notComplete, pathFields } from './ad.ts';
 import { campaignOfKind, newStatus } from './ad-group.ts';
 import { splitAddress } from './address.ts';
-import { failureOf, madeIn } from './links.ts';
+import { targetsRefusal } from './criteria.ts';
+import { failureIn, madeIn } from './links.ts';
 
 /** `ad.adGroupId` is not read: there is no ad group yet. */
 export interface CreateAssetGroupInput {
@@ -61,7 +62,11 @@ function check(_ctx: WireContext, { group, ad }: CreateAssetGroupInput): void {
 }
 
 /** Google takes one link of a thing in one role, so what stands twice is sent and counted once. */
-const distinct = (values: readonly string[]): string[] => [...new Set(values)];
+function distinct(values: readonly string[]): string[] {
+  // The error of the language would quote a number.
+  if (!Array.isArray(values)) throw new TypeError('a list of texts is not a list');
+  return [...new Set(values)];
+}
 
 const idsOf = (media: readonly WireMedia[]): string[] =>
   distinct(media.map(({ platformId }) => platformId));
@@ -92,7 +97,10 @@ function incomplete(ad: CreateAdInput): string | null {
   return paths.length <= 2 ? null : 'ad.paths';
 }
 
-function refuse(_ctx: WireContext, { ad }: CreateAssetGroupInput): Refusal | null {
+function refuse(_ctx: WireContext, { group, ad }: CreateAssetGroupInput): Refusal | null {
+  // As in `createAdGroup`: no campaign of ours has them, so they would be dropped without a word.
+  const targets = targetsRefusal(group.targeting);
+  if (targets !== null) return { ...targets, field: 'group.targeting.targets' };
   if (ad.leadFormId !== null || ad.phone !== null) {
     return refusal(
       'link_separately',
@@ -178,7 +186,7 @@ export const createAssetGroup: WireOperation<
   build: (ctx, input) => mutate(ctx, operationsOf(ctx, input)),
   read(ctx, input, json) {
     const operations = operationsOf(ctx, input);
-    const error = failureOf(operations, json);
+    const error = failureIn(ctx, operations, json);
     if (error !== null) return { ok: false, error };
     // One answer for each operation, in the same order.
     const at = operations.findIndex((one) => 'assetGroupOperation' in one);

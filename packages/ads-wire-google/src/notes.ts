@@ -134,19 +134,17 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
   ),
   createKeywords: open(
     `${ADS}/docs/targeting/criteria`,
-    'A text with more than 80 characters or 10 words is not sent and gets `keyword_not_valid`; the others go on.',
+    'A text with more than 80 characters or 10 words, or one that reads like `customers/5`, is not sent and gets `keyword_not_valid`; the others go on.',
     'An asset group has no keywords: `not_supported`.',
     '`field` of an error counts the texts that were sent, not those of the input.',
-    'A text that reads like `customers/5` makes `accountOf` throw, so that the whole list is not sent.',
     'Not confirmed: what Google answers for a keyword that is there already.',
   ),
   addNegativeKeywords: open(
     `${ADS}/docs/targeting/criteria`,
     'Always phrase match, on the whole campaign.',
     'Refused on Demand Gen with `keyword_not_supported`: Google has excluded keywords there on the account only (OP19).',
-    'A text with more than 80 characters or 10 words is not sent and gets `keyword_not_valid`; the others go on.',
+    'A text with more than 80 characters or 10 words, or one that reads like `customers/5`, is not sent and gets `keyword_not_valid`; the others go on.',
     'No id comes back, and there is no operation to take one away.',
-    'A text that reads like `customers/5` makes `accountOf` throw, so that the whole list is not sent.',
   ),
 
   // ---------- changing ----------
@@ -267,6 +265,7 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
     'A `TypeError` for the whole request: an empty `key`, an unknown `kind`, an `at` that is no instant, a `valueMinor` that is negative or no whole number. Never pass such a result.',
     'Refused one by one, not sent: `not_supported` (`lost`), `too_old` (over 90 days), `in_future`, `no_match_key`, `click_id_too_long` (over 200), `key_too_long` (over 100), `currency_not_valid`.',
     '`key` and click ids are sent exactly as given: never put an e-mail address or a phone number in them. Keep a key within 64 characters, the number Google names for a website tag.',
+    'A click id that holds an e-mail address, or is nothing but a phone number, is not used: the next one counts, or the hashes do.',
     'E-mail and phone go out only as hashes, and only without a click id; a phone without `+` and a country is left out. The lead id of Google is no match key.',
     'The same `key` again changes value and currency of the first result and does not count twice. Nothing can be taken back.',
     'With unknown consent nothing is said about it, and the setting of the account counts; Google advises "denied".',
@@ -302,8 +301,8 @@ export const WIRE_NOTES: Readonly<Record<string, WireNote>> = {
   'googleAds.createAssetGroup': open(
     `${ADS}/performance-max/asset-groups`,
     'Ad group and ad of Performance Max in one request, all or nothing. It gives both ids, `g<number>` and `g<number>~ad`.',
-    'Refused: `ad_not_complete` (3 to 15 headlines, 1 to 5 long ones, 2 to 5 descriptions with one of at most 60 characters, 1 to 20 images each of 1.91:1 and 1:1, at most 20 of 4:5, 1 to 5 square logos, a business name; what stands twice counts once; no 9:16 and no 16:9), `link_separately` (a lead form or phone: use `googleAds.linkCampaignAssets`).',
-    'Not sent and not checked, because the campaign has them: targeting, bid, days, goal and categories. Left out without a word: button, videos, primary texts, product ids and the name of the ad.',
+    'Refused: `ad_not_complete` (3 to 15 headlines, 1 to 5 long ones, 2 to 5 descriptions with one of at most 60 characters, 1 to 20 images each of 1.91:1 and 1:1, at most 20 of 4:5, 1 to 5 square logos, a business name; what stands twice counts once; no 9:16 and no 16:9), `link_separately` (a lead form or phone: use `googleAds.linkCampaignAssets`), `target_not_supported` (every target).',
+    'Not sent and not checked, because the campaign has them: the other targeting, bid, days, goal and categories. Left out without a word: button, videos, primary texts, product ids and the name of the ad.',
     'It runs only when both statuses are `active`. Text length is not checked otherwise. `requestId` is not sent.',
   ),
   'googleAds.linkCampaignAssets': open(

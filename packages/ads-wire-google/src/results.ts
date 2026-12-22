@@ -36,6 +36,8 @@ const CURRENCY = /^[A-Z]{3}$/;
 const KINDS: readonly string[] = ['qualified', 'won', 'lost'];
 /** Google's click ids; the first that is there is used. */
 const CLICK_IDS = ['gclid', 'gbraid', 'wbraid'] as const;
+/** What no click id looks like: an e-mail address, or nothing but a phone number. */
+const PERSONAL = /@|%40|^(?:%2B|%20|[\s\d+().-]){7,}$/i;
 /** Google names an event by its number among those sent (OP13). */
 const EVENT = /^(?:events\.)?events\[(\d+)\]/;
 
@@ -73,7 +75,10 @@ const jsonBytes = (text: string): number =>
 function clickIdOf(clickIds: WireResult['clickIds']): { name: string; id: string } | null {
   for (const name of CLICK_IDS) {
     const id = clickIds[name];
-    if (id !== undefined && id !== null && id.trim() !== '') return { name, id };
+    // It comes from the address a visitor opened, so anything can stand in it.
+    if (id !== undefined && id !== null && id.trim() !== '' && !PERSONAL.test(id)) {
+      return { name, id };
+    }
   }
   return null;
 }
@@ -88,6 +93,9 @@ function identifiersOf({ email, phone }: WireResult): JsonObject[] {
   ];
 }
 
+const isCurrency = (value: unknown): value is string =>
+  typeof value === 'string' && CURRENCY.test(value);
+
 function digitsOf(ctx: WireContext, currency: string): number {
   if (currency === ctx.currency) return ctx.currencyDigits;
   return Object.hasOwn(currencyDigits, currency)
@@ -98,7 +106,7 @@ function digitsOf(ctx: WireContext, currency: string): number {
 function amountOf(ctx: WireContext, { valueMinor, currency: own }: WireResult): JsonObject {
   if (valueMinor === null) return {};
   const currency = own ?? ctx.currency;
-  if (!CURRENCY.test(currency)) throw new TypeError('currency of the account is not valid');
+  if (!isCurrency(currency)) throw new TypeError('currency of the account is not valid');
   return { conversionValue: toUnits(valueMinor, digitsOf(ctx, currency)), currency };
 }
 
@@ -116,7 +124,7 @@ function placeOf(ctx: WireContext, result: WireResult, now: number): Place {
     return refused('in_future', 'at', 'The time of a result cannot be later than now.');
   }
   if (at < now - KEPT_MS) return refused('too_old', 'at', 'A result can be at most 90 days old.');
-  if (currency !== null && !CURRENCY.test(currency)) {
+  if (currency !== null && !isCurrency(currency)) {
     return refused('currency_not_valid', 'currency', 'A currency is three capital letters.');
   }
   const click = clickIdOf(result.clickIds);
@@ -203,7 +211,7 @@ function blamed(
     const event = eventIn(violation, sent) as number;
     if (!errors.has(event)) errors.set(event, violation);
   }
-  return answered(input, places, (event) => errors.get(event) ?? NOT_PROCESSED);
+  return answered(input, places, (event) => errors.get(event) ?? { ...NOT_PROCESSED });
 }
 
 const sending: NonNullable<WireOperations['sendResults']> = operation({
@@ -213,9 +221,9 @@ const sending: NonNullable<WireOperations['sendResults']> = operation({
     if (events.length === 0) return refusalRequest(ctx);
     const account = (accountId: string) => ({ accountType: 'GOOGLE_ADS', accountId });
     const destination = {
-      operatingAccount: account(ctx.accountId),
+      operatingAccount: account(digits(ctx.accountId, 'accountId')),
       loginAccount: account(digits(ctx.managerId ?? ctx.accountId, 'managerId')),
-      productDestinationId: input.conversionId,
+      productDestinationId: digits(input.conversionId, 'conversionId'),
     };
     return dataPost(ctx, '/events:ingest', {
       destinations: [destination],

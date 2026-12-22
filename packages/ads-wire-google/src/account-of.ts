@@ -1,7 +1,7 @@
 // Which account a finished request touches (Q41.608). The server sends no request whose account is
 // not the tenant's, so this reads the request itself, never the input, and throws for whatever it
 // cannot name for certain: a request in another form than request.ts makes is not ours.
-import { digits } from './ids.ts';
+import { accountNamed, digits } from './ids.ts';
 import { isObject, type JsonObject, member } from './read.ts';
 import { ADS_HOST, API_VERSION, DATA_HOST, DATA_VERSION } from './request.ts';
 import type { WireRequest } from './wire.ts';
@@ -11,11 +11,8 @@ const ADS_PATH = new RegExp(
   `^/${API_VERSION}/customers/([1-9]\\d{0,18})(?:/[A-Za-z]+)?:[A-Za-z]+$`,
 );
 const DATA_PATH = new RegExp(`^/${DATA_VERSION}(?:/[A-Za-z]+)?:[A-Za-z]+$`);
-/**
- * `customers/<number>` or `customers/<number>/…` as a whole text. Wider than Google's own form
- * (letters of any case, an encoded slash, space around), so that no spelling slips through.
- */
-const RESOURCE = /^[\s/]*customers(?:\/|%2F)\s*(\d+)\s*(?:\/|%2F|$)/i;
+const DESTINATION = ['operatingAccount', 'loginAccount', 'productDestinationId'];
+const OPERATING_ACCOUNT = ['accountType', 'accountId'];
 
 /** The body as JSON. Written again it must be the same text, so no member can stand twice. */
 function bodyOf({ body }: WireRequest): JsonObject {
@@ -47,15 +44,21 @@ function* textsOf(body: JsonObject): Generator<string> {
   }
 }
 
+/** True for an object that has no other members than these. */
+const hasOnly = (value: unknown, names: readonly string[]): boolean =>
+  isObject(value) && Object.keys(value).every((name) => names.includes(name));
+
 /**
- * The operating account of one destination. Google also takes the names of its proto file for a
- * member (`operating_account`), so one beside ours could name a second account.
+ * The operating account of one destination. Any member we do not write could name a second account:
+ * `linkedAccount`, or `operating_account`, because Google also takes the names of its proto file.
+ * The same number in another type is another account.
  */
 function operatingAccountOf(destination: unknown): string {
   const operating = member(destination, 'operatingAccount');
   if (
-    member(destination, 'operating_account') !== undefined ||
-    member(operating, 'account_id') !== undefined
+    !hasOnly(destination, DESTINATION) ||
+    !hasOnly(operating, OPERATING_ACCOUNT) ||
+    member(operating, 'accountType') !== 'GOOGLE_ADS'
   ) {
     throw new TypeError('body names an operating account not as we write it');
   }
@@ -87,9 +90,14 @@ export function accountOf(request: WireRequest): string | null {
   if (pathname === LIST && request.method === 'GET' && request.body === undefined) return null;
   const account = ADS_PATH.exec(pathname)?.[1];
   if (account === undefined) throw new TypeError('url names no account');
-  for (const text of textsOf(bodyOf(request))) {
-    const other = RESOURCE.exec(text)?.[1];
-    if (other !== undefined && other !== account) {
+  const body = bodyOf(request);
+  // The account stands in the address. Google's requests have a member for it too, in two spellings.
+  if ('customerId' in body || 'customer_id' in body) {
+    throw new TypeError('body names an account beside the url');
+  }
+  for (const text of textsOf(body)) {
+    const other = accountNamed(text);
+    if (other !== null && other !== account) {
       throw new TypeError('body names another account than the url');
     }
   }

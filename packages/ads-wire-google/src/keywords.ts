@@ -2,7 +2,7 @@
 // one by itself (`partialFailure`), so every text of the input gets its own result or error.
 import { excludedKeywordRefusal, isKeyword, keywordRefusal } from './create/criteria.ts';
 import { madeIn } from './create/links.ts';
-import { decidingOf, failuresOf, unknownError } from './errors.ts';
+import { byPlace, decidingOf, failuresOf, unknownError } from './errors.ts';
 import { readCampaignId, readGroupId, resource } from './ids.ts';
 import { operation } from './operation.ts';
 import { type JsonObject, listAt, member, Unreadable } from './read.ts';
@@ -24,6 +24,10 @@ const MATCH_TYPES = { exact: 'EXACT', phrase: 'PHRASE', broad: 'BROAD' } as cons
 type Outcome = { id: string; error: null } | { id: null; error: WireError };
 
 const failed = (error: WireError): Outcome => ({ id: null, error });
+
+/** An answer of its own: whoever changes the error in it must not change a later answer. */
+const ownCopy = (outcome: Outcome): Outcome =>
+  outcome.error === null ? outcome : failed({ ...outcome.error });
 
 const NO_ANSWER = unknownError(
   'The answer of Google has neither a result nor an error for a text.',
@@ -72,11 +76,13 @@ function outcomesOf(
   // One result for each operation, or no place in the list can be trusted.
   const results = listed.length === count ? listed : [];
   const failures = failuresOf(json.partialFailureError);
+  const placed = byPlace(failures);
   const outcomes = Array.from({ length: count }, (_, i): Outcome => {
-    const errors = failures.filter(({ index }) => index === i).map(({ error }) => error);
+    const errors = placed.get(i) ?? [];
     const error = decidingOf(errors);
     if (error !== null) {
       const isCertain =
+        (listed.length === 0 || listed.length === count) &&
         member(results[i], 'resourceName') === undefined &&
         errors.every(({ outcome }) => outcome === 'not_applied');
       return failed({ ...error, outcome: isCertain ? 'not_applied' : 'unknown' });
@@ -131,8 +137,11 @@ function adding<I, E>(parts: KeywordParts<I, E>): WireOperation<I, E[]> {
       const places = sentPlaces(texts);
       const parent = parentOf(input);
       const outcomes = outcomesOf(ctx, json, { count: places.length, collection, parent });
-      const byPlace = new Map(places.map((place, i) => [place, outcomes[i]]));
-      return { ok: true, value: texts.map((text, i) => entry(text, byPlace.get(i) ?? notValid)) };
+      const outcomeAt = new Map(places.map((place, i) => [place, outcomes[i]]));
+      return {
+        ok: true,
+        value: texts.map((text, i) => entry(text, ownCopy(outcomeAt.get(i) ?? notValid))),
+      };
     },
   });
   return {

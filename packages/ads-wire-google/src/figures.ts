@@ -17,6 +17,8 @@ import {
 import { toMinor, unitsToMinor } from './money.ts';
 import { operation } from './operation.ts';
 import {
+  checkOwn,
+  countOr0,
   digitsAt,
   type JsonObject,
   listAt,
@@ -111,9 +113,10 @@ export const CAMPAIGN_FIELDS = [
 ];
 
 /** The budget is optional at Google; without one the id says `0`, as in `listObjects`. */
-export function idOfCampaign(row: JsonObject): string {
+export function idOfCampaign(ctx: WireContext, row: JsonObject): string {
   const campaign = objectAt(row, 'campaign');
   const budget = optText(campaign, 'campaignBudget');
+  if (budget) checkOwn(ctx, campaign, 'campaignBudget', 'campaignBudgets');
   return campaignId({
     campaign: digitsAt(campaign, 'id'),
     budget: budget ? digitsAt({ campaignBudget: lastId(budget) }, 'campaignBudget') : '0',
@@ -144,7 +147,11 @@ const SOURCES: Readonly<Record<Stage, Source>> = {
       return id;
     },
   },
-  campaign: { from: 'campaign', fields: CAMPAIGN_FIELDS, idOf: idOfCampaign },
+  campaign: {
+    from: 'campaign',
+    fields: CAMPAIGN_FIELDS,
+    idOf: (row, ctx) => idOfCampaign(ctx, row),
+  },
   ad_group: {
     from: 'ad_group',
     fields: ['ad_group.id'],
@@ -238,8 +245,8 @@ export const readFigures: NonNullable<WireOperations['readFigures']> = operation
         level,
         id: SOURCES[turn.stage].idOf(row, ctx, level),
         spendMinor: spendAt(ctx, metrics),
-        impressions: numberOr0(metrics, 'impressions'),
-        clicks: numberOr0(metrics, 'clicks'),
+        impressions: countOr0(metrics, 'impressions'),
+        clicks: countOr0(metrics, 'clicks'),
         leads: numberOr0(metrics, 'conversions'),
         valueMinor: minorOf(ctx, 'conversionsValue', value, unitsToMinor),
       };
@@ -281,10 +288,10 @@ export const readSearchTerms: NonNullable<WireOperations['readSearchTerms']> = o
       const metrics = objectAt(row, 'metrics');
       return {
         term: textAt(objectAt(row, 'searchTermView'), 'searchTerm'),
-        campaignId: idOfCampaign(row),
+        campaignId: idOfCampaign(ctx, row),
         adGroupId: adGroupId(numberIn(row, 'adGroup')),
         spendMinor: spendAt(ctx, metrics),
-        clicks: numberOr0(metrics, 'clicks'),
+        clicks: countOr0(metrics, 'clicks'),
         leads: numberOr0(metrics, 'conversions'),
       };
     });

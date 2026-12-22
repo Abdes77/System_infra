@@ -13,7 +13,7 @@ import {
   callAsset,
   callLinks,
   demandGenLinkRefusal,
-  failureOf,
+  failureIn,
   leadFormLink,
   madeIn,
 } from './links.ts';
@@ -193,7 +193,7 @@ export const createAd: WireOperations['createAd'] = operation({
     return mutate(ctx, operations, operations.length > 1 ? { partialFailure: true } : {});
   },
   read(ctx, input, json) {
-    const error = failureOf(operationsOf(ctx, input), json);
+    const error = failureIn(ctx, operationsOf(ctx, input), json);
     if (error !== null) return { ok: false, error };
     const [first] = listAt(json, 'mutateOperationResponses');
     const made = objectAt(first as JsonObject, 'adGroupAdResult');

@@ -116,16 +116,22 @@ function zoneOffset(formatter: Intl.DateTimeFormat, ms: number): number {
   return (days * 86_400 + local - universal) * 1000;
 }
 
+/** What the zone's clock is ahead of UTC before and after a day. */
+type Offsets = readonly [before: number, after: number];
+
+/** Two days to each side lie beyond any offset, also when a zone skipped a whole day. */
+const offsetsAround = (formatter: Intl.DateTimeFormat, midnightOfDay: number): Offsets => [
+  zoneOffset(formatter, midnightOfDay - 2 * DAY_MS),
+  zoneOffset(formatter, midnightOfDay + 3 * DAY_MS),
+];
+
 /**
  * The instant at which the zone's clock shows `wall` (a wall time read as UTC, a whole second). A
  * time that comes twice gives the earlier instant; a skipped time gives the instant of the jump,
  * the first one after it.
  */
-function instantOf(formatter: Intl.DateTimeFormat, wall: number): number {
-  // Two days to each side lie beyond any offset, also when a zone skipped a whole day.
-  const before = zoneOffset(formatter, wall - 2 * DAY_MS);
-  const after = zoneOffset(formatter, wall + 2 * DAY_MS);
-  const found = [before, zoneOffset(formatter, wall), after]
+function instantOf(formatter: Intl.DateTimeFormat, wall: number, [before, after]: Offsets): number {
+  const found = [...new Set([before, zoneOffset(formatter, wall), after])]
     .filter((offset) => zoneOffset(formatter, wall - offset) === offset)
     .map((offset) => wall - offset);
   if (found.length > 0) return Math.min(...found);
@@ -140,18 +146,38 @@ function instantOf(formatter: Intl.DateTimeFormat, wall: number): number {
   return high;
 }
 
-export function utcOf(text: string, timeZone: string): string {
+export const utcOf = (text: string, timeZone: string): string => utcReader(timeZone)(text);
+
+/**
+ * Turns many times of one zone into UTC. A formatter is slow to make, and an answer can hold 10,000
+ * times: it is made once, and what holds for a whole day is asked once for each day.
+ */
+export function utcReader(timeZone: string): (text: string) => string {
+  const formatter = formatterOf(timeZone);
+  const days = new Map<string, Offsets>();
+  const around = (day: string): Offsets => {
+    const offsets = days.get(day) ?? offsetsAround(formatter, midnight(day) as number);
+    days.set(day, offsets);
+    return offsets;
+  };
+  return (text) => utcFrom(text, formatter, around);
+}
+
+function utcFrom(
+  text: string,
+  formatter: Intl.DateTimeFormat,
+  around: (day: string) => Offsets,
+): string {
   const match = typeof text === 'string' ? LOCAL.exec(text) : null;
   if (match === null) throw new TypeError('text is not a time YYYY-MM-DD HH:MM:SS');
   const [, day, clock, offset] = match as unknown as [string, string, string, string | undefined];
-  const formatter = formatterOf(timeZone);
   const wall = asUtc(day, clock, 'text');
   let ms: number;
   if (offset !== undefined) {
     ms = wall - offsetMs(offset, 'text');
   } else {
     const millis = ((wall % 1000) + 1000) % 1000;
-    ms = instantOf(formatter, wall - millis) + millis;
+    ms = instantOf(formatter, wall - millis, around(day)) + millis;
   }
   const iso = new Date(ms).toISOString();
   if (!/^(?!0000)\d{4}-/.test(iso)) {

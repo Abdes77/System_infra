@@ -8,6 +8,7 @@ import { dayText, quoted, select } from './gaql.ts';
 import { adGroupId, checkNamed, digits, lastId, readAdId, resource } from './ids.ts';
 import { operation } from './operation.ts';
 import {
+  checkOwn,
   digitsAt,
   type JsonObject,
   listAt,
@@ -19,8 +20,14 @@ import {
 } from './read.ts';
 import { refusal } from './refuse.ts';
 import { adsPost, BIG_ANSWER_BYTES, search } from './request.ts';
-import { localText, utcOf } from './time.ts';
-import type { CreateLeadFormInput, WireContext, WireLead, WireOperations } from './wire.ts';
+import { localText, utcReader } from './time.ts';
+import type {
+  CreateLeadFormInput,
+  WireContext,
+  WireLead,
+  WireOperations,
+  WireResponse,
+} from './wire.ts';
 
 // ---------- the forms ----------
 
@@ -82,12 +89,34 @@ function cutAtWord(text: string, most: number): string {
 }
 
 function checkHttps(address: string, what: string): void {
-  // `URL` would silently cut out spaces and line ends, so they are refused here.
-  const isHttps = typeof address === 'string' && /^https:\/\/[^\s/?#]\S*$/i.test(address);
+  // `URL` would silently cut out spaces, line ends and control characters, so they are refused here.
+  const isHttps =
+    typeof address === 'string' &&
+    /^https:\/\/[^\s/?#]\S*$/i.test(address) &&
+    !/\p{Cc}/u.test(address);
   if (!isHttps || !URL.canParse(address)) throw new TypeError(`${what} is not an https address`);
 }
 
-export const createLeadForm: NonNullable<WireOperations['createLeadForm']> = operation({
+/**
+ * An error of Google can say again what was sent. The key of the form is cut out before the texts
+ * are read: afterwards it could be cut in half. In JSON written anew there is one way to write it.
+ */
+function withoutKey(response: WireResponse, key: string): WireResponse {
+  let text = '';
+  try {
+    text = JSON.stringify(JSON.parse(new TextDecoder().decode(response.body)));
+    const written = JSON.stringify(key).slice(1, -1);
+    // Also as Google writes it when it puts the value itself in quotes.
+    for (const form of [JSON.stringify(written).slice(1, -1), written]) {
+      text = text.replaceAll(form, ' ');
+    }
+  } catch {
+    // Not JSON: then no text is read from it.
+  }
+  return { ...response, body: new TextEncoder().encode(text) };
+}
+
+const creating: NonNullable<WireOperations['createLeadForm']> = operation({
   effect: 'change',
   check(_ctx, { name, marker, privacyUrl, thankYouUrl, fields, notify }) {
     checkNamed(name, marker);
@@ -133,6 +162,16 @@ export const createLeadForm: NonNullable<WireOperations['createLeadForm']> = ope
   },
 });
 
+export const createLeadForm: NonNullable<WireOperations['createLeadForm']> = {
+  ...creating,
+  parse(ctx, input, response) {
+    const key = input?.notify?.key;
+    const isRefused = response?.status < 200 || response?.status >= 300;
+    const isKey = typeof key === 'string' && key !== '';
+    return creating.parse(ctx, input, isRefused && isKey ? withoutKey(response, key) : response);
+  },
+};
+
 // ---------- the leads ----------
 
 const LEAD_STAGE = 'lead';
@@ -161,26 +200,32 @@ function leadPage(cursor: string | null): string | null {
   return token;
 }
 
-/** The number at the end of a resource name. */
-const numberOf = (data: JsonObject, key: string): string =>
-  digitsAt({ [key]: lastId(textAt(data, key)) }, key);
+/** The number at the end of the name of an object of this account. */
+const numberOf = (ctx: WireContext, data: JsonObject, key: string, collection: string): string => {
+  const id = digitsAt({ [key]: lastId(textAt(data, key)) }, key);
+  checkOwn(ctx, data, key, collection);
+  return id;
+};
 
 /** `customers/<account>/adGroupAds/<ad group>~<ad>`: the last part is our id of the ad. */
-function adOf(data: JsonObject): string {
+function adOf(ctx: WireContext, data: JsonObject): string {
   const id = lastId(textAt(data, 'adGroupAd'));
+  let isAd = false;
   try {
-    if (readAdId(id).kind === 'ad') return id;
+    isAd = readAdId(id).kind === 'ad';
   } catch {
     // The same as an id of another kind.
   }
-  throw new Unreadable('adGroupAd is not an ad');
+  if (!isAd) throw new Unreadable('adGroupAd is not an ad');
+  checkOwn(ctx, data, 'adGroupAd', 'adGroupAds');
+  return id;
 }
 
 /** Without an offset the time is one of the account's zone. */
-function timeOf(data: JsonObject, timeZone: string): string {
+function timeOf(data: JsonObject, utcOf: (text: string) => string): string {
   const text = textAt(data, 'submissionDateTime');
   try {
-    return utcOf(text, timeZone);
+    return utcOf(text);
   } catch {
     throw new Unreadable('submissionDateTime is not a time');
   }
@@ -202,18 +247,20 @@ function answersOf(data: JsonObject): WireLead['fields'] {
   ];
 }
 
-function leadOf({ timeZone }: WireContext, row: JsonObject): WireLead {
+function leadOf(ctx: WireContext, utcOf: (text: string) => string, row: JsonObject): WireLead {
   const data = objectAt(row, 'leadFormSubmissionData');
   const id = textAt(data, 'id');
   if (id === '') throw new Unreadable('id is empty');
   return {
     id,
-    formId: numberOf(data, 'asset'),
-    at: timeOf(data, timeZone),
-    campaignId: optObject(row, 'campaign') === null ? null : idOfCampaign(row),
+    formId: numberOf(ctx, data, 'asset', 'assets'),
+    at: timeOf(data, utcOf),
+    campaignId: optObject(row, 'campaign') === null ? null : idOfCampaign(ctx, row),
     // Google leaves these three out, or empty, when it has none.
-    adGroupId: optText(data, 'adGroup') ? adGroupId(numberOf(data, 'adGroup')) : null,
-    adId: optText(data, 'adGroupAd') ? adOf(data) : null,
+    adGroupId: optText(data, 'adGroup')
+      ? adGroupId(numberOf(ctx, data, 'adGroup', 'adGroups'))
+      : null,
+    adId: optText(data, 'adGroupAd') ? adOf(ctx, data) : null,
     fields: answersOf(data),
     clickId: optText(data, 'gclid') || null,
     // Test leads come only as notifications.
@@ -248,7 +295,8 @@ export const listLeads: NonNullable<WireOperations['listLeads']> = operation({
   },
   read(ctx, { cursor }, json) {
     const sent = leadPage(cursor);
-    const items = (listAt(json, 'results') as JsonObject[]).map((row) => leadOf(ctx, row));
+    const utcOf = utcReader(ctx.timeZone);
+    const items = (listAt(json, 'results') as JsonObject[]).map((row) => leadOf(ctx, utcOf, row));
     const token = nextPageToken(json, sent);
     return {
       ok: true,

@@ -101,7 +101,7 @@ function endDayOf(campaign: JsonObject): string | null {
 function campaignFrom(ctx: WireContext, row: JsonObject): Found {
   const campaign = objectAt(row, 'campaign');
   const budget = optObject(row, 'campaignBudget') ?? {};
-  const id = idOfCampaign(row);
+  const id = idOfCampaign(ctx, row);
   const { campaign: number, budget: budgetNumber } = readCampaignId(id);
   const shared = flagAt(budget, 'explicitlyShared') || numberOr0(budget, 'referenceCount') > 1;
   const item = objectOf({
@@ -119,14 +119,14 @@ function campaignFrom(ctx: WireContext, row: JsonObject): Found {
   return { number, item, suffix: null };
 }
 
-function adGroupFrom(row: JsonObject): Found {
+function adGroupFrom(ctx: WireContext, row: JsonObject): Found {
   const campaign = objectAt(row, 'campaign');
   const adGroup = objectAt(row, 'adGroup');
   const number = digitsAt(adGroup, 'id');
   const item = objectOf({
     kind: 'ad_group',
     id: adGroupId(number),
-    parentId: idOfCampaign(row),
+    parentId: idOfCampaign(ctx, row),
     name: textAt(adGroup, 'name'),
     status: statusOf(adGroup, campaign),
   });
@@ -141,7 +141,7 @@ function assetGroupReview(assetGroup: JsonObject, reasons: readonly string[]): W
 }
 
 /** An asset group is an ad group and at the same time the one ad in it. */
-function assetGroupFrom(row: JsonObject, kind: WireObjectKind): Found {
+function assetGroupFrom(ctx: WireContext, row: JsonObject, kind: WireObjectKind): Found {
   const campaign = objectAt(row, 'campaign');
   const assetGroup = objectAt(row, 'assetGroup');
   const number = digitsAt(assetGroup, 'id');
@@ -149,7 +149,7 @@ function assetGroupFrom(row: JsonObject, kind: WireObjectKind): Found {
   const ids =
     kind === 'ad'
       ? { kind, id: assetGroupAdId(number), parentId: assetGroupId(number) }
-      : { kind, id: assetGroupId(number), parentId: idOfCampaign(row) };
+      : { kind, id: assetGroupId(number), parentId: idOfCampaign(ctx, row) };
   const item = objectOf({
     ...ids,
     name: textAt(assetGroup, 'name'),
@@ -242,9 +242,9 @@ export function foundIn(
     case 'campaign':
       return campaignFrom(ctx, row);
     case 'ad_group':
-      return adGroupFrom(row);
+      return adGroupFrom(ctx, row);
     case 'asset_group':
-      return assetGroupFrom(row, kind);
+      return assetGroupFrom(ctx, row, kind);
     case 'ad':
       return adFrom(row);
     case 'keyword':

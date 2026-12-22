@@ -2,9 +2,9 @@
 // operation of a request that has them. Such a request is sent with `partialFailure`: status 200
 // alone then does not say that anything was made.
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
-import { decidingOf, failuresOf, unknownError } from '../errors.ts';
+import { byPlace, decidingOf, failuresOf, unknownError } from '../errors.ts';
 import { digits, lastId, resource } from '../ids.ts';
-import { type JsonObject, listAt, member, textAt, Unreadable } from '../read.ts';
+import { isObject, type JsonObject, listAt, member, textAt, Unreadable } from '../read.ts';
 import { type Refusal, refusal } from '../refuse.ts';
 import type { CreateAdInput, WireContext, WireError } from '../wire.ts';
 
@@ -98,6 +98,13 @@ export function isOnlyLinkThere(error: WireError, json: JsonObject | null): bool
   return failures.length > 0 && failures.every((failure) => isLinkThere(failure.error));
 }
 
+/** Whether the answer to an operation names nothing at all; anything else may stand for an object. */
+const isNothing = (response: unknown): boolean =>
+  response === undefined ||
+  response === null ||
+  (isObject(response) &&
+    Object.values(response).every((result) => isObject(result) && !member(result, 'resourceName')));
+
 /**
  * The error of the first operation that was not carried out, or null when each one was or its link
  * was there already. `operations` are those that were sent. The outcome is `not_applied` only when
@@ -106,16 +113,16 @@ export function isOnlyLinkThere(error: WireError, json: JsonObject | null): bool
 export function failureOf(operations: readonly JsonObject[], json: JsonObject): WireError | null {
   const responses = listAt(json, 'mutateOperationResponses');
   const failures = failuresOf(json.partialFailureError);
+  const placed = byPlace(failures);
   const parts = operations.map((operation, i) => {
     const [name = ''] = Object.keys(operation);
     const result = member(responses[i], name.replace(/Operation$/, 'Result'));
     const made = member(result, 'resourceName');
-    const errors = failures.filter(({ index }) => index === i).map(({ error }) => error);
+    const errors = placed.get(i) ?? [];
     const isLink = LINK_OPERATIONS.includes(name);
     return {
       isMade: typeof made === 'string' && made !== '',
-      // Anything there may stand for an object, also what is no name.
-      isEmpty: !made,
+      isEmpty: isNothing(responses[i]),
       errors,
       // What is wrong with it: that a link is there already is not.
       faults: errors.filter((error) => !(isLink && isLinkThere(error))),
@@ -134,11 +141,33 @@ export function failureOf(operations: readonly JsonObject[], json: JsonObject): 
     decidingOf(first?.faults ?? []) ??
     decidingOf(unplaced) ??
     unknownError('The answer of Google has neither a result nor an error for an operation.');
-  const nothingMade = parts.every(
-    ({ isEmpty, errors }) =>
-      isEmpty && errors.length > 0 && errors.every(({ outcome }) => outcome === 'not_applied'),
-  );
+  const nothingMade =
+    responses.slice(operations.length).every(isNothing) &&
+    parts.every(
+      ({ isEmpty, errors }) =>
+        isEmpty && errors.length > 0 && errors.every(({ outcome }) => outcome === 'not_applied'),
+    );
   return { ...error, outcome: nothingMade ? 'not_applied' : 'unknown' };
+}
+
+/** As `failureOf`; besides, all that was made must be of this account, or the answer is not read. */
+export function failureIn(
+  ctx: WireContext,
+  operations: readonly JsonObject[],
+  json: JsonObject,
+): WireError | null {
+  const error = failureOf(operations, json);
+  if (error !== null) return error;
+  const own = `customers/${digits(ctx.accountId, 'accountId')}/`;
+  for (const response of listAt(json, 'mutateOperationResponses')) {
+    for (const result of isObject(response) ? Object.values(response) : []) {
+      const name = member(result, 'resourceName');
+      if (name && !String(name).startsWith(own)) {
+        throw new Unreadable('resourceName does not name an object of this account');
+      }
+    }
+  }
+  return null;
 }
 
 /** The last part of the name of a made object, which must be one of this account. */

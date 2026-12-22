@@ -1,7 +1,7 @@
 // Makes a `WireOperation` of its parts, so that every operation checks, refuses and fails the same
 // way. `parse` works a refusal out from context and input again, never from the answer (Q41.606).
 import { errorOf, unknownError } from './errors.ts';
-import { type JsonObject, parseJson, Unreadable } from './read.ts';
+import { type JsonObject, member, parseJson, Unreadable } from './read.ts';
 import { type Refusal, refusalError, refusalRequest } from './refuse.ts';
 import type { WireAnswer, WireContext, WireError, WireOperation, WireRequest } from './wire.ts';
 
@@ -14,7 +14,7 @@ export interface OperationParts<I, O> {
   /** What is not possible or not safe; null when nothing is refused. */
   refuse?(ctx: WireContext, input: I): Refusal | null;
   build(ctx: WireContext, input: I): WireRequest;
-  /** Reads a 2xx answer. It may give an error itself: a partial failure comes with status 200. */
+  /** Reads a 2xx answer without a member `error`. It may give an error itself: a partial failure comes with status 200. */
   read(ctx: WireContext, input: I, json: JsonObject): WireAnswer<O>;
   /** May replace the error of another status; null keeps it. `json` is null when there is none. */
   onError?(
@@ -45,8 +45,10 @@ export function operation<I, O>(parts: OperationParts<I, O>): WireOperation<I, O
         if (refusal !== null) return { ok: false, error: refusalError(refusal) };
         const json = parseJson(response.body);
         if (response.status >= 200 && response.status < 300) {
-          if (json !== null) return parts.read(ctx, input, json);
-          return { ok: false, error: unknownError(`${UNREADABLE}: it is not a JSON object.`) };
+          if (json === null) throw new Unreadable('it is not a JSON object');
+          // An error under this status would read as an empty list, or as "accepted".
+          if (member(json, 'error') !== undefined) throw new Unreadable('it holds an error');
+          return parts.read(ctx, input, json);
         }
         const error = errorOf(response);
         return parts.onError?.(ctx, input, error, json) ?? { ok: false, error };

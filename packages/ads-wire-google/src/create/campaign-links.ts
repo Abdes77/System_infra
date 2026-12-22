@@ -9,7 +9,7 @@ import {
   callAsset,
   callLinks,
   demandGenLinkRefusal,
-  failureOf,
+  failureIn,
   isOnlyLinkThere,
   leadFormLink,
 } from './links.ts';
@@ -55,7 +55,7 @@ export const linkCampaignAssets: WireOperation<LinkCampaignAssetsInput, { ok: tr
     return mutate(ctx, operations, operations.length > 1 ? { partialFailure: true } : {});
   },
   read(ctx, input, json) {
-    const error = failureOf(operationsOf(ctx, input), json);
+    const error = failureIn(ctx, operationsOf(ctx, input), json);
     return error === null ? { ok: true, value: { ok: true } } : { ok: false, error };
   },
   onError(ctx, input, error, json) {
