@@ -1,7 +1,8 @@
 // The staff API (docs/ARCHITECTURE.md section 13), under `/api/rpc` of the admin app. Every
 // procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
 // live in packages/server-admin; a procedure without one answers 501. No procedure returns record
-// data, except `tenants.export`.
+// data; the one way to it is the download link of `lifecycle.exportLink` (the archive of
+// `tenants.export`), which is audited.
 import { schemas } from '@erp/api-contract';
 import { z } from 'zod';
 import { adminProcedure } from './meta.ts';
@@ -203,7 +204,14 @@ const tenants = {
     )
     .output(tenantSummarySchema),
   close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),
-  export: adminProcedure('tenants.write').input(tenantId).output(opaque),
+  /**
+   * Starts the export of a tenant as an operation of kind `export` (T11FS07; `CONFLICT`
+   * `operation_open` while one is open) and runs it for up to 8 s in the request; the file is
+   * downloaded through `lifecycle.exportLink` once the operation is `done`.
+   */
+  export: adminProcedure('tenants.write')
+    .input(tenantId)
+    .output(z.object({ operationId: z.string() })),
   delete: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
     // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
@@ -1394,7 +1402,8 @@ const design = {
 };
 
 // Operations on one tenant and its retention settings (track T11F, docs/design/part-11.md 2.12,
-// 2.17 and 4.6). T11FS06 adds `retention` and `setRetention`; T11FS10 completes the group.
+// 2.17 and 4.6). T11FS06 adds `retention` and `setRetention`, T11FS07 `exportLink`; T11FS10
+// completes the group.
 export const operationKindSchema = z.enum(['delete', 'export']);
 export const operationStateSchema = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
 
@@ -1431,6 +1440,18 @@ export const retentionSchema = z.object({
 });
 export type Retention = z.infer<typeof retentionSchema>;
 
+/** The download link of a finished export. */
+export const exportLinkSchema = z.object({
+  /** The signed link (the admin host's own path for the local stand-in). */
+  url: z.string(),
+  /** When the link stops working (ISO UTC). */
+  expiresAt: z.string(),
+  bytes: z.number().int(),
+  /** `tenant-<subdomain>.tar.gz`. */
+  fileName: z.string(),
+});
+export type ExportLink = z.infer<typeof exportLinkSchema>;
+
 const lifecycle = {
   retention: adminProcedure('tenants.read').input(tenantId).output(retentionSchema),
   /**
@@ -1447,6 +1468,15 @@ const lifecycle = {
       }),
     )
     .output(retentionSchema),
+  /**
+   * The download of a `done` export (T11FS07): a link valid 15 minutes, the file's bytes and the
+   * name to save it under. `CONFLICT` `not_ready` while it runs, `CONFLICT` `export_failed` once
+   * it failed or was cancelled, `NOT_FOUND` `export_expired` once its file was removed (7 days).
+   * Audited: the link opens record data.
+   */
+  exportLink: adminProcedure('tenants.write')
+    .input(z.object({ operationId: z.string() }))
+    .output(exportLinkSchema),
 };
 
 export const adminContract = {

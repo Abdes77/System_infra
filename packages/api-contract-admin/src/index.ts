@@ -22,6 +22,8 @@ export {
   creditBandSchema,
   creditMonthSchema,
   creditRowSchema,
+  type ExportLink,
+  exportLinkSchema,
   type FleetOverview,
   fleetOverviewSchema,
   type HealthStateValue,

@@ -6,6 +6,7 @@
 //                       (T11FS06, T11FS07, T11FS08, T11FS09)
 import { autoDeletions } from './auto.ts';
 import { deleteRunner } from './delete.ts';
+import { exportExpiry, exportRunner } from './export.ts';
 import type {
   LifecyclePart,
   LifecyclePartRun,
@@ -15,10 +16,12 @@ import type {
 
 export const LIFECYCLE_RUNNERS: Readonly<Partial<Record<OperationKind, LifecycleRunner>>> = {
   delete: deleteRunner,
+  export: exportRunner,
 };
 
 export const LIFECYCLE_PER_TICK: readonly LifecyclePart[] = [];
 
 export const LIFECYCLE_HOURLY: Readonly<Record<string, LifecyclePartRun>> = {
   autoDeletions,
+  exportExpiry,
 };

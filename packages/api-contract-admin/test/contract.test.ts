@@ -360,3 +360,38 @@ describe('the lifecycle group (T11FS06)', () => {
     expect(inputOf(adminContract.lifecycle.retention).safeParse({}).success).toBe(false);
   });
 });
+
+describe('the export as an operation (T11FS07)', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+  const outputOf = (procedure: unknown) =>
+    (procedure as { '~orpc': { outputSchema: z.ZodType } })['~orpc'].outputSchema;
+
+  it('tenants.export answers the id of its operation, no longer an opaque object', () => {
+    expect(meta('tenants.export')).toEqual({ feature: 'admin.core', permission: 'tenants.write' });
+    const output = outputOf(adminContract.tenants.export);
+    expect(output.safeParse({ operationId: 'op' }).success).toBe(true);
+    expect(output.safeParse({ contentType: 'application/gzip', stream: true }).success).toBe(false);
+  });
+
+  it('lifecycle.exportLink (tenants.write) takes an operation and answers the link of its file', () => {
+    expect(procedurePaths(adminContract)).toContain('lifecycle.exportLink');
+    expect(meta('lifecycle.exportLink')).toEqual({
+      feature: 'admin.core',
+      permission: 'tenants.write',
+    });
+    const input = inputOf(adminContract.lifecycle.exportLink);
+    expect(input.safeParse({ operationId: 'op' }).success).toBe(true);
+    expect(input.safeParse({ tenantId: 't' }).success).toBe(false);
+    const output = outputOf(adminContract.lifecycle.exportLink);
+    const link = {
+      url: '/api/ops/local/token',
+      expiresAt: '2026-12-22T10:15:00.000Z',
+      bytes: 1234,
+      fileName: 'tenant-acme.tar.gz',
+    };
+    expect(output.safeParse(link).success).toBe(true);
+    expect(output.safeParse({ ...link, bytes: 1.5 }).success).toBe(false);
+    expect(output.safeParse({ url: link.url }).success).toBe(false);
+  });
+});

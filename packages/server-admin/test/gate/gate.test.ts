@@ -160,6 +160,7 @@ describe('the gate', () => {
       'jobs.failures',
       'jobs.overview',
       'jobs.retry',
+      'lifecycle.exportLink',
       'lifecycle.retention',
       'lifecycle.setRetention',
       'overrides.get',

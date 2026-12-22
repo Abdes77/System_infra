@@ -146,6 +146,24 @@ export {
   RETAIN_LAG_MS,
   TenantDeleteError,
 } from './lifecycle/delete.ts';
+export {
+  archiveName,
+  createExportExpiry,
+  createExportRunner,
+  DERIVED_TABLES,
+  EXPORT_ENTRY_ROWS,
+  EXPORT_FORMAT,
+  EXPORT_KEEP_DAYS,
+  EXPORT_PAGE_ROWS,
+  type ExportPhase,
+  type ExportRunnerOptions,
+  type ExportSnapshot,
+  type ExportSource,
+  exportExpiry,
+  exportKeyOf,
+  exportRunner,
+  liveSource,
+} from './lifecycle/export.ts';
 export { LIFECYCLE_HOURLY, LIFECYCLE_PER_TICK, LIFECYCLE_RUNNERS } from './lifecycle/index.ts';
 export { jsonLines, jsonText } from './lifecycle/jsonl.ts';
 export {
@@ -194,7 +212,6 @@ export {
 export { STAFF_ONLY_MARKER } from './marker';
 export type { AdminContext } from './procedures/base.ts';
 export { type DeletedTenant, deleteTenant, hasOpenRestoreRun } from './procedures/delete.ts';
-export { exportTenant } from './procedures/export.ts';
 export { procedures } from './procedures/index.ts';
 export {
   clearStaffRoleCache,

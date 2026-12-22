@@ -1,5 +1,11 @@
 // `lifecycle.*` of the staff API (track T11F, docs/design/part-11.md 2.12, 2.17 and 4.6). T11FS06
-// adds the retention settings; T11FS10 completes the group.
+// adds the retention settings, T11FS07 the export link; T11FS10 completes the group.
+//   exportLink    (`tenants.write`) the download of a `done` export: a link of the ops store valid
+//                 15 minutes (`signGet`), the file's size and name. `CONFLICT` `not_ready` while the
+//                 export is queued or running, `CONFLICT` `export_failed` (its code in `fields`)
+//                 once it failed or was cancelled, `NOT_FOUND` `export_expired` once its file was
+//                 removed (`exportExpiry`, 7 days) or is missing; `NOT_FOUND` for an id that is no
+//                 export. Audited: the link opens record data.
 //   retention     (`tenants.read`) the tenant's `closed_keep_days` and `audit_keep_years` (30 and
 //                 7 without a row), when a closed tenant is deleted, and its open deletion.
 //   setRetention  (`tenants.write`) staff lengthen them on the tenant's request: `closedKeepDays`
@@ -15,7 +21,13 @@ import type { OperationEntry, Retention } from '@erp/api-contract-admin';
 import { authDb, type SqlRunner } from '@erp/db';
 import { DEFAULT_CLOSED_KEEP_DAYS, DELETE_AT_SQL, EXTENDED } from '../lifecycle/auto.ts';
 import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
-import { OPERATION_COLUMNS, type OperationRow, operationOf } from '../lifecycle/operations.ts';
+import {
+  getOperation,
+  OPERATION_COLUMNS,
+  type OperationRow,
+  operationOf,
+} from '../lifecycle/operations.ts';
+import { isOpsKey, opsStore } from '../lifecycle/ops-store.ts';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -181,5 +193,41 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
     const retention = await readRetention(authDb('admin'), tenantId);
     if (!retention) throw errors.NOT_FOUND();
     return retention;
+  },
+);
+
+export const lifecycleExportLink = impl.lifecycle.exportLink.handler(
+  async ({ input, context, errors }) => {
+    if (!UUID.test(input.operationId)) {
+      throw errors.VALIDATION({ data: { issues: [{ path: 'operationId', code: 'invalid_id' }] } });
+    }
+    const operation = await getOperation(input.operationId.toLowerCase());
+    if (operation?.kind !== 'export') throw errors.NOT_FOUND();
+    if (!operation) throw errors.NOT_FOUND();
+    if (operation.state === 'queued' || operation.state === 'running') {
+      throw errors.CONFLICT({ data: { reason: 'not_ready' } });
+    }
+    if (operation.state !== 'done') {
+      throw errors.CONFLICT({
+        data: { reason: 'export_failed', fields: [operation.errorCode ?? operation.state] },
+      });
+    }
+    const result = operation.result ?? {};
+    const key = result.key;
+    const fileName = result.fileName;
+    const expired = () => errors.NOT_FOUND({ message: 'export_expired' });
+    if (result.removedAt !== undefined || !isOpsKey(key) || typeof fileName !== 'string') {
+      throw expired();
+    }
+    const store = opsStore();
+    if (!store) throw errors.CONFLICT({ data: { reason: 'no_store' } });
+    const stat = await store.stat(key);
+    if (!stat) throw expired();
+    const link = await store.signGet(key, fileName);
+    await context.audit.record(undefined, {
+      target: `tenant:${operation.tenantId}`,
+      detail: { operationId: operation.id },
+    });
+    return { url: link.url, expiresAt: link.expiresAt, bytes: stat.size, fileName };
   },
 );

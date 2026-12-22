@@ -1,9 +1,11 @@
 // No staff procedure returns the records of a tenant (docs/ARCHITECTURE.md section 13). A tenant
 // holds one record whose every text value contains a sentinel string; every procedure of the staff
 // contract is called for that tenant and the sentinel appears in no answer, whatever the status.
-// The one exception is `tenants.export`, whose archive holds the tenant's records by design: it is
-// called too, and must contain the sentinel, which shows that the sentinel would be seen. The
-// tenant is closed and deleted last. Every call that changed something left its
+// The one exception is the archive of `tenants.export`, which holds the tenant's records by design:
+// since T11FS07 the procedure answers the id of its operation and `lifecycle.exportLink` a link to
+// the file; both answers carry no record data (a link is accepted as such), and the file behind
+// the link, read through the ops store's local route, must contain the sentinel, which shows that
+// the sentinel would be seen. The tenant is closed and deleted last. Every call that changed something left its
 // `platform.staff_audit` row, and no read left one.
 // `templates.versions` and `upgrades.candidates` read the published configuration of every active
 // tenant, one tenant after another, and the shared `erp_test` holds the active tenants of every
@@ -20,6 +22,7 @@ import { testApp } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { changesSomething } from '../../src/audit.ts';
 import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
+import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
@@ -62,6 +65,8 @@ vi.mock('@erp/db', async (importOriginal) => {
 const SENTINEL = 'zq9sentinel7x4k';
 /** Returns record data by design (S075): its archive must hold the sentinel. */
 const EXPORT = 'tenants.export';
+/** Answers the link to that archive: called with the export's operation, after the others. */
+const LINK = 'lifecycle.exportLink';
 /** Called after every other procedure, in this order: they end the tenant. */
 const LAST = ['tenants.close', 'tenants.delete'];
 
@@ -285,7 +290,7 @@ describe('no record data in a staff answer', () => {
       'staff.settingPresets.assign': { tenantId, preset: null },
     };
     // A procedure added to the contract must be listed here.
-    const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
+    const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT && p !== LINK);
     expect(Object.keys(inputs).sort()).toEqual([...paths].sort());
 
     const succeeded: string[] = [];
@@ -365,22 +370,27 @@ describe('no record data in a staff answer', () => {
       data: issue('pack', 'unknown_pack'),
     });
 
-    // The export is the one answer with record data: the archive holds the sentinel.
-    const exported = await staff.fetch(
-      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/tenants/export`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          origin: `https://${ADMIN_TEST_HOST}`,
-          cookie: owner.cookie,
-        },
-        body: JSON.stringify({ json: { tenantId } }),
-      }),
-    );
-    expect(exported.status).toBe(200);
-    const archive = gunzipSync(Buffer.from(await exported.arrayBuffer())).toString('utf8');
-    expect(archive).toContain(SENTINEL);
+    // The export is the one way to record data: its answer and its link carry none, the archive
+    // behind the link holds the sentinel.
+    const exported = await staff.call(EXPORT, { tenantId }, owner.cookie);
+    expect(exported.status, JSON.stringify(exported.data)).toBe(200);
+    expect(JSON.stringify(exported.data).toLowerCase()).not.toContain(SENTINEL);
+    const { operationId } = exported.data as { operationId: string };
+    let state: string | null = null;
+    for (let i = 0; i < 20 && state !== 'done'; i++)
+      state = await runOperationInline(operationId, 20_000);
+    expect(state).toBe('done');
     succeeded.push(EXPORT);
+    const link = await staff.call(LINK, { operationId }, owner.cookie);
+    expect(link.status, JSON.stringify(link.data)).toBe(200);
+    expect(JSON.stringify(link.data).toLowerCase()).not.toContain(SENTINEL);
+    succeeded.push(LINK);
+    const file = await staff.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}${(link.data as { url: string }).url}`),
+    );
+    expect(file.status).toBe(200);
+    const archive = gunzipSync(Buffer.from(await file.arrayBuffer())).toString('utf8');
+    expect(archive).toContain(SENTINEL);
 
     for (const name of LAST) await callOne(name);
     expect(succeeded).toEqual(expect.arrayContaining(['tenants.close', 'tenants.delete']));

@@ -66,7 +66,6 @@ import { type CronPartsSeams, partsTick } from './lifecycle/parts-tick.ts';
 import { type LifecycleTickSummary, runLifecycleTick } from './lifecycle/tick.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { storedPlatformPack } from './procedures/design.ts';
-import { exportResponse } from './procedures/export.ts';
 import { procedures } from './procedures/index.ts';
 import { tableRolePermissions } from './staff-roles.ts';
 
@@ -466,10 +465,6 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         permissions: c.get('permissions'),
         audit,
       };
-      // The archive of `tenants.export` is a stream, which the oRPC answer cannot carry.
-      if (procedure === 'tenants.export' && !deps.router) {
-        return exportResponse(input, context, (code) => adminErrorResponse(code, requestId));
-      }
       const { matched, response } = await handler.handle(c.req.raw, {
         prefix: RPC_PREFIX,
         context,
