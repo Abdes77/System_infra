@@ -15,14 +15,16 @@ Order: the cheap checks first, so a missing row fails in seconds, then the long 
 2. Cheap checks: `git diff --stat origin/main...HEAD -- e2e` is empty and `git status --porcelain
    e2e` prints nothing (no new browser test; the 2,100 s cap untouched); `node
    tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0 and no
-   finding of the track is open at high; each independent review happened:
+   finding of the track is open at high; `git diff --name-status --diff-filter=D origin/main...HEAD -- .
+   ':!autobuild/archive'` prints nothing (no other track's file deleted); each independent review happened:
    `autobuild/reports/<id>.review.md` exists and is not empty for TKNW2S01, S02, S06, S07, S08,
    and `autobuild/FABLE_OWED.md` has the rows of TKNW2S01, S02, S06, S07, S08 and S08 (review).
 3. KK4: `pnpm test packages/server/test/inbox/ai/knowledge.test.ts` passes; the printed `KK4 reach`
    is at least 90 %. KK5: `pnpm test packages/server-admin/test/playbooks.test.ts` passes; the
    printed KK5 line says every fixture document passes and 0 money figures outside price norms.
-4. `K4_STEP=TKNW2S09 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`
-   (the spec's command). K1: 0 leaks, `tenant.knowledge_playbook_overrides` and the three
+4. `K4_STEP=TKNW2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`,
+   then `pnpm accept:run --only verify --strict` alone and last (together the spec's command; `verify` alone so
+   that nothing else competes with it for the machine). K1: 0 leaks, `tenant.knowledge_playbook_overrides` and the three
    `knowledge.playbook.*` procedures covered (`k1.mjs` counts no platform table: the platform table
    and its function are proven by `client-functions.test.ts` and `TKNW2 attack 8`; the generation
    is the staff worker's runner, not a job, `docs/DECISIONS.md` TKNW2S05b). K2: 100 %. K4: passes
@@ -35,16 +37,17 @@ Order: the cheap checks first, so a missing row fails in seconds, then the long 
 7. Each requirement Q37.20 to Q37.26: one line in the report naming the test or file that proves it.
 
 Write each reading, with target and verdict, as rows of `docs/KPI_LOG.md` (added lines only),
-including a row naming `TKNW2S09`, `KK4` and `KK5`. A missed KPI target is reported, not hidden,
+with the track's own KPIs named `TKNW2-KK4` and `TKNW2-KK5`. A missed KPI target is reported, not hidden,
 and does not stop the documents step. A failure caused by this track's isolation, permission or
 migration code is not repaired here (those paths are protected for this step): record it as an
-open finding in `docs/security/findings.json` (the next free id in the branch's file as of the last
-merge of main; never reuse one) with its `docs/HUMAN_TODO.md` item and report the step as not done.
+open finding in `docs/security/findings.json` (an id of the track's own block, `F-3710` and on, not used yet; a
+title that starts with `TKNW2: `) with its `docs/HUMAN_TODO.md` item (`12.3710` and on) and report the step as not done.
 
-Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a
-minor note is one row in `autobuild/FINDINGS.md` and a line in your report, then go on. A failure
-of an accept suite whose only cause is `verify` or `test:e2e` timing out is a timing near a limit:
-one FINDINGS row, the run is made again, nothing is raised or repaired.
+Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a minor note is
+one row in `autobuild/FINDINGS.md` (id `TKNW2-<step>-<n>`) and a line in your report, then go on. If the `verify`
+suite ends only because its 1,000 s ran out, run the full verify to its end by `autobuild/steps/tknw2-gate.md`
+too and write its `Verify:` line with the lines `Acceptance verify: timed out` and the seconds: never a raised
+limit, a skip or a loosened test. `origin/main` is not merged here (the closing does it).
 
 ## Read
 
@@ -67,7 +70,7 @@ one FINDINGS row, the run is made again, nothing is raised or repaired.
 
 - every cheap check of item 2 passes
 - the KK4 and KK5 commands of item 3 pass with their printed lines at target
-- the `--strict` accept run of item 4 exits 0, and the run of item 5 has `pass` or `missed` for
+- the `--strict` accept runs of item 4 exit 0, and the run of item 5 has `pass` or `missed` for
   `kpi:k3`, `kpi:k5`, `kpi:k6`, `kpi:k7`
 - the report has the readings of K1, K2, K3–K7, K4, KK4, KK5, the browser-suite line and the
   requirement lines, and `docs/KPI_LOG.md` has their rows

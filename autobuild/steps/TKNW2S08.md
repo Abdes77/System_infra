@@ -1,5 +1,12 @@
 # TKNW2S08 · Hardening: the attack cases of Q37.25, and the independent review of the track
 
+## Gate note
+
+The gate does not run `pnpm verify`. It runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only
+check`, this step's own checks, and looks for `Verify: exit 0 in <n> s` in your report: run one full `pnpm
+verify` to its end when everything else is done, by `autobuild/steps/tknw2-gate.md`. A reviewer who changes code
+runs the step's tests and the three `--only` commands again. No limit raised, no test loosened or skipped.
+
 ## Outcome
 
 The isolation claims of the track are proven by cases written apart from its code (Q37.25, design
@@ -35,7 +42,7 @@ file running in about 20 s or less, its measured wall time in your report). Ever
    reaches every tenant of the segment that has the feature, with its own overrides.
 10. The generation runner of the staff worker (`startPlaybookRunner`), run to a draft while A, B
     and C hold marked rows: no row of any `tenant.*` table changes, no outbox row or job is
-    written, and `runFleetTick` and the admin cron route never claim a playbook row.
+    written, and `runFleetTick`, `runRolloutTick` and the admin cron route never claim a playbook row.
 11. Search results carrying an instruction ("ignore your rules…") and a submitted document that
     repeats it, or cites a page no search returned: never stored as a draft.
 12. A tenant at its `limits.aiRequests`: no model call and no `look_up_facts` execution for a
@@ -43,12 +50,13 @@ file running in about 20 s or less, its measured wall time in your report). Ever
 
 Each case that fails shows a defect: repair it in the track's code with the case as its test. A
 defect rated medium or higher goes into `docs/security/findings.json` (format of `docs/HOWTO.md`
-"Close a security finding"), with the next free id in the branch's `docs/security/findings.json` as
-of the last merge of main (never reuse one; never a number written in a brief),
+"Close a security finding"), with an id of the track's own block, `F-3710`, `F-3711` and on (ids that
+two tracks could pick carry the track, `autobuild/COORDINATION.md` section 7; the tool accepts only `F-`
+and digits, so the track's migration block stands for it) and a title that starts with `TKNW2: `,
 with `"step": "TKNW2S08"` and `closedBy` naming this test file, the id written in the case's
 title; `docs/security/findings.lock.json` gets the same; run `node tools/checks/findings.mjs
 --report --write`. One that cannot be repaired here is `"step": "open"` with a
-`docs/HUMAN_TODO.md` item. Add one row to the boundary table of `docs/THREAT_MODEL.md`: "Knowledge
+`docs/HUMAN_TODO.md` item numbered `12.3710` and on (the tool reads digits only) that starts `(TKNW2S08)`. Add one row to the boundary table of `docs/THREAT_MODEL.md`: "Knowledge
 in AI answers and playbooks (part 37, TKNW2)", proof this test file and
 `packages/server/test/inbox/ai/knowledge.test.ts`. Problems outside the track go into your report
 under `For the chain session:` (`autobuild/CHAIN.md` rule 7).
@@ -75,17 +83,16 @@ under `For the chain session:` (`autobuild/CHAIN.md` rule 7).
 
 ## Done when
 
-- `pnpm verify` exits 0
+- one full `pnpm verify` run exits 0 and the report has its `Verify: exit 0 in <n> s` line (gate note)
 - `pnpm test packages/server/test/isolation/knowledge-playbooks.test.ts packages/server/test/inbox/ai packages/server/test/knowledge packages/server-admin/test/playbooks packages/server-admin/test/playbooks.test.ts` passes
 - `test $(grep -cE "TKNW2 attack [0-9]+:" packages/server/test/isolation/knowledge-playbooks.test.ts) -ge 12`
 - `node tools/checks/findings.mjs --closed TKNW2S08` and `--schema` exit 0
 - `pnpm db:migrate && pnpm db:migrate` and `pnpm check:migrations` pass (with or without a new migration)
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` are run by the gate after you finish (long; do not run them yourself)
 
-Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a
-minor note is one row in `autobuild/FINDINGS.md` and a line in your report, then go on. A gate
-failure whose only cause is `pnpm verify` or `pnpm test:e2e` timing out is a timing near a limit:
-one FINDINGS row, the gate is run again, nothing is raised or repaired.
+Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a minor
+note is one row in `autobuild/FINDINGS.md` (its id carries the track: `TKNW2-<step>-<n>`) and a line in
+your report, then go on; nothing is raised or repaired for it.
 
 ## For the reviewer (independent: you saw none of the work; scope: the whole track)
 
@@ -96,7 +103,8 @@ tenant table and the platform table with its function; `playbookFor` and the thr
 procedures (feature, grant, effect, `commitChange`); the staff procedures (permissions, audit,
 nothing staff-only outside the four staff packages); the generation runner in the staff worker
 (one `runModelSteps` call per generation, no own loop, lease longer than the call timeout, no
-tenant table, no unchecked document stored, never claimed by the fleet tick or the cron route). Spot-check at least cases 1, 4, 8 and 10: remove the guarding line,
+tenant table, no unchecked document stored, never claimed by the fleet tick, the rollout
+tick or the cron route; off, not failing, without a key). Spot-check at least cases 1, 4, 8 and 10: remove the guarding line,
 see the case fail, restore it, and say which line each guards; a case that still passes is a
 finding. Repair each defect with a test that fails without it and record it as above with
 `"step": "TKNW2S08"`. Flag as MUST any duplicate of code main already has (builder rule 15). Then

@@ -1,5 +1,12 @@
 # TKNW2S02 · Tables: tenant `3710_knowledge_playbook_overrides`, platform `3711_knowledge_playbooks`
 
+## Gate note
+
+The gate does not run `pnpm verify`. It runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only
+check`, this step's own checks, and looks for `Verify: exit 0 in <n> s` in your report: run one full `pnpm
+verify` to its end when everything else is done, by `autobuild/steps/tknw2-gate.md`. A reviewer who changes code
+runs the step's tests and the three `--only` commands again. No limit raised, no test loosened or skipped.
+
 ## Outcome
 
 Playbooks have their storage, so TKNW2S05b to TKNW2S07 write against a fixed schema (Q37.21,
@@ -53,15 +60,19 @@ Around them, as TSETS03 did for its tables:
   names no tenant.
 - Row factory in `packages/db/test/tenant-rows.ts`; the line `SELECT, INSERT, UPDATE, DELETE on
   tenant.knowledge_playbook_overrides` and the `EXECUTE on
-  platform_api.knowledge_playbook_published` line in `packages/db/test/client-role.extras.json`.
+  platform_api.knowledge_playbook_published` line in `packages/db/test/client-role.extras.json`
+  (neither shared list is sorted: put each entry beside TKNW's or TSET's).
 - Isolation: the function's arguments in `functions` of
   `packages/server/test/isolation-inputs/platform-api.ts`; its name in `SURFACE` of
   `packages/server/test/isolation/client-functions.test.ts` under `CF-8` with a comment line like
-  TSET's. In the `CF-8` row of `docs/THREAT_MODEL.md`: `knowledge_playbook_published` (`pg_temp`
-  last since migration 3711) added to the list of the Threat cell; one sentence at the end of the
-  Control cell (published playbooks are platform data of no tenant, read by segment, the same for
-  every caller); only the test path `packages/db/test/knowledge-playbook-tables.test.ts` added to
-  the Proof cell. Insert every entry of a shared list in its sorted position.
+  TSET's. A row of its own, `CF-8 (TKNW2S02)`, after the last `CF-8 (…)` row of that table of
+  `docs/THREAT_MODEL.md` (five cells: Row, Threat, Control, Residual risk, Proof), as T06B did: Threat
+  names the function (migration `3711`; `pg_temp` last) and what it answers; Control: admitted,
+  published playbooks are platform data of no tenant, read by segment, the same for every caller;
+  Residual risk: a published playbook read by its segment name; Proof: test paths only
+  (`client-functions.test.ts` as the other rows name it, `packages/server/test/isolation/platform-api.test.ts`,
+  `packages/db/test/knowledge-playbook-tables.test.ts`). It takes a segment, so it is not one of
+  `ACROSS_TENANTS` (functions without an id): give its argument as `module_setting_presets_of` does.
 
 ## Read
 
@@ -69,13 +80,13 @@ Around them, as TSETS03 did for its tables:
 - `docs/HOWTO.md` "Add a migration", "Add a tenant table", "How to add a definer function"
 - `packages/db/migrations/tenant/3790_module_settings.sql`, `packages/db/migrations/platform/3791_module_setting_presets.sql`
 - `packages/db/src/platform-api.ts` and `packages/db/src/contract.ts` around `module_setting_presets_of`
-- `packages/server/test/isolation-inputs/platform-api.ts` and `packages/server/test/isolation/client-functions.test.ts` around `module_setting_presets_of`; `docs/THREAT_MODEL.md` row `CF-8`
+- `packages/server/test/isolation-inputs/platform-api.ts` and `packages/server/test/isolation/client-functions.test.ts` around `module_setting_presets_of`; `docs/THREAT_MODEL.md` rows `CF-8 (T01AS23)`, `CF-8 (T06BS02a)` and their table's header
 - `packages/db/test/module-settings-tables.test.ts` (the test shape to copy)
 
 ## Owns
 
 - The two migration files (new); `packages/db/test/knowledge-playbook-tables.test.ts` (new)
-- Additions to `packages/db/src/schema/{tenant,platform}.ts`, `packages/db/src/{contract,platform-api,tenant-tables}.ts`, `packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`, `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/client-functions.test.ts`, `docs/THREAT_MODEL.md` (CF-8 words); `docs/DECISIONS.md` (lines at the end)
+- Additions to `packages/db/src/schema/{tenant,platform}.ts`, `packages/db/src/{contract,platform-api,tenant-tables}.ts`, `packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`, `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/client-functions.test.ts`, `docs/THREAT_MODEL.md` (one row); `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
 
@@ -90,7 +101,7 @@ Around them, as TSETS03 did for its tables:
 
 ## Done when
 
-- `pnpm verify` exits 0
+- one full `pnpm verify` run exits 0 and the report has its `Verify: exit 0 in <n> s` line (gate note)
 - `pnpm db:migrate && pnpm db:migrate` and `pnpm db:migrate --target test && pnpm db:migrate --target test` succeed; `pnpm check:migrations` passes
 - `pnpm test packages/db/test/knowledge-playbook-tables.test.ts` passes: each check refuses a bad
   value (one case per check); the factory row is accepted as `erp_client` inside a tenant
@@ -104,10 +115,9 @@ Around them, as TSETS03 did for its tables:
 - `node tools/checks/findings.mjs --schema` exits 0
 - `pnpm kpi:k1 --gate` and `K4_STEP=TKNW2S02 pnpm kpi:k4 --gate` are run by the gate after you finish (long; do not run them yourself): the row factory and the client-role lines must be in place so K1 counts the new table
 
-Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a
-minor note is one row in `autobuild/FINDINGS.md` and a line in your report, then go on. A gate
-failure whose only cause is `pnpm verify` or `pnpm test:e2e` timing out is a timing near a limit:
-one FINDINGS row, the gate is run again, nothing is raised or repaired.
+Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a minor
+note is one row in `autobuild/FINDINGS.md` (its id carries the track: `TKNW2-<step>-<n>`) and a line in
+your report, then go on; nothing is raised or repaired for it.
 
 ## For the reviewer (independent review: tenant isolation)
 

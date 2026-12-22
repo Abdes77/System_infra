@@ -10,12 +10,12 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmLwnyxet4GLjQL6Qy",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmLwnyxet4GLjQL6Qy",
   "requirements": {
     "Q37.20": "Knowledge in replies: the inbox business block gets coreFacts and the engine the read-only tool look_up_facts({ question }) -> retrieveKnowledge for the turn's tenant (from the job, never the model); facts enter the prompt as data; TINB3's tests keep passing; KK4 in packages/server/test/inbox/ai/knowledge.test.ts",
     "Q37.21": "Tables: tenant 3710_knowledge_playbook_overrides; platform 3711_knowledge_playbooks with platform_api.knowledge_playbook_published(p_segment) (read); staff writes only from the staff side",
     "Q37.22": "Playbook documents in @erp/knowledge/playbooks (document, diff, sources, starter; TINB3's schema reused): schema, rules (money only in price norms, distinct sources), completeness, diff; tests ported",
-    "Q37.23": "Staff generation and procedures staff.playbooks.list/.generate/.publish/.edit in the staff packages: one research conversation with web search as one runModelSteps call of the existing model adapter (task knowledge.playbook), strict submit_playbook, document checks before a draft is stored, run by the staff worker; scripted model and recorded searches in tests",
+    "Q37.23": "Staff generation and procedures staff.playbooks.list/.generate/.publish/.edit in the staff packages: one research conversation with web search as one runModelSteps call of the merged model adapter (T13C's task table, task knowledge.playbook), strict submit_playbook, document checks before a draft is stored, run by the staff worker; scripted model and recorded searches in tests",
     "Q37.24": "Tenant overrides knowledge.playbook.get/.override/.reset (grant customize, feature knowledge.playbooks), the segment from the inbox setting playbook.trade; the inbox's playbook block reads the published playbook with the overrides instead of the placeholders when present",
     "Q37.25": "Isolation: look_up_facts never reads another tenant; overrides of A never reach B; a tenant cannot reach a staff procedure; generation runs only on the staff side as platform work",
     "Q37.26": "No screen and no browser test; every ported file recorded in THIRD_PARTY.md; screens recorded in autobuild/UI_DEFERRED.md"
@@ -50,21 +50,21 @@
       "step": "TKNW2S09"
     },
     {
-      "id": "KK4",
+      "id": "TKNW2-KK4",
       "name": "Answers with facts",
       "target": "on the source's knowledge conversations (scripted model) the needed fact reaches the prompt in at least 90 %",
       "how": "pnpm test packages/server/test/inbox/ai/knowledge.test.ts (prints KK4 reach)",
       "step": "TKNW2S09"
     },
     {
-      "id": "KK5",
+      "id": "TKNW2-KK5",
       "name": "Playbooks",
       "target": "every generated fixture document passes the rules and completeness; 0 money figures outside price norms",
       "how": "pnpm test packages/server-admin/test/playbooks.test.ts (prints the KK5 line)",
       "step": "TKNW2S09"
     },
     {
-      "id": "KB",
+      "id": "TKNW2-KB",
       "name": "Browser suite",
       "target": "0 new tests; 2,100 s cap untouched",
       "how": "git diff --stat origin/main...HEAD -- e2e is empty and git status --porcelain e2e prints nothing",
@@ -97,15 +97,28 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Changes the reply prompt, the tool set and the output guard of the existing engine and must keep TINB3's tests and the prompt-as-data boundary intact; opus at high, with the independent isolation review on opus at high (Fable owed) because the tool reads tenant data.",
+      "why": "Changes the reply prompt, the tool set and the output guard of the existing engine and must keep TINB3's tests and the prompt-as-data boundary intact; opus at high, with the independent isolation review on opus at high (Fable owed) because the tool reads tenant data. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [],
       "covers": [
         "Q37.20",
         "Q37.25"
       ],
       "checks": [
-        "pnpm test packages/server/test/inbox/ai packages/server/test/knowledge/retrieve.test.ts",
-        "grep -q 'TKNW2S01: reuse existing reply engine' docs/DECISIONS.md && grep -q 'TKNW2S01: reuse existing coreFacts and retrieveKnowledge' docs/DECISIONS.md"
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S01.md",
+        "grep -q 'TKNW2S01: reuse existing reply engine' docs/DECISIONS.md && grep -q 'TKNW2S01: reuse existing coreFacts and retrieveKnowledge' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm test packages/server/test/inbox/ai packages/server/test/knowledge/retrieve.test.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -145,6 +158,7 @@
         "packages/server/test/inbox/ai/prompt/prompt-versions.test.ts",
         "packages/server/test/inbox/ai/prompt/situation.test.ts",
         "packages/server/test/inbox/ai/reply.test.ts",
+        "packages/server/test/inbox/ai/route.test.ts",
         "packages/server/test/inbox/ai/settings.test.ts",
         "packages/server/test/inbox/ai/takeover.test.ts",
         "packages/server/test/inbox/ai/tools.test.ts",
@@ -164,12 +178,14 @@
         "packages/server/test/inbox/records.test.ts",
         "packages/server/test/inbox/send",
         "packages/server/test/inbox/support.ts",
-        "packages/server/test/inbox/sweep.test.ts"
+        "packages/server/test/inbox/sweep.test.ts",
+        "packages/server/src/ai"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "TKNW2S02",
@@ -178,12 +194,25 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Two tables whose shapes, checks and function are fixed in the brief on the pattern of TSET's 3790/3791; opus at medium builds them, and the independent isolation review on opus at high (Fable owed) plus K1, K4 and the client-role contract tests catch what it misses.",
+      "why": "Two tables whose shapes, checks and function are fixed in the brief on the pattern of TSET's 3790/3791; opus at medium builds them, and the independent isolation review on opus at high (Fable owed) plus K1, K4 and the client-role contract tests catch what it misses. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [],
       "covers": [
         "Q37.21"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S02.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         "pnpm db:migrate && pnpm db:migrate",
         "pnpm db:migrate --target test && pnpm db:migrate --target test",
         "pnpm test packages/db/test/knowledge-playbook-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/restore/outside.test.ts",
@@ -225,7 +254,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "TKNW2S03",
@@ -234,16 +264,29 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "A port of pure code plus a move of TINB3's schema behind re-exports; the ported tests, the unchanged inbox tests and fingerprint, and an opus review at medium catch what opus at medium would get wrong.",
+      "why": "A port of pure code plus a move of TINB3's schema behind re-exports; the ported tests, the unchanged inbox tests and fingerprint, and an opus review at medium catch what opus at medium would get wrong. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [],
       "covers": [
         "Q37.22"
       ],
       "checks": [
-        "pnpm test packages/knowledge packages/server/test/inbox/ai",
-        "pnpm install --frozen-lockfile",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S03.md",
         "node -e \"const p=require('./packages/knowledge/package.json');const d=p.dependencies||{};if(!p.exports||p.exports['./playbooks']!=='./src/playbooks/index.ts'||d['@erp/money']!=='workspace:*'){console.error('package.json of @erp/knowledge: ./playbooks export and @erp/money');process.exit(1)}\"",
-        "test $(grep -c 'TKNW2S03: ' docs/DECISIONS.md) -ge 3"
+        "test $(grep -c 'TKNW2S03: ' docs/DECISIONS.md) -ge 3",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm test packages/knowledge packages/server/test/inbox/ai",
+        "pnpm install --frozen-lockfile"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -280,6 +323,7 @@
         "packages/server/test/inbox/ai/prompt/prompt-versions.test.ts",
         "packages/server/test/inbox/ai/prompt/situation.test.ts",
         "packages/server/test/inbox/ai/reply.test.ts",
+        "packages/server/test/inbox/ai/route.test.ts",
         "packages/server/test/inbox/ai/settings.test.ts",
         "packages/server/test/inbox/ai/takeover.test.ts",
         "packages/server/test/inbox/ai/tools.test.ts",
@@ -302,77 +346,40 @@
       "review": {
         "model": "opus",
         "effort": "medium"
-      }
-    },
-    {
-      "id": "TKNW2S05a",
-      "title": "Model adapter task knowledge.playbook: web search through @ai-sdk/anthropic, prepareStep, done, sources",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "An additive change to the adapter every AI feature shares, including the provider's web search and its pause_turn behaviour; opus at high with the existing adapter and inbox tests protected and an opus review at high.",
-      "depends_on": [],
-      "covers": [
-        "Q37.23"
-      ],
-      "checks": [
-        "pnpm test packages/server/test/ai packages/server/test/inbox/ai",
-        "grep -q 'TKNW2S05a: reuse existing model adapter instead of T13C' docs/DECISIONS.md && grep -q 'TKNW2S05a: pause_turn' docs/DECISIONS.md"
-      ],
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "e2e",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        "packages/server/test/ai/ai.test.ts",
-        "packages/server/test/ai/model.test.ts",
-        "packages/server/test/inbox",
-        "packages/server/src/inbox",
-        "packages/knowledge"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "TKNW2S05",
-      "title": "Playbook research: one AI SDK call with web search and the strict submit_playbook (KK5)",
+      "title": "Playbook research: task row knowledge.playbook, web search tool, one AI SDK call with the strict submit_playbook (KK5)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Ports the source's prompts, tool and checks onto one runModelSteps call whose tool results drive research and repairs, so no own harness; opus at high, KK5 and the strict-subset test as checks, and an opus review at high.",
+      "why": "Ports the source's prompts, tool and checks onto one runModelSteps call of main's adapter (T13C, T13E), adding only the task row and the provider's web search tool; opus at high, KK5 and the strict-subset test as checks with every other AI and inbox test protected, and an opus review at high. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
-        "TKNW2S03",
-        "TKNW2S05a"
+        "TKNW2S03"
       ],
       "covers": [
         "Q37.23"
       ],
       "checks": [
-        "pnpm test packages/server-admin/test/playbooks.test.ts",
-        "pnpm install --frozen-lockfile",
-        "test $(grep -c 'TKNW2S05: ' docs/DECISIONS.md) -ge 3 && grep -q 'TKNW2S05: reuse existing AI SDK multi-step' docs/DECISIONS.md"
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S05.md",
+        "test $(grep -c 'TKNW2S05: ' docs/DECISIONS.md) -ge 4 && grep -q 'TKNW2S05: T13C has merged' docs/DECISIONS.md && grep -q 'TKNW2S05: reuse existing AI SDK multi-step' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm test packages/server-admin/test/playbooks.test.ts packages/server/test/ai packages/server/test/inbox/ai",
+        "pnpm install --frozen-lockfile"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -397,13 +404,27 @@
         "playwright.config.ts",
         "playwright.perf.config.ts",
         "playwright.pwa.config.ts",
-        "packages/server/src/adapters",
-        "packages/server/test"
+        "packages/server/src/adapters/model.ts",
+        "packages/server/src/inbox",
+        "packages/server/test/inbox",
+        "packages/server/test/ai/ai-builder.test.ts",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai/builder-help-matrix.test.ts",
+        "packages/server/test/ai/builder-help-support.ts",
+        "packages/server/test/ai/builder-help.test.ts",
+        "packages/server/test/ai/fixtures",
+        "packages/server/test/ai/model-steps.test.ts",
+        "packages/server/test/ai/model.test.ts",
+        "packages/server/test/ai/route-refusal.test.ts",
+        "packages/server/test/ai/route.test.ts",
+        "packages/server/test/ai/support.ts",
+        "packages/server/test/ai/usage.test.ts"
       ],
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "TKNW2S05b",
@@ -412,7 +433,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A leased work row with a version allocated under races and a runner whose lease must outlive a minutes-long model call, outside the fleet tick; opus at high with database tests for every race and an opus review at high.",
+      "why": "A leased work row with a version allocated under races and a loop (main's startFleetTicks) whose lease must outlive a minutes-long model call and which must stay off without a key; opus at high with database tests for every race and an opus review at high. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S02",
         "TKNW2S05"
@@ -421,6 +442,20 @@
         "Q37.23"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S05b.md",
+        "grep -q 'TKNW2S05b: playbook generation is platform work' docs/DECISIONS.md && grep -q 'TKNW2S05b: reuse existing startFleetTicks' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         "pnpm test packages/server-admin/test/playbooks packages/server-admin/test/fleet/tick.test.ts",
         {
           "cmd": "pnpm test:live playbooks",
@@ -428,8 +463,7 @@
             "ANTHROPIC_API_KEY",
             "AI_MODEL"
           ]
-        },
-        "grep -q 'TKNW2S05b: playbook generation is platform work' docs/DECISIONS.md && grep -q 'TKNW2S05b: reuse existing lease' docs/DECISIONS.md"
+        }
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -465,7 +499,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "TKNW2S06",
@@ -474,7 +509,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Four staff procedures on the exact pattern of TSET's staff.settingPresets with existing permissions; opus at medium builds them and the independent permissions review on opus at high (Fable owed) plus the staff matrix tests catch the rest.",
+      "why": "Four staff procedures on the exact pattern of TSET's staff.settingPresets with existing permissions; opus at medium builds them and the independent permissions review on opus at high (Fable owed) plus the staff matrix tests catch the rest. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S05b"
       ],
@@ -482,8 +517,21 @@
         "Q37.23"
       ],
       "checks": [
-        "pnpm test packages/server-admin/test/playbooks packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate/gate.test.ts packages/server-admin/test/overrides/no-record-data.test.ts",
-        "grep -q 'TKNW2S06: reuse existing staff permissions' docs/DECISIONS.md && grep -q 'TKNW2S06: reuse existing staff audit' docs/DECISIONS.md"
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S06.md",
+        "grep -q 'TKNW2S06: reuse existing staff permissions' docs/DECISIONS.md && grep -q 'TKNW2S06: reuse existing staff audit' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm test packages/server-admin/test/playbooks packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate/gate.test.ts packages/server-admin/test/overrides/no-record-data.test.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -519,7 +567,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "TKNW2S07",
@@ -528,7 +577,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Three tenant procedures, a store and the reply engine's read of the playbook, with the segment taken from the inbox's existing trade setting; opus at high, and the independent review on opus at high (owner rule) because they write tenant rows under a grant.",
+      "why": "Three tenant procedures, a store and the reply engine's read of the playbook, with the segment taken from the inbox's existing trade setting; opus at high, and the independent review on opus at high (owner rule) because they write tenant rows under a grant. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S01",
         "TKNW2S02",
@@ -539,8 +588,21 @@
         "Q37.25"
       ],
       "checks": [
-        "pnpm test packages/server/test/knowledge/playbooks.test.ts packages/server/test/procedures/knowledge-playbook.test.ts packages/server/test/inbox/ai packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test/contract.test.ts",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S07.md",
         "grep -q 'TKNW2S07: reuse existing inbox setting playbook.trade' docs/DECISIONS.md && grep -q 'TKNW2S07: reuse existing knowledge procedures module' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm test packages/server/test/knowledge/playbooks.test.ts packages/server/test/procedures/knowledge-playbook.test.ts packages/server/test/inbox/ai packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test/contract.test.ts",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -589,6 +651,7 @@
         "packages/server/test/inbox/ai/prompt/prompt-versions.test.ts",
         "packages/server/test/inbox/ai/prompt/situation.test.ts",
         "packages/server/test/inbox/ai/reply.test.ts",
+        "packages/server/test/inbox/ai/route.test.ts",
         "packages/server/test/inbox/ai/settings.test.ts",
         "packages/server/test/inbox/ai/takeover.test.ts",
         "packages/server/test/inbox/ai/tools.test.ts",
@@ -614,7 +677,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "TKNW2S08",
@@ -623,7 +687,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Finding what the earlier steps missed across the tool, the tables, both APIs and the tick is judgment work; its reviewer is the independent whole-track review on opus at high (Fable owed) that the rules require before the merge.",
+      "why": "Finding what the earlier steps missed across the tool, the tables, both APIs and the tick is judgment work; its reviewer is the independent whole-track review on opus at high (Fable owed) that the rules require before the merge. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S06",
         "TKNW2S07"
@@ -632,12 +696,24 @@
         "Q37.25"
       ],
       "checks": [
-        "pnpm test packages/server/test/isolation/knowledge-playbooks.test.ts packages/server/test/inbox/ai packages/server/test/knowledge packages/server-admin/test/playbooks packages/server-admin/test/playbooks.test.ts",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S08.md",
         "test $(grep -cE \"TKNW2 attack [0-9]+:\" packages/server/test/isolation/knowledge-playbooks.test.ts) -ge 12",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm test packages/server/test/isolation/knowledge-playbooks.test.ts packages/server/test/inbox/ai packages/server/test/knowledge packages/server-admin/test/playbooks packages/server-admin/test/playbooks.test.ts",
         "node tools/checks/findings.mjs --closed TKNW2S08",
         "node tools/checks/findings.mjs --schema",
         "pnpm db:migrate && pnpm db:migrate",
-        "pnpm check:migrations",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -684,6 +760,7 @@
         "packages/server/test/inbox/ai/prompt/prompt-versions.test.ts",
         "packages/server/test/inbox/ai/prompt/situation.test.ts",
         "packages/server/test/inbox/ai/reply.test.ts",
+        "packages/server/test/inbox/ai/route.test.ts",
         "packages/server/test/inbox/ai/settings.test.ts",
         "packages/server/test/inbox/ai/takeover.test.ts",
         "packages/server/test/inbox/ai/tools.test.ts",
@@ -698,7 +775,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "TKNW2S09",
@@ -723,18 +801,23 @@
       "checks": [
         "git rev-parse --is-shallow-repository | grep -qx false || git fetch --unshallow origin",
         "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
+        "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive')\"",
         "node tools/checks/findings.mjs --schema",
         "for i in 01 02 06 07 08; do test -s autobuild/reports/TKNW2S$i.review.md && grep -qF \"| TKNW2 | TKNW2S$i |\" autobuild/FABLE_OWED.md || { echo \"missing review or FABLE_OWED row of TKNW2S$i\"; exit 1; }; done; grep -qF '| TKNW2 | TKNW2S08 (review) |' autobuild/FABLE_OWED.md",
-        "grep -q 'TKNW2S09' docs/KPI_LOG.md && grep -q 'KK4' docs/KPI_LOG.md && grep -q 'KK5' docs/KPI_LOG.md",
+        "grep -q 'TKNW2S09' docs/KPI_LOG.md && grep -q 'TKNW2-KK4' docs/KPI_LOG.md && grep -q 'TKNW2-KK5' docs/KPI_LOG.md",
         "node tools/checks/frozen.mjs --reviewed",
         "pnpm test packages/server/test/inbox/ai/knowledge.test.ts packages/server-admin/test/playbooks.test.ts",
         {
-          "cmd": "K4_STEP=TKNW2S09 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
-          "timeout_s": 7200
+          "cmd": "K4_STEP=TKNW2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 5400
         },
         {
           "cmd": "K3_STEP=TKNW2S09 K5_STEP=TKNW2S09 K6_STEP=TKNW2S09 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
           "timeout_s": 3600
+        },
+        {
+          "cmd": "pnpm accept:run --only verify --strict",
+          "timeout_s": 1800
         }
       ],
       "protect": [
@@ -785,6 +868,7 @@
         "packages/server/test/inbox/ai/prompt/prompt-versions.test.ts",
         "packages/server/test/inbox/ai/prompt/situation.test.ts",
         "packages/server/test/inbox/ai/reply.test.ts",
+        "packages/server/test/inbox/ai/route.test.ts",
         "packages/server/test/inbox/ai/settings.test.ts",
         "packages/server/test/inbox/ai/takeover.test.ts",
         "packages/server/test/inbox/ai/tools.test.ts",
@@ -807,7 +891,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added sections in shared documents from code and reports that exist, the two screen rows and a check of the THIRD_PARTY rows; sonnet at medium (spec) with an opus review at medium and greps that the sections exist and nothing was deleted.",
+      "why": "Added sections in shared documents from code and reports that exist, the two screen rows and a check of the THIRD_PARTY rows; sonnet at medium (spec) with an opus review at medium and greps that the sections exist and nothing was deleted. The gate runs typecheck, lint, check and the step's checks and requires the builder's report line of one full pnpm verify, which takes longer than the gate's 1,000 s here (COORDINATION.md section 7).",
       "depends_on": [
         "TKNW2S09"
       ],
@@ -815,12 +899,26 @@
         "Q37.26"
       ],
       "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S10.md",
+        "grep -q '^Deploy: ' autobuild/reports/TKNW2S10.md",
         "grep -q '^## Publish a playbook' docs/HOWTO.md && grep -q '^## Final build, track TKNW2' docs/BUILD_REPORT.md && grep -q '^## Knowledge in AI answers and industry playbooks (track TKNW2)' docs/ARCHITECTURE.md",
         "test $(grep -c '| TKNW2 | TKNW2S10 |' autobuild/UI_DEFERRED.md) -ge 2 && grep -q 'staff.playbooks' autobuild/UI_DEFERRED.md && grep -q 'knowledge.playbook\\.' autobuild/UI_DEFERRED.md",
-        "node tools/checks/report.mjs --extras",
-        "node tools/checks/owner-docs.mjs",
         "test $(grep -c 'Abdes77/customer-support.*packages/knowledge/src/playbooks' THIRD_PARTY.md) -ge 5",
-        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 {bad=1} END {exit bad}'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -853,7 +951,8 @@
       "review": {
         "model": "opus",
         "effort": "medium"
-      }
+      },
+      "skip_verify": true
     }
   ]
 }

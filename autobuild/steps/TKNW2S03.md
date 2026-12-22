@@ -1,5 +1,12 @@
 # TKNW2S03 · Playbook documents in `@erp/knowledge/playbooks`
 
+## Gate note
+
+The gate does not run `pnpm verify`. It runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only
+check`, this step's own checks, and looks for `Verify: exit 0 in <n> s` in your report: run one full `pnpm
+verify` to its end when everything else is done, by `autobuild/steps/tknw2-gate.md`. A reviewer who changes code
+runs the step's tests and the three `--only` commands again. No limit raised, no test loosened or skipped.
+
 ## Outcome
 
 One pure module knows what a playbook document is and when one is good enough (Q37.22, design
@@ -38,7 +45,9 @@ New subpath export `./playbooks` → `./src/playbooks/index.ts` (each name expor
   `web_search_result_location`, `server_tool_use`, `web_search_tool_result_error`, `page_age`),
   it reads the AI SDK's forms: a tool result of the tool `web_search` whose output is a list of
   results (`url`, `title`, `pageAge`), and `source` parts with `sourceType: 'url'`. Read the exact
-  result type of the provider's web search (`packages/server/node_modules/@ai-sdk/anthropic/dist/index.d.ts` after `pnpm install`; search `web_search_result`) and write a test with that shape.
+  result type of the provider's web search (`packages/server/node_modules/@ai-sdk/anthropic/src/tool/web-search_20250305.ts`: a list of `{ type:
+  'web_search_result', url, title, pageAge, encryptedContent }`, found inside the `output.value` of a
+  `tool-result` part of a stored message) and write a test with that shape.
 - `starter.ts`: `starterPlaybook(segment)` (ported): the built-in placeholder of the segment checked
   by `parsePlaybookDocument`; it throws when a built-in document breaks a rule.
 - `overrides.ts`: the pure part of the source's `overrides.ts`: `OVERRIDABLE_SECTIONS` (every
@@ -98,7 +107,7 @@ one money case per currency form (`$1,200`, `EUR 300`, `300 euros`, `£40`) outs
 
 ## Done when
 
-- `pnpm verify` exits 0
+- one full `pnpm verify` run exits 0 and the report has its `Verify: exit 0 in <n> s` line (gate note)
 - `pnpm test packages/knowledge` passes with the cases above
 - `pnpm test packages/server/test/inbox/ai` passes unchanged
 - `pnpm install --frozen-lockfile` passes (`pnpm verify` runs `pnpm check`: imports, layout, licences, no-crm-code)
@@ -108,10 +117,9 @@ one money case per currency form (`$1,200`, `EUR 300`, `300 euros`, `£40`) outs
   `- TKNW2S03: @erp/knowledge/playbooks imports @erp/money (pure, no dependency; as @erp/settings-registry does) for the currency check of price norms`
 - `THIRD_PARTY.md` has one row per ported file (`document.ts`, `diff.ts`, `sources.ts`, `starter.ts`, `overrides.ts`, the tests), rows for the moved code at its new paths (`packages/knowledge/src/playbooks/document.ts` for the schema, `placeholders.ts`), and the existing rows of `playbook-block.ts` and `placeholder-playbooks.ts` end with "moved to @erp/knowledge/playbooks (TKNW2S03)"
 
-Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a
-minor note is one row in `autobuild/FINDINGS.md` and a line in your report, then go on. A gate
-failure whose only cause is `pnpm verify` or `pnpm test:e2e` timing out is a timing near a limit:
-one FINDINGS row, the gate is run again, nothing is raised or repaired.
+Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a minor
+note is one row in `autobuild/FINDINGS.md` (its id carries the track: `TKNW2-<step>-<n>`) and a line in
+your report, then go on; nothing is raised or repaired for it.
 
 ## For the reviewer
 

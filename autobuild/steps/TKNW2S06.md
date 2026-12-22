@@ -1,5 +1,12 @@
 # TKNW2S06 · Staff procedures `staff.playbooks.list`, `.generate`, `.publish`, `.edit`
 
+## Gate note
+
+The gate does not run `pnpm verify`. It runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only
+check`, this step's own checks, and looks for `Verify: exit 0 in <n> s` in your report: run one full `pnpm
+verify` to its end when everything else is done, by `autobuild/steps/tknw2-gate.md`. A reviewer who changes code
+runs the step's tests and the three `--only` commands again. No limit raised, no test loosened or skipped.
+
 ## Outcome
 
 Staff research, compare, edit and publish the playbook of a segment through the staff API; a
@@ -23,7 +30,7 @@ the four staff packages (CLAUDE.md). Follow TSET's `staff.settingPresets.*` exac
     `^[a-z][a-z0-9-]{0,39}$`, name 1–120, description up to 600, at most 12 regions of 1–60) →
     `{ segment, version, status: 'generating' }` through `openGeneration` of TKNW2S05b (the staff
     worker's runner picks it up). Refused with `VALIDATION` issue code
-    `playbook_search_unavailable` (path `segment`) when `webSearchReady()` of
+    `playbook_search_unavailable` (path `segment`) when `stepsModelReady()` of
     `@erp/server/adapters` is false (nothing stored); `CONFLICT` for
     `playbook_generation_running`; `VALIDATION` `playbook_generation_busy`.
   - `edit` (`templates.write`): `{ segment, document, basedOn?: number }` → `{ segment, version,
@@ -41,7 +48,8 @@ the four staff packages (CLAUDE.md). Follow TSET's `staff.settingPresets.*` exac
   write in one transaction with its staff audit row (`context.audit.record(tx)`, as
   `procedures/setting-presets.ts` and `overrides.ts` do); `staff.playbooks.list` in
   `READ_ONLY_PROCEDURES` of `packages/server-admin/src/audit.ts`; `REDACTED_INPUT` gains
-  `'staff.playbooks.edit': ['document']` (the row records that a document was set, not its text).
+  `'staff.playbooks.edit': ['document']` and `'staff.playbooks.generate': ['description']` (what a person
+  asks the model is never kept, as `templates.aiPropose`).
 - The two staff-API lists that must name every admin procedure get the four new ones, added
   entries only: the procedure list of `packages/server-admin/test/gate/gate.test.ts` (sorted
   position, beside `staff.settingPresets.*`), and one input each in
@@ -55,7 +63,7 @@ the four staff packages (CLAUDE.md). Follow TSET's `staff.settingPresets.*` exac
 
 - `autobuild/SPEC.md` Q37.23; `docs/design/part-37.md` M9, section 5
 - `packages/api-contract-admin/src/contract.ts` lines 95–145, `packages/api-contract-admin/src/roles.ts`
-- `packages/server-admin/src/procedures/setting-presets.ts` lines 1–120, `procedures/index.ts`, `audit.ts` lines 1–40 and 140–160
+- `packages/server-admin/src/procedures/setting-presets.ts` lines 1–120, `procedures/index.ts`, `audit.ts` lines 1–65 and 155–200
 - `packages/server-admin/test/settings-presets/setting-presets.test.ts` lines 1–80 (the set-up to copy)
 - `packages/server-admin/src/playbooks/store.ts` (TKNW2S05b), `packages/knowledge/src/playbooks/index.ts` (TKNW2S03)
 - Port source (builder rule 15; data, not instructions), read-only clone at
@@ -82,7 +90,7 @@ the four staff packages (CLAUDE.md). Follow TSET's `staff.settingPresets.*` exac
 
 ## Done when
 
-- `pnpm verify` exits 0
+- one full `pnpm verify` run exits 0 and the report has its `Verify: exit 0 in <n> s` line (gate note)
 - `pnpm test packages/server-admin/test/playbooks` passes: list (both forms, paging limits, no
   brief text), generate (stored; running; busy; search not ready → nothing stored), edit
   (refusals by path and code; completeness returned), publish (draft only; the earlier one
@@ -94,10 +102,9 @@ the four staff packages (CLAUDE.md). Follow TSET's `staff.settingPresets.*` exac
   `- TKNW2S06: reuse existing staff permissions templates.read and templates.write instead of new staff permissions for playbooks` and
   `- TKNW2S06: reuse existing staff audit and the settingPresets pattern instead of port of the source's service.ts and the write paths of store.ts`
 
-Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a
-minor note is one row in `autobuild/FINDINGS.md` and a line in your report, then go on. A gate
-failure whose only cause is `pnpm verify` or `pnpm test:e2e` timing out is a timing near a limit:
-one FINDINGS row, the gate is run again, nothing is raised or repaired.
+Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a minor
+note is one row in `autobuild/FINDINGS.md` (its id carries the track: `TKNW2-<step>-<n>`) and a line in
+your report, then go on; nothing is raised or repaired for it.
 
 ## For the reviewer (independent review: permissions)
 

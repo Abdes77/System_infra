@@ -1,5 +1,12 @@
 # TKNW2S10 · Documents: knowledge in AI answers, playbooks, screens for later, port record
 
+## Gate note
+
+The gate does not run `pnpm verify`. It runs `node tools/verify.mjs --only typecheck`, `--only lint`, `--only
+check`, this step's own checks, and looks for `Verify: exit 0 in <n> s` in your report: run one full `pnpm
+verify` to its end when everything else is done, by `autobuild/steps/tknw2-gate.md`. A reviewer who changes code
+runs the step's tests and the three `--only` commands again. No limit raised, no test loosened or skipped.
+
 ## Outcome
 
 The documents describe what TKNW2 built, as added sections and lines only (what other tracks wrote
@@ -11,8 +18,8 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   `retrieveKnowledge` with the job's tenant, the guard's added amounts, render version 3); the
   package `@erp/knowledge/playbooks` and its exports (schema moved from TINB3, rules,
   completeness, diff, search ledger, starter, overrides); the tables (tenant `3710`, platform
-  `3711`) and `platform_api.knowledge_playbook_published`; the adapter's task
-  `knowledge.playbook` (web search through `@ai-sdk/anthropic`, `prepareStep`, `done`; no T13C);
+  `3711`) and `platform_api.knowledge_playbook_published`; T13C's task
+  table with the row `knowledge.playbook` and the provider's web search tool (`adapters/web-search.ts`);
   one generation as one `runModelSteps` call, run by the staff worker's own runner loop
   (`startPlaybookRunner`: claim with a lease longer than the call timeout, a lost lease starts
   again), and why it is neither a staff job nor a part of the fleet tick or the cron route; the
@@ -31,7 +38,7 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 - `docs/BUILD_REPORT.md`: "## Final build, track TKNW2": what was built, the readings of TKNW2S09
   (`autobuild/reports/TKNW2S09.md`), what is not verified (no live model call or live search: the
   `docs/HUMAN_TODO.md` item of TKNW2S05b), the reviews done on Opus with Fable owed, the deviations
-  (no T13C; the generation in the staff worker's runner instead of a staff job; the segment from
+  (the generation in the staff worker's runner instead of a staff job; the segment from
   `playbook.trade` instead of an override row).
 - `autobuild/UI_DEFERRED.md`: a part "### Track TKNW2 (knowledge in AI answers, playbooks), added
   by TKNW2S10" in the shape of TKNW's, with the two rows of the spec's "Screens for later" (staff:
@@ -40,8 +47,13 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   the AI settings' trade, `knowledge.playbook.*`, `inbox.ai.settings.*`) and any further line a step report of the track wrote.
 - `THIRD_PARTY.md`: complete; one row per ported file of the track (compare with the files whose
   header or report says "ported" or "port"), no empty cell.
-- `docs/DECISIONS.md`: check that the reuse lines of TKNW2S01, S03, S05a, S05, S05b, S06 and S07 exist;
+- `docs/DECISIONS.md`: check that the reuse lines of TKNW2S01, S03, S05, S05b, S06 and S07 exist;
   add a line only for a reuse or port choice a step report names that has none.
+
+- The step report `autobuild/reports/TKNW2S10.md` holds one line `Deploy:` for the closing message: what a merge does
+  to the hosted app, read from `git diff origin/main...HEAD`: every new variable, start-up check and migration.
+  Expected: migrations tenant `3710` and platform `3711`; no new variable and no start-up check; the staff worker
+  gains a loop that stays off and says so without `ANTHROPIC_API_KEY` and `AI_MODEL`; every new key starts off.
 
 ## Read
 
@@ -60,17 +72,17 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 
 ## Done when
 
-- `pnpm verify` exits 0
+- one full `pnpm verify` run exits 0 and the report has its `Verify: exit 0 in <n> s` line (gate note)
 - `grep -q '^## Publish a playbook' docs/HOWTO.md && grep -q '^## Final build, track TKNW2' docs/BUILD_REPORT.md && grep -q '^## Knowledge in AI answers and industry playbooks (track TKNW2)' docs/ARCHITECTURE.md` succeeds
 - `test $(grep -c '| TKNW2 | TKNW2S10 |' autobuild/UI_DEFERRED.md) -ge 2` and both `staff.playbooks` and `knowledge.playbook.` appear in `autobuild/UI_DEFERRED.md`
+- the report has the line `Deploy: …`
 - `node tools/checks/report.mjs --extras`, `node tools/checks/owner-docs.mjs`, `node tools/checks/findings.mjs --report` and `pnpm check:licences` exit 0
 - `test $(grep -c 'Abdes77/customer-support.*packages/knowledge/src/playbooks' THIRD_PARTY.md) -ge 5` succeeds
 - `git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md` shows 0 deleted lines
 
-Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a
-minor note is one row in `autobuild/FINDINGS.md` and a line in your report, then go on. A gate
-failure whose only cause is `pnpm verify` or `pnpm test:e2e` timing out is a timing near a limit:
-one FINDINGS row, the gate is run again, nothing is raised or repaired.
+Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a minor
+note is one row in `autobuild/FINDINGS.md` (its id carries the track: `TKNW2-<step>-<n>`) and a line in
+your report, then go on; nothing is raised or repaired for it.
 
 ## Out of scope
 
