@@ -5,7 +5,6 @@
 export const OPEN: string[] = [
   'findTargets',
   'readFigures',
-  'createCampaign',
   'createAdGroup',
   'createAd',
   'setStatus',

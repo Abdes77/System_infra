@@ -1059,3 +1059,6 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, listObjects: whether `budget_auto_adjust_strategy` comes with every campaign and ad group of `/smart_plus/…` that has a daily budget. The page lists the field, the rows of its example lack it; without it the wire says that the budget is not known, and the guard then raises nothing in that account.
 - TADT-5, getObject: whether an id that does not exist gives an empty list (read as "not there") or the error 40007, and what `total_page` is for an empty list.
 - TADT-5, findByMarker: whether the name filter finds a campaign by the marker alone, which stands in brackets at the end of its name, and how many seconds after a creation the lists show the new object.
+- TADT-5, createCampaign: what TikTok answers when the same `request_id` is sent twice (the wire expects 40050), whether the first campaign is then the only one, and for how long the number is remembered.
+- TADT-5, createCampaign: whether `budget_auto_adjust_strategy: 'UNSET'` is accepted from an account that TikTok has not approved for the raising budget, and whether the answer returns the field.
+- TADT-5, createCampaign: whether `special_industries` is refused or ignored for an advertiser registered outside the United States and Canada, and which smallest daily budget holds (50 or 20 US dollars).

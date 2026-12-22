@@ -84,3 +84,30 @@ export function wholeAt(row: unknown, key: string): number | undefined {
   // `+ 0` turns -0 into 0.
   return Number.isSafeInteger(whole) ? (whole as number) + 0 : undefined;
 }
+
+/** A decimal number without a sign; `shape` compares only these. */
+const PLAIN = /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
+
+function sameValue(sent: unknown, got: unknown): boolean {
+  if (typeof sent !== 'number' || (typeof got !== 'number' && typeof got !== 'string')) {
+    return sent === got;
+  }
+  // TikTok may write an amount as 25.5, 25.50 or "25.5".
+  const [a, b] = [String(sent), String(got)];
+  return PLAIN.test(a) && PLAIN.test(b) && shape(a) === shape(b);
+}
+
+/**
+ * Whether each of `fields` that TikTok returns in `data` has the value of `sent`. A field that is
+ * not returned says nothing; one that is null says that there is no such value, so it differs.
+ */
+export function sameAsSent(
+  sent: Readonly<Record<string, unknown>>,
+  data: unknown,
+  fields: readonly string[],
+): boolean {
+  return fields.every((field) => {
+    const got = at(data, field);
+    return got === undefined || sameValue(sent[field], got);
+  });
+}

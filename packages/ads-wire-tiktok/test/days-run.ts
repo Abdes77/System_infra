@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dayInZone } from '../src/days.ts';
+import { dayInZone, endOfDayUtc, runTimes, startOfDayUtc, startTime } from '../src/days.ts';
+import { expectRefusal } from './refusal.ts';
 
 /** The zones of doc 1737586324313089, in its order. */
 const ZONES = `
@@ -123,6 +124,138 @@ export function registerDayTests(windowType: string): void {
       {},
     ])('answers null for the text %j', (text) => {
       expect(dayInZone(text, 'America/New_York')).toBeNull();
+    });
+  });
+}
+
+/** Every zone with the days before, of and after both clock changes of 2027, or the same days without one. */
+const RUNS: [zone: string, day: string, start: string, end: string][] = [
+  ['America/New_York', '2027-03-13', '2027-03-13 05:00:00', '2027-03-14 04:59:59'],
+  ['America/New_York', '2027-03-14', '2027-03-14 05:00:00', '2027-03-15 03:59:59'],
+  ['America/New_York', '2027-03-15', '2027-03-15 04:00:00', '2027-03-16 03:59:59'],
+  ['America/New_York', '2027-11-06', '2027-11-06 04:00:00', '2027-11-07 03:59:59'],
+  ['America/New_York', '2027-11-07', '2027-11-07 04:00:00', '2027-11-08 04:59:59'],
+  ['America/New_York', '2027-11-08', '2027-11-08 05:00:00', '2027-11-09 04:59:59'],
+  ['America/Los_Angeles', '2027-03-13', '2027-03-13 08:00:00', '2027-03-14 07:59:59'],
+  ['America/Los_Angeles', '2027-03-14', '2027-03-14 08:00:00', '2027-03-15 06:59:59'],
+  ['America/Los_Angeles', '2027-03-15', '2027-03-15 07:00:00', '2027-03-16 06:59:59'],
+  ['America/Los_Angeles', '2027-11-06', '2027-11-06 07:00:00', '2027-11-07 06:59:59'],
+  ['America/Los_Angeles', '2027-11-07', '2027-11-07 07:00:00', '2027-11-08 07:59:59'],
+  ['America/Los_Angeles', '2027-11-08', '2027-11-08 08:00:00', '2027-11-09 07:59:59'],
+  ['America/Phoenix', '2027-03-14', '2027-03-14 07:00:00', '2027-03-15 06:59:59'],
+  ['America/Phoenix', '2027-11-07', '2027-11-07 07:00:00', '2027-11-08 06:59:59'],
+  ['Etc/GMT+5', '2027-03-14', '2027-03-14 05:00:00', '2027-03-15 04:59:59'],
+  ['Etc/GMT+5', '2027-11-07', '2027-11-07 05:00:00', '2027-11-08 04:59:59'],
+  ['Europe/Berlin', '2027-03-27', '2027-03-26 23:00:00', '2027-03-27 22:59:59'],
+  ['Europe/Berlin', '2027-03-28', '2027-03-27 23:00:00', '2027-03-28 21:59:59'],
+  ['Europe/Berlin', '2027-03-29', '2027-03-28 22:00:00', '2027-03-29 21:59:59'],
+  ['Europe/Berlin', '2027-10-30', '2027-10-29 22:00:00', '2027-10-30 21:59:59'],
+  ['Europe/Berlin', '2027-10-31', '2027-10-30 22:00:00', '2027-10-31 22:59:59'],
+  ['Europe/Berlin', '2027-11-01', '2027-10-31 23:00:00', '2027-11-01 22:59:59'],
+  // Santiago changes at midnight. On 3 April the hour from 23:00 comes twice: the first end counts.
+  ['America/Santiago', '2027-04-02', '2027-04-02 03:00:00', '2027-04-03 02:59:59'],
+  ['America/Santiago', '2027-04-03', '2027-04-03 03:00:00', '2027-04-04 02:59:59'],
+  ['America/Santiago', '2027-04-04', '2027-04-04 04:00:00', '2027-04-05 03:59:59'],
+  // On 5 September midnight never comes: the day begins at 01:00.
+  ['America/Santiago', '2027-09-04', '2027-09-04 04:00:00', '2027-09-05 03:59:59'],
+  ['America/Santiago', '2027-09-05', '2027-09-05 04:00:00', '2027-09-06 02:59:59'],
+  ['America/Santiago', '2027-09-06', '2027-09-06 03:00:00', '2027-09-07 02:59:59'],
+  // In the Azores midnight of 31 October comes twice: the day begins with the first.
+  ['Atlantic/Azores', '2027-10-31', '2027-10-31 00:00:00', '2027-11-01 00:59:59'],
+  // In Nuuk 23:59:59 never comes on 27 March, and comes twice on 30 October.
+  ['America/Nuuk', '2027-03-27', '2027-03-27 02:00:00', '2027-03-28 00:59:59'],
+  ['America/Nuuk', '2027-10-30', '2027-10-30 01:00:00', '2027-10-31 00:59:59'],
+];
+
+/** The tests of the other direction, a day to TikTok's text, in the same two environments. */
+export function registerRunTests(windowType: string): void {
+  const second = (text: string, by: number) =>
+    new Date(Date.parse(`${text.replace(' ', 'T')}Z`) + by * 1000)
+      .toISOString()
+      .slice(0, 19)
+      .replace('T', ' ');
+
+  describe(`the ends of a day (window: ${windowType})`, () => {
+    it.each(RUNS)('in %s the day %s runs from %s to %s', (zone, day, start, end) => {
+      expect(startOfDayUtc(day, zone)).toBe(start);
+      expect(endOfDayUtc(day, zone)).toBe(end);
+      expect(dayInZone(start, zone)).toBe(day);
+      expect(dayInZone(second(start, -1), zone)).not.toBe(day);
+      expect(dayInZone(end, zone)).toBe(day);
+    });
+
+    it("lie on that day in every zone of TikTok's list, and leave no gap to the next", () => {
+      for (const zone of ZONES) {
+        for (const [day, next] of [
+          ['2027-01-15', '2027-01-16'],
+          ['2027-07-15', '2027-07-16'],
+        ] as const) {
+          const end = endOfDayUtc(day, zone);
+          expect(dayInZone(startOfDayUtc(day, zone), zone), zone).toBe(day);
+          expect(dayInZone(end, zone), zone).toBe(day);
+          expect(second(end, 1), zone).toBe(startOfDayUtc(next, zone));
+        }
+      }
+    });
+
+    it('are refused for an impossible day, under its own field', () => {
+      for (const day of ['2027-02-29', '2027-02-30', '2027-13-01', '2027-1-1', '', null]) {
+        const text = day as string;
+        expectRefusal(() => startOfDayUtc(text, 'UTC'), 'day_invalid', 'startDay');
+        expectRefusal(() => endOfDayUtc(text, 'UTC'), 'day_invalid', 'endDay');
+      }
+      expect(endOfDayUtc('2028-02-29', 'UTC')).toBe('2028-02-29 23:59:59');
+    });
+
+    it('are refused without a zone, and do not take the one of the machine', () => {
+      for (const zone of ['', 'Mars/Olympus', undefined, null]) {
+        const text = zone as string;
+        expectRefusal(() => startOfDayUtc('2027-01-15', text), 'day_invalid', 'timeZone');
+        expectRefusal(() => endOfDayUtc('2027-01-15', text), 'day_invalid', 'timeZone');
+      }
+    });
+  });
+
+  describe(`the times of a run (window: ${windowType})`, () => {
+    const at = (now: string, timeZone = 'America/New_York') => ({ now, timeZone });
+
+    it('begin with the day, or now when that is later', () => {
+      const start = (now: string) => startTime(at(now), '2027-01-10');
+      expect(start('2026-12-22T15:00:00Z')).toBe('2027-01-10 05:00:00');
+      expect(start('2027-01-10T04:59:59.999Z')).toBe('2027-01-10 05:00:00');
+      expect(start('2027-01-10T05:00:01.250Z')).toBe('2027-01-10 05:00:01');
+      expect(start('2027-01-20T15:00:00.000Z')).toBe('2027-01-20 15:00:00');
+    });
+
+    it('end with the last second of the end day', () => {
+      expect(runTimes(at('2026-12-22T15:00:00Z'), '2027-01-10', '2027-02-10')).toEqual({
+        start: '2027-01-10 05:00:00',
+        end: '2027-02-11 04:59:59',
+      });
+      expect(runTimes(at('2027-03-14T12:00:00Z'), '2027-03-14', '2027-03-14')).toEqual({
+        start: '2027-03-14 12:00:00',
+        end: '2027-03-15 03:59:59',
+      });
+    });
+
+    it('are refused when the end is not after the start', () => {
+      const refused = (now: string, startDay: string, endDay: string) =>
+        expectRefusal(() => runTimes(at(now), startDay, endDay), 'day_invalid', 'endDay');
+      refused('2026-12-22T15:00:00Z', '2027-01-10', '2027-01-09');
+      // The run is over already, or in the very second it would begin.
+      refused('2027-01-05T15:00:00Z', '2026-12-01', '2027-01-04');
+      refused('2027-01-05T04:59:59.500Z', '2026-12-01', '2027-01-04');
+      expect(runTimes(at('2027-01-05T04:59:58Z'), '2026-12-01', '2027-01-04').end).toBe(
+        '2027-01-05 04:59:59',
+      );
+    });
+
+    it('need a moment for now', () => {
+      const wrong = ['', '2027-01-05', '2027-01-05T15:00:00', '2027-01-05T15:00:00+01:00'];
+      for (const now of [...wrong, '2027-02-30T15:00:00Z', '2027-01-05T24:00:00Z', undefined]) {
+        const run = () => startTime(at(now as string), '2027-01-10');
+        expectRefusal(run, 'day_invalid', 'now');
+      }
     });
   });
 }

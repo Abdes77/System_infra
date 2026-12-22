@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T00:27:14Z",
   "runner": "01LiNex1EhHMYJobptab1jmU",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADTS06",
+    "phase": "review",
+    "attempt": 2,
+    "base": "d8d0096273e185f93683738ef8044f95af75a64c",
+    "issued": false,
+    "issued_at": "2026-12-22T07:33:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADTS01": {
       "status": "done",
@@ -56,7 +65,7 @@
     },
     "TADTS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TADTS07": {
       "status": "todo",
@@ -120,5 +129,13 @@
   ],
   "watchdog": "trig_01SUQ3GSQj21gNstP6qX9JMK",
   "runner_started_at": "2026-12-22T00:27:17Z",
-  "taken_over_at": "2026-12-22T06:39:28Z"
+  "taken_over_at": "2026-12-22T06:39:28Z",
+  "last_failure": {
+    "id": "TADTS06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node --input-type=module -e 'import fs from \"node:fs\"; const bad = []; const rep = fs.readFileSync(\"autobuild/reports/TADTS06.md\", \"utf8\"); if (!/^Verify: exit 0 in [0-9.,]+ s$/m.test(rep)) bad.push(\"the report lacks the line Verify: exit 0 in <n> s\"); const f = \".tmp/tadt/verify-TADTS06\"; const j = JSON.parse(fs.readFileSync(f + \".json\", \"utf8\")); if (!/^VERIFY-END exit 0 in/m.test(fs.readFileSync(f + \".log\", \"utf8\"))) bad.push(\"the log does not end with VERIFY-END exit 0\"); if (!j.success || j.numFailedTests || j.numFailedTestSuites) bad.push(\"failed tests in the full verify: \" + j.numFailedTests); if (j.testResults.length < 1350) bad.push(\"not a full run: \" + j.testResults.length + \" test files\"); for (const t of [\"create-campaign.test.ts\",\"request-id.test.ts\",\"names.test.ts\",\"days.test.ts\",\"days.node.test.ts\"]) if (!j.testResults.some((r) => r.name.endsWith(\"/packages/ads-wire-tiktok/test/\" + t) && r.status === \"passed\")) bad.push(\"the full verify did not run \" + t); if (!fs.existsSync(\"autobuild/reports/TADTS06.review.md\")) { let last = 0; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === \"node_modules\") continue; const p = d + \"/\" + e.name; if (e.isDirectory()) walk(p); else last = Math.max(last, fs.statSync(p).mtimeMs); } }; walk(\"packages/ads-wire-tiktok\"); if (j.startTime < last) bad.push(\"the package changed after the full verify started: run it again\"); } if (bad.length) { console.error(bad.join(\"; \")); process.exit(1); }'\" exited with code 1 (twice in a row). Last output:\nthe package changed after the full verify started: run it again",
+    "log": "autobuild/logs/TADTS06.build.1.log",
+    "at": "2026-12-22T07:33:34Z"
+  }
 }

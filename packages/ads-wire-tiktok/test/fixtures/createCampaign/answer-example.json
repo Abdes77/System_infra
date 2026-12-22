@@ -1,0 +1,87 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843312852800706",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The fields of the example of the page, for a stopped campaign. The example has no budget_auto_adjust_strategy."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "Winter visits [mk1234567890]",
+    "marker": "mk1234567890",
+    "kind": "feed",
+    "goal": "visits",
+    "status": "paused",
+    "dailyMinor": 7550,
+    "startDay": "2027-01-10",
+    "endDay": "2027-02-10",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 150
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "6252001",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": 25,
+      "ageMax": 54,
+      "gender": "female",
+      "targets": [
+        {
+          "facet": "interest",
+          "id": "26100",
+          "label": "Garden"
+        }
+      ]
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "11111111111111111111111111111111"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "advertiser_id": "7000000000000000001",
+        "budget": 75.5,
+        "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+        "budget_optimize_on": true,
+        "campaign_id": "7300000000000000001",
+        "campaign_name": "Winter visits [mk1234567890]",
+        "campaign_type": "REGULAR_CAMPAIGN",
+        "create_time": "2026-12-22 15:00:01",
+        "modify_time": "2026-12-22 15:00:01",
+        "objective_type": "WEB_CONVERSIONS",
+        "sales_destination": "WEBSITE",
+        "operation_status": "DISABLE",
+        "secondary_status": "CAMPAIGN_STATUS_DISABLE",
+        "smart_plus_adgroup_mode": "MULTIPLE"
+      }
+    }
+  },
+  "value": {
+    "id": "7300000000000000001"
+  }
+}
