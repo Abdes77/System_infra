@@ -100,6 +100,10 @@ export interface WorkflowStarterStepInput {
   title?: LocalizedText;
   subject?: LocalizedText;
   body?: LocalizedText;
+  /** `ai`: the instruction text. */
+  instruction?: LocalizedText;
+  /** `ai`: the variable that holds the answer (required by the format). */
+  saveAs?: string;
 }
 
 const copy = (text: LocalizedText): LocalizedText => ({ ...text });
@@ -139,6 +143,10 @@ function starterMembers(
       return input.connectionId === undefined || input.operation === undefined
         ? null
         : { connectionId: input.connectionId, operation: input.operation, input: {} };
+    case 'ai':
+      return input.instruction === undefined || input.saveAs === undefined
+        ? null
+        : { instruction: copy(input.instruction), output: { kind: 'text' }, saveAs: input.saveAs };
     default:
       return null;
   }
@@ -146,7 +154,7 @@ function starterMembers(
 
 /**
  * The fresh step "Add step" inserts for `type`, ready for `workflowTreeInsert`: no links, no
- * `saveAs`, empty formulas (`workflows.check` reports them later). `null` when a required input is
+ * `saveAs` (the `ai` step's is the exception: the format requires it), empty formulas (`workflows.check` reports them later). `null` when a required input is
  * missing or the step fails its type's schema.
  */
 export function workflowStarterStep(

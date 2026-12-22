@@ -1,0 +1,9 @@
+// expect: eval_not_allowed line 5 column 16
+import type { Json, ScriptContext } from '@erp/script-sdk';
+
+class Reader {
+  read(input = eval('1')): Json {
+    return { input };
+  }
+}
+export default async (ctx: ScriptContext): Promise<Json> => new Reader().read(ctx.input);

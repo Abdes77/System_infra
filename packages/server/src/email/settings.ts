@@ -7,7 +7,7 @@ import { type Actor, commitChange, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type EmailResult, sendEmail } from '../adapters/email.ts';
 import { testMessage } from '../emails/index.ts';
-import { emailLimit } from './limits.ts';
+import { emailLimit, tenantMailLimits } from './limits.ts';
 import { cleanReplyTo, emailSenderExists, senderIdOf } from './senders.ts';
 
 /** The statuses of a row whose message went to the provider (design 3.3). */
@@ -48,9 +48,9 @@ export class EmailTestLimited extends Error {
 /** The settings and counts of the tenant. */
 export async function getEmailSettings(tenantId: string): Promise<EmailSettingsView> {
   const api = platformApi();
-  const [info, runtime] = await Promise.all([
+  const [info, limits] = await Promise.all([
     api.email_tenant_info(tenantId),
-    api.tenant_runtime(tenantId),
+    tenantMailLimits(tenantId),
   ]);
   const now = new Date();
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -87,7 +87,7 @@ export async function getEmailSettings(tenantId: string): Promise<EmailSettingsV
         : null,
     today: {
       external: Number(rows.counts?.external ?? 0),
-      limit: emailLimit(runtime?.limits, 'email.perDay'),
+      limit: emailLimit(limits, 'email.perDay'),
     },
     held30d: Number(rows.counts?.held ?? 0),
     limited30d: Number(rows.counts?.limited ?? 0),

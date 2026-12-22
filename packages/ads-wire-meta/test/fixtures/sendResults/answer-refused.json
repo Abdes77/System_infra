@@ -1,0 +1,150 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/guides/end-to-end-implementation",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows this answer for one event. Two of six were sent, and events_received counts these two. The refusals are ours, never sent to Meta; code and text are ours. Meta's limit is 7 days; ours is an hour less, because one late event spoils the whole request. The third result has exactly that age, the last is a second younger. A phone without + has no country, and a click id of Google is none of Meta's, so the fifth has nothing to match.",
+  "input": {
+    "conversionId": "7700001",
+    "results": [
+      {
+        "key": "result:a1",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:a2",
+        "kind": "lost",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:a3",
+        "kind": "won",
+        "at": "2026-12-15T13:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:a4",
+        "kind": "won",
+        "at": "2026-12-22T12:00:01.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ana.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result:a5",
+        "kind": "qualified",
+        "at": "2026-12-20T15:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleOfGoogle"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": "(202) 555-0143",
+        "consent": "granted"
+      },
+      {
+        "key": "result:a6",
+        "kind": "won",
+        "at": "2026-12-15T13:00:01.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "ben.example@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "events_received": 2,
+      "messages": [],
+      "fbtrace_id": "Aexample36"
+    }
+  },
+  "value": [
+    {
+      "key": "result:a1",
+      "error": null
+    },
+    {
+      "key": "result:a2",
+      "error": {
+        "class": "invalid",
+        "code": "not_supported",
+        "message": "Meta takes a lost customer only with its lead id",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:a3",
+      "error": {
+        "class": "invalid",
+        "code": "too_old",
+        "message": "The result is older than Meta takes",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:a4",
+      "error": {
+        "class": "invalid",
+        "code": "in_future",
+        "message": "The result lies in the future",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:a5",
+      "error": {
+        "class": "invalid",
+        "code": "no_identifier",
+        "message": "The result has no lead id, click id, e-mail or phone to match",
+        "retryAfterMs": null,
+        "field": null,
+        "outcome": "not_applied"
+      }
+    },
+    {
+      "key": "result:a6",
+      "error": null
+    }
+  ]
+}

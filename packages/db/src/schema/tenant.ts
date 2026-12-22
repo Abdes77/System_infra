@@ -9,6 +9,7 @@ import {
   check,
   customType,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -18,6 +19,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -992,18 +994,22 @@ export const deviceSettings = tenantSchema.table(
 /**
  * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
  * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
+ * `mode` (migration 3830): `light` or `dark` fixes the mode the pack is shown in; null shows it in
+ * its own appearance.
  */
 export const designSettings = tenantSchema.table(
   'design_settings',
   {
     tenantId: uuid('tenant_id').notNull(),
     pack: text('pack'),
+    mode: text('mode'),
     updatedAt: at('updated_at').notNull().defaultNow(),
     updatedBy: uuid('updated_by'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId] }),
     check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
+    check('design_settings_mode_check', sql`${t.mode} in ('light', 'dark')`),
   ],
 );
 
@@ -1732,6 +1738,115 @@ export const knowledgeCrawlPages = tenantSchema.table(
   ],
 );
 
+// Customer portal (track T20A, docs/design/part-20.md 3.1; migration 2000). Constraint names are
+// PostgreSQL's defaults for the unnamed checks and foreign keys of the migration.
+
+/** The tenant's portal settings, one row: on/off, its title and the session limits. */
+export const portalSettings = tenantSchema.table(
+  'portal_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    enabled: boolean('enabled').notNull().default(false),
+    title: jsonb('title'),
+    sessionHours: integer('session_hours').notNull().default(12),
+    rememberDays: integer('remember_days').default(30),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('portal_settings_session_hours_check', sql`${t.sessionHours} between 1 and 720`),
+    check('portal_settings_remember_days_check', sql`${t.rememberDays} between 1 and 90`),
+  ],
+);
+
+/** A portal user: a person outside the tenant, optionally tied to one record, with portal roles. */
+export const portalUsers = tenantSchema.table(
+  'portal_users',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    status: text('status').notNull().default('invited'),
+    recordTypeId: uuid('record_type_id'),
+    recordId: uuid('record_id'),
+    roleIds: uuid('role_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    invitedBy: uuid('invited_by'),
+    invitedAt: at('invited_at').notNull().defaultNow(),
+    activatedAt: at('activated_at'),
+    lastSigninAt: at('last_signin_at'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'portal_users_email_check',
+      sql`${t.email} = lower(${t.email}) and length(${t.email}) between 3 and 254`,
+    ),
+    check('portal_users_name_check', sql`length(${t.name}) between 1 and 100`),
+    check('portal_users_status_check', sql`${t.status} in ('invited', 'active', 'disabled')`),
+    check('portal_users_check', sql`(${t.recordTypeId} is null) = (${t.recordId} is null)`),
+    uniqueIndex('portal_users_email_key').on(t.tenantId, t.email),
+    index('portal_users_record_idx')
+      .on(t.tenantId, t.recordId)
+      .where(sql`${t.recordId} is not null`),
+  ],
+);
+
+/** A one-time sign-in code of a portal user (only its hash is stored). */
+export const portalCodes = tenantSchema.table(
+  'portal_codes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    portalUserId: uuid('portal_user_id').notNull(),
+    codeHash: text('code_hash').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    usedAt: at('used_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'portal_codes_tenant_id_portal_user_id_fkey',
+      columns: [t.tenantId, t.portalUserId],
+      foreignColumns: [portalUsers.tenantId, portalUsers.id],
+    }).onDelete('cascade'),
+    index('portal_codes_user_idx').on(t.tenantId, t.portalUserId, t.createdAt),
+    index('portal_codes_created_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+/** A signed-in session of a portal user (only the token's hash is stored). */
+export const portalSessions = tenantSchema.table(
+  'portal_sessions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    portalUserId: uuid('portal_user_id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    host: text('host').notNull(),
+    remember: boolean('remember').notNull().default(false),
+    userAgent: text('user_agent'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'portal_sessions_tenant_id_portal_user_id_fkey',
+      columns: [t.tenantId, t.portalUserId],
+      foreignColumns: [portalUsers.tenantId, portalUsers.id],
+    }).onDelete('cascade'),
+    uniqueIndex('portal_sessions_token_key').on(t.tenantId, t.tokenHash),
+    index('portal_sessions_user_idx').on(t.tenantId, t.portalUserId),
+  ],
+);
+
 // Comments and timeline entries (part 7, migrations 0720 and 0721).
 export const comments = tenantSchema.table(
   'comments',
@@ -1864,5 +1979,151 @@ export const printOutputs = tenantSchema.table(
     index('print_outputs_expiry_idx')
       .on(t.tenantId, t.expiresAt)
       .where(sql`${t.state} = 'done' and ${t.attachedAt} is null`),
+  ],
+);
+
+/**
+ * Runs of scripts (docs/design/part-19.md 2.11 and 3.1, migration 1910): one row per run, written
+ * through `commitChange`. No foreign key: the script and its version live on the platform.
+ * `tokenHash` is the hex SHA-256 of the run token's secret, null once the run has finished.
+ */
+export const scriptInvocations = tenantSchema.table(
+  'script_invocations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    scriptId: uuid('script_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    scriptKey: text('script_key').notNull(),
+    number: integer('number').notNull(),
+    trigger: text('trigger').notNull(),
+    triggerRef: text('trigger_ref'),
+    startedBy: uuid('started_by'),
+    readOnly: boolean('read_only').notNull().default(false),
+    status: text('status').notNull().default('running'),
+    errorCode: text('error_code'),
+    errorDetail: text('error_detail'),
+    tokenHash: text('token_hash'),
+    tokenExpiresAt: at('token_expires_at'),
+    startedAt: at('started_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+    durationMs: integer('duration_ms'),
+    cpuMs: integer('cpu_ms'),
+    apiCalls: integer('api_calls').notNull().default(0),
+    connectorCalls: integer('connector_calls').notNull().default(0),
+    hosts: text('hosts').array().notNull().default(sql`'{}'`),
+    inputBytes: integer('input_bytes').notNull().default(0),
+    outputBytes: integer('output_bytes').notNull().default(0),
+    output: jsonb('output'),
+    logs: jsonb('logs'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('script_invocations_script_key_check', sql`char_length(${t.scriptKey}) <= 40`),
+    check(
+      'script_invocations_trigger_check',
+      sql`${t.trigger} in ('workflow', 'datasource', 'test')`,
+    ),
+    check('script_invocations_trigger_ref_check', sql`char_length(${t.triggerRef}) <= 100`),
+    check(
+      'script_invocations_status_check',
+      sql`${t.status} in ('running', 'ok', 'error', 'timeout', 'limit', 'refused', 'lost')`,
+    ),
+    check('script_invocations_error_detail_check', sql`char_length(${t.errorDetail}) <= 500`),
+    check(
+      'script_invocations_output_check',
+      sql`${t.output} is null or octet_length(${t.output}::text) <= 1048576`,
+    ),
+    index('script_invocations_list_idx').on(t.tenantId, t.scriptId, t.startedAt.desc(), t.id),
+    index('script_invocations_time_idx').on(t.tenantId, t.startedAt),
+    index('script_invocations_ref_idx')
+      .on(t.tenantId, t.triggerRef)
+      .where(sql`${t.triggerRef} is not null`),
+  ],
+);
+
+// Legal entities, enabled currencies and manual exchange rates (part 14, migrations
+// 1410_money_legal_entities, 1411_money_currencies, 1412_money_exchange_rates).
+export const legalEntities = tenantSchema.table(
+  'legal_entities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    code: text('code').notNull(),
+    name: text('name').notNull().default(''),
+    legalName: text('legal_name').notNull().default(''),
+    country: text('country'),
+    registrationNumber: text('registration_number').notNull().default(''),
+    vatNumber: text('vat_number').notNull().default(''),
+    address: jsonb('address').notNull().default(sql`'{}'::jsonb`),
+    baseCurrency: text('base_currency').notNull(),
+    rateType: text('rate_type').notNull().default('spot'),
+    fiscalYearStartMonth: smallint('fiscal_year_start_month').notNull().default(1),
+    timeZone: text('time_zone').notNull().default('UTC'),
+    isDefault: boolean('is_default').notNull().default(false),
+    archivedAt: at('archived_at'),
+    currencyLockedAt: at('currency_locked_at'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('legal_entities_code_key').on(t.tenantId, t.code),
+    uniqueIndex('legal_entities_default_idx').on(t.tenantId).where(sql`${t.isDefault}`),
+    check('legal_entities_code_check', sql`${t.code} ~ '^[A-Z0-9]{1,8}$'`),
+    check('legal_entities_name_length', sql`char_length(${t.name}) <= 120`),
+    check('legal_entities_legal_name_length', sql`char_length(${t.legalName}) <= 200`),
+    check('legal_entities_country_check', sql`${t.country} is null or ${t.country} ~ '^[A-Z]{2}$'`),
+    check('legal_entities_registration_length', sql`char_length(${t.registrationNumber}) <= 40`),
+    check('legal_entities_address_check', sql`jsonb_typeof(${t.address}) = 'object'`),
+    check('legal_entities_currency_check', sql`${t.baseCurrency} ~ '^[A-Z]{3}$'`),
+    check('legal_entities_rate_type_check', sql`${t.rateType} ~ '^[a-z][a-z0-9_]{0,19}$'`),
+    check('legal_entities_fiscal_month_check', sql`${t.fiscalYearStartMonth} between 1 and 12`),
+    check('legal_entities_default_live', sql`not (${t.isDefault} and ${t.archivedAt} is not null)`),
+  ],
+);
+
+export const currencies = tenantSchema.table(
+  'currencies',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    code: text('code').notNull(),
+    position: integer('position').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.code] }),
+    check('currencies_code_check', sql`${t.code} ~ '^[A-Z]{3}$'`),
+  ],
+);
+
+// numeric(24,12) as PostgreSQL prints it; drizzle's own `numeric` spells it with a space.
+const rate = customType<{ data: string; driverData: string }>({
+  dataType: () => 'numeric(24,12)',
+});
+
+export const exchangeRates = tenantSchema.table(
+  'exchange_rates',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    rateType: text('rate_type').notNull(),
+    base: text('base').notNull(),
+    quote: text('quote').notNull(),
+    day: date('day').notNull(),
+    rate: rate('rate').notNull(),
+    note: text('note').notNull().default(''),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.rateType, t.base, t.quote, t.day] }),
+    check('exchange_rates_rate_type_check', sql`${t.rateType} ~ '^[a-z][a-z0-9_]{0,19}$'`),
+    check('exchange_rates_base_check', sql`${t.base} ~ '^[A-Z]{3}$'`),
+    check('exchange_rates_quote_check', sql`${t.quote} ~ '^[A-Z]{3}$'`),
+    check('exchange_rates_pair_check', sql`${t.quote} <> ${t.base}`),
+    check('exchange_rates_rate_check', sql`${t.rate} > 0`),
+    check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );

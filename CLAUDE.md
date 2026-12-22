@@ -14,7 +14,7 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 
 - Tenant data only through `getTenantDb(tenantId)`; never open a raw connection for tenant rows.
 - Writes only through `commitChange`, which writes the audit row and outbox entry in one transaction.
-- Record data only through the record store. Any copy of record data elsewhere is keyed by tenant, type and record id, and is returned only after the record store re-checked the ids and removed hidden fields.
+- Record data only through the record store. Any copy of record data elsewhere is keyed by tenant, type and record id, and is returned only after the record store re-checked the ids and removed hidden fields. A total kept in memory is shared only between callers with the same access rule and hidden fields, per tenant and record type, for at most 60 seconds.
 - No SQL joining platform and tenant schemas.
 - Every tenant table starts its primary key with `tenant_id` and is protected with `tenant_fn.protect`.
 - Ids come from `newId()`; never build ids by hand.
@@ -50,4 +50,6 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 
 - Accounts and keys the owner already gave (Vercel, Neon, Resend, Stripe, Render, Sentry, Better Stack): `docs/ACCOUNTS.md`. Never ask the owner for them again or list them as owner work.
 - How to add a block, record type, feature key, migration, online step or check: `docs/HOWTO.md`.
+- Several chains build at once: `autobuild/COORDINATION.md` is the rule between them (in force since 22 December 2026). Never ask the owner for permission; questions are asked once, when a part is planned.
+- Asked how much is left: run `node autobuild/coord.mjs progress` and answer from it.
 

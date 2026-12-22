@@ -4,8 +4,9 @@
 // nothing of B's, signed in or not; B's icon through `/api/files/:id` on A's hostname is not found,
 // and a file of another kind is not found on its own host either. `builder.themeUpload` as A
 // stores only A's rows, and refuses what is no image or an icon of the wrong size.
-// The design pack (TDSNS08): B has the feature `design.packs` and its own pack in a row, A has
-// neither; A's host answers A's pack (the platform default) and never B's, and the app host's
+// The design pack (TDSNS08): B has the feature `design.packs` and its own pack and mode (dark) in a
+// row, A has neither; A's host answers A's pack (the platform default) and no mode, never B's,
+// and the app host's
 // `/api/design/default` answers the platform default (set inside `withPlatformDesignPack`).
 import './faults.ts';
 import { getTenantDb } from '@erp/db';
@@ -36,6 +37,8 @@ vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
 const app = testApp({ routes: [...routes, brandingColors, designDefault] });
 /** B's own design pack; A has none and shows the platform default. */
 const B_PACK = 'compact-dark-topbar';
+/** B's fixed mode (Settings, Design): A's host must never answer it. */
+const B_MODE = 'light';
 let w: World;
 let before: Record<string, string>;
 const savedEnv = process.env.APP_ENV;
@@ -139,7 +142,7 @@ const get = (host: string, path: string, cookie?: string) =>
       redirect: 'manual',
     }),
   );
-/** Grants B the feature `design.packs` and stores B's own pack, inside B's tenant context. */
+/** Grants B the feature `design.packs` and stores B's own pack and mode, in B's tenant context. */
 async function chooseB(): Promise<void> {
   const tenantId = w.b.ids.tenantId;
   await withConn('migrator', 'platform', async (c) => {
@@ -158,9 +161,11 @@ async function chooseB(): Promise<void> {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     await c.query(
-      `insert into tenant.design_settings (tenant_id, pack, updated_by) values ($1, $2, null)
-       on conflict (tenant_id) do update set pack = excluded.pack, updated_at = now()`,
-      [tenantId, B_PACK],
+      `insert into tenant.design_settings (tenant_id, pack, mode, updated_by)
+       values ($1, $2, $3, null)
+       on conflict (tenant_id) do update
+         set pack = excluded.pack, mode = excluded.mode, updated_at = now()`,
+      [tenantId, B_PACK, B_MODE],
     );
     await c.query('commit');
   });
@@ -246,17 +251,24 @@ describe("K1 case 5: the public theme on A's host", () => {
         const res = await get(w.a.ids.host, '/api/branding/colors', cookie);
         expect(res.status).toBe(200);
         expect(res.headers.get('cache-control')).toBe('no-cache');
-        const body = (await res.json()) as { colors: Record<string, string>; design: string };
-        expect(Object.keys(body).sort()).toEqual(['colors', 'design']);
+        const body = (await res.json()) as {
+          colors: Record<string, string>;
+          design: string;
+          mode: string | null;
+        };
+        expect(Object.keys(body).sort()).toEqual(['colors', 'design', 'mode']);
         expect(body.design).toBe('default');
         expect(body.design).not.toBe(B_PACK);
+        expect(body.mode).toBeNull();
         expect(leaks(body)).toEqual([]);
       }
       // Control: B's host answers B's own pack.
       const onB = (await (await get(w.b.ids.host, '/api/branding/colors')).json()) as {
         design: string;
+        mode: string | null;
       };
       expect(onB.design).toBe(B_PACK);
+      expect(onB.mode).toBe(B_MODE);
     });
     await expectBUnchanged();
   });

@@ -200,6 +200,21 @@ export const FEATURES = [
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
   {
+    key: 'billing.self_service',
+    description:
+      "The billing user changes the workspace's plan and seats in the app: the public plans with their prices, a preview of the amount, the change; off unless granted",
+  },
+  {
+    key: 'signin.methods',
+    description:
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+  },
+  {
+    key: 'signin.policy',
+    description:
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+  },
+  {
     key: 'offline.use',
     description:
       "Use the app without a connection: an enrolled device keeps the tenant's working sets and the user's changes for a set number of days and sends the changes when the connection returns; off unless granted",
@@ -251,6 +266,46 @@ export const FEATURES = [
     key: 'inbox.ai.reply',
     description:
       'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
+  },
+  {
+    key: 'api.keys',
+    description:
+      'The API reference page and, with T09A, API keys, the public API under /api/v1 and the apiKeys.* procedures; off unless granted',
+  },
+  {
+    key: 'changes.feed',
+    description:
+      'The change feed: a signed-in member asks what changed since their cursor and learns only what their own rights let them see, instead of re-reading every list; off unless granted',
+  },
+  {
+    key: 'portal',
+    description:
+      "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
+  },
+  {
+    key: 'portal.domains',
+    description: "The portal on the tenant's own domain names; off unless granted",
+  },
+  {
+    key: 'ai.route_eu',
+    description:
+      'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
+  },
+  { key: 'workflows.ai', description: 'The AI step in workflows; off unless granted' },
+  {
+    key: 'money.entities',
+    description:
+      'Several legal entities in one workspace: the settings page of the legal entities and the legal-entity field type; off unless granted',
+  },
+  {
+    key: 'money.currencies',
+    description:
+      'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
+  },
+  {
+    key: 'ai.builder',
+    description:
+      'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

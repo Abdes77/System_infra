@@ -14,12 +14,53 @@ import { describe, expect, it } from 'vitest';
 import { readTemplate, templateFolders } from '../../../../tools/seed/templates.mjs';
 import { createRegistry } from '../../../blocks/src/registry.ts';
 import { registerStandardBlocks } from '../../../blocks/src/standard.ts';
+import { printBlockSettings } from '../../../print/src/blocks/settings/index.ts';
 
 const folders: string[] = templateFolders();
 
 const registry = createRegistry();
 registerStandardBlocks(registry);
 const SCOPE: Scope = { user: { id: null }, now: '2030-01-01T00:00:00.000Z' };
+
+/**
+ * What a template's block node is checked against: a block of the screen registry, or the settings
+ * half of a print block (`@erp/print/blocks/settings`; their screen definitions are deferred).
+ */
+interface NodeDef {
+  version: number;
+  settings: {
+    safeParse(v: unknown): { success: true } | { success: false; error: { message: string } };
+  };
+  slots?: 'children' | readonly string[];
+  events?: readonly string[];
+}
+const printDefs = new Map<string, NodeDef>(printBlockSettings.map((d) => [d.type, d]));
+const defOf = (type: string): NodeDef | undefined => registry.get(type) ?? printDefs.get(type);
+
+/** Every way `node` breaks its definition: unknown type, version, settings, events, slots. */
+function nodeIssues(node: BlockNode, at: string): string[] {
+  const def = defOf(node.type);
+  if (!def) return [`${at}: unknown block type`];
+  const issues: string[] = [];
+  if (node.v > def.version) issues.push(`${at}: version ${node.v} > ${def.version}`);
+  const parsed = def.settings.safeParse(node.settings);
+  if (!parsed.success) issues.push(`${at}: ${parsed.error.message}`);
+  // Every event a node binds is one of the block's events.
+  for (const event of Object.keys(node.on ?? {})) {
+    if (!(def.events ?? []).includes(event)) issues.push(`${at}: event ${event}`);
+  }
+  // Slots are the tabs of a tabs block, or the slots the definition names.
+  if (node.slots) {
+    const tabs = (node.settings as { tabs?: { id: string }[] }).tabs?.map((x) => x.id);
+    const allowed = Array.isArray(def.slots) ? def.slots : (tabs ?? []);
+    for (const slot of Object.keys(node.slots)) {
+      if (!allowed.includes(slot)) issues.push(`${at}: slot ${slot}`);
+    }
+  }
+  // Child blocks only under a block that declares `slots: 'children'`.
+  if (node.children?.length && def.slots !== 'children') issues.push(`${at}: children`);
+  return issues;
+}
 
 /** Every node of a page, the root first. */
 function nodesOf(root: BlockNode): BlockNode[] {
@@ -87,24 +128,7 @@ describe('templates', () => {
         );
         for (const { page, node } of nodes) {
           const at = `${page}/${node.type}/${node.id}`;
-          const def = registry.get(node.type);
-          expect(def, `${at}: unknown block type`).toBeTruthy();
-          if (!def) continue;
-          expect(node.v, at).toBeLessThanOrEqual(def.version);
-          const parsed = def.settings.safeParse(node.settings);
-          expect(parsed.success, `${at}: ${parsed.success ? '' : parsed.error.message}`).toBe(true);
-          // Every event a node binds is one of the block's events.
-          for (const event of Object.keys(node.on ?? {})) {
-            expect(def.events ?? [], `${at}: event ${event}`).toContain(event);
-          }
-          // Slots are the tabs of a tabs block, or the slots the definition names.
-          if (node.slots) {
-            const tabs = (node.settings as { tabs?: { id: string }[] }).tabs?.map((x) => x.id);
-            const allowed = Array.isArray(def.slots) ? def.slots : (tabs ?? []);
-            for (const slot of Object.keys(node.slots)) expect(allowed, at).toContain(slot);
-          }
-          // Child blocks only under a block that declares `slots: 'children'`.
-          if (node.children?.length) expect(def.slots, `${at}: children`).toBe('children');
+          expect(nodeIssues(node, at)).toEqual([]);
           // The filter of a block is an expression its record type can evaluate.
           const s = node.settings as { typeId?: string; filter?: Expr };
           if (s.filter && s.typeId) {
@@ -153,7 +177,45 @@ describe('templates', () => {
     });
   }
 
-  it('crm has the nine record types, json storage, and three roles', () => {
+  it('validates print.* nodes against the settings halves of the print blocks', () => {
+    const node = (type: string, settings: unknown, slots?: Record<string, BlockNode[]>) =>
+      ({ id: 'n', type, v: 1, settings, ...(slots ? { slots } : {}) }) as BlockNode;
+    const fieldId = '0190f200-0000-7000-8000-000000011101';
+    // Good settings pass; the same block without `columns`, at a later version, in an unknown
+    // slot or under an unknown print type fails.
+    expect(nodeIssues(node('print.fields', { columns: 1, fields: [{ fieldId }] }), 'ok')).toEqual(
+      [],
+    );
+    const bad = nodeIssues(node('print.fields', { fields: [{ fieldId }] }), 'bad');
+    expect(bad).toHaveLength(1);
+    expect(bad[0]).toMatch(/^bad: [\s\S]*columns/);
+    expect(nodeIssues({ ...node('print.pageNumber', {}), v: 2 }, 'later')).toEqual([
+      'later: version 2 > 1',
+    ]);
+    expect(nodeIssues(node('print.document', { typeId: fieldId }, { aside: [] }), 'slot')).toEqual([
+      'slot: slot aside',
+    ]);
+    expect(nodeIssues(node('print.nothing', {}), 'none')).toEqual(['none: unknown block type']);
+    // The CRM template's quote print template is among the nodes checked above.
+    const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
+    const page = parseConfigDoc(t.doc).objects.find(
+      (o) => o.kind === 'page' && o.key === 'quote_print',
+    );
+    expect(page).toBeTruthy();
+    const types = nodesOf((page as { body: { root: BlockNode } }).body.root).map((n) => n.type);
+    expect(types).toEqual([
+      'print.document',
+      'print.image',
+      'print.text',
+      'print.fields',
+      'print.fields',
+      'print.lines',
+      'print.totals',
+      'print.pageNumber',
+    ]);
+  });
+
+  it('crm has the twelve record types, json storage, and three roles', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const types = doc.objects.filter((o) => o.kind === 'record_type');
@@ -163,8 +225,11 @@ describe('templates', () => {
       'deal',
       'inbox_conversation',
       'inbox_message',
+      'interaction',
       'lead',
       'note',
+      'quote',
+      'quote_line',
       'schedule_booking',
       'task',
     ]);

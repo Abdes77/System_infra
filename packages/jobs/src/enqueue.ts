@@ -5,6 +5,7 @@ import {
   InvalidChangeError,
   type Json,
   type OutboxEvent,
+  settleOutboxRows,
   type TenantWriteTx,
   writeEvent,
 } from '@erp/db';
@@ -36,11 +37,10 @@ export function enqueueJob(
   return writeEvent(tx, jobEvent(job, payload, opts));
 }
 
-/** Marks the tenant's unprocessed outbox row done, so the runner skips it. */
+/**
+ * Marks the tenant's unprocessed outbox row done, so the runner skips it; the row is looked up in
+ * both outbox tables (`settleOutboxRows`, part 11 2.3). A processed row keeps its time.
+ */
 export async function cancelJob(tx: TenantWriteTx, outboxId: string): Promise<void> {
-  await tx.query(
-    `update tenant.outbox set processed_at = now()
-     where tenant_id = $1::uuid and id = $2::uuid and processed_at is null`,
-    [tx.tenantId, outboxId],
-  );
+  await settleOutboxRows(tx, [outboxId]);
 }

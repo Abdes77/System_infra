@@ -96,3 +96,14 @@ export function tokens(text) {
   }
   return out;
 }
+
+/**
+ * Test code: a file under the test folder of its package or app (`packages/<name>/test/`,
+ * `apps/<name>/e2e/`). A folder or a file named like a test anywhere else (`src/test/helper.ts`,
+ * `src/a.test.ts`) is source: production code beside it can import it, so every rule reads it.
+ */
+export function isTestPath(rel) {
+  const [top, , folder, ...rest] = rel.split('/');
+  if (top !== 'packages' && top !== 'apps') return false;
+  return rest.length > 0 && ['test', 'tests', '__tests__', 'e2e'].includes(folder);
+}

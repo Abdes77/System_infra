@@ -19,6 +19,7 @@ const UNKNOWN = 'no-such-pack';
 
 interface Settings {
   pack: string | null;
+  mode: 'light' | 'dark' | null;
   effective: string;
   platform: string;
   packs: { key: string; nameKey: string }[];
@@ -143,6 +144,7 @@ describe('design settings', () => {
       expect(r.status).toBe(200);
       expect(r.data).toEqual({
         pack: null,
+        mode: null,
         effective: PACK,
         platform: PACK,
         packs: designPackList(),
@@ -152,6 +154,7 @@ describe('design settings', () => {
       const r = await call<Settings>(a, 'design.settingsGet');
       expect(r.data).toEqual({
         pack: null,
+        mode: null,
         effective: 'default',
         platform: 'default',
         packs: designPackList(),
@@ -181,6 +184,7 @@ describe('design settings', () => {
       expect(set.status).toBe(200);
       expect(set.data).toEqual({
         pack: PACK,
+        mode: null,
         effective: PACK,
         platform: 'default',
         packs: designPackList(),
@@ -197,12 +201,16 @@ describe('design settings', () => {
       action: 'design.settings_set',
       object_kind: 'design_settings',
       object_id: a.tenantId,
-      detail: { before: null, after: PACK },
+      detail: { before: null, after: PACK, modeBefore: null, modeAfter: null },
       actor_user_id: a.members.admin.userId,
     });
     const sent = await events(a.tenantId);
     expect(sent).toEqual([
-      { topic: 'design.settings_changed', payload: { pack: PACK }, created_at: expect.any(Date) },
+      {
+        topic: 'design.settings_changed',
+        payload: { pack: PACK, mode: null },
+        created_at: expect.any(Date),
+      },
     ]);
     // `now()` is the start of the transaction: the row, the audit row and the event share it.
     const at = (logged[0] as { at: Date }).at.getTime();
@@ -216,6 +224,7 @@ describe('design settings', () => {
       expect(reset.status).toBe(200);
       expect(reset.data).toEqual({
         pack: null,
+        mode: null,
         effective: PACK,
         platform: PACK,
         packs: designPackList(),
@@ -244,14 +253,14 @@ describe('design settings', () => {
     ]);
     const logged = (await audits(a.tenantId)) as { detail: unknown }[];
     expect(logged.map((r) => r.detail)).toEqual([
-      { before: null, after: PACK },
-      { before: PACK, after: null },
-      { before: null, after: 'default' },
+      { before: null, after: PACK, modeBefore: null, modeAfter: null },
+      { before: PACK, after: null, modeBefore: null, modeAfter: null },
+      { before: null, after: 'default', modeBefore: null, modeAfter: null },
     ]);
     expect(((await events(a.tenantId)) as { payload: unknown }[]).map((e) => e.payload)).toEqual([
-      { pack: PACK },
-      { pack: null },
-      { pack: 'default' },
+      { pack: PACK, mode: null },
+      { pack: null, mode: null },
+      { pack: 'default', mode: null },
     ]);
   });
 
@@ -287,5 +296,81 @@ describe('design settings', () => {
     // Control: once paid, the same set is stored.
     expect((await call(unpaid, 'design.settingsSet', { pack: PACK })).status).toBe(200);
     expect(await settingRows(unpaid.tenantId)).toHaveLength(1);
+  });
+});
+
+describe('the mode of the design (owner, mockup 28)', () => {
+  /** A tenant with the feature, for the mode cases only. */
+  let m: Workspace;
+  beforeAll(async () => {
+    m = await crmWorkspace();
+    await grant(m.tenantId);
+  }, 120_000);
+
+  const modeRow = async (tenantId: string) =>
+    (await tenantRows(tenantId, 'select pack, mode from tenant.design_settings')) as {
+      pack: string | null;
+      mode: string | null;
+    }[];
+
+  it('stores a fixed mode with the pack, audits it and sends it with the event', async () => {
+    await withPlatformDesignPack(null, async () => {
+      const set = await call<Settings>(m, 'design.settingsSet', { pack: PACK, mode: 'light' });
+      expect(set.status).toBe(200);
+      expect(set.data).toMatchObject({ pack: PACK, mode: 'light', effective: PACK });
+      expect((await call<Settings>(m, 'design.settingsGet')).data).toEqual(set.data);
+    });
+    expect(await modeRow(m.tenantId)).toEqual([{ pack: PACK, mode: 'light' }]);
+    const logged = (await audits(m.tenantId)) as { detail: unknown }[];
+    expect(logged.map((r) => r.detail)).toEqual([
+      { before: null, after: PACK, modeBefore: null, modeAfter: 'light' },
+    ]);
+    expect(((await events(m.tenantId)) as { payload: unknown }[]).map((e) => e.payload)).toEqual([
+      { pack: PACK, mode: 'light' },
+    ]);
+  });
+
+  it('keeps the stored mode when a set omits it, and changes or clears it when given', async () => {
+    await withPlatformDesignPack(null, async () => {
+      const kept = await call<Settings>(m, 'design.settingsSet', { pack: null });
+      expect(kept.data).toMatchObject({ pack: null, mode: 'light', effective: 'default' });
+      expect(await modeRow(m.tenantId)).toEqual([{ pack: null, mode: 'light' }]);
+      const dark = await call<Settings>(m, 'design.settingsSet', { pack: null, mode: 'dark' });
+      expect(dark.data).toMatchObject({ pack: null, mode: 'dark' });
+      const own = await call<Settings>(m, 'design.settingsSet', { pack: PACK, mode: null });
+      expect(own.data).toMatchObject({ pack: PACK, mode: null });
+    });
+    expect(await modeRow(m.tenantId)).toEqual([{ pack: PACK, mode: null }]);
+    const logged = (await audits(m.tenantId)) as { detail: unknown }[];
+    expect(logged.slice(1).map((r) => r.detail)).toEqual([
+      { before: PACK, after: null, modeBefore: 'light', modeAfter: 'light' },
+      { before: null, after: null, modeBefore: 'light', modeAfter: 'dark' },
+      { before: null, after: PACK, modeBefore: 'dark', modeAfter: null },
+    ]);
+  });
+
+  it('refuses a mode that is neither light, dark nor null, and writes nothing', async () => {
+    const before = await written(m.tenantId);
+    for (const mode of ['dim', 'LIGHT', 1, true]) {
+      const set = await call<{ code: string }>(m, 'design.settingsSet', { pack: PACK, mode });
+      expect(set.status, String(mode)).toBe(400);
+    }
+    expect(await written(m.tenantId)).toEqual(before);
+  });
+
+  it('the database refuses a mode that is not light or dark', async () => {
+    await expect(
+      withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        try {
+          await c.query(`select set_config('app.tenant_id', $1, true)`, [m.tenantId]);
+          await c.query(`update tenant.design_settings set mode = 'dim' where tenant_id = $1`, [
+            m.tenantId,
+          ]);
+        } finally {
+          await c.query('rollback');
+        }
+      }),
+    ).rejects.toThrow(/design_settings_mode_check/);
   });
 });

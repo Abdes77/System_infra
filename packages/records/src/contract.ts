@@ -414,10 +414,19 @@ export interface TotalsQuery {
    * 10,000. The API schema has no such key, so no request can set it.
    */
   exactCount?: boolean;
+  /**
+   * For server code only (records.md §6.7, design part-14 D9): each money entry also carries
+   * `count` and, for `avg`, `sum`. The API schema has no such key, so no request can set it.
+   */
+  moneyCounts?: boolean;
 }
 export interface MoneyTotal {
   currency: string;
   amount: number;
+  /** With `moneyCounts` only: the rows with a value in this currency. */
+  count?: number;
+  /** With `moneyCounts` on an `avg` only: the exact sum of those rows, in minor units. */
+  sum?: number;
 }
 /** A count or a number total; `null` for an average of nothing; money per currency. */
 export type MeasureValue = number | null | MoneyTotal[];
@@ -501,10 +510,56 @@ export interface HistoryOptions {
   /** 1 to `HISTORY_LIMIT_MAX`; default `HISTORY_LIMIT_DEFAULT`. */
   limit?: number;
 }
+/** The options of `store.totals`. */
+export interface TotalsOptions {
+  /**
+   * Computed now, never answered from the totals memory (design part-06 2.6): the browser asks so
+   * for 5 seconds after its own write. Without a memory every total is computed anyway.
+   */
+  fresh?: boolean;
+}
+/** The tenant's highest known change tick (`FeedHeads.headOf`); null when none is known. */
+export type TotalsHead = bigint | null;
+/**
+ * The totals memory (`createTotalsMemory`, `store/totals-memory.ts`; design part-06 2.6): results
+ * per key, which `store/totals.ts` builds. Shared between stores only through the key.
+ */
+export interface TotalsMemory {
+  /** The kept result of `key`, or undefined when there is none or it is stale (it is dropped). */
+  read(key: string, head: TotalsHead): TotalsResult | undefined;
+  /** Keeps `result` under `key`, written at the tenant's `head`. */
+  write(key: string, head: TotalsHead, result: TotalsResult): void;
+  /**
+   * The kept result of `key`; else the computation of `key` already in flight; else `compute()`,
+   * kept under `key` at `head` when it succeeds. A failure is not kept; every waiter gets it.
+   */
+  run(key: string, head: TotalsHead, compute: () => Promise<TotalsResult>): Promise<TotalsResult>;
+  /**
+   * Forgets every kept result whose key starts with `prefix`, and keeps nothing of the
+   * computations of such keys in flight (their waiters still get their result).
+   */
+  forget(prefix: string): void;
+  /** Forgets every kept result (`forget('')`). */
+  clear(): void;
+  /** The number of kept entries, stale ones included until they are read. */
+  readonly size: number;
+}
+/** `RecordStoreDeps.totals`: the memory a store keeps its totals in, and what keys them. */
+export interface RecordStoreTotals {
+  memory: TotalsMemory;
+  /** The tenant's head now, from memory only (never a statement). */
+  head: () => TotalsHead;
+  /** The configuration version the store's schema and policy were resolved from; in the key. */
+  version: number;
+}
 export interface RecordStore {
   list(q: ListQuery): Promise<ListResult>;
   get(typeId: string, id: string): Promise<RecordRow | null>;
-  totals(q: TotalsQuery): Promise<TotalsResult>;
+  /**
+   * records.md §6.7. With `RecordStoreDeps.totals` an equal total of a caller with an equal key
+   * may come from memory (at most 60 s old); `fresh: true` always computes.
+   */
+  totals(q: TotalsQuery, options?: TotalsOptions): Promise<TotalsResult>;
   labels(typeId: string, ids: string[]): Promise<Record<string, string>>;
   /**
    * permissions.md §5: the records among `ids` the caller may read, without hidden fields, in
@@ -563,6 +618,11 @@ export interface RecordStoreDeps {
    * the user has none, absent when the caller did not load it (the store then reads it).
    */
   actorOrgUnitId?: string | null;
+  /**
+   * The totals memory (design part-06 2.6); absent: every total is computed. Given only by a
+   * request of a tenant with `changes.feed` that is not a preview.
+   */
+  totals?: RecordStoreTotals;
 }
 
 export class NotFoundError extends Error {

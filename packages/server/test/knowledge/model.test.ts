@@ -89,6 +89,17 @@ describe('the adapter options', () => {
     expect((signal.reason as Error).name).toBe('TimeoutError');
   });
 
+  it('keeps an eu extraction on the eu route: without its settings it is refused, never sent to Anthropic', async () => {
+    answerWith([]);
+    const input = extractionInput({ page, url, known: [], route: 'eu' });
+    expect(input.route).toBe('eu');
+    await expect(askModel(input)).rejects.toMatchObject({
+      name: 'ModelUnavailableError',
+      reason: 'route',
+    });
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it('caps the output at 16,000 tokens (the ceiling admits the evaluation judge)', async () => {
     answerWith([]);
     await askModel({ ...extractionInput({ page, url, known: [] }), maxOutputTokens: 100_000 });

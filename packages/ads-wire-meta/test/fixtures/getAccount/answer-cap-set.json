@@ -1,0 +1,37 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "spend_cap is read in the basic unit (\"cents\" for USD, on the page): 2,350.00 USD. The unit of amount_spent stands on no page; it is taken as the same (\"with respect to spend_cap\"): 123.45 USD. For the live check.",
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "id": "act_1001",
+      "account_id": "1001",
+      "name": "Example Plumbing",
+      "currency": "USD",
+      "timezone_name": "America/New_York",
+      "account_status": 1,
+      "funding_source": "9900001",
+      "spend_cap": "235000",
+      "amount_spent": "12345"
+    }
+  },
+  "value": {
+    "accountId": "1001",
+    "managerId": null,
+    "name": "Example Plumbing",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "usable": true,
+    "payable": true,
+    "cap": {
+      "amountMinor": 235000,
+      "spentMinor": 12345
+    }
+  }
+}

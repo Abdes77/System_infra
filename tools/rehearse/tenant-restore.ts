@@ -614,8 +614,12 @@ async function main(): Promise<void> {
 
     // 5b. KR2.
     const applied = (await sup.unsafe(
-      `select detail from tenant.audit_log
-        where tenant_id = $1::uuid and object_id = $2 and action = 'tenant.restore.applied'`,
+      `select detail from tenant.audit_log_v2
+        where tenant_id = $1::uuid and object_id = $2 and action = 'tenant.restore.applied'
+       union all
+       select detail from tenant.audit_log o
+        where tenant_id = $1::uuid and object_id = $2 and action = 'tenant.restore.applied'
+          and not exists (select from tenant.audit_log_v2 t where t.tenant_id = o.tenant_id and t.id = o.id)`,
       [acme, real.id] as never[],
     )) as Rows;
     const config = (applied[0]?.detail as { config?: { version?: unknown } | null } | undefined)

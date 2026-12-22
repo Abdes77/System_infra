@@ -11,6 +11,7 @@
 import { cleanLine, KNOWLEDGE_CATEGORIES, type PageContent } from '@erp/knowledge';
 import { z } from 'zod';
 import {
+  type AiRoute,
   type AskModelInput,
   askModel,
   type ModelToolSpec,
@@ -97,6 +98,11 @@ export interface ExtractionInput {
   readonly known: readonly { readonly category: string; readonly title: string }[];
   /** Cancels the call when the job's run ends. */
   readonly signal?: AbortSignal;
+  /**
+   * Where the call is processed: the tenant's route (`routeOf` of its features), so a tenant with
+   * `ai.route_eu` has its pages read only on the eu route (design part 13, 2.18).
+   */
+  readonly route?: AiRoute;
 }
 
 /** The model turn for one page: fixed system prompt, the page as data, one forced tool. */
@@ -132,6 +138,7 @@ export function extractionInput(input: ExtractionInput): AskModelInput {
     toolChoice: { tool: RECORD_FACTS },
     maxOutputTokens: EXTRACTION_MAX_OUTPUT_TOKENS,
     ...(input.signal ? { abortSignal: input.signal } : {}),
+    ...(input.route ? { route: input.route } : {}),
     timeoutMs: EXTRACTION_TIMEOUT_MS,
     maxRetries: 0,
   };

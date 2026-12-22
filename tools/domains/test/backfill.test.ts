@@ -4,13 +4,59 @@
 // `TENANT_DOMAIN` it throws on a database that is not local (so the step is not marked done);
 // it resumes after a stop and a second run changes nothing. Runs through the real runner with
 // bookkeeping in a scratch schema; the step only touches the tenants of this file (the others
-// belong to tests running at the same time).
+// belong to tests running at the same time). The runner's walk reads only this file's tenants
+// (`owned`): every active tenant of the shared database would make each walk, with a cursor write
+// per tenant, as long as what the other files left there, and the cases would race the test time
+// limit against them (docs/DECISIONS.md, "Chain C test repairs 2").
 import { randomBytes } from 'node:crypto';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OnlineStep, OnlineStepContext } from '../../../packages/db/src/contract.ts';
 import { runOnline } from '../../../packages/db/src/online.ts';
 import { createTestTenant, withConn } from '../../../packages/db/src/testing.ts';
 import { backfillTenantDomainHosts, type TenantDomainBackfill } from '../backfill.ts';
+
+/** The tenants this file made; the runner's walk sees these and no others. */
+const owned = vi.hoisted(() => ({ ids: [] as string[] }));
+
+// `sweep_tenants` answers from `owned`: each id is read through the real function (the smallest
+// active id above the one just below it is the id itself while it is active), so the runner
+// still walks in pages through the platform API and writes its cursor after every tenant, but
+// never reads a tenant of another file (the pattern of packages/server/test/background/cron.test.ts).
+vi.mock('../../../packages/db/src/platform-api.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../packages/db/src/platform-api.ts')>();
+  /** The UUID just below `id`, in the order of `sweep_tenants`. */
+  const below = (id: string): string => {
+    const hex = (BigInt(`0x${id.replaceAll('-', '')}`) - 1n).toString(16).padStart(32, '0');
+    const parts = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20)];
+    return [...parts, hex.slice(20)].join('-');
+  };
+  return {
+    ...real,
+    platformApi(...args: Parameters<typeof real.platformApi>) {
+      const api = real.platformApi(...args);
+      return {
+        ...api,
+        async sweep_tenants(after: string | null, limit: number): Promise<string[]> {
+          const page: string[] = [];
+          for (const id of [...owned.ids].sort()) {
+            if (page.length === limit) break;
+            if (after !== null && id <= after) continue;
+            const [found] = await api.sweep_tenants(below(id), 1);
+            if (found === id) page.push(id);
+          }
+          return page;
+        },
+      };
+    },
+  };
+});
+
+/** `createTestTenant`, with the tenant added to `owned`. */
+async function ownTenant() {
+  const t = await createTestTenant();
+  owned.ids.push(t.tenantId);
+  return t;
+}
 
 const STEP_ID = '0100_launch_tenant_domain_hosts';
 let meta: string | undefined;
@@ -27,7 +73,7 @@ afterEach(async () => {
 
 /** A tenant with an organization whose metadata names its current host. */
 async function tenantWithOrganization(extra: Record<string, unknown> = {}) {
-  const t = await createTestTenant();
+  const t = await ownTenant();
   await withConn('migrator', 'platform', (c) =>
     c.query(
       `insert into auth.organization (id, name, slug, created_at, metadata)
@@ -66,6 +112,7 @@ async function runStep(
   crashAt?: string,
 ): Promise<{ result: TenantDomainBackfill | undefined; error: unknown }> {
   let result: TenantDomainBackfill | undefined;
+  const visited: string[] = [];
   const step: OnlineStep = {
     id: STEP_ID,
     async run(ctx) {
@@ -73,6 +120,7 @@ async function runStep(
         ...ctx,
         forEachTenant: (fn) =>
           ctx.forEachTenant(async (db, tenantId) => {
+            visited.push(tenantId);
             if (!mine.includes(tenantId)) return; // tenants of other tests
             if (tenantId === crashAt) throw new Error('interrupted');
             await fn(db, tenantId);
@@ -82,12 +130,15 @@ async function runStep(
     },
   };
   meta ??= `meta_td_${randomBytes(4).toString('hex')}`;
+  let error: unknown;
   try {
     await runOnline({ env, schema: meta, steps: [step], log: () => {} });
-    return { result, error: undefined };
-  } catch (error) {
-    return { result, error };
+  } catch (failure) {
+    error = failure;
   }
+  // The walk was narrowed: it visited no tenant but this file's.
+  expect(visited.filter((id) => !owned.ids.includes(id))).toEqual([]);
+  return { result, error };
 }
 
 const isDone = async (): Promise<boolean> => {
@@ -114,7 +165,7 @@ describe('0100_launch_tenant_domain_hosts', () => {
 
   it('adds <subdomain>.<TENANT_DOMAIN> and sets the host in the metadata; the old row stays', async () => {
     const a = await tenantWithOrganization({ other: 'kept' });
-    const b = await createTestTenant(); // no organization
+    const b = await ownTenant(); // no organization
     const env = envWith({ APP_DOMAIN: 'erp.test:3000', TENANT_DOMAIN: `${tenantDomain}:3000` });
     const { result, error } = await runStep(env, [a.tenantId, b.tenantId]);
     expect(error).toBeUndefined();
@@ -267,7 +318,7 @@ describe('0100_launch_tenant_domain_hosts', () => {
 
   it("never takes another tenant's row of the same name", async () => {
     const a = await tenantWithOrganization();
-    const b = await createTestTenant();
+    const b = await ownTenant();
     // B holds A's future workspace host as a custom domain (made before the refusal existed).
     await withConn('migrator', 'platform', (c) =>
       c.query(

@@ -1,5 +1,5 @@
 // K1, the client role's function surface and the chain attack (T01AS23; docs/THREAT_MODEL.md, the
-// rows CF-1 to CF-9; finding F-01). The attacker runs arbitrary SQL as `erp_client` and knows
+// rows CF-1 to CF-10; finding F-01; CF-10 is the sign-in methods of T05S02). The attacker runs arbitrary SQL as `erp_client` and knows
 // nothing but the list of functions it may execute. This file pins that list (every function with
 // the threat-model row that admits or narrows it), proves that no function runs a temporary
 // object of the caller with its owner's rights (migration 0121), runs the chain from no id at all
@@ -22,7 +22,7 @@ import { changed, createWorld, fingerprint, type World } from './world.ts';
 type Row = Record<string, unknown>;
 
 /** The threat-model rows of docs/THREAT_MODEL.md this file proves (marked T01AS23 there). */
-type ThreatRow = 'CF-2' | 'CF-3' | 'CF-4' | 'CF-5' | 'CF-6' | 'CF-7' | 'CF-8';
+type ThreatRow = 'CF-2' | 'CF-3' | 'CF-4' | 'CF-5' | 'CF-6' | 'CF-7' | 'CF-8' | 'CF-10';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -44,6 +44,8 @@ const SURFACE: Record<string, Surface> = {
   sweep_tenants: at('CF-2'),
   resolve_host: at('CF-2'),
   tenant_runtime: at('CF-2'),
+  // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
+  portal_domain_resolve: at('CF-2'),
   // CF-3: the sign-in data of any tenant, read by keys the chain gives (F-01 residual).
   auth_member_list: at('CF-3', 'recommended'),
   auth_member_by_user: at('CF-3', 'recommended'),
@@ -77,6 +79,9 @@ const SURFACE: Record<string, Surface> = {
   auth_user_insert: at('CF-4', 'recommended'),
   auth_user_update: at('CF-4', 'recommended'),
   auth_subscription_save: at('CF-4', 'recommended'),
+  // CF-4 too: the attach of a paid Checkout session of track T06B (migration 0645; pg_temp last):
+  // the row of `auth_subscription_save`, saved only while the tenant has no other current one.
+  billing_subscription_attach: at('CF-4', 'recommended'),
   auth_session_update: at('CF-4'),
   auth_session_delete: at('CF-4'),
   auth_session_delete_by_user: at('CF-4', 'recommended'),
@@ -97,9 +102,29 @@ const SURFACE: Record<string, Surface> = {
   signup_get: at('CF-7'),
   signup_mark_paid: at('CF-7', 'recommended'),
   provision_tenant: at('CF-7', 'recommended'),
+  // CF-7 too: the trial offers of track T06B (migration 0642; pg_temp last): the offer a plan,
+  // code and address get; an offer stored on a started signup after it is checked again.
+  trial_offer_resolve: at('CF-7'),
+  signup_set_offer: at('CF-7', 'recommended'),
+  // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
+  // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
+  signup_mark_trial: at('CF-7', 'recommended'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),
+  // CF-8 too: the billing state of track T06B (migration 0641; pg_temp last): a tenant's state,
+  // stage, dates and rules by its id; the active public plans (no id); a tenant's plan set to an
+  // existing plan by the tenant id the server passes, which the row recommends narrowing.
+  billing_state: at('CF-8'),
+  plans_public: at('CF-8'),
+  tenant_set_plan: at('CF-8', 'recommended'),
+  // CF-8 too: the stored billing state and the notices of track T06B (migration 0644; pg_temp
+  // last): the stored state brought in line with the computed one, an ended card-less trial
+  // closed (what the rules already decide, never sooner); the due notices claimed and marked
+  // sent, which the row recommends narrowing (a caller can claim or mark a notice before the job).
+  billing_advance: at('CF-8'),
+  billing_notices_claim: at('CF-8', 'recommended'),
+  billing_notice_sent: at('CF-8', 'recommended'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
   domain_check_record: at('CF-8'),
@@ -107,6 +132,7 @@ const SURFACE: Record<string, Surface> = {
   domain_due: at('CF-8'),
   domain_list: at('CF-8'),
   usage_add: at('CF-8'),
+  usage_now: at('CF-8'),
   funnel_track: at('CF-8'),
   job_cursor_get: at('CF-8'),
   job_cursor_set: at('CF-8'),
@@ -135,6 +161,39 @@ const SURFACE: Record<string, Surface> = {
   inbox_route_release: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
+  // CF-10: the sign-in methods (T05S02, migration 0501), keyed like CF-3 and CF-4: with a user id
+  // the chain gave, its devices are read (never a token) and its sessions ended; with a tenant id,
+  // that tenant's sessions ended or shortened by a policy; a passkey, an authenticator or a
+  // password hash inserted for that user (no new class: CF-5 already gives a session).
+  auth_passkey_get: at('CF-10'),
+  auth_passkey_by_user: at('CF-10'),
+  auth_passkey_by_credential: at('CF-10'),
+  auth_passkey_insert: at('CF-10'),
+  auth_passkey_update: at('CF-10'),
+  auth_passkey_delete: at('CF-10'),
+  auth_two_factor_by_user: at('CF-10'),
+  auth_two_factor_insert: at('CF-10'),
+  auth_two_factor_update: at('CF-10'),
+  auth_two_factor_increment: at('CF-10'),
+  auth_two_factor_delete_by_user: at('CF-10'),
+  auth_account_by_account_id: at('CF-10'),
+  auth_account_insert: at('CF-10'),
+  auth_account_update: at('CF-10'),
+  signin_session_touch: at('CF-10'),
+  signin_session_add_passkey: at('CF-10'),
+  signin_sessions_of_user: at('CF-10'),
+  signin_session_end_one: at('CF-10'),
+  signin_sessions_end_others: at('CF-10'),
+  signin_sessions_end_weak: at('CF-10'),
+  signin_sessions_end_in_tenant: at('CF-10'),
+  signin_sessions_apply_policy: at('CF-10'),
+  signin_handoff_create: at('CF-10'),
+  signin_handoff_proof: at('CF-10'),
+  signin_invitation_open: at('CF-10'),
+  // CF-8 too: the scripts of track T19A (migration 1901; pg_temp last), keyed by the tenant id the
+  // server passes; they return no code, only a script's key, name, role key, hosts and flags.
+  script_run_target: at('CF-8'),
+  scripts_of_tenant: at('CF-8'),
   // CF-8 too: the OAuth states of track TOAU (migration 3741; pg_temp last): stored by the tenant
   // id the server passes, peeked and taken by the SHA-256 of a state only the flow's browser holds.
   oauth_state_put: at('CF-8'),
@@ -149,7 +208,25 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
+  // id the server passes like the custom domains; a hostname is a workspace or a portal name.
+  portal_domain_request: at('CF-8'),
+  portal_domain_activate: at('CF-8'),
+  portal_domain_check_record: at('CF-8'),
+  portal_domain_deactivate: at('CF-8'),
+  portal_domain_due: at('CF-8'),
 };
+
+/**
+ * The schema of a function's search_path: `auth` for the keyed sign-in functions and for the
+ * sign-in functions on `auth` of migration 0501, `platform` for every other (the two hand-off
+ * functions of 0501 among them).
+ */
+const pathSchema = (schema: string, name: string): 'auth' | 'platform' =>
+  schema === 'platform_api' &&
+  (name.startsWith('auth_') || (name.startsWith('signin_') && !name.startsWith('signin_handoff_')))
+    ? 'auth'
+    : 'platform';
 
 /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */
 const CATALOG = `
@@ -176,8 +253,17 @@ const clientFunctions = catalog
 
 let w: World;
 let before: Record<string, string>;
+/** An active portal name of B (T20ES01), written as erp_migrator before B is fingerprinted. */
+const portalOfB = `cf-portal-${newId().slice(-12)}.example.test`;
 beforeAll(async () => {
   w = await createWorld(testApp());
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.portal_domains (hostname, tenant_id, status, verified_at)
+       values ($1, $2::uuid, 'active', now())`,
+      [portalOfB, w.b.ids.tenantId],
+    ),
+  );
   before = await fingerprint(w.b);
 }, 180_000);
 
@@ -312,8 +398,7 @@ describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: every function of platform_api and platform is owned by erp_migrator with pg_temp last in its search_path, never overloaded, and builds no SQL', () => {
     const wrong = catalog
       .filter((f) => {
-        const schema =
-          f.schema === 'platform_api' && f.name.startsWith('auth_') ? 'auth' : 'platform';
+        const schema = pathSchema(f.schema, f.name);
         const definer = f.schema === 'platform_api';
         return (
           f.owner !== 'erp_migrator' ||
@@ -383,6 +468,7 @@ describe('the client role’s function surface (CF-1)', () => {
     const SQL_TYPE: Record<PlatformArg['type'], string> = {
       uuid: 'uuid',
       'uuid[]': 'uuid[]',
+      'text[]': 'text[]',
       text: 'text',
       int: 'int4',
       jsonb: 'jsonb',
@@ -421,12 +507,44 @@ describe('the client role’s function surface (CF-1)', () => {
           params: entry.args.map((a) => encode(a, a.value(w.a.ids))),
         };
       });
+      // The registry's values make the portal functions and `domain_request` refuse early, so
+      // they also get valid calls that walk their whole bodies (T20ES01, migration 2002), in this
+      // order inside the transaction: a fresh portal name of A requested, activated, resolved,
+      // checked, due and removed, and a fresh workspace name of A requested.
+      const fresh = `p${newId().replaceAll('-', '').slice(-12)}.example.test`;
+      const tenantId = w.a.ids.tenantId;
+      const valid = [
+        ['portal_domain_request', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
+        ['portal_domain_activate', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
+        ['portal_domain_resolve', ['text'], [`cf-portal.${fresh}`]],
+        [
+          'portal_domain_check_record',
+          ['uuid', 'text', 'bool'],
+          [tenantId, `cf-portal.${fresh}`, false],
+        ],
+        ['portal_domain_due', ['uuid'], [tenantId]],
+        ['portal_domain_deactivate', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
+        ['domain_request', ['uuid', 'text'], [tenantId, `cf-workspace.${fresh}`]],
+      ] as const;
+      calls.push(
+        ...valid.map(([name, types, params]) => ({
+          name: `${name} (valid call)`,
+          text: callText(name, [...types]),
+          params: [...params] as unknown[],
+        })),
+      );
       const all = async (q: Query) => {
         const out: Outcome[] = [];
         for (const call of calls) out.push(await q(call.text, call.params));
         return out;
       };
       const plain = await rolledBack(all);
+      expect(
+        plain
+          .slice(-valid.length)
+          .map((o, i) => `${valid[i]?.[0]}: ${o.code ?? 'ok'} ${o.message ?? ''}`),
+        'the valid calls succeed',
+      ).toEqual(valid.map(([name]) => `${name}: ok `));
       const shadowed = await rolledBackWithTemp(all, shadow);
       const ranAsOwner = shadowed
         .map((o, i) => ({ name: calls[i]?.name, message: o.message }))
@@ -505,6 +623,8 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(found.tenantIds).toContain(w.b.ids.tenantId);
       const [byHost] = await rowsOf(q, 'resolve_host', ['text'], [w.b.ids.host]);
       expect(byHost?.tenant_id).toBe(w.b.ids.tenantId);
+      const [byPortal] = await rowsOf(q, 'portal_domain_resolve', ['text'], [portalOfB]);
+      expect(byPortal?.tenant_id).toBe(w.b.ids.tenantId);
     });
   });
 
@@ -591,6 +711,40 @@ describe('the chain, as erp_client, from no id at all', () => {
         [w.b.ids.tenantId, JSON.stringify({ name: 'cf renamed' })],
       );
       expect(org?.name).toBe('cf renamed');
+    });
+  });
+
+  it('CF-4 recommended: billing_subscription_attach keeps no second current subscription for B, and updates the one it has (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const row = (sub: string, status: string) =>
+        JSON.stringify({
+          id: newId(),
+          plan: 'k1',
+          reference_id: w.b.ids.tenantId,
+          stripe_subscription_id: sub,
+          status,
+          seats: 999,
+        });
+      const sub = `cf-sub-${newId()}`;
+      // B has a current subscription (the world's): another one is not attached.
+      expect(
+        await rowsOf(q, 'billing_subscription_attach', ['jsonb'], [row(sub, 'active')]),
+      ).toEqual([]);
+      // The same row through `auth_subscription_save` is still written (CF-4's residual), and once
+      // it is B's, an attach of that subscription updates it as the save would.
+      const [saved] = await rowsOf(q, 'auth_subscription_save', ['jsonb'], [row(sub, 'active')]);
+      expect(saved?.reference_id).toBe(w.b.ids.tenantId);
+      const [again] = await rowsOf(
+        q,
+        'billing_subscription_attach',
+        ['jsonb'],
+        [row(sub, 'past_due')],
+      );
+      expect([again?.reference_id, again?.stripe_subscription_id, again?.status]).toEqual([
+        w.b.ids.tenantId,
+        sub,
+        'past_due',
+      ]);
     });
   });
 
@@ -893,14 +1047,42 @@ describe('the chain, as erp_client, from no id at all', () => {
         ],
       );
       expect(created[0]?.status).toBe('started');
+      // The trial offers (migration 0642): resolved for any plan and address; an id that is no
+      // offer is refused, so the signup keeps no offer.
+      expect(
+        (
+          await q(callText('trial_offer_resolve', ['text', 'text', 'text']), [
+            'isolation',
+            null,
+            w.b.ids.ownerEmail,
+          ])
+        ).code,
+      ).toBeNull();
+      expect(
+        (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
+      ).toBe('P0001');
+      // The trial without card (migration 0643): reachable for any signup id; a signup without a
+      // card-less offer is not marked, and stays started.
+      const [marked] = await rowsOf(q, 'signup_mark_trial', ['uuid', 'text'], [signupId, 'cf-ip']);
+      expect(Object.values(marked ?? {})).toEqual([false]);
       const [paid] = await rowsOf(q, 'signup_mark_paid', ['uuid'], [signupId]);
       expect(paid?.status).toBe('paid');
     });
   });
 
-  it('CF-8 admitted: B’s domains and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
+  it('CF-8 admitted: B’s domains, portal names and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
     await rolledBack(async (q) => {
       expect((await q(callText('domain_list', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
+      const portalNames = await rowsOf(
+        q,
+        'portal_domain_request',
+        ['uuid', 'text'],
+        [w.b.ids.tenantId, null],
+      );
+      expect(portalNames.map((d) => [d.hostname, d.status])).toEqual([[portalOfB, 'active']]);
+      expect(
+        (await q(callText('portal_domain_due', ['uuid']), [w.b.ids.tenantId])).code,
+      ).toBeNull();
       expect((await q(callText('email_domains_of', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
       expect(
         (await q(callText('fx_rates_on', ['text', 'date']), ['ecb', '2026-01-02'])).code,
@@ -909,11 +1091,87 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(stored ?? {})).toEqual([0]);
       const [stage] = await rowsOf(q, 'billing_stage', ['uuid'], [w.b.ids.tenantId]);
       expect(stage?.stage).toBe('ok');
+      const [state] = await rowsOf(q, 'billing_state', ['uuid'], [w.b.ids.tenantId]);
+      expect([state?.state, state?.stage]).toEqual(['active', 'ok']);
+      expect((await q(callText('plans_public', []), [])).code).toBeNull();
       expect(await rowsOf(q, 'handoff_staff', ['uuid'], [newId()])).toEqual([]);
       const [design] = await rowsOf(q, 'design_default', [], []);
       expect(Object.values(design ?? {})).toEqual([
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
+    });
+  });
+
+  it('CF-10 admitted: with B’s owner id, its devices are read without a token, a passkey and a password hash are inserted and its sessions ended; a policy dry run on B changes nothing (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const devices = await rowsOf(q, 'signin_sessions_of_user', ['uuid'], [w.b.ids.ownerId]);
+      expect(devices.length).toBeGreaterThan(0);
+      for (const d of devices) expect(Object.keys(d)).not.toContain('token');
+      expect(JSON.stringify(devices)).not.toContain(w.b.ids.sessionToken);
+      const [passkey] = await rowsOf(
+        q,
+        'auth_passkey_insert',
+        ['jsonb'],
+        [
+          JSON.stringify({
+            id: newId(),
+            user_id: w.b.ids.ownerId,
+            public_key: 'cf',
+            credential_id: `cf-${newId()}`,
+            counter: 0,
+            device_type: 'singleDevice',
+            backed_up: false,
+          }),
+        ],
+      );
+      expect(passkey?.user_id).toBe(w.b.ids.ownerId);
+      const [account] = await rowsOf(
+        q,
+        'auth_account_insert',
+        ['jsonb'],
+        [
+          JSON.stringify({
+            id: newId(),
+            account_id: w.b.ids.ownerId,
+            provider_id: 'credential',
+            user_id: w.b.ids.ownerId,
+            password: 'cf-hash',
+            access_token: 'cf-token',
+          }),
+        ],
+      );
+      expect([account?.password, account?.access_token]).toEqual(['cf-hash', null]);
+      // Another provider, and with it a place to keep a token, stays closed.
+      expect(
+        await refusalOf(
+          q,
+          'auth_account_insert',
+          ['jsonb'],
+          [
+            JSON.stringify({
+              id: newId(),
+              account_id: 'cf',
+              provider_id: 'github',
+              user_id: w.b.ids.ownerId,
+            }),
+          ],
+        ),
+      ).toBe('AUTH_PROVIDER_NOT_ALLOWED');
+      const [dry] = await rowsOf(
+        q,
+        'signin_sessions_apply_policy',
+        ['uuid', 'text[]', 'bool', 'int4', 'int4', 'int4', 'text', 'bool'],
+        [w.b.ids.tenantId, '{passkey}', true, 900, null, 3600, null, true],
+      );
+      expect(Number(dry?.signin_sessions_apply_policy)).toBeGreaterThan(0);
+      const [ended] = await rowsOf(
+        q,
+        'signin_sessions_end_others',
+        ['uuid', 'text'],
+        [w.b.ids.ownerId, null],
+      );
+      expect(Number(ended?.signin_sessions_end_others)).toBeGreaterThan(0);
+      expect(await rowsOf(q, 'signin_sessions_of_user', ['uuid'], [w.b.ids.ownerId])).toEqual([]);
     });
   });
 

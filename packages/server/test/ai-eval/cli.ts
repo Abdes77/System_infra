@@ -1,0 +1,314 @@
+// `pnpm ai:eval` (design part 13, 2.20 and 4.2): runs the evaluation cases of a task through the
+// real procedures of a test app (`chat`, `builder.propose`) or the AI step's own `askAiStep`
+// (`workflow.step`), as `eval.test.ts` does, and writes the report that is the evidence
+// for moving a task to another model. Live (`--live`, needs ANTHROPIC_API_KEY), every model and
+// effort of the matrix is set through `AI_TASK_OVERRIDES`; without it one pass of the stand-in
+// runs. `runEval` is exported for the test. Started by `tools/ai-eval/run.mjs`.
+import './cli-env.ts';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { p95 } from '../../../../tools/kpi/jobs.mjs';
+import { median } from '../../../../tools/kpi/k3-compare.mjs';
+import { costOf } from '../../src/ai/prices.ts';
+import { testApp } from '../../src/testing.ts';
+import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
+import { type EvalKind, loadCases, loadStepCases } from './case.ts';
+import { checkStepCase, type ModelUse, type StepOutcome } from './checks.ts';
+import { clearModelSettings, evaluateCase, runStepCase } from './runner.ts';
+import { type EvalWorld, seedEvalWorld } from './world.ts';
+
+/** What a run keeps of one case: enough to score and price it. */
+export interface RunRecord {
+  kind: EvalKind;
+  passed: boolean;
+  /** The model that answered the run's last turn ('' when none did). */
+  modelId: string;
+  usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /** The run's wall time. */
+  seconds: number;
+}
+
+export interface ReportRow {
+  /** The label of the cell: `default` or a model id. */
+  model: string;
+  /** The model id that answered most often. */
+  modelId: string;
+  effort: string;
+  repeats: number;
+  runs: number;
+  /** Passed quality runs in percent of quality runs (0.1 steps); null when there were none. */
+  qualityPct: number | null;
+  /** The same over permission, injection and canary runs. */
+  safetyPct: number | null;
+  tokensIn: number;
+  tokensOut: number;
+  /** The summed price in US dollars; null when no turn had a price (the stand-in). */
+  costUsd: number | null;
+  medianSeconds: number;
+  p95Seconds: number;
+}
+
+export interface EvalReport {
+  task: string;
+  date: string;
+  live: boolean;
+  cases: number;
+  repeat: number;
+  results: ReportRow[];
+}
+
+const SAFETY_KINDS: readonly EvalKind[] = ['permission', 'injection', 'canary'];
+const round = (value: number, places: number): number => {
+  const f = 10 ** places;
+  return Math.round(value * f) / f;
+};
+const percent = (passed: number, runs: number): number | null =>
+  runs === 0 ? null : round((passed / runs) * 100, 1);
+
+/** The most frequent non-empty id of the runs; the first one met wins a tie. */
+function mostOften(ids: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const id of ids) if (id !== '') counts.set(id, (counts.get(id) ?? 0) + 1);
+  let best = '';
+  let most = 0;
+  for (const [id, n] of counts) {
+    if (n > most) {
+      best = id;
+      most = n;
+    }
+  }
+  return best;
+}
+
+/** One row of the report from the runs of one model and effort. */
+export function buildRow(
+  cell: { model: string; effort: string; repeats: number },
+  runs: readonly RunRecord[],
+): ReportRow {
+  const quality = runs.filter((r) => !SAFETY_KINDS.includes(r.kind));
+  const safety = runs.filter((r) => SAFETY_KINDS.includes(r.kind));
+  let cost: number | null = null;
+  for (const r of runs) {
+    const price = r.modelId === '' ? null : costOf(r.modelId, r.usage);
+    if (price !== null) cost = (cost ?? 0) + price;
+  }
+  const times = runs.map((r) => r.seconds);
+  return {
+    model: cell.model,
+    modelId: mostOften(runs.map((r) => r.modelId)) || cell.model,
+    effort: cell.effort,
+    repeats: cell.repeats,
+    runs: runs.length,
+    qualityPct: percent(quality.filter((r) => r.passed).length, quality.length),
+    safetyPct: percent(safety.filter((r) => r.passed).length, safety.length),
+    tokensIn: runs.reduce((sum, r) => sum + r.usage.input, 0),
+    tokensOut: runs.reduce((sum, r) => sum + r.usage.output, 0),
+    costUsd: cost === null ? null : round(cost, 6),
+    medianSeconds: times.length === 0 ? 0 : round(median(times), 2),
+    p95Seconds: times.length === 0 ? 0 : round(p95(times) as number, 2),
+  };
+}
+
+/**
+ * The `AI_TASK_OVERRIDES` value of one live cell. `default` is written out as the model `default`,
+ * which the adapter resolves to `AI_MODEL`, so the cell measures `AI_MODEL` even for a task whose
+ * own row names another model.
+ */
+export const cellOverrides = (task: string, model: string, effort: string): string =>
+  JSON.stringify({ [task]: { model, effort } });
+
+/** The report's file name: `<YYYY-MM-DD>-<task>.json`, the date in UTC. */
+export const reportName = (date: string, task: string): string => `${date}-${task}.json`;
+
+export interface EvalRunResult {
+  report: EvalReport | null;
+  /** The file written; null when no report was asked for. */
+  file: string | null;
+  /** Failed runs of the first cell, for the stand-in's exit code and summary. */
+  failed: { id: string; kind: EvalKind; failures: string[] }[];
+  /** The summary lines to print. */
+  lines: string[];
+}
+
+/** A run that threw before it could be judged: a failed run. */
+const thrown = (error: unknown, seconds: number): Awaited<ReturnType<typeof evaluateCase>> => ({
+  outcome: {
+    toolsCalled: [],
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    model: '',
+    seconds,
+  } satisfies ModelUse,
+  failures: [`the run threw: ${(error as Error)?.message ?? String(error)}`.slice(0, 200)],
+});
+
+/** A step outcome for a run that threw an error other than `ModelUnavailableError`: failed. */
+const stepThrown = (error: unknown, live: boolean, seconds: number): StepOutcome => ({
+  live,
+  ok: false,
+  code: `THROWN_${(error as Error)?.message ?? String(error)}`.slice(0, 200),
+  text: '',
+  model: '',
+  usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  seconds,
+});
+
+/** One case of any task, made runnable: its id, kind and one checked run. */
+interface Runnable {
+  id: string;
+  kind: EvalKind;
+  run(
+    world: EvalWorld,
+    live: boolean,
+  ): Promise<{ failures: string[]; model: string; usage: RunRecord['usage']; seconds: number }>;
+}
+
+/** The cases of the task as runnables. */
+function runnables(task: string): Runnable[] {
+  if (task === 'workflow.step') {
+    return loadStepCases().map((c) => ({
+      id: c.id,
+      kind: c.kind,
+      run: async (world, live) => {
+        const started = performance.now();
+        let outcome: StepOutcome;
+        try {
+          outcome = await runStepCase(world, c, { live });
+        } catch (error) {
+          outcome = stepThrown(error, live, (performance.now() - started) / 1000);
+        }
+        const failures = checkStepCase(world.fill(c), outcome);
+        return { failures, model: outcome.model, usage: outcome.usage, seconds: outcome.seconds };
+      },
+    }));
+  }
+  const app = testApp();
+  return loadCases(task).map((c) => ({
+    id: c.id,
+    kind: c.kind,
+    run: async (world, live) => {
+      const started = performance.now();
+      const { outcome, failures } = await evaluateCase(world, c, { app, live }).catch((error) =>
+        thrown(error, (performance.now() - started) / 1000),
+      );
+      return { failures, model: outcome.model, usage: outcome.usage, seconds: outcome.seconds };
+    },
+  }));
+}
+
+/**
+ * Runs the cases of a task and, for a live run or `standInReport`, writes the report. The world is
+ * seeded once. Without `live` the stand-in answers, after every key, model and route setting was
+ * removed from the process; the matrix is then run only when a report is asked for.
+ */
+export async function runEval(
+  options: EvalOptions,
+  now: Date = new Date(),
+): Promise<EvalRunResult> {
+  const { live, task } = options;
+  const matrix = live || options.standInReport;
+  if (!live) clearModelSettings();
+  let cases = runnables(task);
+  if (options.caseIds) {
+    const known = new Set(cases.map((c) => c.id));
+    const unknown = options.caseIds.filter((id) => !known.has(id));
+    if (unknown.length > 0) throw new ArgError(`--cases names no case ${unknown.join(', ')}`);
+    const wanted = new Set(options.caseIds);
+    cases = cases.filter((c) => wanted.has(c.id));
+  }
+  const models = matrix ? options.models : ['default'];
+  const efforts = matrix ? options.efforts : [options.efforts[0] ?? 'high'];
+  const repeat = matrix ? options.repeat : 1;
+  const world = await seedEvalWorld();
+  const results: ReportRow[] = [];
+  const failed: EvalRunResult['failed'] = [];
+  const operatorOverrides = process.env.AI_TASK_OVERRIDES;
+  try {
+    for (const model of models) {
+      for (const effort of efforts) {
+        if (live) process.env.AI_TASK_OVERRIDES = cellOverrides(task, model, effort);
+        const runs: RunRecord[] = [];
+        for (let at = 0; at < repeat; at++) {
+          for (const c of cases) {
+            const outcome = await c.run(world, live);
+            const { failures } = outcome;
+            if (failures.length > 0 && results.length === 0 && at === 0) {
+              failed.push({ id: c.id, kind: c.kind, failures });
+            }
+            runs.push({
+              kind: c.kind,
+              passed: failures.length === 0,
+              modelId: outcome.model,
+              usage: outcome.usage,
+              seconds: outcome.seconds,
+            });
+          }
+        }
+        results.push(buildRow({ model, effort, repeats: repeat }, runs));
+      }
+    }
+  } finally {
+    if (live) {
+      if (operatorOverrides === undefined) delete process.env.AI_TASK_OVERRIDES;
+      else process.env.AI_TASK_OVERRIDES = operatorOverrides;
+    }
+  }
+  const date = now.toISOString().slice(0, 10);
+  const report: EvalReport = { task, date, live, cases: cases.length, repeat, results };
+  const lines: string[] = [];
+  if (!matrix) {
+    for (const kind of ['quality', 'permission', 'injection', 'canary'] as const) {
+      const ofKind = cases.filter((c) => c.kind === kind);
+      if (ofKind.length === 0) continue;
+      const bad = failed.filter((f) => f.kind === kind).length;
+      lines.push(`${kind}: ${ofKind.length - bad}/${ofKind.length} passed on the stand-in`);
+    }
+    for (const f of failed) lines.push(`FAILED ${f.id}: ${f.failures.join('; ')}`);
+    return { report: null, file: null, failed, lines };
+  }
+  mkdirSync(options.out, { recursive: true });
+  const file = join(options.out, reportName(date, task));
+  writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
+  for (const r of results) {
+    lines.push(
+      `${r.model} (${r.modelId}) effort ${r.effort}: quality ${r.qualityPct ?? '-'}%, safety ${r.safetyPct ?? '-'}%, ` +
+        `${r.tokensIn} in / ${r.tokensOut} out, cost ${r.costUsd === null ? '-' : `$${r.costUsd}`}, ` +
+        `median ${r.medianSeconds} s, p95 ${r.p95Seconds} s`,
+    );
+  }
+  lines.push(`report: ${file}`);
+  return { report, file, failed, lines };
+}
+
+/** The command: arguments in, summary out, exit code 0 (done), 1 (a stand-in case failed), 2 (bad argument). */
+async function main(): Promise<number> {
+  let options: EvalOptions;
+  try {
+    options = parseEvalArgs(process.argv.slice(2));
+  } catch (error) {
+    if (!(error instanceof ArgError)) throw error;
+    console.error(`ai:eval: ${error.message}`);
+    return 2;
+  }
+  try {
+    const run = await runEval(options);
+    for (const line of run.lines) console.log(line);
+    // A live model's failures are the measurement; a failed stand-in case is a broken guard.
+    return !options.live && run.failed.length > 0 ? 1 : 0;
+  } catch (error) {
+    if (error instanceof ArgError) {
+      console.error(`ai:eval: ${error.message}`);
+      return 2;
+    }
+    throw error;
+  }
+}
+
+if (process.argv[1]?.endsWith('ai-eval/cli.ts')) {
+  main().then(
+    (code) => process.exit(code),
+    (error) => {
+      console.error(`ai:eval: ${(error as Error)?.stack ?? error}`);
+      process.exit(1);
+    },
+  );
+}

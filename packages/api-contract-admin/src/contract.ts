@@ -2,7 +2,8 @@
 // procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
 // live in packages/server-admin; a procedure without one answers 501. No procedure returns record
 // data, except `tenants.export`.
-import { schemas } from '@erp/api-contract';
+import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
+import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
 import { adminProcedure } from './meta.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
@@ -255,6 +256,22 @@ const templates = {
   publish: adminProcedure('templates.write')
     .input(templateRef)
     .output(z.object({ templateId: z.string(), version: z.number().int() })),
+  /**
+   * The builder help on a template draft (design part 13, 2.32): proposed operations in the shape
+   * `draftApply` takes, of every kind but `role`, with every feature on; written nowhere. Reads
+   * only the template, never a tenant. At most 200 calls per staff member per
+   * UTC day (`VALIDATION` `aiRequests` `daily_limit`); the audit row holds the tokens.
+   */
+  aiPropose: adminProcedure('templates.write')
+    .input(
+      z.object({
+        templateId: z.string(),
+        description: z.string().min(1).max(AI_BUILDER_DESCRIPTION_MAX),
+        focus: z.enum(BUILDER_FOCUSES),
+        pageId: z.string().optional(),
+      }),
+    )
+    .output(aiBuilderProposalSchema),
   versions: adminProcedure('templates.read')
     .input(templateRef)
     .output(z.object({ versions: z.array(templateVersionSchema) })),
@@ -407,8 +424,21 @@ const tenantConfig = {
 
 /** Where a feature of a tenant comes from: its plan, or a staff override on or off. */
 export const featureSourceSchema = z.enum(['plan', 'override_on', 'override_off']);
-/** The state of a tenant's payments. */
-export const billingStateSchema = z.enum(['ok', 'grace', 'restricted', 'shut', 'locked']);
+/**
+ * The state of a tenant's payments: the five values the admin screen reads today, and the billing
+ * states of `platform_api.billing_state` (docs/design/part-06.md 2.13).
+ */
+export const billingStateSchema = z.enum([
+  'ok',
+  'grace',
+  'restricted',
+  'shut',
+  'locked',
+  'trialing',
+  'active',
+  'past_due',
+  'closed',
+]);
 
 /** What the plan and billing tabs show, computed on the admin server. */
 export const overridesSchema = z.object({
@@ -461,6 +491,18 @@ export const overridesSchema = z.object({
     restrictedAt: z.string().nullable(),
     /** When the workspace shuts; null while nothing is overdue. */
     shutAt: z.string().nullable(),
+    /** The state of `platform_api.billing_state` (docs/design/part-06.md 2.13); `state` above keeps its five values. */
+    billingState: z.enum(['trialing', 'active', 'past_due', 'restricted', 'shut', 'closed']),
+    /** The end of a trial (a card-less trial's, or a trialing subscription's); null otherwise. */
+    trialEndsAt: z.string().nullable(),
+    /** The billing policy named in the tenant's overrides; null: the plan's (else `default`). */
+    policy: z.string().nullable(),
+    /** The policy the tenant follows: its override, else its plan's, else `default`. */
+    effectivePolicy: z.string(),
+    /** Who set the overrides last, when and why (`overrides.setStage`, `trials.extend`); null: never. */
+    override: z
+      .object({ reason: z.string().nullable(), by: z.string().nullable(), at: z.string() })
+      .nullable(),
   }),
 });
 export type Overrides = z.infer<typeof overridesSchema>;
@@ -494,6 +536,26 @@ const overrides = {
       }),
     )
     .output(opaque),
+  /**
+   * The stage rules of a tenant with a reason (docs/design/part-06.md 4.3): `policy` a key of
+   * `platform.billing_policy` or null (the plan's); `graceDays` and `shutDays` 0 to 3650 or null
+   * (the policy's); `graceUntil` and `shutUntil` an ISO time in the future, or null to clear it.
+   * `reason` (1 to 500 characters) is required with an `until`. An omitted field stays as it is.
+   * Answers with what `get` answers after the change.
+   */
+  setStage: adminProcedure('billing.override')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        policy: z.string().nullable().optional(),
+        graceDays: z.number().int().nullable().optional(),
+        shutDays: z.number().int().nullable().optional(),
+        graceUntil: z.string().nullable().optional(),
+        shutUntil: z.string().nullable().optional(),
+        reason: z.string().optional(),
+      }),
+    )
+    .output(overridesSchema),
 };
 
 const support = {
@@ -501,6 +563,17 @@ const support = {
   start: adminProcedure('support.signin')
     .input(z.object({ tenantId: z.string(), userId: z.string(), reason: z.string() }))
     .output(z.object({ url: z.string() })),
+};
+
+const signin = {
+  /**
+   * Removes the authenticator of a member of the tenant who lost it and their backup codes
+   * (docs/design/part-05.md 2.10, "Recovery"): ends the person's sessions, writes the staff audit
+   * row and emails the person. `removed` is false when the person had no authenticator.
+   */
+  authenticatorRemove: adminProcedure('tenants.write')
+    .input(z.object({ tenantId: z.string(), userId: z.string() }))
+    .output(z.object({ removed: z.boolean(), sessionsEnded: z.number().int() })),
 };
 
 /** One row of a tenant's audit log, as staff see it: record values are removed from `detail`. */
@@ -556,6 +629,25 @@ const usage = {
   daily: adminProcedure('usage.read')
     .input(z.object({ tenantId: z.string(), from: z.string(), to: z.string() }))
     .output(z.object({ days: z.array(usageDaySchema) })),
+};
+
+export const limitsRowSchema = z.object({
+  tenantId: z.string(),
+  name: z.string(),
+  planKey: z.string(),
+  /** The limit key (the metric `over.<key>` without `over.`). */
+  key: z.string(),
+  /** The sum of the days in the range. */
+  over: z.number(),
+  /** `YYYY-MM-DD`: the newest day with a value. */
+  lastDay: z.string(),
+});
+
+const limits = {
+  /** Which tenants would have been limited, by key, over the last `days` days (1 to 30); most first. */
+  report: adminProcedure('usage.read')
+    .input(z.object({ days: z.number() }))
+    .output(z.object({ rows: z.array(limitsRowSchema) })),
 };
 
 const emailDomainStatus = z.enum(['pending', 'verified', 'failed']);
@@ -997,6 +1089,184 @@ const tenantRestore = {
     ),
 };
 
+/** Whether a plan is offered: a `retired` plan stays with the tenants on it but is not sold. */
+export const planStatusSchema = z.enum(['active', 'retired']);
+
+/** A plan as staff manage it (`platform.plans`, docs/design/part-06.md 3.3). */
+export const planSchema = z.object({
+  /** The identity of the plan; never changes. */
+  key: z.string(),
+  name: z.string(),
+  /** A language map: language tag to text. */
+  description: z.record(z.string(), z.string()),
+  status: planStatusSchema,
+  /** Shown to tenants in the client's plan list (when also `active`). */
+  public: z.boolean(),
+  sort: z.number().int(),
+  seatMin: z.number().int(),
+  /** `null`: no upper bound. */
+  seatMax: z.number().int().nullable(),
+  /** The billing policy the plan's tenants follow; `null` is the policy `default`. */
+  billingPolicy: z.string().nullable(),
+  /** The feature keys of the plan, sorted. */
+  features: z.array(z.string()),
+  limits: z.record(z.string(), z.number()),
+  /** The tenants on the plan, closed ones included. */
+  tenantCount: z.number().int(),
+});
+export type Plan = z.infer<typeof planSchema>;
+
+export const planSaveInputSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.record(z.string(), z.string()),
+  public: z.boolean(),
+  sort: z.number().int(),
+  seatMin: z.number().int(),
+  seatMax: z.number().int().nullable(),
+  billingPolicy: z.string().nullable(),
+  status: planStatusSchema,
+});
+export type PlanSaveInput = z.infer<typeof planSaveInputSchema>;
+
+const planKey = z.object({ key: z.string() });
+
+/** Plans as data (Q6.33, Q6.46). Every write answers with the plan after the change. */
+const plans = {
+  list: adminProcedure('tenants.read').output(z.object({ plans: z.array(planSchema) })),
+  get: adminProcedure('tenants.read').input(planKey).output(planSchema),
+  /** Creates the plan of `key`, or edits it; a plan with tenants cannot be retired (`CONFLICT`). */
+  save: adminProcedure('plans.write').input(planSaveInputSchema).output(planSchema),
+  /** `on` true gives the plan the feature, false takes it away; never `admin.core`. */
+  setFeature: adminProcedure('plans.write')
+    .input(z.object({ key: z.string(), feature: z.string(), on: z.boolean() }))
+    .output(planSchema),
+  /** `value` null removes the limit from the plan. */
+  setLimit: adminProcedure('plans.write')
+    .input(z.object({ key: z.string(), limitKey: z.string(), value: z.number().int().nullable() }))
+    .output(planSchema),
+};
+
+/** The stage rules of a plan or tenant (`platform.billing_policy`, docs/design/part-06.md 2.14). */
+export const billingPolicySchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  graceDays: z.number().int(),
+  shutDays: z.number().int(),
+  trialReadonlyDays: z.number().int(),
+  /** Days after the payment failed on which a reminder goes out, ascending. */
+  reminderDays: z.array(z.number().int()),
+  /** Days before a trial ends on which a reminder goes out, descending. */
+  trialReminderDays: z.array(z.number().int()),
+  /** The features that stay on while read-only; `null`: all of them. */
+  readonlyFeatures: z.array(z.string()).nullable(),
+  /** ISO time of the last change; `billingPolicies.save` takes it back as `expectedUpdatedAt`. */
+  updatedAt: z.string(),
+  updatedBy: z.string().nullable(),
+  /** The plans that name the policy. */
+  plans: z.array(z.string()),
+});
+export type BillingPolicy = z.infer<typeof billingPolicySchema>;
+
+export const billingPolicySaveInputSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  graceDays: z.number().int(),
+  shutDays: z.number().int(),
+  trialReadonlyDays: z.number().int(),
+  reminderDays: z.array(z.number().int()),
+  trialReminderDays: z.array(z.number().int()),
+  readonlyFeatures: z.array(z.string()).nullable(),
+  /**
+   * `new` for a policy that does not exist yet, else the `updatedAt` the policy was read with: a
+   * policy someone changed in between is refused (`CONFLICT`, reason `stale`).
+   */
+  expectedUpdatedAt: z.string(),
+});
+export type BillingPolicySaveInput = z.infer<typeof billingPolicySaveInputSchema>;
+
+/** The billing policies; there is no delete, and `default` keeps its key. */
+const billingPolicies = {
+  list: adminProcedure('tenants.read').output(z.object({ policies: z.array(billingPolicySchema) })),
+  save: adminProcedure('plans.write')
+    .input(billingPolicySaveInputSchema)
+    .output(billingPolicySchema),
+};
+
+/** Who a trial offer is for: a code, one address, or everyone who signs up for the plan. */
+export const trialOfferScopeSchema = z.enum(['campaign', 'plan', 'prospect']);
+export const trialOfferStatusSchema = z.enum(['active', 'ended']);
+
+/** A trial offer as staff manage it (`platform.trial_offers`, docs/design/part-06.md 3.3). */
+export const trialOfferSchema = z.object({
+  id: z.string(),
+  scope: trialOfferScopeSchema,
+  /** Scope `campaign` only. */
+  code: z.string().nullable(),
+  planKey: z.string(),
+  /** Scope `prospect` only, lower case. */
+  email: z.string().nullable(),
+  days: z.number().int(),
+  cardRequired: z.boolean(),
+  /** Feature keys that are off during the trial. */
+  featuresOff: z.array(z.string()),
+  /** Limits that apply during the trial, by key. */
+  limits: z.record(z.string(), z.number()),
+  maxUses: z.number().int().nullable(),
+  /** Written by signups only. */
+  uses: z.number().int(),
+  validUntil: z.string().nullable(),
+  status: trialOfferStatusSchema,
+  createdBy: z.string(),
+  createdAt: z.string(),
+});
+export type TrialOffer = z.infer<typeof trialOfferSchema>;
+
+export const trialOfferSaveInputSchema = z.object({
+  /** Absent: a new offer; present: the offer to edit (its scope cannot change). */
+  id: z.string().optional(),
+  scope: trialOfferScopeSchema,
+  code: z.string().nullable().optional(),
+  planKey: z.string(),
+  email: z.string().nullable().optional(),
+  days: z.number().int(),
+  cardRequired: z.boolean(),
+  /** Omitted: the column's default for a new offer, unchanged for an edit. */
+  featuresOff: z.array(z.string()).optional(),
+  limits: z.record(z.string(), z.number().int()).optional(),
+  maxUses: z.number().int().nullable().optional(),
+  validUntil: z.string().nullable().optional(),
+  /** Omitted: `active` for a new offer, unchanged for an edit. */
+  status: trialOfferStatusSchema.optional(),
+});
+export type TrialOfferSaveInput = z.infer<typeof trialOfferSaveInputSchema>;
+
+/** Trial offers and the extension of a card-less trial (Q6.34, Q6.35). */
+const trials = {
+  offers: {
+    /** Every offer, newest first; each filter is optional. */
+    list: adminProcedure('tenants.read')
+      .input(
+        z.object({
+          scope: trialOfferScopeSchema.optional(),
+          status: trialOfferStatusSchema.optional(),
+          planKey: z.string().optional(),
+        }),
+      )
+      .output(z.object({ offers: z.array(trialOfferSchema) })),
+    /** Creates an offer or edits one; at most one active `plan` offer per plan (`CONFLICT`). */
+    save: adminProcedure('plans.write').input(trialOfferSaveInputSchema).output(trialOfferSchema),
+    /** Ends the offer; ending an ended offer changes nothing. */
+    end: adminProcedure('plans.write')
+      .input(z.object({ id: z.string() }))
+      .output(trialOfferSchema),
+  },
+  /** Sets the end of a card-less trial that is running or just ended; `reason` is required. */
+  extend: adminProcedure('billing.override')
+    .input(z.object({ tenantId: z.string(), until: z.string(), reason: z.string() }))
+    .output(overridesSchema),
+};
+
 // The fleet for staff (docs/design/part-11.md 4.4, track T11D): the figures of every active tenant,
 // one tenant's health, the alerts and the isolation checks. `fleet.read` reads them (owner,
 // support); `alerts.manage` acknowledges an alert and runs the isolation check now. Health holds
@@ -1158,6 +1428,251 @@ const design = {
     .output(platformDesignSchema),
 };
 
+// Rollouts in waves and change sets (docs/design/part-11.md 4.5, track T11E,
+// autobuild/steps/T11E-contract.md section 7). `upgrades.run` runs the nine `rollouts.*`;
+// `templates.read` lists, reads and previews change sets, `templates.write` creates and applies
+// them. Answers carry ids, names, subdomains, versions, counts and codes, never record data.
+export const rolloutStateSchema = z.enum([
+  'planning',
+  'ready',
+  'empty',
+  'running',
+  'paused',
+  'done',
+  'cancelled',
+]);
+export const rolloutTargetStateSchema = z.enum([
+  'pending',
+  'planned',
+  'blocked',
+  'skipped',
+  'applying',
+  'applied',
+  'failed',
+  'rolled_back',
+]);
+export const rolloutGateReasonSchema = z.enum(['wave_failures', 'job_failures', 'errors']);
+/** Which tenants a rollout takes: all four lists optional; none given is every pinned tenant. */
+export const rolloutSelectorSchema = z.object({
+  planKeys: z.array(z.string()).optional(),
+  regions: z.array(z.string()).optional(),
+  tenantIds: z.array(z.string()).optional(),
+  excludeTenantIds: z.array(z.string()).optional(),
+});
+/** A row of `platform.rollouts` without its working cursor and lease; times ISO UTC. */
+export const rolloutSchema = z.object({
+  id: z.string(),
+  templateId: z.string(),
+  targetVersion: z.number().int(),
+  state: rolloutStateSchema,
+  selector: rolloutSelectorSchema,
+  waveSizes: z.array(z.number().int()),
+  observeMinutes: z.number().int(),
+  maxFailures: z.number().int(),
+  errorThreshold: z.number().int(),
+  currentWave: z.number().int().nullable(),
+  waveDoneAt: z.string().nullable(),
+  pauseReason: z.string().nullable(),
+  note: z.string().nullable(),
+  createdBy: z.string(),
+  createdAt: z.string(),
+  plannedAt: z.string().nullable(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+/** One wave of a rollout: its targets, how many were applied or failed, and its gate. */
+export const rolloutWaveSchema = z.object({
+  wave: z.number().int(),
+  size: z.number().int(),
+  applied: z.number().int(),
+  failed: z.number().int(),
+  /** ISO time the wave's last target left `planned`/`applying`; null while it runs. */
+  doneAt: z.string().nullable(),
+  gate: z.object({ ok: z.boolean(), reasons: z.array(rolloutGateReasonSchema) }).nullable(),
+});
+export const rolloutDetailSchema = rolloutSchema.extend({
+  counts: z.record(rolloutTargetStateSchema, z.number().int()),
+  waves: z.array(rolloutWaveSchema),
+});
+/** One tenant of a rollout; `name` and `subdomain` are null for a deleted tenant's history row. */
+export const rolloutTargetSchema = z.object({
+  tenantId: z.string(),
+  name: z.string().nullable(),
+  subdomain: z.string().nullable(),
+  wave: z.number().int().nullable(),
+  state: rolloutTargetStateSchema,
+  fromVersion: z.number().int().nullable(),
+  /** The counts of the tenant's change list when it was planned. */
+  summary: z
+    .object({
+      added: z.number().int(),
+      changed: z.number().int(),
+      removed: z.number().int(),
+      kept: z.number().int(),
+      merged: z.number().int(),
+    })
+    .nullable(),
+  issues: z.array(issue),
+  errorCode: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  appliedAt: z.string().nullable(),
+});
+export const rolloutRollbackResultSchema = z.object({
+  rolledBack: z.number().int(),
+  refused: z.array(z.object({ tenantId: z.string(), code: z.string() })),
+  /** Applied targets matching the filter this call did not take: call again. */
+  left: z.number().int(),
+});
+export type RolloutEntry = z.infer<typeof rolloutSchema>;
+export type RolloutDetail = z.infer<typeof rolloutDetailSchema>;
+export type RolloutTargetEntry = z.infer<typeof rolloutTargetSchema>;
+export type RolloutRollbackResult = z.infer<typeof rolloutRollbackResultSchema>;
+
+/** A page size of the rollout and change set lists: 1 to 100, default 50. */
+const rolloutPageLimit = z.number().int().min(1).max(100).optional();
+const rolloutRef = z.object({ rolloutId: z.string() });
+
+const rollouts = {
+  /**
+   * A rollout of a published template version, in state `planning`; the tick plans its targets.
+   * One open rollout per template (`CONFLICT` `rollout_open`); ranges answer `VALIDATION`.
+   */
+  create: adminProcedure('upgrades.run')
+    .input(
+      z.object({
+        templateId: z.string(),
+        version: z.number().int(),
+        selector: rolloutSelectorSchema.optional(),
+        waveSizes: z.array(z.number().int()).optional(),
+        observeMinutes: z.number().int().optional(),
+        maxFailures: z.number().int().optional(),
+        errorThreshold: z.number().int().optional(),
+        note: z.string().optional(),
+      }),
+    )
+    .output(rolloutSchema),
+  /** Newest first; `cursor` the `nextCursor` of the page before. */
+  list: adminProcedure('upgrades.run')
+    .input(
+      z.object({
+        state: rolloutStateSchema.optional(),
+        cursor: z.string().optional(),
+        limit: rolloutPageLimit,
+      }),
+    )
+    .output(z.object({ items: z.array(rolloutSchema), nextCursor: z.string().nullable() })),
+  /** The rollout with its target counts by state and its waves with their gate results. */
+  get: adminProcedure('upgrades.run').input(rolloutRef).output(rolloutDetailSchema),
+  /** Its targets by tenant id, filtered by state and wave. */
+  targets: adminProcedure('upgrades.run')
+    .input(
+      z.object({
+        rolloutId: z.string(),
+        state: rolloutTargetStateSchema.optional(),
+        wave: z.number().int().min(0).optional(),
+        cursor: z.string().optional(),
+        limit: rolloutPageLimit,
+      }),
+    )
+    .output(z.object({ items: z.array(rolloutTargetSchema), nextCursor: z.string().nullable() })),
+  /** `ready` → `running`; else `CONFLICT` `not_ready`. */
+  start: adminProcedure('upgrades.run').input(rolloutRef).output(rolloutSchema),
+  /** `running` → `paused` with the reason (cut to 200 characters) or `staff`; else `not_running`. */
+  pause: adminProcedure('upgrades.run')
+    .input(z.object({ rolloutId: z.string(), reason: z.string().max(1000).optional() }))
+    .output(rolloutSchema),
+  /** `paused` → `running`; after a gate pause it goes on to the next wave; else `not_paused`. */
+  resume: adminProcedure('upgrades.run').input(rolloutRef).output(rolloutSchema),
+  /** Any open state → `cancelled`; else `not_open`. */
+  cancel: adminProcedure('upgrades.run').input(rolloutRef).output(rolloutSchema),
+  /**
+   * Rolls back up to 100 applied targets matching the filter; `left` counts the rest. Refused
+   * while `running` (`CONFLICT` `rollout_running`) or while another rollback holds it
+   * (`rollout_busy`).
+   */
+  rollback: adminProcedure('upgrades.run')
+    .input(
+      z.object({
+        rolloutId: z.string(),
+        wave: z.number().int().optional(),
+        tenantIds: z.array(z.string()).optional(),
+      }),
+    )
+    .output(rolloutRollbackResultSchema),
+};
+
+export const changeSetSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  ops: z.array(schemas.draftOpSchema),
+  createdBy: z.string(),
+  createdAt: z.string(),
+});
+/** What applying a change set did to one template. */
+export const changeSetRunSchema = z.object({
+  templateId: z.string(),
+  state: z.enum(['applied', 'failed', 'skipped']),
+  version: z.number().int().nullable(),
+  code: z.string().nullable(),
+  issues: z.array(issue),
+  appliedBy: z.string(),
+  appliedAt: z.string(),
+});
+export const changeSetDetailSchema = changeSetSchema.extend({ runs: z.array(changeSetRunSchema) });
+export const changeSetPreviewResultSchema = z.object({
+  templateId: z.string(),
+  ok: z.boolean(),
+  /** The template has an open draft: applying skips it (`draft_open`). */
+  draftOpen: z.boolean(),
+  /** The newest published version the ops were applied to, or null. */
+  baseVersion: z.number().int().nullable(),
+  issues: z.array(issue),
+  counts: z.object({
+    added: z.number().int(),
+    changed: z.number().int(),
+    removed: z.number().int(),
+  }),
+});
+export const changeSetApplyResultSchema = z.object({
+  templateId: z.string(),
+  state: z.enum(['applied', 'failed', 'skipped']),
+  version: z.number().int().optional(),
+  code: z.string().optional(),
+  issues: z.array(issue).optional(),
+});
+export type ChangeSetEntry = z.infer<typeof changeSetSchema>;
+export type ChangeSetDetail = z.infer<typeof changeSetDetailSchema>;
+export type ChangeSetPreviewResult = z.infer<typeof changeSetPreviewResultSchema>;
+export type ChangeSetApplyResult = z.infer<typeof changeSetApplyResultSchema>;
+
+/** One to 50 template ids; the handler refuses an empty list with `VALIDATION`. */
+const changeSetTemplates = z.object({
+  changeSetId: z.string(),
+  templateIds: z.array(z.string()).max(50),
+});
+
+const changeSets = {
+  /** Every op is checked against `draftOpSchema` before anything is stored. */
+  create: adminProcedure('templates.write')
+    .input(z.object({ name: z.string(), ops: z.array(schemas.draftOpSchema).min(1).max(200) }))
+    .output(changeSetSchema),
+  /** Newest first; `cursor` the `nextCursor` of the page before. */
+  list: adminProcedure('templates.read')
+    .input(z.object({ cursor: z.string().optional(), limit: rolloutPageLimit }))
+    .output(z.object({ items: z.array(changeSetSchema), nextCursor: z.string().nullable() })),
+  get: adminProcedure('templates.read')
+    .input(z.object({ changeSetId: z.string() }))
+    .output(changeSetDetailSchema),
+  /** What applying would give each template; writes nothing. */
+  preview: adminProcedure('templates.read')
+    .input(changeSetTemplates)
+    .output(z.object({ results: z.array(changeSetPreviewResultSchema) })),
+  /** Per template, a new published version, or skipped (`draft_open`, `already_applied`), or failed. */
+  apply: adminProcedure('templates.write')
+    .input(changeSetTemplates)
+    .output(z.object({ results: z.array(changeSetApplyResultSchema) })),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -1168,17 +1683,24 @@ export const adminContract = {
   tenantConfig,
   overrides,
   support,
+  signin,
   audit,
   usage,
+  limits,
   recordStorage,
   emailOps,
   connectorTypes,
   jobs,
   credits,
   tenantRestore,
+  plans,
+  billingPolicies,
+  trials,
   fleet,
   alerts,
   isolation,
   design,
+  rollouts,
+  changeSets,
 };
 export type AdminContract = typeof adminContract;
