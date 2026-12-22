@@ -4499,6 +4499,12 @@ person", which does not tell deleted from unreadable.
 
 Deploy: nothing (no variable, start-up check or migration).
 
-Not verified: the closing `pnpm verify`, `pnpm test:e2e` (not run by this track: it touches no screen,
-tenant data, sign-in, permission or migration) and GitHub's checks; KIMP50 over real records, which is
+Closing, 22 December 2026: `pnpm test:e2e` exit 0 with 190 passed, twice (2,116 s and 2,142 s, limit
+2,400 s). The closing `pnpm verify` is **not green**: on the merge of main 1071cf86f exit 1 in 1,838 s
+(1 failed, 56,113 passed), on the merge of main 6befe96f exit 1 in 1,929 s (14 failed, 58,089 passed). Every
+failure is in three test files of other tracks (`request-path.test.ts`, `page-data-settings.test.tsx`,
+`inbox/ai/kpi.test.ts`), which pass alone (38 of 38); see `autobuild/FINDINGS.md`, TIMPD1-F1, F3 and F4. All
+tests of this track passed in both.
+
+Not verified: a closing `pnpm verify` that exits 0, and GitHub's checks; KIMP50 over real records, which is
 TIMPD2's.
