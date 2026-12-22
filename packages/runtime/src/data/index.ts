@@ -8,6 +8,7 @@ export {
   type RuntimeQueryClientOptions,
   setFeedPolling,
 } from './cache.ts';
+export type { DataSourcesApi } from './data-sources.ts';
 export { RuntimeDataError, toDataError } from './errors.ts';
 export {
   dependentsFromTypes,

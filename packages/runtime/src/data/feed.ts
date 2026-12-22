@@ -11,6 +11,7 @@ import type { TenantContract } from '@erp/api-contract';
 import type { ContractRouterClient } from '@orpc/contract';
 import { focusManager, onlineManager, type Query, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import { DATA_SOURCES_KEY } from './keys.ts';
 
 /** The part of the API client the feed uses. */
 export type FeedApi = {
@@ -237,7 +238,10 @@ export function createFeedAnswers(options: FeedAnswersOptions): FeedAnswers {
     reread(hashes);
   };
 
-  const ofTenant = (q: Query): boolean => q.queryKey.length > 1 && q.queryKey[1] === tenantId;
+  // Everything of the tenant, but not a data source's rows: they are not the tenant's records,
+  // and reading them again may cost an outside call.
+  const ofTenant = (q: Query): boolean =>
+    q.queryKey.length > 1 && q.queryKey[1] === tenantId && q.queryKey[0] !== DATA_SOURCES_KEY;
 
   const matcher = (answer: FeedAnswer): ((q: Query) => boolean) => {
     if (answer.all || answer.reset) return ofTenant;
