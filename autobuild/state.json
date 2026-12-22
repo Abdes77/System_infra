@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T02:13:42Z",
   "runner": "01Mqro95myf4sutiVSZQ11ai",
   "lean": true,
-  "current": {
-    "id": "TIMPV1S06b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "7695e37889f0eaac1fed30c9db3c2cbdbf01946b",
-    "issued": false,
-    "issued_at": "2026-12-22T22:22:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPV1S01": {
       "status": "done",
@@ -86,8 +77,12 @@
       "review": "applied"
     },
     "TIMPV1S06b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T22:36:40Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPV1S07a": {
       "status": "todo",
@@ -107,13 +102,5 @@
     "TIMPV1S10"
   ],
   "watchdog": "trig_01RhT52rDm5E6kYagXFsReXi",
-  "runner_started_at": "2026-12-22T02:13:52Z",
-  "last_failure": {
-    "id": "TIMPV1S06b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-22T22:22:55Z"
-  }
+  "runner_started_at": "2026-12-22T02:13:52Z"
 }

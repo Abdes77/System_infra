@@ -326,10 +326,12 @@ describe('kit harness', () => {
     );
   });
 
-  it('fails a fixedFields list whose field changes its label or its place only', async () => {
+  it('fails a fixedFields list whose field changes its label, its type or its place only', async () => {
     const edits = [
       (items: JsonObject[]) =>
         items.map((f) => (f.key === 'name' ? { ...f, title: 'Full name' } : f)),
+      (items: JsonObject[]) =>
+        items.map((f) => (f.key === 'name' ? { ...f, type: 'longText' } : f)),
       (items: JsonObject[]) => [...items].reverse(),
     ];
     for (const edit of edits) {
