@@ -195,9 +195,10 @@ const ROLE_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 /**
  * `roleIdsOf` of a publish check (§7.3): the role ids of a user in `tenant.user_roles`, read in
  * the write's transaction, ascending and each once, as `getUserRoleIds` of `@erp/permissions`
- * gives them (which this package cannot call: it reads outside the write).
+ * gives them (which this package cannot call: it reads outside the write). Also for any other
+ * write that must judge the rights a user has now and not those of the role cache.
  */
-function roleIdsIn(tx: TenantTx): (userId: string) => Promise<string[]> {
+export function roleIdsIn(tx: TenantTx): (userId: string) => Promise<string[]> {
   return async (userId) => {
     if (!ROLE_USER_ID.test(userId)) return [];
     const rows = await tx.query(

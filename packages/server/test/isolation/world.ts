@@ -1011,6 +1011,27 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
+  // An API key of the owner (T09AS09) and one hour of its use; its name and the caller address
+  // carry the sentinel, so an answer that holds them shows it.
+  const apiKeyId = newId();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'api_keys',
+      values: {
+        id: apiKeyId,
+        name: `${sentinel} key`,
+        role_id: own.roleId,
+        created_by: ownerId,
+      },
+    },
+  ]);
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.api_key_hours (tenant_id, key_id, hour, calls, addresses)
+       values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1, array[$3::text])`,
+      [seeded.tenantId, apiKeyId, `${sentinel} caller`],
+    ),
+  );
   // The customer portal's settings (T20AS11): an enabled row (version 1) whose title carries the
   // sentinel, so an answer that holds it shows it.
   await seedWorkflowRows(seeded.tenantId, [
@@ -1244,6 +1265,7 @@ async function buildTenant(
     portalUserVersion: 1,
     portalHost,
     portalActiveUserId,
+    apiKeyId,
   };
   const tenant: Tenant = {
     ids,
@@ -1310,6 +1332,7 @@ async function buildTenant(
       ids.scheduleCalendlyConnectionId,
       ids.portalUserId,
       ids.portalActiveUserId,
+      ids.apiKeyId,
       // The token of the portal session: an answer to A that holds B's shows it.
       portalSession.cookie.slice(portalSession.cookie.indexOf('=') + 1),
     ],

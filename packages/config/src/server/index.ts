@@ -44,3 +44,4 @@ export {
   publish,
   rollback,
 } from './store.ts';
+export { roleIdsIn } from './tenant-store.ts';
