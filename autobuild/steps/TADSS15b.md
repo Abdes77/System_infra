@@ -1,0 +1,64 @@
+# TADSS15b · Writing changes into the journal
+
+- Mark: needs TADK. Exactly: `Change`, `ChangeAction`, `changeKey` of `@erp/ads`. Read what TADSS01 wrote in docs/DECISIONS.md
+  ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1150, Q41.1159. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1150 Q41.1159`
+
+## Outcome
+
+Changes enter the journal in one way only, each once, each checked to be this tenant's.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/ads/src/change.ts
+- packages/server/src/advertising/changes/journal.ts, accounts/rows.ts, core/objects.ts
+
+## Owns
+
+- packages/server/src/advertising/changes/{write,propose}.ts
+- packages/server/test/advertising/changes/{write,propose}.test.ts
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `writeChanges(tx, { changes, state, by, now, planId? })`: `ready`, or `waiting` with `parent` when its parent is not applied; the
+  row's `raising` is set by Q41.120's rule as the kernel exports it, else by action kind (budget up, active, later end day, create
+  of a running campaign counted as raising); a row with that key is not written again, and is set back to `ready` only as `setBack`
+  allows. It queues `advertising.apply` with `jobEvent` in the same commit (a plain name: the job comes with TADSS16; until then the
+  event has no taker).
+- `proposeChanges(db, actor, changes)`: at most 200; each key computed again with `changeKey` and compared; accounts and `objectId`s
+  are rows of this tenant and of that account; `basis` `safety` is refused here; the platform is the account's. One bad change
+  refuses the list with its index, and nothing is written.
+- Removed members, unknown action kinds or a `planKey` out of form are refused by a zod schema of this file; the kernel's types are
+  the source.
+
+## Done when
+
+- one key written by twenty callers at once is one row
+- another tenant's account, object, plan and a key made for another account are refused (attack cases of group `foreign-ids`)
+- 200 and 201 changes; a list whose 150th is bad writes nothing
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes` passes, and so do the other commands of the
+  plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15b` (the full `pnpm verify`; contract section 1) ends
+  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Approving and undoing (TADSS21); the claim.
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Bring in a change that spends for another account. A reviewer does
+not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS15b | second look at the entrance of the journal (isolation, a change sent twice) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15b'` |
+```

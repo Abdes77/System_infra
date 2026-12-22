@@ -1,0 +1,62 @@
+# TADSS22c · Booking the spending
+
+- Mark: needs TADK and TADH. Exactly: `CAPABILITIES[…].settleHours`; `fundsPort()` (a fake one unless TADY is in `main`). Read what
+  TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1173. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
+
+## Outcome
+
+Every settled day of a managed account is booked once, in order, and a later correction books the difference.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/server/src/advertising/funds-port.ts, sync/{figures-store,figures}.ts
+- docs/design/part-41.md lines 2244 to 2290; when merged: packages/server/src/advertising/funds/book.ts (contract)
+
+## Owns
+
+- packages/server/src/advertising/sync/booking.ts
+- packages/server/test/advertising/sync/booking.test.ts
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `bookDays(db, actor, { accountId, now })`: from `booked_through` + 1 to the last settled day of complete readings, one transaction
+  a day: read the figure (level `account` where it is higher than the campaigns' sum), `bookSpend(tx, …)`, move `booked_through`.
+  Also 0. Locks: settings, months, funding, account.
+- A correction of a day already booked books again (the port takes the difference); the 28-day correction read of a month comes
+  before the booking of its last day.
+- No port: nothing is booked and `booked_through` stays. A closed account is booked until its last figures are settled.
+- `figures_through` alone is not enough: a day counts when its reading was complete after it settled.
+
+## Done when
+
+- a fake port that records calls: each day once over 60 days with kills between any two statements
+- corrections up and down; a day read half; two workers
+- an account at TikTok with unlisted spending books the account's figure
+- with TADY in `main`: the real ledger agrees with the figures to the last minor unit
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/booking.test.ts` passes, and so do the other
+  commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22c` (the full `pnpm verify`; contract section 1) ends
+  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- The ledger (TADY).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Book a day twice, or skip one. A reviewer does not run the full `pnpm
+verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS22c | second look at booking (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22c'` |
+```

@@ -1,0 +1,47 @@
+# TADSS33 · Documents
+
+- Mark: needs TADK and TADH. Exactly: everything before it. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ
+  from the specs") first; the merged code wins over this brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1199. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1199`
+
+## Outcome
+
+Who works on the next tracks, runs the system or must decide something finds it written down.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/SPEC.md: Q41.1199, "Screens for later"
+- the lines `Provides:`, `Deviations:`, `Open points:` of the reports (one `grep`); docs/ARCHITECTURE.md, the section of this track
+- docs/HUMAN_TODO.md lines 1061 to 1100; docs/RUNBOOK.md (form of an entry); autobuild/UI_DEFERRED.md (form)
+
+## Owns
+
+- docs/{ARCHITECTURE,HOWTO,RUNBOOK,THREAT_MODEL,DECISIONS,BUILD_REPORT,HUMAN_TODO}.md, autobuild/UI_DEFERRED.md: added sections and
+  lines
+
+## Do not change
+
+- What other tracks wrote; code.
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report.
+
+## Interfaces and what is settled
+
+- All of Q41.1199. HOWTO: "Add a binding", "Add a safety cause", "Stop first, then switch off". RUNBOOK: a pause fails; the breaker
+  opens; stop or seal a platform (`pnpm ads:switch`); after a database is brought back (stop everything, read structure, compare, go
+  on); more tenants than measured; "waits for the month to turn".
+- ARCHITECTURE says what protects the money and what does not (design 4.10).
+- HUMAN_TODO lines `41-TADS-1` on: the lawyer and `ADVERTISING_TERMS_READY` (points to 41-11), the exposure ceiling, the number for
+  41-15.
+- For TADI: LinkedIn's lead ids are reused, so its receipt key needs the submission's own instant. For TADM:
+  `registerManagedAccount(db, actor, input)`.
+- BUILD_REPORT without the KPI readings, which TADSS32 adds.
+
+## Done when
+
+- every item of Q41.1199 has its place (a list in the report)
+- `node tools/verify.mjs --only check` passes
+- `node autobuild/steps/tads-checks.mjs clean` passes
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  the report has the lines `Places:`

@@ -1,0 +1,63 @@
+# TADSS31 · Review of the whole track
+
+- Mark: needs TADK and TADH. Exactly: everything before it. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ
+  from the specs") first; the merged code wins over this brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1107, Q41.1108, Q41.1151, Q41.1189. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1107
+  Q41.1108 Q41.1151 Q41.1189`
+
+## Outcome
+
+One agent has read the whole core as an attacker and as an accountant, and every point other tracks handed to this one is done or
+named.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- docs/ARCHITECTURE.md, "Advertising: the server core"; docs/design/part-41.md lines 919 to 956
+- `git diff origin/main...HEAD -- packages tools` folder by folder
+- autobuild/specs/part-41/NOTES.md section 8, whole, also what was added since the plan
+
+## Owns
+
+- any file of the track, to mend a finding with its test
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- Look at: lock order over all paths; the claim; nothing sends outside the door; routes; admin checks; where every platform id comes
+  from; every catch that swallows; every place that turns "missing" into 0.
+- A table `Notes:` with every point of NOTES section 8 that names TADS, and the test that proves it: total by calendar month and
+  `month_turn`; the month after of 31 days for a connected campaign without an end day (the kernel's: is it given what it needs?);
+  the two Meta codes; `endDayMoved` only through `itemAfter`; `largestMovableDaily` and rare moves; the pause on the last day;
+  `LiveObject.platform`; Meta's first cap; TikTok's read-back, repeated stop and account figures; LinkedIn's days times budget and
+  `DATE_TOO_EARLY`; the body limit.
+- LinkedIn reuses lead ids: that is TADI's; check only that no table of this track keys a lead by its id alone (`ads_assets` kind
+  `lead` is a yes-list, not a receipt).
+
+## Done when
+
+- `Findings:` with severity, place, repair and test; none open above low
+- `Notes:` complete
+- `T`, KAD2 and KAD3 with `--gate` pass after the repairs
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising` passes, and so do the other commands of the plan for
+  this step: `node tools/kpi/ads-server.mjs --only KAD2 --gate`, `node tools/kpi/ads-server.mjs --only KAD3 --gate`, `pnpm kpi:k1
+  --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS31` (the full `pnpm verify`; contract section 1) ends with
+  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`, `Findings:`,
+  `Notes:`
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Review I of the whole track: read the claim, the record, the stop and
+the routes yourself. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS31 | second look at the whole track (money, isolation, permissions) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS31'` |
+```

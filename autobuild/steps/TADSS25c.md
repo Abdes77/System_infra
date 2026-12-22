@@ -1,0 +1,75 @@
+# TADSS25c · Tenant procedures
+
+- Mark: needs TADK and TADH. Exactly: the feature key `advertising.core` (a contract procedure must name an existing key). Read what
+  TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1185, Q41.1186, Q41.1189, Q41.1196. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1185
+  Q41.1186 Q41.1189 Q41.1196`
+
+## Outcome
+
+A tenant's people can set a budget, start, stop, see status and results, and connect accounts through the API, each with exactly the
+right it needs, and nothing by an API key.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/SPEC.md: the table of Q41.1185
+- packages/api-contract/src/schemas/advertising.ts; packages/api-contract/src/contract/schedule.ts and
+  packages/server/src/procedures/schedule.ts (the pattern)
+- packages/permissions/test/matrix/ (one part file), packages/server/test/billing-stage/matrix.test.ts,
+  packages/server/test/isolation-inputs/schedule.ts
+
+## Owns
+
+- packages/api-contract/src/contract/advertising/core.ts and one line in contract/index.ts;
+  packages/server/src/procedures/advertising/core.ts and one line in procedures/index.ts
+- packages/server/src/advertising/index.ts, core/needs.ts
+- packages/server/test/advertising/procedures.test.ts, exports.test.ts
+- packages/permissions/test/matrix/part-41.test.ts; packages/server/test/isolation-inputs/advertising-tads.ts;
+  packages/server/test/billing-stage/matrix.test.ts (rows)
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- The oracle of `part-41.test.ts` first, from the table, not from the contract.
+- `admin` means: the grant, and in `tenantAdmins(tenantId)` at the moment of the call. `stop` and `accounts.disconnect` have
+  `lockExempt: true`. None is public.
+- Handlers are thin: input, right, engine function, answer. Ids of another tenant: `NOT_FOUND`. Errors carry codes only.
+- `status`: `needs` from accounts and `registerNeeds(provider)`, one per platform, the most urgent first; a change that waits for
+  the month to turn is no need and shows as `preparing`.
+- `budget.get`: `leftMinor` less what is not booked.
+- `advertising/index.ts` exports exactly the names of Q41.1189 (with `registerManagedAccount(db, actor, input)`); a test compares
+  the list and proves that `applyChange`, the claim and `runStep` are not reachable.
+- If the frozen contract baseline must be recorded (`pnpm check:contract`), do it as docs/HOWTO.md says.
+
+## Done when
+
+- `procedures.test.ts`: each procedure, each error of the table
+- `part-41.test.ts`: without the grant, as a holder who is no admin, at each billing stage
+- `pnpm kpi:k2 --gate` and `pnpm kpi:k1 --gate` pass
+- the attack cases of groups `people` and `leaks` that need procedures are run
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/procedures.test.ts
+  packages/server/test/advertising/exports.test.ts packages/permissions/test/matrix/part-41.test.ts` passes, and so do the other
+  commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS25c` (the full `pnpm verify`; contract section 1) ends
+  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Screens (one line each for `autobuild/UI_DEFERRED.md` in the report).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Permissions: call each procedure as everybody who may not. A reviewer
+does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS25c | second look at the tenant procedures (permissions) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS25c'` |
+```

@@ -1,0 +1,71 @@
+# TADSS03b · Tables: plans and the journal
+
+- Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
+  4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
+- Beside: TADSS02a, TADSS06, TADSS07a, TADSS19a, TADSS25a; never another database step.
+- Requirements: Q41.1111, Q41.1114. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1111 Q41.1114`
+
+## Outcome
+
+Plans with their versions and the journal of every change exist as tables. The database itself refuses a second row for one change
+key and a state that contradicts its own columns.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- docs/design/part-41.md, section 7: the rows 4112 and "Indexes beyond keys"
+- packages/db/migrations/tenant/4110_ads_accounts.sql (TADSS03a: the style) and its test
+- an insert-only tenant table: packages/db/migrations/tenant/0110_launch_staff_access.sql and its line in
+  packages/db/test/client-role.extras.json
+
+## Owns
+
+- packages/db/migrations/tenant/4112_ads_changes.sql
+- packages/db/test/ads-changes-tables.test.ts
+- added lines in the shared lists, as TADSS03a
+
+## Do not change
+
+- 4110, 4111 unless a mistake shows (contract section 5 says how).
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- Columns: Q41.1114 and design section 7. `ads_plan_versions` is insert only for both app roles (revoke update and delete,
+  `client-role.extras.json`).
+- Added by the plan: `ads_changes.wait_reason text`, set exactly in state `waiting`, one of `parent`, `exposure`, `edit_rate`,
+  `limit`, `funds`, `stale`, `account`, `month_turn`. The last is for a raise refused with `total_cap` while the tenant's accounts
+  stand in two months (NOTES section 8, TADK).
+- Checks: the nine states; `change_key` 64 hex characters; `attempt` 0 to 5; `sent_at` set in `sending`, `unknown`, `applied`;
+  `external_id` only when `applied`; `partial` only in `ready`, `waiting`, `sending`, `unknown`; `approved_by` with `approved_at`;
+  `error_message` at most 1,000 characters; `steps` an array; jsonb at most 64 KiB, `plan` and `facts` at most 256 KiB; `source`
+  `ai` or `staff`; `status` `draft`, `running`, `ended`.
+- Indexes: `(tenant_id, state, next_at)`, `(tenant_id, account_id, created_at desc)`, and `(tenant_id, account_id) where state in
+  ('sending','unknown')`. `ads_changes` of one plan running per account is a rule of code (TADSS18b).
+
+## Done when
+
+- both `db:migrate` commands run twice without a change
+- `ads-changes-tables.test.ts`: one row per constraint; fifty inserts of one `change_key` at once leave one row; versions cannot be
+  updated or deleted by either role; `protect`
+- `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
+- `node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-changes-tables.test.ts packages/db/test/tenant-tables.test.ts`
+  passes, and so do the other commands of the plan for this step: `pnpm db:migrate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS03b` (the full `pnpm verify`; contract section 1) ends
+  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- The transitions (TADSS15a), the shape of `action` and `basis` (the kernel's: TADSS15b).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Look for a state the checks allow and the journal must never hold,
+and for a way to write one change twice. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS03b | second look at the tables `ads_plans`, `ads_plan_versions`, `ads_changes` (tenant isolation, a change sent twice) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS03b'` |
+```

@@ -1,0 +1,64 @@
+# TADSS08a · Simulated platform: frame, Google, Meta
+
+- Mark: needs TADK and TADH. Exactly: `createSimPlatform` of `@erp/ads/simulate`; `setFakeWire`, `SendAnswer`, the checks in
+  `transport/accounts.ts` and `request.ts`; the requests of `test/advertising/transport/requests.ts` as examples. Read what TADSS01
+  wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1190. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1190`
+
+## Outcome
+
+Tests can run the whole server against a platform that spends as much as it may, loses answers, lags, and behaves like Google or
+like Meta, without any real wire.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/ads/src/simulate/index.ts and world.ts
+- packages/server/src/advertising/wire.ts, binding.ts, transport/{fake,accounts,request}.ts; the lines of TADSS01 on what passes the
+  door
+- docs/ARCHITECTURE.md: "Wire: Meta"; packages/ads-wire-meta/src/notes.ts; for Google autobuild/specs/TADG/SPEC.md or its section in
+  docs/ARCHITECTURE.md when merged
+
+## Owns
+
+- packages/server/test/advertising/sim/{wire,platform,world,fates,google,meta}.ts, sim/{frame,google,meta}.test.ts
+
+## Do not change
+
+- No file of a real wire is imported.
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `sim/wire.ts`: `simWire(platform, traits): AdsWire`, one request per operation to that platform's real host with the operation as
+  JSON, naming the account where the door's second look reads it. `sim/platform.ts`: `startSim({ seed, greed, accounts, fates,
+  traits })` sets the fake, reads the request, keeps names, markers, review, end days and bodies, and lets `createSimPlatform` do
+  all spending. It exposes `requests`, `spent` (the truth, for tests only) and `person(…)` (a person changes something by hand).
+- Fates per request, by count, operation or seed: `answered`, `refused` (each error class), `lost_before`, `lost_after`, `slow`
+  (over 15 s of the set clock).
+- Traits are switchable. Google: opaque ids `<campaign>~<budget>~<kind>` that change with the budget's owner; one request for ad
+  group and ad of Performance Max (`joins`); an empty first page with a cursor; `invalid` after a harmless read. Meta: end day per
+  ad set; pictures as bytes; budgets read back lower by less than one whole unit; `cap: null` until a cap is set, and what was spent
+  told only beside a cap; the errors 613/1487632 and 613/4841018 for one object as class `rate`; 100/1487534 "too much data".
+- `sim/world.ts`: a tenant with accounts, rows, features and the clock, for all later tests.
+
+## Done when
+
+- `frame.test.ts`: every fate; the same seed gives the same requests; a swapped account id is refused by the door, not by the
+  simulator; the truth equals `createSimPlatform`'s
+- `google.test.ts`, `meta.test.ts`: one test per trait, on and off
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim` passes, and so do the other commands of the plan
+  for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS08a` (the full `pnpm verify`; contract section 1) ends
+  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Microsoft, TikTok, LinkedIn (TADSS08b); product code.
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Where is the simulator kinder than the platform's notes say? Make it
+as hard. A reviewer does not run the full `pnpm verify` (contract section 1).

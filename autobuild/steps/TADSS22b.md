@@ -1,0 +1,67 @@
+# TADSS22b · Reading figures
+
+- Mark: needs TADK and TADH. Exactly: `CAPABILITIES` (`settleHours`, `figureDelayMinutes`) of `@erp/ads`; `readWire` over the door.
+  Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this
+  brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1170, Q41.1172, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1170 Q41.1172
+  Q41.1180`
+
+## Outcome
+
+The spending of every account is read when it is due, by whichever way its platform offers, and lost days are caught up.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/server/src/advertising/sync/{figures-store,pages}.ts, core/send.ts, jobs.ts, accounts/rows.ts
+- docs/design/part-41.md lines 778 to 805
+- autobuild/specs/part-41/NOTES.md section 8, the TADT lines under "From the running tracks"
+
+## Owns
+
+- packages/server/src/advertising/sync/{figures,report,spans}.ts, jobs.ts
+- packages/server/test/advertising/sync/{figures,report,spans}.test.ts
+- packages/server/test/isolation-jobs/advertising-tads.ts: this job
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `spans.ts`, pure: what to read next for an account from `figures_through`, kind, zone, settle hours and `figureDays`; oldest
+  first, at most 28 days a run.
+- `figures.ts` (pages) and `report.ts` (submit, poll with 20 s doubled to 5 minutes, at most 2 hours, download at once; `done`
+  without a link: no rows). "Too much data" (`100/1487534`, `response_too_large`, `truncated`) asks for half the days, down to one.
+- **At TikTok, and wherever the wire offers it, level `account` is read beside `campaign`**: campaigns that are in no list spend too
+  (NOTES, TADT). The difference is kept, not explained away.
+- Job `advertising.read-figures` (`bulk`), one per tenant, up to 5 accounts at a time, slices of 4 seconds.
+- A campaign id without a mirror row makes structure due.
+
+## Done when
+
+- `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, LinkedIn in `UTC`
+- both ways on the simulated platforms: complete, stopped at each point, halved, failed after 2 hours
+- `figures_read_at` is the instant before the first page also through the job
+- TikTok: spending of an unlisted campaign is in the account's row
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync` passes, and so do the other commands of the
+  plan for this step: `pnpm kpi:k1 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22b` (the full `pnpm verify`; contract section 1) ends
+  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Booking (TADSS22c), the verdict (TADSS23a).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Find a day that is never read. A reviewer does not run the full `pnpm
+verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS22b | second look at reading figures (what the guard believes was spent) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22b'` |
+```

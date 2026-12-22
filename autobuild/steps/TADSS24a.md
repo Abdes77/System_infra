@@ -1,0 +1,68 @@
+# TADSS24a · Breaker, alert rules, the sweep
+
+- Mark: needs TADK and TADH. Exactly: `packages/server-admin/src/fleet/ads-rules.ts` and `platform.ads_alarms` of TADH. Read what
+  TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1137, Q41.1180, Q41.1183. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1137 Q41.1180
+  Q41.1183`
+
+## Outcome
+
+Failures that pile up stop raising everywhere, staff are alarmed, and a lost job or hint costs 30 minutes at most.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/server/src/advertising/changes/{apply-job,journal,decide}.ts, watch/act.ts, core/alarm.ts, jobs.ts
+- packages/server-admin/src/fleet/{ads-rules,alert-rules}.ts, src/fleet/locales/en.json; docs/HOWTO.md, "Add an alert rule"
+
+## Owns
+
+- packages/server/src/advertising/watch/{breaker,sweep}.ts, jobs.ts
+- packages/server/test/advertising/watch/{breaker,sweep}.test.ts
+- packages/server-admin/src/fleet/ads-money-rules.ts, one line in alert-rules.ts, texts in fleet/locales/en.json,
+  test/fleet/ads-money-rules.test.ts
+
+## Do not change
+
+- `ads-rules.ts` (TADH).
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `noteFailure` for a change that ends `failed` for a class other than `rate`, `quota`, `auth`, `policy`; **a limit of one object
+  and `month_turn` are no failures**. More than 7 of one tenant stop that tenant's raises at that platform for 60 minutes, read from
+  its journal by the claim.
+- A managed account over `peak_minor` of the month: `ads_breaker_open(platform, tenant, 'over_limit')`, alarm `over_limit`. A
+  connected one only when all its active campaigns of the month were ours.
+- `advertising.sweep` every 30 minutes, without `due`: rows `sending` for 2 minutes, `ready` without a job, `next_watch_at` and
+  `next_at` in the past, proposals of 14 days, `ads_due` rows missing.
+- Alert rules for `pause_failed`, `over_limit`, `breaker`, `created_twice`, `feature_off_running` on the counts of today and
+  yesterday, in the form of `ADS_WRONG_ACCOUNT_RULE`.
+
+## Done when
+
+- the attack cases of group `others-money` are run
+- each thing the sweep repairs, planted
+- each rule opens and closes; texts say what staff do
+- `pnpm test packages/server-admin/test/fleet` passes
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch packages/server-admin/test/fleet` passes, and
+  so do the other commands of the plan for this step: `pnpm kpi:k1 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS24a` (the full `pnpm verify`; contract section 1) ends
+  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Closing the breaker by procedure (TADO).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. As one hostile tenant, stop the others. A reviewer does not run the
+full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS24a | second look at the breaker and the sweep (money path, isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS24a'` |
+```

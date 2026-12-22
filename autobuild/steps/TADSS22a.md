@@ -1,0 +1,74 @@
+# TADSS22a · Storing figures
+
+- Mark: free. It touches nothing of TADK (`@erp/ads`) or TADH (`advertising/transport/`, feature keys `advertising.*`, migrations
+  4100 and 4101), copies and guesses nothing of them, and leaves `main` of 22 December 2026 green on its own.
+- Beside: TADSS10a, TADSS12a, TADSS15a, TADSS19b.
+- Requirements: Q41.1119, Q41.1171. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1119 Q41.1171`
+
+## Outcome
+
+Pages of figures become rows; a reading counts only when it reached its end; and old figures are cleared without "everything ever
+spent" shrinking. How the pages are fetched comes later (TADSS22b).
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/db/migrations/tenant/4114_ads_figures.sql, 4110_ads_accounts.sql
+- packages/server/src/advertising/wire.ts (`WireFigure`), sync/pages.ts, core/clock.ts, accounts/rows.ts
+- packages/server/src/schedule/sweep.ts lines 160 to 250 (deleting in slices)
+
+## Owns
+
+- packages/server/src/advertising/sync/figures-store.ts, core/keep.ts
+- packages/server/test/advertising/sync/figures-store.test.ts, packages/server/test/advertising/keep.test.ts
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `beginRead(db, actor, { accountId, kind, from, to, levels, now })` takes the lease of `ads_reads` (`-- lease`), or goes on where a
+  stopped one was: the cursor holds `{ startedAt, from, to, levels, level, page }`. A second worker while the lease runs: null.
+- `storePage(tx, read, figures: WireFigure[])`: upsert by `(account, day, level, external_id)`, each row marked with the reading's
+  `startedAt` in `read_at`; the cursor moves in the same transaction. A currency is the account's by contract; an amount, view or
+  click that is negative, not whole or over the safe integers, a day outside `from` to `to`, or another level fails the reading:
+  nothing of the page is kept, `failures + 1`, `last_error` a code.
+- `completeRead(tx, read)`: for each level and day of the span, rows with an older `read_at` are set to 0 (they are gone at the
+  platform); then, and only for a reading that covered `from` = the first day not settled to today at level `campaign`,
+  `figures_read_at` = `startedAt` and `figures_through` = the last day over in the account's zone. **`startedAt` is the instant
+  before the first page was asked for, not the end.** A half reading changes neither.
+- It answers the campaign ids that have a figure and no row in `ads_objects`: the caller makes structure due.
+- `core/keep.ts`: `clearOld(db, actor, { now })`, slices of 1,000, answers `{ more }`: figures and changes older than 25 months,
+  reads 90 days, versions with their plan, plans 25 months after `ended`; never a change in `sending`, `unknown` or with `partial`.
+  Before figures of a day go, their `campaign` sum (at TikTok the `account` sum when it is higher) is added to
+  `spent_archived_minor` in the same transaction.
+- Nothing here knows settle hours (the kernel's): the first day not settled is an argument.
+
+## Done when
+
+- `figures-store.test.ts`: a reading in one go, stopped and resumed, taken over after the lease, two workers; a day that lost a row;
+  a correction; each broken figure; a half reading leaves both columns; 10^15 clicks; tenant B sees nothing
+- `keep.test.ts`: the sum of archive and rows is the same before and after each slice, also when it is killed between slices;
+  changes in flight stay
+- `free` passes
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/figures-store.test.ts
+  packages/server/test/advertising/keep.test.ts` passes, and so do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22a` (the full `pnpm verify`; contract section 1) ends
+  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Fetching, the days to read, booking (TADSS22b, TADSS22c); the daily job that calls `clearOld` (TADSS20b).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Find an order of events after which `figures_read_at` is later than
+the oldest figure it vouches for. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS22a | second look at `figures_read_at`, the archive of spending (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22a'` |
+```

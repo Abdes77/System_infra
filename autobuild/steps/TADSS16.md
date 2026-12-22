@@ -1,0 +1,76 @@
+# TADSS16 · Send and record
+
+- Mark: needs TADK and TADH. Exactly: `itemAfter` of `@erp/ads`; the door. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS:
+  names that differ from the specs") first; the merged code wins over this brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1152, Q41.1153, Q41.1155, Q41.1156, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req
+  Q41.1152 Q41.1153 Q41.1155 Q41.1156 Q41.1180`
+
+## Outcome
+
+A claimed change is sent without an open transaction and recorded with the budget days the guard needs; every error leads to the
+state the spec names.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/server/src/advertising/changes/{claim,journal,outside}.ts, core/{apply,outcome,objects}.ts, jobs.ts
+- packages/ads/src/item.ts
+- autobuild/specs/part-41/NOTES.md section 8, "From the running tracks": TADF, TADL, TADT, TADH
+
+## Owns
+
+- packages/server/src/advertising/changes/{apply-job,record,order}.ts, jobs.ts
+- packages/server/test/advertising/changes/{apply-job,record,order}.test.ts
+- packages/server/test/isolation-jobs/advertising-tads.ts: this job
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- Job `advertising.apply` (`automation`): one tenant's changes one after another in the order of Q41.1156; 17 seconds left for a
+  request, else `again`; `next_at` of waiting and unknown rows by `runAt`.
+- `record.ts`: one transaction with the locks of the claim. `days`, `since` with `endDayMoved`, `edits` only from `itemAfter(item,
+  action, { sentAt, confirmedAt, platform, timeZone })`; it writes `budget_since`, `budget_previous_max`, `end_day_moved`,
+  `ads_budget_days`. When it fails the row stays `sending`.
+- **Meta's first `set_account_cap`** takes `spentMinor` from our own figures (campaign sums of the account plus
+  `spent_archived_minor`), never from `getAccount`, which answers `cap: null` and says nothing about spending (NOTES, TADF).
+- **LinkedIn's `DATE_TOO_EARLY`** on a create that starts today (nothing was made): a `done` entry `start_day` with tomorrow in the
+  account's zone is stored and the change is `again`; a second time it is `failed`, `start_too_early`, without the alarm
+  `our_mistake`. The key does not change.
+- Errors as Q41.1155. A limit of one object (TADSS10b) waits as `edit_rate` and stops nothing else. A stop answered `unknown` is
+  sent again at once, then every minute (TADSS19c).
+- `month_turn` rows are taken again at their `next_at` and pass the whole claim.
+- `set_status active` of a new campaign waits for every create under it and fails with `nothing_to_show` without an ad.
+
+## Done when
+
+- on all five simulated platforms: a plan's changes in order, each fate, each error class; the mirror equals the platform after
+  every step
+- the budget days after a raise at 23:50 local, a cut, an end day moved at Google (`end_day_moved` true) and a second budget change
+  (false)
+- the first cap of an account with 12,345 spent and one with archived spending
+- `DATE_TOO_EARLY` at LinkedIn: created once, starting tomorrow; twice refused: `failed`
+- a tenant with 300 changes: slices, no change sent twice
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes` passes, and so do the other commands of the
+  plan for this step: `pnpm kpi:k1 --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS16` (the full `pnpm verify`; contract section 1) ends with
+  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Unknown answers (TADSS17).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. For every line of Q41.1155 ask: can money be spent that no row
+counts? A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS16 | second look at sending and recording a change (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS16'` |
+```

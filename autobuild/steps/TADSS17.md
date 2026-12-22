@@ -1,0 +1,63 @@
+# TADSS17 · Doubt
+
+- Mark: needs TADK and TADH. Exactly: the door's fates through TADSS08a and b; `getObject`, `findByMarker` of the simulated wires.
+  Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this
+  brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1154, Q41.1192. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1154 Q41.1192`
+
+## Outcome
+
+A lost answer is cleared up by reading back, never by hoping, and a killed process leaves nothing that is not found again.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- docs/design/part-41.md lines 236 to 255
+- packages/server/src/advertising/changes/{apply-job,record}.ts, core/{apply,steps}.ts, sync/pages.ts
+
+## Owns
+
+- packages/server/src/advertising/changes/read-back.ts
+- packages/server/test/advertising/changes/{read-back,kill-points}.test.ts, kill-child.ts
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `marker`, `value`, `repeat` as Q41.1154. The kept one of several is the oldest; the others get safety changes `removed`.
+- **TikTok**: `set_budget` on an ad group is read back also after an ok answer, before it is recorded; a stop that is `unknown` is
+  sent again, not read first. A budget the answer leaves unknown stays unknown: `unknown`, tried again, alarm after 24 hours.
+- "Equal within one whole unit downwards" is for currencies whose budget Meta reads back rounded; a value read back **higher** than
+  sent is `changed_outside`.
+- `kill-points.test.ts`: a child process killed with `SIGKILL` at each of the seven points of Q41.1192, then the jobs run to the
+  end: created twice 0, applied twice 0, lost 0.
+
+## Done when
+
+- each `after` with found, not found once, not found twice at 59 and 61 seconds, two found, a half list
+- the seven kill points, each with one and with two workers
+- 5 attempts, then `failed` and `gave_up`; read-back that fails for 24 hours alarms
+- the attack cases about lost answers are run
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes` passes, and so do the other commands of the
+  plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS17` (the full `pnpm verify`; contract section 1) ends with
+  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- 1,000 random runs (TADSS29b).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Make the server create a campaign twice. A reviewer does not run the
+full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS17 | second look at reading back (a change sent twice or lost) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS17'` |
+```

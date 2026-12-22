@@ -1,0 +1,68 @@
+# TADSS29a · KAD2: histories through the real pipeline
+
+- Mark: needs TADK and TADH. Exactly: `packages/ads/test/kad1/{history,pipeline}.ts` and its checks; `createSimPlatform`. Read what
+  TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+- Beside: one step at a time, unless the chain session decides otherwise.
+- Requirements: Q41.1191. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1191`
+
+## Outcome
+
+1,000 generated stories of a tenant run through the real claim, record, jobs, tables and watchdog, and no month passes its limit and
+no managed spending the money received.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/ads/test/kad1/{history,pipeline,worker}.ts and the checks of Q41.129; tools/kpi/ads-kernel.mjs
+- tools/kpi/{lib,limits,limits-child,suite}.*; packages/db/src/testing.ts (`createFromScratchTemplate`)
+- packages/server/test/advertising/sim/
+
+## Owns
+
+- tools/kpi/ads-server.mjs, tools/kpi/ads-server-run.ts, packages/server/test/advertising/histories/*.json,
+  packages/server/test/advertising/histories.test.ts
+- any file of the track, to mend a defect
+- docs/HOWTO.md: "Read a failing KAD2 history"
+
+## Do not change
+
+- `packages/ads/**`. The generator is imported by relative path; if the import check refuses, report it and copy nothing.
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `--only KAD2 [--histories n] [--seed n] [--plant <name>|all] [--gate]`; one scratch database per child, 4 children, every child
+  and database removed also after a failure; at most 45 minutes. The shares of Q41.1191 and each crash point must occur, else the
+  run fails.
+- The seven planted faults of the spec, and one from NOTES: `meta_object_rate` (613/1487632 given to `noteRate`): found as a pause
+  that comes too late.
+- Accounts in two months, end days moved at Google, unlisted TikTok spending and Meta's object limits occur in the histories (print
+  the counts).
+- A failing history is shrunk, printed, kept in `histories/` and run by `pnpm test`. A defect is mended in the product, never in the
+  check.
+
+## Done when
+
+- `node tools/kpi/ads-server.mjs --only KAD2 --gate`: 0 violations, the seed and shares printed
+- `… --plant all --gate`: every fault found
+- `histories.test.ts` runs the kept ones in under 5 s each
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/histories.test.ts` passes, and so do the other
+  commands of the plan for this step: `node tools/kpi/ads-server.mjs --only KAD2 --plant all --gate`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
+  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS29a` (the full `pnpm verify`; contract section 1) ends
+  with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- Killed processes (TADSS29b).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Plant a fault of your own and see whether it is found. A reviewer
+does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS29a | second look at the proof KAD2 (independent review done on Opus at high) | `git log --oneline --grep '^TADSS29a'` |
+```
