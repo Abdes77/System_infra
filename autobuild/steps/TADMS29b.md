@@ -3,7 +3,6 @@
 - Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
   Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1282. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1282`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -12,7 +11,7 @@ paid in, none lies unseen, no account starves, and each of twelve planted faults
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 8`
 - with `req`: Q41.1282, Q41.1240 to Q41.1243, and the row KAD22
 - `tools/kpi/ads-managed.mjs`, `tools/kpi/ads-managed-run.ts` (TADMS29a)
 - `packages/server/test/advertising/managed/model/` (TADMS20b), `packages/server/test/advertising/managed/sim/`

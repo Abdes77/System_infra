@@ -4,7 +4,6 @@
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1262, Q41.1266, Q41.1260. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1262 Q41.1266
   Q41.1260`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -13,7 +12,7 @@ the customer's money become tasks.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 8`
 - with `req`: Q41.1262, Q41.1260, Q41.1266 (the row `invoices.*`)
 - `packages/server/src/advertising/funds/index.ts` and the files it exports (`ledgerSpendOf`, `setFundsAlarm`); TADY's
   `funds.compare` in `packages/server-admin/src/procedures/advertising/funds.ts`

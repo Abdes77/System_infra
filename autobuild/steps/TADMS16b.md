@@ -3,7 +3,6 @@
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1234. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1234`.
-- Beside: one at a time of TADMS07, TADMS09b, TADMS18c.
 
 ## Outcome
 
@@ -12,7 +11,8 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.4 6.5
+  6.10 6.18 8`
 - with `req`: Q41.1234 in full, twice; Q41.1231, Q41.1232
 - autobuild/specs/TADI/SPEC.md, Q41.1604, Q41.1613 to Q41.1615; when Q41.1615 is not in that file: `git show
   origin/claude/friendly-knuth-ssi1kl:autobuild/specs/TADI/SPEC.md`
@@ -39,6 +39,8 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 - `page-proof-rules.ts`, pure, takes the columns and `now`: `afterSignIn`, `afterStaff`, `afterListWithout`, `afterChange` (each
   answers the columns to write) and `proofOf(columns, now)` → `PageProof | null`. The chain, the gap of 48 hours and "each proof is
   judged alone" stand here and nowhere else.
+- **A proof is written only `where identity_id =` the id the list was asked for**: a Page replaced while the list was read gets no
+  proof of the old one.
 - `page-proof.ts`: `pageProof(db, input)` word for word, with `after`; the lease (`identity_lease_until`), the 17 seconds, never
   inside a transaction; all working connections, the one of `identity_signed_by` first; a list that breaks off makes the whole
   answer unclear. The job: every 20 hours, hourly after a failure, at once after a change, before the first use.
@@ -60,7 +62,7 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 - `page-proof-rules.test.ts`: every sentence under "Proved", "The chain" and "A lead is judged by its own time" has a case at its
   exact border (48 hours, 180 days), and the eight cases of "Who connects it" as columns over time
 - `page-proof.test.ts`: two sign-ins, one breaks off, one loses the Page; `after` with two callers at once sends one list; staff
-  first and a sign-in later; 30 and 14 days
+  first and a sign-in later; the Page replaced while its list is read; 30 and 14 days
 - `page-lost.test.ts`: each step failing alone; another account of the tenant names the Page; the Page named anew opens the account
   again, a stop by staff stays
 - `attacks --step TADMS16b` and `connects tadi` pass

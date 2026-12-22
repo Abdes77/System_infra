@@ -3,8 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1243. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1243`.
-- Beside: one at a time of TADMS02a, TADMS01a, TADMS03, TADMS15a, TADMS04, TADMS13a, TADMS20a, TADMS05, TADMS06a, TADMS11a,
-  TADMS12a, TADMS13b. Beside a database step (TADMS03, TADMS04, TADMS05): no full run while that one is open (contract section 3).
+- Beside: TADMS05a
 
 ## Outcome
 
@@ -13,9 +12,9 @@ and what may still lie at a closed account are fixed as rules that can be checke
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4
+  7.deposit-amount 7.deposit-loss 8`
 - with `req`: Q41.1243, Q41.1202 (the deletion), Q41.1253
-- section 7 of the contract file, `deposit-loss.ts`
 - `packages/server/src/advertising/managed/deposit-amount.ts` (TADMS18a)
 - `packages/server/test/advertising/managed/{expected/money.json,attacks/money-4.json,attacks/money-6.json}`
 
@@ -46,15 +45,17 @@ and what may still lie at a closed account are fixed as rules that can be checke
 
 ## Done when
 
-- `deposit-loss.test.ts`: each sentence of Q41.1243 on amounts and of Q41.1202 on what may lie there has a case; the losses of
-  timelines 4 and 6
+- every `back` of `money.json` passes unchanged; `deposit-loss.test.ts`: each sentence of Q41.1243 on amounts and of Q41.1202 on
+  what may lie there has a case; the losses of timelines 4 and 6
 - properties, seeded: losses never above `lossRoom` after a reversal; writing off and reversing by the same amount restores `putIn`;
   `leftMinor` 0 only with the three conditions or when nothing was put in above spending
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs
   contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/deposit-loss.test.ts`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS18b`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS18b` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a worktree (contract section 3) you do not run `save`**: the
+  orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS18b --report` when your work is joined. Only when you are told
+  to work on in the main checkout do you run `node autobuild/steps/tadm-checks.mjs save TADMS18b` yourself, last, and copy its line
+  `Verify: exit 0 in <s> s`
 
 ## Out of scope
 

@@ -3,7 +3,7 @@
 - Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
   Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1206, Q41.1203. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1206 Q41.1203`.
-- Beside: one at a time of TADMS07, TADMS11b, TADMS12b.
+- Beside: TADMS11b
 
 ## Outcome
 
@@ -12,7 +12,8 @@ kernel's list.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.14 7.rules
+  7.deposit-match 8`
 - with `req`: Q41.1206, Q41.1203
 - `packages/server/src/advertising/wire.ts` (`WireManager`, `WireOperation`, `Paged`), `packages/server/src/advertising/binding.ts`
   (a registration that throws at start-up)
@@ -30,8 +31,8 @@ kernel's list.
 
 ## Interfaces and what is settled
 
-- `ManagedExtras` word for word; `listTransfers` answers `TransferEntry` of `deposit-match.ts` instead of a second type.
-  `managedExtrasOf(platform)`; a reset for tests that throws outside `APP_ENV=test`.
+- `ManagedExtras` word for word; `listTransfers` answers `TransferEntry` of `deposit-match.ts`, `transfer` included (contract
+  section 6, point 14), instead of a second type. `managedExtrasOf(platform)`; a reset for tests that throws outside `APP_ENV=test`.
 - Two registrations of one platform throw. `mayUse(platform, name)`: a wire with `moveBalance` or `closeAccount` and no `targetOf`:
   these two answer `not_available`.
 - `rules.ts`: `PLATFORM_RULES` `satisfies` a record over the kernel's `AdsPlatform` without `amazon`; a test compares `identity`
@@ -45,12 +46,14 @@ kernel's list.
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
   packages/server/test/advertising/managed/extras.test.ts packages/server/test/advertising/managed/rules.test.ts`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS06b`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS06b` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a worktree (contract section 3) you do not run `save`**: the
+  orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS06b --report` when your work is joined. Only when you are told
+  to work on in the main checkout do you run `node autobuild/steps/tadm-checks.mjs save TADMS06b` yourself, last, and copy its line
+  `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
-- Who calls the extras (TADMS09a); TikTok's registration (TADT2).
+- Who calls the extras (TADMS09); TikTok's registration (TADT2).
 
 ## Review
 

@@ -4,7 +4,6 @@
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1201, Q41.1202, Q41.1211. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1201 Q41.1202
   Q41.1211`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -12,7 +11,7 @@ Every finding of review 1 is mended at its cause and kept from coming back by it
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 6.1 8`
 - autobuild/reports/TADMS10.md, `Findings:`
 - `packages/server/test/advertising/managed/review-1.test.ts` and the cases with `step` `TADMS10r`
 - the files the findings name
@@ -21,8 +20,10 @@ Every finding of review 1 is mended at its cause and kept from coming back by it
 
 - `packages/server/src/advertising/managed/`, `packages/server/test/advertising/managed/`
 - `packages/db/migrations/tenant/4120_ads_managed.sql`,
-  `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks,4124_ads_clock}.sql`, `packages/db/test/`, `packages/db/src/`
+  `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks,4123_ads_daily_look,4125_ads_clock}.sql`, `packages/db/test/`,
+  `packages/db/src/`
 - `packages/server/test/isolation/`, `packages/server/test/isolation-inputs/`
+- `packages/server/src/advertising/transport/accounts.ts` (our three rows), `packages/server/test/advertising/transport/`
 
 ## Do not change
 
@@ -36,8 +37,8 @@ Every finding of review 1 is mended at its cause and kept from coming back by it
 ## Interfaces and what is settled
 
 - Each finding, MUST and SHOULD: mended with a test that fails without the repair, or refused with the reason from the spec in
-  `docs/DECISIONS.md`. No finding: say so; the step then only runs its checks.
-- A mistake in one of our migrations: contract section 5. A function that needs TADS's clock check goes into `4124_ads_clock.sql`
+  `docs/DECISIONS.md`. No finding: one line in `docs/DECISIONS.md` that says so; the step then only runs its checks.
+- A mistake in one of our migrations: contract section 5. A function that needs TADS's clock check goes into `4125_ads_clock.sql`
   with `create or replace`.
 
 ## Done when

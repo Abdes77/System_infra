@@ -4,7 +4,6 @@
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1270, Q41.1272, Q41.1283. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1270 Q41.1272
   Q41.1283`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -13,7 +12,7 @@ app's normal pages do not feel it.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 8`
 - with `req`: Q41.1283, Q41.1270, Q41.1272, and the rows KAD23, KAD24
 - `tools/kpi/ads-managed.mjs`, `tools/kpi/ads-managed-run.ts`; `tools/kpi/{fleet,limits}.mjs`, `tools/perf/fleet-seed.ts`; TADS's
   KAD11 and KAD12 in `tools/kpi/ads-server-run.ts`

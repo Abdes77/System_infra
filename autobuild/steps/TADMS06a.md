@@ -4,8 +4,7 @@
   (contract section 2).
 - Requirements: Q41.1203, Q41.1204, Q41.1205. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1203 Q41.1204
   Q41.1205`.
-- Beside: one at a time of TADMS02b, TADMS01a, TADMS15a, TADMS18a, TADMS13a, TADMS18b, TADMS20a, TADMS05, TADMS20b, TADMS12a. Beside
-  a database step (TADMS03, TADMS04, TADMS05): no full run while that one is open (contract section 3).
+- Beside: TADMS01a
 
 ## Outcome
 
@@ -14,10 +13,9 @@ setting nothing opens and no money moves.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 7.rules 8`
 - with `req`: Q41.1203, Q41.1204, Q41.1205
 - `packages/db/migrations/platform/4121_ads_slots.sql` and `ads_managed_setting` in `packages/db/src/platform-api.ts` (TADMS04)
-- section 7 of the contract file, `rules.ts`
 - Microsoft's documentation of `Customer.Industry` (learn.microsoft.com, Customer Management service) for the 20 values; when it
   cannot be reached, `git show origin/claude/final-build-tadb:packages/ads-wire-microsoft/src/manager.ts`, the constant `TRADES`
   (read only)

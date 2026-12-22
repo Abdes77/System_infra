@@ -3,9 +3,6 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1220. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1220`.
-- Beside: one at a time of TADMS02b, TADMS01a, TADMS15a, TADMS18a, TADMS04, TADMS18b, TADMS20a, TADMS05, TADMS06a, TADMS20b,
-  TADMS11a, TADMS12a, TADMS13b. Beside a database step (TADMS03, TADMS04, TADMS05): no full run while that one is open (contract
-  section 3).
 
 ## Outcome
 
@@ -14,7 +11,8 @@ at the same moment cannot both succeed.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.17 6.18
+  8`
 - with `req`: Q41.1220
 - `packages/db/migrations/tenant/4120_ads_managed.sql` (TADMS03)
 - `packages/server/src/connectors/oauth/store.ts` (rows of a tenant table, camel case, `commitChange`)
@@ -42,18 +40,21 @@ at the same moment cannot both succeed.
   round and attempt, nothing else. Event topic `advertising.request.changed` with `{ platform, state, reason }`; the event of
   Q41.1222 is TADMS13c's.
 - `newRequest(tx, { platform, marker, wantedBy, now })` writes the first row with an `account_id` of `newId()`; `beginAgain(tx, …)`
-  raises `round`, takes the new `marker` and a new `account_id`. The marker is an argument, because it comes from the kernel
-  (TADMS13c).
+  begins a new round and keeps and clears exactly the columns of contract section 6, point 17; `claimColumns(now)` gives what a
+  claim sets back (the same point). The marker is an argument, because it comes from the kernel (TADMS13c).
 - `barred_at`: exactly the rules of Q41.1220 (who sets it, only `wantAccount` clears it, a leaving after `leaveAfterDays` does not
   set it).
 - `reasons.ts`: the list of reasons in the order of the spec, which are *hand*, and `firstReason(facts)` with `facts` one boolean
-  per reason: the first that holds, or null. Which facts hold is TADMS13c's.
+  per reason: the first that holds, or null. Which facts hold is TADMS13c's. `reason_since` is set when the reason changes, and only
+  then.
 
 ## Done when
 
 - `request.test.ts`: every row of the table; every other pair refused; two connections that move one row at once, one succeeds, 50
   rounds; `attempt` counts only what was sent; tenant B reads and moves nothing of A
 - `barred_at` in each way out and back
+- `beginAgain` on an old row in which **every** column is filled: each column of the table is checked, kept or cleared; a column
+  added later without an entry makes the test fail; a second attempt starts with `paused_seconds` 0
 - `reasons.test.ts`: the order; each reason alone; none
 - `attacks --step TADMS13a` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs

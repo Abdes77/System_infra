@@ -3,8 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1217. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1217`.
-- Beside: one at a time of TADMS01a, TADMS15a, TADMS18a, TADMS13a, TADMS18b, TADMS20a, TADMS05, TADMS20b, TADMS11a, TADMS12a. Beside
-  a database step (TADMS03, TADMS04, TADMS05): no full run while that one is open (contract section 3).
+- Beside: TADMS11a
 
 ## Outcome
 
@@ -13,7 +12,8 @@ and which accounts are opened, never more than there are places.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 7.rules
+  7.choose-rules 8`
 - with `req`: Q41.1217, points 2, 4 and 5
 - `packages/server/test/advertising/managed/expected/{choice.json,read.ts}` (TADMS02b)
 - `packages/server/src/advertising/managed/rules.ts` (TADMS06a)
@@ -32,15 +32,13 @@ and which accounts are opened, never more than there are places.
 
 ## Interfaces and what is settled
 
-- Pure: no database, no clock, no name of another track. One input object: the tenant's state, `only`, the provider's list or null
-  with the time since when it is null, `now`, and per platform `{ canOpen, request: { accountId, state, reason, waitingSince,
-  passedOverAt, wantedBy, barredAt } | null, connectedAccountId, managedAccountId }`.
+- Pure: no database, no clock, no name of another track. Input and output are the types of contract section 7 (`choose-rules.ts`),
+  the same that `choice.json` uses.
 - `platformStates(input)` → the entries of point 2 (`ready`, `preparing`, `not_possible`; the rest left out), with who is passed
-  over and since when: 24 hours for `slot`, `quota`, `manager`, `by_hand` or a staff task, 7 days for a task of the tenant; when
-  every platform that can be opened is passed over, none counts as passed over.
-- `accountsToOpen(input)` → `{ open, places, filled, begin, leave, notPossible, nothingToOpen }` by points 4 and 5.
-  `mayStillSend(input, platform)` is the test the claim makes again under its locks: a request that nobody asked for with
-  `wantAccount` goes only while `filled` < `places`.
+  over and since when: 24 hours for `slot`, `quota`, `manager`, `by_hand` or `waitsFor` `staff`, 7 days for `waitsFor` `tenant`,
+  from `waitingSince`; when every platform that can be opened is passed over, none counts as passed over.
+- `accountsToOpen(input)` by points 4 and 5. `mayStillSend(input, platform)` is the test the claim makes again under its locks: a
+  request that nobody asked for with `wantAccount` goes only while `filled` < `places`.
 - Whether a platform **can** be opened, and everything that reads a row or asks the kernel, is TADMS13c.
 
 ## Done when
@@ -51,8 +49,10 @@ and which accounts are opened, never more than there are places.
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs
   contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/choose-rules.test.ts`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS13b`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS13b` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a worktree (contract section 3) you do not run `save`**: the
+  orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS13b --report` when your work is joined. Only when you are told
+  to work on in the main checkout do you run `node autobuild/steps/tadm-checks.mjs save TADMS13b` yourself, last, and copy its line
+  `Verify: exit 0 in <s> s`
 
 ## Out of scope
 

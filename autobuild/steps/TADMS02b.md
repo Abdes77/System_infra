@@ -4,8 +4,7 @@
   (contract section 2).
 - Requirements: Q41.1217, Q41.1240, Q41.1282. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1217 Q41.1240
   Q41.1282`.
-- Beside: one at a time of TADMS02a, TADMS01a, TADMS03, TADMS15a, TADMS04, TADMS13a, TADMS05, TADMS06a, TADMS11a, TADMS12a. Beside a
-  database step (TADMS03, TADMS04, TADMS05): no full run while that one is open (contract section 3).
+- Beside: TADMS02a
 
 ## Outcome
 
@@ -14,10 +13,10 @@ timelines are written down with their results, worked out by hand from the spec 
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
-- section 7 of the contract file (the names of the amounts)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4
+  7.deposit-amount 7.deposit-loss 7.choose-rules 8`
 - with `req`: Q41.1217, Q41.1220 (the reasons), Q41.1240 to Q41.1243, Q41.1282 (the six timelines)
-- autobuild/specs/part-41/NOTES.md, the entry "TADM's spec after its second check" (what was wrong in the first version)
+- `grep "^- TADM.s spec after its second check" autobuild/specs/part-41/NOTES.md` (what was wrong in the first version)
 
 ## Owns
 
@@ -31,12 +30,11 @@ timelines are written down with their results, worked out by hand from the spec 
 
 ## Interfaces and what is settled
 
-- `expected/choice.json`: 12 tenants, each `{ id, why, given, expect }`. `given`: state of the tenant, `only`, the provider's list
-  or null and since when, per platform whether it can be opened, its request (state, reason, waiting since, asked by hand, barred),
-  a managed or connected account. `expect`: state per platform, the list to open, `places`, `filled`, which are passed over, the
-  need `platform_not_possible` and the task `nothing_to_open`. Among them, with the next answer after the change: Google full for a
-  month; `opening.google` set after Microsoft was opened; a manager that must sign in again while an account is `made`; a connected
-  account; a request that ends (`left`) instead of a second account.
+- `expected/choice.json`: 12 tenants, each `{ id, why, given, expect }`. `given` is a `ChoiceInput`, `expect` a `Choice` and the
+  `states` and `passedOverAt` of `platformStates`, with exactly the members of contract section 7 (`choose-rules.ts`), `now` and
+  `waitsFor` among them. Among them, with the next answer after the change: Google full for a month; `opening.google` set after
+  Microsoft was opened; a manager that must sign in again while an account is `made`; a connected account; a request that ends
+  (`left`) instead of a second account.
 - `expected/money.json`: 30 states, each with the members of section 7 as `given` and `putIn`, `free`, `month`, `in` (`amountIn`),
   `held` and, where one is due, `back` as `expect`, and a `why` that shows the sum. Among them: the worked states of Q41.1240 ("The
   other platforms must see the money too": Google may still cost 100 and not 200; TikTok may start again with a worst case of 200;

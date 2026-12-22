@@ -3,8 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1240. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1240`.
-- Beside: one at a time of TADMS02a, TADMS01a, TADMS03, TADMS15a, TADMS04, TADMS13a, TADMS05, TADMS06a, TADMS11a, TADMS12a,
-  TADMS13b. Beside a database step (TADMS03, TADMS04, TADMS05): no full run while that one is open (contract section 3).
+- Beside: TADMS03
 
 ## Outcome
 
@@ -13,9 +12,9 @@ never more than was paid in, whatever is late or unknown.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.9
+  7.deposit-amount 8`
 - with `req`: Q41.1240
-- section 7 of the contract file, `deposit-amount.ts`
 - `packages/server/test/advertising/managed/expected/{money.json,read.ts}` (TADMS02b)
 - `git show origin/claude/final-build-tady:pnpm-workspace.yaml` and `git show origin/claude/final-build-tady:tools/checks/pins.mjs`,
   the lines on `fast-check` (read only)
@@ -50,17 +49,19 @@ never more than was paid in, whatever is late or unknown.
 
 ## Done when
 
-- all thirty states of `money.json` pass unchanged
+- all thirty states of `money.json` pass unchanged, but for their members `back` (TADMS18b)
 - properties, seeded: raising any amount in doubt never lowers `putIn` or raises `amountIn`; `putIn` never below `spentMinor`; after
   `amountIn`, `putIn` plus the costs of the others is at most what was received (I1); one row more that is `failed` by `answer`
   changes nothing; a gap of an old month does not lower a new month
 - `pnpm check:licences` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs
-  contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/deposit-amount.test.ts`, `pnpm
-  install --frozen-lockfile`, `pnpm check:licences`
+  contract`, `pnpm install --frozen-lockfile`, `node autobuild/steps/tadm-checks.mjs tests
+  packages/server/test/advertising/managed/deposit-amount.test.ts`, `pnpm check:licences`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS18a`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS18a` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a worktree (contract section 3) you do not run `save`**: the
+  orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS18a --report` when your work is joined. Only when you are told
+  to work on in the main checkout do you run `node autobuild/steps/tadm-checks.mjs save TADMS18a` yourself, last, and copy its line
+  `Verify: exit 0 in <s> s`
 
 ## Out of scope
 

@@ -3,8 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1284. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1284`.
-- Beside: one at a time of TADMS02b, TADMS01a, TADMS03, TADMS18a, TADMS18b. Beside a database step (TADMS03, TADMS04, TADMS05): no
-  full run while that one is open (contract section 3).
+- Beside: TADMS02b
 
 ## Outcome
 
@@ -13,12 +12,12 @@ must follow, before the code. Later steps run the cases; at acceptance none may 
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 8`
 - docs/design/part-41.md lines 919 to 956 (10.1)
 - with `req`: Q41.1284, Q41.1210, Q41.1211, Q41.1216, Q41.1220, Q41.1223, Q41.1224, Q41.1226, Q41.1227, Q41.1230 to Q41.1234,
   Q41.1253, Q41.1260, Q41.1265, Q41.1266
 - `packages/server/test/isolation/part-14.test.ts` (how a suite of numbered attack cases reads)
-- `autobuild/plan.json`: ids and titles of the steps
+- `node autobuild/steps/tadm-checks.mjs steps`: ids and titles; a star marks the steps whose gate runs `attacks --step`
 
 ## Owns
 
@@ -37,9 +36,9 @@ must follow, before the code. Later steps run the cases; at acceptance none may 
   `M<point>-<n>`. `given` and `attempt` are concrete (tenants T1 and T2, platform, ids, instants), so that a builder can set them up
   without asking. `expect` can be checked: answer code, rows, requests sent, task or alarm code.
 - `step` is the first step that can really run the case and whose checks in `autobuild/plan.json` have `attacks --step <its id>`;
-  `attacks --complete` refuses any other. A case that needs only a database function goes to TADMS04 or TADMS05; a rule without a
-  platform to TADMS11a, TADMS12a or TADMS13a; one with a platform to a step after TADMS08b; the proof of a Page to TADMS16b;
-  invoices to TADMS25.
+  `attacks --complete` refuses any other. A case that needs only a database function goes to TADMS04, TADMS05a or TADMS05b; a rule
+  without a platform to TADMS11a, TADMS12a or TADMS13a; one with a platform to a step after TADMS08b; the proof of a Page to
+  TADMS16b; invoices to TADMS25.
 - The five and the three further cases at the end of Q41.1234 ("Who connects it") need TADI too. Write them in `pages` as cases
   about what `pageProof` answers at each time, which TADMS16b can run alone; the test through both tracks is not one of these cases.
 - `cases.ts` exports `managedCase(id): ManagedCase` (an unknown id throws) and the type. A test runs a case by calling it with the
@@ -59,8 +58,10 @@ must follow, before the code. Later steps run the cases; at acceptance none may 
   contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/attacks/cases.test.ts`, `node
   autobuild/steps/tadm-checks.mjs attacks --complete`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS02a`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS02a` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`, `Left out:`
+  exit 0; the report has the lines `Rule 14:`, `Provides:`, `Left out:`. **In a worktree (contract section 3) you do not run
+  `save`**: the orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS02a --report` when your work is joined. Only when
+  you are told to work on in the main checkout do you run `node autobuild/steps/tadm-checks.mjs save TADMS02a` yourself, last, and
+  copy its line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 

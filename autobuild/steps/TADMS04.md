@@ -3,8 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1202, Q41.1227. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1202 Q41.1227`.
-- Beside: one at a time of TADMS02b, TADMS01a, TADMS15a, TADMS18a, TADMS13a, TADMS18b, TADMS20a, TADMS20b. While this step is open
-  the other one makes no full run (contract section 3).
+- Beside: TADMS20a
 
 ## Outcome
 
@@ -14,7 +13,7 @@ stored in one table.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 5 6.1 6.15 8`
 - docs/HOWTO.md: "How to add a definer function", "Add a table that names a tenant outside schema tenant"
 - `packages/db/migrations/platform/3722_schedule_hook_routes.sql` (the pattern), `packages/db/test/schedule-routes.test.ts`, and
   `schedule_route_*` in `packages/db/src/platform-api.ts`, `packages/db/src/contract.ts`,
@@ -45,9 +44,9 @@ stored in one table.
   another track. `tenant_id` references `platform.tenants (id)`.
 - Functions in `platform_api`, for `erp_client` and `erp_admin`: `ads_slot_take(p_platform, p_tenant_id, p_by_hand, p_now)` →
   `taken`, `wait`, `shut`; `ads_slot_used(p_platform, p_tenant_id, p_external_id, p_now)` → boolean; `ads_slot_extra(p_platform,
-  p_external_id, p_now)`; `ads_slot_free(p_platform, p_tenant_id, p_now)`; `ads_need_put(p_platform, p_tenant_id, p_minor, p_now)`;
-  `ads_need_sum(p_platform)` → bigint; `ads_managed_setting(p_key)` → jsonb or null. `p_now`: contract section 6, point 1. The typed
-  methods take the platform as `string`.
+  p_external_id, p_now)`; `ads_slot_free(p_platform, p_tenant_id, p_now)`; `ads_slots_waiting(p_platform, p_now)` → how many wait,
+  by the 36 hours; `ads_managed_setting(p_key)` → jsonb or null. `p_now`: contract section 6, point 1. The typed methods take the
+  platform as `string`.
 - The rule of Q41.1227 word for word: the advisory lock per platform; `held` answers `taken` at once; `asked_at` never moves;
   waiting rows count for 36 hours after `seen_at`; the lower of the two rooms. The defaults of the row `slots` of Q41.1203 and which
   platform's slots are `reusable` stand in the function as constants; TADMS06a compares them with `rules.ts`.
@@ -57,6 +56,11 @@ stored in one table.
   the id stays blocked and counted. **What Q41.1202 says about `left_minor` and `money_left` is TADMS23b's**, because it needs
   TADS's figures: leave one comment there.
 - `RESTORE_OUTSIDE`: `keep` with a reason for both tables.
+- **A slot in doubt** (contract section 6, point 15): `used` with a null `external_id` and a null `tenant_id` is a legal row,
+  several may exist, and it counts under the limit. TADMS23b writes it.
+- `ads_slot_extra`, `ads_slots_waiting` and `ads_managed_setting` take no tenant id: they go into `ACROSS_TENANTS`, each with a
+  hand-written, rolled-back case in `packages/server/test/isolation/platform-api.test.ts` (an extra slot names no tenant and blocks
+  the id for all; the number says nothing of who waits; a setting holds no tenant's data).
 - **Time in the tests:** pass `p_now` and move it; no sleeping. A file that counts all slots of a platform or writes a setting works
   in a scratch database (contract section 4).
 
@@ -65,7 +69,8 @@ stored in one table.
 - both `db:migrate` commands run twice without a change
 - `ads-slots.test.ts`: 50 callers on 50 connections for the last place, one gets it; the oldest first under both limits; a tenant
   that stopped asking 37 hours ago holds nobody up; a place given back and taken again; Google's freed slot counts no more, Meta's
-  does; `by_hand` over the limits; no setting: `shut`
+  does; `by_hand` over the limits; no setting: `shut`; `ads_slots_waiting` leaves out who stopped asking; two slots in doubt without
+  id and tenant count
 - an id used once is refused for another tenant, also after `deleteTenant` of the first; the deletion of A leaves B's rows
 - each function with a foreign, unknown and deleted tenant; `erp_client` gets 42501 on both tables
 - `attacks --step TADMS04`, `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
@@ -81,7 +86,7 @@ stored in one table.
 
 ## Out of scope
 
-- Tasks, invoice lines and the functions of the daily look (TADMS05); `settings.ts` (TADMS06a).
+- `ads_need_put`, `ads_need_sum` (TADMS05b; their columns stand in 4121); tasks (TADMS05a); `settings.ts` (TADMS06a).
 
 ## Review
 

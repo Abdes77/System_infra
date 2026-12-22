@@ -3,7 +3,6 @@
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1242. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1242`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -12,7 +11,8 @@ silence is never taken for proof.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.14
+  7.look-times 7.deposit-match 8`
 - with `req`: Q41.1242
 - `packages/server/src/advertising/managed/{deposit-match,look-times,deposit-store,deposit-job,find}.ts`
 - `packages/server/src/advertising/sync/pages.ts`
@@ -31,15 +31,17 @@ silence is never taken for proof.
 ## Interfaces and what is settled
 
 - The list is read with `readPages`; only a complete read is matched, all of it in one transaction with the rows locked;
-  `transfers_read_at` is the instant the read began.
-- `settleDeposit(tx, { depositId, was, note })` for the staff (TADMS27), with `failed_how` `staff`.
+  `transfers_read_at`, and for a read of 35 days `transfers_long_read_at`, is the instant the read began. An entry that
+  `matchTransfers` calls `outside` is inserted with its `transaction_id`, so that the next read knows it.
+- `settleDeposit(tx, { depositId, was, note })` for the staff (TADMS27), with `failed_how` `staff` and the column `note`.
 - An entry without a row: `outside`, `done`, the task with the external id as subject. The time without a permitted read goes to
   `paused_seconds`.
 
 ## Done when
 
 - `deposit-find.test.ts`: the timelines 1, 2, 3 and 5 through database and simulator; a list that breaks off concludes nothing; an
-  entry of another account in the list is not used and raises the alarm; two readers at once
+  entry of another account in the list is not used and raises the alarm; the same list read twice inserts nothing; an entry of an
+  unclear type becomes `outside`; two readers at once
 - `attacks --step TADMS20c` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

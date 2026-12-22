@@ -4,7 +4,6 @@
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1250, Q41.1251, Q41.1252. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1250 Q41.1251
   Q41.1252`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -13,7 +12,8 @@ customer that comes back gets a new one.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.5 6.10
+  6.17 8`
 - with `req`: Q41.1250 to Q41.1252, Q41.1220
 - `packages/server/src/advertising/managed/{request,job,deposit-back,door,identity-store,tasks}.ts`
 - `packages/server/src/advertising/accounts/{life,routes,disconnect}.ts`, `packages/server/src/advertising/core/state.ts`
@@ -34,8 +34,8 @@ customer that comes back gets a new one.
   job goes on where it was.
 - Closing the row follows contract section 6, point 3: `routeClaims` before the closing commit, `releaseRoutes` after it; the
   account's own route stays. When TADI is in `main`, its `beforeClose` is asked first, for at most an hour.
-- A lost answer to `closeAccount`: `getAccount`, never a second closing blindly. A request that ends without an account gives its
-  Page back in the same transaction.
+- `close_tried_since` and `close_sent_at` say what was tried and whether step (4) has begun. A lost answer to `closeAccount`:
+  `getAccount`, never a second closing blindly. A request that ends without an account gives its Page back in the same transaction.
 - Coming back: Q41.1252, `barred_at`, and a `wantAccount` that waits for `left`.
 
 ## Done when

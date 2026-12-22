@@ -1,6 +1,8 @@
 // The plan's checks of track TADM. Run from the repository root by the step gates and by builders:
 //   node autobuild/steps/tadm-checks.mjs <command> [arguments]
 // req <id>...           prints the paragraphs of these requirements from autobuild/SPEC.md (reading aid)
+// part <n|6.n|7.file>...  prints parts of TADM-contract.md (reading aid)
+// steps                 ids and titles of the steps, * where the gate runs `attacks --step` (reading aid)
 // free                  the track's code uses nothing that TADS, TADK, TADH, TADT or TADY bring, and reads no clock (free steps)
 // needs <track>...      tads tadk tadh tadt tady are in origin/main and in this checkout (steps that need them)
 // scope <step>          the uncommitted files are those under "Owns" of the step's brief; others only when the report names them
@@ -9,7 +11,8 @@
 // attacks --complete | --step <id> | --all   the attack cases of test/advertising/managed/attacks (managedCase('<id>'))
 // proof <name> [<step>] a long proof: a recorded run on exactly this code counts, with <step> only one made in that step
 // report <step> <l>...  the step report has a line that starts with each given text
-// save <step>           (builder) runs the full `pnpm verify` to its end and records it in autobuild/reports/<step>.verify.json
+// save <step> [--report]  runs the full `pnpm verify` to its end and records it in autobuild/reports/<step>.verify.json; --report (the
+//                       orchestrator, contract sections 1 and 3) also writes the line `Verify:` into the finished report
 // verified <step>       that record says exit 0 and is of the step's code as it is now (or as the reviewer left it)
 // connects [tadi|tada|tady|due]...  what TADM shares with TADI, TADA and TADY is connected, or docs/DECISIONS.md says who does it;
 //                       due: the last list of kinds of platform.ads_due holds ours; without a name, all four
@@ -58,6 +61,13 @@ const treeHash = () => {
   }
   return hashOf(Object.entries(files).filter(([f]) => !f.endsWith('.md')).sort(([a], [b]) => (a < b ? -1 : 1)));
 };
+/** Whether the step is still being built: only then its files must lie uncommitted in this checkout. */
+const inBuild = (step) => {
+  const c = existsSync('autobuild/state.json') ? json('autobuild/state.json')?.current : null;
+  return c?.id === step ? c.phase === 'build' : !inReview(step);
+};
+const ofStep = () => uncommitted().filter((f) => !/^autobuild\/(reports|failed|logs)\/|^autobuild\/(state|kpi)\.json$|^docs\/KPI_LOG\.md$/.test(f));
+const needWork = (step) => need(!inBuild(step) || ofStep().length > 0, `no file of ${step} is uncommitted here: was it applied (contract section 3)?`);
 const inReview = (step) => existsSync(`autobuild/reports/${step}.review.md`);
 const reportsOf = (step) => `${read(`autobuild/reports/${step}.md`)}\n${read(`autobuild/reports/${step}.review.md`)}`;
 
@@ -119,6 +129,26 @@ const commands = {
     }
   },
 
+  part(...names) {
+    const text = read('autobuild/steps/TADM-contract.md');
+    const sections = new Map(text.split(/\n(?=## \d+\. )/).slice(1).map((t) => [/^## (\d+)/.exec(t)[1], t.trim()]));
+    for (const name of names) {
+      const [n, sub] = [name.split('.')[0], name.slice(name.indexOf('.') + 1)];
+      const section = sections.get(n);
+      let out = section;
+      if (section && name.includes('.')) {
+        out = n === '7'
+          ? section.split(/\n(?=\/\/ [a-z-]+\.ts )/).find((t) => t.startsWith(`// ${sub}.ts `))?.replace(/\n```[\s\S]*$/, '')
+          : section.split(/\n(?=\d+\. )/).find((t) => t.startsWith(`${sub}. `));
+      }
+      if (out) console.log(`${out.trim()}\n`); else bad.push(`the contract file has no part ${name}`);
+    }
+  },
+
+  steps() {
+    for (const s of json('autobuild/plan.json').steps) console.log(`${s.id}${s.checks.some((c) => (c.cmd ?? c).includes(`attacks --step ${s.id}`)) ? ' *' : ''} ${s.title}`);
+  },
+
   free() {
     const sql = walk('packages/db/migrations').filter((f) => /\/412\d_/.test(f));
     const mine = [...new Set([...uncommitted(), ...walk(SERVER), ...walk(TESTS), ...sql])].filter((f) => /\.(ts|mjs|sql)$/.test(f) && isCode(f) && existsSync(f));
@@ -131,7 +161,7 @@ const commands = {
         need(!to.startsWith('packages/server/test/advertising/') || to.startsWith(`${TESTS}/`), `${f} imports ${to}, which another track brings`);
       }
       const names = t.match(/\b(platform|tenant|platform_api)\.ads_[a-z_]+/g) ?? [];
-      for (const n of names) need(/^(tenant\.ads_(advertisers|account_requests|balances|deposits)|platform\.ads_(managed_settings|slots|tasks|invoice_lines)[a-z_]*|platform_api\.ads_(slot|need|task|tasks|managed_setting|unknown_accounts|look)[a-z_]*)$/.test(n), `${f} names ${n}, which another track brings`);
+      for (const n of names) need(/^(tenant\.ads_(advertisers|account_requests|balances|deposits)|platform\.ads_(managed_settings|slots|tasks|invoice_lines)[a-z_]*|platform_api\.ads_(slot|need|task|tasks|managed_setting|unknown_accounts|look|trades)[a-z_]*)$/.test(n), `${f} names ${n}, which another track brings`);
       need(!/\bfeature\s*:\s*['"`]advertising\./.test(t), `${f} names a feature key advertising.*: TADH brings them`);
       if (f.startsWith(`${SERVER}/`)) need(!/Date\.now\(|new Date\(\s*\)|(?<!updated_at = )\bnow\(\)/.test(t), `${f} reads a clock: every rule takes "now"`);
     }
@@ -155,6 +185,7 @@ const commands = {
     if (!STEP.test(step ?? '')) throw new Error('scope <step id>');
     const owns = ownsOf(step);
     need(owns.length > 0, `the brief of ${step} names no path under "Owns"`);
+    needWork(step);
     const patterns = owns.map(globOf);
     const said = lines(reportsOf(step)).filter((l) => /^[\s>*_`-]*(Also changed:|Changed after the full run:)/.test(l)).join('\n');
     for (const f of uncommitted()) {
@@ -246,8 +277,12 @@ const commands = {
     for (const s of starts) need(t.some((l) => l.startsWith(s) && l.slice(s.length).replace(/[*_`\s]/g, '') !== ''), `autobuild/reports/${step}.md has no line "${s} ..." with an answer`);
   },
 
-  save(step) {
-    if (!STEP.test(step ?? '')) throw new Error('save <step id>');
+  save(step, flag) {
+    if (!STEP.test(step ?? '')) throw new Error('save <step id> [--report]');
+    const report = `autobuild/reports/${step}.md`;
+    if (flag === '--report') need(existsSync(report), `${report} is missing: the step's agent writes it first`);
+    needWork(step);
+    if (bad.length) return;
     const out = `autobuild/reports/${step}.verify.json`;
     const vitest = '.tmp/verify/vitest.json';
     rmSync(out, { force: true });
@@ -266,7 +301,10 @@ const commands = {
     need(same, 'code changed while it ran: run it again');
     const record = { step, at: new Date(at).toISOString(), exit: r.status, seconds, files: j?.testResults?.length ?? 0, tests: j?.numTotalTests ?? 0, failedTests: j?.numFailedTests ?? null, failedFiles: failed, hash: hashOf(code), code };
     if (same) writeFileSync(out, `${JSON.stringify(record, null, 1)}\n`);
-    if (!bad.length) console.log(`Verify: exit 0 in ${seconds} s (${record.files} test files, ${record.tests} tests)`);
+    if (bad.length) return;
+    const line = `Verify: exit 0 in ${seconds} s (${record.files} test files, ${record.tests} tests)`;
+    if (flag === '--report') writeFileSync(report, `${read(report).split('\n').filter((l) => !/^[\s>*_`-]*Verify:/.test(l)).join('\n').trimEnd()}\n\n${line}\n`);
+    console.log(line);
   },
 
   verified(step) {
@@ -274,6 +312,7 @@ const commands = {
     const x = existsSync(f) ? json(f) : null;
     if (!x) { bad.push(`${f} is missing: the builder runs "node autobuild/steps/tadm-checks.mjs save ${step}"`); return; }
     need(x.step === step && x.exit === 0 && x.failedTests === 0, `${f}: exit ${x.exit}, failed tests ${x.failedTests}`);
+    needWork(step);
     need(x.files > 1000, `${f}: only ${x.files} test files, so it is not a full run`);
     need(hashOf(x.code) === x.hash, `${f} was edited`);
     const line = /^[\s>*_`-]*Verify:[\s*_`]*exit 0 in ([0-9]+) s/m.exec(read(`autobuild/reports/${step}.md`));
@@ -329,4 +368,4 @@ if (bad.length) {
   console.error(`tadm-checks ${name}: FAILED\n- ${bad.join('\n- ')}`);
   process.exit(1);
 }
-if (name !== 'req') console.log(`tadm-checks ${name}: ok`);
+if (!['req', 'part', 'steps'].includes(name)) console.log(`tadm-checks ${name}: ok`);

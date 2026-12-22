@@ -3,7 +3,6 @@
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1285. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1285`.
-- Beside: nothing; it is built alone.
 
 ## Outcome
 
@@ -11,7 +10,7 @@ Who opens a platform, meets a doubtful account or transfer, or builds the next t
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6 8`
 - with `req`: Q41.1285, Q41.1273; autobuild/SPEC.md, "Screens for later"
 - the lines `Provides:`, `Deviations:`, `Open points:`, `Screens for later:` of the reports (one `grep`)
 - docs/ARCHITECTURE.md, the section of this track; docs/HUMAN_TODO.md, the lines `41-`; docs/RUNBOOK.md and autobuild/UI_DEFERRED.md
@@ -34,6 +33,7 @@ Who opens a platform, meets a doubtful account or transfer, or builds the next t
   plain words in `docs/ARCHITECTURE.md`.
 - For the later tracks: names and signatures of Q41.1267; for TADT2 what it registers and the live check before `deposits.on`; for
   TADI and TADA what is connected and what is theirs.
+- `docs/BUILD_REPORT.md` gets the section of the track without the KPI readings: TADMS32, which comes after this step, adds them.
 - What other tracks wrote is not rewritten. `docs/HUMAN_TODO.md` gets the lines `41-TADM-1` on, and nothing that is there already.
 
 ## Done when

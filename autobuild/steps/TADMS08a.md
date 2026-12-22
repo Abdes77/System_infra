@@ -3,7 +3,6 @@
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1280. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1280`.
-- Beside: one at a time of TADMS07, TADMS11b, TADMS12b.
 
 ## Outcome
 
@@ -12,7 +11,7 @@ really exists.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 8`
 - with `req`: Q41.1280; autobuild/SPEC.md, "What the five wires really do with accounts"
 - `packages/server/test/advertising/sim/{world,platform,wire,fates}.ts` (TADS's frame) and one of its platforms
 - `packages/server/src/advertising/transport/{fake,accounts}.ts`: what a request must look like to pass the door; the lines of

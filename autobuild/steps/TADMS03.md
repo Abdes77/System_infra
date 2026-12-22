@@ -3,8 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1201. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1201`.
-- Beside: one at a time of TADMS02a, TADMS02b, TADMS01a, TADMS15a, TADMS18a, TADMS18b, TADMS20a, TADMS20b. While this step is open
-  the other one makes no full run (contract section 3).
+- Beside: TADMS18a
 
 ## Outcome
 
@@ -13,7 +12,8 @@ closed to other tenants, and the database itself refuses two open deposits for o
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 5 6.1 6.10
+  6.17 6.18 8`
 - docs/HOWTO.md: "Add a migration", "Add a tenant table"
 - `packages/db/migrations/tenant/3740_integration_oauth.sql` (style) and `packages/db/test/oauth-tables.test.ts` (its test)
 - `packages/db/src/tenant-tables.ts`, the block `keep`; `packages/db/src/schema/tenant.ts`, the last tables;
@@ -35,20 +35,20 @@ closed to other tenants, and the database itself refuses two open deposits for o
 
 ## Interfaces and what is settled
 
-- Columns: Q41.1201 and design row 4120, the six columns of Q41.1234 included. Added (contract section 6, point 10): `paused_seconds
-  int not null default 0` on `ads_account_requests` and `ads_deposits`; `identity_none_at`, `identity_signed_by uuid`,
-  `identity_lease_until` on `ads_account_requests`.
+- Columns: Q41.1201 and design row 4120, the six columns of Q41.1234 included, **and every column of contract section 6, point 10**,
+  each in the table named there. The comment of a column says who sets it and by which clock.
 - **No reference to a table of another track**: `account_id` is a plain uuid, as `connection_id` is in 3740; the account's row comes
   later than the request. No foreign key, no function of 4110 to 4119. So the file works on a database without them and with them.
 - Checks: the platform is one of `google`, `meta`, `microsoft`, `tiktok`, `linkedin`; the states of Q41.1220 (`waiting`, `ready`,
   `sending`, `unknown`, `made`, `open`, `refused`, `leaving`, `left`) and of the deposits; `reason` set exactly in `waiting`, with a
   format check only (`^[a-z][a-z0-9_]{0,39}$`), because the list is code; `marker` `^[a-z2-7]{12}$`; `sent_at` set in `sending` and
-  `unknown`; a `sending` deposit has `request_id`, `sent_at` and `balance_minor`; `failed_how` exactly when `failed`; a `loss` has
-  state `done`; `delta_minor <> 0`, and `moved_minor` null or with the same sign; currency three capitals; zones, countries and
-  texts with length checks; jsonb at most 16 KiB and of the right kind.
-- Checks for the Page: without `identity_id` the columns `identity_proved_from`, `identity_signed_from`, `identity_signed_at`,
-  `identity_staff_at` and `identity_missing_at` are null (Q41.1234: no instant of one Page is ever read for another);
-  `identity_signed_from` and `identity_signed_at` are null or set together, the first not later than the second.
+  `unknown`; a `sending` deposit has `request_id`, `sent_at` and `balance_minor`; `failed_how` exactly when `failed`; `ended_at`
+  exactly in `done` and `failed`; `note` at most 500 characters; a `loss` has state `done`; `delta_minor <> 0`, and `moved_minor`
+  null or with the same sign; currency three capitals; zones, countries and texts with length checks; jsonb at most 16 KiB and of
+  the right kind.
+- Checks for the Page: without `identity_id` every instant of a Page, `identity_signed_by` and `identity_lease_until` are null, the
+  list of contract section 6, point 18 (no instant of one Page is ever read for another); `identity_signed_from` and
+  `identity_signed_at` are null or set together, the first not later than the second.
 - The unique indexes of Q41.1201 as written there; besides `(tenant_id, state, next_at)` on requests and deposits and `(tenant_id,
   account_id, sent_at)` on deposits.
 - Every table: `tenant_fn.protect`, `TENANT_TABLES` with `keep`, a row factory. The app roles need no delete on `ads_deposits`:
@@ -57,7 +57,8 @@ closed to other tenants, and the database itself refuses two open deposits for o
 ## Done when
 
 - both `db:migrate` commands run twice without a change
-- `ads-managed-tables.test.ts`: one row per constraint; two open deposits of one account refused, also from two connections at once;
+- `ads-managed-tables.test.ts`: one row per constraint, and one per column of the Page that is still set without `identity_id`;
+  every column of contract section 6, point 10 exists; two open deposits of one account refused, also from two connections at once;
   a second transaction id for one account refused; `protect`; no foreign key to any table
 - `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs
@@ -70,7 +71,7 @@ closed to other tenants, and the database itself refuses two open deposits for o
 
 ## Out of scope
 
-- The transitions of a request (TADMS13a), the platform tables (TADMS04, TADMS05), the rules of the proof (TADMS16b).
+- The transitions of a request (TADMS13a), the platform tables (TADMS04, TADMS05a, TADMS05b), the rules of the proof (TADMS16b).
 
 ## Review
 

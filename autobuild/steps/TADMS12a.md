@@ -3,8 +3,6 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1260. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1260`.
-- Beside: one at a time of TADMS02b, TADMS01a, TADMS15a, TADMS18a, TADMS13a, TADMS18b, TADMS20a, TADMS06a, TADMS20b, TADMS11a,
-  TADMS13b.
 
 ## Outcome
 
@@ -12,10 +10,10 @@ Everything a person must do has one code, one text and one rule for who ends it,
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.8 6.16 8`
 - with `req`: Q41.1260
 - `packages/db/migrations/platform/4122_ads_tasks.sql` and the typed methods `ads_task_put`, `ads_task_end`, `ads_tasks_of`
-  (TADMS05)
+  (TADMS05a)
 - `packages/server/src/inbox/text.ts` (the text helper to follow)
 - docs/HOWTO.md: "Add an alert rule"; `packages/server-admin/src/fleet/alert-rules.ts` lines 1 to 60 and 270 to 285;
   `packages/server-admin/test/fleet/alert-rules.test.ts` lines 95 to 215

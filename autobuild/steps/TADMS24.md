@@ -3,7 +3,6 @@
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1261, Q41.1270. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1261 Q41.1270`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -12,7 +11,8 @@ left lying is taken up within half an hour.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.15 6.16 6.19
+  6.20 8`
 - with `req`: Q41.1261, Q41.1270
 - `packages/server/src/cron.ts`; TADH's `packages/server/src/advertising/transport/managers-job.ts` (an entry for the whole
   installation); `platform.job_cursors` in `packages/server-admin/src/fleet/cursors.ts`
@@ -39,14 +39,17 @@ left lying is taken up within half an hour.
   tenant: it waits.
 - `account_twice` when two accounts of one page run hold one marker, also over page borders (keep the markers seen in the cursor,
   bounded; say the bound).
-- On the 5th `compare_invoices`; `center_empty` with `ads_need_sum`.
+- On the 5th `compare_invoices`; `center_empty` with `ads_need_sum`; `open_by_hand` with the number of `ads_slots_waiting`, ended at
+  0 (contract section 6, point 20).
+- Once a week `listTrades` of TikTok, read to its end, into `ads_trades_put` (point 19); a list that breaks off changes nothing.
 - `registerSweep`: overdue requests and deposits, rows in `sending` past 2 minutes, `ads_due` rows missing; the entry `fxFetchJob`
   stays last in `jobs` (its test).
 
 ## Done when
 
 - `daily-check.test.ts`: unknown, vanished, twice; a list that ends early makes no `account_gone`; killed between pages; two
-  processes at once; the number of queries when nothing is due is 0
+  processes at once; the number of queries when nothing is due is 0; `open_by_hand` counts up, down and ends; the list of trades,
+  whole and broken off
 - `sweep.test.ts`: each lost hint is taken up; a tenant without work starts nothing
 - answers and logs hold no tenant of another account; `attacks --step TADMS24` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node

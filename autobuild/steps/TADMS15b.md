@@ -3,7 +3,6 @@
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1224, Q41.1225. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1224 Q41.1225`.
-- Beside: one at a time of TADMS07, TADMS09b, TADMS18c.
 
 ## Outcome
 
@@ -12,7 +11,8 @@ used, paid and shown under a name.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10
+  7.look-times 7.account-doubt 8`
 - with `req`: Q41.1224, Q41.1225
 - `packages/server/src/advertising/managed/{account-doubt,look-times,create,job,tasks}.ts`
 - `packages/server/src/advertising/sync/pages.ts` (`readPages`), `packages/server/src/advertising/core/send.ts` (`readWire`),

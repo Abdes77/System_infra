@@ -1,9 +1,8 @@
-# TADMS09a · The door to our manager
+# TADMS09 · The door to our manager
 
-- Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
-  the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Mark: after TADS, TADH, TADT. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
+  Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1210, Q41.1211. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1210 Q41.1211`.
-- Beside: one at a time of TADMS07, TADMS11b, TADMS12b, TADMS18c.
 
 ## Outcome
 
@@ -12,7 +11,7 @@ names before it leaves, and says for every answer whether something may have hap
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.13 8`
 - with `req`: Q41.1210, Q41.1211
 - `packages/server/src/advertising/transport/{index,accounts,fake}.ts`; `packages/server/src/advertising/core/{send,outcome}.ts`;
   `packages/server/src/advertising/accounts/rows.ts`
@@ -34,6 +33,10 @@ names before it leaves, and says for every answer whether something may have hap
 - `askManager(env, name, input)` with the closed list of eleven names. It builds `ctx` itself (Q41.1210). Its answers: `{ kind:
   'ok', value }`, `{ kind: 'error', error }`, `{ kind: 'not_sent', reason, retryAfterMs }`, `{ kind: 'lost', code }` and `{ kind:
   'refused', why }` when building threw: with TADS's table in `core/outcome.ts`, not one of its own.
+- `sendManager` gets `target` for every call that names something beside our manager (contract section 6, point 13): the account
+  with `owned` = `ownAccount` for balance, transfer, list of transfers and closing; the Page or organisation with `owned` = "this
+  request's identity" for `requestIdentity`, `identityState` and LinkedIn's `createAccount`. Which names want one is a table in
+  `target.ts`.
 - `noteRate` with the **manager's id**, never null.
 - `target.ts`: `ownAccount(db, accountId, name)` by Q41.1211: our id, this tenant, managed, the platform, a slot with the same
   external id; what a closed account still allows. It is asked before the build; `targetOf(request)` after it; the answer's account
@@ -46,19 +49,19 @@ names before it leaves, and says for every answer whether something may have hap
 
 - `door.test.ts`: every name, every outcome, a `TypeError` with and without cause, a rate answer
 - `target.test.ts`: for each of the five operations the id swapped in the input, in the built request and in the answer; a closed
-  account; a slot without a tenant after `force`
-- `attacks --step TADMS09a` passes; the simulator's count of requests is 0 in every refusal
-- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
+  account; a slot without a tenant after `force`; for **each** call that needs a `target` one test: right, missing, another tenant's
+- `attacks --step TADMS09` passes; the simulator's count of requests is 0 in every refusal
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh tadt`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
   packages/server/test/advertising/managed/door.test.ts packages/server/test/advertising/managed/target.test.ts
-  packages/server/test/advertising/managed/manager-imports.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS09a`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS09a`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS09a` (the full `pnpm verify`, contract section 1)
+  packages/server/test/advertising/managed/manager-imports.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS09`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS09`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS09` (the full `pnpm verify`, contract section 1)
   ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
 
 ## Out of scope
 
-- The three rows in TADH's table (TADMS09b).
+- TADH's table (TADMS07b).
 
 ## Review
 

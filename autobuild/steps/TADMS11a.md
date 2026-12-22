@@ -3,8 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1215, Q41.1216. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1215 Q41.1216`.
-- Beside: one at a time of TADMS02b, TADMS01a, TADMS15a, TADMS18a, TADMS13a, TADMS18b, TADMS20a, TADMS05, TADMS20b, TADMS12a,
-  TADMS13b. Beside a database step (TADMS03, TADMS04, TADMS05): no full run while that one is open (contract section 3).
+- Beside: TADMS13b
 
 ## Outcome
 
@@ -13,7 +12,7 @@ missing, and a trade that platforms examine closely waits for a person.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 8`
 - with `req`: Q41.1215, Q41.1216
 - `packages/records/src/store/entities.ts` lines 1 to 120 (`defaultEntity` of `@erp/records/entities`)
 - `packages/server/src/billing/{store,stripe}.ts`: `customerOfTenant`, `stripeClient`; `packages/server/test/billing/support.ts`

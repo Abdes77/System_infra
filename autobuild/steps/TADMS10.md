@@ -1,10 +1,9 @@
 # TADMS10 · Fable review 1: isolation
 
-- Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
-  the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
-- Requirements: Q41.1201, Q41.1202, Q41.1210, Q41.1211, Q41.1227. Print them in full: `node autobuild/steps/tadm-checks.mjs req
-  Q41.1201 Q41.1202 Q41.1210 Q41.1211 Q41.1227`.
-- Beside: one at a time of TADMS07, TADMS11b, TADMS12b, TADMS09b, TADMS18c.
+- Mark: after TADS, TADH, TADT. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
+  Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
+- Requirements: Q41.1201, Q41.1202, Q41.1210, Q41.1211, Q41.1212, Q41.1227. Print them in full: `node
+  autobuild/steps/tadm-checks.mjs req Q41.1201 Q41.1202 Q41.1210 Q41.1211 Q41.1212 Q41.1227`.
 
 ## Outcome
 
@@ -13,10 +12,12 @@ functions and the door, and has written down what worked.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 6.1 6.13 6.15
+  6.18 6.19 8`
 - with `req`: Q41.1201, Q41.1202, Q41.1210 to Q41.1212, Q41.1227
-- `packages/db/migrations/tenant/4120_ads_managed.sql`, `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks}.sql` and
-  their tests in `packages/db/test/`
+- `packages/db/migrations/tenant/4120_ads_managed.sql`,
+  `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks,4123_ads_daily_look}.sql` and their tests in `packages/db/test/`
+- the three TikTok rows of TADMS07b in `packages/server/src/advertising/transport/accounts.ts` and their samples
 - `packages/server/src/advertising/managed/{door,target}.ts` and their tests;
   `packages/server/test/advertising/managed/attacks/{swapped-ids,lying-platform,foreign-ids}.json`
 
@@ -36,25 +37,25 @@ functions and the door, and has written down what worked.
   in `review-1.test.ts`. A case that does not hold becomes an attack case with `step` `TADMS10r` and a finding in the report: where,
   what happens, how serious (MUST or SHOULD), what would mend it.
 - Look at: a slot whose tenant is null; `ads_unknown_accounts` as an oracle; `ads_task_put` with a foreign tenant; `p_now` without a
-  check (contract section 6, point 1: should 4115's clock check be added in a file 4124?); the state of a request that contradicts
+  check (contract section 6, point 1: should 4115's clock check be added in a file 4125?); the state of a request that contradicts
   its columns; the identity columns; the order of locks; what `erp_admin` may do to `ads_slots`; every path to `sendManager`.
 
 ## Done when
 
 - `review-1.test.ts` holds at least ten cases of your own and passes
 - the report has `Findings:` (each with its severity, or none) and `Looked at:`
-- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh tadt`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed`,
   `pnpm kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS10`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS10` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Findings:`, `Looked at:`
+  exit 0; the report has the lines `Findings:`, `Looked at:`. **You do not run `save`**: the orchestrator runs the full `pnpm
+  verify` after you have ended (contract section 1)
 
 ## Out of scope
 
-- Mending (TADMS10r). The rows of TADMS09b: review 3 or 4 reads them.
+- Mending (TADMS10r).
 
 ## Review
 
-None of its own: this step is the review, by an agent on Fable that did not see the work. What it finds is mended and reviewed in
-the next step.
+None of its own: this step is the review. The orchestrator starts it on Fable at high effort (contract section 1), by an agent that
+did not see the work. What it finds is mended and reviewed in the next step.

@@ -4,7 +4,6 @@
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1215, Q41.1216, Q41.1217, Q41.1220, Q41.1223, Q41.1224, Q41.1226, Q41.1234, Q41.1265. Print them in full: `node
   autobuild/steps/tadm-checks.mjs req Q41.1215 Q41.1216 Q41.1217 Q41.1220 Q41.1223 Q41.1224 Q41.1226 Q41.1234 Q41.1265`.
-- Beside: one at a time of TADMS07, TADMS09b, TADMS18c.
 
 ## Outcome
 
@@ -13,7 +12,8 @@ has written down what worked.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.4 6.10 6.17
+  6.18 8`
 - with `req`: Q41.1215 to Q41.1234, Q41.1265
 - `packages/server/src/advertising/managed/{details,trade-check,choose,choose-rules,request,facts,create,find,open,by-hand,identity,identity-store,page-proof-rules,page-proof,page-lost}.ts`
 - `packages/server/test/advertising/managed/attacks/{pages,hand-accounts,greedy-tenant,foreign-ids}.json`
@@ -47,9 +47,8 @@ has written down what worked.
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed`,
   `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS17`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS17` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Findings:`, `Looked at:`, `On the text of
-  Q41.1234:`
+  exit 0; the report has the lines `Findings:`, `Looked at:`, `On the text of Q41.1234:`. **You do not run `save`**: the
+  orchestrator runs the full `pnpm verify` after you have ended (contract section 1)
 
 ## Out of scope
 
@@ -57,5 +56,5 @@ has written down what worked.
 
 ## Review
 
-None of its own: this step is the review, by an agent on Fable that did not see the work. What it finds is mended and reviewed in
-the next step.
+None of its own: this step is the review. The orchestrator starts it on Fable at high effort (contract section 1), by an agent that
+did not see the work. What it finds is mended and reviewed in the next step.

@@ -3,7 +3,6 @@
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1253, Q41.1202. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1253 Q41.1202`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -12,7 +11,8 @@ what is left is written where staff see it.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.15
+  7.deposit-loss 8`
 - with `req`: Q41.1253, Q41.1202 (the last bullet)
 - `packages/server/src/advertising/managed/{leave,deposit-loss,deposit-store,request,tasks}.ts`
 - `packages/server-admin/src/procedures/{tenants,delete}.ts` with TADS's and TADH's calls; `packages/server/src/index.ts` (what the
@@ -36,7 +36,8 @@ what is left is written where staff see it.
 - `managedIdle(db)`: rows only, usable in the staff app, the codes of Q41.1253.
 - `closeInTransaction(tx, …)` for `tenants.close`: what needs no platform is done there; `CONFLICT` with the code otherwise.
 - `forceClose(tx, …)`: all writes in the staff transaction, nothing sent, nothing waited for, nothing written off; the slot stays
-  `used` and loses its tenant.
+  `used` and loses its tenant. **From `unknown`** the slot becomes `used` with a null `external_id` and a null tenant (contract
+  section 6, point 15), written by the staff role in the same transaction.
 - `rememberMoney(tx, tenantId)` in `deleteTenant`, before the rows go and in the same transaction of the platform database:
   `leftMinor` per TikTok account into `left_minor` of its slot, and `money_left` without a tenant. The tenant's rows lie in another
   database: read them first, write in the transaction, and let the deletion fail when they cannot be read. `purgeTenantData` runs
@@ -46,7 +47,8 @@ what is left is written where staff see it.
 ## Done when
 
 - `idle.test.ts`: each code; closed accounts and `deposit_stuck` do not count
-- `force.test.ts`: from every state, with the key off, for a closed tenant; an open deposit stays counted; the tenant comes back
+- `force.test.ts`: from every state, from `unknown` with the slot as said (it counts, it is never "gone", the tenant may ask again),
+  with the key off, for a closed tenant; an open deposit stays counted; the tenant comes back
 - `managed-closing.test.ts`: `tenants.close` and `deleteTenant` with each code; timeline 6; a deletion that breaks off after the
   purge and runs again keeps the amount
 - `attacks --step TADMS23b` and `pnpm test packages/server-admin` pass

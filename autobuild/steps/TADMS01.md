@@ -3,7 +3,6 @@
 - Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
   Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1206. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1206`.
-- Beside: one at a time of TADMS07.
 
 ## Outcome
 
@@ -12,9 +11,8 @@ migrations work in both orders, and what else is in `main`.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 6 8`
 - autobuild/SPEC.md, "Where the track starts" to "Existing files the track edits"
-- section 6 of the contract file
 - the exports and head comments of `packages/server/src/advertising/index.ts`,
   `packages/server/src/advertising/{core,limits,accounts,sync,changes}/*.ts`,
   `packages/server/src/advertising/transport/{index,accounts,fake,pacing}.ts`, `packages/ads/src/index.ts`
@@ -36,11 +34,12 @@ migrations work in both orders, and what else is in `main`.
 
 - A small script in `.tmp/` (deleted after use) imports each name of the table "What must be in `main`" and prints what is missing
   or has another shape. Its output is in the report.
-- Check each of the points 1 to 9 of contract section 6: still so, or not, with the file and line.
+- Check each of the points 1 to 9 and 13 (`sendManager` with `target`) of contract section 6: still so, or not, with the file and
+  line.
 - **Both orders of the migrations**: on the local databases ours ran first and 4110 to 4119 after them; in a scratch database made
   empty and migrated once, in number order. The catalogs of both are equal (`pg_dump --schema-only`, compared without order).
 - The kinds of `platform.ads_due` hold `accounts` and `deposits`. If not, say it under `Plan changes needed:` with the file
-  `4123_ads_due_kinds.sql` that TADMS13c must then add.
+  `4124_ads_due_kinds.sql` that TADMS13c must then add.
 - Which of these are in `main`: TADT, TADY, `advertising/planner/` (TADA), `advertising/policies/` (TADP), `advertising/leads/`
   (TADI). If TADA or TADI is not: a line in `docs/DECISIONS.md` that begins `- TADMS01:` and leaves `registerWantedPlatforms` to
   TADA, and `pageProof`, `pageHolders` and `giveUpPage` to TADI.

@@ -4,7 +4,6 @@
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1230, Q41.1231, Q41.1232, Q41.1233. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1230
   Q41.1231 Q41.1232 Q41.1233`.
-- Beside: one at a time of TADMS07, TADMS09b, TADMS18c.
 
 ## Outcome
 
@@ -13,9 +12,9 @@ not used without a person, and withdrawn access stops the account.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.4 6.5
+  6.10 6.18 8`
 - with `req`: Q41.1230 to Q41.1233, and Q41.1234 for what the next step adds
-- contract section 6, points 3 to 5
 - `packages/server/src/advertising/accounts/{identity,routes,life,managed}.ts`; `packages/server/src/advertising/changes/stop.ts`
   (`stopIn`, `endSystemStop`)
 - `packages/server/src/advertising/managed/{request,open,job,door,tasks}.ts`;
@@ -38,9 +37,10 @@ not used without a person, and withdrawn access stops the account.
 
 - `takeIdentity(tx or db, …)` as Q41.1230; the route `page` with `withRoute`, claimed before the row is written; refused: once more
   after 2 minutes, then `account_in_use`, which tells the caller nothing.
-- `identity-store.ts` is the one place that writes identity columns of a request: `setIdentity`, `clearIdentity`. Both end the hold
-  as Q41.1234 says under "Proved" (the five instants null, `identity_changed_at` now) in the same transaction, so that TADMS16b only
-  adds the proofs.
+- `identity-store.ts` is the one place that writes identity columns of a request: `setIdentity`, `clearIdentity`, `noteAccess`. The
+  first two write **every** column of contract section 6, point 18 in the caller's transaction, so that TADMS16b only adds the
+  proofs; `noteAccess` clears `identity_none_at` on any answer but `none`.
+- `identity_wanted` holds a Page whose route was refused; the job tries it once more after 2 minutes, and once after a new round.
 - `registerPageHolders(provider)` in TADS's `routes.ts`: `tidyRoutes` counts the Pages of our requests that are not `refused` or
   `left` as in use (contract section 6, point 4). The provider is `pageHolders(db)`, made here with the shape of Q41.1234; TADMS16b
   hands the same function to TADI.
@@ -52,8 +52,9 @@ not used without a person, and withdrawn access stops the account.
 
 ## Done when
 
-- `identity.test.ts`: both ways in; two tenants name one Page at once; the holder has only `staff`; a Page changed gives the old
-  route back; `tidyRoutes` leaves a claimed Page of a waiting request alone
+- `identity.test.ts`: `setIdentity` and `clearIdentity` on a row in which every column of the Page is filled, one check per column;
+  `none`, `granted`, `none` 50 minutes later is not "two reads"; both ways in; two tenants name one Page at once; the holder has
+  only `staff`; a Page changed gives the old route back; `tidyRoutes` leaves a claimed Page of a waiting request alone
 - `identity-access.test.ts`: `granted` or `pending` before we asked; asked once in a round; withdrawn, back, 30 days
 - `identity-tiktok.test.ts`: the list holds other tenants' accounts, none is taken by itself; `CUSTOMIZED_USER` refused
 - TADS's tests of `accounts/` pass unchanged but for the added case; `attacks --step TADMS16a` passes

@@ -3,7 +3,6 @@
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1220, Q41.1234. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1220 Q41.1234`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -11,7 +10,7 @@ Every finding of review 2 is mended at its cause and kept from coming back by it
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 6.17 6.18 8`
 - autobuild/reports/TADMS17.md
 - `packages/server/test/advertising/managed/review-2.test.ts` and the cases with `step` `TADMS17r`
 - the files the findings name
@@ -36,7 +35,7 @@ Every finding of review 2 is mended at its cause and kept from coming back by it
 ## Interfaces and what is settled
 
 - Each finding, MUST and SHOULD: mended with a test that fails without the repair, or refused with the reason from the spec in
-  `docs/DECISIONS.md`. No finding: say so; the step then only runs its checks.
+  `docs/DECISIONS.md`. No finding: one line in `docs/DECISIONS.md` that says so; the step then only runs its checks.
 - A finding on the text of Q41.1234: `autobuild/SPEC.md` is not edited. Build the stricter reading, write it into
   `docs/DECISIONS.md`, and put it under `For the chain session:`, because TADI's Q41.1615 is the same text.
 

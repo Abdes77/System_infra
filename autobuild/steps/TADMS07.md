@@ -3,9 +3,6 @@
 - Mark: after TADT. It must be in `origin/main`, and `main` merged into this branch, before this step starts. Read the lines "TADM:
   names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1212. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1212`.
-- Beside: one at a time of TADMS01, TADMS06b, TADMS11b, TADMS12b, TADMS08a, TADMS08b, TADMS09a, TADMS10, TADMS10r, TADMS13c,
-  TADMS14, TADMS15b, TADMS15c, TADMS16a, TADMS16b, TADMS17, TADMS17r, TADMS18c, TADMS19a, TADMS19b, TADMS20c, TADMS21, TADMS22,
-  TADMS22r, TADMS23a, TADMS23b, TADMS24, TADMS26, TADMS27, TADMS28, TADMS29a, TADMS29b, TADMS30a, TADMS30b, TADMS25.
 
 ## Outcome
 
@@ -14,7 +11,7 @@ wire package, and of every request that moves money or closes an account it can 
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.14 8`
 - docs/research/advertising-managed-tiktok.md (TADMS01a); docs/research/advertising-wire-tiktok.md, "Paths this package does not
   have"
 - with `req`: Q41.1206, Q41.1212
@@ -37,16 +34,18 @@ wire package, and of every request that moves money or closes an account it can 
 - `managedExtras` with the members of Q41.1206 and the rules of Q41.1212; the type is written out here, because a wire imports
   nothing of the server. `wire.ts` and `wire` do not change.
 - Fixtures first, each with page and date, from TADMS01a. `WIRE_NOTES` get `confirmed: false` for what it marks so.
-- A transaction type that TADMS01a does not call a transfer is left out of `listTransfers`; an unknown type is passed on as an entry
-  of its account only when its amount moved the balance, so that nothing disappears: the server writes it as `outside`.
+- Every entry of the list that moved the balance is passed on, with `transfer: true` only for the types TADMS01a calls a transfer
+  and `transfer: false` for every other and unknown type (contract section 6, point 14; Q41.1206 lacks the member): so nothing
+  disappears and nothing unclear is matched. Types that move no balance (a bill, a tax line that is part of another entry) are left
+  out by name.
 - A page shorter than announced is an error (`answer_incomplete`), as in `findAccounts`: a list that ends early proves nothing.
 - `targetOf`: the one account in the body or filter; two ids, or none where one belongs, is null.
 
 ## Done when
 
 - `transactions.test.ts`: each operation built, answered and refused from fixtures; `failed_infos` with `code` 0 is a refusal; tax
-  in both amounts; times in the zone of the answer; two pages; amounts without loss of digits; `targetOf` of every request of the
-  package
+  in both amounts; times in the zone of the answer; two pages; an unknown type; amounts without loss of digits; `targetOf` of every
+  request of the package
 - `pnpm test packages/ads-wire-tiktok` and `contract` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadt`, `node autobuild/steps/tadm-checks.mjs
   contract`, `node autobuild/steps/tadm-checks.mjs tests packages/ads-wire-tiktok`
@@ -56,7 +55,7 @@ wire package, and of every request that moves money or closes an account it can 
 
 ## Out of scope
 
-- The three rows of `MANAGER_CALLS` (TADMS09b); registering the extras (TADT2).
+- The three rows of `MANAGER_CALLS` (TADMS07b); registering the extras (TADT2).
 
 ## Review
 

@@ -1,8 +1,9 @@
 # TADM: what every step shares
 
-Written by the planning agent on 22 December 2026. Every brief lists this file under "Read". When texts disagree: the merged
-code wins; then section 6 of this file; then `autobuild/SPEC.md`; then `docs/design/part-41.md`. Print the requirements your brief
-names with `node autobuild/steps/tadm-checks.mjs req Q41.1201 …` and read those in full, not the whole spec.
+Written by the planning agent on 22 December 2026. When texts disagree: the merged code wins; then section 6 of this file; then
+`autobuild/SPEC.md`; then `docs/design/part-41.md`. Read only the parts your brief names: `node autobuild/steps/tadm-checks.mjs part 1
+4 6.10 7.deposit-amount` prints sections 1 and 4, point 10 of section 6 and that file of section 7. Requirements:
+`node autobuild/steps/tadm-checks.mjs req Q41.1201 …`; not the whole spec.
 
 ## 1. The gate, and what you run
 
@@ -25,12 +26,24 @@ that the builder made** (`autobuild/CHAIN_C.md` difference 8, `autobuild/CHAIN_E
 **A reviewer does not run the full `pnpm verify`**: it runs the step's own checks and the three `--only` phases. When it changed
 code, its report has the line `Changed after the full run:` that names every changed file by full path (one line).
 
+**For the orchestrator** (this wins over `autobuild/ORCHESTRATOR.md` where they differ):
+
+- **Models.** `models` in the plan ends with opus, so "the strongest model" of `ORCHESTRATOR.md` and of the retries is Opus: Fable is
+  never started by a retry. The plan writes the four review steps TADMS10, TADMS17, TADMS22 and TADMS31 as opus, high. **Start exactly
+  these four builds on Fable at high**, whatever the action prints, while the week's Fable usage is under 70 %. Otherwise start them
+  on Opus at high and write a line into `autobuild/FABLE_OWED.md` (`autobuild/CHAIN.md`, "When Fable is at its usage limit").
+- **The full run of a review step is yours**, because a Fable agent must not spend its time waiting: when its agent has ended, run
+  `node autobuild/steps/tadm-checks.mjs save <step id> --report` (it runs the full `pnpm verify`, records it and adds the line
+  `Verify:` to the report), then the gate. Red in a test outside the track: the rule above, by you.
+- **The pause.** After the gate of TADMS00 run `node autobuild/ab.mjs pause "waits for <tracks>"`. Resume only when `origin/main` holds
+  what the next step's `needs` asks and is merged in here; do the same before every later step whose needs are not there yet.
+
 ## 2. Free steps and waiting steps
 
 - The title and the line `Mark:` say it. **A free step** uses only what `main` had on 22 December 2026 (`7cdb2546`). It imports no
   `@erp/ads`, no `@erp/ads-wire-*` and nothing below `packages/server/src/advertising/` outside `managed/`; it names no feature key
   `advertising.*`, no table or function of another track; it never copies, stubs or guesses a piece of them. The gate runs `free`.
-- **A waiting step** names what must be in `origin/main` first; `main` is then merged into this branch by the track session. The
+- **A waiting step** names what it uses itself and must be in `origin/main` first (what its earlier steps needed is there already); `main` is then merged into this branch by the track session. The
   gate runs `needs`. Step TADMS01 checks every name and writes the differences to `docs/DECISIONS.md` ("TADM: names that differ from
   the specs"): **read those lines before you use a name of another track.** A missing name with a small substitute (an export, an
   optional member) is added in TADS's folder by the step that needs it and named under `Also changed:`. A missing behaviour of the
@@ -40,22 +53,36 @@ code, its report has the line `Changed after the full run:` that names every cha
 
 ## 3. Two steps at once
 
-The orchestrator may build two steps side by side, never more, each in a git worktree of its own, when the line `Beside:` of both
-briefs allows it: no dependency, no common file. The local databases are common to all worktrees:
+A brief with `Beside: <id>` is one of a pair; the pairs stand as neighbours in the plan. The first of the two is built in the main
+checkout as always. The second one (it touches no database table, migration or shared list) may be built at the same time. This is the
+named exception to "Run two build agents at once" in `autobuild/ORCHESTRATOR.md`; every other step is built alone.
 
-- A step that adds or changes a migration (TADMS03, TADMS04, TADMS05) changes those databases for everybody. While it is open, the other
-  step may write code and run its own test files, but **no full run**.
-- A full run needs a checkout whose migrations are those of the local databases (`packages/db/test/tenant-tables.test.ts` and the
-  isolation suite read the catalog). So a worktree that is older than a finished migration step first takes that step's commit in,
-  or it is red for that reason alone.
-- A step that corrects one of our applied migrations in its file rebuilds the databases (section 5). A checkout with the older file
-  then fails with `MigrationChangedError` until it has taken the correction in.
-- Only one step at a time runs `save` or a KPI, and the other one stands still meanwhile.
+1. The orchestrator makes a git worktree outside the checkout at the current commit (`git worktree add --detach <path>`), runs
+   `pnpm install --frozen-lockfile` in it, and starts the second step's builder there with the prompt `ab.mjs` uses for a build, the
+   root replaced by the worktree's path, on the model the plan names.
+2. That builder leaves its work **uncommitted**, runs its own test files there, and **never `save`, a KPI or a full verify**. It does
+   not touch `docs/DECISIONS.md` or `autobuild/FINDINGS.md`, which the first step writes too: its lines stand in its report under
+   `Lines for docs/DECISIONS.md:`. Its report is written without the line `Verify:`.
+3. The first step closes as always: `save`, gate, review, commit.
+4. The gate's answer, or `node autobuild/ab.mjs next`, issues the second step (it deletes an old report of it, so nothing is copied
+   before). Start no agent for it, unless the second needs changes because of what the first one did.
+5. Now its diff (`git -C <path> add -A -N .`, then `git -C <path> diff --binary HEAD -- . ':!autobuild/reports'`) is applied
+   **uncommitted** to the main checkout with `git apply`, its report is copied, its lines are added at the end of `docs/DECISIONS.md`,
+   and `pnpm install --frozen-lockfile` runs.
+6. With no agent at work, `node autobuild/steps/tadm-checks.mjs save <step id> --report` runs in the main checkout; then the gate, the
+   review and the commit as for every step. `git worktree remove --force <path>` at the end.
+7. A conflict, or a red run caused by the join: the step is built on in the main checkout by a builder that gets the failure.
+
+`scope` and `verified` fail in the build phase when the step has no uncommitted file besides its report: a step that was applied and
+committed by hand, or never applied, does not pass.
 
 ## 4. Rules of the track
 
 - **No call to an advertising platform or to Stripe, no real credential, nothing that spends money, no screen, no browser test, no
-  new feature key, permission or alarm code, no deploy.** Reading a vendor's documentation is allowed where a brief says so.
+  new feature key, permission or alarm code, no deploy.**
+- **The vendors' documentation sites can be reached from this session** (`autobuild/CHAIN_E.md` difference 7); the line "Network" of
+  `autobuild/RULES.md` is out of date for them. Try each page a brief names (WebFetch, else `curl`); when one fails, quote the error
+  in the report. Reading only, never an API.
 - **Folders.** `managed/` is `packages/server/src/advertising/managed/`, tests are below
   `packages/server/test/advertising/managed/`, `T` is `pnpm test packages/server/test/advertising/managed`. No file is made in
   `advertising/accounts/`, which this track shares with TADI; who is merged second keeps both sides of an edit there.
@@ -96,8 +123,11 @@ briefs allows it: no dependency, no common file. The local databases are common 
 
 ## 5. Migrations and the shared lists
 
-- Ours: `tenant/4120_ads_managed.sql`, `platform/4121_ads_slots.sql`, `platform/4122_ads_tasks.sql`; `4123` to `4129` stay free. The
-  migrator applies every file not yet applied, whatever
+- Ours: `tenant/4120_ads_managed.sql` (TADMS03), `platform/4121_ads_slots.sql` (TADMS04), `platform/4122_ads_tasks.sql` (TADMS05a),
+  `platform/4123_ads_daily_look.sql` (TADMS05b). `4124` to `4129` stay free (`4124` and `4125` are kept for what TADMS01 and TADMS10
+  may ask for). **The spec puts the invoice lines and the functions of the daily look into 4122**; they have a file of their own so
+  that no step is twice the size it should be. TADMS05b writes that line into `docs/DECISIONS.md`; TADMS32's `Deploy:` names four
+  files. The migrator applies every file not yet applied, whatever
   its number: on a fresh database 4120 runs after TADS's 4110 to 4119, on ours before them. So **a file of ours names no table,
   column, function or type of another track.**
 - `pnpm db:migrate` and `pnpm db:migrate --target test`. A migration applied once refuses a changed file. Until the track is merged,
@@ -137,12 +167,60 @@ briefs allows it: no dependency, no common file. The local databases are common 
 8. **`FLEET_RULES`**: a test of TADH wants its rule `ads_wrong_account` last. Ours stand directly after `ISOLATION_DEFECT_RULE`.
 9. **`fast-check` 5.0.1** is not in `main` (the spec says it is in the catalog). TADK and TADY add it on their branches; TADMS18a
    writes the same lines (`autobuild/CHAIN_E.md` difference 10).
-10. **Columns the rules need and design 7 lacks**, all in 4120: `paused_seconds` on requests and deposits (time in which reading was
-    not allowed, added by each look that could not read); on requests `identity_none_at` (the first of two reads that said `none`,
-   Q41.1232), `identity_signed_by` (our id of the connection that listed the Page last: it is asked first) and `identity_lease_until`
-   (two callers share one list), both for Q41.1234.
+10. **Columns the rules take as input and Q41.1201 does not name**, all in 4120, instants of the decision clock (never `updated_at`):
+
+    | Table | Column | Who needs it |
+    | --- | --- | --- |
+    | requests | `reason_since` | how long it waits for its present reason (Q41.1217, 24 hours and 7 days; `waitingSince`) |
+    | requests | `last_complete_at`, `looked_at`, `paused_seconds` | `judgeSearch`, `nextLookAt`: the last complete read; the last look, so that a look that was not allowed adds the time since it |
+    | requests | `identity_asked_at` | asked in this round (Q41.1231), the reading times after it |
+    | requests | `identity_wanted jsonb` | the Page named while its route was refused: id, name, proof, instant; tried again after 2 minutes (Q41.1230), and after a new round |
+    | requests | `identity_none_at` | the first of two reads that said `none` (Q41.1232), and the 30 days after it |
+    | requests | `identity_signed_by`, `identity_lease_until` | which connection listed the Page last; two callers share one list (Q41.1234) |
+    | requests | `close_tried_since`, `close_sent_at` | closing: 10 days, and "step (4) was not sent" (Q41.1250 to Q41.1252) |
+    | deposits | `ended_at` | set with `done` and `failed`; "read after the last deposit ended" (Q41.1241, `leftMinor`) |
+    | deposits | `balance_since_minor` | `judgeDoubt`: the highest (money in) or lowest (money back) balance read since `sent_at` |
+    | deposits | `last_complete_at`, `looked_at`, `paused_seconds` | `judgeDoubt`, `nextLookAt`, as for a request |
+    | deposits | `note` | the staff's note, at most 500 characters |
+    | balances | `min_in_minor` | the smallest amount in, beside `max_back_minor` |
+    | balances | `transfers_long_read_at` | `readListFrom`: the start of the last complete read of 35 days |
+    | balances | `small_since`, `back_since` | 24 hours until `deposit_small`, 7 days until `deposit_stuck` |
+    | balances | `back_asked_at`, `back_asked_minor` | staff asked money back (null amount: all) while another deposit may be open |
+    | balances | `unreadable_since`, `closed_by_hand_at`, `closed_at` | when a closed account's balance counts as 0 and `seenMinor` is left out (Q41.1243); the 90 days |
+    | advertisers | `no_answer_since` | since when the provider of wanted platforms answers null (Q41.1217) |
+
+    What the rules take from elsewhere: spending, costs, limits, funds and the last pause from TADS (TADMS18c reads them); `hasRoute`
+    from TADS's routes; the currency that was sent stands in `advertiser jsonb`; `balance_read_at` is the instant the balance was
+    **asked for**; `waitsFor` follows from the reason; `now` from `adsNow()`.
 11. **The staff side sends nothing.** A staff procedure writes rows and queues a job.
 12. `pnpm accept:run --only verify` is stopped at 1,000 s; the builder's `save` run stands for it in TADMS32.
+13. **`sendManager` has one more member** than the spec quotes (TADHS15): `target?: { id: string; owned(id: string): Promise<boolean> }`.
+    A call that names something beside our manager (TikTok's balance, transfer, list of transfers and closing; LinkedIn's closing; the
+    Page or organisation at Meta and LinkedIn) is `wrong_account` without it, and when `owned` does not say `true`.
+14. **`TransferEntry` has a member `transfer`** that Q41.1206 lacks: false when TikTok's page does not say that this type of
+    transaction is a transfer. Such an entry is never matched by amount; it becomes `outside` and staff look at it.
+15. **`force` on a request in doubt** (`unknown`, Q41.1253): its slot becomes `used` with a null `external_id` and a null `tenant_id`.
+    The table allows it, it counts under the limit for good, and the daily look never calls it gone.
+16. **`ads_task_put` on an open task raises `count` and also replaces `params`**: the names of missing members and the numbers in a
+    task change while it is open. Q41.1260 says "raises `count` only".
+17. **A new round** (`beginAgain`): `round` + 1; new `marker` and `account_id`; `state` `waiting`. **Kept:** `platform`, `created_at`,
+    `wanted_by` and `barred_at` (only `wantAccount` changes these two). **Cleared:** everything else, namely `attempt` and
+    `missing_reads` to 0, `paused_seconds` to 0, `hold` to false, and to null `sent_at`, `last_complete_at`, `looked_at`, `advertiser`,
+    `error`, `external_id`, `parent_external_id`, `made_how`, `billing_ready_at`, `extra_ready_at`, `first_read_at`, `next_at`,
+    `made_at`, `opened_at`, `leave_at`, `close_tried_since`, `close_sent_at`, `passed_over_at`. `reason` and `reason_since` are set
+    anew. The identity: the route of the Page went back when the last round ended, so the old Page goes into `identity_wanted` (it is
+    claimed and proved again, nobody is asked twice), `identity_id` is cleared by point 18 and `identity_state` becomes `none`.
+    **A claim** sets `paused_seconds` and `missing_reads` to 0 and `last_complete_at` and `looked_at` to null, on requests and deposits.
+18. **When a Page is set, replaced or cleared**, one function writes, in that transaction: `identity_proved_from`,
+    `identity_signed_from`, `identity_signed_at`, `identity_staff_at`, `identity_missing_at`, `identity_none_at`, `identity_asked_at`,
+    `identity_signed_by` and `identity_lease_until` to null, `identity_changed_at` to now. The table's check says the same for a row
+    without `identity_id`. `identity_none_at` is also cleared by every answer but `none`. A proof is written only `where identity_id =`
+    the id that was asked for.
+19. **TikTok's list of trades** (`listTrades`) is read once a week by the daily look and kept in `platform.ads_managed_settings` under
+    the key `tiktokTradeList` (at most 256 KiB, written by `ads_trades_put` alone, never by staff). `managedSettings.get` shows it
+    beside `tiktokTrades`, so that staff can match our trades to TikTok's numbers.
+20. **`open_by_hand` for a platform's limit** is one task without a tenant: TADMS13c puts it; TADMS24 sets its number from
+    `ads_slots_waiting` and ends it at 0.
 
 ## 7. The rules without a database: names and shapes
 
@@ -153,6 +231,54 @@ and shapes are fixed here. Members may be added, none renamed.
 // rules.ts (TADMS06a)
 export const PLATFORM_RULES: { readonly google: PlatformRule; /* meta, microsoft, tiktok, linkedin */ };
 export type ManagedPlatform = keyof typeof PLATFORM_RULES;
+
+// choose-rules.ts (TADMS13b); choice.json of TADMS02b has the same members
+export interface ChoiceRequest {
+  accountId: string;
+  state: 'waiting' | 'ready' | 'sending' | 'unknown' | 'made' | 'open' | 'refused' | 'leaving' | 'left';
+  reason: string | null;
+  /** Since when it waits for this reason (reason_since). */
+  waitingSince: string | null;
+  /** Who can end the reason: a staff task, a task of the tenant, or nobody. */
+  waitsFor: 'staff' | 'tenant' | null;
+  passedOverAt: string | null;
+  wantedBy: 'choice' | 'asked';
+  barredAt: string | null;
+}
+export interface ChoiceInput {
+  now: string;
+  tenant: 'off' | 'starting' | 'on' | 'stopping';
+  only: ManagedPlatform | null;
+  /** The provider's list; null: none is registered, or it answers null since then. */
+  wanted: readonly ManagedPlatform[] | null;
+  /** Null while there is no provider: then the way without one applies at once. */
+  noAnswerSince: string | null;
+  platforms: Readonly<Record<ManagedPlatform, {
+    canOpen: boolean; request: ChoiceRequest | null;
+    /** The id of an open managed or an active connected account. */
+    managedAccountId: string | null; connectedAccountId: string | null;
+  }>>;
+}
+export interface PlatformState { id: string; platform: ManagedPlatform; state: 'ready' | 'preparing' | 'not_possible' }
+export function platformStates(input: ChoiceInput): {
+  states: PlatformState[];
+  /** What passed_over_at must become; null: not passed over (any more). */
+  passedOverAt: Partial<Record<ManagedPlatform, string | null>>;
+};
+export interface Choice {
+  /** The answer of Q41.1217 point 4, in its order. */
+  open: ManagedPlatform[];
+  places: number; filled: number;
+  /** Write a request, or begin a round again. */
+  begin: ManagedPlatform[];
+  /** End a request before its claim. */
+  leave: ManagedPlatform[];
+  /** The need platform_not_possible and the task nothing_to_open. */
+  nothingToOpen: boolean;
+}
+export function accountsToOpen(input: ChoiceInput): Choice;
+/** Asked again under the locks of the claim. */
+export function mayStillSend(input: ChoiceInput, platform: ManagedPlatform): boolean;
 
 // deposit-amount.ts (TADMS18a). Amounts are whole minor units of one currency.
 export interface DepositFact {
@@ -209,9 +335,11 @@ export function leftMinor(a: AccountMoney, facts: {
   balance: { minor: number; readAt: string } | null; lastDepositEndedAt: string | null; lastPauseAt: string | null;
 }): number;
 
-// look-times.ts, account-doubt.ts (TADMS15a)
+// look-times.ts (TADMS20a)
 /** 5, 15, 60 minutes, 6 and 24 hours after sentAt, then daily; pausedSeconds do not count. */
 export function nextLookAt(input: { sentAt: string; now: string; pausedSeconds: number }): string;
+
+// account-doubt.ts (TADMS20a)
 export interface FoundAccount { accountId: string; name: string; currency: string; hasRoute: boolean }
 export type SearchVerdict =
   | { kind: 'ours'; accountId: string; others: string[] }
@@ -224,8 +352,13 @@ export function judgeSearch(input: {
 
 // deposit-match.ts (TADMS20a)
 /** One line of TikTok's list. deltaMinor without tax, outOfCenterMinor with it, both with the sign of the movement. */
-export interface TransferEntry { id: string; accountId: string; deltaMinor: number; outOfCenterMinor: number; at: string }
-export function matchTransfers(rows: readonly DepositFact[], entries: readonly TransferEntry[]): {
+export interface TransferEntry {
+  id: string; accountId: string; deltaMinor: number; outOfCenterMinor: number; at: string;
+  /** False: TikTok does not say that this type is a transfer. Never matched by amount. */
+  transfer: boolean;
+}
+/** accountId: the platform's id that was asked for; an entry of another account throws. */
+export function matchTransfers(accountId: string, rows: readonly DepositFact[], entries: readonly TransferEntry[]): {
   matched: { depositId: string; entry: TransferEntry }[]; outside: TransferEntry[];
 };
 export function judgeDoubt(input: {
@@ -233,6 +366,7 @@ export function judgeDoubt(input: {
   /** Highest (money in) or lowest (money back) reading since sentAt; null: none. */
   balanceSinceMinor: number | null;
   completeReads: number; lastCompleteAt: string | null; now: string; pausedSeconds: number;
+  /** ask_staff also when 24 allowed hours brought fewer than three complete reads. */
 }): 'wait' | 'silence' | 'ask_staff';
 /** From when the list is read: the daily look, the weekly long one, a closed account. */
 export function readListFrom(input: { lastCompleteAt: string | null; lastLongAt: string | null; now: string }): string;
@@ -240,6 +374,6 @@ export function readListFrom(input: { lastCompleteAt: string | null; lastLongAt:
 
 ## 8. The report
 
-Line 1 `STATUS: DONE` or `STATUS: BLOCKED`; then each "Done when" item with command and result; `Verify: exit 0 in …`; `Rule 14:`;
+Line 1 `STATUS: DONE` or `STATUS: BLOCKED`; then each "Done when" item with command and result; `Verify: exit 0 in …` (section 1; not by the second of a pair and not by a review step); `Rule 14:`;
 `Deviations:`; `Also changed:`; `Provides:` (exported names with their signatures, for the next builders); `Skipped:`. Write "none"
 where a line has nothing.

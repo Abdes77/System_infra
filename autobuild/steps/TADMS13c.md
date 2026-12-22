@@ -4,7 +4,6 @@
   Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1216, Q41.1217, Q41.1221, Q41.1222. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1216
   Q41.1217 Q41.1221 Q41.1222`.
-- Beside: one at a time of TADMS07, TADMS09b, TADMS18c.
 
 ## Outcome
 
@@ -13,7 +12,8 @@ nothing is asked twice or opened by a loop.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.6 6.7 6.10
+  6.16 6.20 7.choose-rules 8`
 - with `req`: Q41.1216, Q41.1217, Q41.1220 (the reasons), Q41.1221, Q41.1222
 - `packages/server/src/advertising/managed/{choose-rules,request,reasons,settings,details,trade-check,tasks}.ts`
 - `packages/server/src/advertising/{jobs,index}.ts`, `packages/server/src/advertising/core/{state,clock,needs}.ts`; one job of TADS
@@ -26,7 +26,7 @@ nothing is asked twice or opened by a loop.
 - `packages/server/src/advertising/managed/{choose,facts,job,index}.ts`
 - `packages/server/test/advertising/managed/{choose,job,wanted-platforms}.test.ts`
 - `packages/server/src/advertising/{jobs,index}.ts` (added lines), `packages/server/test/isolation-jobs/advertising-tadm.ts`
-- `packages/db/migrations/platform/4123_ads_due_kinds.sql`, only if TADMS01 asked for it
+- `packages/db/migrations/platform/4124_ads_due_kinds.sql`, only if TADMS01 asked for it
 
 ## Do not change
 
@@ -37,11 +37,12 @@ nothing is asked twice or opened by a loop.
 
 - `choose.ts`: `canOpen(db, platform)`, `accountStates(db)`, `accountsToOpen(db)`, `registerWantedPlatforms`, `wantAccount(db,
   actor, platform, source)`: they read and ask, `choose-rules.ts` decides.
-- `facts.ts`: for each reason of Q41.1220 whether it holds, read in one place, used here and under the locks of TADMS14. The marker
-  is `objectMarker(tenantId, 'managed_account', '<platform>/<round>', null)`.
+- `facts.ts`: for each reason of Q41.1220 whether it holds and `waitsFor` (from the code's `for` in `TASKS`), read in one place,
+  used here and under the locks of TADMS14. The marker is `objectMarker(tenantId, 'managed_account', '<platform>/<round>', null)`.
 - The job `advertising.accounts` (Q41.1221): `ads_due_begin` first, `ads_due_done` last; slices of 4 seconds; a second run at once
-  does no harm. It raises and ends the tasks of the reasons; `slot` and `quota` make **one** task for the platform (Q41.1270).
-  Creating is a call that TADMS14 fills: until then a request rests in `ready`.
+  does no harm. It raises and ends the tasks of the reasons; `slot` and `quota` put **one** task `open_by_hand` for the platform
+  (Q41.1270; contract section 6, point 20: its number and its end are TADMS24's). Creating is a call that TADMS14 fills: until then
+  a request rests in `ready`. `no_answer_since` is set and cleared where the provider is asked.
 - The event of Q41.1222: `{ accountId, platform, state }` on TADS's topic; every reader checks which member is there (contract
   section 6, point 6).
 - `index.ts` exports the names of Q41.1267 that exist; `exports.test.ts` comes with TADMS26. If `advertising/planner/` is in `main`:

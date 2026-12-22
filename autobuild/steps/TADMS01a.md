@@ -3,9 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1212. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1212`.
-- Beside: one at a time of TADMS02a, TADMS02b, TADMS03, TADMS15a, TADMS18a, TADMS04, TADMS13a, TADMS18b, TADMS20a, TADMS05,
-  TADMS06a, TADMS20b, TADMS11a, TADMS12a, TADMS13b. Beside a database step (TADMS03, TADMS04, TADMS05): no full run while that one
-  is open (contract section 3).
+- Beside: TADMS06a
 
 ## Outcome
 
@@ -14,13 +12,13 @@ transfers between our Business Center and an account, so that TADMS07 only has t
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.14 8`
 - with `req`: Q41.1212, Q41.1206
 - autobuild/SPEC.md, the rows on TikTok of "The vendors' rules this track rests on"
 - `git show origin/claude/final-build-tadt:docs/research/advertising-wire-tiktok.md`, "Paths this package does not have" and the
   sections manager.readBalance and manager.moveBalance (read only; it comes to `main` with TADT)
 - the pages `https://business-api.tiktok.com/portal/docs?id=` 1792849810925569, 1739939106470913, 1752349244331009,
-  1883256234796033, 1739939095321601 (documentation only, no call of the interface)
+  1883256234796033, 1739939095321601 (documentation only, no call of the interface; try each, and quote the error of one that fails)
 
 ## Owns
 
@@ -41,8 +39,8 @@ transfers between our Business Center and an account, so that TADMS07 only has t
 - For each path one request and one or two answers as JSON, built from the page's own example, for the fixtures of TADMS07.
 - What TADT's document already says is pointed to, not copied. When a page cannot be reached, say so, take TADT's words and mark
   `Confirmed: no`.
-- A type of which the page does not say what it is, is no transfer for us: it leads to a look by staff and is never matched to a
-  row.
+- A type of which the page does not say what it is, is no transfer for us: its entries get `transfer: false` (contract section 6,
+  point 14), lead to a look by staff and are never matched by amount.
 
 ## Done when
 
@@ -52,8 +50,10 @@ transfers between our Business Center and an account, so that TADMS07 only has t
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs
   contract`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS01a`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS01a` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Not confirmed:`
+  exit 0; the report has the lines `Rule 14:`, `Not confirmed:`. **In a worktree (contract section 3) you do not run `save`**: the
+  orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS01a --report` when your work is joined. Only when you are told
+  to work on in the main checkout do you run `node autobuild/steps/tadm-checks.mjs save TADMS01a` yourself, last, and copy its line
+  `Verify: exit 0 in <s> s`
 
 ## Out of scope
 

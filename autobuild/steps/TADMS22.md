@@ -4,7 +4,6 @@
   Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1240, Q41.1241, Q41.1242, Q41.1243, Q41.1244. Print them in full: `node autobuild/steps/tadm-checks.mjs req
   Q41.1240 Q41.1241 Q41.1242 Q41.1243 Q41.1244`.
-- Beside: one at a time of TADMS07, TADMS09b.
 
 ## Outcome
 
@@ -13,12 +12,11 @@ somewhere unseen, and has written down what worked.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.14 7 8`
 - with `req`: Q41.1240 to Q41.1244, Q41.1202 (the deletion), Q41.1282
-- autobuild/specs/part-41/NOTES.md, the entry "TADM's spec after its second check"
+- `grep "^- TADM.s spec after its second check" autobuild/specs/part-41/NOTES.md`
 - `packages/server/src/advertising/managed/deposit-*.ts`, `packages/server/src/advertising/managed/held.ts`,
   `packages/server/src/advertising/limits/guard-input.ts`
-- when it is built: the three rows of TADMS09b
 
 ## Owns
 
@@ -47,12 +45,11 @@ somewhere unseen, and has written down what worked.
 - `review-3.test.ts` holds at least twelve histories of your own and passes
 - the report has `Findings:`, `Looked at:`, `On the text of Q41.1240 to Q41.1244:`
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
-  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed`,
-  `node autobuild/steps/tadm-checks.mjs proof KAD2`
+  autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed
+  packages/server/test/advertising/limits`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS22`
-  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS22` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Findings:`, `Looked at:`, `On the text of
-  Q41.1240 to Q41.1244:`
+  exit 0; the report has the lines `Findings:`, `Looked at:`, `On the text of Q41.1240 to Q41.1244:`. **You do not run `save`**: the
+  orchestrator runs the full `pnpm verify` after you have ended (contract section 1)
 
 ## Out of scope
 
@@ -60,5 +57,5 @@ somewhere unseen, and has written down what worked.
 
 ## Review
 
-None of its own: this step is the review, by an agent on Fable that did not see the work. What it finds is mended and reviewed in
-the next step.
+None of its own: this step is the review. The orchestrator starts it on Fable at high effort (contract section 1), by an agent that
+did not see the work. What it finds is mended and reviewed in the next step.

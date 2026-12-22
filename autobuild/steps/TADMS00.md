@@ -4,7 +4,6 @@
   (contract section 2).
 - Requirements: Q41.1201, Q41.1202, Q41.1284. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1201 Q41.1202
   Q41.1284`.
-- Beside: nothing; it is built alone.
 
 ## Outcome
 
@@ -13,7 +12,7 @@ and one full run, and is written down, so that the run can wait and a new sessio
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 6 7 8`
 - the reports by one command: `grep -nE -A6 "^[-*]* *(STATUS|Provides|Deviations|Open points|Left out|Also changed):"
   autobuild/reports/TADMS*.md`
 - `packages/server/src/advertising/managed/*.ts` and `packages/db/migrations/{tenant,platform}/412*.sql`
@@ -26,7 +25,7 @@ and one full run, and is written down, so that the run can wait and a new sessio
 - `packages/server/test/advertising/managed/free-half.test.ts`
 - `docs/ARCHITECTURE.md`: a new last section "Advertising: managed accounts (track TADM)"
 - only for a mistake (contract section 5): `packages/db/migrations/tenant/4120_ads_managed.sql`,
-  `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks}.sql`
+  `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks,4123_ads_daily_look}.sql`
 
 ## Do not change
 

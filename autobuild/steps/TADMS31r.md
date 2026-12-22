@@ -1,10 +1,9 @@
-# TADMS31r · Repairs after review 4
+# TADMS31r · Repairs after review 4, and what is still to be connected
 
 - Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
   Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1253, Q41.1266, Q41.1282. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1253 Q41.1266
   Q41.1282`.
-- Beside: nothing; it is built alone.
 
 ## Outcome
 
@@ -13,7 +12,7 @@ proofs hold on the final code.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 8`
 - autobuild/reports/TADMS31.md
 - `packages/server/test/advertising/managed/review-4.test.ts` and the cases with `step` `TADMS31r`
 - the files the findings name
@@ -23,8 +22,8 @@ proofs hold on the final code.
 - `packages/server/src/advertising/managed/`, `packages/server/test/advertising/managed/`
 - `packages/server-admin/src/procedures/{tenants,delete}.ts`, `packages/server-admin/src/procedures/advertising/`,
   `packages/server-admin/test/advertising/`, `packages/api-contract-admin/src/advertising/managed.ts`
-- `packages/server/src/advertising/limits/guard-input.ts`, `packages/server/src/advertising/transport/accounts.ts` (our rows),
-  `packages/server/test/advertising/transport/`
+- `packages/server/src/advertising/limits/guard-input.ts`
+- the connecting: `packages/server/src/jobs/index.ts`
 - `tools/kpi/ads-managed.mjs`, `tools/kpi/{ads-managed-run,ads-managed-size,ads-managed-switch}.ts`,
   `tools/kpi/test/ads-managed.test.ts`, `docs/KPI_LOG.md`
 
@@ -40,23 +39,30 @@ proofs hold on the final code.
 ## Interfaces and what is settled
 
 - Each finding, MUST and SHOULD: mended with a test that fails without the repair, or refused with the reason from the spec in
-  `docs/DECISIONS.md`. No finding: say so; the step then only runs its checks.
+  `docs/DECISIONS.md`. No finding: one line in `docs/DECISIONS.md` that says so; the step then only runs its checks.
+- **Look again what is in `main` now** (`git ls-tree origin/main packages/server/src/advertising/`; the track session has merged
+  it): this is the last step that changes code and is reviewed. TADI is there: `registerPageProof`, `giveUpPage` and
+  `page-proof-leads.test.ts` as the brief TADMS16b says. TADA is there: `registerWantedPlatforms` and `wanted-platforms.test.ts` as
+  TADMS13c says. Not there: the lines in `docs/DECISIONS.md` are exact. `connects` proves it, and also that the last list of kinds
+  of `ads_due` holds ours.
 - A change of `deposit-*.ts`, `held.ts` or the guard's port after this review: the line `Needs Fable:` of your report tells the
   orchestrator, because nobody on Fable has read it.
 
 ## Done when
 
 - the report lists each finding with what was done and its test, and `Needs Fable:`
-- `attacks --all` passes: no case is left unrun
+- `attacks --all` and `connects` pass: no case is left unrun, nothing shared unconnected
 - `proof KAD17`, `proof KAD22`, `proof KAD2`, `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed
   packages/server-admin/test/advertising`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS31r`, `node
-  autobuild/steps/tadm-checks.mjs attacks --all`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node autobuild/steps/tadm-checks.mjs
-  proof KAD17`, `node autobuild/steps/tadm-checks.mjs proof KAD22`, `node autobuild/steps/tadm-checks.mjs proof KAD2`
+  autobuild/steps/tadm-checks.mjs attacks --all`, `node autobuild/steps/tadm-checks.mjs connects`, `pnpm kpi:k1 --gate`, `pnpm
+  kpi:k2 --gate`, `node autobuild/steps/tadm-checks.mjs proof KAD17`, `node autobuild/steps/tadm-checks.mjs proof KAD22`, `node
+  autobuild/steps/tadm-checks.mjs proof KAD2`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS31r`
   exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS31r` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Mended:`, `Needs Fable:`
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Mended:`, `TADI and TADA:`,
+  `Needs Fable:`
 
 ## Out of scope
 
@@ -65,4 +71,5 @@ proofs hold on the final code.
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Undo each repair in your head: does its test fail? Did a repair open
-something else? A reviewer does not run the full `pnpm verify` (contract section 1).
+something else? Read the connecting of TADI and TADA, if any, as a change to tenant isolation. A reviewer does not run the full
+`pnpm verify` (contract section 1).

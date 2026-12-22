@@ -3,7 +3,6 @@
 - Mark: after TADS, TADK, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts.
   Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1223. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1223`.
-- Beside: one at a time of TADMS07, TADMS09b, TADMS18c.
 
 ## Outcome
 
@@ -12,9 +11,8 @@ answer, the request says truthfully whether something may exist.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.2 6.3 6.17 8`
 - with `req`: Q41.1223, Q41.1220
-- contract section 6, points 2 and 3
 - `packages/server/src/advertising/managed/{facts,choose,request,door,details,job}.ts`
 - `packages/server/src/advertising/changes/claim.ts` (TADS: order of locks, `view`),
   `packages/server/src/advertising/accounts/managed.ts`
@@ -33,7 +31,7 @@ answer, the request says truthfully whether something may exist.
 
 - Look, claim, call, record, as Q41.1223 says; the order of the record: contract section 6, point 2.
 - The claim takes the locks in the order of the spec and tests **every** reason and `mayStillSend` again, then the place, then
-  `sending`. Nothing is sent with less than 17 seconds left in the run.
+  `sending` with `claimColumns` (contract section 6, point 17). Nothing is sent with less than 17 seconds left in the run.
 - The table of errors as data, one test per line. `ads_slot_free` only in the cases of the last paragraph of Q41.1223.
 - The name: legal name without control characters and brackets, at most 90 characters with ` [<marker>]`, cut at a whole character.
 - Between claim and record throws at a seam stand for a killed process (the real kills are TADMS29a).

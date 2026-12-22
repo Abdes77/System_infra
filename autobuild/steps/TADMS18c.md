@@ -3,8 +3,6 @@
 - Mark: after TADS, TADK. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
 - Requirements: Q41.1240. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1240`.
-- Beside: one at a time of TADMS07, TADMS11b, TADMS12b, TADMS09a, TADMS10, TADMS09b, TADMS13c, TADMS14, TADMS15b, TADMS16a,
-  TADMS16b, TADMS17.
 
 ## Outcome
 
@@ -13,7 +11,8 @@ said to be unknown.
 
 ## Read
 
-- autobuild/steps/TADM-contract.md (gate, database, rules of the track, what the plan settled: all of it)
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10
+  7.deposit-amount 8`
 - with `req`: Q41.1240
 - `packages/server/src/advertising/managed/deposit-amount.ts`
 - `packages/server/src/advertising/limits/guard-input.ts`, `packages/server/src/advertising/funds-port.ts`,
@@ -33,8 +32,9 @@ said to be unknown.
 ## Interfaces and what is settled
 
 - `deposit-store.ts`: the one reader and writer of `ads_deposits` and `ads_balances`: rows as `DepositFact`, `noteReading(tx, {
-  accountId, balance, room, month, now })` (`nextBase` before the new `out_minor`), and what a claim or an ended deposit back adds
-  to `seen_minor`, in the transaction that causes it.
+  accountId, balance, room, month, askedAt })` (`nextBase` before the new `out_minor`; `min_in_minor` and `max_back_minor`;
+  `balance_since_minor` of the open deposit; `unreadable_since` cleared), `noteUnreadable`, and what a claim or an ended deposit
+  back adds to `seen_minor`, in the transaction that causes it.
 - `deposit-facts.ts`: `moneyFacts(tx, { now })` → per managed account known spending, `cost` (Q41.1240: `spentBeforeMinor`, settled
   figures, `untilEndMinor`; never below booked or reported spending; changes in flight count), `putIn`, `received` from `view(tx)`,
   limits of this month and the next; `needOf(input, accountId)` by cutting every end day, also in `inFlight`, to the 7th day, less
@@ -45,8 +45,8 @@ said to be unknown.
 
 - `deposit-facts.test.ts`: a month's turn inside the seven days; a change in flight; an account without figures makes `free` 0; two
   platforms; the same numbers as `worstCase` on five states of TADS's own expected inputs
-- `deposit-store.test.ts`: the first reading of a month; a claim and a reading that overlap in both orders; tenant B reads nothing
-  of A
+- `deposit-store.test.ts`: the first reading of a month; a claim and a reading that overlap in both orders; `balance_since_minor`
+  keeps the highest for money in and the lowest for money back; `ended_at` with every end; tenant B reads nothing of A
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
   packages/server/test/advertising/managed/deposit-facts.test.ts packages/server/test/advertising/managed/deposit-store.test.ts`
