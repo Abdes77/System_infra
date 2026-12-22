@@ -142,13 +142,26 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   limit, test or rule was loosened.
   06:38 UTC: the run in flight was red again; the track handed over at `da16b8a3` and the new
   session was started from that commit.
+- 22 December 2026, 08:20 UTC (the print isolation test, an exception to difference 3): the case
+  "T10A case 8: tenant job print.render" of `packages/server/test/isolation/print.test.ts` ran at
+  4.2 s of its 5 s limit and was red in most full `pnpm verify` runs of the tracks (TADB: 3 of
+  3). Track T21C of another chain repaired it by cause in its step T21CS06b (commit `a6f84d367`:
+  the jobs the setup left due now run in `beforeAll`, with the same watch on the other tenant and
+  four added assertions; 25 lines added, none changed, no limit raised), and its independent
+  review passed with no change (`49b47deed`, four breaks of its own each caught). That track is
+  far from `main`, so the chain session took this one file, exactly as `origin/claude/final-build-t21c`
+  has it, into its branch, as it did with pull request 103's files. Here the file passed alone
+  17 of 17 four times. The tracks merge it; it reaches `main` with chain E's first pull request,
+  and T21C's later merge of `main` finds the same lines. "TSCH attack 10" of
+  `packages/server/test/isolation/schedule.test.ts` (an assertion, red in some full runs, green
+  alone) is not repaired here: it stays a finding.
 
 ## Where chain E is
 
 | Track | Name | Needs | State |
 | --- | --- | --- | --- |
 | TADK | Kernel and spending guard (`@erp/ads`) | merged only | running since 21 December 2026, `session_01LiNewynApN6q64Yceo1WrK`, branch `claude/final-build-tadk` |
-| TADN | Signals (`@erp/ads-signals`) | merged only | running since 21 December 2026, `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
+| TADN | Signals (`@erp/ads-signals`) | merged only | ready on 22 December 2026, 08:19 UTC (10 of 10 steps, head `c5c33e95`); pull request 111, waiting for GitHub's checks; `session_01LiNex2UYkiYGWBn1cqxMM9`, branch `claude/final-build-tadn` |
 | TADW | Ad text: rules, checker, AI task `ads.text` | merged only | running since 21 December 2026, `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
 | TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | running since 21 December 2026, `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
 | TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | running since 21 December 2026, `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
