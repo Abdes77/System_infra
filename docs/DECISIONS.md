@@ -5981,3 +5981,42 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS15: the full `pnpm verify` ran to its end in this step, twice, by the builder: run 1 exit 1 after 1933.2 s (three 5 s timeouts in two files outside the package, both pass alone, findings TADF-15-1 and TADF-15-2), run 2 exit 0 in 1735.4 s; the gate checks the record of run 2 and does not repeat it.
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
+
+## Final build, track TADS
+
+Differences between the spec and the running tracks, read on 22 December 2026 (TADK at `b5b0d133`, TADH at `69885049`, TADY at `cbaad817`); TADSS01 checks each again after the merge.
+
+- TADSS07a: 1. TADH's `packages/db/src/contract.ts` has `AdsPlatformKey` (six keys); the free steps type a platform as `string` (the tables check it) and TADSS05d changes that to `AdsPlatformKey`.
+- TADSS07a: 2. The alarm codes are a check of `platform.ads_alarms` and the type `AdsAlarmCode`, not the function, and a row wants a tenant and one of six platforms, so `ads_alarm_note` grows by a migration of its own, `4118` (TADSS05d), not in `4115`.
+- TADSS07a: 3. Migration numbers are `4115` clock check and due, `4116` the permission (after the merge), `4117` platforms, exposure and failures, `4118` alarm codes, `4119` routes; the spec's one file for `4115`, `4117` and `4119` is split for size and review.
+- TADSS07a: 4. TADH's test wants `advertising.read` and `advertising.money` as the last two of `STAFF_PERMISSIONS`, so `advertising.manage` stands before them; TADH writes no name into the row `owner` (held by definition), TADY writes both, and `4116` (TADSS26a, after the merge) writes `advertising.manage`.
+- TADSS07a: 5. `noteRate({ platform, accountId: null })` stops the whole platform, so always pass the platform's account id.
+- TADSS07a: 6. `sendWire` raises the alarm `wrong_account` itself and may throw `TypeError` for a request it cannot accept; `sendDiscovery` raises none.
+- TADSS07a: 7. `not_sent` with `platform_stopped`, and `paced` without a time, say 60,000 ms; a feature switched off blocks safety calls too and is seen after at most 30 seconds; with `registerPlatformStop(check)` anything but `false` stops and a throw ends the call unsent.
+- TADSS07a: 8. The larger request body (up to 6,291,456 bytes) exists since TADHS11 for a request that sets `maxRequestBytes` (`uploadImage` only); every other body stays at 262,144 bytes.
+- TADSS07a: 9. `setFakeWire` answers a request only after all checks of the door, so a simulated request must pass the second look (`transport/accounts.ts`).
+- TADSS07a: 10. `managerOf`, `sendManager` and `sendWireAsPage` were not exported yet (TADHS15); `signedInAccounts({ db, connectionId })` answers `string[]`.
+- TADSS07a: 11. In the kernel `GuardItem.since` has `endDayMoved?: true` and `LiveObject` has `platform`; `largestDaily`, `largestMovableDaily`, `largestBudget`, `fundedUntil`, `createSimPlatform` and `test/kad1/` were not built yet (TADKS14 to TADKS17).
+- TADSS07a: 12. `itemAfter(item, action, { sentAt, confirmedAt, platform, timeZone })` throws `RangeError` for a broken instant, zone or amount.
+- TADSS07a: 13. The guard cannot compute an account whose `from` lies after the 1st of the month or that has a figure twice for one day and item; a figure row whose `itemId` is no listed item counts as a paused item; more than 256 combinations for one item refuse every raise.
+- TADSS07a: 14. `total_cap` also refuses while the tenant's accounts stand in two months (TADKS13A): that is waiting, not a failure.
+- TADSS07a: 15. Every `commitChange` needs an event (`packages/db`): the topics are `advertising.<subject>.changed` beside the four events of Q41.1181.
+
+The plan's own additions, each for a rule that had no place:
+
+- TADSS07a: `ads_changes` gets `wait_reason` (with `month_turn`) and `unapplied`.
+- TADSS07a: the tables get `ads_plans.running_version`, `ads_objects.end_day_moved` and `plan_last_day`, and `ads_accounts.booked_through` and `access_error_at`.
+- TADSS07a: `ads_exposure_put` takes a third argument; new functions are `ads_breaker_open`, `ads_due_begin`, `ads_due_done`, `ads_routes_of` and `ads_routes_clear`; the functions that decide by the time take it as an argument.
+- TADSS07a: routes get a claim id, `held_since`, `released_at` and `kept_closed` (a release instead of a deletion, asked by TADI).
+- TADSS07a: the journal gets the transitions `sending` and `unknown` to `waiting`, and `failed` to `ready` for a safety change.
+- TADSS07a: it is `registerManagedAccount(db, actor, input)`, not `(tx, input)`: a function inside another's transaction cannot see its rollback.
+- TADSS07a: Q41.1198 is step TADSS18c, after the switch, the stops and the figures it needs.
+
+Choices of the step:
+
+- TADSS07a: `addDays` and `dayStart` of `core/clock.ts` reuse `addDays` and `startOfLocalDay` of `@erp/scheduling`, already a dependency of the server, instead of new zone arithmetic.
+- TADSS07a: "production" for `termsReady` is `refusalApplies` of `domain.ts` (`APP_ENV` or `VERCEL_ENV` is `production`), so a mistyped `APP_ENV` on the hosted production does not open the terms.
+- TADSS07a: `readPages` gives `take` the cursor after the page, so both can be stored in one change, asks `more()` after each page (a run always gets one page further) and counts a not-ready answer as a page, so a list that never gets ready ends `too_large` and is alarmed.
+- TADSS07a: `core/terms.ts` also gives `termsText(feeBp)`, the paragraphs in the order shown, so that version and text are read in one place.
+- TADSS07a: the terms keep the design's sentence "You never pay more than your budget and the fee." for managed accounts only and say beside it that tax comes on top; for a connected account the platform bills the tenant and the sentence cannot hold.
+- TADSS07a: the clock test scans with a few patterns after dropping comments, because TypeScript 7 gives no parser to import.
