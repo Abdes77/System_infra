@@ -1,0 +1,1485 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index cc11fc6f6..c60d1255c 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "1523 cases, 0 failed; tenant tables covered 67 of 67; tenant procedures covered 135 of 135; tenant jobs covered 35 of 35"
++    "detail": "1536 cases, 0 failed; tenant tables covered 67 of 67; tenant procedures covered 138 of 138; tenant jobs covered 35 of 35"
+   },
+   "K2": {
+     "value": 100,
+diff --git a/autobuild/reports/TINTS11.md b/autobuild/reports/TINTS11.md
+new file mode 100644
+index 000000000..6955fa76d
+--- /dev/null
++++ b/autobuild/reports/TINTS11.md
+@@ -0,0 +1,61 @@
++STATUS: DONE
++
++# TINTS11 · Procedures `integrations.rules.test`, `integrations.events.list` and `.retry`
++
++## Done when
++
++- `pnpm verify` exits 0
++  - Ran `time pnpm verify` → `verify: ok in 638.8 s`, `real 10m39.047s`, exit 0. Wall time: **10 min 39 s**.
++    The first run failed on one test, `packages/api-contract/test/contract.test.ts` "has exactly the procedures of ARCHITECTURE section 10", because the new procedures were not yet in the section 10 table. I added two rows to that table (see Deviations) and ran it again; the second run is the green one above.
++- `pnpm test packages/server/test/procedures/integrations-events.test.ts packages/server/test/procedures/integrations-rules.test.ts packages/server/test/procedures/connections.test.ts` passes
++  - These ran together with the next item in one call: `Test Files 5 passed (5)`, `Tests 636 passed (636)`.
++  - What `integrations-events.test.ts` (12 tests) covers:
++    - **Dry test hides fields.** A tester whose role hides `probability` gets only `{ firstname }`, never the probability, though the rule's role reads it. Their `mappingIssues` show `mapping.1.source unknown_field`. The admin gets both fields. Nothing is sent and no journal row is written.
++    - **Real test.** It answers `sent` with an `externalId`. `connector_calls` with source `test` goes up by exactly 1. It writes a journal row (`event 'test'`, key `test:<uuid>`, the vendor id), the outbox event `integrations.event.test { id }` and the audit row `integrations.rule.test`. The fake vendor got the push with key `integrations:<row id>`.
++    - **Vendor id reused.** The next `deliverOnce` of the rule for that record stores the same external id, and the vendor has no new contact.
++    - **Hourly limit.** After `MAX_TESTS_PER_HOUR` tests the next one is 422 `{ path: 'id', code: 'rate_limited' }`. `connections.test` on the same connection is refused too, which shows the limit is shared. A dry test still passes. Retrying a failed `test` row is also refused.
++    - **NOT_FOUND cases.** A record the tester cannot read, an unknown or malformed id, and another tenant's rule or record all answer 404. A role that cannot read the record answers `record_unavailable`, `role_reads_nothing` or `role_gone`.
++    - **`events.list`.** The admin sees every row, newest first, with all fields. The tester never sees rows of records they cannot read. Paging with `limit: 1` returns exactly the visible rows, and every cursor names only a row the tester was given. The state filter works. Another tenant's rule lists nothing. A malformed cursor is 422 `cursor invalid`.
++    - **`events.retry`.** A `pending`, `sent` or `skipped` row is 409 `state`. A failed row gives a new `pending` row (same rule, record, type and event, key `retry:<uuid>`, a fresh `created_at`), the event `integrations.event.planned { id }` and the audit row `integrations.event.retry`; the failed row stays. A row of a hidden record is 404, never 409. Another tenant's row, an unknown id and a malformed id are 404, and the other tenant's row is unchanged.
++    - **No token.** No answer of the file holds either tenant's token.
++- `pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts` passes
++  - Same call as above: all 5 files passed.
++- `pnpm kpi:k1 --gate` passes with all seven `integrations.*` procedures covered
++  - Ran in the background: `K1: 0 leaks (1536 cases, 0 failed; tenant tables covered 67 of 67; tenant procedures covered 138 of 138; tenant jobs covered 35 of 35)`, exit 0. All seven `integrations.*` procedures have entries in `packages/server/test/isolation-inputs/integrations.ts`, and the gate counts every tenant procedure covered.
++
++## What was built
++
++- **Contract** (`packages/api-contract/src/contract/integrations.ts`): `rules.test`, `events.list` and `events.retry`, with the same `manage` meta as TINTS10 (feature `integrations.core`, grant `config.edit.workflows`). Also new: `integrationEventStateSchema` and `integrationEventItemSchema`.
++- **Server** (`packages/server/src/procedures/integrations.ts`):
++  - Every journal row is checked against the caller's own `t.store` (`get` for test and retry, `getMany` for list) before it is answered.
++  - The list's cursor names only a row that was answered (the pattern of `unreadLeads`).
++  - The dry answer drops every value hidden from the caller (`hiddenFor` over `t.policy`) and every value the caller's own read did not return, then runs `applyMapping` over the role's row.
++  - The test limit reuses `takeTestSlot` (now exported from `connections.ts`, nothing else changed there) and `recentTestCount`. Delivery is `deliverOnce`.
++- **Tests:** the new file `packages/server/test/procedures/integrations-events.test.ts`; the three procedures added to `isolation-inputs/integrations.ts`; `integrations.events.list` added to the read list of `billing-stage/matrix.test.ts`.
++
++## Reuse (rules 14 and 15)
++
++- Nothing generic, so no package search.
++- Reused rather than ported: `takeTestSlot`, `recentTestCount`, `MAX_TESTS_PER_HOUR` (through `takeTestSlot`), `deliverOnce`, `readForRule`, `ruleStore`, `applyMapping`, `mappingIssues`, `hiddenFor`, `publishedSchema` and `PLANNED_TOPIC`.
++- Nothing from the source's `service.ts`. The DECISIONS line the brief names is written.
++- No AI and no UI.
++
++Deviations:
++- `docs/ARCHITECTURE.md` section 10 has two new rows: `integrations.rules` `test` and `integrations.events` `list`, `retry`. The frozen contract test `packages/api-contract/test/contract.test.ts` requires the table to list exactly the contract's procedures. The rows were added; nothing another track wrote was rewritten.
++- The isolation world (`packages/server/test/isolation/world.ts`, `isolation-inputs/types.ts`) gains a `failed` journal row per tenant, `integrationEventId`, so B's row can be swapped into `events.retry`. This is outside the Owns list but needed to wire the step in; it is recorded in DECISIONS.
++- Choices the brief left open (all in `docs/DECISIONS.md`):
++  - `rules.test` uses one answer object for both modes.
++  - A dry `ok` means the mapping has no issues as the tester sees it.
++  - A connection that is gone answers `connection_missing` and takes no slot.
++  - Retrying a failed `test` row takes a test slot, so retries cannot get past the hourly limit.
++  - `nextAttemptAt` is set only for `pending` rows.
++  - A malformed cursor is `VALIDATION` `cursor invalid`.
++
++Skipped: none (no live account needed; vendors are the local fakes).
++
++UI_DEFERRED (for `autobuild/UI_DEFERRED.md`, track TINT, step TINTS11): one screen of a rule to try it on a record and show the delivery journal. It would:
++- test a rule dry: show the mapped fields and mapping issues (`integrations.rules.test` with `dry: true`);
++- run a real test and show the state, code and vendor id (`dry: false`);
++- list deliveries with rule and state filters and paging (`integrations.events.list`);
++- retry a failed row (`integrations.events.retry`).
++(TINTS15 builds the screens.)
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 22aabafe8..3299422c1 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1594,6 +1594,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
+ | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
+ | `integrations.rules` (feature `integrations.core`, grant `config.edit.workflows`) | `list`, `create`, `update`, `remove` (track TINT, TINTS10, autobuild/SPEC.md Q37.76: a tenant's sync rules, no secret and no record value in any answer; `create` and `update` run the save check: the connection is the tenant's with an adapter, the object and the vendor's feature on, the type and a live role that reads it, a mapping and conditions naming no field hidden from the saver or the role (`unknown_field`, the conditions through the record store's own checker), and the saver holds all of the role (`coverIssues` and `conditionIssues`, else `run_as_exceeds`); `update` takes `{ id, version }` and never a connection, object or type; `remove` keeps the journal rows) |
++| `integrations.rules` (feature `integrations.core`, grant `config.edit.workflows`) | `test` (TINTS11, autobuild/SPEC.md Q37.76: `{ id, recordId, dry }`; the record through the caller's own store (`NOT_FOUND` when unreadable) and as the rule's role reads it (`readForRule`; else `ok: false` with `record_unavailable`, `role_reads_nothing` or `role_gone`); `dry` answers the mapped fields with every field hidden from the caller removed first, and the mapping's issues, sending nothing; else one slot of the connection's hourly test limit (`takeTestSlot` and `recentTestCount` of `connections.test`, `VALIDATION` `rate_limited`), a journal row of event `test` and `deliverOnce` on it at once: `{ ok, state, code?, externalId? }`) |
++| `integrations.events` (feature `integrations.core`, grant `config.edit.workflows`) | `list`, `retry` (TINTS11: `list` answers the delivery journal newest first, filtered by rule and state, only rows whose record `ctx.store.getMany` returned in the call, the cursor naming only a row answered; `retry` plans a `failed` row again as a new `pending` row (key `retry:<id>`, event `integrations.event.planned`), any other state `CONFLICT`, a row of another tenant or of a record the caller cannot read `NOT_FOUND`; a `test` row takes a test slot) |
+ 
+ The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
+ gives the host's tenant's name, short name, logo, colours and icons from its published theme
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 362706784..bffd44932 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -2700,3 +2700,7 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the
+ - TINTS10: `integrations.rules.update` takes a strict input object, so a `connectionId`, `object` or `typeId` in it is refused as malformed (400) instead of silently dropped; every update runs the whole save check again with the caller as the saver and sets `created_by` to that saver (the column names whose rights the rule was last checked against, as the 3750 migration says "the person who saved it"); the audit rows keep the history.
+ - TINTS10: save-check codes the brief left open: `no_adapter` (connectionId) for a connector without an adapter, `unknown_object` (object), `unknown_type` (typeId) also for a type the saver cannot read (answered as one that does not exist); the mapping and conditions are judged only on a type both the saver and the role read, so `role_gone`/`role_reads_nothing` are not followed by an `unknown_field` for every field.
+ - TINTS10: the isolation world (packages/server/test/isolation/world.ts, isolation-inputs/types.ts) gains a `hubspot` connection and a sync rule per tenant (`integrationConnectionId`, `integrationRuleId`, `integrationRoleId`, `integrationRuleVersion` read again by `refresh`), needed to swap B's rule and connection into the four procedures; wiring outside the step's Owns list.
++- TINTS11: reuse existing connections test limit (takeTestSlot, recentTestCount, MAX_TESTS_PER_HOUR) and deliverOnce instead of a test path of our own
++- TINTS11: `integrations.rules.test` answers one object for both modes (`ok`, then `state`/`code`/`externalId` for a real test, `fields`/`mappingIssues` for a dry one); a dry `ok` is true only when the mapping has no issue as the tester sees it (a source hidden from the tester or the role is `unknown_field`, as in the save check); the caller's hidden fields come from the request's policy (`ctx.policy`, the one `ctx.store` reads with), and only values the tester's own read returned are mapped. A real test of a rule whose connection is gone answers `connection_missing` without a slot or a row.
++- TINTS11: `integrations.events.retry` of a failed row of event `test` takes a slot of the connection's hourly test limit (the push is a test call again), so retries cannot go past the limit; the record is checked before the state, so a row of a record the caller cannot read is `NOT_FOUND`, never `CONFLICT`. `events.list` answers `nextAttemptAt` only for a `pending` row; a malformed cursor is `VALIDATION` `{ path: 'cursor', code: 'invalid' }`; a `ruleId` that is no id lists nothing.
++- TINTS11: the isolation world (packages/server/test/isolation/world.ts, isolation-inputs/types.ts) gains a `failed` journal row per tenant (`integrationEventId`), needed to swap B's row into `integrations.events.retry`; wiring outside the step's Owns list.
+diff --git a/packages/api-contract/src/contract/integrations.ts b/packages/api-contract/src/contract/integrations.ts
+index d6bf3c24b..54c628201 100644
+--- a/packages/api-contract/src/contract/integrations.ts
++++ b/packages/api-contract/src/contract/integrations.ts
+@@ -1,9 +1,11 @@
+ // `integrations`: a tenant's sync rules (autobuild/SPEC.md Q37.76, Q37.72; docs/design/part-37.md
+ // section 3). A rule pushes the records of one type, read as one role, to one object of a
+ // connection when they are created or updated and its conditions hold. Administrators list, add,
+-// change and remove rules. Needs the feature `integrations.core` and the grant
+-// `config.edit.workflows` (the grant that decides who may make the platform call outside, as for
+-// `connections.*`). No answer holds a secret of the connection or a value of a record.
++// change and remove rules, try a rule on one record, and read and retry the delivery journal.
++// Needs the feature `integrations.core` and the grant `config.edit.workflows` (the grant that
++// decides who may make the platform call outside, as for `connections.*`). No answer holds a
++// secret of the connection; only a dry test answers values of a record, and only those the caller
++// may read.
+ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ import { jsonObjectSchema } from '../schemas/config.ts';
+@@ -16,6 +18,9 @@ const manage = {
+ 
+ export const integrationEventSchema = z.enum(['created', 'updated']);
+ 
++/** The state of a journal row: planned, pushed, left out on purpose, or given up. */
++export const integrationEventStateSchema = z.enum(['pending', 'sent', 'skipped', 'failed']);
++
+ /**
+  * One entry of a mapping: `source` a field id of the rule's type or a system name, `target` a
+  * field of the vendor object, `transform` one of the server's transforms (`text`, `email`,
+@@ -109,6 +114,75 @@ const rules = {
+   remove: procedure({ ...manage, effect: 'change' })
+     .input(z.object({ id: z.string(), version: z.number().int() }))
+     .output(z.object({ ok: z.literal(true) })),
++  /**
++   * Tries a rule on one record the caller reads (`NOT_FOUND` when the caller cannot read it, or
++   * for another tenant's rule). The record as the rule's role reads it; when the role cannot
++   * (`ok: false`, `code` `record_unavailable`, `role_reads_nothing` or `role_gone`), nothing more.
++   * `dry`: the mapped fields, every field hidden from the caller removed first, and the mapping's
++   * issues (the save check's paths and codes); `ok` when there are none; nothing is sent. Else one
++   * real push, as a journal row of event `test`, delivered at once: its `state`, `code` and vendor
++   * id. A real test takes a slot of the connection's hourly test limit (shared with
++   * `connections.test`): none left is `VALIDATION` `{ path: 'id', code: 'rate_limited' }`.
++   */
++  test: procedure({ ...manage, effect: 'change' })
++    .input(z.object({ id: z.string(), recordId: z.string(), dry: z.boolean() }))
++    .output(
++      z.object({
++        ok: z.boolean(),
++        state: integrationEventStateSchema.optional(),
++        code: z.string().optional(),
++        externalId: z.string().optional(),
++        fields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
++        mappingIssues: z.array(z.object({ path: z.string(), code: z.string() })).optional(),
++      }),
++    ),
++};
++
++/** One row of the delivery journal, as `integrations.events.list` answers it. */
++export const integrationEventItemSchema = z.object({
++  id: z.string(),
++  ruleId: z.string(),
++  recordId: z.string(),
++  event: z.enum(['created', 'updated', 'test']),
++  state: integrationEventStateSchema,
++  attempts: z.number().int(),
++  externalId: z.string().nullable(),
++  errorCode: z.string().nullable(),
++  /** When a `pending` row is tried next; null for any other state. */
++  nextAttemptAt: z.string().nullable(),
++  sentAt: z.string().nullable(),
++  createdAt: z.string(),
++});
++
++const events = {
++  /**
++   * The journal, newest first, of the records the caller may read: a row of a record the caller
++   * cannot read is left out without a trace (the cursor names only a row answered), so a page may
++   * be short. `cursor` is the `nextCursor` of the page before; a malformed one is `VALIDATION`.
++   */
++  list: procedure({ ...manage, effect: 'read' })
++    .input(
++      z
++        .object({
++          ruleId: z.string().optional(),
++          state: integrationEventStateSchema.optional(),
++          cursor: z.string().optional(),
++          limit: z.number().int().min(1).max(100).optional(),
++        })
++        .optional(),
++    )
++    .output(
++      z.object({ items: z.array(integrationEventItemSchema), nextCursor: z.string().nullable() }),
++    ),
++  /**
++   * Plans a `failed` row again as a new `pending` row (same rule, record and event; its own 24
++   * hours start now); the failed row stays as history. Any other state is `CONFLICT`; a row of
++   * another tenant, or of a record the caller cannot read, `NOT_FOUND`. A row of event `test`
++   * takes a slot of the connection's hourly test limit, as a test does.
++   */
++  retry: procedure({ ...manage, effect: 'change' })
++    .input(z.object({ id: z.string() }))
++    .output(z.object({ id: z.string() })),
+ };
+ 
+-export const integrations = { rules };
++export const integrations = { rules, events };
+diff --git a/packages/server/src/procedures/connections.ts b/packages/server/src/procedures/connections.ts
+index 9acb3a42a..f1247ba00 100644
+--- a/packages/server/src/procedures/connections.ts
++++ b/packages/server/src/procedures/connections.ts
+@@ -60,7 +60,7 @@ const HOUR_MS = 3_600_000;
+ const startedTests = new Map<string, number[]>();
+ 
+ /** Takes a test slot of the connection, or answers false when the hour's limit is reached. */
+-function takeTestSlot(slot: string, recorded: number, now = Date.now()): boolean {
++export function takeTestSlot(slot: string, recorded: number, now = Date.now()): boolean {
+   const recent = (startedTests.get(slot) ?? []).filter((at) => now - at < HOUR_MS);
+   if (Math.max(recorded, recent.length) >= MAX_TESTS_PER_HOUR) {
+     if (recent.length === 0) startedTests.delete(slot);
+diff --git a/packages/server/src/procedures/integrations.ts b/packages/server/src/procedures/integrations.ts
+index c51914419..bd9bb7112 100644
+--- a/packages/server/src/procedures/integrations.ts
++++ b/packages/server/src/procedures/integrations.ts
+@@ -28,25 +28,46 @@
+ //
+ // Writes go through `commitChange` (audit actions `integrations.rule.create`, `.update`,
+ // `.remove`; events `integrations.rule.saved { id }` and `integrations.rule.removed { id }`),
+-// version checked. No answer, audit row or event holds a secret or a value of a record.
++// version checked. No answer, audit row or event holds a secret or a value of a record, but the
++// mapped fields of a dry test, cut to what the caller reads.
++//
++// `integrations.rules.test`, `integrations.events.list` and `.retry` (TINTS11): no journal row is
++// answered, tested or retried unless the caller's own record store (`t.store`) returned its record
++// in this call; a row of a record the caller cannot read is `NOT_FOUND` (test, retry) or left out
++// without a trace (list, the cursor included). A dry test answers the mapped fields of the record as
++// the rule's role reads it with every field hidden from the caller removed first. A real test and
++// the retry of a `test` row take a slot of the connection's own hourly test limit
++// (`takeTestSlot` and `recentTestCount` of `connections.test`) and are pushed by `deliverOnce`, the
++// one delivery path; a test row's vendor id is the one later pushes of the rule reuse.
+ import { rolesOf } from '@erp/config';
+ import { holderAttributes, loadConfigInput } from '@erp/config/server';
+-import { commitChange, type Json, type TenantWriteTx, ValidationError } from '@erp/db';
++import {
++  commitChange,
++  ForbiddenError,
++  type Json,
++  type TenantWriteTx,
++  ValidationError,
++} from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { buildServicePolicy, coverIssues, grantsOf, type RoleDef } from '@erp/permissions';
+ import { getUserRoleIds } from '@erp/permissions/server';
++import { NotFoundError, type RecordRow } from '@erp/records';
+ import { type Expr, ExprError, evaluate, parseExpr } from '@erp/records/expr';
+-import { getConnector, readConnection } from '../connectors/index.ts';
++import { getConnector, readConnection, recentTestCount } from '../connectors/index.ts';
+ import { adapterForConnector } from '../integrations/adapters/index.ts';
++import { deliverOnce } from '../integrations/deliver.ts';
+ import {
++  applyMapping,
+   type MappingEntry,
+   MappingError,
+   mappingIssues,
+   parseMapping,
+ } from '../integrations/mapping.ts';
+-import { publishedSchema } from '../integrations/records.ts';
+-import { readRule, type SyncEvent } from '../integrations/rules.ts';
++import { PLANNED_TOPIC } from '../integrations/plan.ts';
++import { publishedSchema, readForRule, ruleStore } from '../integrations/records.ts';
++import { readRule, type SyncEvent, type SyncRule } from '../integrations/rules.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
++import { RunFailure } from '../workflows/errors.ts';
+ import { publishedConfig } from '../workflows/principal.ts';
+ import {
+   conditionIssues,
+@@ -55,6 +76,7 @@ import {
+   publishedHolder,
+ } from '../workflows/publish-check.ts';
+ import { impl } from './base.ts';
++import { takeTestSlot } from './connections.ts';
+ import { visibleSchema } from './workflows.ts';
+ 
+ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+@@ -65,9 +87,9 @@ interface Issue {
+   code: string;
+ }
+ 
+-/** A stale `version`, or an id that is taken on create: `CONFLICT`. */
++/** A stale `version`, an id that is taken on create, or a journal row not `failed`: `CONFLICT`. */
+ class RuleConflictError extends Error {
+-  constructor(readonly reason: 'version' | 'id_taken') {
++  constructor(readonly reason: 'version' | 'id_taken' | 'state') {
+     super(`integration rule conflict: ${reason}`);
+     this.name = 'RuleConflictError';
+   }
+@@ -90,7 +112,9 @@ function mapped(errors: unknown, error: unknown): unknown {
+   if (error instanceof RuleConflictError) {
+     return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
+   }
+-  if (error instanceof RuleNotFoundError) return raise.NOT_FOUND?.() ?? error;
++  if (error instanceof RuleNotFoundError || error instanceof NotFoundError) {
++    return raise.NOT_FOUND?.() ?? error;
++  }
+   return error;
+ }
+ 
+@@ -286,6 +310,260 @@ const auditOf = (rule: {
+   active: rule.active,
+ });
+ 
++// ---------- tests and the journal (TINTS11) ----------
++
++/** The record `id` of `typeId` as the caller's own record store returns it; null when it does not. */
++async function callerReads(
++  t: TenantContext,
++  typeId: string,
++  id: string,
++): Promise<RecordRow | null> {
++  if (!UUID.test(typeId) || !UUID.test(id)) return null;
++  try {
++    return await t.store.get(typeId, id.toLowerCase());
++  } catch (error) {
++    // A type the caller cannot read (permissions.md §3.1) or a type that is gone (records.md §6.1).
++    if (error instanceof ForbiddenError || error instanceof NotFoundError) return null;
++    throw error;
++  }
++}
++
++/**
++ * Takes a slot of the hourly test limit of the connection `connectionId`, exactly as
++ * `connections.test` does (the recorded test calls and `takeTestSlot`, no await between them);
++ * `VALIDATION` `{ path: 'id', code: 'rate_limited' }` when none is left.
++ */
++async function testSlot(t: TenantContext, connectionId: string): Promise<void> {
++  const recorded = await recentTestCount(t.db, connectionId);
++  if (!takeTestSlot(`${t.db.tenantId}:${connectionId}`, recorded)) {
++    throw new ValidationError([{ path: 'id', code: 'rate_limited' }]);
++  }
++}
++
++type EventState = 'pending' | 'sent' | 'skipped' | 'failed';
++
++interface TestAnswer {
++  ok: boolean;
++  state?: EventState;
++  code?: string;
++  externalId?: string;
++  fields?: Record<string, string | number | boolean>;
++  mappingIssues?: Issue[];
++}
++
++/**
++ * The dry answer of a test: the mapped fields of `roleRow` (the record as the rule's role reads
++ * it) with every field hidden from the caller removed first, and only values the caller's own read
++ * (`own`) holds; then the mapping's issues, judged on the fields both the caller and the role read.
++ */
++async function dryTest(
++  t: TenantContext,
++  rule: SyncRule,
++  own: RecordRow,
++  roleRow: RecordRow,
++  roleHidden: Hidden,
++): Promise<TestAnswer> {
++  const type = (await publishedSchema(t.db.tenantId))?.types.find((ty) => ty.id === rule.typeId);
++  if (type === undefined) return { ok: false, code: 'record_unavailable' };
++  const callerHidden = hiddenFor({ policy: t.policy });
++  const values: Record<string, unknown> = {};
++  for (const [field, value] of Object.entries(roleRow.values)) {
++    if (callerHidden(type.id, field) || !Object.hasOwn(own.values, field)) continue;
++    values[field] = value;
++  }
++  const visible = { ...roleRow, values } as RecordRow;
++  const mapping = rule.mapping.filter((entry) => !callerHidden(type.id, entry.source));
++  const fields = applyMapping(type, visible, mapping).fields as Record<
++    string,
++    string | number | boolean
++  >;
++  const issues: Issue[] = [];
++  const connection = await readConnection(t.db, rule.connectionId);
++  const adapter = connection === null ? undefined : adapterForConnector(connection.connector);
++  if (connection === null) issues.push({ path: 'connectionId', code: 'connection_missing' });
++  else if (adapter === undefined) issues.push({ path: 'connectionId', code: 'no_adapter' });
++  else {
++    const hidden: Hidden = (typeId, fieldId) =>
++      callerHidden(typeId, fieldId) || roleHidden(typeId, fieldId);
++    for (const i of mappingIssues({
++      type,
++      adapter,
++      object: rule.object,
++      mapping: rule.mapping,
++      hidden,
++    })) {
++      issues.push({ path: i.path === 'object' ? 'object' : `mapping.${i.path}`, code: i.code });
++    }
++  }
++  return { ok: issues.length === 0, fields, mappingIssues: issues };
++}
++
++/**
++ * A real test: a slot of the connection's hourly test limit, a journal row of event `test`, and
++ * `deliverOnce` on it at once; the answer is the row's outcome.
++ */
++async function realTest(t: TenantContext, rule: SyncRule, recordId: string): Promise<TestAnswer> {
++  const connection = await readConnection(t.db, rule.connectionId);
++  if (connection === null) return { ok: false, code: 'connection_missing' };
++  await testSlot(t, connection.id);
++  const rowId = newId();
++  await commitChange(t.db, {
++    actor: t.actor,
++    action: 'integrations.rule.test',
++    object: { kind: 'integration_event', id: rowId },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async (tx) => {
++      await tx.query(
++        `insert into tenant.integration_events (tenant_id, id, rule_id, record_id, type_id, event,
++           idempotency_key, state)
++         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'test', $6, 'pending')`,
++        [tx.tenantId, rowId, rule.id, recordId, rule.typeId, `test:${newId()}`],
++      );
++    },
++    audit: () => ({ ruleId: rule.id, recordId }),
++    events: () => [{ topic: 'integrations.event.test', payload: { id: rowId } }],
++  });
++  await deliverOnce(t.db, t.actor, rowId, { features: t.features, limits: t.limits });
++  const [row] = await t.db.read((tx) =>
++    tx.query<{ state: EventState; error_code: string | null; external_id: string | null }>(
++      `select state, error_code, external_id from tenant.integration_events
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [tx.tenantId, rowId],
++    ),
++  );
++  const state = row?.state ?? 'pending';
++  return {
++    ok: state === 'sent',
++    state,
++    ...(row?.error_code ? { code: row.error_code } : {}),
++    ...(row?.external_id ? { externalId: row.external_id } : {}),
++  };
++}
++
++/** Most rows a page of the journal answers, and most rows one call reads to fill it. */
++const EVENTS_LIMIT_MAX = 100;
++const EVENTS_SCAN_MAX = 1000;
++
++interface EventSql {
++  [column: string]: unknown;
++  id: string;
++  rule_id: string;
++  record_id: string;
++  type_id: string;
++  event: 'created' | 'updated' | 'test';
++  state: EventState;
++  attempts: number;
++  external_id: string | null;
++  error_code: string | null;
++  next_attempt_at: Date;
++  sent_at: Date | null;
++  created_at: Date;
++  /** `created_at` to the microsecond, in UTC: the position a cursor names. */
++  at: string;
++}
++
++interface EventCursor {
++  v: 1;
++  at: string;
++  id: string;
++}
++
++const CURSOR_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
++const BASE64URL = /^[A-Za-z0-9_-]+$/;
++
++const encodeCursor = (at: string, id: string): string =>
++  Buffer.from(JSON.stringify({ v: 1, at, id } satisfies EventCursor)).toString('base64url');
++
++function decodeCursor(cursor: string): EventCursor {
++  const invalid = () => new ValidationError([{ path: 'cursor', code: 'invalid' }]);
++  if (!BASE64URL.test(cursor) || cursor.length > 200) throw invalid();
++  let data: unknown;
++  try {
++    data = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
++  } catch {
++    throw invalid();
++  }
++  const c = data as Partial<EventCursor> | null;
++  if (
++    typeof c !== 'object' ||
++    c === null ||
++    c.v !== 1 ||
++    typeof c.at !== 'string' ||
++    !CURSOR_AT.test(c.at) ||
++    typeof c.id !== 'string' ||
++    !UUID.test(c.id)
++  ) {
++    throw invalid();
++  }
++  return { v: 1, at: c.at, id: c.id };
++}
++
++/** The next `count` journal rows after `after` (newest first), of `ruleId` and `state` when given. */
++function journalRows(
++  t: TenantContext,
++  filter: { ruleId: string | null; state: EventState | null },
++  after: { at: string; id: string } | null,
++  count: number,
++): Promise<EventSql[]> {
++  return t.db.read((tx) =>
++    tx.query<EventSql>(
++      `select id::text, rule_id::text, record_id::text, type_id::text, event, state, attempts,
++              external_id, error_code, next_attempt_at, sent_at, created_at,
++              to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
++         from tenant.integration_events
++        where tenant_id = $1::uuid
++          and ($2::uuid is null or rule_id = $2::uuid)
++          and ($3::text is null or state = $3)
++          and ($4::timestamptz is null or (created_at, id) < ($4::timestamptz, $5::uuid))
++        order by created_at desc, id desc
++        limit $6`,
++      [tx.tenantId, filter.ruleId, filter.state, after?.at ?? null, after?.id ?? null, count],
++    ),
++  );
++}
++
++/**
++ * The records among `rows` the caller's own store returns in this call (`getMany`, permissions.md
++ * §5.2), as `<type id>:<record id>`; a type the caller cannot read returns none.
++ */
++async function readableOf(t: TenantContext, rows: EventSql[]): Promise<Set<string>> {
++  const byType = new Map<string, Set<string>>();
++  for (const row of rows) {
++    const ids = byType.get(row.type_id) ?? new Set<string>();
++    ids.add(row.record_id);
++    byType.set(row.type_id, ids);
++  }
++  const readable = new Set<string>();
++  for (const [typeId, ids] of byType) {
++    let returned: RecordRow[];
++    try {
++      returned = await t.store.getMany(typeId, [...ids]);
++    } catch (error) {
++      if (error instanceof ForbiddenError || error instanceof NotFoundError) continue;
++      throw error;
++    }
++    for (const record of returned) {
++      if (ids.has(record.id)) readable.add(`${typeId}:${record.id}`);
++    }
++  }
++  return readable;
++}
++
++const itemOf = (row: EventSql) => ({
++  id: row.id,
++  ruleId: row.rule_id,
++  recordId: row.record_id,
++  event: row.event,
++  state: row.state,
++  attempts: Number(row.attempts),
++  externalId: row.external_id,
++  errorCode: row.error_code,
++  nextAttemptAt: row.state === 'pending' ? new Date(row.next_attempt_at).toISOString() : null,
++  sentAt: row.sent_at === null ? null : new Date(row.sent_at).toISOString(),
++  createdAt: new Date(row.created_at).toISOString(),
++});
++
+ export const integrations = {
+   rules: {
+     list: impl.integrations.rules.list.handler(async ({ context }) => {
+@@ -479,5 +757,150 @@ export const integrations = {
+         return { ok: true as const };
+       });
+     }),
++
++    test: impl.integrations.rules.test.handler(async ({ context, input, errors }) => {
++      const t = tenantContext(context);
++      return guarded(errors, async (): Promise<TestAnswer> => {
++        if (!UUID.test(input.id) || !UUID.test(input.recordId)) throw new RuleNotFoundError();
++        const rule = await readRule(t.db, input.id.toLowerCase());
++        if (rule === null) throw new RuleNotFoundError();
++        // The caller's own read first: a record the caller cannot read is not found.
++        const own = await callerReads(t, rule.typeId, input.recordId);
++        if (own === null) throw new NotFoundError();
++        const requestId = `integrations:test:${t.requestId}`;
++        let roleRow: RecordRow | null;
++        try {
++          roleRow = await readForRule(t.db, rule, own.id, requestId);
++        } catch (error) {
++          if (error instanceof RunFailure && error.code === 'role_gone') {
++            return { ok: false, code: 'role_gone' };
++          }
++          throw error;
++        }
++        const principal =
++          roleRow === null || input.dry ? await ruleStore(t.db, rule, requestId) : null;
++        const roleHidden: Hidden =
++          principal === null ? () => true : hiddenFor({ policy: principal.policy });
++        if (roleRow === null) {
++          return {
++            ok: false,
++            code: roleHidden(rule.typeId, '') ? 'role_reads_nothing' : 'record_unavailable',
++          };
++        }
++        if (input.dry) return dryTest(t, rule, own, roleRow, roleHidden);
++        return realTest(t, rule, own.id);
++      });
++    }),
++  },
++
++  events: {
++    list: impl.integrations.events.list.handler(async ({ context, input, errors }) => {
++      const t = tenantContext(context);
++      return guarded(errors, async () => {
++        const limit = Math.min(Math.max(1, input?.limit ?? EVENTS_LIMIT_MAX), EVENTS_LIMIT_MAX);
++        const ruleId = input?.ruleId;
++        if (ruleId !== undefined && !UUID.test(ruleId)) return { items: [], nextCursor: null };
++        const filter = { ruleId: ruleId?.toLowerCase() ?? null, state: input?.state ?? null };
++        const kept: EventSql[] = [];
++        /** Where the next chunk starts: the last row read, answered or not. */
++        let position: { at: string; id: string } | null =
++          input?.cursor === undefined ? null : decodeCursor(input.cursor);
++        /** The last row answered: the only position a cursor may name. */
++        let anchor: { at: string; id: string } | null = null;
++        let more = true;
++        let scanned = 0;
++        while (kept.length < limit && scanned < EVENTS_SCAN_MAX) {
++          const count = Math.min(limit + 1, EVENTS_SCAN_MAX - scanned);
++          const rows = await journalRows(t, filter, position, count);
++          scanned += rows.length;
++          // The caller's store re-checks the record ids of the chunk.
++          const readable = rows.length === 0 ? new Set<string>() : await readableOf(t, rows);
++          let full = false;
++          let rest = 0;
++          for (const [i, row] of rows.entries()) {
++            position = { at: row.at, id: row.id };
++            if (!readable.has(`${row.type_id}:${row.record_id}`)) continue;
++            anchor = position;
++            kept.push(row);
++            if (kept.length === limit) {
++              full = true;
++              rest = rows.length - i - 1;
++              break;
++            }
++          }
++          if (full) {
++            more = rest > 0 || rows.length === count;
++            break;
++          }
++          if (rows.length < count) {
++            more = false;
++            break;
++          }
++        }
++        return {
++          items: kept.map(itemOf),
++          nextCursor: more && anchor !== null ? encodeCursor(anchor.at, anchor.id) : null,
++        };
++      });
++    }),
++
++    retry: impl.integrations.events.retry.handler(async ({ context, input, errors }) => {
++      const t = tenantContext(context);
++      return guarded(errors, async () => {
++        if (!UUID.test(input.id)) throw new NotFoundError();
++        const id = input.id.toLowerCase();
++        const [row] = await t.db.read((tx) =>
++          tx.query<Pick<EventSql, 'id' | 'rule_id' | 'record_id' | 'type_id' | 'event' | 'state'>>(
++            `select id::text, rule_id::text, record_id::text, type_id::text, event, state
++               from tenant.integration_events where tenant_id = $1::uuid and id = $2::uuid`,
++            [tx.tenantId, id],
++          ),
++        );
++        if (row === undefined) throw new NotFoundError();
++        // The record before the state: a row of a record the caller cannot read is not found.
++        if ((await callerReads(t, row.type_id, row.record_id)) === null) throw new NotFoundError();
++        if (row.state !== 'failed') throw new RuleConflictError('state');
++        if (row.event === 'test') {
++          // A test pushed again is a test: it takes a slot of the connection's hourly limit.
++          const rule = await readRule(t.db, row.rule_id);
++          if (rule !== null) await testSlot(t, rule.connectionId);
++        }
++        const newRowId = newId();
++        await commitChange(t.db, {
++          actor: t.actor,
++          action: 'integrations.event.retry',
++          object: { kind: 'integration_event', id: newRowId },
++          authorize: async () => {},
++          validate: async (tx) => {
++            const [locked] = await tx.query<{ state: string }>(
++              `select state from tenant.integration_events
++                where tenant_id = $1::uuid and id = $2::uuid for update`,
++              [tx.tenantId, id],
++            );
++            if (locked === undefined) throw new NotFoundError();
++            if (locked.state !== 'failed') throw new RuleConflictError('state');
++          },
++          apply: async (tx) => {
++            await tx.query(
++              `insert into tenant.integration_events (tenant_id, id, rule_id, record_id, type_id,
++                 event, idempotency_key, state)
++               values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, 'pending')`,
++              [
++                tx.tenantId,
++                newRowId,
++                row.rule_id,
++                row.record_id,
++                row.type_id,
++                row.event,
++                `retry:${newId()}`,
++              ],
++            );
++          },
++          audit: () => ({ from: id, ruleId: row.rule_id, recordId: row.record_id }),
++          events: () => [{ topic: PLANNED_TOPIC, payload: { id: newRowId } }],
++        });
++        return { id: newRowId };
++      });
++    }),
+   },
+ };
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 7a145deeb..c9a8bcfbc 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -137,7 +137,8 @@ describe('the classification of the contract', () => {
+       comments.list print.templates print.preview print.emailPreview print.outputGet
+       print.outputList print.outputDownload inbox.settings.get
+       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
+-      inbox.leads.list inbox.leads.timeline integrations.rules.list`.split(/\s+/);
++      inbox.leads.list inbox.leads.timeline integrations.rules.list
++      integrations.events.list`.split(/\s+/);
+     for (const name of reads) expect(effectOf[name], name).toBe('read');
+     expect(effectOf['ai.ask']).toBe('spend');
+     for (const p of all) {
+diff --git a/packages/server/test/isolation-inputs/integrations.ts b/packages/server/test/isolation-inputs/integrations.ts
+index 3a826bb8c..97bbe8b8b 100644
+--- a/packages/server/test/isolation-inputs/integrations.ts
++++ b/packages/server/test/isolation-inputs/integrations.ts
+@@ -3,7 +3,8 @@
+ // (`connection_missing`) and leave B unchanged; `update` and `remove` swap in B's rule, which must
+ // answer NOT_FOUND and leave B's row unchanged. `prepare` makes sure A's own rule exists (a valid
+ // `remove` may have deleted it; a repeat answers 409, which is fine); the world reads its version
+-// again before every call.
++// again before every call. `rules.test` (dry), `events.list` and `events.retry` (TINTS11) swap in
++// B's rule, B's record and B's failed journal row (`integrationEventId`).
+ import { newId } from '@erp/db/id';
+ import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
+ 
+@@ -38,4 +39,21 @@ export const procedures: ProcedureInputs = {
+   },
+   'integrations.rules.update': byRule((t) => ({ name: `${t.subdomain} renamed rule` })),
+   'integrations.rules.remove': byRule(),
++  // TINTS11. A dry test of A's rule on A's record: B's rule or B's record is NOT_FOUND.
++  'integrations.rules.test': {
++    input: (t) => ({ id: t.integrationRuleId, recordId: t.recordId, dry: true }),
++    swap: { integrationRuleId: 'integrationRuleId', recordId: 'recordId' },
++    prepare: ensureRule,
++  },
++  // A's journal of A's rule; with B's rule it is empty.
++  'integrations.events.list': {
++    input: (t) => ({ ruleId: t.integrationRuleId }),
++    swap: { integrationRuleId: 'integrationRuleId' },
++    prepare: ensureRule,
++  },
++  // The failed row stays failed, so every valid call plans a new row; B's row is NOT_FOUND.
++  'integrations.events.retry': {
++    input: (t) => ({ id: t.integrationEventId }),
++    swap: { integrationEventId: 'integrationEventId' },
++  },
+ };
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 3c20cf179..d81969301 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -81,6 +81,8 @@ export interface TenantIds {
+   integrationRuleId: string;
+   /** The role the world's rules read as: the shared role (same id in every tenant). */
+   integrationRoleId: string;
++  /** A `failed` journal row (`tenant.integration_events`) of `integrationRuleId` for `recordId`. */
++  integrationEventId: string;
+   /** Read again before every call: the `version` of `integrationRuleId` (1 when it is gone). */
+   integrationRuleVersion: number;
+   /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index d7cc1560b..8a3e58166 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -708,6 +708,34 @@ async function buildTenant(
+   if (ruled.status !== 200) {
+     throw new Error(`world: integrations.rules.create answered ${ruled.status}`);
+   }
++  // A `failed` journal row of that rule for the tenant's record (TINTS11), written as a delivery
++  // writes its outcome: `integrations.events.retry` has one to plan again.
++  const integrationEventId = newId();
++  await commitChange(db, {
++    actor,
++    action: 'integrations.deliver',
++    object: { kind: 'integration_event', id: integrationEventId },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async (tx) => {
++      await tx.query(
++        `insert into tenant.integration_events (tenant_id, id, rule_id, record_id, type_id, event,
++           idempotency_key, state, attempts, error_code)
++         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'updated', $6, 'failed', 1,
++           'http_422')`,
++        [
++          tx.tenantId,
++          integrationEventId,
++          integrationRuleId,
++          recordId,
++          shared.sharedTypeId,
++          `k1:${integrationEventId}`,
++        ],
++      );
++    },
++    audit: () => ({}),
++    events: () => [{ topic: 'k1.integrations.failed', payload: { id: integrationEventId } }],
++  });
+   // The inbox bound to the published types, and a test channel made the way
+   // `inbox.channels.create` makes it (its route claimed, its signing secret sealed).
+   await bindInbox(db, actor, await publishedSchema(seeded.tenantId));
+@@ -952,6 +980,7 @@ async function buildTenant(
+     integrationConnectionId: integrationConnection.id,
+     integrationRuleId,
+     integrationRoleId: shared.roleId,
++    integrationEventId,
+     integrationRuleVersion: 1,
+     inboxChannelId: inboxChannel.id,
+     inboxChannelVersion: inboxChannel.version,
+@@ -1015,6 +1044,7 @@ async function buildTenant(
+       ids.connectionId,
+       ids.integrationConnectionId,
+       ids.integrationRuleId,
++      ids.integrationEventId,
+       ids.inboxChannelId,
+       ids.inboxLeadId,
+       ids.inboxConversationId,
+diff --git a/packages/server/test/procedures/integrations-events.test.ts b/packages/server/test/procedures/integrations-events.test.ts
+new file mode 100644
+index 000000000..61b506104
+--- /dev/null
++++ b/packages/server/test/procedures/integrations-events.test.ts
+@@ -0,0 +1,638 @@
++// `integrations.rules.test`, `integrations.events.list` and `.retry` (TINTS11; autobuild/SPEC.md
++// Q37.76): administrators try a rule on one record and read and retry deliveries, and no answer
++// reveals a record the caller cannot read. A dry test never answers a field hidden from the caller
++// (though the rule's role reads it) and sends nothing; a real test takes a slot of the
++// connection's own hourly test limit (shared with `connections.test`), writes a journal row of
++// event `test` and pushes it once at once with call source `test`; its vendor id is the one the
++// next push of the rule reuses. The journal list leaves out the rows of records the caller cannot
++// read, its cursor included; a retry makes a new row of a `failed` one and is `CONFLICT` for any
++// other state; another tenant's ids are `NOT_FOUND`; no answer holds a token.
++import type { ConfigObject } from '@erp/config';
++import { type Actor, commitChange } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { setUserRoles } from '@erp/permissions/server';
++import type { Expr } from '@erp/records/expr';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { MAX_TESTS_PER_HOUR } from '../../src/connectors/index.ts';
++import { deliverOnce } from '../../src/integrations/deliver.ts';
++import { testApp } from '../../src/testing.ts';
++import {
++  addConnection,
++  type FakeVendors,
++  HUBSPOT_FAKE_HOST,
++  HUBSPOT_FAKE_PORTAL,
++  startFakeVendors,
++} from '../integrations/fake-vendors.ts';
++import { answer, crmWorkspace, DEAL, NAME, PROBABILITY, STAGE, type Workspace } from './support.ts';
++
++/** Reads every deal and every field of it. */
++const FULL_ROLE = '0190f300-0000-7000-8000-00000000fb01';
++/** Reads the deals whose name starts with `Sync`. */
++const SYNC_ROLE = '0190f300-0000-7000-8000-00000000fb02';
++/** Reads no type at all. */
++const BLIND_ROLE = '0190f300-0000-7000-8000-00000000fb03';
++/** The tester's role: may edit workflows; never sees the probability nor a deal named `Secret…`. */
++const TESTER_ROLE = '0190f300-0000-7000-8000-00000000fb04';
++
++const TOKEN = 'tok-events-planted-5d1c7e';
++const B_TOKEN = 'tok-events-planted-b-90aa3f';
++const FEATURES = ['core', 'connectors.core', 'integrations.core', 'integrations.hubspot'];
++
++const expr = (root: Expr['root']): Expr => ({ v: 1, root });
++
++const role = (id: string, key: string, body: Record<string, unknown>): ConfigObject =>
++  ({
++    id,
++    kind: 'role',
++    key,
++    rev: 1,
++    body: { name: { en: key }, grants: {}, rules: {}, ...body },
++  }) as ConfigObject;
++
++const roles: ConfigObject[] = [
++  role(FULL_ROLE, 'x_events_full', { rules: { [DEAL]: { read: { allow: true } } } }),
++  role(SYNC_ROLE, 'x_events_sync', {
++    rules: {
++      [DEAL]: {
++        read: {
++          allow: true,
++          when: expr({ op: 'startsWith', left: { field: NAME }, right: { value: 'Sync' } }),
++        },
++      },
++    },
++  }),
++  role(BLIND_ROLE, 'x_events_blind', {}),
++  role(TESTER_ROLE, 'x_events_tester', {
++    grants: { 'config.edit.workflows': true },
++    rules: {
++      [DEAL]: {
++        read: {
++          allow: true,
++          when: expr({
++            op: 'not',
++            arg: { op: 'startsWith', left: { field: NAME }, right: { value: 'Secret' } },
++          }),
++        },
++        fields: { [PROBABILITY]: 'hidden' },
++      },
++    },
++  }),
++];
++
++interface Issue {
++  path: string;
++  code: string;
++}
++interface TestAnswer {
++  ok: boolean;
++  state?: string;
++  code?: string;
++  externalId?: string;
++  fields?: Record<string, unknown>;
++  mappingIssues?: Issue[];
++}
++interface EventItem {
++  id: string;
++  ruleId: string;
++  recordId: string;
++  event: string;
++  state: string;
++  attempts: number;
++  externalId: string | null;
++  errorCode: string | null;
++  nextAttemptAt: string | null;
++  sentAt: string | null;
++  createdAt: string;
++}
++interface Page {
++  items: EventItem[];
++  nextCursor: string | null;
++}
++interface Row {
++  id: string;
++  version: number;
++}
++
++const actor: Actor = { userId: null, staffId: null, requestId: 'integrations-events-test' };
++const app = testApp();
++let ws: Workspace;
++let other: Workspace;
++let fakes: FakeVendors;
++let hubspot: string;
++/** Every answer of this file, to prove that none holds a token. */
++const answers: string[] = [];
++
++async function setFeatures(tenantId: string): Promise<void> {
++  await withConn('migrator', 'platform', async (c) => {
++    for (const key of FEATURES) {
++      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
++        key,
++      ]);
++    }
++    await c.query(
++      `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
++       on conflict (tenant_id) do update
++         set features = platform.tenant_overrides.features || excluded.features`,
++      [tenantId, JSON.stringify(Object.fromEntries(FEATURES.map((f) => [f, true])))],
++    );
++  });
++}
++
++/** Runs `text` in the workspace's tenant as the migrator, which reads every tenant table. */
++const asMigrator = <T>(text: string, params: unknown[] = [], w: Workspace = ws): Promise<T[]> =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    try {
++      await c.query(`select set_config('app.tenant_id', $1, true)`, [w.tenantId]);
++      const rows = (await c.query(text, params)) as T[];
++      await c.query('commit');
++      return rows;
++    } catch (error) {
++      await c.query('rollback');
++      throw error;
++    }
++  });
++
++type Who = 'admin' | 'limited';
++const call = async <T = unknown>(
++  procedure: string,
++  input?: unknown,
++  who: Who = 'admin',
++  w: Workspace = ws,
++) => {
++  const res = await answer<T>(app.as(w.members[who].session, w.host).call(procedure, input));
++  answers.push(JSON.stringify(res.data));
++  return res;
++};
++const issuesOf = (data: unknown): Issue[] =>
++  ((data as { data?: { issues?: Issue[] } }).data?.issues ?? []) as Issue[];
++
++/** A rule written as test data (the save check is TINTS10's and has its own tests). */
++async function addRule(
++  w: Workspace,
++  connectionId: string,
++  roleId: string,
++  mapping: { source: string; target: string }[] = [{ source: NAME, target: 'firstname' }],
++): Promise<string> {
++  const id = newId();
++  await commitChange(w.db, {
++    actor,
++    action: 'integrationstest.rule',
++    object: { kind: 'test', id },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: (tx) =>
++      tx.query(
++        `insert into tenant.integration_sync_rules
++           (tenant_id, id, name, connection_id, object, type_id, events, role_id, mapping)
++         values ($1::uuid, $2::uuid, 'Events test', $3::uuid, 'contacts', $4::uuid,
++                 array['created', 'updated'], $5::uuid, $6::jsonb)`,
++        [tx.tenantId, id, connectionId, DEAL, roleId, JSON.stringify(mapping)],
++      ),
++    audit: () => ({}),
++    events: () => [{ topic: 'integrationstest.noise', payload: {} }],
++  });
++  return id;
++}
++
++/** A journal row written as test data, `age` seconds old. */
++async function addRow(
++  w: Workspace,
++  ruleId: string,
++  recordId: string,
++  state: 'pending' | 'sent' | 'skipped' | 'failed',
++  age: number,
++  event: 'created' | 'updated' | 'test' = 'updated',
++): Promise<string> {
++  const id = newId();
++  await commitChange(w.db, {
++    actor,
++    action: 'integrationstest.row',
++    object: { kind: 'test', id },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: (tx) =>
++      tx.query(
++        `insert into tenant.integration_events (tenant_id, id, rule_id, record_id, type_id, event,
++           idempotency_key, state, attempts, error_code, created_at)
++         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7, $8, $9::int, $10,
++                 now() - make_interval(secs => $11::int))`,
++        [
++          tx.tenantId,
++          id,
++          ruleId,
++          recordId,
++          DEAL,
++          event,
++          `t:${id}`,
++          state,
++          state === 'failed' ? 1 : 0,
++          state === 'failed' ? 'http_422' : null,
++          age,
++        ],
++      ),
++    audit: () => ({}),
++    events: () => [{ topic: 'integrationstest.noise', payload: {} }],
++  });
++  return id;
++}
++
++async function createDeal(name: string, w: Workspace = ws): Promise<Row> {
++  const res = await call<Row>(
++    'records.create',
++    { typeId: DEAL, values: { [NAME]: name, [STAGE]: 'lead', [PROBABILITY]: 40 } },
++    'admin',
++    w,
++  );
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  return res.data;
++}
++
++const test = (input: { id: string; recordId: string; dry: boolean }, who: Who = 'admin') =>
++  call<TestAnswer>('integrations.rules.test', input, who);
++
++const testCalls = async (connectionId: string): Promise<number> => {
++  const [row] = await asMigrator<{ n: number }>(
++    `select count(*)::int as n from tenant.connector_calls
++      where connection_id = $1::uuid and source = 'test'`,
++    [connectionId],
++  );
++  return row?.n ?? 0;
++};
++
++const decoded = (cursor: string): { id: string } =>
++  JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { id: string };
++
++beforeAll(async () => {
++  fakes = await startFakeVendors();
++  ws = await crmWorkspace('standard', roles);
++  other = await crmWorkspace('standard');
++  for (const w of [ws, other]) await setFeatures(w.tenantId);
++  await setUserRoles(ws.db, actor, ws.members.limited.userId, [TESTER_ROLE]);
++  hubspot = await addConnection(ws.db, actor, {
++    connector: 'hubspot',
++    settings: { portalId: String(HUBSPOT_FAKE_PORTAL) },
++    secrets: { token: TOKEN },
++  });
++}, 180_000);
++
++afterAll(async () => {
++  await fakes?.close();
++});
++
++describe('integrations.rules.test', () => {
++  let rule: string;
++  let deal: Row;
++
++  beforeAll(async () => {
++    rule = await addRule(ws, hubspot, FULL_ROLE, [
++      { source: NAME, target: 'firstname' },
++      { source: PROBABILITY, target: 'x_probability' },
++    ]);
++    deal = await createDeal('Ada Lovelace');
++  });
++
++  it('dry: never answers a field hidden from the tester, though the role reads it; sends nothing', async () => {
++    const before = fakes.server.requests.length;
++    const rowsBefore = await asMigrator('select id from tenant.integration_events');
++    const tester = await test({ id: rule, recordId: deal.id, dry: true }, 'limited');
++    expect(tester.status, JSON.stringify(tester.data)).toBe(200);
++    expect(tester.data.fields).toEqual({ firstname: 'Ada Lovelace' });
++    expect(JSON.stringify(tester.data)).not.toContain('40');
++    // The hidden field is an unknown one to the tester, exactly as the save check answers it.
++    expect(tester.data.mappingIssues).toEqual([
++      { path: 'mapping.1.source', code: 'unknown_field' },
++    ]);
++    expect(tester.data.ok).toBe(false);
++    const admin = await test({ id: rule, recordId: deal.id, dry: true });
++    expect(admin.status).toBe(200);
++    expect(admin.data).toEqual({
++      ok: true,
++      fields: { firstname: 'Ada Lovelace', x_probability: 40 },
++      mappingIssues: [],
++    });
++    expect(fakes.server.requests.length).toBe(before);
++    expect(await asMigrator('select id from tenant.integration_events')).toHaveLength(
++      rowsBefore.length,
++    );
++  });
++
++  it('a record the tester cannot read, an unknown record, another tenant’s rule or record: NOT_FOUND', async () => {
++    const secret = await createDeal('Secret deal');
++    expect((await test({ id: rule, recordId: secret.id, dry: true }, 'limited')).status).toBe(404);
++    expect((await test({ id: rule, recordId: secret.id, dry: false }, 'limited')).status).toBe(404);
++    expect((await test({ id: rule, recordId: newId(), dry: true })).status).toBe(404);
++    expect((await test({ id: rule, recordId: 'not-an-id', dry: true })).status).toBe(404);
++    const otherConnection = await addConnection(other.db, actor, {
++      connector: 'hubspot',
++      settings: { portalId: String(HUBSPOT_FAKE_PORTAL) },
++      secrets: { token: B_TOKEN },
++    });
++    const otherRule = await addRule(other, otherConnection, FULL_ROLE);
++    const otherDeal = await createDeal('Other deal', other);
++    expect((await test({ id: otherRule, recordId: deal.id, dry: true })).status).toBe(404);
++    expect((await test({ id: rule, recordId: otherDeal.id, dry: true })).status).toBe(404);
++    expect((await test({ id: otherRule, recordId: otherDeal.id, dry: false })).status).toBe(404);
++  });
++
++  it('the role cannot read the record: record_unavailable, role_reads_nothing, role_gone', async () => {
++    const sync = await addRule(ws, hubspot, SYNC_ROLE);
++    const plain = await test({ id: sync, recordId: deal.id, dry: true });
++    expect(plain.data).toEqual({ ok: false, code: 'record_unavailable' });
++    const blind = await addRule(ws, hubspot, BLIND_ROLE);
++    const nothing = await test({ id: blind, recordId: deal.id, dry: false });
++    expect(nothing.data).toEqual({ ok: false, code: 'role_reads_nothing' });
++    const gone = await addRule(ws, hubspot, newId());
++    expect((await test({ id: gone, recordId: deal.id, dry: true })).data).toEqual({
++      ok: false,
++      code: 'role_gone',
++    });
++  });
++
++  it('a real test pushes once with call source `test` and writes its journal row and event', async () => {
++    const callsBefore = await testCalls(hubspot);
++    const res = await test({ id: rule, recordId: deal.id, dry: false });
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    expect(res.data.ok).toBe(true);
++    expect(res.data.state).toBe('sent');
++    expect(res.data.externalId).toEqual(expect.any(String));
++    expect(await testCalls(hubspot)).toBe(callsBefore + 1);
++    const [row] = await asMigrator<{
++      id: string;
++      event: string;
++      state: string;
++      external_id: string;
++      idempotency_key: string;
++    }>(
++      `select id::text, event, state, external_id, idempotency_key from tenant.integration_events
++        where rule_id = $1::uuid and record_id = $2::uuid and event = 'test'`,
++      [rule, deal.id],
++    );
++    expect(row).toMatchObject({ event: 'test', state: 'sent', external_id: res.data.externalId });
++    expect(row?.idempotency_key).toMatch(/^test:[0-9a-f-]{36}$/);
++    const pushed = fakes.requestsTo(HUBSPOT_FAKE_HOST, /\/crm\/v3\/objects\/contacts/);
++    expect(
++      pushed.filter((r) => r.headers['idempotency-key'] === `integrations:${row?.id}`),
++    ).not.toHaveLength(0);
++    const events = await asMigrator<{ payload: unknown }>(
++      `select payload from tenant.outbox where topic = 'integrations.event.test'
++        and payload->>'id' = $1`,
++      [row?.id],
++    );
++    expect(events.map((e) => e.payload)).toEqual([{ id: row?.id }]);
++    const audit = await asMigrator<{ action: string; actor_user_id: string }>(
++      `select action, actor_user_id::text from tenant.audit_log where object_id = $1 order by at`,
++      [row?.id],
++    );
++    expect(audit[0]).toEqual({
++      action: 'integrations.rule.test',
++      actor_user_id: ws.members.admin.userId,
++    });
++
++    // The next push of the rule for the record reuses the test row's vendor id.
++    const updated = await call<Row>('records.update', {
++      typeId: DEAL,
++      id: deal.id,
++      expectedVersion: deal.version,
++      values: { [NAME]: 'Ada King' },
++    });
++    expect(updated.status, JSON.stringify(updated.data)).toBe(200);
++    const contactsBefore = fakes.objects(HUBSPOT_FAKE_HOST, 'contacts').size;
++    const next = await addRow(ws, rule, deal.id, 'pending', 0);
++    await deliverOnce(ws.db, actor, next, { features: FEATURES, limits: {} });
++    const [sent] = await asMigrator<{ state: string; external_id: string }>(
++      'select state, external_id from tenant.integration_events where id = $1::uuid',
++      [next],
++    );
++    expect(sent).toEqual({ state: 'sent', external_id: res.data.externalId });
++    expect(fakes.objects(HUBSPOT_FAKE_HOST, 'contacts').size).toBe(contactsBefore);
++  });
++
++  it('past the hourly limit a test is refused, and so is the connection’s own test', async () => {
++    const connection = await addConnection(ws.db, actor, {
++      connector: 'hubspot',
++      settings: { portalId: String(HUBSPOT_FAKE_PORTAL) },
++      secrets: { token: TOKEN },
++    });
++    const limited = await addRule(ws, connection, FULL_ROLE);
++    const record = await createDeal('Grace Hopper');
++    for (let n = 0; n < MAX_TESTS_PER_HOUR; n++) {
++      const res = await test({ id: limited, recordId: record.id, dry: false });
++      expect(res.status, JSON.stringify(res.data)).toBe(200);
++    }
++    const refused = await test({ id: limited, recordId: record.id, dry: false });
++    expect(refused.status).toBe(422);
++    expect(issuesOf(refused.data)).toEqual([{ path: 'id', code: 'rate_limited' }]);
++    const own = await call('connections.test', { id: connection });
++    expect(own.status).toBe(422);
++    expect(issuesOf(own.data)).toEqual([{ path: 'id', code: 'rate_limited' }]);
++    // A dry test takes no slot.
++    expect((await test({ id: limited, recordId: record.id, dry: true })).status).toBe(200);
++    // A failed test row retried is a test again: refused too.
++    const failedTest = await addRow(ws, limited, record.id, 'failed', 10, 'test');
++    const retried = await call('integrations.events.retry', { id: failedTest });
++    expect(retried.status).toBe(422);
++    expect(issuesOf(retried.data)).toEqual([{ path: 'id', code: 'rate_limited' }]);
++  });
++});
++
++describe('integrations.events.list', () => {
++  let rule: string;
++  /** The rows of records the tester reads, newest first. */
++  const visible: string[] = [];
++  /** The rows of records the tester cannot read. */
++  const secret: string[] = [];
++
++  beforeAll(async () => {
++    rule = await addRule(ws, hubspot, FULL_ROLE);
++    const open = [await createDeal('Open one'), await createDeal('Open two')];
++    const hidden = [await createDeal('Secret one'), await createDeal('Secret two')];
++    // Newest first: secret, open, secret, open, open, secret.
++    secret.push(await addRow(ws, rule, hidden[0]?.id ?? '', 'failed', 10));
++    visible.push(await addRow(ws, rule, open[0]?.id ?? '', 'sent', 20));
++    secret.push(await addRow(ws, rule, hidden[1]?.id ?? '', 'pending', 30));
++    visible.push(await addRow(ws, rule, open[1]?.id ?? '', 'failed', 40));
++    visible.push(await addRow(ws, rule, open[0]?.id ?? '', 'pending', 50));
++    secret.push(await addRow(ws, rule, hidden[0]?.id ?? '', 'sent', 60));
++  });
++
++  it('answers every row to a caller who reads every record, newest first, with its fields', async () => {
++    const res = await call<Page>('integrations.events.list', { ruleId: rule });
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    expect(res.data.items.map((i) => i.id)).toEqual([
++      secret[0],
++      visible[0],
++      secret[1],
++      visible[1],
++      visible[2],
++      secret[2],
++    ]);
++    expect(res.data.nextCursor).toBeNull();
++    const failed = res.data.items.find((i) => i.id === visible[1]);
++    expect(failed).toMatchObject({
++      ruleId: rule,
++      event: 'updated',
++      state: 'failed',
++      attempts: 1,
++      externalId: null,
++      errorCode: 'http_422',
++      nextAttemptAt: null,
++      sentAt: null,
++    });
++    expect(res.data.items.find((i) => i.id === visible[2])?.nextAttemptAt).toEqual(
++      expect.any(String),
++    );
++  });
++
++  it('leaves out the rows of records the tester cannot read, its cursor included', async () => {
++    const all = await call<Page>('integrations.events.list', { ruleId: rule }, 'limited');
++    expect(all.status, JSON.stringify(all.data)).toBe(200);
++    expect(all.data.items.map((i) => i.id)).toEqual(visible);
++    const seen: string[] = [];
++    let cursor: string | undefined;
++    for (let page = 0; page < 10; page++) {
++      const res = await call<Page>(
++        'integrations.events.list',
++        { ruleId: rule, limit: 1, ...(cursor === undefined ? {} : { cursor }) },
++        'limited',
++      );
++      expect(res.status, JSON.stringify(res.data)).toBe(200);
++      seen.push(...res.data.items.map((i) => i.id));
++      if (res.data.nextCursor === null) break;
++      // The cursor names only a row the tester was answered.
++      expect(visible).toContain(decoded(res.data.nextCursor).id);
++      expect(secret).not.toContain(decoded(res.data.nextCursor).id);
++      cursor = res.data.nextCursor;
++    }
++    expect(seen).toEqual(visible);
++    for (const id of secret) expect(answers.at(-1)).not.toContain(id);
++    const failedOnly = await call<Page>(
++      'integrations.events.list',
++      { ruleId: rule, state: 'failed' },
++      'limited',
++    );
++    expect(failedOnly.data.items.map((i) => i.id)).toEqual([visible[1]]);
++  });
++
++  it('another tenant’s rule lists nothing; a malformed cursor is VALIDATION', async () => {
++    const otherConnection = await addConnection(other.db, actor, {
++      connector: 'hubspot',
++      settings: { portalId: String(HUBSPOT_FAKE_PORTAL) },
++      secrets: { token: B_TOKEN },
++    });
++    const otherRule = await addRule(other, otherConnection, FULL_ROLE);
++    await addRow(other, otherRule, (await createDeal('Other', other)).id, 'failed', 5);
++    const res = await call<Page>('integrations.events.list', { ruleId: otherRule });
++    expect(res.data).toEqual({ items: [], nextCursor: null });
++    const bad = await call('integrations.events.list', { cursor: 'not a cursor' });
++    expect(bad.status).toBe(422);
++    expect(issuesOf(bad.data)).toEqual([{ path: 'cursor', code: 'invalid' }]);
++  });
++});
++
++describe('integrations.events.retry', () => {
++  let rule: string;
++  let deal: Row;
++
++  beforeAll(async () => {
++    rule = await addRule(ws, hubspot, FULL_ROLE);
++    deal = await createDeal('Retry deal');
++  });
++
++  it('a row that is not failed: CONFLICT', async () => {
++    for (const state of ['pending', 'sent', 'skipped'] as const) {
++      const id = await addRow(ws, rule, deal.id, state, 5);
++      const res = await call<{ data?: { reason?: string } }>('integrations.events.retry', { id });
++      expect(res.status, state).toBe(409);
++      expect(res.data.data?.reason).toBe('state');
++    }
++  });
++
++  it('a failed row: a new pending row and its planned event; the failed row stays', async () => {
++    const failed = await addRow(ws, rule, deal.id, 'failed', 3600);
++    const res = await call<{ id: string }>('integrations.events.retry', { id: failed });
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    expect(res.data.id).not.toBe(failed);
++    const rows = await asMigrator<{
++      id: string;
++      rule_id: string;
++      record_id: string;
++      type_id: string;
++      event: string;
++      state: string;
++      idempotency_key: string;
++      fresh: boolean;
++    }>(
++      `select id::text, rule_id::text, record_id::text, type_id::text, event, state,
++              idempotency_key, created_at > now() - interval '5 minutes' as fresh
++         from tenant.integration_events where id = any($1::uuid[]) order by created_at`,
++      [[failed, res.data.id]],
++    );
++    expect(rows.map((r) => [r.id, r.state, r.fresh])).toEqual([
++      [failed, 'failed', false],
++      [res.data.id, 'pending', true],
++    ]);
++    expect(rows[1]).toMatchObject({
++      rule_id: rule,
++      record_id: deal.id,
++      type_id: DEAL,
++      event: 'updated',
++    });
++    expect(rows[1]?.idempotency_key).toMatch(/^retry:[0-9a-f-]{36}$/);
++    const events = await asMigrator<{ payload: unknown }>(
++      `select payload from tenant.outbox where topic = 'integrations.event.planned'
++        and payload->>'id' = $1`,
++      [res.data.id],
++    );
++    expect(events.map((e) => e.payload)).toEqual([{ id: res.data.id }]);
++    const audit = await asMigrator<{ action: string }>(
++      'select action from tenant.audit_log where object_id = $1',
++      [res.data.id],
++    );
++    expect(audit.map((a) => a.action)).toEqual(['integrations.event.retry']);
++  });
++
++  it('a row of a record the tester cannot read, another tenant’s row, an unknown id: NOT_FOUND', async () => {
++    const secret = await createDeal('Secret retry');
++    const hidden = await addRow(ws, rule, secret.id, 'failed', 5);
++    expect((await call('integrations.events.retry', { id: hidden }, 'limited')).status).toBe(404);
++    // A row of a hidden record that is not failed is not found either, never a CONFLICT.
++    const hiddenSent = await addRow(ws, rule, secret.id, 'sent', 5);
++    expect((await call('integrations.events.retry', { id: hiddenSent }, 'limited')).status).toBe(
++      404,
++    );
++    const otherConnection = await addConnection(other.db, actor, {
++      connector: 'hubspot',
++      settings: { portalId: String(HUBSPOT_FAKE_PORTAL) },
++      secrets: { token: B_TOKEN },
++    });
++    const otherRule = await addRule(other, otherConnection, FULL_ROLE);
++    const otherRow = await addRow(
++      other,
++      otherRule,
++      (await createDeal('Other retry', other)).id,
++      'failed',
++      5,
++    );
++    expect((await call('integrations.events.retry', { id: otherRow })).status).toBe(404);
++    expect((await call('integrations.events.retry', { id: newId() })).status).toBe(404);
++    expect((await call('integrations.events.retry', { id: 'nope' })).status).toBe(404);
++    const [state] = await asMigrator<{ state: string }>(
++      'select state from tenant.integration_events where id = $1::uuid',
++      [otherRow],
++      other,
++    );
++    expect(state?.state).toBe('failed');
++  });
++});
++
++describe('integrations events: answers', () => {
++  it('no answer holds a token', () => {
++    expect(answers.length).toBeGreaterThan(20);
++    for (const text of answers) {
++      expect(text).not.toContain(TOKEN);
++      expect(text).not.toContain(B_TOKEN);
++    }
++  });
++});
