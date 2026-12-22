@@ -232,6 +232,19 @@ function priceOf(ctx: WireContext, wanted: WireBid): Body {
   return price;
 }
 
+/** The goals each amount counts for; with another one TikTok has no use for it. */
+const PRICE_GOALS: Readonly<Record<string, readonly Json[]>> = {
+  bid_price: ['CLICK'],
+  conversion_bid_price: [
+    'CONVERT',
+    'TRAFFIC_LANDING_PAGE_VIEW',
+    'INSTALL',
+    'IN_APP_EVENT',
+    // Not named by the page of the update; our lead forms are created with it.
+    'LEAD_GENERATION',
+  ],
+};
+
 export const setBid: WireOperations['setBid'] = operation({
   effect: 'change',
   build(ctx, { kind, id, bid }) {
@@ -239,13 +252,15 @@ export const setBid: WireOperations['setBid'] = operation({
     return updateAdGroup(ctx, id, 'id', priceOf(ctx, bid));
   },
   parse(ctx, { id, bid }, response) {
+    const values = priceOf(ctx, bid);
+    const [price = ''] = Object.keys(values);
     return confirmChange(response, {
       key: 'adgroup_id',
       id,
       changed: itself,
-      values: priceOf(ctx, bid),
-      // Without a bid of its own the ad group does not use the amount.
-      stated: { bid_type: ['BID_TYPE_CUSTOM'] },
+      values,
+      // Without a bid of its own, or with another goal, the ad group does not use the amount.
+      stated: { bid_type: ['BID_TYPE_CUSTOM'], optimization_goal: PRICE_GOALS[price] ?? [] },
     });
   },
 });

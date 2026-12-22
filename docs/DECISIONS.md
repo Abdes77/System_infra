@@ -5447,6 +5447,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADTS09: a status is compared only where the answer states one, as Q41.911 says; `null` counts as stated and as another one. An object listed twice must have the asked status both times.
 - TADTS09: `setEndDay` gives back the id of the ad group, not of the campaign, and an answer that states another `campaign_id` than the input is `unknown`. Why: the ad group is what TikTok says it changed, and the campaign is not sent.
 - TADTS09: `setBid` with `max_clicks` or `target_cost` is accepted without a check that it fits the ad group. Why: the input has no goal; an amount TikTok did not take is missing in the answer or differs, which is `unknown`.
+- TADTS09 review: `setBid` is `unknown` as well when the answer states an `optimization_goal` the amount is not for (`bid_price`: `CLICK`; `conversion_bid_price`: the four goals of the page and `LEAD_GENERATION`). Why: the page calls the amount valid only with those goals, so one that TikTok merely gives back has no effect.
 
 ## Final build, track T11E
 

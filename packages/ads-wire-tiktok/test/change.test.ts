@@ -167,17 +167,20 @@ describe('a stop that TikTok did not make', () => {
         expect(answer.ok).toBe(false);
       }
     });
+  });
 
-    it('is not success when the id is stated twice with different statuses', () => {
-      if (given.kind === 'ad') return; // one status for all
+  // Ads have one status for all of them.
+  it.each(SHAPES.filter(({ kind }) => kind !== 'ad'))(
+    'of a $kind is not success when the id is stated twice with different statuses',
+    (given) => {
       const [list] = Object.keys(given.changed([])) as [string];
       const entries = ['DISABLE', 'ENABLE'].map((status) => ({ [given.key]: id, status }));
       for (const both of [entries, [...entries].reverse()]) {
-        const answer = parse(setStatus, input, { [list]: both, error_list: [] });
+        const answer = parse(setStatus, stop(given), { [list]: both, error_list: [] });
         expect(answer).toMatchObject(unknown('answer_differs', 'status'));
       }
-    });
-  });
+    },
+  );
 });
 
 describe('a change of status that TikTok made', () => {
@@ -499,6 +502,12 @@ describe('the bid', () => {
     ['ten times the amount', { ...good, [PRICE]: 120 }, 'answer_differs', PRICE],
     ['no way of bidding', { ...good, bid_type: 'BID_TYPE_NO_BID' }, 'answer_differs', 'bid_type'],
     ['a type of null', { ...good, bid_type: null }, 'answer_differs', 'bid_type'],
+    [
+      'a goal the amount is not for',
+      { ...good, optimization_goal: 'CLICK' },
+      'answer_differs',
+      'optimization_goal',
+    ],
     ['no id', { ...good, adgroup_id: undefined }, 'answer_incomplete', 'adgroup_id'],
     ['another id', { ...good, adgroup_id: other }, 'answer_incomplete', 'adgroup_id'],
     ['an empty data', {}, 'answer_incomplete', 'adgroup_id'],
@@ -506,6 +515,19 @@ describe('the bid', () => {
     ['data as a list', [good], 'answer_incomplete', 'adgroup_id'],
   ])('is unknown with %s', (_what, data, code, field) => {
     expect(parse(setBid, input, data)).toMatchObject(unknown(code, field));
+  });
+
+  it('counts for the goals TikTok names, and for a lead form', () => {
+    const goals = { TRAFFIC_LANDING_PAGE_VIEW: cost, LEAD_GENERATION: cost, CONVERT: cost };
+    for (const [optimization_goal, bid] of Object.entries({ ...goals, CLICK: click })) {
+      const answer = { ...good, ...clicks, optimization_goal };
+      expect(parse(setBid, { ...input, bid }, answer)).toEqual(success);
+      // Both amounts are stated; the other one has no effect with this goal.
+      const wrong = { ...input, bid: bid === click ? cost : click };
+      expect(parse(setBid, wrong, answer)).toMatchObject(
+        unknown('answer_differs', 'optimization_goal'),
+      );
+    }
   });
 
   it('changes every ad group of the campaign, and the note says so', () => {
