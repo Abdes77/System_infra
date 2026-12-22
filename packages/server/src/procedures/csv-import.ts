@@ -56,8 +56,12 @@ export function restore(text: string): string {
   return NEUTRALISED.test(text) ? text.slice(1) : text;
 }
 
-/** The rows of a CSV text (RFC 4180: quoted cells, doubled quotes, line breaks inside quotes). */
-export function parseCsv(input: string): string[][] {
+/**
+ * The rows of a CSV text (RFC 4180: quoted cells, doubled quotes, line breaks inside quotes). With
+ * `maxRows`: the first `maxRows` rows that are not blank, and the rest is not read, so a text of an
+ * outside system that is all line breaks does not become millions of rows in memory.
+ */
+export function parseCsv(input: string, maxRows?: number): string[][] {
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
   const rows: string[][] = [];
   let row: string[] = [];
@@ -70,10 +74,10 @@ export function parseCsv(input: string): string[][] {
   };
   const endRow = () => {
     endCell();
-    rows.push(row);
+    if (maxRows === undefined || !isBlankRow(row)) rows.push(row);
     row = [];
   };
-  while (at < text.length) {
+  while (at < text.length && (maxRows === undefined || rows.length < maxRows)) {
     const ch = text[at] as string;
     if (inQuotes) {
       if (ch === '"') {

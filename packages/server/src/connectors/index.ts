@@ -4,11 +4,13 @@
 import './types/index.ts';
 
 export {
+  CONNECTOR_BODY_MAX_BYTES,
   type ConnectorCallInput,
   type ConnectorCallResult,
   type ConnectorCallSource,
   callConnector,
   OAUTH_REFRESH_WITHIN_SECONDS,
+  usableConnection,
 } from './call.ts';
 export {
   authorizeUrl,
@@ -72,12 +74,14 @@ export {
   type ConnectionSummary,
   type ConnectorCallSummary,
   type CreateConnectionInput,
+  connectionPin,
   createConnection,
   listCalls,
   listConnections,
   MAX_SECRET_LENGTH,
   MAX_TESTS_PER_HOUR,
   readConnection,
+  readConnectionByKey,
   recentTestCount,
   recordTest,
   removeConnection,
