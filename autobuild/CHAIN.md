@@ -1,5 +1,11 @@
 # The build chain: from the MVP to the final version
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 This file is the procedure of the unattended build of everything left in
 `docs/plan/ROADMAP.md`. The work is cut into **tracks** (`autobuild/tracks.json`): a part of
 `docs/plan/BUILD_ORDER.md`, or one work group of a part where splitting it lets more work run

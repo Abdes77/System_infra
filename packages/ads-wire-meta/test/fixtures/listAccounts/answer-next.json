@@ -1,0 +1,75 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Members from the reference of the ad account, the list from the page on paging. No page shows a whole answer of this edge, nor that timezone_name is an IANA name. Status 2 is DISABLED and has no funding_source.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "act_1001",
+          "account_id": "1001",
+          "name": "Example Plumbing",
+          "currency": "USD",
+          "timezone_name": "America/New_York",
+          "account_status": 1,
+          "business": {
+            "id": "2001",
+            "name": "Example"
+          },
+          "funding_source": "9900001",
+          "spend_cap": "0",
+          "amount_spent": "12345"
+        },
+        {
+          "id": "act_1002",
+          "account_id": "1002",
+          "name": "Example Roofing",
+          "currency": "EUR",
+          "timezone_name": "Europe/Berlin",
+          "account_status": 2,
+          "amount_spent": "0"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        },
+        "next": "https://graph.facebook.com/v27.0/me/adaccounts?limit=100&after=Qg"
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "accountId": "1001",
+        "managerId": "2001",
+        "name": "Example Plumbing",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "usable": true,
+        "payable": true,
+        "cap": null
+      },
+      {
+        "accountId": "1002",
+        "managerId": null,
+        "name": "Example Roofing",
+        "currency": "EUR",
+        "timeZone": "Europe/Berlin",
+        "usable": false,
+        "payable": null,
+        "cap": null
+      }
+    ],
+    "nextCursor": "Qg"
+  }
+}

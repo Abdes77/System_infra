@@ -1,0 +1,49 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/results",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A page without a hit still returns its cursor: the account can stand on the next one, and must not be made again.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "marker": "k3x9m2p7q4wd",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "act_1002",
+          "account_id": "1002",
+          "name": "Example Roofing [a1b2c3d4e5f6]",
+          "currency": "EUR",
+          "timezone_name": "Europe/Berlin",
+          "account_status": 1,
+          "business": {
+            "id": "2001",
+            "name": "Example"
+          },
+          "spend_cap": "0",
+          "amount_spent": "0"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        },
+        "next": "https://graph.facebook.com/v27.0/2001/owned_ad_accounts?limit=100&after=Qg"
+      }
+    }
+  },
+  "value": {
+    "items": [],
+    "nextCursor": "Qg"
+  }
+}

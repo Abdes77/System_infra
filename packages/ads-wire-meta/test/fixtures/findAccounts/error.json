@@ -1,0 +1,36 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/owned_ad_accounts",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 368 with this text is in the page's list. No page names the HTTP status.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "marker": "k3x9m2p7q4wd",
+    "cursor": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "The action attempted has been deemed abusive or is otherwise disallowed",
+        "type": "OAuthException",
+        "code": 368,
+        "fbtrace_id": "Aexample16"
+      }
+    }
+  },
+  "error": {
+    "class": "policy",
+    "code": "368",
+    "message": "The action attempted has been deemed abusive or is otherwise disallowed",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}
