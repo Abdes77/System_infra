@@ -1,0 +1,1022 @@
+{
+  "version": 1,
+  "project": "erp-final-TEVL2",
+  "branch": "claude/final-build-tevl2",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmk5Lkx1mMKBET737C",
+  "requirements": {
+    "Q37.115": "Bot port packages/server/test/inbox-eval/bot.ts: a BotPort that runs TINB3's turn (prompt, engine, guard) and TINB4's assessment on an in-memory conversation of a seeded tenant, without the queue, the model through the inbox seam",
+    "Q37.116": "Businesses, personas and profiles as the inbox's evaluation world under packages/server/test/inbox-eval/fixtures/, at least 30 scenarios: questions, prices, out of area, emergency words, opt-out, prompt injection, handoff, qualification",
+    "Q37.117": "pnpm ai:eval:inbox [--live] [--task inbox.reply|inbox.leads]: stand-in by default, --live with ANTHROPIC_API_KEY through the platform adapter (skipped with a line otherwise), results under docs/ai-eval/ in T13C's file shape, baseline comparison",
+    "Q37.118": "A stand-in run is part of pnpm test (under 60 seconds) and fails on a regression of the rule checks",
+    "Q37.119": "THIRD_PARTY.md rows; docs/HUMAN_TODO.md line for the live run",
+    "FIX-OWNKEY": "group() in packages/ai-evals/src/run/summary.ts and every other lookup by a caller's id in the package uses own keys only, with a test (from TEVL's close)"
+  },
+  "kpis": [
+    {
+      "id": "KE3",
+      "name": "Stand-in run",
+      "target": "every scenario runs (at least 30), rule checks pass for the scripted bot, under 60 s",
+      "how": "pnpm test packages/server/test/inbox-eval, timed",
+      "step": "TEVL2S08"
+    },
+    {
+      "id": "KE4",
+      "name": "Live run",
+      "target": "a report with every field",
+      "how": "pnpm ai:eval:inbox --live (not verified without a key: docs/HUMAN_TODO.md TEVL2-1); the report's fields are proven by --stand-in-report",
+      "step": "TEVL2S08"
+    },
+    {
+      "id": "KEB",
+      "name": "Browser suite",
+      "target": "0 new tests",
+      "how": "git diff --stat against the merge base of origin/main for e2e is empty",
+      "step": "TEVL2S08"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The library's repair and the inbox's bot port"
+    },
+    {
+      "id": "M2",
+      "title": "The evaluation world, ported"
+    },
+    {
+      "id": "M3",
+      "title": "The reply run in CI and the command"
+    },
+    {
+      "id": "M4",
+      "title": "Lead assessment (needs TINB4 in main)"
+    },
+    {
+      "id": "M5",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TEVL2S01",
+      "title": "@erp/ai-evals: own-key lookups everywhere, and the bot's input and output tokens",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A repair with its faults listed one by one and a small additive field, in one pure package with its tests named; sonnet at medium, an opus review at high looks for a lookup that was missed.",
+      "depends_on": [],
+      "covers": [
+        "FIX-OWNKEY"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ai-evals/test/own-keys.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/ai-evals",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S01.md || { echo 'autobuild/reports/TEVL2S01.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs"
+      ]
+    },
+    {
+      "id": "TEVL2S02",
+      "title": "Bot port: the inbox's reply turn on an in-memory conversation (inbox.reply)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins the server's reply turn, a seeded tenant in the database, module-wide model hooks and conversations played at the same time (AsyncLocalStorage): cross-package, database and concurrency, so opus at high; the opus review at high checks that no part of the turn is written a second time.",
+      "depends_on": [
+        "TEVL2S01"
+      ],
+      "covers": [
+        "Q37.115"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/bot.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S02.md || { echo 'autobuild/reports/TEVL2S02.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs",
+        "packages/ai-evals"
+      ]
+    },
+    {
+      "id": "TEVL2S03a",
+      "title": "World, ported: the six businesses, the settings profiles, settingsFor",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A port of data (1,054 source lines of businesses, 175 of profiles) onto the inbox's settings with the mapping fixed by the brief, in one folder with its test named; sonnet at medium, an opus review at high compares with the source.",
+      "depends_on": [
+        "TEVL2S02"
+      ],
+      "covers": [
+        "Q37.116"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/world.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S03a.md || { echo 'autobuild/reports/TEVL2S03a.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs",
+        "packages/ai-evals",
+        "packages/server/test/inbox-eval/bot.test.ts"
+      ]
+    },
+    {
+      "id": "TEVL2S03b",
+      "title": "The inbox's rule checks, ported from the source's grade/checks.ts",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Small pure checks with their source, their adaptation and their failing case listed one by one, in one folder; sonnet at medium, an opus review at high judges whether each check catches a real fault. Split from the world: the two ports together no longer fit one agent.",
+      "depends_on": [
+        "TEVL2S03a"
+      ],
+      "covers": [
+        "Q37.116"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/checks.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S03b.md || { echo 'autobuild/reports/TEVL2S03b.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs",
+        "packages/ai-evals",
+        "packages/server/test/inbox-eval/bot.test.ts",
+        "packages/server/test/inbox-eval/world.test.ts"
+      ]
+    },
+    {
+      "id": "TEVL2S04a",
+      "title": "Seventeen customers (twelve ported) and the matrix of 34 reply scenarios",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A port of twelve personas and five more written to a table, with the rotation fixed by the brief and proven by a test, in one folder; sonnet at medium, an opus review at high compares with the source.",
+      "depends_on": [
+        "TEVL2S03b"
+      ],
+      "covers": [
+        "Q37.116"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/scenarios.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S04a.md || { echo 'autobuild/reports/TEVL2S04a.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs",
+        "packages/ai-evals",
+        "packages/server/test/inbox-eval/bot.test.ts",
+        "packages/server/test/inbox-eval/checks.test.ts",
+        "packages/server/test/inbox-eval/world.test.ts"
+      ]
+    },
+    {
+      "id": "TEVL2S04b",
+      "title": "The scripted models and the stand-in run in pnpm test (KE3)",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Scripts for the seventeen customers and one function that joins parts that exist; the run itself is the test, so sonnet at medium, with an opus review at high of the scripts and of the proof that a broken rule fails. Split from the port of the customers, as together they are too much for one agent.",
+      "depends_on": [
+        "TEVL2S04a"
+      ],
+      "covers": [
+        "Q37.116",
+        "Q37.118"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/inbox-eval.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm test packages/server/test/inbox-eval || exit 1; e=$(( $(date +%s) - s )); echo \"KE3 stand-in run: ${e} s (under 60)\"; test $e -lt 60",
+          "timeout_s": 600
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- e2e; git ls-files --others --exclude-standard -- e2e; } | { ! grep . ; }",
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S04b.md || { echo 'autobuild/reports/TEVL2S04b.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs",
+        "packages/ai-evals",
+        "packages/server/test/inbox-eval/bot.test.ts",
+        "packages/server/test/inbox-eval/checks.test.ts",
+        "packages/server/test/inbox-eval/world.test.ts",
+        "packages/server/test/inbox-eval/scenarios.test.ts"
+      ]
+    },
+    {
+      "id": "TEVL2S05",
+      "title": "Command pnpm ai:eval:inbox for inbox.reply: stand-in, live, report, baseline",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A written spec with its table of calls and exit codes, one package's test folder with a small launcher, and T13C's command as the pattern: sonnet at medium; the live branch cannot run here, so the opus review at high reads it line by line. For the orchestrator: after this step's reviewer has finished and BEFORE its gate, pause the run ('waits for TINB4 in main'); see the brief's 'For the orchestrator'.",
+      "depends_on": [
+        "TEVL2S04b"
+      ],
+      "covers": [
+        "Q37.117"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/cli.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 1",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "rm -rf .tmp/tevl2-report && pnpm ai:eval:inbox --task inbox.reply && pnpm ai:eval:inbox --task inbox.reply --stand-in-report --out .tmp/tevl2-report && ls .tmp/tevl2-report/*-inbox.reply.json && test -z \"$(git status --porcelain -- docs/ai-eval)\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "env -u ANTHROPIC_API_KEY pnpm ai:eval:inbox --live > .tmp/tevl2-live.txt 2>&1 && grep -q 'skipped: --live needs ANTHROPIC_API_KEY' .tmp/tevl2-live.txt",
+          "timeout_s": 120
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S05.md || { echo 'autobuild/reports/TEVL2S05.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs",
+        "packages/ai-evals",
+        "packages/server/test/inbox-eval/bot.test.ts",
+        "packages/server/test/inbox-eval/checks.test.ts",
+        "packages/server/test/inbox-eval/world.test.ts",
+        "packages/server/test/inbox-eval/scenarios.test.ts",
+        "packages/server/test/inbox-eval/inbox-eval.test.ts"
+      ]
+    },
+    {
+      "id": "TEVL2S06",
+      "title": "Needs TINB4 in main: the lead assessment in the bot port",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "First compares names assumed from TINB4's briefs with the code as built, then joins fact extraction and rules to the turn on the database and under concurrency; opus at high, an independent opus review at high.",
+      "depends_on": [
+        "TEVL2S05"
+      ],
+      "covers": [
+        "Q37.115"
+      ],
+      "checks": [
+        "git fetch -q origin main && git cat-file -e origin/main:autobuild/archive/TINB4 && test -d autobuild/archive/TINB4 && test -d packages/server/src/inbox/leads || { echo 'TINB4 is not in main or main is not merged into this branch'; exit 1; }",
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/bot.test.ts packages/server/test/inbox-eval/leads.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 2",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm test packages/server/test/inbox-eval || exit 1; e=$(( $(date +%s) - s )); echo \"KE3 stand-in run: ${e} s (under 60)\"; test $e -lt 60",
+          "timeout_s": 600
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S06.md || { echo 'autobuild/reports/TEVL2S06.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs",
+        "packages/ai-evals",
+        "packages/server/test/inbox-eval/checks.test.ts",
+        "packages/server/test/inbox-eval/world.test.ts",
+        "packages/server/test/inbox-eval/scenarios.test.ts",
+        "packages/server/test/inbox-eval/inbox-eval.test.ts",
+        "packages/server/test/inbox-eval/cli.test.ts"
+      ]
+    },
+    {
+      "id": "TEVL2S07",
+      "title": "Qualification scenarios and task inbox.leads in the command and in CI",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Adds scenarios, one task name and one test block to a set, a command and a run that exist, in one folder with its tests named; sonnet at medium, an opus review at high checks that the expected decisions come from the inbox's own rules.",
+      "depends_on": [
+        "TEVL2S06"
+      ],
+      "covers": [
+        "Q37.116",
+        "Q37.117",
+        "Q37.118"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tevl2-own.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/inbox-eval/bot.test.ts packages/server/test/inbox-eval/leads.test.ts packages/server/test/inbox-eval/world.test.ts packages/server/test/inbox-eval/scenarios.test.ts packages/server/test/inbox-eval/checks.test.ts packages/server/test/inbox-eval/inbox-eval.test.ts packages/server/test/inbox-eval/cli.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tevl2-own.json && node -e \"const r=require(process.cwd()+'/.tmp/tevl2-own.json'),n=Number(process.argv[1]),f=r.testResults;console.log(f.length+' of '+n+' test files, '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+(r.numPendingTests+r.numTodoTests)+' skipped');process.exit(r.success===true&&f.length===n&&f.every(t=>t.assertionResults.length>0)&&r.numPendingTests+r.numTodoTests===0?0:1)\" 7",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm test packages/server/test/inbox-eval || exit 1; e=$(( $(date +%s) - s )); echo \"KE3 stand-in run: ${e} s (under 60)\"; test $e -lt 60",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "rm -rf .tmp/tevl2-report && pnpm ai:eval:inbox --task inbox.leads && pnpm ai:eval:inbox --task inbox.leads --stand-in-report --out .tmp/tevl2-report && ls .tmp/tevl2-report/*-inbox.leads.json && test -z \"$(git status --porcelain -- docs/ai-eval)\"",
+          "timeout_s": 600
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- e2e; git ls-files --others --exclude-standard -- e2e; } | { ! grep . ; }",
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S07.md || { echo 'autobuild/reports/TEVL2S07.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/server/src",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "packages/server/test/ai-eval",
+        "packages/server/test/inbox",
+        "tools/ai-eval/run.mjs",
+        "packages/ai-evals",
+        "packages/server/test/inbox-eval/bot.test.ts",
+        "packages/server/test/inbox-eval/leads.test.ts",
+        "packages/server/test/inbox-eval/checks.test.ts"
+      ]
+    },
+    {
+      "id": "TEVL2S08",
+      "title": "Acceptance run of the track",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands and records what they print (facts gathering, sonnet), every reading repeated by the gate; the full pnpm verify is its own check, outside the accept suite that stops at 1,000 s; an opus review at high compares the readings with the output.",
+      "depends_on": [
+        "TEVL2S07"
+      ],
+      "covers": [
+        "Q37.115",
+        "Q37.116",
+        "Q37.117",
+        "Q37.118",
+        "FIX-OWNKEY"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; S=$(date +%s); pnpm verify; R=$?; echo \"pnpm verify exit $R in $(( $(date +%s) - S )) s\"; exit $R",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e,check:selftest --strict",
+          "timeout_s": 4000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm test packages/server/test/inbox-eval || exit 1; e=$(( $(date +%s) - s )); echo \"KE3 stand-in run: ${e} s (under 60)\"; test $e -lt 60",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "rm -rf .tmp/tevl2-report && pnpm ai:eval:inbox --task inbox.reply && pnpm ai:eval:inbox --task inbox.reply --stand-in-report --out .tmp/tevl2-report && ls .tmp/tevl2-report/*-inbox.reply.json && test -z \"$(git status --porcelain -- docs/ai-eval)\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "rm -rf .tmp/tevl2-report && pnpm ai:eval:inbox --task inbox.leads && pnpm ai:eval:inbox --task inbox.leads --stand-in-report --out .tmp/tevl2-report && ls .tmp/tevl2-report/*-inbox.leads.json && test -z \"$(git status --porcelain -- docs/ai-eval)\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm ai:eval:inbox --live --out .tmp/tevl2-live",
+          "needs_env": [
+            "ANTHROPIC_API_KEY",
+            "AI_MODEL"
+          ],
+          "timeout_s": 3600
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- e2e; git ls-files --others --exclude-standard -- e2e; } | { ! grep . ; }",
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; { git diff --name-only $B -- packages apps templates tools; git ls-files --others --exclude-standard -- packages apps templates tools; } | grep -vE '^(packages/ai-evals/|packages/server/test/inbox-eval/|packages/server/package\\.json$|tools/ai-eval/inbox\\.mjs$)' | { ! grep . ; }",
+        {
+          "cmd": "git fetch -q --unshallow origin || true; node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 600
+        },
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema",
+        "for k in KE3 KE4 KEB; do grep -qE \"^\\| [0-9-]+ \\| TEVL2S08 \\| $k \\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no TEVL2S08 row for $k\"; exit 1; }; done",
+        "for i in 01 02 03a 03b 04a 04b 05 06 07; do test -s autobuild/reports/TEVL2S$i.review.md || { echo \"missing review of TEVL2S$i\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S08.md || { echo 'autobuild/reports/TEVL2S08.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ]
+    },
+    {
+      "id": "TEVL2S09",
+      "title": "Documents: how-to, architecture, owner's list, build report, third-party rows",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists and greps check (kind accept, so the run ends on it, as TINB4S11); sonnet at medium, an opus review at high compares the text with the code.",
+      "depends_on": [
+        "TEVL2S08"
+      ],
+      "covers": [
+        "Q37.119"
+      ],
+      "checks": [
+        "grep -q '^## Run the inbox evaluation' docs/HOWTO.md && grep -q '^## Final build, track TEVL2' docs/BUILD_REPORT.md && grep -q '^## Inbox evaluation set (track TEVL2)' docs/ARCHITECTURE.md && grep -q 'TEVL2-1.*pnpm ai:eval:inbox' docs/HUMAN_TODO.md",
+        "n=0; for f in $(grep -rlE 'Abdes77/customer-support' packages/server/test/inbox-eval); do n=$((n+1)); grep -qF \"$f\" THIRD_PARTY.md || { echo \"no THIRD_PARTY row for $f\"; exit 1; }; done; test $n -ge 6 || { echo \"only $n ported files found\"; exit 1; }",
+        "grep -q '^- TEVL2.*reuse existing .* instead of port' docs/DECISIONS.md",
+        "node tools/checks/owner-docs.mjs",
+        "pnpm check:licences",
+        {
+          "cmd": "pnpm test packages/ai-evals/test/howto-example.test.ts tools/checks/test",
+          "timeout_s": 900
+        },
+        "B=$(git merge-base origin/main HEAD) && test -n \"$B\" || { echo \"no merge base with origin/main\"; exit 1; }; git diff --numstat $B -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md docs/KPI_LOG.md THIRD_PARTY.md > .tmp/tevl2-docs.txt && test -s .tmp/tevl2-docs.txt && awk '$2 != 0 {bad=1; print} END {exit bad}' .tmp/tevl2-docs.txt",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S09.md || { echo 'autobuild/reports/TEVL2S09.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ]
+    }
+  ]
+}
