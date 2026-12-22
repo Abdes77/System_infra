@@ -1,0 +1,132 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739315828649986",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "One made by hand, one of the older Smart+, and the row of our own campaign, which stage one gave. This path has no budget_auto_adjust_strategy."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": "manual:1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "secondary_status": "CAMPAIGN_STATUS_ENABLE",
+            "advertiser_id": "7000000000000000001",
+            "is_smart_performance_campaign": false,
+            "campaign_name": "By hand",
+            "campaign_automation_type": "MANUAL",
+            "is_search_campaign": false,
+            "campaign_id": "7300000000000000002",
+            "create_time": "2026-12-01 09:00:00",
+            "modify_time": "2026-12-02 09:00:00",
+            "budget_mode": "BUDGET_MODE_TOTAL",
+            "operation_status": "ENABLE",
+            "objective_type": "TRAFFIC",
+            "campaign_type": "REGULAR_CAMPAIGN",
+            "budget": 500,
+            "rta_id": null,
+            "deep_bid_type": null
+          },
+          {
+            "secondary_status": "CAMPAIGN_STATUS_ENABLE",
+            "advertiser_id": "7000000000000000001",
+            "is_smart_performance_campaign": false,
+            "campaign_name": "Winter [mk1234567890]",
+            "campaign_automation_type": "UPGRADED_SMART_PLUS",
+            "is_search_campaign": false,
+            "campaign_id": "7300000000000000001",
+            "create_time": "2026-12-01 09:00:00",
+            "modify_time": "2026-12-02 09:00:00",
+            "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+            "operation_status": "ENABLE",
+            "objective_type": "TRAFFIC",
+            "campaign_type": "REGULAR_CAMPAIGN",
+            "budget": 50,
+            "rta_id": null,
+            "deep_bid_type": null,
+            "budget_optimize_on": true
+          },
+          {
+            "secondary_status": "CAMPAIGN_STATUS_DISABLE",
+            "advertiser_id": "7000000000000000001",
+            "is_smart_performance_campaign": true,
+            "campaign_name": "Older Smart+",
+            "campaign_automation_type": "SMART_PLUS",
+            "is_search_campaign": false,
+            "campaign_id": "7300000000000000003",
+            "create_time": "2026-12-01 09:00:00",
+            "modify_time": "2026-12-02 09:00:00",
+            "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+            "operation_status": "DISABLE",
+            "objective_type": "TRAFFIC",
+            "campaign_type": "REGULAR_CAMPAIGN",
+            "budget": 30,
+            "rta_id": null,
+            "deep_bid_type": null,
+            "budget_optimize_on": true
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 200,
+          "total_number": 3,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "campaign",
+        "id": "7300000000000000002",
+        "parentId": null,
+        "name": "By hand",
+        "status": "active",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": 50000,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      },
+      {
+        "kind": "campaign",
+        "id": "7300000000000000003",
+        "parentId": null,
+        "name": "Older Smart+",
+        "status": "paused",
+        "review": "unknown",
+        "reviewReasons": [],
+        "dailyMinor": 3000,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

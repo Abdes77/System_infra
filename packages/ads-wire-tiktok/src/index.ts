@@ -2,8 +2,10 @@
 // server sends the requests through the gate; this package sends nothing.
 import { accountOf } from './account-of.ts';
 import { getAccount, listAccounts } from './accounts.ts';
+import { findByMarker } from './find.ts';
 import { listIdentities } from './identities.ts';
 import { leadHookNotBuilt, notBuilt } from './not-built.ts';
+import { getObject, listObjects } from './objects.ts';
 import type { AdsWire } from './wire.ts';
 
 export { WIRE_NOTES } from './notes.ts';
@@ -22,9 +24,9 @@ export const wire: AdsWire = {
     listAccounts,
     getAccount,
     listIdentities,
-    listObjects: notBuilt('listObjects'),
-    getObject: notBuilt('getObject'),
-    findByMarker: notBuilt('findByMarker'),
+    listObjects,
+    getObject,
+    findByMarker,
     findTargets: notBuilt('findTargets'),
     readFigures: notBuilt('readFigures'),
     createCampaign: notBuilt('createCampaign'),

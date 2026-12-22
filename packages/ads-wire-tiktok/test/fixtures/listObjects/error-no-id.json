@@ -1,0 +1,68 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739315828649986",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "A row without its id: the list cannot be trusted to be whole."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": "manual:1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "secondary_status": "CAMPAIGN_STATUS_ENABLE",
+            "advertiser_id": "7000000000000000001",
+            "is_smart_performance_campaign": false,
+            "campaign_name": "By hand",
+            "campaign_automation_type": "MANUAL",
+            "is_search_campaign": false,
+            "create_time": "2026-12-01 09:00:00",
+            "modify_time": "2026-12-02 09:00:00",
+            "budget_mode": "BUDGET_MODE_TOTAL",
+            "operation_status": "ENABLE",
+            "objective_type": "TRAFFIC",
+            "campaign_type": "REGULAR_CAMPAIGN",
+            "budget": 500,
+            "rta_id": null,
+            "deep_bid_type": null
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 200,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  "error": {
+    "retryAfterMs": null,
+    "field": "campaign_id",
+    "class": "unknown",
+    "code": "answer_incomplete",
+    "message": "The answer of TikTok lacks campaign_id",
+    "outcome": "unknown"
+  }
+}

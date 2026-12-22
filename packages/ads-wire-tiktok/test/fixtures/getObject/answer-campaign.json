@@ -1,0 +1,72 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843312818332930",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "A paused campaign: its status says nothing about its review."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "7300000000000000001",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "advertiser_id": "7000000000000000001",
+            "budget": 49.99,
+            "budget_auto_adjust_strategy": "UNSET",
+            "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+            "budget_optimize_on": true,
+            "campaign_id": "7300000000000000001",
+            "campaign_name": "Winter [mk1234567890]",
+            "campaign_type": "REGULAR_CAMPAIGN",
+            "create_time": "2026-12-01 09:00:00",
+            "modify_time": "2026-12-02 09:00:00",
+            "objective_type": "LEAD_GENERATION",
+            "operation_status": "DISABLE",
+            "secondary_status": "CAMPAIGN_STATUS_DISABLE"
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 10,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  "value": {
+    "kind": "campaign",
+    "id": "7300000000000000001",
+    "parentId": null,
+    "name": "Winter [mk1234567890]",
+    "status": "paused",
+    "review": "unknown",
+    "reviewReasons": [],
+    "dailyMinor": 4999,
+    "lifetimeMinor": null,
+    "sharedBudgetId": null,
+    "endDay": null,
+    "finalUrl": null
+  }
+}

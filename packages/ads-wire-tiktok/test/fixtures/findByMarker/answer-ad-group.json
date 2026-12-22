@@ -1,0 +1,117 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843314879617026",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Every ad group of the campaign comes, and one has the marker."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "kind": "ad_group",
+    "parentId": "7300000000000000001",
+    "marker": "mk1234567890",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "adgroup_id": "7400000000000000001",
+            "adgroup_name": "Everyone",
+            "advertiser_id": "7000000000000000001",
+            "bid_type": "BID_TYPE_NO_BID",
+            "billing_event": "OCPM",
+            "budget": 0,
+            "budget_mode": "BUDGET_MODE_INFINITE",
+            "campaign_id": "7300000000000000001",
+            "campaign_name": "Winter",
+            "comment_disabled": false,
+            "create_time": "2026-12-01 09:00:00",
+            "modify_time": "2026-12-02 09:00:00",
+            "operation_status": "ENABLE",
+            "optimization_goal": "LEAD_GENERATION",
+            "pacing": "PACING_MODE_SMOOTH",
+            "placements": ["PLACEMENT_TIKTOK"],
+            "schedule_end_time": "2027-02-01 04:59:59",
+            "schedule_start_time": "2027-01-01 05:00:00",
+            "schedule_type": "SCHEDULE_START_END",
+            "secondary_status": "ADGROUP_STATUS_DELIVERY_OK",
+            "targeting_spec": {
+              "age_groups": ["AGE_25_34"],
+              "gender": "GENDER_UNLIMITED",
+              "location_ids": ["6252001"]
+            }
+          },
+          {
+            "adgroup_id": "7400000000000000002",
+            "adgroup_name": "Everyone [mk1234567890]",
+            "advertiser_id": "7000000000000000001",
+            "bid_type": "BID_TYPE_NO_BID",
+            "billing_event": "OCPM",
+            "budget": 0,
+            "budget_mode": "BUDGET_MODE_INFINITE",
+            "campaign_id": "7300000000000000001",
+            "campaign_name": "Winter",
+            "comment_disabled": false,
+            "create_time": "2026-12-01 09:00:00",
+            "modify_time": "2026-12-02 09:00:00",
+            "operation_status": "DISABLE",
+            "optimization_goal": "LEAD_GENERATION",
+            "pacing": "PACING_MODE_SMOOTH",
+            "placements": ["PLACEMENT_TIKTOK"],
+            "schedule_end_time": "2027-02-01 04:59:59",
+            "schedule_start_time": "2027-01-01 05:00:00",
+            "schedule_type": "SCHEDULE_START_END",
+            "secondary_status": "ADGROUP_STATUS_DISABLE",
+            "targeting_spec": {
+              "age_groups": ["AGE_25_34"],
+              "gender": "GENDER_UNLIMITED",
+              "location_ids": ["6252001"]
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 200,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "ad_group",
+        "id": "7400000000000000002",
+        "parentId": "7300000000000000001",
+        "name": "Everyone [mk1234567890]",
+        "status": "paused",
+        "review": "unknown",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": "2027-01-31",
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

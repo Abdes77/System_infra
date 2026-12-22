@@ -1,0 +1,166 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739314558673922",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The second has another budget from tomorrow on, the third is terminated. The last belongs to our own campaign."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "kind": "ad_group",
+    "parentId": null,
+    "cursor": "manual:1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "budget_mode": "BUDGET_MODE_DAY",
+            "delivery_mode": null,
+            "schedule_type": "SCHEDULE_START_END",
+            "adgroup_id": "7400000000000000002",
+            "campaign_name": "By hand",
+            "campaign_automation_type": "MANUAL",
+            "schedule_infos": null,
+            "campaign_id": "7300000000000000002",
+            "schedule_end_time": "2027-07-01 03:59:59",
+            "scheduled_budget": 0,
+            "adgroup_name": "By hand",
+            "budget": 20.5,
+            "app_id": null,
+            "secondary_status": "ADGROUP_STATUS_CREATE",
+            "advertiser_id": "7000000000000000001",
+            "operation_status": "ENABLE",
+            "schedule_start_time": "2027-06-01 04:00:00"
+          },
+          {
+            "budget_mode": "BUDGET_MODE_DAY",
+            "delivery_mode": null,
+            "schedule_type": "SCHEDULE_START_END",
+            "adgroup_id": "7400000000000000003",
+            "campaign_name": "By hand",
+            "campaign_automation_type": "MANUAL",
+            "schedule_infos": null,
+            "campaign_id": "7300000000000000002",
+            "schedule_end_time": "2027-07-01 03:59:59",
+            "scheduled_budget": 80,
+            "adgroup_name": "More tomorrow",
+            "budget": 20.5,
+            "app_id": null,
+            "secondary_status": "ADGROUP_STATUS_CREATE",
+            "advertiser_id": "7000000000000000001",
+            "operation_status": "ENABLE",
+            "schedule_start_time": "2027-06-01 04:00:00"
+          },
+          {
+            "budget_mode": "BUDGET_MODE_TOTAL",
+            "delivery_mode": null,
+            "schedule_type": "SCHEDULE_START_END",
+            "adgroup_id": "7400000000000000004",
+            "campaign_name": "By hand",
+            "campaign_automation_type": "MANUAL",
+            "schedule_infos": null,
+            "campaign_id": "7300000000000000002",
+            "schedule_end_time": "2027-07-01 03:59:59",
+            "scheduled_budget": 0,
+            "adgroup_name": "Terminated",
+            "budget": 100,
+            "app_id": null,
+            "secondary_status": "ADGROUP_STATUS_FROZEN",
+            "advertiser_id": "7000000000000000001",
+            "operation_status": "FROZEN",
+            "schedule_start_time": "2027-06-01 04:00:00"
+          },
+          {
+            "budget_mode": "BUDGET_MODE_INFINITE",
+            "delivery_mode": null,
+            "schedule_type": "SCHEDULE_START_END",
+            "adgroup_id": "7400000000000000001",
+            "campaign_name": "By hand",
+            "campaign_automation_type": "UPGRADED_SMART_PLUS",
+            "schedule_infos": null,
+            "campaign_id": "7300000000000000001",
+            "schedule_end_time": "2027-07-01 03:59:59",
+            "scheduled_budget": 0,
+            "adgroup_name": "Everyone",
+            "budget": 0,
+            "app_id": null,
+            "secondary_status": "ADGROUP_STATUS_CREATE",
+            "advertiser_id": "7000000000000000001",
+            "operation_status": "ENABLE",
+            "schedule_start_time": "2027-06-01 04:00:00"
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 200,
+          "total_number": 4,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "ad_group",
+        "id": "7400000000000000002",
+        "parentId": "7300000000000000002",
+        "name": "By hand",
+        "status": "active",
+        "review": "unknown",
+        "reviewReasons": [],
+        "dailyMinor": 2050,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": "2027-06-30",
+        "finalUrl": null
+      },
+      {
+        "kind": "ad_group",
+        "id": "7400000000000000003",
+        "parentId": "7300000000000000002",
+        "name": "More tomorrow",
+        "status": "active",
+        "review": "unknown",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": "2027-06-30",
+        "finalUrl": null
+      },
+      {
+        "kind": "ad_group",
+        "id": "7400000000000000004",
+        "parentId": "7300000000000000002",
+        "name": "Terminated",
+        "status": "removed",
+        "review": "unknown",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": 10000,
+        "sharedBudgetId": null,
+        "endDay": "2027-06-30",
+        "finalUrl": null
+      }
+    ],
+    "nextCursor": null
+  }
+}
