@@ -75,7 +75,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TS9A: order 6
 - TS9B: order 6
 - TSCH2: order 6
-- TVSP2: order 6
 - part:39: order 6
 
 ## Part numbers given out
