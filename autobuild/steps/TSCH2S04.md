@@ -126,3 +126,10 @@ that `calendarBusy` is required and reaches `bookSlot`'s re-check; that TSCH's t
 existing code (a third `plainLine`, a second slot search or job registry, an outside call beside the provider layer) is a
 MUST finding: replace it with the existing code. Do not read `autobuild/reports/TSCH2S04.md` before you have formed your
 own findings. Write only your review report.
+
+## From the review of TSCH2S01
+
+- `schedule_calendars.busy_cache` accepts only `start` and `end` in UTC with `Z` and at most six decimals of a second. Microsoft
+  Graph writes seven decimals and no `Z`: store every span from `toISOString()`.
+- The database does not refuse an impossible date or an `end` at or before its `start`. The code that writes the spans does, with a
+  test for both.

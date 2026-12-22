@@ -114,3 +114,8 @@ This is a permission boundary. As an attacker, try to book, read or cancel what 
 reaches a user's; that kind and key are always matched together; that refusals are the same for "unknown" and "not yours"; that
 the token is never stored, logged or answered. A duplicate of existing code (a second booking path, slot search, token scheme) is
 a MUST finding: replace it. Do not read `autobuild/reports/TSCH2S05a2.md` before you have formed your own findings. Write only your review report.
+
+## From the review of TSCH2S01
+
+- For kind `inbox_lead`, `caller_key` is the lead's record id in `schedule_holds` and the conversation's id in `schedule_offers`.
+  The two keys are never compared with each other.

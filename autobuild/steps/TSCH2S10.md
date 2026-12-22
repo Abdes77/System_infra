@@ -124,3 +124,8 @@ readings it lacks as "not run" (or the failing reading as it stands); never inve
 Compare each statement with the code: names, numbers, procedures, codes, jobs, hosts, grants and the reuse list must be what
 the branch holds. Nothing other tracks wrote may have been changed. A duplicate of existing code named as new in the
 documents (or a reuse line that is not true) is a MUST finding: correct it.
+
+## From the review of TSCH2S01
+
+- `docs/RUNBOOK.md`, this track's section: if building the index of `3733` is cut off, drop the invalid index before running the
+  migration again (`if not exists` skips it, and the file is then recorded as applied).

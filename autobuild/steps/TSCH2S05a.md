@@ -91,3 +91,8 @@ caller cannot both pass; that kind and key are always matched together; that the
 through the pool; that `callerBookings` reads records only through the given store by ids it re-checks; that manual and
 Calendly paths behave as before. A duplicate of existing code (a second lock or hold writer beside `writeHold`) is a MUST
 finding: replace it with the existing code.
+
+## From the review of TSCH2S01
+
+- For kind `inbox_lead`, `caller_key` is the lead's record id in `schedule_holds` and the conversation's id in `schedule_offers`.
+  The two keys are never compared with each other.
