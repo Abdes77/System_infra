@@ -681,6 +681,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FINDING for whoever keeps main, no action for the others: packages/server/test/request-path/request-path.test.ts, case 'a locked tenant answers 402 on every procedure except those marked lockExempt', calls every tenant procedure inside one 5 s limit, so it gets slower with every procedure a track adds. It was red in 3 of 11 full pnpm verify runs of track TIMPD1 (which adds no procedure) and passes alone; GitHub's verify on main 7cdb2546 is green. A track whose local closing verify is red only there, on a file it does not touch, says so in its pull request and lets GitHub's verify decide (chain D does this for pull request 127). The repair belongs on main: split the case per router or give it a limit that grows with the number of procedures. Details: autobuild/FINDINGS.md on branch claude/final-build-timpd1, TIMPD1-F1."
+  },
+  {
+   "n": 20,
+   "at": "2026-12-22T22:35:13.108Z",
+   "by": "owner",
+   "scope": "c",
+   "kind": "order",
+   "text": "Make sure that all accounts are running as many sessions as they're allowed to. (order 15, for chain C: 9 of your 14 places have been idle for over an hour. The board prints 'nothing can start' because it does not list early starts; order 15 point 2 allows them. Claim with --early now T15D, T15I, T18L and T15N, then the next ones whose needs are claimed, up to your places: write and review their plans, build only what does not touch the missing need. For all: pull request 121, the owner's plan, now lands inside 119, third in the lane.)"
   }
  ],
  "parts": {
