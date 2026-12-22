@@ -6,8 +6,11 @@
 // before it (§7.15). Before `commitVersion` the plan's stack is checked against the published one
 // by `workflowUpgradeIssues` (T08ES18b, F-21): a tenant-held workflow the upgrade changes runs as
 // no more than it did, and no more workflows are live than the tenant's `workflows.active`.
+// `rollbackUpgrade` undoes the newest upgrade of one tenant (shared by `upgrades.rollback` and the
+// rollback of a rollout, T11ES02b).
 import {
   ConfigConflictError,
+  type ConfigConflictReason,
   type ConfigIssue,
   type ConfigLayer,
   ID_PATTERN,
@@ -17,7 +20,16 @@ import {
   type UpgradeCurrent,
   type UpgradePlan,
 } from '@erp/config';
-import { commitVersion, getDraft, getPublished, getStoredDraft } from '@erp/config/server';
+import {
+  commitVersion,
+  getDraft,
+  getPublished,
+  getStoredDraft,
+  listVersions,
+  type PublishCheck,
+  rollback,
+  type VersionInfo,
+} from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, ValidationError } from '@erp/db';
 import { workflowsActiveOf } from '@erp/server';
 import { workflowUpgradeIssues } from './upgrade-check.ts';
@@ -111,6 +123,55 @@ export async function workflowsActiveOfTenant(tenantId: string): Promise<number>
   return workflowsActiveOf(runtime?.limits ?? {});
 }
 
+/** What `planTenantUpgrade` found for one tenant; nothing of it is written. */
+export interface TenantUpgradePlan {
+  /** The tenant's current stack (its published version on its layers, its stored draft). */
+  current: UpgradeCurrent;
+  /** The tenant's published version. */
+  version: number;
+  hasDraft: boolean;
+  plan: UpgradePlan;
+  /**
+   * `workflowUpgradeIssues` of the plan's stack against the published one; checked only when the
+   * plan has no issues of its own (as `applyUpgrade` checks them), else empty.
+   */
+  workflowIssues: ConfigIssue[];
+}
+
+/** What `planTenantUpgrade` may be given beside the tenant and the target. */
+export interface PlanTenantUpgradeOptions {
+  /** Staff's choices on merged patch overrides for this tenant (design part 4, 3.4). */
+  choices?: UpgradeChoices;
+  /** How a pin becomes its template layer; default the process cache of published versions. */
+  layerOfPin?: (pin: Pin) => Promise<ConfigLayer | null>;
+}
+
+/**
+ * The read half of an upgrade of one tenant to `target`: its current stack, `planUpgrade`'s plan
+ * and the workflow checks of that plan. Writes nothing to the tenant; throws what `applyUpgrade`
+ * would fail the tenant with before writing (`not_provisioned`, `stale_base`, `not_pinned`,
+ * `not_newer`, a refused choice). Shared by `applyUpgrade`, `upgrades.plan` and rollout planning,
+ * each composing its own result.
+ */
+export async function planTenantUpgrade(
+  tenantId: string,
+  target: ConfigLayer,
+  options: PlanTenantUpgradeOptions = {},
+): Promise<TenantUpgradePlan> {
+  const db = getTenantDb(tenantId);
+  const { current, version, hasDraft } = await upgradeCurrentOf(db, options.layerOfPin);
+  const plan = planUpgrade(current, target, options.choices);
+  if (plan.issues.length > 0) return { current, version, hasDraft, plan, workflowIssues: [] };
+  const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
+  const layers = current.layers.map((l, n) => (n === pinned ? target : l));
+  const workflowIssues = workflowUpgradeIssues({
+    before: { layers: current.layers, doc: current.doc },
+    after: { layers, doc: plan.doc },
+    activeLimit: await workflowsActiveOfTenant(tenantId),
+  });
+  return { current, version, hasDraft, plan, workflowIssues };
+}
+
 /**
  * One tenant: read, plan, check and write the upgraded version. Throws when the tenant fails. The
  * check is pure; `commitVersion` refuses `stale_base` if the published version moved meanwhile.
@@ -121,23 +182,14 @@ async function upgradeOne(
   actor: Actor,
   choices: UpgradeChoices | undefined,
 ): Promise<UpgradeOutcome> {
-  const db = getTenantDb(tenantId);
-  const { current, version } = await upgradeCurrentOf(db);
-  const plan = planUpgrade(current, target, choices);
+  const { version, plan, workflowIssues } = await planTenantUpgrade(tenantId, target, { choices });
   if (plan.issues.length > 0) {
     throw new ValidationError(plan.issues, 'the upgraded configuration has issues');
   }
-  const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
-  const layers = current.layers.map((l, n) => (n === pinned ? target : l));
-  const issues = workflowUpgradeIssues({
-    before: { layers: current.layers, doc: current.doc },
-    after: { layers, doc: plan.doc },
-    activeLimit: await workflowsActiveOfTenant(tenantId),
-  });
-  if (issues.length > 0) {
-    throw new ValidationError(issues, 'the upgraded workflows have issues');
+  if (workflowIssues.length > 0) {
+    throw new ValidationError(workflowIssues, 'the upgraded workflows have issues');
   }
-  const info = await commitVersion(db, actor, {
+  const info = await commitVersion(getTenantDb(tenantId), actor, {
     source: 'upgrade',
     expectedVersion: version,
     pins: plan.pins,
@@ -188,4 +240,58 @@ export async function applyUpgrade(
     }
   }
   return outcomes;
+}
+
+/** The note of the version a rolled back upgrade writes. */
+export const UPGRADE_ROLLBACK_NOTE = 'Rollback of the template upgrade';
+
+/**
+ * The refusal of `rollbackUpgrade`'s workflow check: a `ValidationError` (so `upgrades.rollback`
+ * answers VALIDATION with its issues, as before) that a rollout's rollback tells apart as
+ * `workflow_issues`.
+ */
+export class UpgradeRollbackIssuesError extends ValidationError {}
+
+/**
+ * The check `rollbackUpgrade` gives the store (§7.15, T08ES18b): `workflowUpgradeIssues` on the
+ * published stack and the target version's, read under the store's lock; any issue refuses the
+ * rollback, and nothing is written.
+ */
+function upgradeRollbackCheck(activeLimit: number): PublishCheck {
+  return async ({ before, after }) => {
+    const issues = workflowUpgradeIssues({ before, after, activeLimit });
+    if (issues.length > 0) throw new UpgradeRollbackIssuesError(issues);
+  };
+}
+
+/** What `rollbackUpgrade` may be given. */
+export interface RollbackUpgradeOptions {
+  /** The version the upgrade wrote; a newest version that is another one is `not_upgraded`. */
+  expectVersion?: number;
+}
+
+/**
+ * Undoes the newest upgrade of one tenant with the ordinary `rollback` of the tenant store to the
+ * version before it (§7.15), checked under the store's lock by `workflowUpgradeIssues`. Only while
+ * nothing was written after it: a newest version that is no upgrade, or not `expectVersion` when
+ * given, is refused `not_upgraded` (a later publish or rollback would be lost with it); a tenant
+ * without configuration is `not_provisioned`. Shared by `upgrades.rollback` and `rollbackRollout`.
+ */
+export async function rollbackUpgrade(
+  tenantId: string,
+  actor: Actor,
+  opts: RollbackUpgradeOptions = {},
+): Promise<VersionInfo> {
+  const db = getTenantDb(tenantId);
+  const versions = await listVersions(db);
+  const newest = versions[0];
+  if (!newest) throw new ConfigConflictError('not_provisioned');
+  if (
+    newest.source !== 'upgrade' ||
+    (opts.expectVersion !== undefined && newest.version !== opts.expectVersion)
+  ) {
+    throw new ConfigConflictError('not_upgraded' as unknown as ConfigConflictReason);
+  }
+  const check = upgradeRollbackCheck(await workflowsActiveOfTenant(tenantId));
+  return rollback(db, actor, { toVersion: newest.version - 1, note: UPGRADE_ROLLBACK_NOTE }, check);
 }

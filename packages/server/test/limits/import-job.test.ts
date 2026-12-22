@@ -10,7 +10,7 @@ import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { commitChange, getTenantDb, type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant, withConn } from '@erp/db/testing';
+import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -106,6 +106,8 @@ let app: ReturnType<typeof testApp>;
 
 beforeAll(async () => {
   ws = await crmWorkspace('standard', [readonlyRole]);
+  // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
+  await grantTenantFeature(ws.tenantId, 'records.csv');
   app = testApp({ usage: async () => {} });
   resetJobs();
   registerRecordsImportJob(opts);
