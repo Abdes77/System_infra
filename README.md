@@ -12,6 +12,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 115, rules: the board inside each chain's check-in; the owner speaks in one conversation (documents only), chain owner. Deploy: nothing
+2. Pull request 116, TADL, chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -39,7 +40,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Chains
 
 - b: last heard from 2026-12-22T15:32Z, orders read 3 of 4; 10 places
-- e: last heard from 2026-12-22T15:34Z, orders read 3 of 4; 10 places
+- e: last heard from 2026-12-22T15:51Z, orders read 3 of 4; 10 places
 
 ## Part numbers given out
 
