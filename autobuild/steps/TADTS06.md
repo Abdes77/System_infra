@@ -121,9 +121,11 @@ timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tadt/verify-TADTS06.log 2>
 
 Repeat the last line until `VERIFY-END` shows. Only `VERIFY-END exit 0` counts; the report then holds the line
 `Verify: exit 0 in <n> s`. The gate reads `.tmp/tadt/verify-TADTS06.json` and refuses a run that started before the last change in
-the package: after any later edit there, run it again. A failing test outside this package: run the full verify once more;
-if it fails again, run that file alone and write `STATUS: BLOCKED` with both outputs. Never raise a limit, skip, loosen
-or repair another track's test.
+the package: after any later edit there, run it again. A failing test outside this package (autobuild/CHAIN_E.md,
+difference 12): run that file alone; when it passes alone, add a row to autobuild/FINDINGS.md (finding id with TADT in it: file, test,
+runs, passes alone) and the same to the report, and run the full verify again, alone in the container (nothing else runs beside it), until it
+ends with exit 0. Only a test that also fails alone, or the same test red in four full runs, is `STATUS: BLOCKED` with the outputs. Never
+raise a limit, skip, loosen or repair another track's test.
 
 ## Done when
 
