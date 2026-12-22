@@ -105,6 +105,7 @@ two side operations do the real work.
 
 ## From earlier reviews
 
+- Corrections C12 to C18 (section 6 of `docs/research/advertising-wire-google.md`, added by TADGS01b) win over this brief and the spec. C13: an `UPDATE` of an account budget carries `updateMask`. C14: use its formula as it now stands; the cap is not exact when a credit exceeds `moreMinor` or the amount served, so your report asks for the `WIRE_NOTES` line that C14 names (read the budget again after the approval). C17: one more code for `quota`.
 - `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 
 ## Done when

@@ -113,6 +113,7 @@ Rule 14 of the builders: use `@noble/hashes` and `libphonenumber-js`; write no o
 
 ## From earlier reviews
 
+- Corrections C12 to C18 (section 6 of the research document) win over this brief. Decided by the orchestrator: the key limit stays 100 and unknown consent stays left out (Q41.624); your report asks for two `WIRE_NOTES` lines: Google's Help names 64 characters for a transaction id in a website tag, so callers keep keys within 64; and with unknown consent the account's own default applies, while Google advises "denied".
 - `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 
 ## Done when

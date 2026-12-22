@@ -93,6 +93,7 @@ that is missing, dropped or rounded the wrong way is money nobody sees.
 
 ## From earlier reviews
 
+- Corrections C12 to C18 (section 6 of the research document) win over this brief. Decided by the orchestrator: the limit of 100 days stays (Q41.618); the vendor error that names 31 days is noted for `WIRE_NOTES` in your report (callers should ask for at most 31 days at a time until the live check).
 - `read` and `onError` of an operation return a `WireAnswer`, not the bare value (`packages/ads-wire-google/src/operation.ts` as TADGS04b built it wins over this brief).
 - `toMinor` and `unitsToMinor` throw on negative, too large or broken amounts, but `parse` must never throw: such a value in Google's answer becomes a `WireError` of class `unknown`.
 

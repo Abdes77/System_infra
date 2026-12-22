@@ -87,6 +87,10 @@ Hash with `printf '%s' '<normalised value>' | sha256sum`; include Google's two e
   `TADG-F<n>`, file, test, how many runs, that it passes alone) and to the report, change neither the test nor a limit, and run again. If the third run
   also fails that way, stop: report `STATUS: BLOCKED` with the tests' names and results. `Verify: exit 0` is written only after a run that ended so.
 
+## From earlier reviews
+
+- Corrections C12 to C18 (section 6 of `docs/research/advertising-wire-google.md`, added by TADGS01b) win over this brief and the spec. C13: an `UPDATE` of an account budget carries `updateMask`. C14: use its formula as it now stands (a credit larger than the amount served has its own fixture). C15 and C16 give `sendResults` two more cases with a fixture each. OP21 stays unconfirmed.
+
 ## Done when
 
 - The fifteen folders have their fixtures with page and date, and the cases above
