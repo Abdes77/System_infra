@@ -5472,3 +5472,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADBS03b: an entry of `createKeywords` with an id and an error has `id: null` in our answer: an id there always means "done", and the outcome `unknown` already sends the caller to read the ad group.
 - TADBS03b: `readTargets` asks for up to 8,388,608 bytes, like the other unpaged lists: a campaign can have 10,000 places.
 - TADBS03b: a create whose id is there while the list of errors is `null` or missing is done, because the id decides; after a change the missing list means `unknown`.
+- TADBS03b, review: `readTargets` never reads a doubtful row as proof that a campaign is limited: a `PeopleIn` row that is not `Active` is `other`; a row whose `Type` is neither wanted nor excluded, or a radius in an unknown unit, makes the answer `unreadable` (field `CampaignCriterions`).
