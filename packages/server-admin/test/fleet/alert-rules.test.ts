@@ -197,6 +197,17 @@ describe('the rules', () => {
         { databaseId: 'databaseId', defects: 'count', checkId: 'uuid' },
       ],
       ['credits_pending', 'info', 'platform', 3600, { month: 'month' }],
+      [
+        'ads_wrong_account',
+        'critical',
+        'tenant',
+        300,
+        {
+          tenantId: 'uuid',
+          platform: ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'],
+          count: 'count',
+        },
+      ],
     ]);
   });
 
@@ -342,7 +353,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 5 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 6 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

@@ -21,6 +21,7 @@ import { authDb } from '@erp/db';
 import { dispatchConfigured, type Queue, type WorkerKind } from '@erp/db/queue';
 import { pendingCreditMonths } from '../credits/run.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
+import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
 import {
   type AlertCondition,
   type AlertDeps,
@@ -278,6 +279,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   JOBS_FAILING_RULE,
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
+  ADS_WRONG_ACCOUNT_RULE,
 ]);
 
 /** Seams of the `rules` part (contract section 3); the product passes none. */
