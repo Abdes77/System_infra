@@ -3,9 +3,87 @@
   "status": "running",
   "started_at": "2026-12-22T23:02:16Z",
   "runner": "01LiNex1WW3GBuQHbd2bkcEt",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TADVS01A",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ad550e1b4b2bd10045906a0797b93b67f851ca3d",
+    "issued": false,
+    "issued_at": "2026-12-22T23:02:20Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TADVS01A": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TADVS02A": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS05A": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS09A": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS09B": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS00": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS01B": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS02B": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS05B": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS09C": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS09D": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS10A": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADVS10B": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TADVS01A",
     "TADVS02A",

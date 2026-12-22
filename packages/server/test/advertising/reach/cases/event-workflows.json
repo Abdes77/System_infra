@@ -1,0 +1,661 @@
+[
+  {
+    "id": "topic-started",
+    "about": "A topic of the list without a condition.",
+    "trigger": { "kind": "event", "topic": "advertising.started" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "topic-stopped",
+    "about": "A topic of the list without a condition.",
+    "trigger": { "kind": "event", "topic": "advertising.stopped" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "topic-change-applied",
+    "about": "A topic of the list without a condition.",
+    "trigger": { "kind": "event", "topic": "advertising.change.applied" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "topic-limit-near",
+    "about": "A topic of the list without a condition.",
+    "trigger": { "kind": "event", "topic": "advertising.limit.near" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "topic-funds-received",
+    "about": "A topic of the list without a condition.",
+    "trigger": { "kind": "event", "topic": "advertising.funds.received" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "topic-funds-failed",
+    "about": "A topic of the list without a condition.",
+    "trigger": { "kind": "event", "topic": "advertising.funds.failed" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "topic-lead-received",
+    "about": "A topic of the list without a condition.",
+    "trigger": { "kind": "event", "topic": "advertising.lead.received" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "where-one-name",
+    "about": "One input with one value.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "where": { "only": ["search"] } },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "where-five-values",
+    "about": "One input with five values: one of them is enough.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.stopped",
+      "where": { "cause": ["unpaid", "person", "staff", "limit", "policy"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "where-two-names",
+    "about": "Two inputs, each with its own values.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.change.applied",
+      "where": {
+        "account_id": ["00000000-0000-4000-8000-000000000021"],
+        "kind": ["budget", "pause"]
+      }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "where-five-names",
+    "about": "Five inputs is the most, and one topic has as many.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.lead.received",
+      "where": {
+        "receipt_id": ["00000000-0000-4000-8000-000000000026"],
+        "account_id": ["00000000-0000-4000-8000-000000000021"],
+        "platform": ["one", "two"],
+        "type_id": ["00000000-0000-4000-8000-000000000025"],
+        "record_id": ["00000000-0000-4000-8000-000000000024"]
+      }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "where-renamed-input",
+    "about": "A condition uses the name of the input (charge_id), not the member of the payload.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.funds.received",
+      "where": { "charge_id": ["00000000-0000-4000-8000-000000000022"], "purpose": ["first"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "where-twenty-values",
+    "about": "Twenty values is the most for one input.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.funds.failed",
+      "where": {
+        "code": [
+          "code_1",
+          "code_2",
+          "code_3",
+          "code_4",
+          "code_5",
+          "code_6",
+          "code_7",
+          "code_8",
+          "code_9",
+          "code_10",
+          "code_11",
+          "code_12",
+          "code_13",
+          "code_14",
+          "code_15",
+          "code_16",
+          "code_17",
+          "code_18",
+          "code_19",
+          "code_20"
+        ]
+      }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "where-200-characters",
+    "about": "A value of 200 characters is the longest.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": {
+        "only": [
+          "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+        ]
+      }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "where-200-emoji",
+    "about": "200 characters that take 400 UTF-16 units: characters are code points.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": {
+        "only": [
+          "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+        ]
+      }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "where-values-differ-in-case",
+    "about": "Values are compared for equality, so two spellings are two values.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.stopped",
+      "where": { "level": ["tenant", "Tenant"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [],
+    "stackCodes": []
+  },
+  {
+    "id": "person-without-where",
+    "about": "Right in its shape, but an event has no person: it must run as a role.",
+    "trigger": { "kind": "event", "topic": "advertising.limit.near" },
+    "runAs": { "kind": "trigger" },
+    "issues": [],
+    "stackCodes": ["run_as_required"]
+  },
+  {
+    "id": "person-with-where",
+    "about": "The same with a condition.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.stopped",
+      "where": { "cause": ["unpaid"] }
+    },
+    "runAs": { "kind": "trigger" },
+    "issues": [],
+    "stackCodes": ["run_as_required"]
+  },
+  {
+    "id": "topic-unknown",
+    "about": "A topic that is not on the list.",
+    "trigger": { "kind": "event", "topic": "advertising.exploded" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-not-offered",
+    "about": "A signal between parts of the platform is not offered to workflows.",
+    "trigger": { "kind": "event", "topic": "advertising.funds.lowered" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-of-records",
+    "about": "Events of records have the kind record.",
+    "trigger": { "kind": "event", "topic": "record.created" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-pattern",
+    "about": "A topic is exact: no pattern.",
+    "trigger": { "kind": "event", "topic": "advertising.*" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-other-case",
+    "about": "A topic is compared exactly.",
+    "trigger": { "kind": "event", "topic": "Advertising.Started" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-prototype-name",
+    "about": "A name every JavaScript object has is not a topic.",
+    "trigger": { "kind": "event", "topic": "constructor" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-proto",
+    "about": "The same for __proto__.",
+    "trigger": { "kind": "event", "topic": "__proto__" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-empty",
+    "about": "An empty topic.",
+    "trigger": { "kind": "event", "topic": "" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-no-text",
+    "about": "A topic that is a list with a right topic in it.",
+    "trigger": { "kind": "event", "topic": ["advertising.started"] },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-null",
+    "about": "A topic that is null.",
+    "trigger": { "kind": "event", "topic": null },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-missing",
+    "about": "No topic at all.",
+    "trigger": { "kind": "event" },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-missing-with-where",
+    "about": "No topic, so nobody can say which names are right: only the topic is reported.",
+    "trigger": { "kind": "event", "where": { "only": ["search"] } },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "topic-unknown-with-where",
+    "about": "The same with an unknown topic.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.exploded",
+      "where": { "only": ["search"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.topic", "code": "invalid_shape" }]
+  },
+  {
+    "id": "name-of-other-topic",
+    "about": "An input that only another topic has.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": { "cause": ["unpaid"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.cause", "code": "invalid_shape" }]
+  },
+  {
+    "id": "name-unknown",
+    "about": "An input no topic has.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.limit.near",
+      "where": { "amount": ["100"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.amount", "code": "invalid_shape" }]
+  },
+  {
+    "id": "name-payload-member",
+    "about": "The payload's member accountId is not the input's name, which is account_id.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.limit.near",
+      "where": { "accountId": ["00000000-0000-4000-8000-000000000021"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.accountId", "code": "invalid_shape" }]
+  },
+  {
+    "id": "name-payload-member-of-lead",
+    "about": "The same for recordId, beside a right name.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.lead.received",
+      "where": { "platform": ["one"], "recordId": ["00000000-0000-4000-8000-000000000024"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.recordId", "code": "invalid_shape" }]
+  },
+  {
+    "id": "name-other-case",
+    "about": "A name is compared exactly.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "where": { "Only": ["search"] } },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.Only", "code": "invalid_shape" }]
+  },
+  {
+    "id": "name-proto",
+    "about": "The own member __proto__ is an unknown name like any other and is not passed over in silence (a zod record drops it).",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": { "__proto__": ["search"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.__proto__", "code": "invalid_shape" }]
+  },
+  {
+    "id": "name-proto-beside-right",
+    "about": "The same beside a right name.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": { "only": ["search"], "__proto__": ["search"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.__proto__", "code": "invalid_shape" }]
+  },
+  {
+    "id": "name-constructor",
+    "about": "A name every object inherits is not an input.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": { "constructor": ["search"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.constructor", "code": "invalid_shape" }]
+  },
+  {
+    "id": "name-to-string",
+    "about": "The same for toString.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.stopped",
+      "where": { "toString": ["unpaid"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.toString", "code": "invalid_shape" }]
+  },
+  {
+    "id": "names-two-unknown",
+    "about": "Each unknown name is reported.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": { "cause": ["unpaid"], "level": ["tenant"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [
+      { "path": "trigger.where.cause", "code": "invalid_shape" },
+      { "path": "trigger.where.level", "code": "invalid_shape" }
+    ]
+  },
+  {
+    "id": "names-six",
+    "about": "Six names pass the limit of five. Only the limit is reported, not also that the sixth is unknown.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.lead.received",
+      "where": {
+        "receipt_id": ["00000000-0000-4000-8000-000000000026"],
+        "account_id": ["00000000-0000-4000-8000-000000000021"],
+        "platform": ["one"],
+        "type_id": ["00000000-0000-4000-8000-000000000025"],
+        "record_id": ["00000000-0000-4000-8000-000000000024"],
+        "kind": ["form"]
+      }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where", "code": "too_large" }]
+  },
+  {
+    "id": "where-empty",
+    "about": "A condition without a name: leave where out instead.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "where": {} },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where", "code": "invalid_shape" }]
+  },
+  {
+    "id": "where-null",
+    "about": "where is null.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "where": null },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where", "code": "invalid_shape" }]
+  },
+  {
+    "id": "where-list",
+    "about": "where is a list.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "where": ["search"] },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where", "code": "invalid_shape" }]
+  },
+  {
+    "id": "where-formula",
+    "about": "where is JSON compared for equality, never code.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": "input.only = \"search\""
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where", "code": "invalid_shape" }]
+  },
+  {
+    "id": "values-empty-list",
+    "about": "No value could ever hold.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "where": { "only": [] } },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.only", "code": "invalid_shape" }]
+  },
+  {
+    "id": "values-no-list",
+    "about": "One value is a list too.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "where": { "only": "search" } },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.only", "code": "invalid_shape" }]
+  },
+  {
+    "id": "values-null",
+    "about": "null instead of a list.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "where": { "only": null } },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.only", "code": "invalid_shape" }]
+  },
+  {
+    "id": "values-repeated",
+    "about": "A value twice: reported at the list, as every repeated item of the format is.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.stopped",
+      "where": { "cause": ["unpaid", "person", "unpaid"] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.cause", "code": "invalid_shape" }]
+  },
+  {
+    "id": "values-twenty-one",
+    "about": "21 values pass the limit of twenty.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.funds.failed",
+      "where": {
+        "code": [
+          "code_1",
+          "code_2",
+          "code_3",
+          "code_4",
+          "code_5",
+          "code_6",
+          "code_7",
+          "code_8",
+          "code_9",
+          "code_10",
+          "code_11",
+          "code_12",
+          "code_13",
+          "code_14",
+          "code_15",
+          "code_16",
+          "code_17",
+          "code_18",
+          "code_19",
+          "code_20",
+          "code_21"
+        ]
+      }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.code", "code": "too_large" }]
+  },
+  {
+    "id": "values-two-names-wrong",
+    "about": "Each wrong list is reported.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.stopped",
+      "where": { "cause": [], "level": [""] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [
+      { "path": "trigger.where.cause", "code": "invalid_shape" },
+      { "path": "trigger.where.level.0", "code": "invalid_shape" }
+    ]
+  },
+  {
+    "id": "value-empty",
+    "about": "An empty text.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.stopped",
+      "where": { "cause": ["unpaid", ""] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.cause.1", "code": "invalid_shape" }]
+  },
+  {
+    "id": "value-201-characters",
+    "about": "201 characters pass the limit of 200.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": {
+        "only": [
+          "search",
+          "012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890"
+        ]
+      }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.only.1", "code": "too_large" }]
+  },
+  {
+    "id": "value-201-emoji",
+    "about": "201 code points, counted as such.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": {
+        "only": [
+          "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+        ]
+      }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.only.0", "code": "too_large" }]
+  },
+  {
+    "id": "value-number",
+    "about": "A value is a text; a number is not turned into one.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.limit.near",
+      "where": { "account_id": ["00000000-0000-4000-8000-000000000021", 7] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.account_id.1", "code": "invalid_shape" }]
+  },
+  {
+    "id": "value-null",
+    "about": "null is no text: there is no way to wait for an empty input.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "where": { "only": [null] } },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.only.0", "code": "invalid_shape" }]
+  },
+  {
+    "id": "value-object",
+    "about": "No operator inside a value.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": { "only": [{ "not": "search" }] }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.where.only.0", "code": "invalid_shape" }]
+  },
+  {
+    "id": "member-when",
+    "about": "The condition of a record trigger does not exist here.",
+    "trigger": { "kind": "event", "topic": "advertising.started", "when": { "formula": "true" } },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.when", "code": "invalid_shape" }]
+  },
+  {
+    "id": "member-inputs",
+    "about": "The inputs are those of the topic; the workflow does not declare them.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "inputs": [{ "name": "only", "type": "text" }]
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [{ "path": "trigger.inputs", "code": "invalid_shape" }]
+  },
+  {
+    "id": "members-two-unknown",
+    "about": "Each unknown member is reported.",
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.limit.near",
+      "inputs": [],
+      "when": { "formula": "true" }
+    },
+    "runAs": { "kind": "role", "roleId": "00000000-0000-4000-8000-000000000002" },
+    "issues": [
+      { "path": "trigger.inputs", "code": "invalid_shape" },
+      { "path": "trigger.when", "code": "invalid_shape" }
+    ]
+  }
+]

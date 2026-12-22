@@ -1,0 +1,1513 @@
+[
+  {
+    "id": "plain-started",
+    "about": "A plain start.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "a", "input": { "only": "search" } }], "skipped": [] }
+  },
+  {
+    "id": "plain-stopped",
+    "about": "A plain start.",
+    "event": {
+      "topic": "advertising.stopped",
+      "payload": { "level": "tenant", "cause": "person" }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.stopped", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [{ "key": "a", "input": { "level": "tenant", "cause": "person" } }],
+      "skipped": []
+    }
+  },
+  {
+    "id": "plain-change-applied",
+    "about": "A plain start; the input has its own names for the ids.",
+    "event": {
+      "topic": "advertising.change.applied",
+      "payload": {
+        "changeId": "00000000-0000-4000-8000-000000000023",
+        "accountId": "00000000-0000-4000-8000-000000000021",
+        "kind": "budget"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.change.applied", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "account_id": "00000000-0000-4000-8000-000000000021",
+            "change_id": "00000000-0000-4000-8000-000000000023",
+            "kind": "budget"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "plain-limit-near",
+    "about": "A plain start.",
+    "event": {
+      "topic": "advertising.limit.near",
+      "payload": { "accountId": "00000000-0000-4000-8000-000000000021" }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.limit.near", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        { "key": "a", "input": { "account_id": "00000000-0000-4000-8000-000000000021" } }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "plain-funds-received",
+    "about": "A plain start.",
+    "event": {
+      "topic": "advertising.funds.received",
+      "payload": { "chargeId": "00000000-0000-4000-8000-000000000022", "purpose": "first" }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.funds.received", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": { "charge_id": "00000000-0000-4000-8000-000000000022", "purpose": "first" }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "plain-funds-failed",
+    "about": "A plain start.",
+    "event": {
+      "topic": "advertising.funds.failed",
+      "payload": { "chargeId": "00000000-0000-4000-8000-000000000022", "code": "card_declined" }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.funds.failed", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": { "charge_id": "00000000-0000-4000-8000-000000000022", "code": "card_declined" }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "plain-lead-received",
+    "about": "A plain start with all five inputs.",
+    "event": {
+      "topic": "advertising.lead.received",
+      "payload": {
+        "receiptId": "00000000-0000-4000-8000-000000000026",
+        "accountId": "00000000-0000-4000-8000-000000000021",
+        "platform": "one",
+        "typeId": "00000000-0000-4000-8000-000000000025",
+        "recordId": "00000000-0000-4000-8000-000000000024"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.lead.received", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "receipt_id": "00000000-0000-4000-8000-000000000026",
+            "account_id": "00000000-0000-4000-8000-000000000021",
+            "platform": "one",
+            "type_id": "00000000-0000-4000-8000-000000000025",
+            "record_id": "00000000-0000-4000-8000-000000000024"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "two-on-one-topic",
+    "about": "Each workflow that waits for the topic gets its own run.",
+    "event": {
+      "topic": "advertising.limit.near",
+      "payload": { "accountId": "00000000-0000-4000-8000-000000000021" }
+    },
+    "workflows": [
+      { "key": "a", "topic": "advertising.limit.near", "enabled": true },
+      { "key": "b", "topic": "advertising.limit.near", "enabled": true }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        { "key": "a", "input": { "account_id": "00000000-0000-4000-8000-000000000021" } },
+        { "key": "b", "input": { "account_id": "00000000-0000-4000-8000-000000000021" } }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "other-topic-beside",
+    "about": "Only the workflow of this topic starts; the other is not even named.",
+    "event": {
+      "topic": "advertising.funds.failed",
+      "payload": { "chargeId": "00000000-0000-4000-8000-000000000022", "code": "expired" }
+    },
+    "workflows": [
+      { "key": "a", "topic": "advertising.funds.failed", "enabled": true },
+      { "key": "b", "topic": "advertising.funds.received", "enabled": true }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": { "charge_id": "00000000-0000-4000-8000-000000000022", "code": "expired" }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "other-topic",
+    "about": "A workflow of another topic does not start.",
+    "event": {
+      "topic": "advertising.stopped",
+      "payload": { "level": "tenant", "cause": "person" }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "unlisted-topic",
+    "about": "An event that is not on the list starts nothing.",
+    "event": { "topic": "advertising.funds.lowered", "payload": { "cause": "dispute" } },
+    "workflows": [
+      { "key": "a", "topic": "advertising.funds.received", "enabled": true },
+      { "key": "b", "topic": "advertising.stopped", "enabled": true }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "no-workflow",
+    "about": "A tenant without a workflow.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "where-holds",
+    "about": "One of two values holds.",
+    "event": { "topic": "advertising.stopped", "payload": { "level": "tenant", "cause": "limit" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.stopped",
+        "where": { "cause": ["person", "limit"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [{ "key": "a", "input": { "level": "tenant", "cause": "limit" } }],
+      "skipped": []
+    }
+  },
+  {
+    "id": "where-holds-renamed",
+    "about": "The condition reads the input account_id, which comes from accountId.",
+    "event": {
+      "topic": "advertising.limit.near",
+      "payload": { "accountId": "00000000-0000-4000-8000-000000000021" }
+    },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.limit.near",
+        "where": { "account_id": ["00000000-0000-4000-8000-000000000021"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        { "key": "a", "input": { "account_id": "00000000-0000-4000-8000-000000000021" } }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "where-fails",
+    "about": "No value holds.",
+    "event": { "topic": "advertising.stopped", "payload": { "level": "tenant", "cause": "staff" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.stopped",
+        "where": { "cause": ["person", "limit"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "where-both-hold",
+    "about": "Two names: both must hold, and do.",
+    "event": { "topic": "advertising.stopped", "payload": { "level": "ad", "cause": "policy" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.stopped",
+        "where": { "level": ["ad"], "cause": ["policy"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [{ "key": "a", "input": { "level": "ad", "cause": "policy" } }],
+      "skipped": []
+    }
+  },
+  {
+    "id": "where-one-of-two-fails",
+    "about": "Two names: one that holds is not enough.",
+    "event": { "topic": "advertising.stopped", "payload": { "level": "ad", "cause": "policy" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.stopped",
+        "where": { "level": ["tenant"], "cause": ["policy"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "where-missing-member",
+    "about": "A member that is not in the payload never holds.",
+    "event": { "topic": "advertising.stopped", "payload": { "level": "tenant" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.stopped",
+        "where": { "cause": ["person"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "where-number-member",
+    "about": "A number is no text, so it does not equal the text of its digits.",
+    "event": {
+      "topic": "advertising.funds.failed",
+      "payload": { "chargeId": "00000000-0000-4000-8000-000000000022", "code": 402 }
+    },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.funds.failed",
+        "where": { "code": ["402"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "where-other-case",
+    "about": "Equality, letter by letter.",
+    "event": { "topic": "advertising.started", "payload": { "only": "Search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "where": { "only": ["search"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "where-part-of-value",
+    "about": "A part of the value is not the value.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search_and_display" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "where": { "only": ["search"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "where-splits-two",
+    "about": "Two workflows on one topic, one condition holds. The other is not started and not named as skipped.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "where": { "only": ["search"] },
+        "enabled": true
+      },
+      {
+        "key": "b",
+        "topic": "advertising.started",
+        "where": { "only": ["display"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "a", "input": { "only": "search" } }], "skipped": [] }
+  },
+  {
+    "id": "where-on-cut-text",
+    "about": "The condition is compared with the input, so with the first 200 characters.",
+    "event": {
+      "topic": "advertising.started",
+      "payload": {
+        "only": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789beyond the cut"
+      }
+    },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "where": {
+          "only": [
+            "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+          ]
+        },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "only": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "extra-members",
+    "about": "Members nobody listed are not passed on: an amount, a name, an address and a message of a platform.",
+    "event": {
+      "topic": "advertising.change.applied",
+      "payload": {
+        "changeId": "00000000-0000-4000-8000-000000000023",
+        "accountId": "00000000-0000-4000-8000-000000000021",
+        "kind": "budget",
+        "spentMinor": 918273645,
+        "person": "Mark-Name Quillfeather",
+        "email": "mark-address@example.test",
+        "message": "Mark-Message: your ad was disapproved"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.change.applied", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["918273645", "Mark-Name Quillfeather", "mark-address@example.test", "Mark-Message"],
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "account_id": "00000000-0000-4000-8000-000000000021",
+            "change_id": "00000000-0000-4000-8000-000000000023",
+            "kind": "budget"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "extra-members-with-input-names",
+    "about": "A payload member that is called like an input's name is not that input: account_id comes from accountId only.",
+    "event": {
+      "topic": "advertising.limit.near",
+      "payload": {
+        "account_id": "mark-account-id",
+        "accountId": "00000000-0000-4000-8000-000000000021"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.limit.near", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["mark-account-id"],
+    "expect": {
+      "started": [
+        { "key": "a", "input": { "account_id": "00000000-0000-4000-8000-000000000021" } }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "only-input-name-in-payload",
+    "about": "The same without the real member: the input is empty.",
+    "event": { "topic": "advertising.limit.near", "payload": { "account_id": "mark-account-id" } },
+    "workflows": [{ "key": "a", "topic": "advertising.limit.near", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["mark-account-id"],
+    "expect": { "started": [{ "key": "a", "input": {} }], "skipped": [] }
+  },
+  {
+    "id": "members-of-other-topic",
+    "about": "A member that another topic lists is not passed on for this one.",
+    "event": {
+      "topic": "advertising.limit.near",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000021",
+        "chargeId": "mark-charge",
+        "code": "mark-code"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.limit.near", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["mark-charge", "mark-code"],
+    "expect": {
+      "started": [
+        { "key": "a", "input": { "account_id": "00000000-0000-4000-8000-000000000021" } }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "extra-members-two-workflows",
+    "about": "Nothing leaks into either of two runs.",
+    "event": {
+      "topic": "advertising.funds.received",
+      "payload": {
+        "chargeId": "00000000-0000-4000-8000-000000000022",
+        "purpose": "first",
+        "amountMinor": 564738291
+      }
+    },
+    "workflows": [
+      { "key": "a", "topic": "advertising.funds.received", "enabled": true },
+      { "key": "b", "topic": "advertising.funds.received", "enabled": true }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["564738291"],
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": { "charge_id": "00000000-0000-4000-8000-000000000022", "purpose": "first" }
+        },
+        {
+          "key": "b",
+          "input": { "charge_id": "00000000-0000-4000-8000-000000000022", "purpose": "first" }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "extra-members-skipped",
+    "about": "Nothing leaks when the run is not started either.",
+    "event": {
+      "topic": "advertising.funds.received",
+      "payload": {
+        "chargeId": "00000000-0000-4000-8000-000000000022",
+        "purpose": "first",
+        "amountMinor": 564738291
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.funds.received", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "restricted",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["564738291"],
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "read_only" }] }
+  },
+  {
+    "id": "member-number",
+    "about": "A listed member that is a number is left out, not turned into a text.",
+    "event": {
+      "topic": "advertising.funds.failed",
+      "payload": { "chargeId": "00000000-0000-4000-8000-000000000022", "code": 736451928 }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.funds.failed", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["736451928"],
+    "expect": {
+      "started": [{ "key": "a", "input": { "charge_id": "00000000-0000-4000-8000-000000000022" } }],
+      "skipped": []
+    }
+  },
+  {
+    "id": "member-null",
+    "about": "A listed member that is null is left out.",
+    "event": { "topic": "advertising.started", "payload": { "only": null } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "a", "input": {} }], "skipped": [] }
+  },
+  {
+    "id": "member-object",
+    "about": "A listed member that is an object is left out with all it holds.",
+    "event": {
+      "topic": "advertising.stopped",
+      "payload": { "level": "ad", "cause": { "text": "mark-inside-object" } }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.stopped", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["mark-inside-object"],
+    "expect": { "started": [{ "key": "a", "input": { "level": "ad" } }], "skipped": [] }
+  },
+  {
+    "id": "member-list",
+    "about": "A listed member that is a list of texts is left out.",
+    "event": {
+      "topic": "advertising.stopped",
+      "payload": { "level": ["mark-inside-list"], "cause": "person" }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.stopped", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["mark-inside-list"],
+    "expect": { "started": [{ "key": "a", "input": { "cause": "person" } }], "skipped": [] }
+  },
+  {
+    "id": "member-boolean",
+    "about": "A listed member that is true is left out.",
+    "event": { "topic": "advertising.started", "payload": { "only": true } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "a", "input": {} }], "skipped": [] }
+  },
+  {
+    "id": "member-missing",
+    "about": "A listed member that is missing is left out; the run starts.",
+    "event": {
+      "topic": "advertising.change.applied",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000021",
+        "changeId": "00000000-0000-4000-8000-000000000023"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.change.applied", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "account_id": "00000000-0000-4000-8000-000000000021",
+            "change_id": "00000000-0000-4000-8000-000000000023"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "member-empty-text",
+    "about": "An empty text is a text.",
+    "event": { "topic": "advertising.stopped", "payload": { "level": "tenant", "cause": "" } },
+    "workflows": [{ "key": "a", "topic": "advertising.stopped", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [{ "key": "a", "input": { "level": "tenant", "cause": "" } }],
+      "skipped": []
+    }
+  },
+  {
+    "id": "payload-empty",
+    "about": "An event without members still starts the workflow.",
+    "event": { "topic": "advertising.started", "payload": {} },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "a", "input": {} }], "skipped": [] }
+  },
+  {
+    "id": "payload-list",
+    "about": "A payload that is no object is an event without inputs.",
+    "event": { "topic": "advertising.started", "payload": ["mark-in-list-payload"] },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["mark-in-list-payload"],
+    "expect": { "started": [{ "key": "a", "input": {} }], "skipped": [] }
+  },
+  {
+    "id": "payload-text",
+    "about": "The same for a text.",
+    "event": { "topic": "advertising.started", "payload": "mark-as-payload" },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["mark-as-payload"],
+    "expect": { "started": [{ "key": "a", "input": {} }], "skipped": [] }
+  },
+  {
+    "id": "text-200",
+    "about": "A text of 200 characters is kept whole.",
+    "event": {
+      "topic": "advertising.started",
+      "payload": {
+        "only": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "only": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "text-250",
+    "about": "A text of 250 characters is cut to its first 200.",
+    "event": {
+      "topic": "advertising.started",
+      "payload": {
+        "only": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789mark-beyond-the-cut-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["mark-beyond-the-cut"],
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "only": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "text-200th-is-emoji",
+    "about": "Characters are code points: the 200th is an emoji and stays whole.",
+    "event": {
+      "topic": "advertising.started",
+      "payload": {
+        "only": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678😀mark-after-emoji"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "marks": ["mark-after-emoji"],
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "only": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678😀"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "text-200-emoji",
+    "about": "200 emoji are 200 characters and are kept whole.",
+    "event": {
+      "topic": "advertising.started",
+      "payload": {
+        "only": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "only": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "text-250-emoji",
+    "about": "250 emoji are cut to 200.",
+    "event": {
+      "topic": "advertising.started",
+      "payload": {
+        "only": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "only": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "key-off",
+    "about": "The feature of the topic is off: nothing is written.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": { "features": ["workflows.core"], "stage": "ok", "runsLeft": 100 },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "core-off",
+    "about": "Workflows are off: nothing is written.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": { "features": ["advertising.workflows"], "stage": "ok", "runsLeft": 100 },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "both-off",
+    "about": "Both are off.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": { "features": [], "stage": "ok", "runsLeft": 100 },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "disabled-workflow",
+    "about": "A workflow that is published but disabled waits for nothing.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": false }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "disabled-beside-enabled",
+    "about": "Only the enabled one starts.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      { "key": "a", "topic": "advertising.started", "enabled": false },
+      { "key": "b", "topic": "advertising.started", "enabled": true }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "b", "input": { "only": "search" } }], "skipped": [] }
+  },
+  {
+    "id": "stage-past-due",
+    "about": "A payment that is late does not stop workflows yet.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "past_due",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "a", "input": { "only": "search" } }], "skipped": [] }
+  },
+  {
+    "id": "stage-restricted",
+    "about": "Advertising stopped because the tenant did not pay: at this stage no workflow starts, and it is not made up for.",
+    "event": {
+      "topic": "advertising.stopped",
+      "payload": { "level": "tenant", "cause": "unpaid" }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.stopped", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "restricted",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "read_only" }] }
+  },
+  {
+    "id": "stage-shut",
+    "about": "The same for a tenant that is shut.",
+    "event": {
+      "topic": "advertising.stopped",
+      "payload": { "level": "tenant", "cause": "unpaid" }
+    },
+    "workflows": [{ "key": "a", "topic": "advertising.stopped", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "shut",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "read_only" }] }
+  },
+  {
+    "id": "stage-restricted-two",
+    "about": "Each workflow that would have started is named.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      { "key": "a", "topic": "advertising.started", "enabled": true },
+      { "key": "b", "topic": "advertising.started", "enabled": true }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "restricted",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [],
+      "skipped": [{ "key": "a", "reason": "read_only" }, { "key": "b", "reason": "read_only" }]
+    }
+  },
+  {
+    "id": "stage-shut-where-fails",
+    "about": "The condition comes first: a workflow that does not want the event is not skipped.",
+    "event": { "topic": "advertising.started", "payload": { "only": "display" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "where": { "only": ["search"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "shut",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "stage-shut-key-off",
+    "about": "The feature comes first: nothing is written.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": { "features": ["workflows.core"], "stage": "shut", "runsLeft": 100 },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "runs-last",
+    "about": "The last run of the month.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 1
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "a", "input": { "only": "search" } }], "skipped": [] }
+  },
+  {
+    "id": "runs-used-up",
+    "about": "The month's runs are used up.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 0
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "limit" }] }
+  },
+  {
+    "id": "runs-used-up-two",
+    "about": "Each workflow over the limit is named.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      { "key": "a", "topic": "advertising.started", "enabled": true },
+      { "key": "b", "topic": "advertising.started", "enabled": true }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 0
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [],
+      "skipped": [{ "key": "a", "reason": "limit" }, { "key": "b", "reason": "limit" }]
+    }
+  },
+  {
+    "id": "runs-used-up-where-fails",
+    "about": "An event the condition refuses costs no run and is not counted as over the limit.",
+    "event": { "topic": "advertising.started", "payload": { "only": "display" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "where": { "only": ["search"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 0
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  },
+  {
+    "id": "runs-last-not-spent-by-where",
+    "about": "The workflow whose condition refuses the event does not use up the last run.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "where": { "only": ["display"] },
+        "enabled": true
+      },
+      { "key": "b", "topic": "advertising.started", "enabled": true }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 1
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "b", "input": { "only": "search" } }], "skipped": [] }
+  },
+  {
+    "id": "runs-used-up-restricted",
+    "about": "The stage is asked before the limit.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "restricted",
+      "runsLeft": 0
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "read_only" }] }
+  },
+  {
+    "id": "changed-topic",
+    "about": "Between the match and the start the workflow was published with another topic.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "changedTo": { "topic": "advertising.stopped", "enabled": true },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "disabled" }] }
+  },
+  {
+    "id": "changed-where",
+    "about": "Between the match and the start its condition changed and no longer holds.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "where": { "only": ["search"] },
+        "changedTo": {
+          "topic": "advertising.started",
+          "where": { "only": ["display"] },
+          "enabled": true
+        },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "disabled" }] }
+  },
+  {
+    "id": "changed-where-added",
+    "about": "It got a condition on a member the event does not have.",
+    "event": { "topic": "advertising.stopped", "payload": { "level": "tenant" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.stopped",
+        "changedTo": {
+          "topic": "advertising.stopped",
+          "where": { "cause": ["person"] },
+          "enabled": true
+        },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "disabled" }] }
+  },
+  {
+    "id": "changed-where-still-holds",
+    "about": "Its condition changed but holds for this event.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "where": { "only": ["search"] },
+        "changedTo": {
+          "topic": "advertising.started",
+          "where": { "only": ["display", "search"] },
+          "enabled": true
+        },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [{ "key": "a", "input": { "only": "search" } }], "skipped": [] }
+  },
+  {
+    "id": "changed-to-disabled",
+    "about": "It was disabled in between.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "changedTo": { "topic": "advertising.started", "enabled": false },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "disabled" }] }
+  },
+  {
+    "id": "changed-one-of-two",
+    "about": "One of two changed: the other starts.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "changedTo": { "topic": "advertising.limit.near", "enabled": true },
+        "enabled": true
+      },
+      { "key": "b", "topic": "advertising.started", "enabled": true }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": {
+      "started": [{ "key": "b", "input": { "only": "search" } }],
+      "skipped": [{ "key": "a", "reason": "disabled" }]
+    }
+  },
+  {
+    "id": "changed-topic-runs-used-up",
+    "about": "What is published is asked before the limit.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "changedTo": { "topic": "advertising.stopped", "enabled": true },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 0
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "disabled" }] }
+  },
+  {
+    "id": "changed-topic-restricted",
+    "about": "The stage is asked before what is published.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [
+      {
+        "key": "a",
+        "topic": "advertising.started",
+        "changedTo": { "topic": "advertising.stopped", "enabled": true },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "restricted",
+      "runsLeft": 100
+    },
+    "deliveries": 1,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "read_only" }] }
+  },
+  {
+    "id": "twice",
+    "about": "The same event delivered twice gives one run.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 2,
+    "expect": { "started": [{ "key": "a", "input": { "only": "search" } }], "skipped": [] }
+  },
+  {
+    "id": "twice-two-workflows",
+    "about": "One run for each workflow, not two.",
+    "event": {
+      "topic": "advertising.lead.received",
+      "payload": {
+        "receiptId": "00000000-0000-4000-8000-000000000026",
+        "accountId": "00000000-0000-4000-8000-000000000021",
+        "platform": "two",
+        "typeId": "00000000-0000-4000-8000-000000000025",
+        "recordId": "00000000-0000-4000-8000-000000000024"
+      }
+    },
+    "workflows": [
+      { "key": "a", "topic": "advertising.lead.received", "enabled": true },
+      {
+        "key": "b",
+        "topic": "advertising.lead.received",
+        "where": { "platform": ["two"] },
+        "enabled": true
+      }
+    ],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 100
+    },
+    "deliveries": 2,
+    "expect": {
+      "started": [
+        {
+          "key": "a",
+          "input": {
+            "receipt_id": "00000000-0000-4000-8000-000000000026",
+            "account_id": "00000000-0000-4000-8000-000000000021",
+            "platform": "two",
+            "type_id": "00000000-0000-4000-8000-000000000025",
+            "record_id": "00000000-0000-4000-8000-000000000024"
+          }
+        },
+        {
+          "key": "b",
+          "input": {
+            "receipt_id": "00000000-0000-4000-8000-000000000026",
+            "account_id": "00000000-0000-4000-8000-000000000021",
+            "platform": "two",
+            "type_id": "00000000-0000-4000-8000-000000000025",
+            "record_id": "00000000-0000-4000-8000-000000000024"
+          }
+        }
+      ],
+      "skipped": []
+    }
+  },
+  {
+    "id": "twice-runs-used-up",
+    "about": "An event over the limit is counted once.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": {
+      "features": ["workflows.core", "advertising.workflows"],
+      "stage": "ok",
+      "runsLeft": 0
+    },
+    "deliveries": 2,
+    "expect": { "started": [], "skipped": [{ "key": "a", "reason": "limit" }] }
+  },
+  {
+    "id": "twice-key-off",
+    "about": "Nothing twice is nothing.",
+    "event": { "topic": "advertising.started", "payload": { "only": "search" } },
+    "workflows": [{ "key": "a", "topic": "advertising.started", "enabled": true }],
+    "tenant": { "features": ["workflows.core"], "stage": "ok", "runsLeft": 100 },
+    "deliveries": 2,
+    "expect": { "started": [], "skipped": [], "writesNothing": true }
+  }
+]

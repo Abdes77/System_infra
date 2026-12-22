@@ -5981,3 +5981,12 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS15: the full `pnpm verify` ran to its end in this step, twice, by the builder: run 1 exit 1 after 1933.2 s (three 5 s timeouts in two files outside the package, both pass alone, findings TADF-15-1 and TADF-15-2), run 2 exit 0 in 1735.4 s; the gate checks the record of run 2 and does not repeat it.
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
+
+## Final build, track TADV
+
+- TADVS01A: the billing stages in `starts.json` and `report-readers.json` have the names of the code (`ok`, `past_due`, `restricted`, `shut`); the brief's `active` is `ok`.
+- TADVS01A: three members the settled forms lack: `workflows[].changedTo` in `starts.json` (what is published between the match and the start), `marks` there (texts of the payload that must be found nowhere), and in `report-readers.json` `figures` (else `report` and `empty` could not be told apart) with `role` (what happened to the role a second ago). Without them those cases would be known by their id only.
+- TADVS01A: a value twice in `where` is reported at its list (`trigger.where.<name>`), as every repeated item of the format is; six names give only `trigger.where` `too_large`, not also the sixth, always unknown name; without a known topic only `trigger.topic` is reported, because nobody can judge the names.
+- TADVS01A: an input that is missing or no text is absent from the run's `input`, not an empty text; an empty text stays. `where` is compared with the input, so with the text already cut at 200 characters.
+- TADVS01A: a member of another tenant is answered `unauthenticated` before everything else, also when the tenant is shut or the feature is off: a session of another tenant is no session here (`middleware/session.ts`).
+- TADVS01A: a published but disabled workflow is not in the index, so an event for it writes nothing; `disabled` is only the answer when a workflow changed between the match and the start.
