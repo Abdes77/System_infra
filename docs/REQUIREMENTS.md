@@ -190,6 +190,39 @@ The owner answered these questions of `docs/OPEN_QUESTIONS.md` on 7 December 202
 | C12 | How much the advertising automation does without a person (answered 21 December 2026) | section 16, "Fully automatic" |
 | C13 | What the tenant pays for advertising on top of the budget (answered 21 December 2026) | section 16, "Money" |
 
+## 15. Lead finding (added 16 December 2026)
+
+Confirmed by the owner on 16 December 2026, in the conversation "Leadrank automation integration". The design is `docs/design/part-39.md`.
+
+- **What.** The lead-finding automation of the owner's own project leadrank (`github.com/Abdes77/leadrank`, private) comes into the platform, for **every tenant**. It is rebuilt inside the platform; the platform does not call leadrank as an outside service. leadrank itself is left untouched.
+- **Independent parts.** The automation is cut into parts, and every part only does its own job, independently, handing over through a written interface:
+  1. **The planner.** It is given information about the business and decides where and how to target, filter and score leads. Its output is a saved plan.
+  2. **The runner.** It is fed the output of the planner and just executes it. It decides nothing.
+  3. **Learning.** Results from any channel become measured rates, test groups (A/B tests) and suggested adjustments. It never changes a plan itself.
+  Either automation can be chosen and used on its own, from any member's app that has the module.
+- **Email marketing comes later, separately.** The automation will be connected to email marketing and use its data to make adjustments and run A/B tests. That is a separate module, built separately. This work only leaves the interface it plugs into.
+- **Sources.** The automation does not work only with Google Maps: it works with every possible source, limited only by the budget. New sources can be added.
+- **Filtering and scoring** are flexible enough to match any way of filtering and scoring leads.
+- **Scale.** It is planned in the best way to scale, while enabling the platform to scale too. It is reliable, and it adds no more code than necessary.
+- **Scope.** Everything leadrank does, in four stages, each built and merged on its own: (1) plan, search, filters, do-not-contact lists, scoring, leads in the CRM; (2) reading company websites, buying signals, contacts; (3) the rest of leadrank's lead sources; (4) learning from results.
+- **No screens yet** ("engine only", section 4 and the owner's rule of 9 December 2026): only the automations and their API are built. They are started from workflows, schedules and the API. The screens wait for the owner's mockups.
+- **Money.** The owner's accounts pay for everything (Apify for the searches, the AI provider). Tenants pay the owner for the lead generation service, so what a search costs is not charged on to them. Every search and AI call is counted per tenant, with a spending cap per run and per month that is never exceeded.
+- **Who has it.** There is no switch that staff turn per tenant. The module is on for everyone, and staff include it only in the template that some companies use. A tenant whose template does not include it can spend nothing.
+- **Measures** (each with its target):
+  - Same results as leadrank: on leadrank's own labelled sample data, at least 98 % of the matching, filter and scoring decisions are identical, and every difference is explained in writing.
+  - Plans work unattended: on a set of 20 business descriptions from different industries and countries, at least 95 % get a complete, valid plan with no person involved, and no plan that breaks a rule reaches a run.
+  - Runs never lose or repeat: with runs killed and resumed and deliveries repeated, 0 lost leads, 0 duplicate leads, 0 searches paid twice; the same plan on the same data always gives the same scores.
+  - Speed and scale: one tenant's run of 5,000 leads finishes in under 2 hours, and 100 tenants running at the same time leave the app's normal pages as fast as today.
+  - Always: 0 data leaks between tenants; 0 times a spending cap is exceeded.
+- **Defaults the owner saw and accepted** (16 December 2026):
+  - Reuse before port: the platform's records, background jobs, gate for outgoing calls, AI kit and the website crawl of part 37 are used; results come from the CRM's own deals, not from CSV files.
+  - Website reading always respects a site's robots rules.
+  - Page-speed checks come from a public service, not from a browser of the platform's own.
+  - A search result or a company's public pages are fetched once and reused for any tenant that needs them, for a set time; which tenant searched what stays private to that tenant.
+  - Only leads that pass the filters become CRM records; raw material stays in the module's own tables and is purged on schedule.
+  - Each tenant's country rules and retention periods for prospects' personal data are enforced as in leadrank.
+- **Limits the owner accepted** (16 December 2026): no access controls are ever got around (no CAPTCHA solving, no login or paywall bypass, no block evasion); a rule can only use facts that some source or tool can collect; the AI writes rules and never judges a single lead; websites that show their content only through JavaScript are read only through a paid source; leads are not exclusive between tenants; scores start as estimates until results arrive; a run stops at its budget and resumes in the next period; the law of each country stays with each tenant.
+
 ## 16. Advertising (added 21 December 2026)
 
 Asked and answered by the owner on 21 December 2026, in the conversation "SMB advertising automation". The request: "add to the plan an automation that can automatiquely manage advertising on all platforms that are mainly used by us smbs and start working on it whith as many sessions as you can". The owner then answered five questions the same day; the answers are marked "(owner)" below and recorded word for word in `docs/DECISIONS.md`. The other bullets are the defaults the design was made with, under the owner's rule of 19 December 2026 ("do not ask the owner anything; decide, write the decision"). The design is `docs/design/part-41.md`. (Section 15 is lead finding, part 39; it arrives with pull request 50.)
