@@ -4,7 +4,8 @@
 // a role; a standby that holds a tenant row is refused and left exactly as it was; after `init`
 // every listed table has equal digests on both sides and new rows stream; the fenced standby
 // refuses the application roles at connect (42501) and none of them may read the subscription's
-// connection string; a second `init` changes nothing; `--rebuild` copies every row again.
+// connection string; a second `init` changes nothing; `--rebuild` copies every row again, and ends an
+// application connection still open on the standby (TS7AS11a).
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -462,6 +463,67 @@ describe('standby:init', () => {
       expect(await a.query('erp', 'select slot_name from pg_replication_slots')).toEqual([
         { slot_name: 'erp_standby_main' },
       ]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'ends an application connection open on the standby, then empties the tables again (TS7AS11a)',
+    async () => {
+      const { b } = pair();
+      const rebuild = async () => {
+        const lines: string[] = [];
+        const code = await runInit({
+          argv: ['--names', 'main', '--rebuild'],
+          env: env(),
+          log: (l: string) => lines.push(l),
+          timeoutMs: COPY_MS,
+        });
+        return { code, text: lines.join('\n') };
+      };
+      await b.query('postgres', 'grant connect on database erp to erp_client');
+      const app = postgres(b.url('erp', 'client'), { max: 1, max_lifetime: null });
+      await b.query('postgres', 'revoke pg_signal_backend from erp_migrator');
+      try {
+        const [{ pid }] = await app`select pg_backend_pid() as pid`;
+        const open = () => b.query('erp', `select 1 from pg_stat_activity where pid = ${pid}`);
+        // Without pg_signal_backend the standby stays fenced and empty, and the message says why.
+        const refused = await rebuild();
+        expect(refused.code).toBe(1);
+        expect(refused.text).toMatch(
+          /is fenced and empty but does not copy yet.*pg_signal_backend/,
+        );
+        expect(await open()).toHaveLength(1);
+        // A row on the standby alone, as that connection could have written it.
+        const id = randomUUID();
+        await b.query(
+          'erp',
+          `insert into tenant.user_roles (tenant_id, user_id, role_id) values ('${tenantId}', '${id}', '${randomUUID()}')`,
+        );
+        await b.query('postgres', 'grant pg_signal_backend to erp_migrator');
+        const done = await rebuild();
+        expect(done.code, done.text).toBe(0);
+        expect(done.text).toMatch(
+          /1 application connection\(s\) ended on the standby, tables emptied again/,
+        );
+        expect(await open()).toHaveLength(0);
+        await expect(app`select 1`).rejects.toMatchObject({ code: '42501' });
+        const tables = await listed();
+        const [onA, onB] = [await digests('a', tables), await digests('b', tables)];
+        expect(onB).toEqual(onA);
+      } finally {
+        await b.query('postgres', 'grant pg_signal_backend to erp_migrator');
+        await app.end({ timeout: 1 });
+      }
+      // With none open nothing is signalled, so erp_migrator needs no pg_signal_backend there.
+      await b.query('postgres', 'revoke pg_signal_backend from erp_migrator');
+      try {
+        const quiet = await rebuild();
+        expect(quiet.code, quiet.text).toBe(0);
+        expect(quiet.text).not.toMatch(/connection\(s\) ended/);
+      } finally {
+        await b.query('postgres', 'grant pg_signal_backend to erp_migrator');
+      }
     },
     CASE_MS,
   );

@@ -20,7 +20,10 @@
 //           /v12/deployments/{id}/cancel) and the commit is deployed with the command line the
 //           workflow pins (vercel@68.9.0, `pull`, `build --prod`, `deploy --prebuilt --prod`) from a
 //           temporary checkout whose vercel.json files carry the region (tools/deploy/regions.mjs).
-//           Every message is cleaned of the token and the values.
+//           Every message is cleaned of the token and the values. The region the operator's
+//           STANDBY_HOSTING_REGION names is set on every switch, the switch back included; before a
+//           planned switch `assertRegionMoves` reads where production runs (GET /v7/deployments, GET
+//           /v13/deployments/{id}, `regions`) and refuses when it is there already.
 //   manual  prints the variable names to set (never a value) and the redeploy to make; the stage is
 //           recorded as waiting and the switch stops; `--resume` goes on once the operator did it.
 //   local   calls the function the caller passes (tests and the rehearsal, which restart the
@@ -255,9 +258,8 @@ export function vercelDriver(options = {}) {
   const token = text(env.VERCEL_TOKEN);
   const teamId = text(env.VERCEL_ORG_ID);
 
-  async function apply(target, variables, { region, log = () => {} }) {
-    const clean = valueCleaner(token, variables);
-    const project = target.projectId;
+  /** `{ api, fail }`: one REST call, and an error, whose messages went through `clean`. */
+  function caller(clean) {
     const fail = (code, message) => new StandbyError(code, clean(message));
     const api = async (method, path, { query = {}, body } = {}) => {
       const url = new URL(path, baseUrl);
@@ -298,6 +300,34 @@ export function vercelDriver(options = {}) {
         throw fail('VERCEL', `Vercel answered ${method} ${path} without JSON`);
       return json;
     };
+    return { api, fail };
+  }
+
+  /** The newest ready production deployment of the target's project, as the list gives it. */
+  async function productionDeployment(target, { api, fail }) {
+    const list = await api('GET', '/v7/deployments', {
+      query: { projectId: target.projectId, target: 'production', state: 'READY', limit: '1' },
+    });
+    const current = Array.isArray(list.deployments) ? list.deployments[0] : undefined;
+    const id = current?.uid ?? current?.id;
+    if (typeof id !== 'string') {
+      throw fail('VERCEL', `the project of "${target.name}" has no ready production deployment`);
+    }
+    return { current, id };
+  }
+
+  /** The regions the target's production deployment runs in; undefined when Vercel names none. */
+  async function productionRegions(target) {
+    const calls = caller(valueCleaner(token, target.variables));
+    const { id } = await productionDeployment(target, calls);
+    const { regions } = await calls.api('GET', `/v13/deployments/${encodeURIComponent(id)}`);
+    return Array.isArray(regions) && regions.length > 0 ? regions : undefined;
+  }
+
+  async function apply(target, variables, { region, log = () => {} }) {
+    const clean = valueCleaner(token, variables);
+    const project = target.projectId;
+    const { api, fail } = caller(clean);
 
     const envPath = `/v10/projects/${encodeURIComponent(project)}/env`;
     for (const [key, value] of Object.entries(variables)) {
@@ -310,14 +340,7 @@ export function vercelDriver(options = {}) {
     await api('PATCH', `/v9/projects/${encodeURIComponent(project)}`, {
       body: { resourceConfig: { functionDefaultRegions: [region] } },
     });
-    const list = await api('GET', '/v7/deployments', {
-      query: { projectId: project, target: 'production', state: 'READY', limit: '1' },
-    });
-    const current = Array.isArray(list.deployments) ? list.deployments[0] : undefined;
-    const currentId = current?.uid ?? current?.id;
-    if (typeof currentId !== 'string') {
-      throw fail('VERCEL', `the project of "${target.name}" has no ready production deployment`);
-    }
+    const { current, id: currentId } = await productionDeployment(target, { api, fail });
     const commit = commitOf(current);
     const created = await api('POST', '/v13/deployments', {
       body: {
@@ -431,7 +454,7 @@ export function vercelDriver(options = {}) {
     }
   }
 
-  return { apply };
+  return { apply, productionRegions };
 }
 
 // ---------- the drivers manual and local ----------
@@ -460,6 +483,32 @@ export function localDriver(fn) {
       return { result: 'applied', variables: Object.keys(variables) };
     },
   };
+}
+
+// ---------- before stage 1 ----------
+
+/**
+ * Refuses a planned switch that would leave the functions where they are: a project of the driver
+ * `vercel` whose production deployment runs in exactly `region` (STANDBY_HOSTING_REGION) already.
+ * The driver sets the region the variable names, so on the switch back a variable that still names
+ * the first switch's region would leave the functions away from the database, silently. A call the
+ * API refuses is a refusal too; a deployment without regions prints a line and the switch goes on.
+ */
+export async function assertRegionMoves(prepared, { region, log = () => {}, drivers }) {
+  for (const target of prepared) {
+    if (target.driver !== 'vercel') continue;
+    const regions = await drivers.vercel.productionRegions(target);
+    if (!regions) {
+      log(
+        `hosting ${target.name}: Vercel names no region for the production deployment; check that STANDBY_HOSTING_REGION (${region}) is the region next to the database this switch opens`,
+      );
+    } else if (sameList(regions, [region])) {
+      throw new StandbyError(
+        'HOSTING',
+        `the target "${target.name}" already runs in ${region}, the value of STANDBY_HOSTING_REGION: set it to the region next to the database this switch opens (it may still name the last switch's); nothing was changed`,
+      );
+    }
+  }
 }
 
 // ---------- the stages ----------

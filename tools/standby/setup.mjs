@@ -10,9 +10,11 @@
 //      subscription already is left unchanged (without `--rebuild`);
 //   4. with `--rebuild`, the old subscription is dropped (and its slot on the primary when reachable);
 //   5. on the standby, in one transaction that re-reads its role: role `standby` with the pair name,
-//      the fence (`revoke connect … from public` and from every other holder, `grant connect` to
+//      the fence of fence.mjs (`revoke connect … from public` and every other holder, `grant connect` to
 //      erp_migrator, erp_replicator and erp_backup; no application role may connect after it), and
 //      every published table truncated (migrations seed some rows, which would collide with the copy);
+//      then the application connections still open there are ended, and with any ended the
+//      transaction runs again (what such a connection wrote after the first truncate goes too);
 //   6. on the primary: role `primary`, `grant execute on function standby.beat() to erp_replicator`;
 //   7. the publication `erp_standby` made or completed on the primary as erp_migrator;
 //   8. parts mirrored; the subscription `erp_standby_<name>` made on the standby as erp_replicator
@@ -24,6 +26,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkOptions } from '../backup/args.mjs';
 import { loadStandbyConfig, requireSource, StandbyConfigError } from './config.mjs';
+import { endApplicationBackends, fenceDatabase } from './fence.mjs';
 import { waitFor } from './pg-local.mjs';
 import { checkPairRoles, closeDb, connectDb, StandbyRoleError } from './roles.mjs';
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
@@ -44,10 +47,6 @@ import { standbyTables } from './tables.mjs';
 export const DEFAULT_INIT_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 /** How long dropping the old subscription is retried while the primary's sender lets go of its slot. */
 const DROP_TIMEOUT_MS = 30_000;
-/** The roles that may connect to a fenced standby (design 2.9). */
-export const FENCE_ALLOWED = Object.freeze(['erp_migrator', 'erp_replicator', 'erp_backup']);
-/** The application roles the fence must keep out. */
-export const APPLICATION_ROLES = Object.freeze(['erp_client', 'erp_admin', 'erp_dispatch']);
 
 /** The pairs of `config` named by `names` (all when none), in the configuration's order. */
 export function selectPairs(config, names) {
@@ -250,36 +249,7 @@ async function fenceAndEmpty(pair, standby, tables, expectedRole) {
     await tx`
       update standby.state set role = 'standby', pair = ${pair.name}, changed_at = now()
        where id = 1 and (role <> 'standby' or pair is distinct from ${pair.name})`;
-    const [{ db }] = await tx`select pg_catalog.current_database() as db`;
-    const database = quoteIdent(db);
-    await tx.unsafe(`revoke connect on database ${database} from public`);
-    const holders = await tx`
-      select a.rolname as role
-        from pg_catalog.pg_database d
-        cross join lateral pg_catalog.aclexplode(d.datacl) x
-        join pg_catalog.pg_roles a on a.oid = x.grantee
-       where d.datname = pg_catalog.current_database() and x.privilege_type = 'CONNECT'`;
-    for (const { role } of holders) {
-      if (!FENCE_ALLOWED.includes(role)) {
-        await tx.unsafe(`revoke connect on database ${database} from ${quoteIdent(role)}`);
-      }
-    }
-    const allowed = await tx`
-      select rolname from pg_catalog.pg_roles where rolname = any(${[...FENCE_ALLOWED]}::pg_catalog.text[])`;
-    await tx.unsafe(
-      `grant connect on database ${database} to ${allowed.map((r) => quoteIdent(r.rolname)).join(', ')}`,
-    );
-    const open = await tx`
-      select rolname from pg_catalog.pg_roles
-       where rolname = any(${[...APPLICATION_ROLES]}::pg_catalog.text[])
-         and pg_catalog.has_database_privilege(oid, pg_catalog.current_database(), 'CONNECT')`;
-    if (open.length > 0) {
-      throw new StandbyError(
-        'FENCE',
-        `the fence of "${pair.name}" leaves ${open.map((r) => r.rolname).join(', ')} able to connect ` +
-          '(through a membership); nothing was changed',
-      );
-    }
+    await fenceDatabase(tx, `the standby of "${pair.name}"`);
     const idents = await tx`
       select pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(c.relname) as ident
         from pg_catalog.pg_class c
@@ -294,6 +264,27 @@ async function fenceAndEmpty(pair, standby, tables, expectedRole) {
     }
     await tx.unsafe(`truncate table ${idents.map((r) => r.ident).join(', ')}`);
   });
+}
+
+/**
+ * Ends the application connections still open on the fenced standby: the fence refuses new ones
+ * only. One of them may have written after the tables were emptied, so then they are emptied again.
+ */
+async function endOpenConnections(pair, standby, tables) {
+  const label = `the standby of "${pair.name}"`;
+  let ended;
+  try {
+    ended = await endApplicationBackends(standby, label);
+  } catch (e) {
+    throw new StandbyError(
+      'FENCE',
+      `${e.message}; ${label} is fenced and empty but does not copy yet: end those connections there ` +
+        '(or grant pg_signal_backend to erp_migrator there), then run pnpm standby:init --names ' +
+        `${pair.name} --rebuild`,
+    );
+  }
+  if (ended > 0) await fenceAndEmpty(pair, standby, tables, 'standby');
+  return ended;
 }
 
 /** On the primary: role `primary` (unchanged when it is one already) and `EXECUTE` on the beat. */
@@ -393,6 +384,12 @@ async function initPair(pair, { rebuild, log, timeoutMs, clean }) {
     const tables = await standbyTables(primary);
     await fenceAndEmpty(pair, standby, tables, guard.role);
     log(`standby:init ${pair.name}: standby fenced and ${tables.length} tables emptied`);
+    const ended = await endOpenConnections(pair, standby, tables);
+    if (ended > 0) {
+      log(
+        `standby:init ${pair.name}: ${ended} application connection(s) ended on the standby, tables emptied again`,
+      );
+    }
     await markPrimary(pair, primary);
     const added = await ensurePublication(primary);
     if (added.length > 0) log(`standby:init ${pair.name}: ${added.length} tables published`);

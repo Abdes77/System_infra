@@ -7,13 +7,16 @@
 //               copy has finished. Planned: the roles of 2.3 (`checkPairRoles`), one `standby.beat()`
 //               on each primary (as erp_replicator, `requireSource`) that reaches the standby within
 //               the deadline, then a lag of at most 5 s on every pair. `dataUpTo` per pair from
-//               `standbyStatus`. Read only, but for the planned beat.
+//               `standbyStatus`. A run of `standby:migrate` that has not finished on the standby (its
+//               mark, seeds.mjs) refuses a planned switch and is named in a disaster's report. Read
+//               only, but for the planned beat.
 //   fence       on each old primary as erp_migrator: `revoke connect … from public` and from every
 //               other holder, `grant connect` to erp_migrator, erp_replicator and erp_backup, a check
 //               that no application role can still connect, then `pg_terminate_backend` for every
 //               backend of erp_client, erp_admin, erp_dispatch, erp_ops on that database until none
-//               is left. Disaster: best effort, 10 s per pair, `fenced` or `unreachable`. Planned:
-//               required.
+//               is left (fence.mjs). Disaster: best effort, 10 s per pair, `fenced`, `unreachable` (no
+//               server answered) or `failed` (it is up and may still take writes; the switch goes
+//               on). Planned: required.
 //   final-beat  planned only: one beat after the fence, waited for at most 120 s; then nothing
 //               written on the primary is missing on the standby.
 //   detach      on each standby as erp_replicator: `disable`, `set (slot_name = none)`, `drop
@@ -22,7 +25,8 @@
 //               an owned sequence to the greater of its value and its column's maximum plus
 //               STANDBY_SEQUENCE_MARGIN, an unowned one to its value plus 100,000.
 //   open        on each standby as erp_migrator, in one transaction: no subscription left (and, when
-//               planned, the old primary still fenced), `grant connect … to public`,
+//               planned, the old primary still fenced; when no server answers there and the state
+//               file records it as fenced, the standby opens and `recheck: 'unreachable'` is kept), `grant connect … to public`,
 //               `standby.state.role = 'primary'`, and the check of `assertSafeDbRole` for erp_client
 //               and erp_admin (`unsafeRoleReason`); an unsafe role rolls the opening back. Planned:
 //               then the old primary is cleaned up at once (`cleanOldPrimary`, design 2.9: fenced,
@@ -40,7 +44,9 @@
 //   health      each target's healthUrl answers 200 within 10 minutes.
 // With no target (the default of `runSwitch`) the three are recorded `skipped`. Every value a target
 // needs (its SWITCH_ variables, APP_DOMAIN, the Vercel secrets and region) is checked before stage 1,
-// and the run is refused naming every missing variable, never a value.
+// and the run is refused naming every missing variable, never a value. A planned switch with the
+// driver `vercel` is also refused, before stage 1, when a project's production deployment runs in
+// STANDBY_HOSTING_REGION already (`assertRegionMoves`): the variable still names the last switch's.
 //
 // Without `--confirm` repeating exactly the names of the run, the plan is printed and nothing is
 // opened or changed; `--dry-run` also runs the read-only preflight. Every finished stage is written
@@ -57,6 +63,14 @@ import { logRow, stepTag } from '../kpi/k3.mjs';
 import { afterStage, parseAfterSwitch } from './after-switch.mjs';
 import { loadStandbyConfig, requireSource } from './config.mjs';
 import {
+  DEFAULT_TERMINATE_MS,
+  endApplicationBackends,
+  fenceDatabase,
+  noServerAnswered,
+  openApplicationRoles,
+} from './fence.mjs';
+import {
+  assertRegionMoves,
   DEFAULT_HOSTING_WAITS,
   healthStage,
   hostingStage,
@@ -69,7 +83,8 @@ import {
 import { waitFor } from './pg-local.mjs';
 import { checkPairRoles, closeDb, connectDb, StandbyRoleError } from './roles.mjs';
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
-import { APPLICATION_ROLES, FENCE_ALLOWED, selectPairs } from './setup.mjs';
+import { pendingSeeds } from './seeds.mjs';
+import { selectPairs } from './setup.mjs';
 import { parseStandbyArgs, standbyStatus } from './status.mjs';
 import {
   assertSameDatabase,
@@ -90,8 +105,6 @@ const APP = 'erp-standby-switch';
 export const PLANNED_LAG_LIMIT_SECONDS = 5;
 /** An unowned sequence moves this far past its value. */
 export const UNOWNED_SEQUENCE_STEP = 100_000n;
-/** The application roles the fence keeps out: those of `standby:init`, and erp_ops. */
-export const SWITCH_APPLICATION_ROLES = Object.freeze([...APPLICATION_ROLES, 'erp_ops']);
 /** The roles whose safety the opening checks, with the kind of `assertSafeDbRole`. */
 export const OPEN_CHECKED_ROLES = Object.freeze([
   ['erp_client', 'client'],
@@ -101,7 +114,7 @@ export const OPEN_CHECKED_ROLES = Object.freeze([
 export const DEFAULT_WAITS = Object.freeze({
   preflightBeatMs: 30_000,
   fenceMs: 10_000,
-  terminateMs: 10_000,
+  terminateMs: DEFAULT_TERMINATE_MS,
   finalBeatMs: 120_000,
   slotMs: 30_000,
 });
@@ -340,77 +353,31 @@ async function assertRole(sql, pair, roles, what) {
   );
 }
 
-/**
- * The fence of the database of `tx` (a transaction as its owner, erp_migrator): `CONNECT` revoked
- * from `public` and from every holder but FENCE_ALLOWED, granted to those of them that exist, then
- * a refusal (which rolls it all back) when an application role could still connect, through a
- * membership or as a superuser.
- */
-export async function fenceDatabase(tx, label) {
-  const [{ db }] = await tx`select pg_catalog.current_database() as db`;
-  const database = quoteIdent(db);
-  await tx.unsafe(`revoke connect on database ${database} from public`);
-  const holders = await tx`
-    select a.rolname as role
-      from pg_catalog.pg_database d
-      cross join lateral pg_catalog.aclexplode(d.datacl) x
-      join pg_catalog.pg_roles a on a.oid = x.grantee
-     where d.datname = pg_catalog.current_database() and x.privilege_type = 'CONNECT'`;
-  for (const { role } of holders) {
-    if (!FENCE_ALLOWED.includes(role)) {
-      await tx.unsafe(`revoke connect on database ${database} from ${quoteIdent(role)}`);
-    }
-  }
-  const allowed = await tx`
-    select rolname from pg_catalog.pg_roles where rolname = any(${[...FENCE_ALLOWED]}::pg_catalog.text[])`;
-  if (allowed.length > 0) {
-    await tx.unsafe(
-      `grant connect on database ${database} to ${allowed.map((r) => quoteIdent(r.rolname)).join(', ')}`,
-    );
-  }
-  const open = await openApplicationRoles(tx);
-  if (open.length > 0) {
-    throw new StandbyError(
-      'FENCE',
-      `the fence of ${label} leaves ${open.join(', ')} able to connect (through a membership or as a superuser)`,
-    );
-  }
-}
-
-/** The application roles that may connect to the database of `sql`. */
-async function openApplicationRoles(sql) {
-  const rows = await sql`
-    select rolname from pg_catalog.pg_roles
-     where rolname = any(${[...SWITCH_APPLICATION_ROLES]}::pg_catalog.text[])
-       and pg_catalog.has_database_privilege(oid, pg_catalog.current_database(), 'CONNECT')
-     order by rolname`;
-  return rows.map((r) => r.rolname);
-}
-
-/** The backends of the application roles on the database of `sql`, ended; how many were ended. */
-async function endApplicationBackends(sql, label, timeoutMs) {
-  const ended = new Set();
-  try {
-    await waitFor(
-      async () => {
-        const rows = await sql`
-          select pid, pg_catalog.pg_terminate_backend(pid) as signalled
-            from pg_catalog.pg_stat_activity
-           where datname = pg_catalog.current_database()
-             and usename = any(${[...SWITCH_APPLICATION_ROLES]}::pg_catalog.name[])
-             and pid <> pg_catalog.pg_backend_pid()`;
-        for (const r of rows) ended.add(r.pid);
-        return rows.length === 0;
-      },
-      { timeoutMs, intervalMs: 100, label: `the application connections of ${label} to end` },
-    );
-  } catch (e) {
-    throw new StandbyError('FENCE', e instanceof Error ? e.message : String(e));
-  }
-  return ended.size;
-}
-
 // ---------- the stages ----------
+
+/**
+ * The mark of a `standby:migrate` run that has not finished on the pair's standby (seeds.mjs), read
+ * now because the detach drops it with the subscription: null without one. A planned switch
+ * refuses; a disaster switch goes on, also when the mark cannot be read, and its report names it.
+ */
+async function readSeeds(replicator, pair, ctx) {
+  let seeds;
+  try {
+    seeds = await pendingSeeds(replicator, pair.name);
+  } catch (e) {
+    if (ctx.mode === 'planned') throw e;
+    return { phase: 'unreadable', files: [], reason: cleanError(e, ctx.clean).message };
+  }
+  if (!seeds || ctx.mode !== 'planned') return seeds;
+  const what =
+    seeds.phase === 'purged'
+      ? `lacks rows its applied migrations seed (${seeds.files.join(', ') || 'no file named'})`
+      : 'holds seed rows of its own that the run has not removed';
+  throw new StandbyError(
+    'SEEDS',
+    `a migration run has not finished on the standby of "${pair.name}", which ${what}; run pnpm standby:migrate, then switch`,
+  );
+}
 
 /** Stage `preflight` of one pair; with `ctx.readOnly` (`--dry-run`) it does not beat. */
 async function preflight(pair, ctx) {
@@ -432,6 +399,7 @@ async function preflight(pair, ctx) {
         `the first copy of "${pair.name}" has not finished (${sub.ready} of ${sub.total} tables); the standby is incomplete`,
       );
     }
+    const seeds = await readSeeds(replicator, pair, ctx);
     let status;
     if (ctx.mode === 'planned' && !ctx.readOnly) {
       const items = await checkPairRoles(pair, ctx.clean);
@@ -464,29 +432,43 @@ async function preflight(pair, ctx) {
       lagSeconds: status.lagSeconds,
       state: status.state,
       subscription: sub.enabled ? 'enabled' : 'disabled',
+      ...(seeds ? { seeds } : {}),
     };
   } finally {
     await Promise.all([closeDb(standby), closeDb(replicator)]);
   }
 }
 
-/** Stage `fence` of one pair: `{ result: 'fenced', ended }`, or in disaster mode `unreachable`. */
+/**
+ * Stage `fence` of one pair: `{ result: 'fenced', ended }`. In disaster mode a fence that did not
+ * succeed does not stop the switch: `unreachable` only when no server answered, else `failed` (the
+ * old primary is there and may still take writes), both with the cleaned reason.
+ */
 async function fence(pair, ctx) {
   const label = `the old primary of "${pair.name}"`;
   const sql = ctx.connect(pair.primaryUrl, APP);
+  let answered = false;
   const work = async () => {
+    await sql`select 1`;
+    answered = true;
     await sql.begin((tx) => fenceDatabase(tx, label));
     const ended = await endApplicationBackends(sql, label, ctx.waits.terminateMs);
     return { result: 'fenced', ended };
   };
   try {
     if (ctx.mode === 'planned') return await work();
+    let expired = false;
     try {
-      return await withDeadline(ctx.waits.fenceMs, `the fence of ${label}`, work, () =>
-        closeDb(sql),
-      );
+      return await withDeadline(ctx.waits.fenceMs, `the fence of ${label}`, work, () => {
+        expired = true;
+        return closeDb(sql);
+      });
     } catch (e) {
-      return { result: 'unreachable', reason: cleanError(e, ctx.clean).message };
+      const nobody = !answered && (expired || noServerAnswered(e));
+      return {
+        result: nobody ? 'unreachable' : 'failed',
+        reason: cleanError(e, ctx.clean).message,
+      };
     }
   } finally {
     await closeDb(sql);
@@ -782,23 +764,38 @@ async function sequences(pair, ctx) {
   }
 }
 
+/**
+ * The re-check of a planned `open`: the old primary still refuses every application role, so the
+ * fence cannot have been skipped. `'fenced'`, or `'unreachable'` when no server answers there and
+ * this switch recorded the pair as fenced: the revoke is a committed catalog change, the
+ * connections had ended and the final beat arrived after it, so nothing can be written there, also
+ * once that server is back. Everything else refuses the opening.
+ */
+async function recheckOldPrimary(pair, ctx) {
+  const primary = ctx.connect(pair.primaryUrl, APP);
+  try {
+    try {
+      await primary`select 1`;
+    } catch (e) {
+      if (ctx.fenced?.has(pair.name) && noServerAnswered(e)) return 'unreachable';
+      throw e;
+    }
+    const still = await openApplicationRoles(primary);
+    if (still.length > 0) {
+      throw new StandbyError(
+        'FENCE',
+        `the old primary of "${pair.name}" lets ${still.join(', ')} connect again; the standby was not opened`,
+      );
+    }
+    return 'fenced';
+  } finally {
+    await closeDb(primary);
+  }
+}
+
 /** Stage `open` of one pair, in one transaction on the standby as erp_migrator. */
 async function open(pair, ctx) {
-  if (ctx.mode === 'planned') {
-    // The fence cannot have been skipped: the old primary still refuses every application role.
-    const primary = ctx.connect(pair.primaryUrl, APP);
-    try {
-      const still = await openApplicationRoles(primary);
-      if (still.length > 0) {
-        throw new StandbyError(
-          'FENCE',
-          `the old primary of "${pair.name}" lets ${still.join(', ')} connect again; the standby was not opened`,
-        );
-      }
-    } finally {
-      await closeDb(primary);
-    }
-  }
+  const recheck = ctx.mode === 'planned' ? await recheckOldPrimary(pair, ctx) : undefined;
   const standby = ctx.connect(pair.standbyUrl, APP);
   try {
     await standby.begin(async (tx) => {
@@ -840,7 +837,8 @@ async function open(pair, ctx) {
     await closeDb(standby);
   }
   const out = { result: 'opened', checked: OPEN_CHECKED_ROLES.map(([role]) => role) };
-  if (ctx.mode === 'planned') {
+  if (recheck === 'unreachable') out.recheck = recheck;
+  else if (ctx.mode === 'planned') {
     // Design 2.9: a planned switch cleans its old primary at once. The standby is open now and the
     // old primary fenced (checked above), so a failure here is recorded and reported, not fatal.
     try {
@@ -924,6 +922,21 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
   return lines;
 }
 
+/** What an operator reads of an old primary whose fence failed: a server answered there. */
+const STILL_WRITES = 'it is up and may still take writes, so stop its writers now';
+
+/** The line of a migration run that had not finished on the standby a disaster switch opened. */
+function describeSeeds(name, { phase, files, reason }) {
+  const named = files?.length > 0 ? files.join(', ') : 'none recorded';
+  if (phase === 'purged') {
+    return `The standby of "${name}" lacks rows its applied migrations seed: a run of standby:migrate had removed them and not finished. Add the rows of these files by hand: ${named}.`;
+  }
+  if (phase === 'migrating') {
+    return `A run of standby:migrate had not finished on the standby of "${name}"; it may lack migrations of that run (pnpm db:migrate applies them to the new primary). Files whose seed rows may be missing: ${named}.`;
+  }
+  return `Whether a run of standby:migrate had finished on the standby of "${name}" could not be read (${reason ?? 'unknown'}): compare the rows its latest migrations seed.`;
+}
+
 /** One line per pair, the totals and the warnings of a finished switch. */
 export function reportOf(state) {
   const timed = state.stages.filter((s) => s.id !== 'report');
@@ -955,9 +968,17 @@ export function reportOf(state) {
     );
   }
   for (const name of unfenced) {
+    const { result, reason } = fenceStage?.result?.[name] ?? {};
     lines.push(
-      `  The old primary of "${name}" was not fenced: keep it from taking writes when it comes back, and clean it up before it serves again.`,
+      result === 'failed'
+        ? `  The old primary of "${name}" was not fenced (the fence failed${reason ? `: ${reason}` : ''}): ${STILL_WRITES}, and clean it up before it serves again.`
+        : `  The old primary of "${name}" was not fenced: keep it from taking writes when it comes back, and clean it up before it serves again.`,
     );
+  }
+  const preflightStage = state.stages.find((s) => s.id === 'preflight');
+  for (const name of state.names) {
+    const seeds = preflightStage?.result?.[name]?.seeds;
+    if (seeds) lines.push(`  ${describeSeeds(name, seeds)}`);
   }
   const hosting = state.stages.find((s) => s.id === 'hosting');
   for (const [target, r] of Object.entries(hosting?.result ?? {})) {
@@ -971,9 +992,15 @@ export function reportOf(state) {
       continue;
     }
     if (cleaned) lines.push(`  ${describeCleanup(name, cleaned)}.`);
+    if (opened?.result?.[name]?.recheck === 'unreachable') {
+      lines.push(
+        `  The old primary of "${name}" did not answer when the standby was opened; it had been fenced. Before it serves again, run: ` +
+          `pnpm standby:cleanup --old-primary ${name}`,
+      );
+    }
     lines.push(
       `  The replication slot ${subscriptionName(name)} stays on the old primary of "${name}" until it is cleaned up: ` +
-        `pnpm standby:cleanup --old-primary ${name}${state.mode === 'disaster' ? ' once it is back' : ''}, before the variables are swapped.`,
+        `pnpm standby:cleanup --old-primary ${name}${state.mode === 'disaster' || opened?.result?.[name]?.recheck === 'unreachable' ? ' once it is back' : ''}, before the variables are swapped.`,
     );
   }
   return { lines, totalSeconds, pauseSeconds, unfenced };
@@ -989,10 +1016,13 @@ export function kpiRow(state, report, date, tag) {
     return `| ${date} | ${tag} | KSB3 | planned switch of ${names}: pause ${report.pauseSeconds} s, total ${report.totalSeconds} s | ${met} (at most ${PLANNED_PAUSE_TARGET_SECONDS} s); data up to ${upTo} |`;
   }
   const met = report.totalSeconds <= DISASTER_TARGET_SECONDS ? 'target met' : 'target missed';
+  const failed = report.unfenced.filter(
+    (n) => state.stages.find((s) => s.id === 'fence')?.result?.[n]?.result === 'failed',
+  );
   const fence =
     report.unfenced.length === 0
       ? 'every old primary fenced'
-      : `unfenced: ${report.unfenced.join(', ')}`;
+      : `unfenced: ${report.unfenced.join(', ')}${failed.length > 0 ? ` (fence failed on ${failed.join(', ')}: ${STILL_WRITES})` : ''}`;
   return `| ${date} | ${tag} | KSB2 | disaster switch of ${names}: stages ${report.totalSeconds} s | ${met} (at most ${DISASTER_TARGET_SECONDS} s); data up to ${upTo}; ${fence} |`;
 }
 
@@ -1000,12 +1030,12 @@ export function kpiRow(state, report, date, tag) {
 function describe(id, r) {
   if (r === null || typeof r !== 'object') return String(r);
   if (id === 'preflight') {
-    return `data up to ${r.dataUpTo ?? 'unknown'}${r.lagSeconds === null || r.lagSeconds === undefined ? '' : `, lag ${r.lagSeconds} s`}`;
+    return `data up to ${r.dataUpTo ?? 'unknown'}${r.lagSeconds === null || r.lagSeconds === undefined ? '' : `, lag ${r.lagSeconds} s`}${r.seeds ? `, a migration run has not finished there (${r.seeds.phase})` : ''}`;
   }
   if (id === 'fence') {
     return r.result === 'fenced'
       ? `fenced, ${r.ended ?? 0} connection(s) ended`
-      : `${r.result}${r.reason ? ` (${r.reason})` : ''}`;
+      : `${r.result}${r.reason ? ` (${r.reason})` : ''}${r.result === 'failed' ? `; ${STILL_WRITES}` : ''}`;
   }
   if (id === 'final-beat') return `beat ${r.seq} arrived after ${r.arrivedAfterSeconds} s`;
   if (id === 'sequences') return `${r.owned} owned and ${r.unowned} unowned sequence(s) moved`;
@@ -1017,6 +1047,7 @@ function describe(id, r) {
   }
   if (id === 'health') return `answered 200 after ${r.afterSeconds} s`;
   if (id === 'after') return r.result === 'ran' ? `ran in ${r.seconds} s` : `skipped (${r.reason})`;
+  if (id === 'open' && r.recheck) return `${r.result ?? 'done'}; old primary ${r.recheck}`;
   if (id === 'open' && r.oldPrimary) {
     const o = r.oldPrimary;
     return `${r.result ?? 'done'}; old primary ${o.result === 'failed' ? `cleanup failed (${o.reason})` : o.result}`;
@@ -1143,8 +1174,26 @@ export async function runSwitch(options = {}) {
     };
     const fns = { ...STAGE_FNS, ...stageFns };
 
+    // A planned switch that would leave the functions where they run is refused before stage 1.
+    const regionMoves = async () => {
+      if (mode === 'planned' && !args.resume && ctx.hosting) {
+        await assertRegionMoves(ctx.hosting.targets, {
+          region: ctx.hosting.region,
+          log: say,
+          drivers: ctx.hosting.drivers,
+        });
+      }
+    };
+
     if (args.dryRun) {
       let failed = false;
+      let refused = false;
+      try {
+        await regionMoves();
+      } catch (e) {
+        refused = true;
+        say(`standby:switch --dry-run hosting: ${cleanError(e, clean).message}`);
+      }
       for (const pair of pairs) {
         try {
           const r = await fns.preflight(pair, { ...ctx, readOnly: true });
@@ -1157,9 +1206,9 @@ export async function runSwitch(options = {}) {
       say(
         failed
           ? 'standby:switch --dry-run: the preflight failed; nothing was changed'
-          : 'standby:switch --dry-run: the preflight passed; nothing was changed',
+          : `standby:switch --dry-run: the preflight passed${refused ? ', but the switch would be refused (hosting)' : ''}; nothing was changed`,
       );
-      return failed ? 1 : 0;
+      return failed || refused ? 1 : 0;
     }
 
     if (!args.confirm || !sameSet(args.confirm, names)) {
@@ -1175,6 +1224,7 @@ export async function runSwitch(options = {}) {
       say(`standby:switch: the switch recorded in ${statePath} is finished; nothing to do`);
       return 0;
     }
+    await regionMoves();
     return await execute({
       mode,
       pairs,
@@ -1194,6 +1244,12 @@ export async function runSwitch(options = {}) {
     say(`standby:switch refused: ${message}`);
     return 1;
   }
+}
+
+/** The names of the pairs whose old primary `state` records as fenced. */
+function fencedPairs(state) {
+  const result = state.stages.find((s) => s.id === 'fence')?.result ?? {};
+  return new Set(state.names.filter((name) => result[name]?.result === 'fenced'));
 }
 
 async function execute({
@@ -1278,9 +1334,10 @@ async function execute({
       result = { totalSeconds: report.totalSeconds, pauseSeconds: report.pauseSeconds };
     } else {
       result = {};
+      const stageCtx = { ...ctx, fenced: fencedPairs(state) };
       for (const pair of pairs) {
         try {
-          result[pair.name] = await fns[id](pair, ctx);
+          result[pair.name] = await fns[id](pair, stageCtx);
         } catch (e) {
           const message =
             e instanceof StandbyRoleError ? ctx.clean(e.message) : cleanError(e, ctx.clean).message;

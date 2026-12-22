@@ -510,6 +510,82 @@ describe('the state file and --resume', () => {
   });
 });
 
+describe('the opening of a planned switch whose old primary does not answer (TS7AS11a)', () => {
+  const PRIMARY = 1;
+  const fail = (message: string, code: string) => async () => {
+    throw Object.assign(new Error(message), { code });
+  };
+  /** A connection that answers every statement with `run`. */
+  const sql = (run: () => Promise<unknown>) =>
+    Object.assign(run, { begin: run, unsafe: run, end: async () => {} });
+
+  /** Resumes at `open`, the real stage, from a state file whose fence recorded `fence`. */
+  async function resumeAtOpen(fence: unknown, primary: () => Promise<unknown>) {
+    const cwd = folder();
+    const at = '2026-12-18T10:00:00.000Z';
+    const done = ['preflight', 'fence', 'final-beat', 'detach', 'sequences'];
+    writeFileSync(
+      join(cwd, DEFAULT_STATE_FILE),
+      JSON.stringify({
+        kind: 'standby-switch',
+        version: 1,
+        mode: 'planned',
+        names: ['main'],
+        dataUpTo: {},
+        stages: done.map((id) => ({
+          id,
+          startedAt: at,
+          finishedAt: at,
+          ms: 1,
+          result: { main: id === 'fence' ? fence : RESULTS[id] },
+        })),
+      }),
+    );
+    const { open: _real, ...others } = stages().stageFns;
+    const opened: string[] = [];
+    const r = await run(['--planned', '--resume', '--confirm', 'main'], {
+      cwd,
+      stageFns: others,
+      connect: (u) => {
+        const { port } = new URL(u);
+        opened.push(port);
+        return sql(Number(port) === PRIMARY ? primary : fail('the standby was reached', 'X'));
+      },
+    });
+    expect(r.code).toBe(1);
+    expect(stateOf(cwd).stages.at(-1)?.id).toBe('sequences');
+    return { text: r.text, standbyReached: opened.includes('2') };
+  }
+  const refusedSocket = fail('connect ECONNREFUSED', 'ECONNREFUSED');
+
+  it('goes on to the standby when the state file records the pair as fenced', async () => {
+    const r = await resumeAtOpen(RESULTS.fence, refusedSocket);
+    expect(r.standbyReached).toBe(true);
+    expect(r.text).toMatch(/stopped at open of "main": the standby was reached/);
+  });
+
+  for (const [label, fence] of [
+    ['no result for the pair', undefined],
+    ['unreachable', { result: 'unreachable' }],
+    ['failed', { result: 'failed' }],
+  ] as const) {
+    it(`refuses when the state file records ${label}`, async () => {
+      const r = await resumeAtOpen(fence, refusedSocket);
+      expect(r.standbyReached).toBe(false);
+      expect(r.text).toMatch(/stopped at open of "main": connect ECONNREFUSED/);
+    });
+  }
+
+  it('refuses an old primary that answers an error, or lets an application role connect', async () => {
+    const starting = await resumeAtOpen(RESULTS.fence, fail('starting up', '57P03'));
+    expect(starting.standbyReached).toBe(false);
+    expect(starting.text).toMatch(/stopped at open of "main": starting up/);
+    const open = await resumeAtOpen(RESULTS.fence, async () => [{ rolname: 'erp_client' }]);
+    expect(open.standbyReached).toBe(false);
+    expect(open.text).toMatch(/lets erp_client connect again; the standby was not opened/);
+  });
+});
+
 describe('the report and the sequences', () => {
   const state = {
     mode: 'planned',
@@ -532,6 +608,56 @@ describe('the report and the sequences', () => {
     expect(kpiRow(state, report, '2026-12-18', 'TS7AS06')).toBe(
       '| 2026-12-18 | TS7AS06 | KSB3 | planned switch of main: pause 0.8 s, total 2.3 s | target met (at most 120 s); data up to main 2026-12-18T10:00:05.000Z |',
     );
+  });
+
+  it('a failed fence tells the operator to stop the writers, also in the KSB2 row', () => {
+    const disaster = (fence: object) => ({
+      ...state,
+      mode: 'disaster',
+      stages: [
+        { id: 'preflight', ms: 100, result: { main: {} } },
+        { id: 'fence', ms: 100, result: { main: fence } },
+        { id: 'open', ms: 100, result: { main: RESULTS.open } },
+      ],
+    });
+    const failed = disaster({ result: 'failed', reason: 'leaves erp_admin' });
+    const report = reportOf(failed);
+    const said =
+      /The old primary of "main" was not fenced \(the fence failed: leaves erp_admin\): it is up and may still take writes, so stop its writers now/;
+    expect(report.lines.join('\n')).toMatch(said);
+    expect(kpiRow(failed, report, '2026-12-18', 'TS7AS11a')).toMatch(
+      /unfenced: main \(fence failed on main: it is up and may still take writes, so stop its writers now\) \|$/,
+    );
+    const gone = disaster({ result: 'unreachable', reason: 'refused' });
+    const other = reportOf(gone);
+    expect(other.lines.join('\n')).not.toMatch(/stop its writers/);
+    expect(other.lines.join('\n')).toMatch(/keep it from taking writes when it comes back/);
+    expect(kpiRow(gone, other, '2026-12-18', 'TS7AS11a')).toMatch(/unfenced: main \|$/);
+  });
+
+  it('names an old primary that did not answer the opening, and an unfinished migration run', () => {
+    const withStages = (preflight: object, open: object) =>
+      reportOf({
+        ...state,
+        stages: [
+          { id: 'preflight', ms: 1, result: { main: preflight } },
+          { id: 'fence', ms: 1, result: { main: RESULTS.fence } },
+          { id: 'open', ms: 1, result: { main: open } },
+        ],
+      }).lines.join('\n');
+    expect(withStages({}, { result: 'opened', recheck: 'unreachable' })).toMatch(
+      /did not answer when the standby was opened; it had been fenced\. Before it serves again, run: pnpm standby:cleanup --old-primary main/,
+    );
+    const seeds = { phase: 'purged', files: ['tenant/3190_x', 'platform/3191_y'] };
+    expect(withStages({ seeds }, RESULTS.open as object)).toMatch(
+      /standby of "main" lacks rows its applied migrations seed.*: tenant\/3190_x, platform\/3191_y\./,
+    );
+    for (const phase of ['migrating', 'unreadable']) {
+      expect(withStages({ seeds: { phase, files: [] } }, RESULTS.open as object)).toMatch(
+        /run of standby:migrate had (not )?finished/,
+      );
+    }
+    expect(withStages({}, RESULTS.open as object)).not.toMatch(/standby:migrate|did not answer/);
   });
 
   it('an owned sequence passes its column maximum and its own value by the margin', () => {

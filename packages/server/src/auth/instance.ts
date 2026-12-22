@@ -22,6 +22,7 @@ import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
 import { limitCodeRequests, rateLimitStorage, SEND_CODE_PATH } from './rate-limit.ts';
 import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
+import { notingAuthDb, surfacingUnavailable } from './unavailable.ts';
 
 const DAY = 24 * 60 * 60;
 export const SESSION_SECONDS = 30 * DAY;
@@ -304,7 +305,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
 
   // The counts of the rate limits live in auth.verification, shared by every instance (F-03),
   // reached through `auth_counter_hit`.
-  const limitsDb = authDb();
+  const limitsDb = notingAuthDb(authDb(), 'counters');
 
   const instance = betterAuth({
     appName: 'ERP',
@@ -317,7 +318,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     // No table SQL: every row of `auth` is reached through a keyed function (F-01,
     // ./adapter-functions.ts). Support sessions keep their expiry: `auth_session_update` never
     // moves it later, so the refresh below (`updateAge`) cannot extend them.
-    database: functionAdapter(),
+    database: functionAdapter(notingAuthDb(authDb())),
     // The library's clean-up asks for expired rows by expiry alone, which no key serves; the code
     // routes delete them through `auth_verification_delete_expired` instead (hook below).
     verification: { disableCleanup: true },
@@ -597,7 +598,7 @@ const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const alias = aliasOf(deps.workspace);
-  const instance = build(deps, alias);
+  const instance = surfacingUnavailable(build(deps, alias));
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>

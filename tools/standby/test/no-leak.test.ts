@@ -8,9 +8,12 @@
 // standby:switch (its plan, refusals, stops, report and state file), TS7AS07 its hosting stages (the
 // Vercel driver's errors against the stand-in, its command-line fallback, the drivers manual and
 // local, the refusal of a missing SWITCH_ value), TS7AS09 standby:cleanup, TS7AS04b the look of
-// standby:migrate at its standbys and the failures of its seed steps.
+// standby:migrate at its standbys and the failures of its seed steps, TS7AS11a a fence that a server
+// refused and the look at the function region before a planned switch.
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
@@ -531,6 +534,49 @@ describe('no secret in the output or the state file of standby:switch (KSB5)', (
   });
 });
 
+describe('no secret in the output of a failed fence (KSB5)', () => {
+  it('a server that answers with the password: the reason, the report and the state file are clean', async () => {
+    const message = Buffer.from(
+      `SFATAL\0VFATAL\0C28P01\0Mno entry for ${MARKER} (${url('erp_migrator', 1, 'x')})\0\0`,
+      'utf8',
+    );
+    const head = Buffer.alloc(5);
+    head.write('E', 0, 'ascii');
+    head.writeInt32BE(message.length + 4, 1);
+    const server = createServer((socket) => {
+      socket.on('error', () => {});
+      socket.once('data', () => socket.end(Buffer.concat([head, message])));
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as { port: number };
+    const cwd = mkdtempSync(join(tmpdir(), 'standby-fence-leak-'));
+    mkdirSync(join(cwd, 'docs'));
+    const lines: string[] = [];
+    try {
+      const result = async () => ({ result: 'opened' });
+      const code = await runSwitch({
+        argv: ['--disaster', '--names', 'main', '--confirm', 'main', '--log'],
+        env: env({ MIGRATOR_TENANT_DATABASE_URL: url('erp_migrator', port, 'erp_tenant') }),
+        cwd,
+        root: cwd,
+        stageFns: { preflight: result, detach: result, sequences: result, open: result },
+        log: (l: string) => lines.push(l),
+      });
+      expect(code, lines.join('\n')).toBe(0);
+      const state = readFileSync(join(cwd, DEFAULT_STATE_FILE), 'utf8');
+      expect(state).toMatch(/"result": "failed"/);
+      expect(lines.join('\n')).toMatch(/the fence failed: no entry for \*\*\*/);
+      for (const line of lines) assertClean(line, line);
+      assertClean(state, 'the state file');
+      assertClean(readFileSync(join(cwd, 'docs', 'KPI_LOG.md'), 'utf8'), 'the KSB2 row');
+    } finally {
+      server.close();
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('no secret in the output or the state file of the hosting stages of standby:switch (KSB5)', () => {
   const folders: string[] = [];
   const servers: FakeVercel[] = [];
@@ -626,6 +672,25 @@ describe('no secret in the output or the state file of the hosting stages of sta
       assertClean(readFileSync(join(cwd, DEFAULT_STATE_FILE), 'utf8'), 'the state file');
     });
   }
+
+  it('a refused look at the function region before a planned switch is clean', async () => {
+    const api = await startFakeVercel({
+      fail: { method: 'GET', path: /^\/v7\/deployments$/, status: 403 },
+    });
+    servers.push(api);
+    const cwd = folder();
+    const source = (db: string) => url('erp_replicator', 1, db);
+    const r = await switchLines(['--planned', '--confirm', names], cwd, {
+      env: hostingEnv({
+        STANDBY_SOURCE_URLS: `platform=${source('p')},main=${source('m')},b=${source('b')}`,
+      }),
+      hosting: { vercelBaseUrl: api.url },
+    });
+    expect(r.code).toBe(1);
+    expect(r.lines.at(-1)).toMatch(/standby:switch refused: Vercel answered 403 to GET/);
+    for (const line of r.lines) assertClean(line, line);
+    expect(existsSync(join(cwd, DEFAULT_STATE_FILE))).toBe(false);
+  });
 
   it('a deployment through the command line fallback prints the token as ***', async () => {
     const api = await startFakeVercel({ placeIn: () => ['fra1'] });

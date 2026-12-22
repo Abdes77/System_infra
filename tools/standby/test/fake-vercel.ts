@@ -2,8 +2,8 @@
 // an HTTP server on 127.0.0.1 that records every call (method, path, query, body, authorization) and
 // answers like the API: project variables upserted, the project's function region set, the newest
 // production deployment listed, a redeploy created in the region the project names (or in the
-// region `placeIn` gives, to exercise the command-line fallback), a deployment read as READY, a
-// cancel accepted. `fail` makes one call answer with a status and a body that echoes the request,
+// region `placeIn` gives, to exercise the command-line fallback), a deployment read as READY with its
+// regions (it is the production deployment from then on), a cancel accepted. `fail` makes one call answer with a status and a body that echoes the request,
 // so a test sees that the driver's message does not carry the token or a value. Nothing reaches
 // Vercel; any token is accepted.
 import { once } from 'node:events';
@@ -25,11 +25,15 @@ export interface FakeVercelOptions {
   placeIn?: (project: string) => string[] | undefined;
   /** The commit of each project's production deployment; default a fixed sha. */
   commit?: string | null;
+  /** The regions each project's first production deployment reports; default `['fra1']`. */
+  regions?: (project: string) => string[] | undefined;
 }
 
 export interface FakeVercel {
   url: string;
   calls: VercelCall[];
+  /** The regions the project's production deployment runs in. */
+  production(project: string): string[] | undefined;
   stop(): Promise<void>;
 }
 
@@ -38,8 +42,20 @@ export const FAKE_COMMIT = '0123456789abcdef0123456789abcdef01234567';
 export async function startFakeVercel(options: FakeVercelOptions = {}): Promise<FakeVercel> {
   const calls: VercelCall[] = [];
   const regions = new Map<string, string[]>();
+  const deployments = new Map<string, { project: string; regions: string[] | undefined }>();
+  const production = new Map<string, string>();
   let failed = false;
   let created = 0;
+
+  const productionOf = (project: string): string => {
+    const known = production.get(project);
+    if (known) return known;
+    const id = `dpl_prod_${project}`;
+    production.set(project, id);
+    const first = options.regions ? options.regions(project) : ['fra1'];
+    deployments.set(id, { project, regions: first });
+    return id;
+  };
 
   const send = (res: ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -84,7 +100,7 @@ export async function startFakeVercel(options: FakeVercelOptions = {}): Promise<
       return send(res, 200, {
         deployments: [
           {
-            uid: `dpl_prod_${project}`,
+            uid: productionOf(project),
             name: `erp-${project}`,
             projectId: project,
             target: 'production',
@@ -99,6 +115,7 @@ export async function startFakeVercel(options: FakeVercelOptions = {}): Promise<
       const body = call.body as { project: string };
       created += 1;
       const placed = options.placeIn?.(body.project) ?? regions.get(body.project) ?? ['fra1'];
+      deployments.set(`dpl_new_${created}`, { project: body.project, regions: placed });
       return send(res, 200, {
         id: `dpl_new_${created}`,
         regions: placed,
@@ -106,7 +123,12 @@ export async function startFakeVercel(options: FakeVercelOptions = {}): Promise<
       });
     }
     m = /^\/v13\/deployments\/([^/]+)$/.exec(call.path);
-    if (m && call.method === 'GET') return send(res, 200, { id: m[1], readyState: 'READY' });
+    if (m && call.method === 'GET') {
+      const id = m[1] ?? '';
+      const found = deployments.get(id);
+      if (found) production.set(found.project, id);
+      return send(res, 200, { id, readyState: 'READY', regions: found?.regions });
+    }
     m = /^\/v12\/deployments\/([^/]+)\/cancel$/.exec(call.path);
     if (m && call.method === 'PATCH') return send(res, 200, { id: m[1], readyState: 'CANCELED' });
     return send(res, 404, { error: { message: 'not found' } });
@@ -121,6 +143,7 @@ export async function startFakeVercel(options: FakeVercelOptions = {}): Promise<
   return {
     url: `http://127.0.0.1:${port}`,
     calls,
+    production: (project) => deployments.get(productionOf(project))?.regions,
     stop: () =>
       new Promise<void>((done) => {
         server.closeAllConnections();

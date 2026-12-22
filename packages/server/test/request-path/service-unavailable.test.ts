@@ -11,16 +11,25 @@
 // or resets the connection (ECONNRESET); `pg_terminate_backend` of the transaction's own backend
 // (57P01 after `begin`). ETIMEDOUT cannot be produced on one machine within a test's time: the
 // handler throws the socket error as Node raises it.
+//
+// The sign-in library answers a lost connection itself (a 500 of its own, "no session", sign-out
+// with success), so its cases use a relay to the real database that lets the host stage through and
+// ends the connection with 57P01 at the first statement naming an `auth_` function (TS7AS11a).
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer, type Server, type Socket } from 'node:net';
-import { getTenantDb } from '@erp/db';
-import { createFromScratchTemplate, dbUrlEnv } from '@erp/db/testing';
+import { authDb, getTenantDb } from '@erp/db';
+import { createFromScratchTemplate, dbUrlEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readFakeInboxSince } from '../../src/adapters/email.ts';
+import { createAuth } from '../../src/auth/index.ts';
+import { authFunctions } from '../../src/auth/keys.ts';
+import { notingAuthDb, surfacingUnavailable, writes } from '../../src/auth/unavailable.ts';
 import { tenantOf } from '../../src/middleware/context.ts';
 import { impl } from '../../src/procedures/base.ts';
 import { procedures } from '../../src/procedures/index.ts';
-import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
+import { type SeededTenant, seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import { type FencingRelay, fatalMessage, fencingRelay } from './fencing-relay.ts';
 import { unique } from './support.ts';
 
 afterEach(() => {
@@ -70,14 +79,7 @@ async function fencedServer(behaviour: string): Promise<string> {
         socket.resetAndDestroy();
         return;
       }
-      const fields = Buffer.from(
-        `SFATAL\0VFATAL\0C${behaviour}\0Mthe database is fenced\0\0`,
-        'utf8',
-      );
-      const head = Buffer.alloc(5);
-      head.write('E', 0, 'ascii');
-      head.writeInt32BE(fields.length + 4, 1);
-      socket.end(Buffer.concat([head, fields]));
+      socket.end(fatalMessage(behaviour));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -241,5 +243,192 @@ describe('SERVICE_UNAVAILABLE for a connection failure before the procedure', ()
     );
     const host = `${unique('gone')}.${tenant.host.slice(tenant.host.indexOf('.') + 1)}`;
     await expectUnavailable(await brandingCall(testApp(quiet), host));
+  });
+});
+
+describe('SERVICE_UNAVAILABLE when the sign-in library loses the database (TS7AS11a)', () => {
+  const relays: FencingRelay[] = [];
+  const names = (text: string) => text.includes('platform_api.auth_');
+  let owner: string;
+
+  beforeAll(() => {
+    owner = Object.keys(tenant.users)[0] as string;
+  });
+  afterAll(async () => {
+    for (const relay of relays) await relay.stop();
+  });
+
+  /** From now on the sign-in statements `fenced` names lose their connection. */
+  async function fence(fenced: (text: string, begun: boolean) => boolean = names) {
+    const relay = await fencingRelay('client', fenced);
+    relays.push(relay);
+    stubDb(relay.env);
+    return relay;
+  }
+
+  /** A request of the sign-in routes, or of a procedure, as a browser on the tenant's host sends it. */
+  function request(route: string, body?: unknown, cookie?: string): Request {
+    const [method, path] = route.split(' ') as [string, string];
+    return new Request(`https://${tenant.host}/api/${path}`, {
+      method,
+      headers: {
+        origin: `https://${tenant.host}`,
+        'x-request-id': 'req-svc-0001',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(cookie ? { cookie } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  }
+
+  async function expectSignInUnavailable(res: Response): Promise<void> {
+    const text = await res.text();
+    expect(res.status, text).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('60');
+    expect(res.headers.getSetCookie()).toEqual([]);
+    expect((JSON.parse(text) as { json: unknown }).json).toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      data: { retryAfterSeconds: 60 },
+    });
+    expect(text).not.toMatch(/postgres|127\.0\.0\.1|fenced/i);
+  }
+
+  const sessions = (userId: string) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query('select id from auth.session where user_id = $1', [userId]),
+    );
+
+  for (const [route, body, signedIn] of [
+    ['POST rpc/me/get', {}, true],
+    ['GET auth/get-session', undefined, true],
+    ['POST auth/sign-out', {}, true],
+    [
+      'POST auth/organization/accept-invitation',
+      { invitationId: '01900000-0000-7000-8000-000000000001' },
+      true,
+    ],
+    [
+      'POST auth/email-otp/send-verification-otp',
+      { email: 'someone@x.test', type: 'sign-in' },
+      false,
+    ],
+    ['POST auth/sign-in/email-otp', { email: 'someone@x.test', otp: '123456' }, false],
+  ] as const) {
+    it(`${route}, reported once`, async () => {
+      const session = signedIn ? await signInAs(owner, tenant.host) : undefined;
+      const relay = await fence();
+      const reported: { code?: string }[] = [];
+      const app = testApp({ reportError: (error) => void reported.push(error as never) });
+      await expectSignInUnavailable(await app.fetch(request(route, body, session?.cookie)));
+      expect(relay.ended()).toBeGreaterThan(0);
+      expect(reported.map((e) => e.code)).toEqual(['57P01']);
+      vi.unstubAllEnvs();
+      if (!session) return;
+      // Nothing was changed: the same cookie still answers once the database is back.
+      const after = await testApp(quiet).fetch(
+        request('GET auth/get-session', undefined, session.cookie),
+      );
+      expect(((await after.json()) as { user?: { id: string } }).user?.id).toBe(session.userId);
+    });
+  }
+
+  it('the limits of a hosted request: the counter is the first statement lost', async () => {
+    await fence();
+    const req = request('POST auth/email-otp/send-verification-otp', {
+      email: owner,
+      type: 'sign-in',
+    });
+    req.headers.set('x-forwarded-for', '203.0.113.9');
+    await expectSignInUnavailable(await testApp(quiet).fetch(req));
+  });
+
+  it('a sign-out that deleted the session stays a success', async () => {
+    const session = await signInAs(owner, tenant.host);
+    const before = (await sessions(session.userId)).length;
+    // The accounts are read after the session was deleted.
+    const relay = await fence((text) => text.includes('auth_account_by_user'));
+    const res = await testApp(quiet).fetch(request('POST auth/sign-out', {}, session.cookie));
+    expect(res.status).toBe(200);
+    expect(relay.ended()).toBeGreaterThan(0);
+    expect(await sessions(session.userId)).toHaveLength(before - 1);
+  });
+
+  it('a sign-in that used up its code stays a 500: the same code cannot be tried again', async () => {
+    const since = Date.now();
+    const app = testApp(quiet);
+    const send = { email: owner, type: 'sign-in' };
+    expect(
+      (await app.fetch(request('POST auth/email-otp/send-verification-otp', send))).status,
+    ).toBe(200);
+    const otp = (await readFakeInboxSince(owner, since)).at(-1)?.subject.match(/\b\d{6}\b/)?.[0];
+    const relay = await fence((text) => text.includes('auth_session_insert'));
+    const res = await app.fetch(request('POST auth/sign-in/email-otp', { email: owner, otp }));
+    expect(relay.ended()).toBeGreaterThan(0);
+    expect(res.status).toBe(500);
+    expect(res.headers.get('retry-after')).toBeNull();
+  });
+
+  it('any other answer of the library stays as it is', async () => {
+    const app = testApp(quiet);
+    const wrong = { email: `${unique('none')}@x.test`, otp: '000000' };
+    expect((await app.fetch(request('POST auth/sign-in/email-otp', wrong))).status).toBe(400);
+    const none = await app.fetch(request('GET auth/get-session'));
+    expect([none.status, await none.json()]).toEqual([200, null]);
+  });
+
+  describe('the noted failure', () => {
+    /** An instance whose handler runs `work` on the noting connection and then answers 500. */
+    const failing = (work: (db: ReturnType<typeof authDb>) => Promise<unknown>) =>
+      surfacingUnavailable({
+        api: {},
+        handler: async () => {
+          await work(notingAuthDb(authDb())).catch(() => {});
+          return new Response(null, { status: 500 });
+        },
+      }).handler(new Request('https://x.test/api/auth/get-session'));
+
+    it('is thrown for a lost statement, never for one inside a started transaction', async () => {
+      await fence((text) => text.includes('auth_user_get'));
+      const lost = "select r from platform_api.auth_user_get('{}'::uuid[]) as r";
+      await expect(failing((db) => db.query(lost))).rejects.toMatchObject({ code: '57P01' });
+      expect((await failing((db) => db.transaction((tx) => tx.query(lost)))).status).toBe(500);
+      // A statement lost after a transaction of the same call: its outcome may stand.
+      const both = failing(async (db) => {
+        await db.transaction((tx) => tx.query('select 1 as one'));
+        await db.query(lost);
+      });
+      expect((await both).status).toBe(500);
+      // A connection lost before `begin` succeeded is no started transaction.
+      await fence((text) => /\bbegin\b/i.test(text));
+      await expect(
+        failing((db) => db.transaction((tx) => tx.query('select 1 as one'))),
+      ).rejects.toMatchObject({ code: '57P01' });
+    });
+
+    it('knows every write of the keyed functions and of the staff tables', () => {
+      const call = (fn: string) => `select r from platform_api.${fn}($1::text) as r`;
+      const written = authFunctions().filter((fn) => writes(call(fn)));
+      expect(written).toEqual(
+        authFunctions().filter((fn) =>
+          /_(insert|update|delete|save|delete_by_user|delete_expired)$/.test(fn),
+        ),
+      );
+      expect(written).toContain('auth_session_delete_by_user');
+      expect(written).toContain('auth_subscription_save');
+      const table = 'staff.session';
+      expect(writes(`select * from ${table} where true limit 1`)).toBe(false);
+      for (const text of [
+        `insert into ${table} (id) values ($1)`,
+        `update ${table} set id = $1`,
+        `\n delete from ${table}`,
+      ]) {
+        expect(writes(text)).toBe(true);
+      }
+    });
+
+    it('leaves the endpoints of the instance as they were', () => {
+      const { api } = createAuth({});
+      expect([api.signOut?.path, api.signOut?.options?.method]).toEqual(['/sign-out', 'POST']);
+    });
   });
 });

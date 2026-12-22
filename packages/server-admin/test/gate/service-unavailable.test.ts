@@ -2,11 +2,27 @@
 // a connection failure of the database inside a staff procedure (`staffRoles.list` reads
 // `staff.roles`) and in the gate before it (the role's permissions are read from the table) is a
 // 503 with `{ retryAfterSeconds: 60 }` and `Retry-After: 60`. The staff role's platform URL names
-// a closed port, so the failures are the driver's own ECONNREFUSED.
+// a closed port, so the failures are the driver's own ECONNREFUSED. The staff sign-in library
+// answers a lost connection itself; its cases use the relay of the client API's file, which ends the
+// connection with 57P01 at the first statement on a table of schema `staff` (TS7AS11a).
 import { createServer } from 'node:net';
 import { dbUrlEnv } from '@erp/db/testing';
-import { adminTestApp } from '@erp/server-admin/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  adminTestApp,
+  createStaffUser,
+  signInStaff,
+  signInWithEmailCode,
+  staffApp,
+  staffAuthRequest,
+  staffCode,
+  staffTestAuth,
+} from '@erp/server-admin/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  type FencingRelay,
+  fencingRelay,
+} from '../../../server/test/request-path/fencing-relay.ts';
+import { staffAuthRouter, totpCode } from '../../src/auth/index.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -68,5 +84,97 @@ describe('SERVICE_UNAVAILABLE in the staff API', () => {
       session: { staffId: 'staff-svc', roleKey, secondFactor: true },
     });
     await expectUnavailable(await call(app, 'staffRoles/list'));
+  });
+});
+
+describe('SERVICE_UNAVAILABLE when the staff sign-in library loses the database (TS7AS11a)', () => {
+  const relays: FencingRelay[] = [];
+  afterAll(async () => {
+    for (const relay of relays) await relay.stop();
+  });
+
+  /** From now on the statements `fenced` names lose their connection. */
+  async function fence(fenced = (text: string) => text.includes('"staff".')) {
+    const relay = await fencingRelay('admin', fenced);
+    relays.push(relay);
+    for (const [name, value] of Object.entries(relay.env)) vi.stubEnv(name, value);
+    return relay;
+  }
+
+  /** Sends `request` through the app; 503 with the driver's error reported once. */
+  async function expectFenced(request: Request): Promise<void> {
+    const relay = await fence();
+    const reported: { code?: string }[] = [];
+    const app = staffApp({ reportError: (error) => void reported.push(error as never) });
+    const res = await app.fetch(request);
+    expect(res.headers.getSetCookie()).toEqual([]);
+    await expectUnavailable(res);
+    expect(relay.ended()).toBeGreaterThan(0);
+    expect(reported.map((e) => e.code)).toEqual(['57P01']);
+    vi.unstubAllEnvs();
+  }
+
+  it('the two steps of the sign-in, which then still work with the same codes', async () => {
+    const user = await createStaffUser('owner');
+    const send = { email: user.email, type: 'sign-in' };
+    await expectFenced(staffAuthRequest('POST /email-otp/send-verification-otp', send));
+
+    const router = staffAuthRouter(staffTestAuth());
+    expect(
+      (await router.fetch(staffAuthRequest('POST /email-otp/send-verification-otp', send))).status,
+    ).toBe(200);
+    const code = { email: user.email, otp: staffCode(user.email) };
+    await expectFenced(staffAuthRequest('POST /sign-in/email-otp', code));
+    expect((await router.fetch(staffAuthRequest('POST /sign-in/email-otp', code))).status).toBe(
+      200,
+    );
+
+    const { cookie } = await signInWithEmailCode(user.email);
+    const totp = { code: totpCode(user.totpSecret as string) };
+    await expectFenced(staffAuthRequest('POST /two-factor/verify-totp', totp, cookie));
+    expect(
+      (await router.fetch(staffAuthRequest('POST /two-factor/verify-totp', totp, cookie))).status,
+    ).toBe(200);
+  });
+
+  it('a call with a session, the session itself, enrolment and sign-out', async () => {
+    const { cookie, staffId } = await signInStaff('owner');
+    await expectFenced(
+      new Request('https://admin.erp.test/api/rpc/staff/me', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: '{}',
+      }),
+    );
+    await expectFenced(staffAuthRequest('GET /get-session', undefined, cookie));
+    // The library reads a session it lost as "no session" here, and answers 401 by itself.
+    await expectFenced(staffAuthRequest('POST /two-factor/enable', {}, cookie));
+    await expectFenced(staffAuthRequest('POST /sign-out', {}, cookie));
+    // The session was not deleted, and the sign-out works once the database is back.
+    const me = await staffApp().call('staff.me', undefined, cookie);
+    expect(me).toMatchObject({ status: 200, data: { staffId } });
+    expect((await staffApp().fetch(staffAuthRequest('POST /sign-out', {}, cookie))).status).toBe(
+      200,
+    );
+    expect((await staffApp().call('staff.me', undefined, cookie)).status).toBe(401);
+  });
+
+  it('a sign-in that used up its code stays a 500', async () => {
+    const user = await createStaffUser('owner');
+    const app = staffApp(quiet);
+    await app.fetch(
+      staffAuthRequest('POST /email-otp/send-verification-otp', {
+        email: user.email,
+        type: 'sign-in',
+      }),
+    );
+    const relay = await fence((text) => text.includes('insert into "staff"."session"'));
+    const otp = staffCode(user.email);
+    const res = await app.fetch(
+      staffAuthRequest('POST /sign-in/email-otp', { email: user.email, otp }),
+    );
+    expect(relay.ended()).toBeGreaterThan(0);
+    expect(res.status).toBe(500);
+    expect(res.headers.get('retry-after')).toBeNull();
   });
 });

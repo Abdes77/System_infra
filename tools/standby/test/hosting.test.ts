@@ -148,6 +148,8 @@ async function run(
     env?: Record<string, string | undefined>;
     targets?: unknown[];
     hosting?: Record<string, unknown>;
+    /** The database stages answer DONE instead of refusing. */
+    pass?: boolean;
   },
 ) {
   const lines: string[] = [];
@@ -157,6 +159,7 @@ async function run(
       id,
       async () => {
         called.push(id);
+        if (o.pass) return DONE[id];
         throw new Error(`the database stage ${id} may not run here`);
       },
     ]),
@@ -554,6 +557,94 @@ describe('the refusal before stage 1', () => {
     expect(status).toBe(1);
     expect(out).toMatch(/the driver local needs a caller/);
     assertNoValue(out, 'the command line');
+  });
+});
+
+describe('the function region of a planned switch (TS7AS11a)', () => {
+  const planned = ['--planned', '--confirm', NAMES.join(',')];
+  const regionEnv = (region: string) =>
+    env({
+      STANDBY_HOSTING_REGION: region,
+      STANDBY_SOURCE_URLS: `platform=${url('r', 1, 'p')},main=${url('r', 1, 'm')},b=${url('r', 1, 'b')}`,
+    });
+  const go = (api: FakeVercel, region: string, argv = planned, cwd = folder()) =>
+    run(argv, { cwd, env: regionEnv(region), hosting: { vercelBaseUrl: api.url }, pass: true });
+  const changes = (api: FakeVercel) => api.calls.filter((c) => c.method !== 'GET');
+
+  it('a switch to lhr1 and the switch back end in the region of apps/*/vercel.json', async () => {
+    const api = await fake();
+    const there = await go(api, 'lhr1');
+    expect(there.code, there.text).toBe(0);
+    for (const p of ['prj_client', 'prj_admin']) expect(api.production(p)).toEqual(['lhr1']);
+
+    // The switch back with the first switch's value still set: refused, nothing called or changed.
+    const before = changes(api).length;
+    const cwd = folder();
+    const wrong = await go(api, 'lhr1', planned, cwd);
+    expect(wrong.code).toBe(1);
+    expect(wrong.called).toEqual([]);
+    expect(wrong.text).toMatch(
+      /standby:switch refused: the target "client" already runs in lhr1, the value of STANDBY_HOSTING_REGION/,
+    );
+    expect(changes(api)).toHaveLength(before);
+    expect(existsSync(join(cwd, DEFAULT_STATE_FILE))).toBe(false);
+
+    const back = await go(api, 'fra1');
+    expect(back.code, back.text).toBe(0);
+    for (const app of ['client', 'admin']) {
+      const file = new URL(`../../../apps/${app}/vercel.json`, import.meta.url);
+      const { regions } = JSON.parse(readFileSync(file, 'utf8'));
+      expect(regions).toEqual(['fra1']);
+      expect(api.production(`prj_${app}`)).toEqual(regions);
+      const set = api.calls.filter((c) => c.path === `/v9/projects/prj_${app}`).at(-1);
+      expect(set?.body).toEqual({ resourceConfig: { functionDefaultRegions: regions } });
+    }
+  });
+
+  it('one project already there is enough to refuse, also on --dry-run', async () => {
+    const api = await fake({ regions: (p) => [p === 'prj_admin' ? 'lhr1' : 'fra1'] });
+    const r = await go(api, 'lhr1');
+    expect([r.code, r.called]).toEqual([1, []]);
+    expect(r.text).toMatch(/the target "admin" already runs in lhr1/);
+    const dry = await go(api, 'lhr1', ['--planned', '--dry-run']);
+    expect(dry.code).toBe(1);
+    expect(dry.text).toMatch(/--dry-run hosting: the target "admin" already runs in lhr1/);
+    expect(dry.lines.at(-1)).toMatch(
+      /the switch would be refused \(hosting\); nothing was changed$/,
+    );
+    expect((await go(api, 'arn1', ['--planned', '--dry-run'])).code).toBe(0);
+    expect(changes(api)).toEqual([]);
+  });
+
+  it('an error of the API refuses; an answer without regions prints a line and goes on', async () => {
+    for (const path of [/^\/v7\/deployments$/, /^\/v13\/deployments\/dpl_prod/]) {
+      const api = await fake({ fail: { method: 'GET', path, status: 500 } });
+      const r = await go(api, 'lhr1');
+      expect([r.code, r.called]).toEqual([1, []]);
+      expect(r.text).toMatch(/standby:switch refused: Vercel answered 500 to GET/);
+      assertNoValue(r.text, 'the refusal');
+    }
+    const api = await fake({ regions: () => undefined });
+    const r = await go(api, 'lhr1');
+    expect(r.code, r.text).toBe(0);
+    expect(r.text).toMatch(
+      /hosting client: Vercel names no region .* STANDBY_HOSTING_REGION \(lhr1\)/,
+    );
+  });
+
+  it('a disaster switch, a resume, a plan and another driver never ask', async () => {
+    const api = await fake({ regions: () => ['lhr1'] });
+    const plan = await go(api, 'lhr1', ['--planned']);
+    expect(plan.lines.at(-1)).toMatch(/nothing was changed; run again with --confirm/);
+    await go(api, 'lhr1', [...planned, '--driver', 'manual']);
+    expect(api.calls).toEqual([]);
+    const cwd = folder();
+    stagesDone(cwd, 'planned');
+    const resumed = await go(api, 'lhr1', ['--planned', '--resume', ...planned.slice(1)], cwd);
+    expect(resumed.code, resumed.text).toBe(0);
+    const disaster = await go(api, 'lhr1', ['--disaster', ...planned.slice(1)]);
+    expect(disaster.code, disaster.text).toBe(0);
+    expect(disaster.called[0]).toBe('preflight');
   });
 });
 

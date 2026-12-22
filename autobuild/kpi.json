@@ -115,15 +115,15 @@
     "detail": "lag p95 0 s, max 0 s over 14 sample(s) every 2 s under write load"
   },
   "KSB2": {
-    "value": 1.1,
+    "value": 1,
     "target": "disaster switch: scripted stages <= 300 s; sign-in and a known record after; 0 acknowledged writes older than dataUpTo lost",
     "pass": true,
-    "detail": "disaster switch: scripted stages 1.1 s; sign-in ok; known record ok; 0 of 112 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-22T16:36:53.475Z)"
+    "detail": "disaster switch: scripted stages 1 s; sign-in ok; known record ok; 0 of 112 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-22T21:03:25.070Z)"
   },
   "KSB3": {
-    "value": 0.3,
+    "value": 0.2,
     "target": "planned switch back: 0 acknowledged writes lost; pause <= 120 s",
     "pass": true,
-    "detail": "planned switch back: pause 0.3 s (fence to hosting); 0 of 65 acknowledged writes lost"
+    "detail": "planned switch back: pause 0.2 s (fence to hosting); 0 of 64 acknowledged writes lost"
   }
 }

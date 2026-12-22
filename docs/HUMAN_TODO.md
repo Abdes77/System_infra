@@ -873,3 +873,11 @@ runs no online steps.
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
+9.TS7A-2 (from TS7AS11a) **The function region Vercel reports.** During the staging check of item
+   9.TS7A-1, confirm that `GET /v13/deployments/{id}` names the function region of a production
+   deployment in `regions` (`["fra1"]` before the switch, `["lhr1"]` after it), for a deployment made
+   by the API and for one made by the command line. The build checked the field against
+   `@vercel/sdk@1.28.78` only, through a local stand-in. When Vercel names other or more regions, the
+   check before a planned switch does not refuse a forgotten `STANDBY_HOSTING_REGION`.
+   - Command, with the staging project's values: `VERCEL_TOKEN=… STANDBY_HOSTING_REGION=lhr1 pnpm standby:switch --planned --dry-run --driver vercel`
+   - Confirm: with the region production runs in, the command says that the target already runs there and exits 1; with another region it passes.
