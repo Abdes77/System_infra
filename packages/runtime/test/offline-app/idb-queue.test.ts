@@ -299,20 +299,24 @@ describe('idbQueueStorage: atomic writes and two tabs', () => {
 });
 
 describe('idbQueueStorage: rows it does not take', () => {
-  it('never reads, writes or removes the rows of another profile', async () => {
-    const theirs = storage(OTHER);
-    await theirs.write([item(1, { userId: 'other' }), item(2, { userId: 'other' })], []);
-    const rowsOfTheirs = async () => (await rawQueue()).filter((r) => r.profile === OTHER);
-    const before = await rowsOfTheirs();
-    const mine = storage();
-    expect(await mine.load()).toEqual([]);
-    expect(await mine.bytes()).toBe(0);
-    expect(await mine.nextSeq()).toBe(1);
-    await mine.write([item(1)], [2]);
-    await mine.write([], [1]);
-    expect(await rowsOfTheirs()).toEqual(before);
-    expect(await seqs(theirs)).toEqual([1, 2]);
-  });
+  // One name sorts before `PROFILE` and one after it (and starts with it): both ends of the range.
+  it.each([OTHER, `${PROFILE}2`])(
+    'never reads, writes or removes the rows of %s',
+    async (other) => {
+      const theirs = storage(other);
+      await theirs.write([item(1, { userId: 'other' }), item(2, { userId: 'other' })], []);
+      const rowsOfTheirs = async () => (await rawQueue()).filter((r) => r.profile === other);
+      const before = await rowsOfTheirs();
+      const mine = storage();
+      expect(await mine.load()).toEqual([]);
+      expect(await mine.bytes()).toBe(0);
+      expect(await mine.nextSeq()).toBe(1);
+      await mine.write([item(1)], [2]);
+      await mine.write([], [1]);
+      expect(await rowsOfTheirs()).toEqual(before);
+      expect(await seqs(theirs)).toEqual([1, 2]);
+    },
+  );
 
   it('keeps and does not return a row of an unknown format', async () => {
     const s = storage();
