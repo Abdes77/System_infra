@@ -229,7 +229,9 @@ Where a head here differs from the tables above, this one (after the PAUSE commi
 - **T20C** `6a38a7473`, 1 of 5 done. Its home is chain B; chain E claimed it at 14:36.
   - At pause: T20CS02 (ceilings) build, attempt 1; the work is in the PAUSE commit.
   - Resume: `resume`, `start`.
-- **T06D** `3bd5e3d5f`, 1 of 8 done. Its home is chain B; chain E claimed it at 14:36.
+- **T06D** `11885f658`, 1 of 8 done. Its home is chain B; chain E claimed it at 14:36.
+  - At pause: T06DS01b (a subscription with two items) build, attempt 1. The code is committed; there is no report, gate or review yet, and its verify was stopped.
+  - Resume: `resume`, `start`, the builder on the committed work, then the gate and the review (base 3bd5e3d5).
 - **TADK** `0dc971e34`, 14 of 23 done.
   - At pause: TADKS13 (watchSpend) build, attempt 1. Code and tests are written, and the package tests (3,239), typecheck, lint and check pass. There is no report, gate or review yet.
   - Resume: `resume`, `next`, and the builder checks the work in the tree, runs one full verify and writes the report. Then come the gate and the review. TADS waits for this track.
@@ -239,4 +241,4 @@ Where a head here differs from the tables above, this one (after the PAUSE commi
   - Resume: `resume`, repair TADG-F1 with a review, TADGS16b (documents), closing.
 - **TADY, TADW**: see chain E's list above (9 of 25, 18 of 24).
 
-Still to report: T06D, TADY, TADW. Their state on the branch is in sections 4 and 7.
+Still to report: TADY, TADW. Their state on the branch is in sections 4 and 7.
