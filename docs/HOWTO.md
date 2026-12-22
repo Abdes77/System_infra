@@ -1302,6 +1302,7 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
+5. An automation with a model loop gives the model `look_up_facts: lookUpFactsTool(tenantId, seen, options)` with the run's tenant, only when the run's runtime features include `knowledge.core`. Facts placed in a prompt go through `factsBlock`; `seen` (the facts the tool returned), with the facts the prompt held, is what the run may state. Build one tool per run (it counts its calls) and set your own texts in `options`. Without a model loop, call `retrieveKnowledge` or `coreFacts`. Write no second look-up tool.
 
 ## Add a dated table
 

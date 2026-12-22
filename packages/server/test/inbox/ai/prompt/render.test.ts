@@ -41,6 +41,7 @@ const RENDER_FINGERPRINTS: Readonly<Record<number, string>> = {
   1: '059091294767935bdc53c952645ef4677156179d7861dbd16058a553758b0009',
   // TINB3S09: the turn context states the most separate messages of a reply (the guard's limit).
   2: 'd03f614217234a050af992560d00df09dab8373b1107e64ad14ab827f59f6a27',
+  3: 'b784a7817bcb03e4751f3b4edeb464f025e49da715aa4107e258babab84137f4',
 };
 
 const DENVER = 'America/Denver';

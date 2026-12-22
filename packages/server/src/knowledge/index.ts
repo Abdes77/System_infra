@@ -13,6 +13,16 @@ export type {
   RobotsVerdict,
 } from './crawl.ts';
 export { crawlSlice, DEFAULT_CRAWL_LIMITS, readPage } from './crawl.ts';
+export type { FactRetriever, LookUpFactsOptions, PromptFact } from './look-up.ts';
+export {
+  factsBlock,
+  LOOK_UP_FACTS,
+  LOOK_UP_FACTS_LIMIT,
+  LookUpFactsInput,
+  lookUpFactsResult,
+  lookUpFactsTool,
+  MAX_FACT_LOOKUPS,
+} from './look-up.ts';
 export type { KnowledgeFact } from './retrieve.ts';
 export { coreFacts, retrieveKnowledge } from './retrieve.ts';
 export type { Site } from './site.ts';

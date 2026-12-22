@@ -3,9 +3,59 @@
   "status": "running",
   "started_at": "2026-12-18T19:16:25Z",
   "runner": "016VpDmmLwnyxet4GLjQL6Qy",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TKNW2S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "5a6116e693636548f9e8f73b037581c493cdba97",
+    "issued": false,
+    "issued_at": "2026-12-22T21:15:57Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TKNW2S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TKNW2S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TKNW2S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TKNW2S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TKNW2S05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TKNW2S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TKNW2S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TKNW2S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TKNW2S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TKNW2S10": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TKNW2S01",
     "TKNW2S02",
