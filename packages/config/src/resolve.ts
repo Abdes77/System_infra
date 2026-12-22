@@ -18,6 +18,7 @@ import {
   usesRoleVars,
 } from '@erp/permissions';
 import {
+  type AccessPolicy,
   type AccessRule,
   effectivePolicy,
   type FormulaPlace,
@@ -339,11 +340,26 @@ function resolveViews(
   return kept;
 }
 
-/** configuration.md §5: what one user sees. */
+/** The access a `full` preview is resolved with (§8.3) in place of the policy of `roles`. */
+export interface ResolveAccess {
+  policy: AccessPolicy;
+  /**
+   * Every role that had a part in `policy`, as stored: a rule for which one of them has a role
+   * variable is opaque (§5.8), since `policy` may hold the user's attributes.
+   */
+  roles: readonly RoleDef[];
+}
+
+/**
+ * configuration.md §5: what one user sees. With `access` (a `full` preview, §8.3) the record
+ * types, fields and actions follow its policy; pages, navigation, home page and grants still
+ * those of `roles`.
+ */
 export function resolveConfig(
   input: ConfigInput,
   roles: readonly string[],
   user: PolicyUser,
+  access?: ResolveAccess,
 ): ResolvedConfig {
   // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
   const effective = effectiveConfig(input);
@@ -366,7 +382,8 @@ export function resolveConfig(
   // Then made effective (permissions.md §3.10) when the stack has formulas: a computed field over a
   // hidden input is hidden, every computed field read-only, and a number pattern over a hidden
   // field hides its number field. Without formulas it is the same.
-  const built = buildAccessPolicy(heldRoles, { id: user.id });
+  const built = access?.policy ?? buildAccessPolicy(heldRoles, { id: user.id });
+  const ruleRoles = access?.roles ?? heldRoles;
   const schema = hasFormulas(objects) ? schemaOf() : undefined;
   const policy = schema === undefined ? built : effectivePolicy(built, schema);
   const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
@@ -408,8 +425,8 @@ export function resolveConfig(
         type,
         typePolicy,
         fields,
-        personalActions(heldRoles, type.id),
-        personalExport(heldRoles, type.id),
+        personalActions(ruleRoles, type.id),
+        personalExport(ruleRoles, type.id),
         readsHidden,
       ),
     );

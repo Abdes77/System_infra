@@ -2,7 +2,7 @@
   "version": 1,
   "hash": "sha256",
   "files": {
-    "docs/contracts/configuration.md": "ce27aee5ef30ae89806396b6679c32755ba6cd26d351d4a66276f610772487f2",
+    "docs/contracts/configuration.md": "0dbae5af8979adc09e66ef847358c872edb682b9ae3887df768f380c7d2bdb44",
     "docs/contracts/permissions.md": "b8e66783e8d81b1b0f59af1ad6f2a79d15ce57d2f1eb7cfa5ddec82d4af76aaf",
     "docs/contracts/records.md": "c3399e25d7235391143adcf7c1acd3670887602984e4560e0bd10929c4be8191",
     "docs/contracts/tenancy.md": "f60de132a90a6c8980c1496c42c4aff607459ef812932092420c83e6bc3487ce",
@@ -51,6 +51,7 @@
     "packages/server-admin/test/contract/templates.test.ts": "f1799f2c6eeb704b5da1eff7c9b687024c14040c88c329ccc2f4ef69e8a26564",
     "packages/server/test/contract/auth-hooks.test.ts": "f3eb03320aa8967b3daa0969c27bb73a91c59567d37e9ddc4e3fa474b9249d3f",
     "packages/server/test/contract/auth-routes.test.ts": "ea6a6348332da341e86fbe4f0d11b77e847a82226323dedf8e8ec53b96a658a6",
+    "packages/server/test/contract/preview-rights.test.ts": "04e3db4a8c0d349987163acd90a1b7fa9717bac56f7bf34504b2e880cf8728e2",
     "packages/server/test/contract/session-handoff.test.ts": "325ee5fe8b958681ca3a575c0bc09af3ca221ea11f7562d2dd9e951eca6d1c66",
     "packages/server/test/contract/session-tenant.test.ts": "febbc0901b1cbbdf89df281e0d2d76e84d37d09c98ca8276465b6defe2617fe1",
     "packages/server/test/contract/support.ts": "0146f420a89ba65c99dbe9e6a8eea2c369e3fae081ae0f0bd1fbb6423816a2fe"

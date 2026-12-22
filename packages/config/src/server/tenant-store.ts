@@ -38,6 +38,8 @@ import type {
   DraftOpsCheck,
   DraftView,
   PublishCheck,
+  PublishCheckInput,
+  PublishCheckTx,
   PublishedConfig,
   PublishInput,
   RollbackInput,
@@ -242,6 +244,53 @@ function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]
     }
     return asked.filter((id) => !held.has(id));
   };
+}
+
+/**
+ * `typesWrittenByOthers` of `@erp/records`, which this package cannot import: the ids of `typeIds`
+ * under which somebody other than `userId` ever wrote a record.
+ */
+export type TypesWrittenByOthers = (
+  tx: PublishCheckTx,
+  typeIds: readonly string[],
+  userId: string,
+) => Promise<string[]>;
+
+/**
+ * §7.14, §8.4: of `added` (the record types only the draft has, `addedTypeIds`) those on which
+ * `userId` may hand out and use rights: no version of the tenant ever held the id, and nobody
+ * else ever wrote a record of it. The readers read in the caller's transaction. The one place of
+ * that rule, for the publish check and for a `full` preview.
+ */
+export async function newRecordTypes(
+  added: readonly string[],
+  userId: string,
+  reads: Pick<PublishCheckInput, 'neverHeld' | 'inTransaction'> & {
+    typesWrittenByOthers: TypesWrittenByOthers;
+  },
+): Promise<string[]> {
+  if (added.length === 0) return [];
+  const fresh = await reads.neverHeld(added);
+  const others = new Set(
+    await reads.inTransaction((tx) => reads.typesWrittenByOthers(tx, fresh, userId)),
+  );
+  return fresh.filter((id) => !others.has(id));
+}
+
+/** `newRecordTypes` for a preview: in a read of the tenant's database. */
+export function newRecordTypesOf(
+  db: TenantDb,
+  added: readonly string[],
+  userId: string,
+  typesWrittenByOthers: TypesWrittenByOthers,
+): Promise<string[]> {
+  return db.read((tx) =>
+    newRecordTypes(added, userId, {
+      neverHeld: neverHeldIn(tx),
+      inTransaction: (run) => run(tx),
+      typesWrittenByOthers,
+    }),
+  );
 }
 
 /**

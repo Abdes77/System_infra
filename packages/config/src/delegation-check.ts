@@ -87,6 +87,20 @@ function withNewTypes(
 }
 
 /**
+ * The held roles in their `before` bodies as a write that creates the record types `typeIds`
+ * judges them (`withNewTypes`), their tag rules expanded with the schema of `schemaOf`. The publish
+ * check and the policy of a `full` preview (configuration.md §8.3) both take them from here.
+ */
+export function heldRolesWithNewTypes(
+  before: EffectiveConfig,
+  held: readonly string[],
+  typeIds: readonly string[],
+  schemaOf: () => SchemaView,
+): RoleDef[] {
+  return rolesOf(withNewTypes(before, held, typeIds), held, schemaOf);
+}
+
+/**
  * Design part 12, 2.13 on publish and rollback. A live role of `after` is **changed** when it is
  * new or `roleDefChanged` (each side expanded with its own schema) says so; a role live only in
  * `before` (removed) is not checked here. Each changed role, its `after` body expanded with
@@ -126,14 +140,10 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
     let union: SchemaView | undefined;
     const added = new Set(addedTypeIds(before, after));
     const created = (input.newTypeIds ?? []).filter((id) => added.has(id));
-    actorRoles = rolesOf(
-      withNewTypes(before, input.heldRoleIds, created),
-      input.heldRoleIds,
-      () => {
-        union ??= unionSchema(schemaBefore(), schemaAfter());
-        return union;
-      },
-    );
+    actorRoles = heldRolesWithNewTypes(before, input.heldRoleIds, created, () => {
+      union ??= unionSchema(schemaBefore(), schemaAfter());
+      return union;
+    });
   }
   const held = actorRoles;
   return changed

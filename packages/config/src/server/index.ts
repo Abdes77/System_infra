@@ -46,3 +46,4 @@ export {
   publish,
   rollback,
 } from './store.ts';
+export { newRecordTypes, type TypesWrittenByOthers } from './tenant-store.ts';

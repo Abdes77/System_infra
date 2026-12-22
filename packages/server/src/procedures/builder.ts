@@ -38,6 +38,7 @@ import {
   type LoadedConfig,
   listVersions,
   loadConfigInput,
+  newRecordTypes,
   type PreviewOptions,
   type PublishCheck,
   publish,
@@ -533,11 +534,11 @@ export function publishCheck(
       // has, and they outlive a discarded draft, so `neverHeld` alone does not show it is empty.
       const added = exceeding.length > 0 && userId !== null ? addedTypeIds(was, now) : [];
       if (added.length > 0 && userId !== null) {
-        const fresh = await neverHeld(added);
-        const others = new Set(
-          await inTransaction((tx) => typesWrittenByOthers(tx, fresh, userId)),
-        );
-        const newTypeIds = fresh.filter((id) => !others.has(id));
+        const newTypeIds = await newRecordTypes(added, userId, {
+          neverHeld,
+          inTransaction,
+          typesWrittenByOthers,
+        });
         exceeding = roleDelegationIssues({ before: was, after: now, heldRoleIds, newTypeIds });
       }
       issues.push(...exceeding);

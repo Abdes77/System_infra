@@ -871,6 +871,19 @@
       ],
       "checks": [
         {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS06a.md && { [ ! -f autobuild/reports/T12DS06a.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS06a.review.md; }",
+        {
           "cmd": "pnpm test packages/server/test/contract/preview-rights.test.ts packages/server/test/permissions packages/server/test/procedures/publish-delegation.test.ts packages/server/test/procedures/publish-delegation-rows.test.ts packages/server/test/procedures/config.test.ts packages/config/test",
           "timeout_s": 900
         },
@@ -882,8 +895,7 @@
           "cmd": "pnpm test:e2e e2e/builder-preview.spec.ts e2e/builder-schema.spec.ts",
           "timeout_s": 1500
         },
-        "grep -q \"x-config-preview\" packages/server/test/contract/preview-rights.test.ts && grep -q '^- T12DS06a:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/configuration\\.md.*T12DS06a\\.review\\.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*preview-rights\\.test\\.ts.*T12DS06a\\.review\\.md' docs/DECISIONS.md",
-        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS06a.md"
+        "grep -q \"x-config-preview\" packages/server/test/contract/preview-rights.test.ts && grep -q '^- T12DS06a:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/configuration\\.md.*T12DS06a\\.review\\.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*preview-rights\\.test\\.ts.*T12DS06a\\.review\\.md' docs/DECISIONS.md"
       ],
       "review": {
         "model": "opus",
@@ -923,7 +935,8 @@
         "docs/HUMAN_TODO.md",
         "e2e"
       ],
-      "fable_owed": "independent permissions review of the preview policy limited by the live roles (configuration.md §8.3)"
+      "fable_owed": "independent permissions review of the preview policy limited by the live roles (configuration.md §8.3)",
+      "skip_verify": true
     },
     {
       "id": "T12DS07a",
@@ -940,12 +953,24 @@
       ],
       "checks": [
         {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS07a.md && { [ ! -f autobuild/reports/T12DS07a.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS07a.review.md; }",
+        {
           "cmd": "mkdir -p .tmp && pnpm test packages/permissions/test/matrix/delegation.test.ts --reporter=json --outputFile=.tmp/t12d-matrix-delegation.json; node -e \"const r=require('./.tmp/t12d-matrix-delegation.json');const M={'packages/permissions/test/matrix/delegation.test.ts':400};let bad=r.numFailedTests!==0||!r.testResults.length;for(const f of r.testResults){const n=f.name;const s=(f.endTime-f.startTime)/1000;const ok=f.assertionResults.filter((a)=>a.status==='passed').length;const k=Object.keys(M).find((x)=>n.endsWith(x));console.log(n,f.status,s+' s',ok+' passed');if(f.status!=='passed'||s>30)bad=true;if(k&&ok<M[k]){console.error(k+' needs '+M[k]);bad=true}}for(const k of Object.keys(M))if(!r.testResults.some((f)=>f.name.endsWith(k))){console.error('missing '+k);bad=true}process.exit(bad?1:0)\"",
           "timeout_s": 900
         },
         "! grep -Eq 'from .*src/(delegation|service|policy|tags)' packages/permissions/test/matrix/delegation-oracle.ts && grep -q '^- T12DS07a:' docs/DECISIONS.md",
-        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 145 s');process.exit(bad||sum>145?1:0)\"",
-        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS07a.md"
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 145 s');process.exit(bad||sum>145?1:0)\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -986,7 +1011,8 @@
         "effort": "high"
       },
       "fable_owed": "independent review of the delegation matrix and its reference model",
-      "milestone": "M1"
+      "milestone": "M1",
+      "skip_verify": true
     },
     {
       "id": "T12DS07b",
@@ -1004,6 +1030,19 @@
       ],
       "checks": [
         {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS07b.md && { [ ! -f autobuild/reports/T12DS07b.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS07b.review.md; }",
+        {
           "cmd": "mkdir -p .tmp && pnpm test packages/permissions/test/matrix/tags.test.ts packages/permissions/test/matrix/actions.test.ts --reporter=json --outputFile=.tmp/t12d-matrix-store.json; node -e \"const r=require('./.tmp/t12d-matrix-store.json');const M={'packages/permissions/test/matrix/tags.test.ts':100,'packages/permissions/test/matrix/actions.test.ts':100};let bad=r.numFailedTests!==0||!r.testResults.length;for(const f of r.testResults){const n=f.name;const s=(f.endTime-f.startTime)/1000;const ok=f.assertionResults.filter((a)=>a.status==='passed').length;const k=Object.keys(M).find((x)=>n.endsWith(x));console.log(n,f.status,s+' s',ok+' passed');if(f.status!=='passed'||s>30)bad=true;if(k&&ok<M[k]){console.error(k+' needs '+M[k]);bad=true}}for(const k of Object.keys(M))if(!r.testResults.some((f)=>f.name.endsWith(k))){console.error('missing '+k);bad=true}process.exit(bad?1:0)\"",
           "timeout_s": 900
         },
@@ -1012,8 +1051,7 @@
           "timeout_s": 1500
         },
         "! grep -Eq 'expandTagRules|actionPolicy|namedRule' packages/permissions/test/matrix/tags-oracle.ts packages/permissions/test/matrix/actions-oracle.ts && grep -q '^- T12DS07b:' docs/DECISIONS.md",
-        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 205 s');process.exit(bad||sum>205?1:0)\"",
-        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS07b.md"
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 205 s');process.exit(bad||sum>205?1:0)\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1055,7 +1093,8 @@
         "effort": "high"
       },
       "fable_owed": "independent review of the tags and actions matrices and their reference models",
-      "milestone": "M1"
+      "milestone": "M1",
+      "skip_verify": true
     },
     {
       "id": "T12DS08",
@@ -1075,6 +1114,19 @@
       ],
       "checks": [
         {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS08.md && { [ ! -f autobuild/reports/T12DS08.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS08.review.md; }",
+        {
           "cmd": "pnpm test packages/server/test/procedures/access-explain.test.ts packages/api-contract/test",
           "timeout_s": 900
         },
@@ -1088,8 +1140,7 @@
         },
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||t[1]!==t[2]||p[1]!==p[2])process.exit(1)\"",
         "grep -q \"key: 'access.explain'\" packages/config/src/features.ts && test -f packages/api-contract/src/contract/access.ts && test -f packages/server/src/access-explain.ts && grep -q '^- T12DS08:' docs/DECISIONS.md",
-        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 230 s');process.exit(bad||sum>230?1:0)\"",
-        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS08.md"
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 230 s');process.exit(bad||sum>230?1:0)\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1129,7 +1180,8 @@
         "effort": "high"
       },
       "fable_owed": "independent isolation review of access.explain (another tenant's user and record, what the admin cannot see)",
-      "milestone": "M1"
+      "milestone": "M1",
+      "skip_verify": true
     },
     {
       "id": "T12DS10",
@@ -1158,14 +1210,26 @@
       ],
       "checks": [
         {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS10.md && { [ ! -f autobuild/reports/T12DS10.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS10.review.md; }",
+        {
           "cmd": "pnpm test packages/server/test/procedures/access-t12d-flow.test.ts",
           "timeout_s": 900
         },
         "grep -q '^Plan changes needed:' autobuild/reports/T12DS10.md",
         "base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
         "grep -q '^- T12DS10:' docs/DECISIONS.md",
-        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 245 s');process.exit(bad||sum>245?1:0)\"",
-        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS10.md"
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 245 s');process.exit(bad||sum>245?1:0)\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1203,7 +1267,8 @@
         "effort": "high"
       },
       "fable_owed": "second look at any permission or isolation repair made while integrating",
-      "milestone": "M1"
+      "milestone": "M1",
+      "skip_verify": true
     },
     {
       "id": "T12DS09",
@@ -1225,6 +1290,19 @@
       ],
       "checks": [
         {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS09.md && { [ ! -f autobuild/reports/T12DS09.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS09.review.md; }",
+        {
           "cmd": "mkdir -p .tmp && pnpm test packages/permissions/test/harden-t12d.test.ts packages/server/test/permissions/harden-t12d.test.ts --reporter=json --outputFile=.tmp/t12d-harden.json; node -e \"const r=require('./.tmp/t12d-harden.json');const M={'packages/permissions/test/harden-t12d.test.ts':5,'packages/server/test/permissions/harden-t12d.test.ts':5};let bad=r.numFailedTests!==0||!r.testResults.length;for(const f of r.testResults){const n=f.name;const s=(f.endTime-f.startTime)/1000;const ok=f.assertionResults.filter((a)=>a.status==='passed').length;const k=Object.keys(M).find((x)=>n.endsWith(x));console.log(n,f.status,s+' s',ok+' passed');if(f.status!=='passed'||s>30)bad=true;if(k&&ok<M[k]){console.error(k+' needs '+M[k]);bad=true}}for(const k of Object.keys(M))if(!r.testResults.some((f)=>f.name.endsWith(k))){console.error('missing '+k);bad=true}process.exit(bad?1:0)\"",
           "timeout_s": 900
         },
@@ -1239,8 +1317,7 @@
         "{ [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && node tools/checks/frozen.mjs --reviewed",
         "base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/THREAT_MODEL.md | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/THREAT_MODEL.md | grep -q . && grep -q 'exceeds_own_rights' docs/THREAT_MODEL.md",
         "grep -q '^- T12DS09:' docs/DECISIONS.md",
-        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 275 s');process.exit(bad||sum>275?1:0)\"",
-        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS09.md"
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 275 s');process.exit(bad||sum>275?1:0)\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1279,7 +1356,8 @@
         "effort": "high"
       },
       "fable_owed": "independent review of the hardening pass (design 5.4 for T12D)",
-      "milestone": "M1"
+      "milestone": "M1",
+      "skip_verify": true
     },
     {
       "id": "T12DS11",
@@ -1296,6 +1374,19 @@
       ],
       "checks": [
         {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS11.md && { [ ! -f autobuild/reports/T12DS11.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS11.review.md; }",
+        {
           "cmd": "pnpm test packages/config/test/tag-expansion-cache.test.ts",
           "timeout_s": 600
         },
@@ -1308,8 +1399,7 @@
           "timeout_s": 5400
         },
         "base=$(git merge-base HEAD origin/main); node -e \"const c=require('./docs/acceptance/k3-vs-base.json');console.log(c.step,c.verdict,c.ratio,c.base&&c.base.commit);if(c.verdict!=='not worse'||c.step!=='T12DS11'||!c.base||c.base.commit!==process.argv[1])process.exit(1)\" \"$base\"",
-        "grep -q '^- T12DS11:' docs/DECISIONS.md",
-        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS11.md"
+        "grep -q '^- T12DS11:' docs/DECISIONS.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1348,7 +1438,8 @@
         "model": "opus",
         "effort": "high"
       },
-      "milestone": "M2"
+      "milestone": "M2",
+      "skip_verify": true
     },
     {
       "id": "T12DS12",
@@ -1445,6 +1536,19 @@
         "Q12.47"
       ],
       "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS13.md && { [ ! -f autobuild/reports/T12DS13.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS13.review.md; }",
         "base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs THIRD_PARTY.md ':!docs/acceptance' ':!docs/KPI_LOG.md' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
         "for w in tagRules expandTagRules 'TypePolicy.actions' 'store.allows' covers exceeds_own_rights last_admin access.explain; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md lacks $w\"; exit 1; }; done",
         "grep -q '^## Add a named action' docs/HOWTO.md && sed -n '/^## Add a named action/,/^## /p' docs/HOWTO.md | grep -q 'allows'",
@@ -1496,7 +1600,8 @@
         "model": "opus",
         "effort": "medium"
       },
-      "milestone": "M2"
+      "milestone": "M2",
+      "skip_verify": true
     }
   ]
 }
