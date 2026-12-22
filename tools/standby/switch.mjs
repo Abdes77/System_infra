@@ -1173,6 +1173,10 @@ export async function runSwitch(options = {}) {
       throw new StandbyError('OPTIONS', '--dry-run and --resume do not go together');
     }
     const config = loadStandbyConfig(env);
+    // The path is repeated in every line about the state file: a URL pasted there is never one.
+    if (args.state?.includes('://')) {
+      throw new StandbyError('OPTIONS', '--state takes the path of a file, not a URL');
+    }
     statePath = resolve(cwd, args.state ?? DEFAULT_STATE_FILE);
     // Before any message repeats a name.
     if (args.names) selectPairs(config, args.names);

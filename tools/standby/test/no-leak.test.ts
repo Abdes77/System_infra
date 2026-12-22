@@ -887,6 +887,23 @@ describe('no secret in anything any command prints (KSB5)', () => {
     });
   }
 
+  it('standby:switch repeats no URL given as --state, also one whose password the environment lacks (review)', async () => {
+    // No cleaner knows this password: only a message that does not repeat the value keeps it.
+    const unknown = `Zz${hex}new`;
+    const given = `postgres://erp_replicator:${unknown}@127.0.0.1:2/st`;
+    for (const argv of [
+      ['--disaster', '--resume'],
+      ['--planned'],
+      ['--planned', '--confirm', all],
+    ]) {
+      const r = await captureOutput(() => switched(...argv, '--state', given));
+      expect(r.value).toBe(1);
+      expect(r.text).toMatch(/--state takes the path of a file, not a URL/);
+      expect(r.text).not.toContain(unknown);
+      assertClean(r.text, r.text);
+    }
+  });
+
   it('pnpm seed --urls-from-env refuses a missing URL, one elsewhere, and --target beside it', async () => {
     const elsewhere = `postgres://erp_admin:${ENCODED}@db.example.test/erp`;
     for (const [argv, overrides, why] of [

@@ -20,7 +20,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { runCleanup } from '../cleanup.mjs';
 import { loadStandbyConfig } from '../config.mjs';
 import { standbyMigrate } from '../migrate.mjs';
-import { waitFor } from '../pg-local.mjs';
+import { startCluster, waitFor } from '../pg-local.mjs';
 import { runCheck } from '../roles.mjs';
 import { runInit } from '../setup.mjs';
 import { runSwitch } from '../switch.mjs';
@@ -199,6 +199,33 @@ describe('before standby:init', () => {
     },
     CASE_MS,
   );
+
+  it(
+    'a source on another server copies nothing either, although the primary holds a slot of that name (review)',
+    async () => {
+      // What a rebuild leaves on the primary when the old subscription could not reach it: its slot.
+      const slots =
+        "select slot_name from pg_replication_slots where slot_name = 'erp_standby_main'";
+      await query('a', "select pg_create_logical_replication_slot('erp_standby_main', 'pgoutput')");
+      const other = await startCluster();
+      try {
+        await other.createDatabase('erp');
+        const wrong = envOf({ STANDBY_SOURCE_URLS: `main=${other.url('erp', 'replicator')}` });
+        const r = await init(wrong, ['--rebuild']);
+        expect(r.code).toBe(1);
+        expect(r.text).toMatch(
+          /entry "main" of STANDBY_SOURCE_URLS does not reach the primary's server.*nothing was copied/,
+        );
+        expect(await query('b', 'select 1 from pg_subscription')).toHaveLength(0);
+        expect(await other.query('erp', slots)).toHaveLength(0);
+        expect(await query('a', slots)).toHaveLength(1);
+      } finally {
+        await other.stop();
+        await query('a', "select pg_drop_replication_slot('erp_standby_main')");
+      }
+    },
+    CASE_MS,
+  );
 });
 
 describe('a streaming pair', () => {
@@ -310,6 +337,55 @@ describe('a planned switch', () => {
         await app.end({ timeout: 1 });
       }
       expect(await query('b', 'select id from synth.late')).toEqual([{ id: 1 }]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'does not open a standby whose application role could see across tenants (review)',
+    async () => {
+      // A second host whose roles were made by hand: each way a role is unsafe there (assertSafeDbRole).
+      const cases = [
+        [
+          'erp_client',
+          'bypassrls',
+          'alter role erp_client bypassrls',
+          'alter role erp_client nobypassrls',
+        ],
+        [
+          'erp_admin',
+          'superuser',
+          'alter role erp_admin superuser',
+          'alter role erp_admin nosuperuser',
+        ],
+        [
+          'erp_admin',
+          'owns-tenant-table',
+          'alter table tenant.user_roles owner to erp_admin',
+          'alter table tenant.user_roles owner to erp_migrator',
+        ],
+        [
+          'erp_client',
+          'platform-privilege',
+          'grant select on platform.tenants to erp_client',
+          'revoke select on platform.tenants from erp_client',
+        ],
+      ];
+      for (const [role, reason, make, undo] of cases) {
+        await query('b', make);
+        try {
+          const r = await switchPair(resume);
+          expect(r.code, reason).toBe(1);
+          expect(r.text).toContain(`${role} is not a safe`);
+          expect(r.text).toContain(`(${reason}); it was not opened`);
+        } finally {
+          await query('b', undo);
+        }
+        // The opening was rolled back whole: still a standby, and still fenced.
+        expect(await query('b', 'select role from standby.state')).toEqual([{ role: 'standby' }]);
+        const connect = withSql(pair().b.url('erp', 'client'), (sql) => sql`select 1`);
+        expect(await codeOf(connect), reason).toBe('42501');
+      }
     },
     CASE_MS,
   );

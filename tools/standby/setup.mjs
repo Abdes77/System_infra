@@ -312,9 +312,24 @@ async function markPrimary(pair, primary) {
  * Makes the subscription, first disabled: its slot, which PostgreSQL makes through the source URL,
  * must be in the primary's database before a row is copied. Two entries of STANDBY_SOURCE_URLS that
  * are swapped would otherwise fill a standby with another database's tenants, and nothing would say so.
+ * The slot proves it only when it was not there before: `initPair` drops a leftover one through the
+ * source URL, so a slot the primary still holds was not seen through that URL (it reaches another
+ * server) and would pass for the new one.
  */
 async function createSubscription(pair, primary, replicator, clean) {
   const name = subscriptionName(pair.name);
+  const wrongSource = (why) =>
+    new StandbyError(
+      'GUARD',
+      `the entry "${pair.name}" of STANDBY_SOURCE_URLS does not reach the primary's ${why}, so nothing ` +
+        'was copied; correct it, then run pnpm standby:init --names ' +
+        `${pair.name} --rebuild (the standby is fenced and empty)`,
+    );
+  const leftover = await primary`
+    select 1 from pg_catalog.pg_replication_slots where slot_name = ${name}`;
+  if (leftover.length > 0) {
+    throw wrongSource(`server (the primary holds a slot ${name} that is not there through it)`);
+  }
   await replicator
     .unsafe(
       `create subscription ${quoteIdent(name)} connection ${quoteLiteral(pair.sourceUrl)}
@@ -328,12 +343,7 @@ async function createSubscription(pair, primary, replicator, clean) {
      where slot_name = ${name} and database = pg_catalog.current_database()`;
   if (slot.length === 0) {
     await dropSubscription(pair, replicator, () => {}, clean);
-    throw new StandbyError(
-      'GUARD',
-      `the entry "${pair.name}" of STANDBY_SOURCE_URLS does not reach the primary's database, so nothing ` +
-        'was copied; correct it, then run pnpm standby:init --names ' +
-        `${pair.name} --rebuild (the standby is fenced and empty)`,
-    );
+    throw wrongSource('database');
   }
   await replicator.unsafe(`alter subscription ${quoteIdent(name)} enable`).simple();
 }

@@ -219,6 +219,28 @@ describe('targets.json', () => {
     }
   });
 
+  it('reads the role as the driver does: a name written with an escape, a user in the query (review)', () => {
+    const written = newUrl('erp_client', 'sb');
+    for (const [value, role] of [
+      [newUrl('erp%5Fmigrator', 'sb'), 'erp_migrator'],
+      [newUrl('%65rp_replicator', 'sb'), 'erp_replicator'],
+      [`${written}?user=erp_backup`, 'erp_backup'],
+      [`${written}?sslmode=require&user=erp_migrator`, 'erp_migrator'],
+    ]) {
+      let message = '';
+      try {
+        prepareHosting(readTargets(), env({ SWITCH_CLIENT_TENANT_DATABASE_URL: value }));
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      expect(message, value).toMatch(`SWITCH_CLIENT_TENANT_DATABASE_URL connects as ${role};`);
+      assertNoValue(message, value);
+    }
+    // An application role stays accepted, whatever else its URL carries.
+    const fine = env({ SWITCH_CLIENT_TENANT_DATABASE_URL: `${written}?sslmode=require` });
+    expect(prepareHosting(readTargets(), fine).targets).toHaveLength(2);
+  });
+
   it('expands the wildcard to the tenant databases and <domain> to APP_DOMAIN', () => {
     const { targets, region } = prepareHosting(readTargets(), env());
     expect(region).toBe('lhr1');

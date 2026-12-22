@@ -64,6 +64,23 @@ const COMMIT = /^[0-9a-f]{7,40}$/;
 /** A connection of a role that a hosting project never gets: those the fence lets in. */
 const PRIVILEGED_URL = new RegExp(`://(${FENCE_ALLOWED.join('|')})[:@]`, 'i');
 
+/**
+ * The role of FENCE_ALLOWED that `value` connects as, or undefined: the name as the URL writes it, as
+ * the driver reads it (percent-decoded), or a `user` of the query, which the driver sends instead.
+ */
+function privilegedRole(value) {
+  const names = [PRIVILEGED_URL.exec(value)?.[1]];
+  try {
+    const parsed = new URL(value);
+    names.push(parsed.searchParams.get('user'), decodeURIComponent(parsed.username));
+  } catch {
+    // Not a URL, or a name that does not decode: the text as it is written was looked at.
+  }
+  return names
+    .map((name) => (typeof name === 'string' ? name.toLowerCase() : ''))
+    .find((name) => FENCE_ALLOWED.includes(name));
+}
+
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const upper = (name) => name.toUpperCase().replaceAll('-', '_');
 const refuse = (why) => new StandbyError('HOSTING', `the hosting targets are refused: ${why}`);
@@ -170,10 +187,10 @@ export function prepareHosting(targets, env, { driver, local } = {}) {
     for (const name of [...new Set(names)]) {
       const from = switchVariable(t.name, name);
       variables[name] = need(from);
-      const role = PRIVILEGED_URL.exec(variables[name])?.[1];
+      const role = privilegedRole(variables[name]);
       if (role) {
         throw refuse(
-          `${from} connects as ${role.toLowerCase()}; a hosting project gets the application roles only, nothing was changed`,
+          `${from} connects as ${role}; a hosting project gets the application roles only, nothing was changed`,
         );
       }
     }
