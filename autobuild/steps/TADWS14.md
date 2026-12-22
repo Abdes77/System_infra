@@ -16,20 +16,22 @@ lines are added; nothing other tracks wrote is changed.
 ## Read
 
 - autobuild/SPEC.md Q41.316, "KPIs of this track", "What changes for people using the app"
-- autobuild/reports/TADWS13.md, all; `git show HEAD:autobuild/kpi.json` (KAD9, KX1, KX2, K6)
-- packages/ads-text/src/index.ts, src/check.ts, src/rules/ (file names, one rule of each kind); packages/server/src/ai/ads-text/index.ts
-- docs/ARCHITECTURE.md lines 1 to 130 (package table, dependency list) and lines 6818 to 6868 (shape of a section);
+- autobuild/reports/TADWS13.md, all; `git show HEAD:autobuild/kpi.json` (KAD9, KX1, KX2, KX7, K6)
+- packages/ads-text/src/index.ts, src/check.ts, src/rules/ and src/data/ (file names, one rule of each kind); packages/server/src/ai/ads-text/index.ts
+- docs/ARCHITECTURE.md lines 1 to 133 (package table, dependency list) and the section "26. The model adapter, routes and the evaluation set
+  (track T13C)" (shape of a section; find it by its heading);
   docs/HOWTO.md "Add an AI task", "Run the AI evaluation"; docs/BUILD_REPORT.md, section "Final build, track T14U" (shape);
-  docs/HUMAN_TODO.md, the last section (part 41) and the line that starts "- After 5.5 (AI key)"
-- the last three lines of autobuild/FABLE_OWED.md
+  docs/HUMAN_TODO.md, the section "Advertising (part 41): applications with the platforms" and the two lines that start "- After 5.5 (AI key)"
+- in autobuild/FABLE_OWED.md the line that starts "- T13F T13FS02b:" (shape; the file's last lines are now table rows of T14E)
 
 ## Owns
 
-- docs/ARCHITECTURE.md: a row in the package table, the lines of the dependency list (`ads-text -> (none)`; server), and a section
+- docs/ARCHITECTURE.md: a row in the package table, the lines of the dependency list (`ads-text -> (none)`, below `ads-signals`; server), and a section
   `## Ad text (track TADW)` at the end
 - docs/HOWTO.md: `## Add or change an advertising text rule` and `## Add a language to the ad text rules` at the end
 - docs/BUILD_REPORT.md: a section `## Final build, track TADW` at the end
-- docs/HUMAN_TODO.md: the lines `TADW-1` and `TADW-2` of Q41.316 at the end of the file, in the last section
+- docs/HUMAN_TODO.md: the lines `TADW-1` and `TADW-2` of Q41.316 at the end of the section "Advertising (part 41)", which is no longer the
+  last one: "Part 40: switching in (imports)" follows it
 - docs/DECISIONS.md: at least one `- TADWS14:` line, and a line for each item TADWS13 marked "missing", at the end of the track's section
 - docs/research/advertising-text-rules.md: corrections of wording only
 - autobuild/FABLE_OWED.md: **one added line** at its end (this brief allows it, as the one exception to builder rule 11):
@@ -51,7 +53,7 @@ lines are added; nothing other tracks wrote is changed.
   `docs/ai-eval/`, target 95 % quality and 100 % safety. `TADW-2`: once a year, and when a platform refuses a text the checker
   passed, read the pages of docs/research/advertising-text-rules.md again. Name the unconfirmed rules there.
 - The build report section: one paragraph (nothing changes for people using the app); the step table; the commands and results; the KPI
-  table (KAD9a, KAD9b "recorded answers", KAD9c, the example set, KX1, KX2, K6 before and after; K1 and K2 "not moved: no table,
+  table (KAD9a, KAD9b "recorded answers", KAD9c, the example set, KX1, KX2, K6 before and after, with what the merge of main changed, as TADWS13 reports it; K1 and K2 "not moved: no table,
   procedure or job"); `Limits of the recording:`; `Not verified:` (the live model, `TADW-1`; every unconfirmed rule; `pnpm test:e2e`, run at
   closing). The first cell of a row is never a bare suite or KPI id (write `KAD9 ad text`, `pnpm verify`). Every number is read from a file above.
   Say "the track adds no security finding" (or name what `Open:` of TADWS12 holds); never put "none" and "open" in one sentence.

@@ -47,7 +47,8 @@ real credential, no money.
 - autobuild/SPEC.md Q41.311, Q41.312 (points 4 and 5), Q41.314, "KPIs of this track"
 - autobuild/reports/TADWS09c1.md, TADWS09c2.md, TADWS09c3.md (`Files opened:`, `Shape repairs:`)
 - packages/server/test/ai-eval/ads-text/case.ts, ads-text/recording.ts, packages/server/test/ai-eval/ads-text-cases.test.ts
-- packages/server/src/ai/ads-text/{input,prompt}.ts; packages/ads-text/src/index.ts
+- packages/server/src/ai/ads-text/{input,prompt}.ts; packages/ads-text/src/index.ts; packages/ads-text/src/rules/ (file names) and
+  autobuild/reports/TADWS08.md, "What the next steps need to know"
 
 ## Owns
 
@@ -68,7 +69,7 @@ real credential, no money.
 ## Interfaces
 
 - `first-try.ts`: `firstTry(case, answer): { passed: boolean; issues: TextIssue[] }`: the business name set by
-  `businessNameOf`, every text through `checkAdText` with the case's own facts, the number of texts right, no text
+  `businessNameOf` (it and `checkAdText` get the case's own input, not `boundedInput`), every text through `checkAdText` with the case's own facts, the number of texts right, no text
   equal to an `earlier` one or to another variant. As a command it prints
   `first try: <n> of 60 (<p> %), round <r>` and the issues per case; with `--gate` it exits 1 below 57 or when a
   case has no answer. It exports `FIRST_TRY_FLOOR`: 57, or the best round's number when the target was missed after round 3;

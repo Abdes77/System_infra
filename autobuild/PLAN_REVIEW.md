@@ -63,3 +63,33 @@ checked against the code first.
   parts together and its gate runs the whole example set.
 - **M4 has four steps and no `integrate` step** (new with the split of TADWS10). TADWS11 runs everything end to end and may repair it, and
   TADWS12 attacks the whole.
+
+## After the merge of main 1071cf86
+
+The merge (HEAD 94730618) brought track T13E. The remaining briefs were compared with the code. No requirement, target, check,
+model or effort changed; `autobuild/SPEC.md` is untouched, though its section "Where the track starts" describes `main` before the merge.
+
+- **plan.json** (TADWS09a to TADWS12): `protect` also names `cases/builder.propose`, `cases/workflow-step` and `builder.test.ts` of
+  `packages/server/test/ai-eval`, which the briefs forbid to change.
+- **TADWS09a**: the evaluation now holds three tasks and a pattern for a task with its own schema; its loaders refuse `ads.text`, so the
+  own `case.ts` stays. Reuse `firstRequest`, `adsTextAnswer` and the test helpers of TADWS08. The prompt's own words "checked by a program"
+  and `paths` are no leak (the gate's search finds nothing in a rendered request).
+- **TADWS09b**: line range of the stand-in in `adapters/model.ts` (now 240 to 378).
+- **TADWS09c1 to 09c3**: nothing to correct.
+- **TADWS09d**: `businessNameOf` and `checkAdText` get the uncut input (report of TADWS08); that report is under "Read".
+- **TADWS10a**: line ranges of `model.ts`; reuse `clearModelSettings` and `isModelSetting` of `runner.ts`; `askModel` turns are seen by the
+  turn listener, not by the new step listener; one step per fixture, and a try without a fixture gets the chat's default answer;
+  `grant` turns `ai.route_eu` off unless told otherwise.
+- **TADWS10b**: line ranges of `model.ts`, `extract.ts` and `extract.test.ts`; reuse of what TADWS08 built; a refusal with text is a turn and
+  not an error; `ModelUnavailableError` carries usage; an empty text also gives `too_few`.
+- **TADWS11**: `runEval` now builds its cases with `runnables(task)`, which throws for `ads.text`: the branch goes after
+  `clearModelSettings()` and before it. Signatures of the three helpers (all exported), `EvalRunResult`, and that `failed` decides the exit
+  code; line ranges of `cli.test.ts` and `lib.mjs`; helpers of the KPI tools to reuse; `cli-env.ts` and `builder.test.ts` not to be changed.
+- **TADWS12**: words also stand in `src/data/*.json`; the slow shape that the review of TADWS03 measured (193 ms).
+- **TADWS13**: `pnpm kpi:ai --gate` now also judges KX7. The readings "before" are still those of the branch start; those of the merged
+  main stand beside them, because the merge itself moved KX1, KX2 (number of cases) and K6 (shell 317.25 to 319.67 kB).
+- **TADWS14**: line numbers replaced by headings in docs/ARCHITECTURE.md; the part 41 section of docs/HUMAN_TODO.md is no longer the last
+  one; two lines start with "After 5.5 (AI key)"; the shape for the line in `autobuild/FABLE_OWED.md`, whose end is now a table; KX7.
+
+Run on the merged code: `pnpm test packages/server/test/ai packages/server/test/ai-eval`, 439 tests passed in 38 s (gate limit 300 s).
+`node autobuild/ab.mjs validate`: 0 errors, the same 3 warnings.

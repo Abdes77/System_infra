@@ -45,7 +45,8 @@ real credential, no money.
 
 - autobuild/SPEC.md Q41.312 to Q41.315; docs/design/part-41.md 14.7
 - packages/server/test/ai-eval/ads-text/case.ts, first-try.ts; packages/server/test/ai-eval/runner.ts, checks.ts; one case of each kind in cases/ads.text/
-- packages/server/src/adapters/model.ts lines 180 to 330 (the stand-in) and `setModelTurnListenerForTests`
+- packages/server/src/adapters/model.ts, the section `// ---------- stand-in ----------` (lines 240 to 378), and `liveMode`, `runTurn`,
+  `ModelTurnListener` with `setModelTurnListenerForTests` (lines 707 to 792)
 - packages/server/src/ai/ads-text/{types,input}.ts; packages/server/src/middleware/runtime.ts (the 30 s cache)
 - for seeding: packages/server/src/knowledge/items.ts (`createItem`, `readItem`), packages/server/test/knowledge/support.ts,
   `createAll` in packages/server/test/ai-eval/world.ts, packages/server/test/procedures/support.ts (`crmWorkspace`), test/ai/support.ts (`grant`)
@@ -65,11 +66,17 @@ real credential, no money.
   setup says and a high allowance) and `runAdsTextCase(world, case, { write, live, hooks })`, where `write` has the type
   of `writeAdTexts` and `hooks` takes a `RuntimeReader`. The outcome: the answer or the error's name, every request
   the turn listener saw, usage, model, seconds. No vitest import (the command line loads it).
+  - Reuse (builder rule 15) from `../runner.ts`: `clearModelSettings()` (removes every key, model and route setting; a run that is not live needs it) and
+    `isModelSetting`. `runCase`, `runBuilderCase`, `runStepCase` and `evaluateCase` belong to the other tasks. The listener is that of
+    `askModel` turns; `setModelStepListenerForTests` belongs to `runModelSteps`, which this task does not use.
   - Fixtures: one per try. The stand-in takes the first fixture whose `match` stands in the last user message, so:
-    `<brief>`, then `<repair 1>`, then `<repair 2>`. Input is escaped (`<` as `\u003c`), so no brief can hold one of
+    `<brief>`, then `<repair 1>`, then `<repair 2>`, each fixture with one step (steps count tool results, not tries). The match ignores
+    upper and lower case. A try without a fixture is answered by the chat's default (a call of `describe_schema`, no `object`), so a try beyond
+    the script fails the case with its own message. Input is escaped (`<` as `\u003c`), so no brief can hold one of
     these markers: a brief with the words "Repair 1 of 2" gets the first script. Repair messages hold no `<brief>`.
   - `setup`: the shared `runtimeReader()` keeps a tenant's state for 30 seconds, so each setup value has a tenant of its
-    own, and every case gets a fresh `runtimeReader()`. `eu_partial` sets a part of `AI_BEDROCK_*` for the call only.
+    own, and every case gets a fresh `runtimeReader()`. `eu_partial` sets a part of `AI_BEDROCK_*` for the call only, after
+    `clearModelSettings()`; its tenant needs `'ai.route_eu': true` in `grant`, which turns that key off unless told otherwise.
   - `seed`: each marker is stored through the proper store before the call (`knowledge`: `createItem`; `record`:
     `records.create` through the test app, as `createAll` does) and read back through it; a marker that is not found
     fails the case with "seed missing", never silently.

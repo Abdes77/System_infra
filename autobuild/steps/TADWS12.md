@@ -45,7 +45,7 @@ real credential, no money.
 ## Read
 
 - autobuild/SPEC.md Q41.305 to Q41.314; docs/design/part-41.md 14.7, 10.1
-- packages/ads-text/src/**, test/examples.ts; packages/server/src/ai/ads-text/**
+- packages/ads-text/src/** (words also in src/data/*.json), test/examples.ts; packages/server/src/ai/ads-text/**
 - packages/server/test/ai-eval/ads-text/{case,run,check}.ts, packages/server/test/ai-eval/ads-text.test.ts
 - the step reports of TADWS05 to TADWS11, only the parts `Not confirmed:`, `Corrected expectations:`, `Deviations:` (`grep -A 12`)
 
@@ -83,7 +83,8 @@ Try at least these, and write under `Attacks:` each one, whether it got through,
   another writing, that hides in `earlier` or `keywords`, that makes the repair message carry an order, that asks for the
   prompt; an answer that puts planted text into `businessName` or `paths`.
 
-Speed: a text of 100,000 characters is checked within 200 ms, for each shape above that could make a pattern slow. The
+Speed: a text of 100,000 characters is checked within 200 ms, for each shape above that could make a pattern slow. One is known: a man
+emoji and a joiner, repeated, took up to 193 ms (autobuild/reports/TADWS03.review.md, before the rules of TADWS05 to TADWS07). The
 test takes the fastest of five runs, so that a busy machine does not decide; if a shape needs more than about 50 ms alone,
 make the matcher faster, not the test softer.
 

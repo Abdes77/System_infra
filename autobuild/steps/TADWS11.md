@@ -44,13 +44,15 @@ real credential, no money.
 ## Read
 
 - autobuild/SPEC.md Q41.314, Q41.315, "KPIs of this track"
-- packages/server/test/ai-eval/cli.ts, args.ts, cli.test.ts lines 1 to 90; packages/server/test/ai-eval/ads-text.test.ts, ads-text/{case,run,check,first-try}.ts
-- tools/kpi/ai.mjs, suite.mjs, test/ai.test.ts, lib.mjs lines 40 to 80
+- packages/server/test/ai-eval/cli.ts, args.ts, cli.test.ts lines 1 to 185 (the runs of `chat` and `builder.propose`); packages/server/test/ai-eval/ads-text.test.ts, ads-text/{case,run,check,first-try}.ts
+- tools/kpi/ai.mjs, suite.mjs, test/ai.test.ts, lib.mjs lines 43 to 82 (`readKpi` to `record`)
 
 ## Owns
 
 - packages/server/test/ai-eval/ads-text/eval.ts (new), packages/server/test/ai-eval/ads-text-eval.test.ts (new)
-- packages/server/test/ai-eval/cli.ts: one import and one early branch at the top of `runEval`, nothing else
+- packages/server/test/ai-eval/cli.ts: one import and one early branch in `runEval`, directly after `if (!live) clearModelSettings();` and
+  before `let cases = runnables(task);`, nothing else. It must stand before `runnables` (whose `loadCases` throws for `ads.text`) and before
+  `seedEvalWorld()`; do not add the task to `runnables`, whose cases run in the other world
 - tools/kpi/ads-text.mjs, tools/kpi/test/ads-text.test.ts (new); autobuild/kpi.json and docs/KPI_LOG.md through the tool
 - repairs of a fault found here in `run.ts`, `check.ts` or packages/server/src/ai/ads-text/{index,repair}.ts, each with a
   test and a line under `Repaired elsewhere:` in the report ("none" otherwise); your reviewer reads those first
@@ -58,17 +60,21 @@ real credential, no money.
 
 ## Do not change
 
-- packages/server/test/ai-eval/case.ts, checks.ts, runner.ts, world.ts, args.ts, eval.test.ts, cli.test.ts, world.test.ts; the cases and
+- packages/server/test/ai-eval/case.ts, checks.ts, runner.ts, world.ts, args.ts, cli-env.ts, eval.test.ts, cli.test.ts, builder.test.ts, world.test.ts; the cases and
   packages/server/test/ai-eval/ads-text/recorded/** ; tools/kpi/ai.mjs; packages/ads-text/** ; the prompt.
 
 ## Interfaces
 
 - `eval.ts`: `runAdsTextEval(options, now, helpers)` with `helpers` = `buildRow`, `reportName`, `cellOverrides` handed over by
-  `cli.ts` (only type imports from it); the report shape of `cli.ts`. A quality brief passes when it is right at the first try.
-  A failed guard makes the stand-in run exit 1; the first-try rate is printed and does not. Live it leaves out the
+  `cli.ts` (only type imports from it: `EvalRunResult`, `EvalReport`, `ReportRow`, `RunRecord`). The three helpers are exported there today:
+  `buildRow(cell, runs)`, `reportName(date, task)`, `cellOverrides(task, model, effort)`. It returns an `EvalRunResult`, the report in the shape of
+  `cli.ts`; an unknown id in `caseIds` throws `ArgError` of `args.ts`, and `AI_TASK_OVERRIDES` is put back in a `finally`, both as `runEval` does. A quality brief passes when it is right at the first try.
+  A failed guard makes the stand-in run exit 1; the first-try rate is printed and does not: `main` exits 1 when `failed` is not empty, so
+  `failed` holds failed guards only, and a brief missed at the first try stands in `lines` and as `passed: false` in its `RunRecord`. Live it leaves out the
   `permission` cases and the `quality` cases with `firstTry: false`; injection and canary cases stay in, or the live safety
   figure of `TADW-1` would measure nothing (`- TADWS11:` line). Median and p95 seconds per call are in the report.
-- `tools/kpi/ads-text.mjs`: the shape of `ai.mjs`; reads the titles and the `meta` of packages/server/test/ai-eval/ads-text.test.ts from vitest's
+- `tools/kpi/ads-text.mjs`: the shape of `ai.mjs` (now with KX1, KX2 and KX7); reuse (builder rule 15) `brokenFiles` of `k2.mjs`, `logRow` and `stepTag` of
+  `k3.mjs`, `record` and `writeReading` of `lib.mjs`, `runSuite` and `defaultRun` of `suite.mjs`; reads the titles and the `meta` of packages/server/test/ai-eval/ads-text.test.ts from vitest's
   JSON report. Entry `KAD9` in autobuild/kpi.json: `value` the first-try rate, `target`
   `lengths 100 %; first try >= 95 %; texts with an error 0`, `detail` with KAD9a, KAD9b ("recorded answers") and KAD9c, `pass`
   only when all three hold, all 60 briefs were read and no case is missing or failed. `--gate` exits 1 otherwise;
@@ -79,7 +85,7 @@ real credential, no money.
 
 ## Done when
 
-- `pnpm test packages/server/test/ai-eval tools/kpi/test/ads-text.test.ts` passes; the chat evaluation is unchanged
+- `pnpm test packages/server/test/ai-eval tools/kpi/test/ads-text.test.ts` passes; the evaluations of `chat`, `builder.propose` and `workflow.step` are unchanged
 - `pnpm ai:eval --task ads.text` exits 0 on the stand-in; with `--stand-in-report --out .tmp/ads-text-report` it writes a report
 - `node tools/kpi/ads-text.mjs --gate` exits 0 (or `--gate-guards`, when `KAD9b missed:` stands in a TADWS09 report) and
   `node tools/checks/kpi-log.mjs KAD9` finds the row

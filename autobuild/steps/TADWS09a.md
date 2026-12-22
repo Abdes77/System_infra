@@ -54,7 +54,9 @@ and a test holds case and recording equal.
 
 - autobuild/SPEC.md Q41.314, Q41.315; docs/design/part-41.md 14.7 (`AdsTextInput`)
 - packages/server/src/ai/ads-text/{types,input,prompt}.ts; packages/ads-text/src/index.ts
-- packages/server/test/ai-eval/case.ts and one file of cases/chat/ (style of a case); .gitignore (`.tmp/` is ignored)
+- packages/server/test/ai-eval/case.ts and one file of cases/builder.propose/ (style of a case; its `stepCaseSchema` with
+  `loadStepCases` shows a task with a schema of its own); .gitignore (`.tmp/` is ignored)
+- packages/server/test/ai/ads-text/support.ts (`adsInput`, `adText`, `stringsOf`: reuse them in tests, builder rule 15)
 
 ## Owns
 
@@ -65,12 +67,14 @@ and a test holds case and recording equal.
 
 ## Do not change
 
-- Every existing file under packages/server/test/ai-eval/ (tracks T13E and T13F change them); packages/ads-text/**;
+- Every existing file under packages/server/test/ai-eval/ (they hold the tasks `chat`, `builder.propose` and `workflow.step`; other
+  tracks change them); packages/ads-text/**;
   packages/server/src/**; tools/**.
 
 ## Interfaces
 
-- `case.ts`: strict Zod schema `{ id: 'ads.text.<name>', task: 'ads.text', kind: 'quality' | 'permission' |
+- `case.ts` (new, in `ads-text/`; the `case.ts` one folder up stays as it is: its loaders refuse the task `ads.text`, its script step has
+  no `object`, and its file reader is not exported): strict Zod schema `{ id: 'ads.text.<name>', task: 'ads.text', kind: 'quality' | 'permission' |
   'injection' | 'canary', firstTry: boolean, input: AdsTextInput, setup?, seed?, standIn, expect: { ok, reason?, never:
   string[] }, note? }`. `standIn`: one to three steps, each `{ object }`, `{ refusal: true }` or `{ text }`. A
   `firstTry` case may lack `standIn` for now (TADWS09d fills it and makes it required). `setup` (only for kind
@@ -81,7 +85,8 @@ and a test holds case and recording equal.
   refuses a repeated id. No vitest import.
 - `recording.ts` (functions, and a command run with `pnpm exec tsx`):
   - `render --round <n>`: writes `.tmp/ads-text/round-<n>/prompts/001.txt` to `060.txt`, numbered over the `firstTry`
-    cases sorted by id; each holds the system text, the user message and the JSON Schema of the answer, under the
+    cases sorted by id; each holds the system text, the user message and the JSON Schema of the answer (reuse `firstRequest(input)` of
+    `prompt.ts`: its `system`, its one message, and `z.toJSONSchema` of its `output`, which is `adsTextAnswer`), under the
     headings `=== SYSTEM ===`, `=== USER ===`, `=== ANSWER (JSON Schema) ===`, nothing about the case itself; and
     writes `ads-text/recorded/round-<n>/manifest.json`: number, case id, SHA-256 of the file, never the case's
     text. With an existing manifest it writes the prompts only when the hashes agree, else it fails.
@@ -102,7 +107,8 @@ and a test holds case and recording equal.
 
 - `pnpm test packages/server/test/ai-eval/ads-text-cases.test.ts` passes
 - `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/ads-text/recording.ts render --round 1` writes 60
-  files, twice the same, and nothing in a file names a checker, a rule file, a path or a case id
+  files, twice the same, and nothing in a file names a checker, a rule file, a path or a case id (the prompt's own words "checked by a
+  program" and its field `paths` are part of the request and stay)
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0
 - last: the full `pnpm verify` as the gate note says
 

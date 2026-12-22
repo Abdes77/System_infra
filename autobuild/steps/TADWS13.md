@@ -36,7 +36,7 @@ Stop every process you started. Lint also checks the format of JSON files:
 `pnpm exec biome check --write <your folders>`.
 
 The gate also runs `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`, `pnpm kpi:ai --gate`
-and `pnpm kpi:k6 --gate`: leave those to it. The `verify` suite of `pnpm accept:run` is left out, because its 1,000 s run out on
+(KX1, KX2 and, since the merge of main, KX7) and `pnpm kpi:k6 --gate`: leave those to it. The `verify` suite of `pnpm accept:run` is left out, because its 1,000 s run out on
 time alone here; your full run stands for it, and the track session runs `pnpm verify` again at closing.
 
 ## Outcome
@@ -73,7 +73,10 @@ Run (`pg_ctlcluster 16 main start` first) and report under these headings:
    finds, with that step's own checks, and keeps this step under its id. The subagent that edits the plan or the briefs runs
    on opus at high, never on fable.
 2. `Before (branch start):` the entries `K6`, `KX1`, `KX2` of `autobuild/kpi.json` at the commit before the first step:
-   `git show "$(git log --format=%H --grep='^TADWS01: ' | tail -n 1)^:autobuild/kpi.json"`.
+   `git show "$(git log --format=%H --grep='^TADWS01: ' | tail -n 1)^:autobuild/kpi.json"`. Beside them the same entries as `main` had them
+   when it was merged into this branch: `git show 1071cf86:autobuild/kpi.json`. That merge brought T13E: more cases in KX1 and KX2, a new
+   reading KX7 (builder proposals), a larger shell. What lies between the two is main's, not this track's; name both and hide no
+   worsening.
 3. `Example set:` the figures of `.tmp/ads-text-examples.json` after `pnpm test packages/ads-text`.
 4. `KAD9:` `node tools/kpi/ads-text.mjs --gate` (or `--gate-guards`, when `KAD9b missed:` stands in a TADWS09 report; then say
    "missed"); the three figures, "recorded answers", the number of rounds.

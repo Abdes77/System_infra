@@ -46,17 +46,18 @@ real credential, no money.
 
 - autobuild/SPEC.md Q41.312, Q41.313, "Decisions taken by default"; docs/design/part-41.md 14.7, 10.1
 - packages/server/src/ai/ads-text/{types,input,prompt}.ts; packages/ads-text/src/index.ts, src/types.ts
-- packages/server/src/adapters/model.ts (`askModel`, `runTurn`, `sdkTurn`, `providerFailure`, `ModelUnavailableError`,
-  the stand-in), src/knowledge/extract.ts lines 90 to 125 and 500 to 550, src/inbox/ai/model.ts, src/ai/usage.ts,
+- packages/server/src/adapters/model.ts (`AskModelInput`, `ModelUnavailableError`, the stand-in, `providerFailure`, `declinedStructured`,
+  `sdkTurn`, `runTurn`, `askModel`: lines 99 to 240, 240 to 378, 459 to 590 and 707 to 792; not `runModelSteps` below them),
+  src/knowledge/extract.ts lines 85 to 105 and 497 to 545, src/inbox/ai/model.ts, src/ai/usage.ts,
   src/ai/route.ts, src/ai-limit.ts, src/usage.ts, src/middleware/tenant-state.ts
-- packages/server/test/knowledge/extract.test.ts lines 180 to 260 (`runtimeWith`, hooks), test/ai/route-refusal.test.ts
+- packages/server/test/knowledge/extract.test.ts lines 175 to 240 (`runtimeWith`, hooks), test/ai/route-refusal.test.ts
   lines 1 to 130 (a stubbed provider)
 - packages/server/test/ai-eval/ads-text/run.ts, check.ts, first-try.ts; packages/server/test/ai-eval/eval.test.ts
 
 ## Owns
 
 - packages/server/src/ai/ads-text/index.ts, repair.ts (new); packages/server/test/ai/ads-text/write.test.ts and
-  helpers beside it; packages/server/test/ai-eval/ads-text.test.ts (new)
+  helpers beside it (`support.ts` there has `adsInput`, `adText`, `stringsOf`: reuse them, add to it); packages/server/test/ai-eval/ads-text.test.ts (new)
 - repairs of a fault found here, each with a test and a line under `Repaired elsewhere:` in the report: `run.ts`, `check.ts`;
   packages/ads-text/** with a named example; `input.ts`
 - a scripted case whose expectation contradicts the spec, listed with the sentence of the spec under
@@ -72,20 +73,24 @@ real credential, no money.
 ## Existing code first (builder rule 14)
 
 The model call, structured answer and errors are the AI SDK's through `askModel`; allowance, route, usage and runtime
-are the modules above. The bounded repair of Q41.312 is this feature's own rule, not an agent loop: at most three
+are the modules above. From TADWS08 reuse (builder rule 15) `firstRequest(input)` (the whole first call; add `route`, `timeoutMs`, `maxRetries`),
+`adsTextAnswer`, `businessNameOf` and `boundedInput`. The bounded repair of Q41.312 is this feature's own rule, not an agent loop: at most three
 calls of `askModel`, `maxRetries: 0`.
 
 ## Interfaces
 
 - `writeAdTexts(db, actor, input)` as in design 14.7, in the points of Q41.312, in that order. Points that need care:
-  - The checks that need no model ask the checker itself (an empty text gives `not_supported` and `political`), and
+  - The checks that need no model ask the checker itself (an empty text gives `not_supported` and `political`; it gives `too_few` as
+    well, which says nothing here), and
     `businessNameOf` settles the name: both before the runtime is read, a request is counted or a model is asked. A name
     that is not ok gives `not_valid` with its issues.
   - The name stands in every text before it is checked, so no issue of `businessName` can arise later; should one, it is
     never sent to a repair: the text counts as failed.
-  - The checker judges with the caller's uncut `facts`; the model gets `boundedInput(input)`.
+  - The checker and `businessNameOf` get the caller's uncut input; the model gets `boundedInput(input)`, which `firstRequest` applies itself.
   - An answer without `object`, or one that `adsTextAnswer` refuses, or stop `max_tokens`, is a failed try; the repair
     message then says the shape was wrong and asks for all texts. An assistant message is never empty.
+  - A live refusal that wrote some text arrives as a turn with stop `refusal`, not as an error (`declinedStructured`).
+  - `ModelUnavailableError` has `usage` and `tokens` (a declined first ask whose fallback failed): count them.
   - `NoObjectGeneratedError` carries `usage`; map it to the figures `countModelUsage` takes (the adapter's `usageOf` is
     not exported and that file is not edited).
   - The user message of repair n starts with the marker `<repair n>` (n is 1 or 2), which no input can write because `<` is

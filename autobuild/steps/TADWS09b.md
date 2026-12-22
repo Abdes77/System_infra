@@ -47,7 +47,8 @@ real credential, no money.
 - autobuild/SPEC.md Q41.312, Q41.313, Q41.314; docs/design/part-41.md 14.7, 10.1
 - packages/server/test/ai-eval/ads-text/case.ts, packages/server/test/ai-eval/ads-text-cases.test.ts, three files of cases/ads.text/
 - packages/server/src/ai/ads-text/{types,input,prompt}.ts; packages/ads-text/src/index.ts
-- packages/server/src/adapters/model.ts lines 180 to 330 (what the stand-in does with `object`, `text`, `refusal`)
+- packages/server/src/adapters/model.ts, the section `// ---------- stand-in ----------` (lines 240 to 378, `MockStep` to `mockTurn`: what
+  the stand-in does with `object`, `text`, `refusal`)
 
 ## Owns
 
