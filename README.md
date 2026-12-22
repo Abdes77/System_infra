@@ -68,12 +68,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Held by the owner
 
-- TINB4: order 6
 - TINT: order 5
 - TINT2: order 5
-- TKNW2: order 6
-- TSCH2: order 6
-- part:39: order 6
 
 ## Part numbers given out
 
