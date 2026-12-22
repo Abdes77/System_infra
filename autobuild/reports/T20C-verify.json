@@ -39,5 +39,33 @@
     "failed": [],
     "changedWhileRunning": false,
     "code": "7cb3ee4d0388298ee9ca49ce6d58dcd2dd2d59e8e5aeb99a5a086febc01ddb9e"
+  },
+  {
+    "run": 4,
+    "step": "T20CS02",
+    "at": "2026-12-22T19:06:28.938Z",
+    "pid": 14263,
+    "seconds": 1948,
+    "exit": 1,
+    "testFiles": 1525,
+    "passed": 57589,
+    "failed": [
+      "apps/client/test/page-data-settings.test.tsx"
+    ],
+    "changedWhileRunning": false,
+    "code": "4d45361c9bcb15a356e8f54ab17a131365a01d65beefade7ca45b68c01794aeb"
+  },
+  {
+    "run": 5,
+    "step": "T20CS02",
+    "at": "2026-12-22T19:39:44.768Z",
+    "pid": 9681,
+    "seconds": 1719,
+    "exit": 0,
+    "testFiles": 1525,
+    "passed": 57601,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "4d45361c9bcb15a356e8f54ab17a131365a01d65beefade7ca45b68c01794aeb"
   }
 ]
