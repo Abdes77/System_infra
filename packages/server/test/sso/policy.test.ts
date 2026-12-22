@@ -398,6 +398,28 @@ describe('a new session', () => {
     expect((await signInAs(sales.email, APP_HOST)).userId).toBe(sales.userId);
   });
 
+  it('by the emailed code, for a person who is new or has an authenticator: refused too', async () => {
+    await store(ws);
+    const email = `${unique('new')}@${DOMAIN}`;
+    expect(await byCode(email)).toMatchObject({ status: 403, body: { code: 'sso_required' } });
+    const { viewer } = ws.members;
+    const enrolled = (on: boolean) =>
+      sql('update auth."user" set two_factor_enabled = $2 where id = $1::uuid', [
+        viewer.userId,
+        on,
+      ]);
+    await enrolled(true);
+    try {
+      expect(await byCode(viewer.email)).toMatchObject({
+        status: 403,
+        body: { code: 'sso_required' },
+      });
+    } finally {
+      await enrolled(false);
+    }
+    expect(await sessionsAt(viewer.userId, ws)).toBe(0);
+  });
+
   it('a connection switched off locks nobody out', async () => {
     await store(ws);
     expect((await byCode(ws.members.sales.email)).status).toBe(403);
@@ -573,6 +595,19 @@ describe('signin.policyGet and signin.policySet', () => {
       }
     }
     expect((await get()).version).toBe(0);
+  });
+
+  it('no_method for a break-glass member while sso is the only method', async () => {
+    const { admin } = ws.members;
+    await setOwnSession(admin.session, ['sso']);
+    const only = policy({ methods: ['sso'], ssoRequired: true });
+    const breakGlassUserId = ws.mover.userId;
+    expect(await issuesOf({ ...only, breakGlassUserId })).toEqual([
+      { path: 'policy.breakGlassUserId', code: 'no_method' },
+    ]);
+    // Nobody is named, or the emailed code is there for them.
+    expect((await set(only, true)).status).toBe(200);
+    expect((await set(policy({ ssoRequired: true, breakGlassUserId }), true)).status).toBe(200);
   });
 
   it('own_session: an admin of the verified domain needs sso, or to be the break-glass member', async () => {

@@ -49,6 +49,7 @@ import {
   tenantContext,
   type UserInfo,
 } from '../middleware/context.ts';
+import { SSO_METHOD } from '../sso/connections.ts';
 import { verifiedDomains } from '../sso/domains.ts';
 import { impl } from './base.ts';
 
@@ -202,7 +203,8 @@ const whole = (value: number, [min, max]: readonly [number, number]): boolean =>
  * and R-B), `second_factor_unavailable` (`required` while nobody could give a second factor: no
  * `totp` deployed and no passkey accepted), `limits` (outside the ranges of design 3.4, an idle limit longer than the total),
  * `sso_unavailable` (company sign-on required without `signin.sso`, an active connection or a
- * verified domain).
+ * verified domain). `no_method` also for a break-glass member while `sso` is the only method: the
+ * exemption would leave them no way in when the company's identity provider is down.
  */
 export function policyIssues(
   policy: PolicyInput,
@@ -244,6 +246,10 @@ export function policyIssues(
   }
   if (policy.ssoRequired && !available.ssoRequired) {
     issues.push({ path: 'policy.ssoRequired', code: 'sso_unavailable' });
+  }
+  const ssoOnly = methods.length > 0 && methods.every((m) => m === SSO_METHOD);
+  if (policy.ssoRequired && policy.breakGlassUserId !== null && ssoOnly) {
+    issues.push({ path: 'policy.breakGlassUserId', code: 'no_method' });
   }
   return issues;
 }
