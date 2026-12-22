@@ -10,7 +10,7 @@ import { TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import {
   LOCAL_UPLOAD_PATH,
   localObjectStore,
@@ -32,7 +32,13 @@ import {
   settingsRefusalStage,
 } from './middleware/common.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
-import { errorResponse, fail, internalError, tenantBusyResponse } from './middleware/errors.ts';
+import {
+  errorResponse,
+  fail,
+  internalError,
+  tenantBusyResponse,
+  tooLarge,
+} from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
@@ -53,6 +59,7 @@ import {
 } from './middleware/workspace.ts';
 import { procedures } from './procedures/index.ts';
 import { type RouteModule, routes } from './routes/index.ts';
+import { errorAnswer, SCIM_BODY_BYTES, SCIM_PATH, scimTooLarge } from './scim/errors.ts';
 import { SAML_ACS_BODY_BYTES, SAML_ACS_PATH } from './sso/saml.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
@@ -130,14 +137,21 @@ const isLocalUpload = (method: string, path: string): boolean =>
 
 /**
  * No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB, a SAML
- * answer 256 KB.
+ * answer 256 KB, a SCIM request 1 MB.
  */
 function bodyLimitOf(method: string, path: string): number {
   if (IMPORT_PATHS.has(path)) return IMPORT_BODY_BYTES;
   if (isLocalUpload(method, path)) return MAX_ATTACHMENT_BYTES;
   if (path === SAML_ACS_PATH) return SAML_ACS_BODY_BYTES;
+  if (path.startsWith(`${SCIM_PATH}/`)) return SCIM_BODY_BYTES;
   return MAX_BODY_BYTES;
 }
+
+/** The answer past `bodyLimitOf`: a directory gets SCIM's error shape. */
+const bodyTooLarge = (c: Context<AppEnv>): Response =>
+  c.req.path.startsWith(`${SCIM_PATH}/`)
+    ? errorAnswer(scimTooLarge())
+    : tooLarge(c.get('requestId'));
 
 /**
  * The sign-in instance of an app: on the workspace's address one made for that alias (design part
@@ -191,7 +205,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   if (alias) app.use('*', otherHostRefusal(alias));
   // State-changing calls started from another hostname are refused before anything runs (F-08).
   app.use('/api/*', originStage(ORIGIN_EXEMPT_ROUTES));
-  app.use('/api/*', bodyLimitStage(bodyLimitOf));
+  app.use('/api/*', bodyLimitStage(bodyLimitOf, bodyTooLarge));
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     // The cap on database work refused a transaction of a route outside `/api/rpc` (design part

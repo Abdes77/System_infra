@@ -73,14 +73,17 @@ function privately(c: Ctx): void {
   c.header('referrer-policy', 'no-referrer');
 }
 
-function contextOf(c: Ctx, tenant: TenantInfo): SsoContext {
-  // Hosted, always https and no port, as `connectionView` shows it; a plain-http local stack keeps
-  // the origin of the request.
-  const origin = secureCookies()
-    ? `https://${normaliseHost(tenant.host)}`
-    : new URL(c.req.url).origin;
-  return { tenantId: tenant.id, origin };
-}
+/**
+ * The origin of the tenant's address of this request. Hosted, always https and no port, as
+ * `connectionView` shows it; a plain-http local stack keeps the origin of the request.
+ */
+export const tenantOrigin = (c: Ctx, tenant: TenantInfo): string =>
+  secureCookies() ? `https://${normaliseHost(tenant.host)}` : new URL(c.req.url).origin;
+
+const contextOf = (c: Ctx, tenant: TenantInfo): SsoContext => ({
+  tenantId: tenant.id,
+  origin: tenantOrigin(c, tenant),
+});
 
 /** The longest detail of a refusal in the log. */
 const LOG_MAX = 500;

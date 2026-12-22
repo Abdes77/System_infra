@@ -93,16 +93,17 @@ export function originStage(exempt: ReadonlySet<string> = new Set()): Middleware
 
 /**
  * No body of more than `maxSizeOf(method, path)` bytes is read (F-09); a longer one is answered
- * `tooLarge`. One limiter is made per size.
+ * by `answer` (default `tooLarge`). One limiter is made per size.
  */
 export function bodyLimitStage(
   maxSizeOf: (method: string, path: string) => number,
+  answer: (c: Context<AppEnv>) => Response = (c) => tooLarge(c.get('requestId')),
 ): MiddlewareHandler<AppEnv> {
   const limiters = new Map<number, MiddlewareHandler<AppEnv>>();
   const limiterOf = (maxSize: number): MiddlewareHandler<AppEnv> => {
     let limiter = limiters.get(maxSize);
     if (!limiter) {
-      limiter = bodyLimit({ maxSize, onError: (c) => tooLarge(c.get('requestId')) });
+      limiter = bodyLimit({ maxSize, onError: answer });
       limiters.set(maxSize, limiter);
     }
     return limiter;

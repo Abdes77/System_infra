@@ -741,6 +741,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    (docs) and https://github.com/node-saml/node-saml (README), then run
    `pnpm test packages/server/test/sso/sso-library-facts.test.ts`.
    - Confirm: the names match and the command passes.
+9.T12E-2 (from T12ES12a, track T12E) **Check the SCIM requests against the directories' documentation.** The
+   requests of Entra ID and Okta in `packages/server/test/scim/protocol.test.ts` were written from memory: the
+   build could reach neither vendor's documentation (GitHub refused the repository, other hosts are closed).
+   Compare the bodies, filters and both patch styles with Microsoft's "Develop and plan provisioning for a SCIM
+   endpoint" and Okta's "SCIM 2.0 protocol reference", correct what differs, then run
+   `pnpm test packages/server/test/scim/protocol.test.ts`.
+   - Confirm: the requests match and the command passes.
 
 ## 10. CI workflow
 

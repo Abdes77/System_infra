@@ -1,0 +1,233 @@
+// `/api/scim/v2/*`: the SCIM 2.0 server the tenant's directory (Entra ID, Okta) writes its people to
+// (docs/design/part-12.md 2.21; RFC 7644; step T12ES12a), on a workspace's own host while the tenant
+// holds `signin.scim`. The design's `/scim/v2` lives under `/api`, where every stage of the app is.
+//
+// Every path, discovery included, passes `gate` first, in this order:
+// 1. an address with too many `401` answers on this host is refused (`429`), before any database read;
+// 2. no tenant of this host, or one without the feature: `404`, as for a path that does not exist;
+// 3. a bearer token of this tenant that is not revoked, else `401`; its use is noted;
+// 4. the tenant's budget of requests a minute (`429`). Only requests with a valid token reach it, so a
+//    flood of bad tokens never spends it.
+//
+// The answers and the error shape are ../scim/errors.ts; the resource is ../scim/users.ts. A body
+// over 1 MB is refused by the app's body limit (../app.ts).
+import { getTenantDb, TenantBusyError } from '@erp/db';
+import type { Context } from 'hono';
+import { policyFeatures, signinDeps } from '../auth/index.ts';
+import type { AppEnv } from '../middleware/context.ts';
+import { fail } from '../middleware/errors.ts';
+import { createMemoryRateLimiter, failedAuthLimiter } from '../middleware/route-limiter.ts';
+import { resourceTypes, schemas, serviceProviderConfig } from '../scim/discovery.ts';
+import {
+  errorAnswer,
+  invalidSyntax,
+  notFound,
+  SCIM_CONTENT_TYPE,
+  SCIM_PATH,
+  ScimError,
+  scimAnswer,
+  tooManyScimRequests,
+  unauthorized,
+} from '../scim/errors.ts';
+import { listResponse, pageOf } from '../scim/list.ts';
+import { findScimToken, touchScimToken } from '../scim/tokens.ts';
+import {
+  createUser,
+  type DirectoryUser,
+  deleteUser,
+  etagOf,
+  getUser,
+  listUsers,
+  locationOf,
+  patchUser,
+  replaceUser,
+  type ScimContext,
+  type UserHooks,
+  userHooks,
+  userResource,
+} from '../scim/users.ts';
+import { FEATURE_SCIM } from '../sso/features.ts';
+import { ownTenant, tenantOrigin } from './sso.ts';
+import type { RouteModule } from './types.ts';
+
+/** Requests with a valid token one tenant may make in a minute, per process. */
+export const SCIM_REQUESTS_PER_MINUTE = 600;
+/** `401` answers one address gets in a minute on one host, per process, before it gets `429`. */
+export const SCIM_FAILURES_PER_MINUTE = 60;
+
+/** The token of the `Authorization` header (RFC 6750 section 2.1), or null. */
+const bearerOf = (header: string | undefined): string | null =>
+  /^Bearer +([\w.~+/-]+=*) *$/i.exec(header ?? '')?.[1] ?? null;
+
+/** The JSON of the body; throws `invalidSyntax`. */
+async function bodyOf(c: Context<AppEnv>): Promise<unknown> {
+  const type = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
+  if (type !== SCIM_CONTENT_TYPE && type !== 'application/json') {
+    throw invalidSyntax(`The content type must be ${SCIM_CONTENT_TYPE} or application/json`);
+  }
+  const text = await c.req.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw invalidSyntax('The body is not JSON');
+  }
+}
+
+/** What a request that passed the gate works with. */
+interface Request extends ScimContext {
+  /** The address of the SCIM server on this host. */
+  base: string;
+}
+
+type Handler = (c: Context<AppEnv>, request: Request) => Promise<Response> | Response;
+
+export interface ScimRouteOptions {
+  /** The clock of the tenants' budget. */
+  now?: () => number;
+  hooks?: UserHooks;
+}
+
+/** The route module; `scimRoute` is the one of the app. */
+export function scimRouteWith({ now, hooks = userHooks }: ScimRouteOptions = {}): RouteModule {
+  return {
+    name: 'scim',
+    stage: 'host',
+    mount(app, deps) {
+      const auth = deps?.auth;
+      const budget = createMemoryRateLimiter({
+        max: SCIM_REQUESTS_PER_MINUTE,
+        ...(now ? { now } : {}),
+      });
+
+      /** Steps 2 to 4 of the gate; null: the path does not exist here. */
+      async function gate(c: Context<AppEnv>): Promise<Request | null> {
+        const tenant = await ownTenant(c.get('host'));
+        if (!tenant) return null;
+        const features = await policyFeatures(tenant.id, signinDeps(auth));
+        if (!features.includes(FEATURE_SCIM)) return null;
+        const bearer = bearerOf(c.req.header('authorization'));
+        const token = bearer === null ? null : await findScimToken(tenant.id, bearer);
+        if (!token) throw unauthorized();
+        const db = getTenantDb(tenant.id);
+        await touchScimToken(db, token.id, new Date());
+        const { allowed, retryAfterSeconds } = budget.hit(tenant.id);
+        if (!allowed) throw tooManyScimRequests(retryAfterSeconds);
+        const base = `${tenantOrigin(c, tenant)}${SCIM_PATH}`;
+        return { db, tokenId: token.id, auth, hooks, base };
+      }
+
+      /** Every handler runs behind the gate and answers a refusal in SCIM's shape. */
+      const guarded =
+        (handler: Handler) =>
+        async (c: Context<AppEnv>): Promise<Response> => {
+          try {
+            const request = await gate(c);
+            return request ? await handler(c, request) : fail(c, 'NOT_FOUND');
+          } catch (error) {
+            if (error instanceof ScimError) return errorAnswer(error);
+            // The cap on database work (docs/contracts/tenancy.md §4.1); anything else is the app's.
+            if (error instanceof TenantBusyError) {
+              return errorAnswer(tooManyScimRequests(error.retryAfterSeconds));
+            }
+            throw error;
+          }
+        };
+
+      const answerUser = (user: DirectoryUser, base: string, status = 200): Response =>
+        scimAnswer(userResource(user, base), status, {
+          etag: etagOf(user),
+          ...(status === 201 ? { location: locationOf(base, user.id) } : {}),
+        });
+      const idOf = (c: Context<AppEnv>): string => c.req.param('id') ?? '';
+      const ifMatchOf = (c: Context<AppEnv>): string | undefined => c.req.header('if-match');
+      /** One of a discovery list, by its id. */
+      const oneOf = (list: readonly { id: string }[], id: string): Response => {
+        const found = list.find((item) => item.id.toLowerCase() === id.toLowerCase());
+        if (!found) throw notFound();
+        return scimAnswer(found);
+      };
+
+      app.use(
+        `${SCIM_PATH}/*`,
+        failedAuthLimiter({
+          max: SCIM_FAILURES_PER_MINUTE,
+          windowSeconds: 60,
+          refuse: (_c, seconds) => errorAnswer(tooManyScimRequests(seconds)),
+        }),
+      );
+
+      app.get(
+        `${SCIM_PATH}/ServiceProviderConfig`,
+        guarded((_c, { base }) => scimAnswer(serviceProviderConfig(base))),
+      );
+      for (const [path, listOf] of [
+        ['ResourceTypes', resourceTypes],
+        ['Schemas', schemas],
+      ] as const) {
+        app.get(
+          `${SCIM_PATH}/${path}`,
+          guarded((_c, { base }) => {
+            const list = listOf(base);
+            return scimAnswer(listResponse(list, list.length));
+          }),
+        );
+        app.get(
+          `${SCIM_PATH}/${path}/:id`,
+          guarded((c, { base }) => oneOf(listOf(base), idOf(c))),
+        );
+      }
+
+      app.get(
+        `${SCIM_PATH}/Users`,
+        guarded(async (c, { db, base }) => {
+          const { filter, startIndex, count } = c.req.query();
+          const page = pageOf({ startIndex, count });
+          const { total, users } = await listUsers(db, filter, page);
+          const resources = users.map((user) => userResource(user, base));
+          return scimAnswer(listResponse(resources, total, page.startIndex));
+        }),
+      );
+      app.post(
+        `${SCIM_PATH}/Users`,
+        guarded(async (c, request) =>
+          answerUser(await createUser(request, await bodyOf(c)), request.base, 201),
+        ),
+      );
+      app.get(
+        `${SCIM_PATH}/Users/:id`,
+        guarded(async (c, { db, base }) => answerUser(await getUser(db, idOf(c)), base)),
+      );
+      app.put(
+        `${SCIM_PATH}/Users/:id`,
+        guarded(async (c, request) => {
+          const user = await replaceUser(request, idOf(c), await bodyOf(c), ifMatchOf(c));
+          return answerUser(user, request.base);
+        }),
+      );
+      app.patch(
+        `${SCIM_PATH}/Users/:id`,
+        guarded(async (c, request) => {
+          const user = await patchUser(request, idOf(c), await bodyOf(c), ifMatchOf(c));
+          return answerUser(user, request.base);
+        }),
+      );
+      app.delete(
+        `${SCIM_PATH}/Users/:id`,
+        guarded(async (c, request) => {
+          await deleteUser(request, idOf(c), ifMatchOf(c));
+          return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+        }),
+      );
+
+      // Every other path and method: also behind the gate.
+      app.all(
+        `${SCIM_PATH}/*`,
+        guarded(() => {
+          throw notFound();
+        }),
+      );
+    },
+  };
+}
+
+export const scimRoute: RouteModule = scimRouteWith();
