@@ -9,6 +9,7 @@ import { impl } from '../../src/procedures/base.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import type { RouteModule } from '../../src/routes/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import { rememberedSignIn } from './remembered-sign-in.ts';
 import { APP_HOST, allProcedures, closeTenant, lockTenant, seedPlan, unique } from './support.ts';
 
 // A test that starts an entry with `spawnSync` gives the child 60 s: a cold `tsx` start on a busy
@@ -327,7 +328,10 @@ describe('tenant state and features (items 6 and 7)', () => {
     const { host, tenant, owner } = await oneTenant();
     const session = await signInAs(owner, host);
     await lockTenant(tenant.tenantId);
-    const app = testApp();
+    // One member calls every procedure, and a refused call changes nothing: who the member is, is
+    // asked of the sign-in library once, not at each of the calls.
+    const signIn = rememberedSignIn();
+    const app = testApp({ auth: signIn.auth });
     const onTenant = allProcedures.filter((p) => p.meta.scope !== 'app');
     expect(onTenant.length).toBeGreaterThan(10);
     expect(onTenant.some((p) => p.name === 'records.list')).toBe(true);
@@ -335,6 +339,8 @@ describe('tenant state and features (items 6 and 7)', () => {
       const res = await app.as(session, host).call(p.name);
       if (p.meta.lockExempt) expect(res.status, p.name).not.toBe(402);
       else expect(res.status, p.name).toBe(402);
+      // A procedure marked lockExempt ran and may have changed the session: asked again after it.
+      if (p.meta.lockExempt) signIn.forget();
     }
     // The workspace still learns that it is locked.
     const me = await app.as(session, host).call('me.get');

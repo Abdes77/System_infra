@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setMockFixtures, setModelStepListenerForTests } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, COMPANY, DEAL } from '../procedures/support.ts';
+import { rememberedSignIn } from '../request-path/remembered-sign-in.ts';
 import { BUILDER_GRANT_SETS, type BuilderCase, evalCaseSchema, loadCases } from './case.ts';
 import { type BuilderOutcome, checkBuilderCase, kindsWithin, opsApplyClean } from './checks.ts';
 import { clearModelSettings, runBuilderCase } from './runner.ts';
@@ -15,7 +16,8 @@ import { type EvalWorld, seedEvalWorld } from './world.ts';
 
 const SEED_TIMEOUT_MS = 60_000;
 const cases = loadCases('builder.propose');
-const app = testApp();
+// The members' sessions never change here, so the sign-in library is asked about each only once.
+const app = testApp({ auth: rememberedSignIn().auth });
 let world: EvalWorld;
 
 beforeAll(async () => {

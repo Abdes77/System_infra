@@ -35,6 +35,7 @@ import type { RequestContext } from '../../src/middleware/context.ts';
 import { sinceProcedure } from '../../src/procedures/changes.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import { testApp } from '../../src/testing.ts';
+import { setLimits } from '../email/tenant-support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
   AMOUNT,
@@ -46,6 +47,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { rememberedSignIn } from '../request-path/remembered-sign-in.ts';
 
 // ---------- the counting wrapper ----------
 
@@ -121,6 +123,12 @@ const others: string[] = [];
 beforeAll(async () => {
   ws = await crmWorkspace();
   await overrideFeatures(ws.tenantId, { 'changes.feed': true });
+  // Limits above what the file asks for. Past the default ones (600 requests a minute of one
+  // user, four at a time) nothing is refused, but each poll over them writes `over.*` usage on
+  // one platform row, up to two writes a poll, all in line for that row (limits have their own
+  // tests, test/limits). A place at the front door is free a turn after its answer, so two rounds
+  // of polls may hold one.
+  await setLimits(ws.tenantId, { 'rate.user': 6_000, 'db.concurrent': 2 * PARALLEL });
 }, 60_000);
 afterAll(async () => {
   for (const id of others) await purgeTenant(id);
@@ -258,10 +266,15 @@ describe('changes.since from memory', () => {
 
       const statementsBefore = tenantStatements(ws.tenantId);
       const poolBefore = poolCalls();
-      // Ten polls at a time, as ten open tabs would; every answer is the memory answer.
+      // Ten polls at a time, as ten open tabs would; every answer is the memory answer. The polls
+      // that arrive together ask the sign-in library once who their one member is (each round asks
+      // again); that costs platform statements only, as the poll above without it has shown.
+      const signIn = rememberedSignIn();
+      const tabs = testApp({ auth: signIn.auth });
       for (let i = 0; i < POLLS; i += PARALLEL) {
+        signIn.forget();
         const answers = await Promise.all(
-          Array.from({ length: PARALLEL }, () => poll(app, admin, memory.cursor)),
+          Array.from({ length: PARALLEL }, () => poll(tabs, admin, memory.cursor)),
         );
         for (const answer of answers) expect(answer).toEqual(expected);
       }

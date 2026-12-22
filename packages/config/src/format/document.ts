@@ -254,13 +254,31 @@ export function documentIssues(doc: Record<string, unknown>): ConfigIssue[] {
   return issues.toArray();
 }
 
+/** The current form of each document `keepParsed` was given, once it passed the rules of §4.1. */
+const kept = new WeakMap<object, ConfigDoc | null>();
+
+/**
+ * Names a document that never changes (a published template version, §9.1): `parseConfigDoc` checks
+ * it once and then answers the same document again. One that fails is checked, and throws, each
+ * time. Never for a document that is still written to: a later change of it would not be checked.
+ */
+export function keepParsed(doc: unknown): void {
+  if (isPlain(doc) && !kept.has(doc)) kept.set(doc, null);
+}
+
 /**
  * configuration.md §11.3: `migrateConfigDoc`, then the format rules of §4.1. Throws
  * `ConfigFormatError`; the input is never changed.
  */
 export function parseConfigDoc(input: unknown): ConfigDoc {
+  const known = isPlain(input) ? kept.get(input) : undefined;
+  if (known) return known;
   const doc = migrateConfigDoc(input);
   const issues = documentIssues(doc as unknown as Record<string, unknown>);
   if (issues.length > 0) throw new ConfigFormatError(issues);
+  if (known === null) {
+    kept.set(input as object, doc);
+    kept.set(doc, doc);
+  }
   return doc;
 }

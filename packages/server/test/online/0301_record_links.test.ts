@@ -4,6 +4,9 @@
 // are known; the rows are then deleted (pre-T03 data) and the step must give back exactly those,
 // tenant by tenant, on both storage settings, after a stop, with a save in the middle of a page
 // (between the list read and the insert) and when run again.
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   backfillRecordLinks,
@@ -40,6 +43,19 @@ async function relink(s: Seeded, type: RecordTypeDef, id: string, ref: string, m
     expectedVersion: row.version,
     values: { [fieldOf(type, 'reference')]: ref, [fieldOf(type, 'many')]: many } as never,
   });
+}
+/**
+ * The step `id` as `pnpm db:online` loads it (`loadSteps`), from a directory that holds only a link
+ * to its file: the step directory itself would load every other step with all its packages too.
+ */
+async function loadStep(id: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'online-step-'));
+  try {
+    symlinkSync(resolve(__dirname, `../../../db/online/${id}.ts`), join(dir, `${id}.ts`));
+    return (await loadSteps(dir)).find((x) => x.id === id);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 const linesOf = (all: string[], id: string) => all.filter((l) => l.split(' ')[2] === id);
 
@@ -156,7 +172,7 @@ describe('the online step 0301_record_links', () => {
     expect(before).toHaveLength(15);
     expect(before).toEqual(await linksOfValues(p.s, p.schema));
     await makePreT03(p.s);
-    const step = (await loadSteps()).find((x) => x.id === '0301_record_links');
+    const step = await loadStep('0301_record_links');
     expect(step).toBeDefined();
     await step?.run({
       state: null,
