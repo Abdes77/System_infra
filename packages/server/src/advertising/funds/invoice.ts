@@ -318,6 +318,31 @@ export async function ensureInvoice(
   return invoice;
 }
 
+/**
+ * Whether the last answer of the bank was that the customer has to confirm. The row does not know it
+ * when the attempt died, or got no answer, before that was stored; Stripe keeps it on the payment.
+ */
+export async function isConfirmationAsked(
+  invoiceId: string,
+  deps: FundsDeps = {},
+): Promise<boolean> {
+  const { data } = await (deps.stripe ?? stripeClient()).invoicePayments.list({
+    invoice: invoiceId,
+    status: 'open',
+    limit: 100,
+    expand: ['data.payment.payment_intent'],
+  });
+  return data.some(({ payment: { payment_intent: intent } }) => {
+    if (!intent || typeof intent === 'string') return false;
+    const { status, last_payment_error: error } = intent;
+    return (
+      status === 'requires_action' ||
+      error?.code === 'authentication_required' ||
+      error?.decline_code === 'authentication_required'
+    );
+  });
+}
+
 /** `not_open` also when Stripe took the payment but does not have the money yet. */
 const outcomeOf = (invoice: Stripe.Invoice | null): PayOutcome =>
   invoice?.status === 'paid' ? { paid: true } : { paid: false, reason: 'not_open' };

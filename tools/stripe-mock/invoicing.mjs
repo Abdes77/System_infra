@@ -202,6 +202,8 @@ export function createInvoicing(core) {
     nextPayment: new Map(),
     /** The card that waits for the customer's confirmation, by invoice id. */
     confirmations: new Map(),
+    /** The last refusal of a card by invoice id: `{ type, code, decline_code }`. */
+    paymentErrors: new Map(),
   });
   let number = 0;
 
@@ -940,6 +942,7 @@ export function createInvoicing(core) {
   function markPaid(invoice, emit) {
     const at = now();
     state.confirmations.delete(invoice.id);
+    state.paymentErrors.delete(invoice.id);
     Object.assign(invoice, {
       amount_paid: invoice.amount_due,
       amount_remaining: 0,
@@ -961,15 +964,14 @@ export function createInvoicing(core) {
     const payment = openPaymentOf(invoice) ?? openPayment(invoice);
     if (plan?.fail) {
       state.confirmations.delete(invoice.id);
+      const error = { type: 'card_error', code: plan.fail, decline_code: plan.decline_code };
+      state.paymentErrors.set(invoice.id, error);
       emit('invoice.payment_failed', invoice);
-      throw fail(402, CARD_ERRORS[plan.fail], {
-        type: 'card_error',
-        code: plan.fail,
-        decline_code: plan.decline_code,
-      });
+      throw fail(402, CARD_ERRORS[plan.fail], error);
     }
     if (!present && (plan?.confirm || state.confirmations.get(invoice.id) === cardId)) {
       state.confirmations.set(invoice.id, cardId);
+      state.paymentErrors.delete(invoice.id);
       emit('invoice.payment_action_required', invoice);
       emit('invoice.payment_failed', invoice);
       throw fail(
@@ -1086,11 +1088,44 @@ export function createInvoicing(core) {
   }
 
   /**
+   * The PaymentIntent of a payment: https://docs.stripe.com/api/payment_intents/object,
+   * https://docs.stripe.com/payments/paymentintents/lifecycle and
+   * https://docs.stripe.com/billing/subscriptions/webhooks (read 2026-12-22): `requires_action`
+   * while the customer has to confirm; after a refusal `requires_payment_method` again, with
+   * `last_payment_error`.
+   */
+  function intentOf({ status, invoice, payment, ...entry }) {
+    const statusOf = {
+      paid: 'succeeded',
+      canceled: 'canceled',
+      open: state.confirmations.has(invoice) ? 'requires_action' : 'requires_payment_method',
+    };
+    const error = status === 'open' && state.paymentErrors.get(invoice);
+    return {
+      id: payment.payment_intent,
+      object: 'payment_intent',
+      amount: entry.amount_requested,
+      currency: entry.currency,
+      last_payment_error: error
+        ? {
+            type: error.type,
+            code: error.code,
+            ...(error.decline_code && { decline_code: error.decline_code }),
+          }
+        : null,
+      status: statusOf[status],
+    };
+  }
+
+  /**
    * GET /v1/invoice_payments?invoice=&payment[type]=payment_intent&payment[payment_intent]=&status=
-   * https://docs.stripe.com/api/invoice-payment/list (read 2026-12-22).
+   * https://docs.stripe.com/api/invoice-payment/list (read 2026-12-22). `expand[]` takes
+   * `data.payment.payment_intent` (https://docs.stripe.com/api/expanding_objects).
    */
   function listPayments(params) {
-    only(params, ['invoice', 'limit', 'payment', 'starting_after', 'status']);
+    only(params, ['expand', 'invoice', 'limit', 'payment', 'starting_after', 'status']);
+    const expand = params.expand ?? [];
+    for (const name of expand) oneOf(name, ['data.payment.payment_intent'], 'expand');
     oneOf(params.status, ['canceled', 'open', 'paid'], 'status');
     const { payment } = params;
     if (payment !== undefined) {
@@ -1113,7 +1148,13 @@ export function createInvoicing(core) {
         (payment?.payment_intent === undefined ||
           entry.payment.payment_intent === payment.payment_intent),
     );
-    return listPage(items, params, '/v1/invoice_payments', 'invoice payment');
+    const page = listPage(items, params, '/v1/invoice_payments', 'invoice payment');
+    if (expand.length === 0) return page;
+    const expanded = (entry) => ({
+      ...entry,
+      payment: { ...entry.payment, payment_intent: intentOf(entry) },
+    });
+    return { ...page, data: page.data.map(expanded) };
   }
 
   // ---- Default cards, address ----

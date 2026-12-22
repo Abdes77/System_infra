@@ -275,6 +275,58 @@ describe('attempt: each failure', () => {
     expect(await paymentsOf(tenant)).toEqual([['paid', 1]]);
   });
 
+  it.each<[string, unknown, 'dies' | 'no answer']>([
+    ['the process dies', { confirm: true }, 'dies'],
+    ['the process dies', { fail: 'authentication_required' }, 'dies'],
+    [
+      'the process dies',
+      { fail: 'card_declined', decline_code: 'authentication_required' },
+      'dies',
+    ],
+    ['the answer is lost', { confirm: true }, 'no answer'],
+  ])(
+    'the bank asked and %s before that is stored: not asked again (%j)',
+    async (_what, how, end) => {
+      const { tenant, id } = await due();
+      await nextPayment(tenant, how);
+      let pays = 0;
+      const lost = depsWith('invoices.pay', async (call, args) => {
+        pays += 1;
+        await call(...args).catch(() => {});
+        if (end === 'dies') throw new Crash('paid');
+        throw new rig.stripe.errors.StripeConnectionError({ type: 'api_error', message: 'lost' });
+      });
+      if (end === 'dies') await expect(attempt(tenant, id, {}, lost)).rejects.toThrow(Crash);
+      else expect(await attempt(tenant, id, {}, lost)).toMatchObject({ code: 'stripe' });
+      await rig.advance(DAY);
+      const told = await messagesOf(tenant.db);
+      const answer = await attempt(tenant, id, {}, lost);
+      expect(answer).toMatchObject({ state: 'failed', code: 'action_needed' });
+      expect(answer.paymentUrl).toMatch(/^http/);
+      expect(pays).toBe(1);
+      expect(await rowOf(tenant, id)).toMatchObject({ nextAt: null, leaseUntil: null, tries: 2 });
+      expect((await eventsOf(tenant.tenantId)).at(-1)).toEqual(failedWith(id, 'action_needed'));
+      expect((await messagesOf(tenant.db)).slice(told.length).map(({ key }) => key)).toEqual([
+        `ads-funds:action_needed:${id}:2`,
+      ]);
+      // A person may ask: then the card is tried.
+      await attempt(tenant, id, ASKED, lost).catch(() => {});
+      expect(pays).toBe(2);
+    },
+  );
+
+  it('a decline that was not stored is tried again by the plan', async () => {
+    const { tenant, id } = await due();
+    await decline(tenant);
+    const deps = depsWith('invoices.pay', async (call, args) => {
+      await call(...args).catch(() => {});
+      throw new Crash('paid');
+    });
+    await expect(attempt(tenant, id, {}, deps)).rejects.toThrow(Crash);
+    await rig.advance(601);
+    expect((await attempt(tenant, id)).state).toBe('paid');
+  });
+
   it('Stripe gave no answer but took the payment: paid, and no failure is told', async () => {
     const { tenant, id } = await due();
     const deps = depsWith('invoices.pay', async (call, args) => {

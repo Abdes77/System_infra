@@ -20,7 +20,7 @@ import {
 } from './charges.ts';
 import { changeFunds, type FundsDeps, fundsActor } from './deps.ts';
 import { chargeErrorOf, isFailure, nextTry } from './failure.ts';
-import { ensureInvoice, payInvoice } from './invoice.ts';
+import { ensureInvoice, isConfirmationAsked, payInvoice } from './invoice.ts';
 import { syncInvoice } from './sync.ts';
 import { type FundsMessage, fundsRecipients, tellFundsIn } from './tell.ts';
 
@@ -100,13 +100,24 @@ const failureOf = (error: Error): Failure => ({
 });
 
 /** Null: paid, void, or Stripe took the payment and has no money yet. The sync tells which. */
-async function pay(db: TenantDb, charge: ChargeRow, deps: FundsDeps): Promise<Failure | null> {
+async function pay(
+  db: TenantDb,
+  charge: ChargeRow,
+  deps: FundsDeps,
+  asked: boolean,
+): Promise<Failure | null> {
   try {
     const invoice = await ensureInvoice(db, charge, deps);
     if (invoice === 'void') return null;
     if (invoice === 'again') return { code: 'stripe', cause: 'invoice_again' };
     if (invoice.status !== 'open' && invoice.status !== 'paid') {
       return { code: 'stripe', cause: `invoice_${invoice.status}` };
+    }
+    // The bank's request is not repeated without the customer, also when the try before this one
+    // ended without storing it.
+    const mayRepeat = asked || charge.tries === 1 || invoice.status !== 'open';
+    if (!mayRepeat && (await isConfirmationAsked(invoice.id, deps))) {
+      return { code: 'action_needed', cause: 'asked_before' };
     }
     const outcome = await payInvoice(db, charge, deps);
     return !outcome.paid && outcome.reason === 'no_card' ? { code: 'no_card', cause: null } : null;
@@ -217,7 +228,7 @@ export async function attemptCharge(
   const claimed = await claimTry(db, chargeId, timeOf(deps), asked);
   if (claimed) {
     await deps.at?.('claimed');
-    const failure = await pay(db, claimed, deps);
+    const failure = await pay(db, claimed, deps, asked);
     // After trouble at Stripe the payment may have been made all the same.
     if (failure === null || failure.code === 'stripe') await syncCharge(db, chargeId, deps);
     await endTry(db, claimed, failure, deps);

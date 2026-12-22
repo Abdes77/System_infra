@@ -53,10 +53,10 @@
   "advertising.funds.payment_failed.title.noRecord": "A payment for your advertising did not go through",
   "advertising.funds.payment_failed.body": "The card was declined, or the payment service could not take the payment. You owe nothing. Advertising goes on with the money already paid in and stops when it runs out. If you want it to continue, you can use another card or try again; later tries may also follow by themselves.",
   "advertising.funds.payment_failed.label": "Advertising payment did not go through",
-  "advertising.funds.action_needed.title": "A payment for your advertising is waiting for you",
-  "advertising.funds.action_needed.title.noRecord": "A payment for your advertising is waiting for you",
-  "advertising.funds.action_needed.body": "The payment could not be made without you: your bank asks you to confirm it, no card is saved, or the billing address is not complete enough to work out the tax. You owe nothing. Advertising goes on with the money already paid in and stops when it runs out. If you want it to continue, open your advertising budget.",
-  "advertising.funds.action_needed.label": "Advertising payment waits for you",
+  "advertising.funds.action_needed.title": "A payment for your advertising could not be made without you",
+  "advertising.funds.action_needed.title.noRecord": "A payment for your advertising could not be made without you",
+  "advertising.funds.action_needed.body": "One of these is the reason: your bank asks you to confirm the payment, no card is saved, or the billing address is not complete enough to work out the tax. You owe nothing. Advertising goes on with the money already paid in and stops when it runs out. If you want it to continue, open your advertising budget.",
+  "advertising.funds.action_needed.label": "Advertising payment not possible without you",
   "unknown.title": "You have a notification",
   "actor.unknown": "Someone"
 }

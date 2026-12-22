@@ -5664,8 +5664,9 @@ Choices of the steps:
 - TADYS08: after an answer `stripe` the invoice is synced before the failure is written, because the outcome of a call without an answer is unknown (Stripe's page `error-low-level`). A payment that was made but not yet booked, or that Stripe took without having the money, is no failure: nothing is told and the charge is synced again later.
 - TADYS08: only errors of Stripe, and a tenant without a customer of its own (`NotChargeable`), end a try as a failure. Any other error is a fault of ours: it is thrown on, and the lease runs out after 10 minutes.
 - TADYS08: `authentication_required` (as code or decline code) counts as `action_needed`, `invalid_tax_location` as `tax_location`, and a card that disappeared before the payment (`resource_missing` for `payment_method`) as `no_card`; every other card error is `card_declined`.
-- TADYS08: an attempt that dies after the bank asked for confirmation and before that is stored is tried once more by the job: nothing on our side knows the answer. No money moves twice; the bank asks again.
+- TADYS08 (review): an attempt that dies, or gets no answer, after the bank asked for confirmation and before that is stored does not make the job try the card again. From the second try on, one that no person asked for first reads the payment intent of the open invoice: `requires_action`, or a last error `authentication_required`, ends the try as `action_needed` without a payment. Another card saved meanwhile is used when a person asks. (This replaces the builder's choice to try once more.)
 - TADYS08: at most 200 administrators are told (the limit of `notify`); more would undo the booking of the payment.
+- TADYS08 (review): the title of `action_needed` says that the payment could not be made without the person, not that a payment "is waiting": that could be read as a demand for money.
 
 ## Preview repair for main
 

@@ -447,6 +447,31 @@ describe('stand-in invoices: refusals', () => {
     expect((await raw(`/mock/invoices/${id}/pay`, {})).status).toBe(400);
   });
 
+  it('the payment intent of a payment tells how its last try ended', async () => {
+    const { id: customer } = await customerWith();
+    const id = (await open(customer, [1_000])).id as string;
+    const next = (how: unknown) => control(`/mock/customers/${customer}/next-payment`, how);
+    const intent = async () => {
+      const expand = ['data.payment.payment_intent'];
+      const { data } = await stripe.invoicePayments.list({ invoice: id, expand });
+      return data[0]?.payment.payment_intent;
+    };
+    await next({ confirm: true });
+    await refused(stripe.invoices.pay(id));
+    expect(await intent()).toMatchObject({ status: 'requires_action', last_payment_error: null });
+    await next({ fail: 'card_declined', decline_code: 'authentication_required' });
+    await refused(stripe.invoices.pay(id));
+    expect(await intent()).toMatchObject({
+      object: 'payment_intent',
+      status: 'requires_payment_method',
+      last_payment_error: { code: 'card_declined', decline_code: 'authentication_required' },
+    });
+    await stripe.invoices.pay(id);
+    expect(await intent()).toMatchObject({ status: 'succeeded', last_payment_error: null });
+    const other = stripe.invoicePayments.list({ invoice: id, expand: ['data.invoice'] });
+    expect((await refusal(other)).param).toBe('expand');
+  });
+
   it('refuses to pay without a card, or with the card of another customer', async () => {
     const without = await customerWith({ card: null });
     const other = await customerWith();
