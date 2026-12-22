@@ -375,13 +375,15 @@ function valuesOf(rows: readonly Row[], metric: string): number[] {
 
 /** The right scores: one, or more where a rounding tie decides which rule holds. */
 function scores(x: number, points: number[], threshold: number): Exact[] {
-  const middle = median(points);
-  const mad = medianAbsoluteDeviation(points);
-  const away = read(x - middle);
+  // Counted from the lowest point, or the mean of two large values with parts would be rounded.
+  const lowest = Math.min(...points);
+  const above = points.map((point) => point - lowest);
+  const mad = medianAbsoluteDeviation(above);
+  const away = read(x - lowest - median(above));
   return thresholds(mad).flatMap((roundedMad) => {
     if (roundedMad.n !== 0n) return [over(times(read(0.6745), away), read(mad))];
     return rounded(exact(size(away.n), away.d)).flatMap((distance) =>
-      thresholds(middle / 2).map((half) => {
+      thresholds(median(points) / 2).map((half) => {
         if (!isBelow(half, distance)) return ZERO;
         return read(away.n < 0n ? -threshold : threshold);
       }),
@@ -446,13 +448,14 @@ interface Step {
   readonly step: Exact;
   readonly zSquare: Exact;
   readonly difference: Exact;
-  /** The part of z that a calculation in doubles may lose, by the rounding of 1 less the common share. */
+  /** The part of z that is lost before any calculation: near 1, a double cannot hold the hits in parts. */
   readonly loss: Exact;
 }
 
 function twoShares(a: Share, b: Share): Step {
   const step = minus(over(b.hits, b.tries), over(a.hits, a.tries));
   const common = over(add(a.hits, b.hits), add(a.tries, b.tries));
+  const isWhole = a.hits.d === 1n && b.hits.d === 1n;
   if (step.n === 0n) return { step, zSquare: ZERO, difference: ZERO, loss: ZERO };
   const spread = times(
     times(common, minus(ONE, common)),
@@ -462,7 +465,7 @@ function twoShares(a: Share, b: Share): Step {
     step,
     zSquare: over(square(step), spread),
     difference: isBelow(VANISHED, common) ? over(step, common) : ZERO,
-    loss: over(exact(1n, 2n ** 53n), minus(ONE, common)),
+    loss: isWhole ? ZERO : over(exact(1n, 2n ** 53n), minus(ONE, common)),
   };
 }
 
@@ -529,7 +532,7 @@ function zFaults(got: unknown, { step, zSquare, loss }: Step): string[] {
   const long = exact(size(z.n), z.d);
   const relative = times(long, RELATIVE);
   const room = isBelow(HALF_UNIT, relative) ? relative : HALF_UNIT;
-  // Only for a common share within about 0.0001 of 1 the loss is more than RELATIVE.
+  // Only for hits in parts and a common share within about 0.0001 of 1 the loss is more than RELATIVE.
   const most = add(room, times(long, loss));
   const isShort = isBelow(square(add(long, most)), zSquare);
   const isLong = isBelow(most, long) && isBelow(zSquare, square(minus(long, most)));

@@ -5,19 +5,33 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { tokens } from './source-tokens.ts';
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Module specifiers named by import, export-from, dynamic import and require in `source`. */
+/**
+ * Module specifiers named by import, export-from, dynamic import and require in `source`, read as tokens:
+ * no comment, quote or missing space hides one. A module that no plain text names is `(unreadable)`.
+ */
 export function specifiers(source: string): string[] {
   const out: string[] = [];
-  source = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  const patterns = [
-    /\b(?:import|export)\s+(?:type\s+)?(?:[^'"();]*?\s+from\s+)?['"]([^'"]+)['"]/g,
-    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-    /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-  ];
-  for (const re of patterns) for (const m of source.matchAll(re)) out.push(m[1] as string);
+  // Of Node or a package it would bring in the types.
+  for (const [, name] of source.matchAll(/^\s*\/\/\/\s*<reference[^>]*=\s*['"]([^'"]*)/gm)) {
+    out.push(name as string);
+  }
+  const all = tokens(source);
+  const isSign = (at: number, value: string) => all[at]?.kind === 'sign' && all[at].value === value;
+  const isText = (at: number) => all[at]?.kind === 'text';
+  for (const [at, { kind, value }] of all.entries()) {
+    if (kind !== 'word' || isSign(at - 1, '.') || isSign(at - 1, '?.')) continue;
+    // `import 'x'`, `import … from 'x'` and `export … from 'x'`; a text follows no other word `from`.
+    if ((value === 'import' || value === 'from') && isText(at + 1)) {
+      out.push(all[at + 1]?.value as string);
+    } else if (value === 'require' || (value === 'import' && isSign(at + 1, '('))) {
+      const isPlain = isSign(at + 1, '(') && isText(at + 2) && isSign(at + 3, ')');
+      out.push(isPlain ? (all[at + 2]?.value as string) : '(unreadable)');
+    }
+  }
   return out;
 }
 
@@ -31,6 +45,11 @@ export function importViolations(files: Record<string, string>): string[] {
     for (const spec of specifiers(source)) {
       if (!spec.startsWith('./') && !spec.startsWith('../')) {
         errors.push(`${file} imports ${spec}, which is not a relative path`);
+        continue;
+      }
+      // `%2e` and `\\x2e` are a point too, so such a path may leave `src` unseen.
+      if (!/^[\w./-]+$/.test(spec)) {
+        errors.push(`${file} imports ${spec}, which is no plain path`);
         continue;
       }
       const joined = posix.normalize(posix.join(posix.dirname(file), spec));
@@ -99,6 +118,53 @@ describe('imports of packages/ads-signals/src', () => {
   it('refuses a dynamic import and a require', () => {
     expect(importViolations({ 'src/a.ts': "const m = await import('@erp/db');" })).toHaveLength(1);
     expect(importViolations({ 'src/a.ts': "const m = require('fs');" })).toHaveLength(1);
+  });
+
+  it.each([
+    "import{x}from'zod';",
+    "import*as x from'zod';",
+    "import'zod';",
+    "export*from'zod';",
+    "import { 'a b' as x } from 'zod';",
+    "import {\n  a, // it's a\n  b,\n} from 'zod';",
+    "import { a /* (a) */ } from 'zod';",
+    "import a from /* here */ 'zod';",
+    "const a = '/*'; import x from 'zod'; const b = '*/';",
+    'const m = await import(`zod`);',
+    "const m = await import('zod', { with: { type: 'json' } });",
+    'const m = require(`fs`);',
+    "const load = require; load('fs');",
+    "import fs = require('fs');",
+    "// x\u2028import x from 'zod';",
+    '/// <reference types="node" />',
+  ])('refuses %j', (source) => {
+    expect(importViolations({ 'src/a.ts': source })).toHaveLength(1);
+  });
+
+  // Put together here, because `pnpm check` (no-eval) refuses this form in the text of every file.
+  it.each(['name', "'./a.ts' + name", "('./a.ts')"])(
+    'refuses a dynamic import of %s',
+    (argument) => {
+      const source = `const m = await import${`(${argument})`};`;
+      expect(importViolations({ 'src/a.ts': source })).toEqual([
+        'src/a.ts imports (unreadable), which is not a relative path',
+      ]);
+    },
+  );
+
+  it.each(['./%2e%2e/%2e%2e/test/x.ts', './\\x2e./x.ts', './a.ts?x'])(
+    'refuses the path %s',
+    (path) => {
+      expect(importViolations({ 'src/a.ts': `import x from '${path}';` })).toHaveLength(1);
+    },
+  );
+
+  it('finds no import in comments, texts and names', () => {
+    const source = `
+      /* import x from 'zod'; */ const a = "import x from 'zod'"; const from = { import: a };
+      const b = Array.from('abc'); const c = a.require('fs'); const d = import.meta;
+    `;
+    expect(specifiers(source)).toEqual([]);
   });
 
   it('refuses an absolute path', () => {

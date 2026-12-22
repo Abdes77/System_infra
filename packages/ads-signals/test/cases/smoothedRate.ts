@@ -61,6 +61,10 @@ export const CASES: Case[] = [
   gives('the smallest number of tries with a weight', [1, 5e-324, 0, 1], 1),
   gives('the smallest number of hits', [5e-324, 1, 0, 0], 0),
 
+  // 5e-324 × 0.05 is 0 as a double; the weight cancels out all the same.
+  gives('the smallest weight alone: the prior rate', [0, 0, 0.05, 5e-324], 0.05),
+  gives('the smallest tries and weight: half the prior rate', [0, 5e-324, 0.25, 5e-324], 0.125),
+
   gives('-0 everywhere', [-0, -0, -0, -0], 0),
   gives('-0 hits', [-0, 5, -0, -0], 0),
   gives('-0 tries and weight', [1, -0, 0.5, -0], 0.5),

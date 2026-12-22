@@ -1,6 +1,6 @@
 // Totals of a series, rates and costs, and a rate smoothed towards a prior (spec Q41.204).
 import { dayAt, fail, finiteAt, LIMIT, objectAt, seriesAt, wholeAt } from './check.ts';
-import { addWhole, round6 } from './number.ts';
+import { addWhole, LIFT, round6 } from './number.ts';
 import type { Rates, Series, Totals } from './types.ts';
 
 /** The sums of the rows from `from` to `to`, both included; `days` counts the rows found. */
@@ -81,8 +81,9 @@ export function smoothedRate(
   const n = at('tries', tries);
   const prior = at('priorRate', priorRate);
   const w = at('weight', weight);
-  const divisor = n + w;
-  if (divisor === 0) return round6(prior);
-  const result = (h + w * prior) / divisor;
+  if (n + w === 0) return round6(prior);
+  // Lifted, or the smallest weights times the prior rate would be 0.
+  const weighed = w * LIFT;
+  const result = (h * LIFT + weighed * prior) / (n * LIFT + weighed);
   return Number.isFinite(result) ? round6(result) : fail(fn, 'tries');
 }

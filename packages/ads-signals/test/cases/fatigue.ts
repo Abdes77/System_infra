@@ -294,6 +294,20 @@ export const CASES: Case[] = [
     [true, 0.01, 0.02],
   ),
 
+  // 5 and 8 clicks missing in 10^12: z = −(8 − 5) / √(5 + 8) = −0.8320503
+  counts(
+    'two rates a few clicks below 1, z just short of the threshold',
+    [1e12, 1e12 - 8, 1e12, 1e12 - 5],
+    [false, 1, 1],
+    { drop: 0, z: 0.83206 },
+  ),
+  counts(
+    'two rates a few clicks below 1, z just past the threshold',
+    [1e12, 1e12 - 8, 1e12, 1e12 - 5],
+    [true, 1, 1],
+    { drop: 0, z: 0.83204 },
+  ),
+
   // refusals
   ...seriesRefusals('fatigue', [TODAY]),
   ...BAD_DAYS.map(([name, today]) => refuses(`today is ${name}`, [GOOD, today], 'today')),
@@ -304,6 +318,7 @@ export const CASES: Case[] = [
   ...BAD_P.map(([member, name, value]) =>
     refuses(`p.${member} of ${name}`, [GOOD, TODAY, { ...P, [member]: value }], `p.${member}`),
   ),
+  refuses('p with members of its prototype only', [GOOD, TODAY, Object.create(P)], 'p.recent'),
   refuses(
     'an unknown member of p that is undefined',
     [GOOD, TODAY, { ...P, days: undefined }],

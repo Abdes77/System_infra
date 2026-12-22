@@ -30,21 +30,23 @@ function metricAt(fn: string, metric: unknown): ValueOf {
   }
 }
 
-/** The middle value, or the mean of the middle two; `values` holds at least one. */
-function medianOf(values: readonly number[]): number {
+/** The middle two values, or the middle one twice; `values` holds at least one. */
+function middleOf(values: readonly number[]): [lower: number, upper: number] {
   const sorted = [...values].sort((a, b) => a - b);
   const half = Math.floor(sorted.length / 2);
   const upper = sorted[half] as number;
-  return sorted.length % 2 === 1 ? upper : ((sorted[half - 1] as number) + upper) / 2;
+  return [sorted.length % 2 === 1 ? upper : (sorted[half - 1] as number), upper];
 }
 
-/** The distance of `x` from the median in deviations, unrounded. */
-function scoreOf(x: number, median: number, mad: number, threshold: number): number {
-  if (round6(mad) !== 0) return (MAD_TO_DEVIATION * (x - median)) / mad;
+const mean = ([lower, upper]: readonly [number, number]): number => (lower + upper) / 2;
+
+/** The score of a value that lies `away` from the median, in deviations, unrounded. */
+function scoreOf(away: number, median: number, mad: number, threshold: number): number {
+  if (round6(mad) !== 0) return (MAD_TO_DEVIATION * away) / mad;
   // At least half of the points are equal, so there is no spread to measure by: more than half the
   // median away stands out.
-  if (round6(Math.abs(x - median)) <= round6(median / 2)) return 0;
-  return x < median ? -threshold : threshold;
+  if (round6(Math.abs(away)) <= round6(median / 2)) return 0;
+  return away < 0 ? -threshold : threshold;
 }
 
 export function anomaly(
@@ -74,9 +76,15 @@ export function anomaly(
   if (x === null || points.length < minPoints) {
     return { state: 'insufficient_data', score: null, median: null };
   }
-  const median = medianOf(points);
-  const mad = medianOf(points.map((point) => Math.abs(point - median)));
-  const score = round6(scoreOf(x, median, mad, threshold));
+  const middle = middleOf(points);
+  const [lower, upper] = middle;
+  const median = mean(middle);
+  // The mean of two large values with parts is rounded, at worst by as much as they lie apart. Every
+  // distance to it gets back what it lost.
+  const lost = mean([lower - median, upper - median]);
+  const away = (value: number) => value - median - lost;
+  const mad = mean(middleOf(points.map((point) => Math.abs(away(point)))));
+  const score = round6(scoreOf(away(x), median, mad, threshold));
   const limit = round6(threshold);
   let state: 'normal' | 'high' | 'low' = 'normal';
   if (score >= limit) state = 'high';

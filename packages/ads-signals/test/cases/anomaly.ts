@@ -65,6 +65,9 @@ const BAD_P: [member: string, name: string, value: unknown][] = [
   ),
 ];
 
+/** The step from one double to the next is 2^-13 here. */
+const MANY = 2 ** 39 + 2;
+const STEP = 2 ** -13;
 const TINY = 2 ** -20; // rounds to 0.000001; its half rounds to 0
 
 export const CASES: Case[] = [
@@ -106,6 +109,19 @@ export const CASES: Case[] = [
     [series(row('2026-11-01')), 'spend', '2026-11-01', { window: 5, minPoints: 6, threshold: 1 }],
     'p.minPoints',
   ),
+
+  // Two points one step of a double apart: the median lies half a step above the first, MAD is half a step,
+  // and x is 2.5 steps above the median, so 0.6745 × 5.
+  gives(
+    'very many leads: points nearer to each other than their median can say',
+    few('leads', [MANY, MANY + STEP], MANY + 3 * STEP),
+    ['normal', 3.3725, MANY],
+  ),
+  gives('the same below the points', few('leads', [MANY, MANY + STEP], MANY - 2 * STEP), [
+    'normal',
+    -3.3725,
+    MANY,
+  ]),
 
   // the five metrics, and days without a value
   gives(
@@ -522,6 +538,11 @@ export const CASES: Case[] = [
     'p.minPoints one above p.window',
     [spendR(1), 'spend', DAY, { ...P, window: 13 }],
     'p.minPoints',
+  ),
+  refuses(
+    'p with members of its prototype only',
+    [spendR(1), 'spend', DAY, Object.create(P)],
+    'p.window',
   ),
   refuses('an unknown member of p', [spendR(1), 'spend', DAY, { ...P, points: 1 }], 'p.points'),
   refuses(

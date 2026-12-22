@@ -173,7 +173,9 @@ export function paramsAt<F extends keyof Params>(fn: F, p: unknown): Readonly<Pa
   const checked: Record<string, number> = {};
   const limit = (at: number | string) => (typeof at === 'number' ? at : (checked[at] as number));
   for (const [name, check, low, high] of RANGES[fn]) {
-    checked[name] = check(fn, `p.${name}`, given[name], limit(low), limit(high));
+    // Only the set's own members count: an unknown one of its prototype would go unseen below.
+    const value = Object.hasOwn(given, name) ? given[name] : undefined;
+    checked[name] = check(fn, `p.${name}`, value, limit(low), limit(high));
   }
   const unknown = Object.keys(given)
     .filter((name) => !Object.hasOwn(checked, name))

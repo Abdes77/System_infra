@@ -19,7 +19,7 @@ import {
 } from '../src/check.ts';
 import { dayNumber, isDay } from '../src/day.ts';
 import { DEFAULTS } from '../src/index.ts';
-import { addWhole, compareText, round6 } from '../src/number.ts';
+import { addWhole, compareText, LIFT, round6 } from '../src/number.ts';
 
 /** The message of the `TypeError` that `run` throws; fails when it throws nothing or another error. */
 function refusal(run: () => unknown): string {
@@ -170,6 +170,15 @@ export function registerBasicsTests(windowType: 'object' | 'undefined'): void {
       expect(addWhole('totals', 'series', max - 1, 1)).toBe(max);
       expect(refusal(() => addWhole('totals', 'series', max, 1))).toBe('totals: series');
       expect(refusal(() => addWhole('totals', 'series', max, max))).toBe('totals: series');
+    });
+  });
+
+  describe('LIFT', () => {
+    it('is a power of two, so that it changes no digit', () => {
+      expect(LIFT).toBe(2 ** 400);
+      for (const x of [0.1, 1 / 3, 123456.789, 1e12]) expect((x * LIFT) / LIFT).toBe(x);
+      expect((5e-324 * LIFT * 0.05) / LIFT).toBe(0); // out of the lift it is 0 again
+      expect((5e-324 * LIFT * 0.05) / (5e-324 * LIFT)).toBe(0.05);
     });
   });
 

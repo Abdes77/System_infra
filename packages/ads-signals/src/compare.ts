@@ -1,6 +1,6 @@
 // Which of two shares is better, or that it is too early to say (spec Q41.208).
 import { finiteAt, LIMIT, objectAt, paramsAt, wholeAt } from './check.ts';
-import { round6, twoShareZ } from './number.ts';
+import { LIFT, round6, twoShareZ } from './number.ts';
 import type { Trial, Verdict } from './types.ts';
 
 /** The longest test, in days. */
@@ -12,6 +12,13 @@ function trialAt(fn: string, path: string, value: unknown): Trial {
   const tries = wholeAt(fn, `${path}.tries`, given.tries, 0, LIMIT);
   const hits = finiteAt(fn, `${path}.hits`, given.hits, 0, LIMIT);
   return { tries, hits: Math.min(hits, tries) };
+}
+
+/** Share b less share a in parts of the pooled share; its hits are lifted, because all of it is a ratio. */
+function differenceOf(a: Trial, b: Trial): number {
+  const hitsA = a.hits * LIFT;
+  const hitsB = b.hits * LIFT;
+  return (hitsB / b.tries - hitsA / a.tries) / ((hitsA + hitsB) / (a.tries + b.tries));
 }
 
 export function compareRates(
@@ -41,10 +48,10 @@ export function compareRates(
   ) {
     return { verdict: 'insufficient_data', z: null, difference: null };
   }
-  const { z: exactZ, rateA, rateB, pooled } = twoShareZ(first, second);
+  const { z: exactZ, pooled } = twoShareZ(first, second);
   const z = round6(exactZ);
   // Against the pooled share, so that swapping a and b only turns the sign.
-  const difference = pooled === 0 ? 0 : round6((rateB - rateA) / pooled);
+  const difference = pooled === 0 ? 0 : round6(differenceOf(first, second));
   const least = round6(limits.z);
   let verdict: Verdict = 'inconclusive';
   if (z >= least) verdict = 'b_better';

@@ -325,6 +325,7 @@ export const CASES: Case[] = [
   ...BAD_P.map(([member, name, value]) =>
     refuses(`p.${member} of ${name}`, [GOOD, { ...P, [member]: value }], `p.${member}`),
   ),
+  refuses('p with members of its prototype only', [GOOD, Object.create(P)], 'p.under'),
   refuses('an unknown member of p', [GOOD, { ...P, low: 1 }], 'p.low'),
   refuses('an unknown member of p that is undefined', [GOOD, { ...P, low: undefined }], 'p.low'),
   refuses('the first unknown member of p by code units', [GOOD, { ...P, a: 1, Z: 1, b: 1 }], 'p.Z'),

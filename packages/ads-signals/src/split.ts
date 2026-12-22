@@ -4,7 +4,7 @@
 
 import type { Params } from './check.ts';
 import { fail, finiteAt, idAt, LIMIT, MAX_ITEMS, objectAt, paramsAt, wholeAt } from './check.ts';
-import { compareText, round6 } from './number.ts';
+import { compareText, LIFT, round6 } from './number.ts';
 import type { SplitItem } from './types.ts';
 
 type SplitParams = Readonly<Params['splitBudget']>;
@@ -62,9 +62,9 @@ function poolOf(fn: string, items: readonly SplitItem[], total: number): number 
   return locked > total ? fail(fn, 'totalMinor') : total - locked;
 }
 
-/** Step 2: what each item brought in for its money. An item without figures gets the mean. */
+/** Step 2, lifted: what each item brought in for its money. An item without figures gets the mean. */
 function scoresOf(items: readonly SplitItem[], p: SplitParams): number[] {
-  const hitsOf = (item: SplitItem) => item.leads + p.customerWeight * item.customers;
+  const hitsOf = (item: SplitItem) => item.leads * LIFT + p.customerWeight * LIFT * item.customers;
   const known = items.filter((item) => item.spendMinor > 0);
   const clicks = sum(known.map((item) => item.clicks));
   const prior = clicks === 0 ? 0 : sum(known.map(hitsOf)) / clicks;
@@ -78,24 +78,26 @@ function scoresOf(items: readonly SplitItem[], p: SplitParams): number[] {
   return items.map((item) => (item.spendMinor > 0 ? scoreOf(item) : mean));
 }
 
-/** Step 3: the part of the pool each item should get, none below the floor; they add up to 1. */
+/** Step 3: the part of the pool each item should get, none below the floor; they add up to `LIFT`. */
 function sharesOf(items: readonly SplitItem[], p: SplitParams): number[] {
   const scores = scoresOf(items, p);
   if (sum(scores) === 0) {
     // Nothing to learn from: the present proportions stay.
     const daily = sum(items.map((item) => item.dailyMinor));
-    return items.map((item) => (daily === 0 ? 1 / items.length : item.dailyMinor / daily));
+    return items.map((item) =>
+      daily === 0 ? LIFT / items.length : (item.dailyMinor * LIFT) / daily,
+    );
   }
   // A floor of an even part or more makes all shares even. Worked out by the loop they would differ in
   // the last digit, and step 5 would then not see them as equal.
   const even = 1 / items.length;
-  if (p.floor >= even) return items.map(() => even);
-  const least = p.floor;
+  if (p.floor >= even) return items.map(() => even * LIFT);
+  const least = p.floor * LIFT;
   const isFixed = items.map(() => false);
   for (;;) {
-    const rest = 1 - least * isFixed.filter(Boolean).length;
+    const rest = 1 - p.floor * isFixed.filter(Boolean).length;
     const all = sum(scores.filter((_, i) => !isFixed[i]));
-    const shares = scores.map((score, i) => (isFixed[i] ? least : (score / all) * rest));
+    const shares = scores.map((score, i) => (isFixed[i] ? least : ((score * LIFT) / all) * rest));
     const below = shares.map((share, i) => !isFixed[i] && share < least);
     if (!below.includes(true)) return shares;
     below.forEach((isBelow, i) => {
@@ -167,7 +169,9 @@ export function partsOf(items: readonly SplitItem[], pool: number, p: SplitParam
     share: shares[i] as number,
     ...boundsOf(item, p),
   }));
-  return divided(fitted(items, bounded, pool), pool);
+  // Out of the lift again, as parts of 1.
+  const parts = divided(fitted(items, bounded, pool), pool);
+  return parts.map((part) => ({ ...part, share: part.share / LIFT }));
 }
 
 /** Step 7: whole units. Those left over go one each to the largest rests, never above `hi`. */

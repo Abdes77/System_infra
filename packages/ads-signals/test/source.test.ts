@@ -1,140 +1,30 @@
 // @vitest-environment node
-// `src` uses nothing whose last digit or answer can differ between machines (spec Q41.210). The
-// files are read as tokens: comments are dropped, and text inside strings, templates and regular
-// expressions is no code. What cannot be read (an unfinished string) is an error, never skipped.
+// `src` uses nothing whose last digit or answer can differ between machines (spec Q41.210). The files
+// are read as the tokens of `source-tokens.ts`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { endsValue, opensBlock, type Token, tokens } from './source-tokens.ts';
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-
-interface Token {
-  kind: 'word' | 'number' | 'text' | 'sign';
-  /** The word or sign as written; the content of a text. */
-  value: string;
-  line: number;
-}
-
-/** Words after which a `/` starts a regular expression, not a division. */
-const BEFORE_VALUE = new Set(
-  'return typeof case in of new delete void throw instanceof else do await yield'.split(' '),
-);
-const NUMBER = /(?:0[xob][\da-f_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:e[+-]?\d+)?)n?/iy;
-const WORD = /[\p{ID_Start}$_#][\p{ID_Continue}$]*/uy;
-const REGEX = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
-const STRING = /'(?:\\[\s\S]|[^'\\\n])*'|"(?:\\[\s\S]|[^"\\\n])*"/y;
-
-/** Whether a value ends at `at`: a `/` after it divides, and a `[` after it reads a member. */
-function endsValue(all: Token[], at: number): boolean {
-  const token = all[at];
-  if (!token) return false;
-  if (token.kind !== 'sign') {
-    const before = all[at - 1];
-    const isMember = before?.kind === 'sign' && ['.', '?.'].includes(before.value);
-    return token.kind !== 'word' || isMember || !BEFORE_VALUE.has(token.value);
-  }
-  if (token.value === '++' || token.value === '--') return endsValue(all, at - 1);
-  return [')', ']', '}'].includes(token.value);
-}
-
-export function tokens(source: string): Token[] {
-  const out: Token[] = [];
-  let i = 0;
-  const lineAt = (at: number) => source.slice(0, at).split('\n').length;
-  const add = (kind: Token['kind'], value: string, at: number) =>
-    out.push({ kind, value, line: lineAt(at) });
-  const match = (re: RegExp) => {
-    re.lastIndex = i;
-    return re.exec(source)?.[0];
-  };
-  const afterValue = () => endsValue(out, out.length - 1);
-
-  /** A template from its backtick on: its text, and the tokens of every `${ }` in it. */
-  const template = () => {
-    const start = i;
-    let text = '';
-    i += 1;
-    while (source[i] !== '`') {
-      if (i >= source.length) throw new Error(`line ${lineAt(start)}: unfinished template`);
-      if (source.startsWith('${', i)) {
-        add('sign', '(', i);
-        i += 2;
-        code('}');
-        add('sign', ')', i);
-        i += 1;
-      } else if (source[i] === '\\') {
-        i += 2;
-      } else {
-        text += source[i];
-        i += 1;
-      }
-    }
-    i += 1;
-    add('text', text, start);
-  };
-
-  /** Reads code up to the end, or up to the `}` that closes a template's `${`. */
-  const code = (end?: '}') => {
-    let open = 0;
-    while (i < source.length) {
-      const c = source[i] as string;
-      if (/\s/.test(c)) {
-        i += 1;
-      } else if (source.startsWith('//', i)) {
-        const next = source.indexOf('\n', i);
-        i = next < 0 ? source.length : next;
-      } else if (source.startsWith('/*', i)) {
-        const close = source.indexOf('*/', i + 2);
-        if (close < 0) throw new Error(`line ${lineAt(i)}: unfinished comment`);
-        i = close + 2;
-      } else if (c === '`') {
-        template();
-      } else if (c === "'" || c === '"') {
-        const text = match(STRING);
-        if (!text) throw new Error(`line ${lineAt(i)}: unfinished string`);
-        add('text', text.slice(1, -1), i);
-        i += text.length;
-      } else if (c === '/' && !afterValue()) {
-        const regex = match(REGEX);
-        if (!regex) throw new Error(`line ${lineAt(i)}: unfinished regular expression`);
-        add('text', regex, i);
-        i += regex.length;
-      } else if (
-        /^![^=]/.test(source.slice(i, i + 2)) &&
-        /\S/.test(source[i - 1] ?? ' ') &&
-        afterValue()
-      ) {
-        i += 1; // `x!` of TypeScript says nothing at run time
-      } else {
-        const number = match(NUMBER);
-        const word = number ? undefined : match(WORD);
-        if (number || word) {
-          add(number ? 'number' : 'word', (number ?? word) as string, i);
-          i += (number ?? word)?.length as number;
-          continue;
-        }
-        if (c === '}' && end && open === 0) return;
-        if (c === '{') open += 1;
-        if (c === '}') open -= 1;
-        const double = ['**', '++', '--'].find((two) => source.startsWith(two, i));
-        const sign = double ?? (/^\?\.(?!\d)/.test(source.slice(i, i + 3)) ? '?.' : c);
-        add('sign', sign, i);
-        i += sign.length;
-      }
-    }
-    if (end) throw new Error('unfinished ${ in a template');
-  };
-
-  code();
-  return out;
-}
 
 const MATH: ReadonlySet<string> = new Set(['abs', 'floor', 'ceil', 'min', 'max', 'sqrt']);
 /** For the generators of test input, whose numbers must also be the same on every machine. */
 const GENERATOR_MATH: ReadonlySet<string> = new Set(['floor', 'imul', 'min', 'max']);
 const NUMBER_MEMBERS = new Set(['isInteger', 'isSafeInteger', 'isFinite', 'MAX_SAFE_INTEGER']);
-const REFUSED_NAMES = new Set(['Intl', 'performance', 'process', 'globalThis', 'crypto']);
+/** `eval` and `Function` run text as code, which nothing here reads. */
+const REFUSED_NAMES = new Set([
+  'Intl',
+  'performance',
+  'process',
+  'globalThis',
+  'crypto',
+  'eval',
+  'Function',
+]);
+/** What stands for no comparison function as the first argument of `sort`. */
+const NO_FUNCTION = new Set(['undefined', 'null', 'void', '.']);
 const REFUSED_MEMBERS =
   /^(?:toLocale\w*|localeCompare|toFixed|toPrecision|toDateString|toTimeString|getTimezoneOffset|[gs]et(?:FullYear|Year|Month|Date|Day|Hours|Minutes|Seconds|Milliseconds))$/;
 
@@ -172,12 +62,33 @@ export function sourceViolations(file: string, source: string, math = MATH): str
     return list;
   };
 
+  /** The value a `const` at `at` starts with, up to its `;`. A `=>` in its type is no `=`. */
+  const initial = (at: number): Token[] => {
+    const end = all.findIndex((_, k) => k > at && sign(k, ';'));
+    const equals = all.findIndex((_, k) => k > at && sign(k, '=') && !sign(k + 1, '>'));
+    return equals < 0 ? [] : all.slice(equals + 1, end < 0 ? undefined : end);
+  };
+  /** Whether it is `[]`, `{}`, `new Map()` or `new Map`: a constant of a file starts so only to be filled. */
+  const isEmpty = (value: Token[]): boolean => {
+    const text = value.map((part) => part.value).join(' ');
+    if (value[0]?.kind === 'word') return /^new (?!Date\b)[^(]*(?:\( \))?$/.test(text);
+    return value[0]?.kind === 'sign' && /^(?:\[ \]|\{ \})(?: as .*)?$/.test(text);
+  };
+
   let depth = 0;
+  /** For each open bracket whether it is that of a block or of a `for`, and not of a function or a value. */
+  const blocks: boolean[] = [];
   for (const [at, token] of all.entries()) {
     const refuse = (what: string) => found.push(`${file}:${token.line} ${what}`);
     if (token.kind === 'sign') {
-      if (['(', '[', '{'].includes(token.value)) depth += 1;
-      if ([')', ']', '}'].includes(token.value)) depth -= 1;
+      if (['(', '[', '{'].includes(token.value)) {
+        depth += 1;
+        blocks.push(opensBlock(all, at));
+      }
+      if ([')', ']', '}'].includes(token.value)) {
+        depth -= 1;
+        blocks.pop();
+      }
       if (token.value === '**') refuse('**');
       continue;
     }
@@ -197,14 +108,15 @@ export function sourceViolations(file: string, source: string, math = MATH): str
     if (name === 'sort' || name === 'toSorted') {
       let open = quoted ? at + 2 : at + 1;
       if (sign(open, '?.')) open += 1;
-      if (sign(open, '(')) {
-        const [first] = callArguments(open) as [Token[]];
-        if (first.length === 0 || (first.length === 1 && first[0]?.value === 'undefined')) {
-          refuse(`${name} without a comparison function`);
-        }
+      // Not called on the spot (`[].sort.call(list)`), its arguments cannot be read.
+      const first = sign(open, '(') ? callArguments(open)[0]?.[0] : undefined;
+      if (!first || (first.kind !== 'text' && NO_FUNCTION.has(first.value))) {
+        refuse(`${name} without a comparison function`);
       }
     }
     if (REFUSED_NAMES.has(name)) refuse(name);
+    // `x['toF\u0069xed']` names a member too.
+    if (quoted && name.includes('\\')) refuse(`the name ${name}`);
     if (quoted) {
       if (['Math', 'Date'].includes(name)) refuse(name);
       continue;
@@ -229,7 +141,13 @@ export function sourceViolations(file: string, source: string, math = MATH): str
       if (!allowed || file !== 'src/day.ts')
         refuse(isNew ? 'new Date' : `Date.${member(at) ?? '?'}`);
     }
-    if ((name === 'let' || name === 'var') && depth === 0) refuse(`${name} at the top level`);
+    if (name === 'static' && all[at + 1]?.kind === 'word') refuse('static');
+    if (name === 'let' && depth === 0) refuse('let at the top level');
+    // A `var` in a block belongs to the file as well.
+    if (name === 'var' && blocks.every(Boolean)) refuse('var at the top level');
+    if (name === 'const' && depth === 0 && isEmpty(initial(at))) {
+      refuse('an empty constant at the top level');
+    }
   }
   return found;
 }
@@ -325,6 +243,79 @@ describe('source of packages/ads-signals/src', () => {
     expect(inFile(`const a = ${expression};`, 'src/day.ts')).toHaveLength(1);
   });
 
+  it.each<[name: string, source: string, found: string]>([
+    ['a name in a list of its own', 'const { sort } = a;', 'sort without a comparison function'],
+    ['sort passed on', 'const a = [].sort.call([2, 1]);', 'sort without a comparison function'],
+    ['sort with null', 'const a = [2].sort(null);', 'sort without a comparison function'],
+    ['sort with void', 'const a = [2].sort(void 0);', 'sort without a comparison function'],
+    [
+      'sort with undefined as another type',
+      'const a = [2].sort(undefined as any);',
+      'sort without a comparison function',
+    ],
+    [
+      'sort with what a list holds',
+      'const a = [2].sort(...b);',
+      'sort without a comparison function',
+    ],
+    ['text as code', 'const run = eval;', 'eval'],
+    ['text as a function', 'const make = Function;', 'Function'],
+    [
+      'a member by a text with an escape',
+      "const a = (1.5)['toF\\u0069xed'](2);",
+      'the name toF\\u0069xed',
+    ],
+    ['a var in a block of the file', 'if (a) { var count = 0; }', 'var at the top level'],
+    ['a var in a loop of the file', 'for (var i = 0; i < 3; i += 1) a(i);', 'var at the top level'],
+    [
+      'a var in try and in a bare block',
+      'try { { var count = 0; } } catch {}',
+      'var at the top level',
+    ],
+    [
+      'a map to be filled',
+      'const seen = new Map<string, number>();',
+      'an empty constant at the top level',
+    ],
+    ['a set to be filled', 'export const seen = new Set;', 'an empty constant at the top level'],
+    [
+      'a list to be filled',
+      'const seen: (() => void)[] = [];',
+      'an empty constant at the top level',
+    ],
+    [
+      'an object to be filled',
+      'const seen: Record<string, number> = {};',
+      'an empty constant at the top level',
+    ],
+    ['a static field', 'class A { static count = 0; }', 'static'],
+  ])('refuses %s', (_name, source, found) => {
+    expect(inFile(source)).toEqual([`src/a.ts:1 ${found}`]);
+  });
+
+  it('accepts a var of a function, a filled constant and an empty one inside a function', () => {
+    const source = `
+      function f(a) { if (a) { var b = 1; } for (var c = 0; c < 3; c += 1) b += c; return b; }
+      const g = () => { var d = 1; return d; };
+      const h = new Set(['a']); const i = [1]; const j = { static: 1 };
+      function k() { const list = []; const map = new Map(); return [list, map].sort((x, y) => 0); }
+    `;
+    expect(inFile(source)).toEqual([]);
+  });
+
+  it('ends a comment where a line ends for the engine', () => {
+    for (const end of ['\r', '\u2028', '\u2029', '\r\n']) {
+      expect(inFile(`// note${end}const a = 2 ** 3;`)).toHaveLength(1);
+    }
+  });
+
+  it('reads a regular expression after the condition of an if, which hides nothing', () => {
+    const hidden = "if (a) /'/.test(b); const c = Math.exp(1); while (a) /'/.test(c);";
+    expect(inFile(hidden)).toEqual(['src/a.ts:1 Math.exp']);
+    expect(inFile('const a = f(1) / 2; const b = Math.exp(1) / 2;')).toHaveLength(1);
+    expect(inFile('const a = b.if(1) / 2; const c = Math.exp(1) / 2;')).toHaveLength(1);
+  });
+
   it('finds nothing in comments', () => {
     expect(inFile('// Math.pow(2, 3)\n/* let a = 2 ** 3;\n Date.now() */ const a = 1;')).toEqual(
       [],
@@ -392,6 +383,11 @@ describe('source of packages/ads-signals/src', () => {
     expect(() => inFile("const a = 'x")).toThrow('line 1: unfinished string');
     expect(() => inFile('const a = `x')).toThrow('line 1: unfinished template');
     expect(() => inFile('/* x')).toThrow('line 1: unfinished comment');
+    // `Dat\\u0065` is the name `Date`; after a } a / may start a regular expression or divide.
+    expect(() => inFile('const a = Dat\\u0065.now();')).toThrow('line 1: a \\ outside of a text');
+    expect(() => inFile("if (a) {}\n/'/.test(b); Math.exp(1); /'/.test(c);")).toThrow(
+      'line 2: a / after a }',
+    );
   });
 });
 

@@ -329,6 +329,38 @@ export const CASES: Case[] = [
     { minHits: 0 },
   ),
 
+  counts(
+    'two vanishing shares a quarter apart',
+    [2 ** 30, FAINT, 2 ** 30, 1.25 * FAINT, 28],
+    [0, 0.222222, 'inconclusive'], // 0.25 / 1.125
+    { minHits: 0 },
+  ),
+  counts(
+    'a vanishing share against very many tries without a hit',
+    [6, 1e-300, 999_999_999_999, 0, 28],
+    [0, -166666666667.5, 'inconclusive'], // −(6 + 999,999,999,999) / 6
+    { minTries: 1, minHits: 0 },
+  ),
+
+  // 5 and 8 misses in 10^12: z = −(8 − 5) / √(5 + 8) = −0.8320503
+  counts(
+    'two shares a few misses below 1',
+    [1e12, 1e12 - 5, 1e12, 1e12 - 8, 28],
+    [-0.83205, 0, 'no_difference'],
+  ),
+  counts(
+    'the same, just below the threshold',
+    [1e12, 1e12 - 5, 1e12, 1e12 - 8, 28],
+    [-0.83205, 0, 'no_difference'],
+    { z: 0.83206 },
+  ),
+  counts(
+    'the same swapped, at the threshold',
+    [1e12, 1e12 - 8, 1e12, 1e12 - 5, 28],
+    [0.83205, 0, 'b_better'],
+    { z: 0.83205 },
+  ),
+
   // p, extra members, -0
   gives(
     'p of undefined is the default',
@@ -376,6 +408,7 @@ export const CASES: Case[] = [
     [A, B, 14, { ...P, minDays: 7, maxDays: 6 }],
     'p.maxDays',
   ),
+  refuses('p with members of its prototype only', [A, B, 14, Object.create(P)], 'p.minTries'),
   refuses('an unknown member of p', [A, B, 14, { ...P, days: 1 }], 'p.days'),
   refuses(
     'an unknown member of p that is undefined',

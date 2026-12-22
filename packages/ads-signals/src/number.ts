@@ -5,6 +5,13 @@ import type { Trial } from './types.ts';
 /** From 2^52 on a number has no digit after the point, so there is nothing left to round. */
 const WHOLE_FROM = 4503599627370496;
 
+/**
+ * 2^400. A part of a lead may be as small as 5e-324, where a double keeps few digits or none: a product or
+ * quotient of it can become 0. Figures multiplied by this stay clear of that, and a power of two changes
+ * no other digit. Use it where only the ratio of two results counts, so that it cancels out.
+ */
+export const LIFT = 2.5822498780869086e120;
+
 /** `x` to 6 decimals, halves away from zero, never `-0`. */
 export function round6(x: number): number {
   const a = Math.abs(x) * 1e6;
@@ -40,8 +47,12 @@ export function twoShareZ(
   const rateB = hitsB / b.tries;
   const pooled = (hitsA + hitsB) / (a.tries + b.tries);
   // 1 − pooled, from the misses: `pooled` itself rounds to 1 when only a small part of a hit is missing.
-  const missed = (a.tries - hitsA + (b.tries - hitsB)) / (a.tries + b.tries);
+  const missesA = a.tries - hitsA;
+  const missesB = b.tries - hitsB;
+  const missed = (missesA + missesB) / (a.tries + b.tries);
+  // Two shares near 1 have lost the digits that tell them apart; the shares of the misses still have them.
+  const step = pooled > 0.5 ? missesA / a.tries - missesB / b.tries : rateB - rateA;
   // 0 for a pooled share of 0 or 1, and for one so small that the product vanishes.
   const spread = Math.sqrt(pooled * missed * (1 / a.tries + 1 / b.tries));
-  return { z: spread === 0 ? 0 : (rateB - rateA) / spread, rateA, rateB, pooled };
+  return { z: spread === 0 ? 0 : step / spread, rateA, rateB, pooled };
 }

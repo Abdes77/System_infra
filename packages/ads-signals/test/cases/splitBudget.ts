@@ -460,6 +460,40 @@ export const CASES: Case[] = [
     ],
   ),
 
+  // parts of a lead near 0
+  gives(
+    'the smallest parts of a lead are more than none: the floor for the other item',
+    [
+      [
+        item('a', 500, 0, 5000, [400, 1e-320, 0, 30000]),
+        item('b', 1000, 0, 5000, [400, 0, 0, 30000]),
+      ],
+      1000,
+      { ...FULL, weight: 0 },
+    ],
+    [
+      ['a', 950],
+      ['b', 50],
+    ],
+  ),
+  gives(
+    'a share near 0 goes before a share of 0 once the largest is full',
+    [
+      [
+        item('a', 1000, 0, 300, [400, 100, 0, 30000]),
+        item('b', 1000, 0, 5000, [400, 1e-320, 0, 30000]),
+        item('c', 1000, 0, 5000, [400, 0, 0, 30000]),
+      ],
+      1000,
+      { ...FULL, weight: 0, floor: 0 },
+    ],
+    [
+      ['a', 300],
+      ['b', 700],
+      ['c', 0],
+    ],
+  ),
+
   // figures that are 0
   gives(
     'spend without clicks and without weight has the score 0, so the floor',
@@ -865,6 +899,7 @@ export const CASES: Case[] = [
   ...BAD_P.map(([member, name, value]) =>
     refuses(`p.${member} of ${name}`, [[a()], 1, { ...P, [member]: value }], `p.${member}`),
   ),
+  refuses('p with members of its prototype only', [[a()], 1, Object.create(P)], 'p.maxShift'),
   refuses('an unknown member of p', [[a()], 1, { ...P, min: 1 }], 'p.min'),
   refuses(
     'an unknown member of p that is undefined',
