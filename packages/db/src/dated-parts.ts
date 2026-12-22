@@ -557,9 +557,26 @@ function expectedCounts(expected: unknown): Map<string, number> {
   return out;
 }
 
+/**
+ * Whether a session holds the parent ($2) and waits for the part ($1): a deletion, which locks the
+ * parent and then every part. The parent is never granted while the drop keeps such a session
+ * waiting.
+ */
+const WRITER_WAITS = `
+  select exists (
+    select 1 from pg_catalog.pg_locks w
+      join pg_catalog.pg_locks h on h.pid = w.pid and h.granted and h.database = w.database
+       and h.relation = pg_catalog.to_regclass($2)
+     where not w.granted and w.relation = $1::pg_catalog.int8::pg_catalog.oid
+       and w.database = (select d.oid from pg_catalog.pg_database d
+                          where d.datname = pg_catalog.current_database())) as waits`;
+
+/** `WRITER_WAITS` was true: counts as a refused lock, and rolls the whole transaction back. */
+class WriterWaits extends Error {}
+
 /** After a refused lock: waits before the next try, or refuses `lock_timeout` after the last. */
 async function pauseAfterRefusal(e: unknown, tries: { left: number }, shown: string) {
-  if (sqlCode(e) !== LOCK_NOT_AVAILABLE) throw e;
+  if (sqlCode(e) !== LOCK_NOT_AVAILABLE && !(e instanceof WriterWaits)) throw e;
   tries.left--;
   if (tries.left <= 0) throw new DatedPartsError('lock_timeout', shown);
   await new Promise((r) => setTimeout(r, DROP_PAUSE_MS));
@@ -567,7 +584,8 @@ async function pauseAfterRefusal(e: unknown, tries: { left: number }, shown: str
 
 /**
  * The drop, in one transaction. A lock refused on the part before or while it is counted is thrown
- * as it is; one refused after the count is asked for again here, so the count is made once.
+ * as it is; one refused after the count is asked for again here, so the count is made once, unless
+ * a deletion waits for the part (`WriterWaits`): it goes first, and the next try counts again.
  */
 async function dropArchivedPartOnce(
   sql: postgres.Sql,
@@ -637,6 +655,11 @@ async function dropArchivedPartOnce(
     // once: nobody waits behind the parent for them. One message, so that no round trip of a
     // distant database passes with the parent locked. `only`: the other parts stay free.
     for (;;) {
+      // Whoever holds the parent and waits for our share lock would wait until we give up, and
+      // asking for the parent meanwhile closes a circle: PostgreSQL's deadlock check would end
+      // that session (a deletion), not this one. So everything is given back first.
+      const [writer] = await tx.unsafe(WRITER_WAITS, [String(found.oid), parent]);
+      if (writer?.waits === true) throw new WriterWaits();
       try {
         await tx.savepoint((sp) =>
           sp
@@ -675,7 +698,9 @@ async function dropArchivedPartOnce(
  * again and gives the exclusive lock back; only then are the parent (at most 150 ms) and the part
  * locked, in the order of every reader and writer, and the part is detached and dropped. A refused
  * lock is asked for again a second later, one refused after the count without counting again; the
- * third refusal of a call rolls everything back and is `lock_timeout`.
+ * third refusal of a call rolls everything back and is `lock_timeout`. A deletion that holds the
+ * parent and waits for the part goes first: that try is rolled back whole, counts as a refused one,
+ * and the next one counts again.
  * Owner code only: not exported from the package entry.
  */
 export async function dropArchivedPartOn(

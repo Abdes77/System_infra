@@ -12,7 +12,8 @@
 // (T11FS14a): a read through the parent that arrives during the count finishes and does not stop
 // the drop; while the drop waits for the parent it holds the part in `share` mode only, forced
 // again, and a write to the part waits; a parent freed before the third try is dropped from with
-// one count. Every case runs on the one scratch database of `../dated/scratch.ts`, in order.
+// one count; a deletion that holds the parent and waits for the part goes first and is not ended
+// by a deadlock. Every case runs on the one scratch database of `../dated/scratch.ts`, in order.
 import type postgres from 'postgres';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -423,9 +424,10 @@ describe('the lock order of dropArchivedPartOn', () => {
     other = db.connect('migrator');
     dropPid = await pidOf(mig);
     otherPid = await pidOf(other);
-    // Months -19 (the read), -18 (the write), -17 (the refused parent), A 3 and B 2 each.
-    await maintainDatedPartsOn(mig, { from: monthStart(-19) });
-    for (const k of [-19, -18, -17]) {
+    // Months -20 (the deletion), -19 (the read), -18 (the write), -17 (the refused parent), A 3 and
+    // B 2 each.
+    await maintainDatedPartsOn(mig, { from: monthStart(-20) });
+    for (const k of [-20, -19, -18, -17]) {
       await plantAudit(TENANT_A, inMonth(k), 3);
       await plantAudit(TENANT_B, inMonth(k), 2);
     }
@@ -544,6 +546,51 @@ describe('the lock order of dropArchivedPartOn', () => {
       expect(out).toEqual({ part, rows: 5 });
       expect(performance.now() - t0).toBeGreaterThan(2_000);
       expect(countings).toBe(1);
+      expect(attached()).not.toContain(part);
+      await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
+    },
+    LOCK_CASE_MS,
+  );
+
+  it(
+    'a tenant deletion that locks the parent and then waits for the counted part is not ended by a deadlock: the drop lets it through, counts again and drops the month',
+    async () => {
+      const part = monthName(-20);
+      const staff = db.connect('admin');
+      const staffPid = await pidOf(staff);
+      // A tenant without a row: a deletion locks the parent and every part all the same.
+      const purge = (): Promise<unknown> =>
+        staff
+          .unsafe('select tenant_fn.purge_tenant_batch($1::uuid, $2, 10) as n', [
+            newId(),
+            'audit_log_v2',
+          ])
+          .then(
+            (rows) => rows[0]?.n,
+            (e: { code?: string }) => e.code,
+          );
+      let countings = 0;
+      let drop: Promise<unknown> = Promise.resolve();
+      await holding(`lock table only ${PARENT} in access share mode`, null, async () => {
+        drop = dropArchivedPartOn(
+          migCounting(async () => {
+            countings++;
+          }),
+          { part, expected },
+        );
+        await untilLock(dropPid, PARENT, 'AccessExclusiveLock (waits)');
+        // The first try on the parent is refused; the deletion arrives while the drop pauses, so
+        // its deadlock check (after a second) would fall into the drop's second try.
+        while ((await locksOf(dropPid, PARENT)).length > 0) {
+          await new Promise((r) => setTimeout(r, 2));
+        }
+      });
+      await new Promise((r) => setTimeout(r, 60));
+      const purged = purge();
+      await untilLock(staffPid, part, 'RowExclusiveLock (waits)');
+      expect(await purged).toBe(0);
+      expect(await drop).toEqual({ part, rows: 5 });
+      expect(countings).toBe(2);
       expect(attached()).not.toContain(part);
       await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
     },
