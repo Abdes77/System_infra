@@ -98,3 +98,4 @@ export {
   readPointer,
 } from './types/http.ts';
 export { isSlackWebhookPath, SLACK_HOST, slack } from './types/slack.ts';
+export { configUse, connectionUses, defineConnectionUse, tableUse } from './uses.ts';

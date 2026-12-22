@@ -1,0 +1,592 @@
+// Who uses a connection (step TIMPDWS03; design part 40, D17): `connectionUses` over the
+// published configuration and the open draft, open workflow runs, the scheduling link and inbox
+// channels; the registry; the catalog test that fails for a table with a `connection_id` nobody
+// registered; and `connections.remove`, which keeps removing whatever uses a connection.
+import { join } from 'node:path';
+import {
+  CONFIG_SCHEMA_VERSION,
+  type ConfigDoc,
+  ConfigFormatError,
+  type ConfigObject,
+  type DraftOp,
+  effectiveConfig,
+  type Pin,
+} from '@erp/config';
+import {
+  applyDraftOps,
+  commitVersion,
+  getDraft,
+  loadConfigInput,
+  resetLoaderCaches,
+} from '@erp/config/server';
+import { commitChange, getTenantDb, type TenantDb, type TenantWriteTx } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { tenantDatabases, withConn } from '@erp/db/testing';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import {
+  configUse,
+  connectionUses,
+  defineConnectionUse,
+  readConnection,
+  tableUse,
+} from '../../src/connectors/index.ts';
+import {
+  CONNECTION_USE_EXCEPTIONS,
+  connectionUseTables,
+  removeConnectionUseForTests,
+  unregisteredConnectionTables,
+} from '../../src/connectors/uses.ts';
+import { seedTenant, testApp } from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
+import { answer, crmWorkspace, DEAL } from '../procedures/support.ts';
+import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+
+const actor = { userId: null, staffId: null, requestId: 'connection-uses-test' };
+const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
+const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
+let pin: Pin;
+
+beforeAll(async () => {
+  const seeded = await withConn('admin', 'platform', (conn) =>
+    seedTemplate(conn, actor, join(templatesDir, 'crm')),
+  );
+  pin = { templateId: crm.id, version: seeded.version };
+});
+
+const step = (connectionId: string, path = '/things', next?: string, id = newId()) => ({
+  id,
+  type: 'callConnector',
+  connectionId,
+  operation: 'request',
+  input: { method: { formula: '"GET"' }, path: { en: path } },
+  ...(next === undefined ? {} : { next }),
+});
+const bodyOf = (steps: ReturnType<typeof step>[], name = 'Call it', enabled = true) => ({
+  name: { en: name },
+  enabled,
+  start: steps[0]?.id,
+  trigger: { kind: 'button', typeId: DEAL },
+  runAs: { kind: 'trigger' },
+  steps,
+});
+const workflow = (body: unknown, id = newId()) =>
+  ({ id, kind: 'workflow', key: unique('x_wf_'), rev: 1, body }) as ConfigObject;
+/** An operation that adds the object to the draft, which gives it its revision. */
+const add = ({ rev: _rev, ...object }: ConfigObject & { rev?: number }) =>
+  ({ op: 'add', object }) as DraftOp;
+/** A workflow that names the connection in one step. */
+const using = (connectionId: string) => workflow(bodyOf([step(connectionId)]));
+
+/** A new tenant with the CRM template and these objects published as version 1. */
+async function workspace(objects: ConfigObject[] = [], storage: 1 | 2 = 1): Promise<TenantDb> {
+  const tenant = await seedTenant({
+    subdomain: unique('uses'),
+    plan: 'standard',
+    users: [`${unique('o')}@uses.test`],
+  });
+  const db = getTenantDb(tenant.tenantId);
+  await commitVersion(db, actor, {
+    source: 'provision',
+    expectedVersion: null,
+    storage,
+    pins: [pin],
+    doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects },
+  });
+  return db;
+}
+
+async function draft(db: TenantDb, ops: DraftOp[]): Promise<void> {
+  const view = await getDraft(db);
+  await applyDraftOps(db, actor, { expectedRev: view?.rev ?? 0, ops });
+}
+
+/** One write of a test, past the stores. */
+function plant<T>(db: TenantDb, apply: (tx: TenantWriteTx) => Promise<T>): Promise<T> {
+  return commitChange(db, {
+    actor: { ...actor, requestId: newId() },
+    action: 'usestest.plant',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply,
+    audit: () => ({}),
+    events: () => [{ topic: 'usestest.noise', payload: {} }],
+  });
+}
+
+const usesOf = (db: TenantDb, connectionId: string) => connectionUses({ db }, connectionId);
+const workflows = (count: number) => [{ kind: 'workflow', count }];
+
+async function addChannel(db: TenantDb, connectionId: string, status = 'active'): Promise<string> {
+  const name = unique('Planted channel ');
+  await plant(db, (tx) =>
+    tx.query(
+      `insert into tenant.inbox_channels
+         (tenant_id, id, kind, name, external_id, connection_id, status)
+       values ($1::uuid, $2::uuid, 'test', $3, $4, $5::uuid, $6)`,
+      [tx.tenantId, newId(), name, unique('account-'), connectionId, status],
+    ),
+  );
+  return name;
+}
+
+async function addScheduleLink(db: TenantDb, connectionId: string): Promise<void> {
+  await plant(db, (tx) =>
+    tx.query(
+      `insert into tenant.schedule_calendly (tenant_id, connection_id, route_key, signing_box)
+       values ($1::uuid, $2::uuid, $3, '{}'::jsonb)`,
+      [tx.tenantId, connectionId, 'k'.repeat(43)],
+    ),
+  );
+}
+
+/** A run in `status` of its own stored definition of the workflow. */
+async function addRun(db: TenantDb, workflowId: string, body: unknown, status: string) {
+  const hash = unique('hash-');
+  await plant(db, async (tx) => {
+    await tx.query(
+      `insert into tenant.workflow_definitions (tenant_id, workflow_id, hash, body)
+       values ($1::uuid, $2::uuid, $3, $4::jsonb)`,
+      [tx.tenantId, workflowId, hash, JSON.stringify(body)],
+    );
+    await tx.query(
+      `insert into tenant.workflow_runs
+         (tenant_id, id, workflow_id, def_hash, config_version, trigger_kind, trigger_key,
+          principal_kind, principal_role_id, status)
+       values ($1::uuid, $2::uuid, $3::uuid, $4, 1, 'button', $5, 'role', $6::uuid, $7)`,
+      [tx.tenantId, newId(), workflowId, hash, unique('t-'), newId(), status],
+    );
+  });
+}
+
+describe('workflows of the configuration', () => {
+  it('U-01 counts a published workflow', async () => {
+    const conn = newId();
+    const db = await workspace([using(conn)]);
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+
+  it('U-01 configUse hands the connection its key here, null when it has no row', async () => {
+    const seen: (string | null)[] = [];
+    const use = configUse('workflow', (_body, connection) => {
+      seen.push(connection.key);
+      return false;
+    });
+    const db = await workspace([using(newId())]);
+    const conn = await addCalendlyConnection(db, actor);
+    const row = await readConnection(db, conn);
+    expect(await use.count({ db }, conn)).toBe(0);
+    expect(row?.key).toMatch(/^cal_/);
+    expect(new Set(seen)).toEqual(new Set([row?.key]));
+    seen.length = 0;
+    await use.count({ db }, newId());
+    expect(new Set(seen)).toEqual(new Set([null]));
+  });
+
+  it('U-02 counts a workflow that is only in the draft', async () => {
+    const conn = newId();
+    const db = await workspace();
+    expect(await usesOf(db, conn)).toEqual([]);
+    await draft(db, [add(using(conn))]);
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+
+  it('U-03 counts a workflow in the published version and the draft once', async () => {
+    const conn = newId();
+    const published = using(conn);
+    const db = await workspace([published]);
+    await draft(db, [
+      { op: 'update', id: published.id, body: bodyOf([step(conn)], 'Renamed') } as DraftOp,
+    ]);
+    expect((await getDraft(db))?.open).toBe(true);
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+
+  it('U-04 counts a disabled workflow', async () => {
+    const conn = newId();
+    const db = await workspace([workflow(bodyOf([step(conn)], 'Off', false))]);
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+
+  it('U-05 counts a workflow removed in the draft and still published', async () => {
+    const conn = newId();
+    const published = using(conn);
+    const db = await workspace([published]);
+    await draft(db, [{ op: 'remove', id: published.id }]);
+    const view = await getDraft(db);
+    expect(view?.doc.objects.some((o) => o.id === published.id && o.removed !== true)).toBe(false);
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+
+  it('U-06 counts a workflow that names it in two steps once', async () => {
+    const conn = newId();
+    const second = step(conn, '/two');
+    const first = step(conn, '/one', second.id);
+    const db = await workspace([workflow(bodyOf([first, second]))]);
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+
+  it('U-07 does not count the id in a text of a valid body', async () => {
+    const conn = newId();
+    const other = newId();
+    const db = await workspace([
+      workflow(bodyOf([step(other, `/things/${conn}`)], `Sends ${conn}`)),
+    ]);
+    expect(await usesOf(db, other)).toEqual(workflows(1));
+    expect(await usesOf(db, conn)).toEqual([]);
+  });
+});
+
+/** A workflow entry the loader refuses; it names the connection in upper case. */
+const broken = (connectionId: string, id = newId()) =>
+  workflow({ ...bodyOf([step(connectionId.toUpperCase())]), broken: true }, id);
+
+/** Publishes, past the store, a version 2 that holds these entries (null: the object is gone). */
+async function plantVersion(
+  db: TenantDb,
+  storage: 1 | 2,
+  entries: { id: string; entry: unknown }[],
+  from = 2,
+): Promise<void> {
+  await plant(db, async (tx) => {
+    const doc =
+      storage === 2
+        ? { schemaVersion: 2, stored: 'rows' }
+        : {
+            schemaVersion: CONFIG_SCHEMA_VERSION,
+            objects: entries.flatMap((e) => (e.entry === null ? [] : [e.entry])),
+          };
+    await tx.query(
+      `insert into tenant.config_versions (tenant_id, version, doc, pins, source)
+       values ($1::uuid, $2, $3::jsonb, $4::jsonb, 'publish')`,
+      [tx.tenantId, from, JSON.stringify(doc), JSON.stringify([pin])],
+    );
+    if (storage === 2) await plantRevs(tx, from, entries);
+    await tx.query(
+      `update tenant.config_state set published_version = $2 where tenant_id = $1::uuid`,
+      [tx.tenantId, from],
+    );
+  });
+}
+
+async function plantRevs(
+  tx: TenantWriteTx,
+  version: number,
+  entries: { id: string; entry: unknown }[],
+): Promise<void> {
+  for (const { id, entry } of entries) {
+    await tx.query(
+      `insert into tenant.config_object_revs (tenant_id, object_id, from_version, format, entry)
+       values ($1::uuid, $2::uuid, $3, $4, $5::jsonb)`,
+      [
+        tx.tenantId,
+        id,
+        version,
+        CONFIG_SCHEMA_VERSION,
+        entry === null ? null : JSON.stringify(entry),
+      ],
+    );
+  }
+}
+
+/** Opens, past the store, a draft on version 1 that holds these objects besides `base`. */
+async function plantDraft(
+  db: TenantDb,
+  storage: 1 | 2,
+  base: ConfigObject[],
+  objects: ConfigObject[],
+): Promise<void> {
+  await plant(db, async (tx) => {
+    const doc =
+      storage === 2
+        ? { schemaVersion: 2, stored: 'rows' }
+        : { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [...base, ...objects] };
+    await tx.query(
+      `update tenant.config_state
+          set draft = $2::jsonb, draft_pins = $3::jsonb, draft_base_version = 1,
+              draft_rev = draft_rev + 1, draft_updated_at = now()
+        where tenant_id = $1::uuid`,
+      [tx.tenantId, JSON.stringify(doc), JSON.stringify([pin])],
+    );
+    if (storage !== 2) return;
+    for (const object of objects) {
+      await tx.query(
+        `insert into tenant.config_draft_entries (tenant_id, object_id, format, entry)
+         values ($1::uuid, $2::uuid, $3, $4::jsonb)`,
+        [tx.tenantId, object.id, CONFIG_SCHEMA_VERSION, JSON.stringify(object)],
+      );
+    }
+  });
+}
+
+const entryOf = (object: ConfigObject) => ({ id: object.id, entry: object as unknown });
+
+describe.each([1, 2] as const)('a broken configuration in storage %i', (storage) => {
+  it('U-08 counts the broken published body that holds the id, and the good one', async () => {
+    const conn = newId();
+    const gone = using(conn);
+    const db = await workspace([gone], storage);
+    const tombstone = { id: newId(), kind: 'workflow', key: 'x_removed', rev: 2, removed: true };
+    await plantVersion(db, storage, [
+      { id: gone.id, entry: null },
+      entryOf(broken(conn)),
+      entryOf(using(conn)),
+      entryOf(workflow(bodyOf([step(newId(), `/things/${conn}`)]))),
+      { id: tombstone.id, entry: tombstone },
+    ]);
+    // A row of a version that is not published is not read.
+    if (storage === 2) await plant(db, (tx) => plantRevs(tx, 3, [entryOf(using(conn))]));
+    resetLoaderCaches();
+    await expect(loadConfigInput(db.tenantId)).rejects.toBeInstanceOf(ConfigFormatError);
+    expect(await usesOf(db, conn)).toEqual(workflows(2));
+    expect(await usesOf(db, newId())).toEqual([]);
+  });
+
+  it('U-09 counts the broken body in the draft', async () => {
+    const conn = newId();
+    const published = using(conn);
+    const db = await workspace([published], storage);
+    const patched = {
+      id: newId(),
+      kind: 'workflow',
+      key: 'x_patched',
+      rev: 2,
+      base: { templateId: pin.templateId, version: pin.version },
+      patch: { '/steps': [step(conn)] },
+    } as unknown as ConfigObject;
+    await plantDraft(db, storage, [published], [broken(conn), patched]);
+    const loaded = async () =>
+      effectiveConfig(
+        await loadConfigInput(db.tenantId, { preview: { stack: 'full', readOnly: true } }),
+      );
+    await expect(loaded()).rejects.toBeInstanceOf(ConfigFormatError);
+    expect(await usesOf(db, conn)).toEqual(workflows(3));
+  });
+
+  it('U-09 reads the base version of a draft the published version has left', async () => {
+    const conn = newId();
+    const published = using(conn);
+    const db = await workspace([published], storage);
+    await plantVersion(db, storage, [{ id: published.id, entry: null }]);
+    await plantDraft(db, storage, [published], [broken(newId())]);
+    resetLoaderCaches();
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+});
+
+describe('a configuration that cannot be read', () => {
+  it('U-09 throws, and never answers it as no use', async () => {
+    const db = await workspace([using(newId())]);
+    await plant(db, async (tx) => {
+      await tx.query(
+        `insert into tenant.config_versions (tenant_id, version, doc, pins, source)
+         values ($1::uuid, 2, '{"schemaVersion":1}'::jsonb, $2::jsonb, 'publish')`,
+        [tx.tenantId, JSON.stringify([pin])],
+      );
+      await tx.query(
+        `update tenant.config_state set published_version = 2 where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      );
+    });
+    await expect(usesOf(db, newId())).rejects.toThrow(
+      'a stored configuration document cannot be read',
+    );
+  });
+});
+
+describe('the other kinds', () => {
+  it('U-10 counts the scheduling link', async () => {
+    const conn = newId();
+    const db = await workspace();
+    await addScheduleLink(db, conn);
+    expect(await usesOf(db, conn)).toEqual([{ kind: 'schedule', count: 1 }]);
+  });
+
+  it('U-11 counts every inbox channel, a disabled one too', async () => {
+    const conn = newId();
+    const db = await workspace();
+    await addChannel(db, conn);
+    await addChannel(db, conn, 'disabled');
+    await addChannel(db, newId());
+    expect(await usesOf(db, conn)).toEqual([{ kind: 'inbox', count: 2 }]);
+  });
+
+  it('U-12 answers nothing for a connection nothing uses, without a configuration too', async () => {
+    const db = await workspace([using(newId())]);
+    await addChannel(db, newId());
+    expect(await usesOf(db, newId())).toEqual([]);
+    const bare = await seedTenant({
+      subdomain: unique('usesbare'),
+      plan: 'standard',
+      users: [`${unique('o')}@uses.test`],
+    });
+    expect(await usesOf(getTenantDb(bare.tenantId), newId())).toEqual([]);
+  });
+
+  it('U-13 takes the id in upper case, and answers nothing for no UUID', async () => {
+    const conn = newId();
+    const db = await workspace([using(conn)]);
+    await addChannel(db, conn);
+    expect(await usesOf(db, conn.toUpperCase())).toEqual([
+      { kind: 'inbox', count: 1 },
+      { kind: 'workflow', count: 1 },
+    ]);
+    for (const text of ['', 'not-a-uuid', `${conn} `, `${conn}' or 1=1 --`]) {
+      expect(await usesOf(db, text)).toEqual([]);
+    }
+  });
+});
+
+describe('the registry', () => {
+  it('U-14 refuses a kind twice and keeps the first registration', async () => {
+    const db = await workspace();
+    defineConnectionUse({ kind: 'test_twice', count: async () => 1 });
+    try {
+      expect(() => defineConnectionUse({ kind: 'test_twice', count: async () => 9 })).toThrow(
+        TypeError,
+      );
+      expect(await usesOf(db, newId())).toEqual([{ kind: 'test_twice', count: 1 }]);
+    } finally {
+      removeConnectionUseForTests('test_twice');
+    }
+    for (const kind of ['workflow', 'schedule', 'inbox']) {
+      expect(() => defineConnectionUse({ kind, count: async () => 0 })).toThrow(TypeError);
+    }
+    for (const table of ['a b', 'x;drop table y', 'Tenant', 'a.b', '']) {
+      expect(() => tableUse('test_table', table)).toThrow(TypeError);
+    }
+  });
+
+  it('U-15 answers kinds and numbers and nothing else', async () => {
+    const conn = newId();
+    const id = newId();
+    const stepId = newId();
+    const name = unique('Planted workflow ');
+    const published = workflow(bodyOf([step(conn, '/planted-path', undefined, stepId)], name), id);
+    const db = await workspace([published]);
+    const channel = await addChannel(db, conn);
+    await addScheduleLink(db, conn);
+    const found = await usesOf(db, conn);
+    expect(found).toEqual([
+      { kind: 'inbox', count: 1 },
+      { kind: 'schedule', count: 1 },
+      { kind: 'workflow', count: 1 },
+    ]);
+    for (const item of found) expect(Object.keys(item).sort()).toEqual(['count', 'kind']);
+    const text = JSON.stringify(found);
+    for (const planted of [conn, id, stepId, name, channel, 'planted-path', published.key]) {
+      expect(text).not.toContain(planted);
+    }
+  });
+});
+
+const WITH_CONNECTION_ID = `
+  select distinct c.relname::text as name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    join pg_attribute a on a.attrelid = c.oid
+   where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
+     and a.attnum > 0 and not a.attisdropped and a.attname like '%connection\\_id'
+   order by 1`;
+
+describe('no table with a connection id is forgotten', () => {
+  for (const db of tenantDatabases()) {
+    it(`U-16 every one of database ${db.id} is registered or an exception`, async () => {
+      const rows = await withConn('migrator', db.target, (c) =>
+        c.query<{ name: string }>(WITH_CONNECTION_ID),
+      );
+      const names = rows.map((r) => r.name);
+      expect(unregisteredConnectionTables(names), db.id).toEqual([]);
+      // Each exception, and each table registered, is such a table.
+      expect(names, db.id).toEqual(expect.arrayContaining([...CONNECTION_USE_EXCEPTIONS]));
+      expect(names, db.id).toEqual(expect.arrayContaining(connectionUseTables()));
+      expect(connectionUseTables()).toEqual(
+        expect.arrayContaining(['inbox_channels', 'schedule_calendly']),
+      );
+    });
+  }
+
+  it('U-17 names a table that is neither registered nor an exception', () => {
+    const tables = ['connector_calls', 'inbox_channels', 'invented_links', 'integration_oauth'];
+    expect(unregisteredConnectionTables(tables)).toEqual(['invented_links']);
+    defineConnectionUse(tableUse('test_invented', 'invented_links'));
+    try {
+      expect(unregisteredConnectionTables(tables)).toEqual([]);
+    } finally {
+      removeConnectionUseForTests('test_invented');
+    }
+    expect(unregisteredConnectionTables(tables)).toEqual(['invented_links']);
+  });
+});
+
+describe('connections.remove', () => {
+  it('U-18 still removes a connection that is in use', async () => {
+    const app = testApp();
+    const ws = await crmWorkspace('standard');
+    await overrideFeatures(ws.tenantId, { 'connectors.core': true, 'connectors.calendly': true });
+    const conn = await addCalendlyConnection(ws.db, actor);
+    const view = await getDraft(ws.db);
+    await applyDraftOps(ws.db, actor, {
+      expectedRev: view?.rev ?? 0,
+      ops: [add(using(conn))],
+    });
+    await addChannel(ws.db, conn);
+    const before = await usesOf(ws.db, conn);
+    expect(before).toEqual([
+      { kind: 'inbox', count: 1 },
+      { kind: 'workflow', count: 1 },
+    ]);
+    const res = await answer(
+      app.as(ws.members.admin.session, ws.host).call('connections.remove', { id: conn }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.data).toEqual({ ok: true });
+    expect(await readConnection(ws.db, conn)).toBeNull();
+    // What named it still names it: nothing was changed but the connection.
+    expect(await usesOf(ws.db, conn)).toEqual(before);
+  });
+});
+
+describe('open runs', () => {
+  /** A workflow published, then removed from the configuration, with a run of it in `status`. */
+  async function removedWithRun(status: string) {
+    const conn = newId();
+    const published = using(conn);
+    const db = await workspace([published]);
+    await commitVersion(db, actor, {
+      source: 'upgrade',
+      expectedVersion: 1,
+      pins: [pin],
+      doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+    });
+    expect(await usesOf(db, conn)).toEqual([]);
+    await addRun(db, published.id, published.body, status);
+    return { db, conn };
+  }
+
+  it.each(['running', 'waiting', 'paused'])(
+    'U-19 counts a removed workflow with a %s run',
+    async (status) => {
+      const { db, conn } = await removedWithRun(status);
+      expect(await usesOf(db, conn)).toEqual(workflows(1));
+    },
+  );
+
+  it.each(['done', 'failed', 'cancelled'])(
+    'U-20 does not count a removed workflow whose run is %s',
+    async (status) => {
+      const { db, conn } = await removedWithRun(status);
+      expect(await usesOf(db, conn)).toEqual([]);
+    },
+  );
+
+  it('U-21 counts a workflow published and with two open runs once', async () => {
+    const conn = newId();
+    const published = using(conn);
+    const db = await workspace([published]);
+    await addRun(db, published.id, bodyOf([step(conn, '/older')]), 'running');
+    await addRun(db, published.id, bodyOf([step(conn, '/oldest')]), 'waiting');
+    expect(await usesOf(db, conn)).toEqual(workflows(1));
+  });
+});
