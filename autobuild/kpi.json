@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2512 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
+    "detail": "2516 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
@@ -195,9 +195,9 @@
     "detail": "12 of 12 builder cases pass; at least 12 required"
   },
   "KL3": {
-    "value": 0.54,
+    "value": 0.096,
     "target": "the limit code adds <= 1 ms at p95 to a member or a portal request",
     "pass": true,
-    "detail": "me.get 0.54 ms: p95 17.539 ms with the limiter, 17.013 ms with a pass-through store (difference 0.526 ms; p50 13.086 / 13.164), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.008 ms, database place 0.002 ms, quota pre-check 0.004 ms; portal.me 0.053 ms: p95 6.633 ms with the limiter, 6.594 ms with a pass-through store (difference 0.04 ms; p50 4.736 / 4.715), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.01 ms, database place 0.003 ms"
+    "detail": "me.get 0.096 ms: p95 16.9 ms with the limiter, 16.832 ms with a pass-through store (difference 0.068 ms; p50 11.772 / 11.564), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.016 ms, database place 0.003 ms, quota pre-check 0.007 ms; portal.me 0.013 ms: p95 6.019 ms with the limiter, 6.275 ms with a pass-through store (difference -0.257 ms; p50 4.35 / 4.324), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.01 ms, database place 0.002 ms"
   }
 }

@@ -12,7 +12,12 @@ import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { ceilingRefusal } from '../../src/limits/quota.ts';
-import { seedPortalUser, seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import {
+  PORTAL_CODES_PER_HOUR,
+  PORTAL_SIGNIN_START_PATH,
+  portalHostFor,
+} from '../../src/portal/index.ts';
+import { portalApp, seedPortalUser, seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import type { UsageItem } from '../../src/usage.ts';
 import { unique } from '../request-path/support.ts';
 import { setLimits } from './limits-support.ts';
@@ -69,7 +74,8 @@ async function workspace(limits: Record<string, number>, users = 1) {
         written.push(...batch);
       },
     }).as(session, tenant.host);
-  return { tenantId: tenant.tenantId, seeded, written, client, api: client() };
+  const portalHost = portalHostFor(tenant.subdomain);
+  return { tenantId: tenant.tenantId, portalHost, seeded, written, client, api: client() };
 }
 
 type Client = ReturnType<Awaited<ReturnType<typeof workspace>>['client']>;
@@ -215,5 +221,82 @@ describe('the ceiling of public links (for portalLinks.create)', () => {
       used: 1000,
       limit: 1000,
     });
+  });
+});
+
+// ---------- the attacks of T20CS03 (docs/THREAT_MODEL.md, "Portal fair use") ----------
+
+describe('attacks on the ceiling', () => {
+  it('T20C attack 20: invitations, a removal, a new address and a disabling at once: no failure, never past the ceiling', async () => {
+    const w = await workspace({ 'portal.users': 4, 'limits.enforce': 1, 'db.concurrent': 20 }, 3);
+    const [gone, moved, off] = w.seeded as [{ id: string }, { id: string }, { id: string }];
+    // The new address of `moved` is also one that is being invited.
+    const contested = address('contested');
+    const [removed, updated, disabled, ...invited] = await Promise.all([
+      w.api.call('portalUsers.remove', { id: gone.id }),
+      w.api.call('portalUsers.update', { id: moved.id, version: 1, email: contested }),
+      w.api.call('portalUsers.disable', { id: off.id }),
+      invite(w.api, contested),
+      ...Array.from({ length: 5 }, () => invite(w.api)),
+    ]);
+    expect([removed.status, disabled.status]).toEqual([200, 200]);
+    // The address went to one of the two; the other is told so, or met the ceiling.
+    expect([200, 422]).toContain(updated.status);
+    for (const res of invited) expect([200, 402, 422]).toContain(res.status);
+    if (invited[0]?.status === 200) expect(updated.status).toBe(422);
+
+    // Six wanted in where one place was left and one came free.
+    const made = invited.filter((res) => res.status === 200).length;
+    const after = await written(w.tenantId);
+    expect(after).toMatchObject({ users: 2 + made, invites: made, invited: made });
+    expect(made).toBeGreaterThanOrEqual(1);
+    expect(made).toBeLessThanOrEqual(2);
+    // One more is let in only while a place is left.
+    expect((await invite(w.api)).status).toBe(made === 2 ? 402 : 200);
+  });
+
+  it('T20C attack 21: a removal makes room only once it is committed', async () => {
+    const w = await workspace({ 'portal.users': 2, 'limits.enforce': 1 }, 2);
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [w.tenantId]);
+        await c.query(
+          'delete from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid',
+          [w.tenantId, w.seeded[0]?.id],
+        );
+        expect((await invite(w.api)).data).toMatchObject(refusal(2, 2));
+        await c.query('commit');
+      } catch (error) {
+        await c.query('rollback');
+        throw error;
+      }
+    });
+    expect((await invite(w.api)).status).toBe(200);
+  });
+});
+
+describe('attacks of a member on the sign-in throttle', () => {
+  it('T20C attack 22: disabling and enabling a portal user, or a new address and back, gives no sixth code in the hour', async () => {
+    const w = await workspace({});
+    const { id, email } = w.seeded[0] as { id: string; email: string };
+    const portal = portalApp().as(null, w.portalHost);
+    const start = async () =>
+      expect((await portal.post(PORTAL_SIGNIN_START_PATH, { email })).status).toBe(200);
+    const began = Date.now();
+    for (let i = 0; i < PORTAL_CODES_PER_HOUR; i += 1) await start();
+    expect(await readFakeInboxSince(email, began)).toHaveLength(PORTAL_CODES_PER_HOUR);
+
+    // Each of these deletes the user's codes.
+    for (const status of ['disable', 'enable'] as const) {
+      expect((await w.api.call(`portalUsers.${status}`, { id })).status).toBe(200);
+    }
+    await start();
+    for (const [version, next] of [address('moved'), email].entries()) {
+      const res = await w.api.call('portalUsers.update', { id, version: version + 3, email: next });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    }
+    await start();
+    expect(await readFakeInboxSince(email, began)).toHaveLength(PORTAL_CODES_PER_HOUR);
   });
 });

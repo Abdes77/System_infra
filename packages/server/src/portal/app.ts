@@ -40,7 +40,6 @@ import type { AppEnv } from '../middleware/context.ts';
 import { errorResponse, internalError, tenantBusyResponse } from '../middleware/errors.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
-import { usageStage } from '../middleware/usage.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import type { PortalContext, PortalEnv } from './context.ts';
 import { PORTAL_DOMAIN_INVALID, portalDomainProblem } from './domain.ts';
@@ -51,6 +50,7 @@ import { type PortalRouteDeps, portalRoutes } from './routes/index.ts';
 import { PORTAL_RPC_PREFIX, portalRpcStage } from './rpc.ts';
 import { PORTAL_START_MIN_MS } from './signin.ts';
 import { portalSettingsReader, portalShutStage, portalStateStage } from './state.ts';
+import { portalUsageStage } from './usage.ts';
 
 /** The floor of the sign-in start's answer (design 2.5); defined with the sign-in in `signin.ts`. */
 export { PORTAL_START_MIN_MS };
@@ -173,7 +173,7 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   app.use('*', portalStateStage({ runtime, settings }));
 
   // Usage: one `usage_add` call when a request the gate let through ends.
-  shared.use('*', usageStage(deps.usage ?? defaultUsageWriter));
+  shared.use('*', portalUsageStage(deps.usage ?? defaultUsageWriter));
   // What the tenant's cap on database work counted in observe goes into the request's usage as
   // `over.db.concurrent`, as in the member API (`overOfTenantWork`).
   app.use('*', async (c, next) => {

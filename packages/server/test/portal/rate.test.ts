@@ -4,15 +4,22 @@
 // call of a signed-in portal user is charged to `rate.portal` too; nothing else charges a subject;
 // `enforce` answers 429, `observe` only counts. `/api/health` and the gate's 404s stay uncharged.
 // Each test makes its own tenants and its own store with its own clock: nothing waits.
-import type { UsageItem } from '@erp/db';
+import { platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, setTenantWorkWaitMs, withConn } from '@erp/db/testing';
+import {
+  createTestTenant,
+  grantTenantFeature,
+  purgeTenant,
+  setTenantWorkWaitMs,
+  withConn,
+} from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import {
   type MemoryRateStore,
   memoryRateStore,
   type RateStore,
+  type RateSubject,
   rateKey,
 } from '../../src/limits/rate.ts';
 import {
@@ -27,7 +34,7 @@ import {
   portalHostFor,
   portalRateSubject,
 } from '../../src/portal/index.ts';
-import { portalApp, seedPortalUser } from '../../src/testing.ts';
+import { portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
 import { lockTenant } from '../request-path/support.ts';
 import {
   clock,
@@ -483,5 +490,278 @@ describe('what is charged to nobody', () => {
     expect(boot.status).toBe(200);
     expect(rateHeaders(boot)).toEqual({ limit: '6000', remaining: '5999', reset: '0' });
     expect(store.size()).toBe(1);
+  });
+});
+
+// ---------- the attacks of T20CS03 (docs/THREAT_MODEL.md, "Portal fair use") ----------
+
+/** A request of any method; `portalRequest` sends only GET and POST. */
+const asMethod = (request: Request, method: string): Request =>
+  new Request(request.url, { method, headers: request.headers });
+
+describe('attacks on the keys and the paths', () => {
+  it('T20C attack 12: no id, whatever it looks like, shares a bucket with another kind, another tenant or the tenant itself', () => {
+    const tenantIds = ['t', 'u:t', 't:user:t', 't","tenant', 't","portal","u:t'];
+    const quoted = ['', '"', 't","tenant"]', '\\"', 'u:t"]'];
+    const ids = ['t', 'u:t', 'l:t', 'u:u:t', 't:tenant', 'tenant', ...quoted];
+    const subjects: RateSubject[] = ids.flatMap((id) => [
+      { kind: 'user', id },
+      { kind: 'key', id },
+      portalRateSubject({ kind: 'user', id }),
+      portalRateSubject({ kind: 'link', id }),
+    ]);
+    // `u:t` of a portal user `t` and an id that spells the marker itself are apart too.
+    const keys = tenantIds.flatMap((t) => [rateKey(t), ...subjects.map((s) => rateKey(t, s))]);
+    expect(new Set(keys).size).toBe(tenantIds.length * (1 + subjects.length));
+  });
+
+  it('T20C attack 13: no spelling of a path and no method goes uncharged, is charged twice or is left out of usage', async () => {
+    const t = await portalWith({});
+    const { id, cookie } = first(t);
+    const { store, taken } = recordingStore();
+    const batches: UsageItem[][] = [];
+    const app = portalApp({ rateStore: store, usage: async (b) => void batches.push(b) });
+    const me = (path: string) => portalRequest(t.host, path, { cookie, body: {} });
+    const get = (path: string) => portalRequest(t.host, path, { cookie });
+    const onlyTenant = [tenantKey(t)];
+    const both = [tenantKey(t), userKey(t, id)];
+    const cases: [string, Request, number, string[]][] = [
+      ['the procedure', me('/api/rpc/portal/me'), 200, both],
+      ['a trailing slash', me('/api/rpc/portal/me/'), 200, both],
+      ['a double slash before the procedure', me('/api/rpc//portal/me'), 404, both],
+      ['a double slash inside it', me('/api/rpc/portal//me'), 404, onlyTenant],
+      ['a double slash first', me('//api/rpc/portal/me'), 404, onlyTenant],
+      ['an encoded slash', me('/api/rpc/portal%2Fme'), 404, onlyTenant],
+      ['an encoded letter of the procedure', me('/api/rpc/portal/%6de'), 404, onlyTenant],
+      ['an encoded letter of the prefix', me('/api/%72pc/portal/me'), 404, onlyTenant],
+      ['a broken escape', me('/api/rpc/portal/%zz'), 404, onlyTenant],
+      ['a batch of calls', me('/api/rpc/__batch__'), 404, onlyTenant],
+      ['a member procedure', me('/api/rpc/records/list'), 404, onlyTenant],
+      ["the change feed's path", me('/api/rpc/changes/since'), 404, onlyTenant],
+      ['the same, encoded', me('/api/rpc/changes/%73ince'), 404, onlyTenant],
+      ['GET of a procedure', get('/api/rpc/portal/me'), 405, both],
+      ['HEAD of the bootstrap', asMethod(get(BOOTSTRAP_PATH), 'HEAD'), 200, onlyTenant],
+      ['an encoded bootstrap', get('/api/portal/%62ootstrap'), 200, onlyTenant],
+      ['OPTIONS of the start', asMethod(get(PORTAL_SIGNIN_START_PATH), 'OPTIONS'), 404, onlyTenant],
+      ['PUT of the start', asMethod(get(PORTAL_SIGNIN_START_PATH), 'PUT'), 404, onlyTenant],
+      ['POST of the health path', me('/api/health'), 404, onlyTenant],
+      ['a slash after the health path', get('/api/health/'), 404, onlyTenant],
+    ];
+    for (const [what, request, status, keys] of cases) {
+      batches.length = 0;
+      const res = await app.fetch(request);
+      expect(res.status, what).toBe(status);
+      expect(taken(), what).toEqual(keys);
+      expect(rateHeaders(res), what).not.toEqual(NO_RATE_HEADERS);
+      expect(
+        batches.flat().map((i) => [i.tenantId, i.metric, i.value]),
+        what,
+      ).toEqual([[t.tenantId, 'api_calls', 1]]);
+    }
+  });
+
+  it("T20C attack 14: the change feed's path is counted as any unknown path, also over the limit and refused", async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    // What `over` writes on its own goes to the default writer, never to the app's.
+    const own = vi.spyOn(platformApi(), 'usage_add').mockResolvedValue(undefined);
+    const observed = await portalWith({ 'limits.enforce': 0, 'rate.tenant': 1 });
+    const enforced = await portalWith({ 'limits.enforce': 1, 'rate.tenant': 1 });
+    for (const path of ['/api/rpc/changes/since', '/api/rpc/changes/nothing']) {
+      const batches: UsageItem[][] = [];
+      const app = portalApp({
+        rateStore: memoryRateStore({ now: clock().now }),
+        usage: async (batch) => void batches.push(batch),
+      });
+      const statuses: number[] = [];
+      for (const t of [observed, observed, enforced, enforced]) {
+        statuses.push((await app.fetch(portalRequest(t.host, path, { body: {} }))).status);
+      }
+      expect(statuses, path).toEqual([404, 404, 404, 429]);
+      // One batch per request, written before its answer.
+      expect(
+        batches.map((batch) => batch.map((i) => [i.tenantId, i.metric, i.value])),
+        path,
+      ).toEqual([
+        [[observed.tenantId, 'api_calls', 1]],
+        [
+          [observed.tenantId, 'api_calls', 1],
+          [observed.tenantId, 'over.rate.tenant', 1],
+        ],
+        [[enforced.tenantId, 'api_calls', 1]],
+        [[enforced.tenantId, 'api_calls', 1]],
+      ]);
+    }
+    expect(own).not.toHaveBeenCalled();
+  });
+
+  it("T20C attack 15: the tenant's own portal name and its default host draw on one set of buckets", async () => {
+    const t = await portalWith({ 'limits.enforce': 1, 'rate.portal': 2 });
+    const { id, email, cookie } = first(t);
+    const name = `help.rate${newId().slice(-10)}.example.test`;
+    await grantTenantFeature(t.tenantId, 'portal.domains');
+    await platformApi().portal_domain_request(t.tenantId, name);
+    try {
+      await platformApi().portal_domain_activate(t.tenantId, name);
+      const there = await portalSignIn(email, name);
+      const { store, taken } = recordingStore();
+      const app = portalApp({ rateStore: store });
+      const answers = [
+        await app.fetch(portalCall(t.host, 'portal.me', cookie)),
+        await app.fetch(portalCall(name, 'portal.me', there.cookie)),
+        await app.fetch(portalCall(name.toUpperCase(), 'portal.me', there.cookie)),
+        await app.fetch(portalCall(t.host, 'portal.me', cookie)),
+      ];
+      expect(answers.map((r) => r.status)).toEqual([200, 200, 429, 429]);
+      expect(taken()).toEqual(answers.flatMap(() => [tenantKey(t), userKey(t, id)]));
+      expect(store.peek(tenantKey(t), 6000).remaining).toBe(5996);
+    } finally {
+      await platformApi().portal_domain_deactivate(t.tenantId, name);
+    }
+  });
+});
+
+describe('attacks of a stranger', () => {
+  it("T20C attack 16: forged and ended cookies and unknown hosts make no bucket and push no visitor's out of a full store", async () => {
+    const t = await portalWith({ 'limits.enforce': 1, 'rate.portal': 1 }, 2);
+    const [visitor, gone] = t.users as [SignedInPortalUser, SignedInPortalUser];
+    // Room for the tenant's bucket and one more: any further bucket would drop the visitor's.
+    const store = memoryRateStore({ now: clock().now, max: 2 });
+    const app = portalApp({ rateStore: store });
+    const me = (cookie?: string) => app.fetch(portalCall(t.host, 'portal.me', cookie));
+    const signout = portalRequest(t.host, PORTAL_SIGNOUT_PATH, { cookie: gone.cookie, body: {} });
+    expect((await app.fetch(signout)).status).toBe(200);
+    expect((await me(visitor.cookie)).status).toBe(200);
+    expect(store.size()).toBe(2);
+
+    const forged = () =>
+      `${PORTAL_COOKIE}=${`${newId()}${newId()}`.replaceAll('-', '').slice(0, 43)}`;
+    for (let i = 0; i < 5; i += 1) {
+      for (const cookie of [undefined, forged(), gone.cookie, `${PORTAL_COOKIE}=u:${visitor.id}`]) {
+        expect((await me(cookie)).status).toBe(401);
+      }
+      const unknown = `nobody-${newId().slice(-10)}`;
+      for (const host of [`${unknown}.${portalDomain()}`, `${unknown}.example.test`]) {
+        expect((await app.fetch(portalCall(host, 'portal.me', visitor.cookie))).status).toBe(404);
+      }
+    }
+    expect(store.size()).toBe(2);
+    expect((await me(visitor.cookie)).status).toBe(429);
+  });
+});
+
+describe('what a refusal tells', () => {
+  it('T20C attack 17: the 429 of the start and the verify is one answer for every address and challenge, at once and without a read', async () => {
+    const t = await portalWith({ 'limits.enforce': 1, 'rate.tenant': 3, 'db.concurrent': 1 });
+    const { id, email } = first(t);
+    const disabled = `disabled-${newId().slice(-10)}@portal-limits.test`;
+    await seedPortalUser({ tenantId: t.tenantId, email: disabled, status: 'disabled' });
+    const sleep = vi.fn(async () => {});
+    const app = portalApp({
+      rateStore: memoryRateStore({ now: clock().now }),
+      startMinMs: 800,
+      sleep,
+    });
+    const start = (body: unknown) => portalRequest(t.host, PORTAL_SIGNIN_START_PATH, { body });
+    const verify = (challengeId: string) =>
+      portalRequest(t.host, PORTAL_SIGNIN_VERIFY_PATH, { body: { challengeId, code: '123456' } });
+    const real = (await (await app.fetch(start({ email }))).json()) as { challengeId: string };
+    for (let i = 0; i < 2; i += 1) {
+      expect((await app.fetch(portalRequest(t.host, BOOTSTRAP_PATH))).status).toBe(200);
+    }
+    sleep.mockClear();
+    // The tenant's one database place is taken: an answer that asked for it would wait and then be
+    // `TENANT_BUSY`.
+    const held = await holdPlace(t.tenantId);
+    const answers: { status: number; headers: [string, string][]; text: string }[] = [];
+    for (const request of [
+      start({ email }),
+      start({ email: `no-one-${newId().slice(-10)}@portal-limits.test` }),
+      start({ email: disabled }),
+      verify(real.challengeId),
+      verify(newId()),
+    ]) {
+      const res = await app.fetch(request);
+      answers.push({
+        status: res.status,
+        headers: [...res.headers].filter(([name]) => name !== 'x-request-id'),
+        text: await res.text(),
+      });
+    }
+    await held.release();
+    expect(answers[0]?.status).toBe(429);
+    for (const answer of answers) expect(answer).toEqual(answers[0]);
+    expect(JSON.parse(answers[0]?.text as string).json).toMatchObject({
+      code: 'RATE_LIMITED',
+      data: { scope: 'tenant', retryAfterSeconds: 60 },
+    });
+    // No floor is waited for, and nobody is named.
+    expect(sleep).not.toHaveBeenCalled();
+    const told = JSON.stringify(answers);
+    for (const secret of [id, email, disabled, real.challengeId, t.tenantId]) {
+      expect(told).not.toContain(secret);
+    }
+  });
+});
+
+describe("the tenant's state", () => {
+  it("T20C attack 18: a trial offer's rate.portal and limits.enforce hold over the plan's", async () => {
+    const t = await portalWith({ 'limits.enforce': 0, 'rate.portal': 100 });
+    const offer = newId();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, limits,
+           created_by)
+         select $1::uuid, 'campaign', $2, plan_key, 14, false, $3::jsonb, $4::uuid
+           from platform.tenants where id = $5::uuid`,
+        [
+          offer,
+          `pr-${offer.slice(-12)}`,
+          JSON.stringify({ 'rate.portal': 1, 'limits.enforce': 1 }),
+          newId(),
+          t.tenantId,
+        ],
+      );
+      await c.query(
+        `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id, updated_at)
+         values ($1::uuid, now() + interval '10 days', $2::uuid, now())
+         on conflict (tenant_id) do update
+           set trial_ends_at = now() + interval '10 days', trial_offer_id = $2::uuid,
+               updated_at = now()`,
+        [t.tenantId, offer],
+      );
+    });
+    const app = portalApp({ rateStore: memoryRateStore({ now: clock().now }) });
+    const me = () => app.fetch(portalCall(t.host, 'portal.me', first(t).cookie));
+    const one = await me();
+    const two = await me();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        `update platform.tenant_billing set trial_ends_at = null, trial_offer_id = null
+          where tenant_id = $1::uuid`,
+        [t.tenantId],
+      );
+      await c.query('delete from platform.trial_offers where id = $1::uuid', [offer]);
+    });
+    expect(one.status).toBe(200);
+    expect(rateHeaders(one)).toEqual({ limit: '1', remaining: '0', reset: '60' });
+    expect(two.status).toBe(429);
+    expect((await errorOf(two)).data).toEqual({ scope: 'portal', retryAfterSeconds: 60 });
+  });
+
+  it('T20C attack 19: a restricted tenant still answers reads and refuses changes, each charged once', async () => {
+    const t = await portalWith({ 'limits.enforce': 1, 'rate.portal': 2 });
+    await platformApi('migrator').billing_set_past_due(
+      t.tenantId,
+      new Date(Date.now() - 15 * 86_400_000),
+    );
+    const { store, taken } = recordingStore();
+    const app = portalApp({ rateStore: store });
+    const { id, cookie } = first(t);
+    const me = await app.fetch(portalCall(t.host, 'portal.me', cookie));
+    const change = await app.fetch(portalCall(t.host, 'portal.profileSet', cookie, { name: 'No' }));
+    const over = await app.fetch(portalCall(t.host, 'portal.profileSet', cookie, { name: 'No' }));
+    expect([me.status, change.status, over.status]).toEqual([200, 402, 429]);
+    expect((await errorOf(change)).code).toBe('TENANT_READ_ONLY');
+    expect(taken()).toEqual([1, 2, 3].flatMap(() => [tenantKey(t), userKey(t, id)]));
   });
 });

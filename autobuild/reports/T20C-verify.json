@@ -67,5 +67,33 @@
     "failed": [],
     "changedWhileRunning": false,
     "code": "4d45361c9bcb15a356e8f54ab17a131365a01d65beefade7ca45b68c01794aeb"
+  },
+  {
+    "run": 6,
+    "step": "T20CS03",
+    "at": "2026-12-22T20:51:03.736Z",
+    "pid": 31673,
+    "seconds": 1815,
+    "exit": 1,
+    "testFiles": 1525,
+    "passed": 57619,
+    "failed": [
+      "tools/db/prune-test-tenants.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "98c166ab1145d8a6e73c63393ed58ed25ea7081c2d381847852d0762239c569d"
+  },
+  {
+    "run": 7,
+    "step": "T20CS03",
+    "at": "2026-12-22T21:22:08.951Z",
+    "pid": 29801,
+    "seconds": 1925,
+    "exit": 0,
+    "testFiles": 1525,
+    "passed": 57620,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "98c166ab1145d8a6e73c63393ed58ed25ea7081c2d381847852d0762239c569d"
   }
 ]

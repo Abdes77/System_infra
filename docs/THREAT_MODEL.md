@@ -442,8 +442,8 @@ Residual risks of the portal sign-in, accepted:
 - The timing signal of the start (design 2.5 rule 2): the floor hides the work of a known address
   only while that work takes less than 800 ms; a slow code email, or a wait for the tenant's
   settings lock under heavy start traffic, makes a known address answer later. The same holds for
-  the verify floor. A per-address or per-network throttle of the sign-in routes is track T20C's
-  (design 2.18).
+  the verify floor. A per-address or per-network throttle of the sign-in routes is not built: see
+  "Portal fair use (track T20C)" below for what limits them and the risk that remains.
 - The code email is platform mail (never held, so portal users of a tenant in its trial can sign
   in) and names the portal by a title the tenant chose; the throttles bound how much of it a tenant
   can cause (5 per user, 200 per tenant an hour).
@@ -500,6 +500,55 @@ of them gives one tenant's data to another tenant. Two of them were named by the
   taken, the `commitChange` is refused (`429 TENANT_BUSY`). The name is then already gone, so
   removing it again answers `NOT_FOUND`, and the removal has no audit row and the hosting was not
   asked. The workspace's `domains.remove` has the same order.
+
+## Portal fair use (track T20C)
+
+Added by T20CS03, the security pass over track T20C (design `docs/design/part-20.md`, sections 2.5,
+2.18, 5.2 and 5.4; spec Q20.35, Q20.36). What is new: every answer about a tenant whose portal is
+on, a 402 and a `429 TENANT_BUSY` included, is charged once to the tenant's bucket (`rate.tenant`)
+and counted in its usage; a call of a portal procedure with a valid session is charged to the
+visitor's bucket too (`rate.portal`, key `u:<portal user id>`; `l:<link id>` is kept for public
+links); an invitation is judged against the ceiling `portal.users`. In `enforce` an empty bucket
+answers `429 RATE_LIMITED` and a full ceiling `402 QUOTA_EXCEEDED`; in `observe` nothing is refused
+and `over.rate.tenant`, `over.rate.portal` or `over.portal.users` is counted. Not charged:
+`/api/health`, the 404s of the gate (unknown host, tenant not active, feature off, portal off) and
+what is answered before the host is known (403, 413, 409, 503). Actors: a visitor without a session
+(floods, forges cookies, spells addresses and paths in other ways), a portal user who wants more
+than their share, a member holding `manageMembers` who wants more codes or portal users than the
+tenant may have, and tenant B beside tenant A. The proofs are the cases titled `T20C attack <n>`, in
+`packages/server/test/isolation/portal.test.ts` (1 to 6, K1), `packages/server/test/portal/signin.test.ts`
+(7 to 11), `packages/server/test/portal/rate.test.ts` (12 to 19) and
+`packages/server/test/portal/quota.test.ts` (20 to 22).
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| Sign-in throttle by spelling (track T20C) | other case, blanks, line breaks or Unicode spaces around the address, full-width, composed or decomposed letters, a dotted capital I or a Kelvin sign give one portal user a second count, or reach another user's row; an address the database cannot hold makes the start fail | the address is trimmed and lower-cased, then compared exactly; the count is by portal user id under the settings row's lock, so a spelling is that user or nobody; the code goes to the address as the row holds it; an address with a NUL character or half a surrogate pair is nobody's (before T20CS03 it answered 500, sooner than the floor, and was reported as an error) | attacks 7, 8 |
+| Sign-in throttle by deleting its count (track T20C) | a member disables and enables a portal user, gives them another address and back, removes them, or switches the portal off and on: the code rows go, and with them the count, so the platform mails an address without limit | besides the rows the start counts the `portal.signin.code_issued` events of the last 60 minutes, which no such change deletes, per user and per tenant (T20CS03; before it each round gave five more codes). A user removed and invited again is a new user with a count of their own; the tenant's 200 an hour still hold | attacks 9, 22 |
+| Bucket keys (track T20C) | an id that looks like another kind (`u:`, `l:`, `tenant`, quotes) or equals the id of a member, a key, a link, the tenant or a user of another tenant draws on that one's bucket | the key is a JSON array of the tenant id, the kind and the id, and the portal's ids carry `u:` or `l:`; ids come from the database, never from the request | attacks 1, 2, 4, 12 |
+| Paths, methods and hosts (track T20C) | a slash more, an encoded letter, another method, a batch, the change feed's path, the tenant's own portal name or a preview name makes a request uncharged, uncounted, charged twice or charged to another tenant | the charge is a stage before every route and is remembered per request; the bucket is the tenant's id, not the host's name; the portal has its own usage stage (`portal/usage.ts`, T20CS03), because the shared one counts nothing for `/api/rpc/changes/since`; a preview name counts only where it is allowed, and then the tenant it names is the one charged | attacks 5, 13, 14, 15 |
+| What a stranger can cause (track T20C) | requests without a session, with a forged or ended cookie, with a cookie of another tenant or on unknown hosts fill the store and push a visitor's bucket out of it, which gives that visitor a fresh limit | a subject is charged only after the session read found it in the host's tenant; an unknown host is charged to nobody; so the store holds one bucket per tenant and one per person who signed in | attacks 6, 16 |
+| What a refusal tells (track T20C) | a 429 of the start or the verify differs, in body, headers or time, between a known, an unknown and a disabled address, or a real and an invented challenge; a refusal names an address, a portal user or another tenant | the tenant's 429 comes before the body is looked at and before any read, without the floor; the data of a refusal is the scope and the seconds, or the key, the use and the limit. The database cap (`429 TENANT_BUSY`) can refuse the first read of anybody; when it refused the write, which only a known address or a real challenge reaches, the answer is now that of an unknown one (T20CS03; before it, a burst of requests told which address is a portal user) | attacks 3, 10, 11, 17 |
+| The tenant's state (track T20C) | a trial runs on the plan's limits, or a `restricted` or `shut` tenant escapes the charge or its refusal | the limits are those of `portalRuntimeReader`, with the billing state applied; the charge comes before the refusals of the stage | attacks 18, 19; `rate.test.ts` ("a shut tenant…") |
+| The ceiling of portal users (track T20C) | invitations at once, or beside a removal, a new address or a disabling, pass `portal.users`, deadlock or fail | the count and the insert run under one advisory lock of the tenant, taken first; the other writes of a portal user never take it; a disabled user counts, and a removal makes room once it is committed | attacks 3, 20, 21; `quota.test.ts` ("three invitations at once…") |
+
+Residual risks of the portal's fair use, accepted:
+
+- The limits count per process and in memory: several API processes admit that many times the limit,
+  a restart forgets the counts, and the portal's process has a bucket for the tenant beside the
+  member API's.
+- A stranger can use up the tenant's bucket on the portal and so slow its visitors: there is no limit
+  per client address (the spec leaves it out). The member API keeps its own bucket.
+- A stranger who knows a portal user's address can use up that person's 5 codes of the hour, and with
+  40 addresses the tenant's 200; those people then wait for the hour to pass. Nobody is let in by it.
+- A visitor's refused requests still draw on `rate.tenant`, and each costs a session read.
+- A signed-in visitor's bootstrap, logo and unknown paths count for the tenant only, because no
+  session is read there. The sign-in routes and the sign-out count for the tenant only as well.
+- The portal has no front door (`limits/front-door.ts`).
+- When the tenant is at its database cap, a person with a right code can be told that it is wrong, and
+  one who asks for a code can get none. No try is counted; asking again works. The answer of a known
+  address may also come later than the floor then, as named for the sign-in above.
+- The `RateLimit-*` headers show a stranger how much of the tenant's bucket is left, so roughly how
+  busy its portal is.
 
 ## What is accepted
 

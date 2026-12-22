@@ -10,7 +10,8 @@
 // production, the start answers alike for a known, an unknown and a disabled address (the one case
 // on the real clock), B's rows of the four portal tables never reach A, the request buckets never
 // cross (T20C: A's portal traffic never draws on B's, a portal user's or a link's bucket is never a
-// member's or a key's), and A at its ceiling of portal users changes nothing for B. Nothing of B may come
+// member's or a key's, one id in two tenants is two buckets, a preview name charges the tenant it
+// names only, a cookie of B on A's host is a stranger's), and A at its ceiling of portal users changes nothing for B. Nothing of B may come
 // back and nothing of B may change. Tenants of the world and of this file only; the fake inbox
 // only through `readFakeInboxSince`.
 import './faults.ts';
@@ -39,6 +40,7 @@ import {
   portalHostFor,
   portalRateSubject,
 } from '../../src/portal/index.ts';
+import { portalTokenHash } from '../../src/portal/session.ts';
 import {
   portalApp,
   portalSignIn,
@@ -1016,7 +1018,7 @@ describe('the request buckets never cross tenants or kinds (T20C)', () => {
       for (let i = 0; i < 2; i += 1) expect(store.hit(key, 2).ok, key).toBe(true);
       expect(store.hit(key, 2).ok, key).toBe(false);
     };
-    return { store, me, member, fill };
+    return { store, portals, me, member, fill };
   }
   const scopeOf = (answer: RouteAnswer): unknown =>
     (JSON.parse(answer.text) as { json: { data?: { scope?: string } } }).json.data?.scope;
@@ -1085,6 +1087,85 @@ describe('the request buckets never cross tenants or kinds (T20C)', () => {
     const memberRefused = await ownMember.member(a);
     expect(memberRefused.status).toBe(429);
     expect(scopeOf(memberRefused)).toBe('user');
+  });
+
+  it("T20C attack 4: one id in both tenants, which is A's own id too, is a bucket for each of them", async () => {
+    const id = a.tenant.tenantId;
+    /** A signed-in portal user of a side with that id, planted with its session. */
+    const planted = async (s: Side): Promise<string> => {
+      const token = `${newId()}${newId()}`.replaceAll('-', '').slice(0, 43);
+      await tsql(
+        s.tenant.tenantId,
+        WORLD_TARGET,
+        `insert into tenant.portal_users (tenant_id, id, email, name, status, activated_at)
+         values ($1::uuid, $2::uuid, $3, 'Same id', 'active', now())`,
+        [s.tenant.tenantId, id, `portal.same.${tag}@example.test`],
+      );
+      await tsql(
+        s.tenant.tenantId,
+        WORLD_TARGET,
+        `insert into tenant.portal_sessions
+           (tenant_id, id, portal_user_id, token_hash, host, expires_at)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, $5, now() + interval '1 hour')`,
+        [s.tenant.tenantId, newId(), id, portalTokenHash(token), s.portalHost],
+      );
+      return `${PORTAL_COOKIE}=${token}`;
+    };
+    const [ofA, ofB] = [await planted(a), await planted(b)];
+    const { store, me, member } = apps();
+    expect((await me(a, ofA)).status).toBe(200);
+    expect((await me(a, ofA)).status).toBe(200);
+    expect(scopeOf(await me(a, ofA))).toBe('portal');
+    // The tenant's own bucket holds the three requests, not the user's two again.
+    expect(store.peek(rateKey(id), RATE_TENANT).remaining).toBe(RATE_TENANT - 3);
+    expect((await member(a)).status).toBe(200);
+    // B's portal user with the same id has all of its own.
+    expect((await me(b, ofB)).status).toBe(200);
+    expect((await me(b, ofB)).status).toBe(200);
+    expect(scopeOf(await me(b, ofB))).toBe('portal');
+    // Two tenants, two portal users and one member.
+    expect(store.size()).toBe(5);
+  });
+
+  it('T20C attack 5: a preview name charges the tenant it names and no other; in production it charges the host alone', async () => {
+    const { store, portals } = apps();
+    const left = (s: Side) => store.peek(rateKey(s.tenant.tenantId), RATE_TENANT).remaining;
+    const boot = (naming: Parameters<typeof send>[3]) =>
+      send(portals, a.portalHost, { method: 'GET', path: BOOTSTRAP_PATH }, naming);
+    const names: Parameters<typeof send>[3][] = [
+      { query: `__tenant=${b.tenant.subdomain}` },
+      { headers: { 'x-tenant': b.tenant.subdomain.toUpperCase() } },
+    ];
+    const tenantDomainNow = tenantDomain();
+    vi.stubEnv('VERCEL_ENV', '');
+    vi.stubEnv('APP_ENV', 'development');
+    for (const name of names) expect((await boot(name)).status).toBe(200);
+    expect([left(a), left(b)]).toEqual([RATE_TENANT, RATE_TENANT - 2]);
+    vi.stubEnv('DEPLOY_MODE', '');
+    vi.stubEnv('TENANT_DOMAIN', tenantDomainNow);
+    vi.stubEnv('APP_DOMAIN', 'platform-k1.example');
+    vi.stubEnv('APP_ENV', 'production');
+    for (const name of names) expect((await boot(name)).status).toBe(200);
+    expect([left(a), left(b)]).toEqual([RATE_TENANT - 2, RATE_TENANT - 2]);
+    expect(store.size()).toBe(2);
+  });
+
+  it("T20C attack 6: B's cookie on A's host is a stranger's: it makes no bucket of B or of a portal user", async () => {
+    const { store, me } = apps();
+    for (const cookie of [b.shared.cookie, b.alone.cookie, b.member.cookie]) {
+      const answer = await me(a, cookie);
+      expect(answer.status).toBe(401);
+      for (const secret of [b.tenant.tenantId, b.shared.portalUserId, b.alone.portalUserId]) {
+        expect(answer.text).not.toContain(secret);
+      }
+    }
+    // Only A's bucket, for A's three requests.
+    expect(store.size()).toBe(1);
+    expect(store.peek(rateKey(a.tenant.tenantId), RATE_TENANT).remaining).toBe(RATE_TENANT - 3);
+    expect(store.peek(rateKey(b.tenant.tenantId), RATE_TENANT).remaining).toBe(RATE_TENANT);
+    // The control: on B's own host the cookie is B's portal user, with a bucket.
+    expect((await me(b, b.shared.cookie)).status).toBe(200);
+    expect(store.size()).toBe(3);
   });
 });
 
