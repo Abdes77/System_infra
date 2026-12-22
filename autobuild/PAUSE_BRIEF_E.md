@@ -51,7 +51,7 @@ GitHub; nothing lives only in a session.
 | Track | Session | Head | Pull request | Checks on that head | Lane |
 | --- | --- | --- | --- | --- | --- |
 | TADL, Wire: LinkedIn | `session_01LiNex3cw3y2ucirpZDiMUS` | `a8eaa0d8` | 116 | `verify` green, `e2e` green | number 2 |
-| TADT, Wire: TikTok | `session_01LiNex1EhHMYJobptab1jmU` | `fa36c895` | 117 | were running at the pause; read them again | number 3 |
+| TADT, Wire: TikTok | `session_01LiNex1EhHMYJobptab1jmU` | `fa36c895` | 117 | `verify` green, `e2e` green (17:32 UTC) | number 3 |
 
 Both heads contain `main` `6befe96f`. The chain session's own checks passed on both (nothing
 deleted outside `autobuild/archive`, no line removed outside documents and records, no
