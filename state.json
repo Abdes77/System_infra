@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-22T21:38:36.305Z",
+   "beat": "2026-12-22T21:44:23.329Z",
    "slots": 14,
-   "read": 17
+   "read": 18
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -613,6 +613,14 @@
    "scope": "owner",
    "kind": "order",
    "text": "NEEDS THE OWNER: track TIMPU1 (reading documents, part 40). You allowed one file, packages/intake-docs/src/process/host.ts, in the two checks that forbid starting a process. The runtime of the hosted functions (Node 22) cannot block the reading process from the network, so the track proposes a second file, packages/intake-docs/src/process/doors.ts, with one entry in tools/checks/egress-allow.json: it imports the network modules only to replace their functions with ones that refuse, before any reader loads. DEFAULT TAKEN, nothing waits: only host.ts is allowed; UDP, DNS and listening stay open inside the reading process (no keys in it, no known document reaches them) and the documents say so. To close them say: allow doors.ts in the network check."
+  },
+  {
+   "n": 18,
+   "at": "2026-12-22T21:44:23.329Z",
+   "by": "e",
+   "scope": "owner",
+   "kind": "order",
+   "text": "NEEDS THE OWNER: three sessions of chain B on the second account will not resume without your own word typed in each of them. Their permission check refuses the resume because it reached them from another session; an order on the board does not lift it (found by chain E for order 16, 22 December 21:45 UTC; nothing was done for them). 1. In the session 'Chain B unattended build' answer: Orders 8 to 16 on the board are mine, resume chain B and follow the board. 2. In 'Chain B track T12G' answer: Resume T12G. 3. In 'Chain B track T13D' answer: Resume T13D. Until then: chain B reads no order (8 of 17), fills no place, starts no design of parts 42 and 47, and lands nothing as keeper. Pull request 115 is at the head of the lane and needs main (7cdb2546, TADL) merged in; nobody is landing it, so 117, 119, 120, 121 and 122 wait behind it. DEFAULT TAKEN: chain E claims nothing of chain B's tracks; chain B's other tracks (T09A, T09E, T09F, T12D, T12E, T12F, T21C, TVSP2) run. The coordinating conversation can land 115 itself (it is its own pull request) or name another keeper; chain E takes the keeper's work for the lane if an order says so. T12H, T13B and TIMPU3 wait for T12G and T13D."
   }
  ],
  "parts": {
