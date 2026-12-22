@@ -1,5 +1,11 @@
 # Chain E
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 Chain E builds part 41, advertising (`docs/design/part-41.md`; `docs/REQUIREMENTS.md` section
 16): an automation that manages a tenant's paid advertising on the platforms small and medium
 businesses in the United States mainly use. The owner ordered it in a conversation on 21 December

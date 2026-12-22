@@ -23,7 +23,24 @@ import { pathToFileURL } from 'node:url';
 export const AWAY_H = 6;
 /** The pull request at the head of the lane may be moved to the back after this many hours. */
 export const LANE_HOLD_H = 3;
+/** Work of a silent chain waits for it when its account's weekly limit resets within this many hours. */
+export const SOON_H = 12;
+/** Build steps a track is counted with before it has a plan. */
+const STEPS_GUESS = 10;
 const CHAIN = /^[a-z][a-z0-9]{0,11}$/;
+/** The owner's own conversations: they record orders and act on them, and are never a chain. */
+const OWNER = 'owner';
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+/**
+ * The accounts, as the owner gave them on 22 December 2026: the chains each runs, when its weekly
+ * limit resets (UTC), and how the ids of its sessions begin. An order of the owner changes them
+ * (`account`).
+ */
+export const ACCOUNTS = {
+  first: { chains: ['a'], reset: { day: 2, hour: 16 }, sessions: '016Vp' },
+  second: { chains: ['b', 'e'], reset: { day: 4, hour: 21 }, sessions: '01LiN' },
+  third: { chains: ['c', 'd'], reset: { day: 2, hour: 21 }, sessions: '01Mqr' },
+};
 
 export class Refused extends Error {}
 const refuse = (message) => {
@@ -44,6 +61,7 @@ export function emptyState() {
     orders: [],
     parts: {},
     handed: {},
+    accounts: structuredClone(ACCOUNTS),
   };
 }
 
@@ -64,6 +82,39 @@ export const live = (state, chain, now) =>
   hours(state.chains[chain].beat, now) < AWAY_H;
 /** The board knows where the chain stands: it joined, or it is marked away. */
 const known = (state, chain, now) => joined(state, chain) || marked(state, chain, now);
+export const accountOf = (state, chain) =>
+  Object.keys(state.accounts ?? {}).find((name) => state.accounts[name].chains.includes(chain)) ??
+  null;
+/** The last and the next weekly reset of the chain's account, or null when none is known. */
+export function resets(state, chain, now) {
+  const reset = state.accounts?.[accountOf(state, chain)]?.reset;
+  if (!reset) return null;
+  const t = new Date(now);
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), reset.hour));
+  last.setUTCDate(last.getUTCDate() - ((t.getUTCDay() - reset.day + 7) % 7));
+  if (last > t) last.setUTCDate(last.getUTCDate() - 7);
+  const next = new Date(last);
+  next.setUTCDate(next.getUTCDate() + 7);
+  return { last: last.toISOString(), next: next.toISOString() };
+}
+/**
+ * Away and not expected back soon, so what it left may be taken: marked away; or silent while its
+ * account's reset is more than SOON_H hours off and the last reset is AWAY_H hours or more behind
+ * (it had its chance to come back).
+ */
+export function gone(state, chain, now) {
+  if (!known(state, chain, now) || live(state, chain, now)) return false;
+  if (marked(state, chain, now)) return true;
+  const r = resets(state, chain, now);
+  return !r || (hours(r.last, now) >= AWAY_H && hours(now, r.next) > SOON_H);
+}
+/** Why the work of a chain that is not working cannot be taken yet. */
+const waitsFor = (state, chain, now) => {
+  const r = resets(state, chain, now);
+  return hours(now, r.next) <= SOON_H
+    ? `its account's weekly limit resets in ${age(now, r.next)}`
+    : `its account's weekly limit reset ${age(r.last, now)} ago and it has ${AWAY_H} h to come back`;
+};
 const holdOf = (state, track) => state.holds[track.id] ?? state.holds[`part:${track.part}`] ?? null;
 
 /**
@@ -86,6 +137,7 @@ export function rows(state, view) {
     else if (lane.has(t.id)) status = 'lane';
     else if (claim) status = live(state, claim.chain, view.now) ? 'claimed' : 'stranded';
     else if (hold) status = 'held';
+    else if (t.owner_answer) status = 'answer';
     else if (open.length) status = 'waiting';
     const branch = claim?.branch ?? state.handed[t.id]?.branch ?? t.branch;
     return {
@@ -101,8 +153,9 @@ export function rows(state, view) {
       branch,
       last: view.branches[branch] ?? null,
       progress: view.progress?.[branch] ?? null,
+      answer: t.owner_answer ?? null,
       priority: t.priority ?? 9,
-      steps: t.steps_estimate ?? 10,
+      steps: t.steps_estimate ?? STEPS_GUESS,
     };
   });
 }
@@ -137,13 +190,16 @@ export function wantedBy(all) {
 export function next(state, view, chain) {
   const all = rows(state, view);
   const wanted = wantedBy(all);
-  const away = (c) => known(state, c, view.now) && !live(state, c, view.now);
+  const away = (c) => gone(state, c, view.now);
   const ownFree = all.some((r) => r.status === 'free' && r.home === chain);
   const list = [];
   for (const r of all) {
     let kind = null;
     if (r.status === 'stranded' && r.claim.chain !== chain) {
-      if (marked(state, r.claim.chain, view.now) || !r.last || hours(r.last, view.now) >= AWAY_H)
+      if (
+        away(r.claim.chain) &&
+        (marked(state, r.claim.chain, view.now) || !r.last || hours(r.last, view.now) >= AWAY_H)
+      )
         kind = 'left';
     } else if (r.status === 'free') {
       if (r.home === chain) kind = 'own';
@@ -179,6 +235,7 @@ export function next(state, view, chain) {
 function touch(state, chain, now) {
   if (!CHAIN.test(chain ?? ''))
     refuse('name your chain with --chain (a short lower-case name: a, b, c)');
+  if (chain === OWNER) return;
   // A chain that writes is working: a mark "away" ends here.
   const { away: _back, ...prev } = state.chains[chain] ?? {};
   state.chains[chain] = { ...prev, joined: prev.joined ?? now, beat: now };
@@ -199,8 +256,16 @@ const needOrder = (state, order) => {
     refuse(`there is no order ${order} (see: orders)`);
 };
 
+const describeAccount = (acc) =>
+  `chain ${acc.chains.join(' and ')}${acc.reset ? `, weekly limit resets ${DAYS[acc.reset.day]} ${String(acc.reset.hour).padStart(2, '0')}:00 UTC` : ''}`;
+
+const notOwner = (chain) => {
+  if (chain === OWNER) refuse('this is a command of a chain: name the chain with --chain');
+};
+
 export const ops = {
   beat(state, { chain, slots }, view) {
+    notOwner(chain);
     touch(state, chain, view.now);
     if (slots !== undefined) {
       if (!Number.isInteger(slots) || slots < 1 || slots > 60)
@@ -233,6 +298,7 @@ export const ops = {
   },
 
   claim(state, { chain, track, session, branch, early, order }, view) {
+    notOwner(chain);
     touch(state, chain, view.now);
     needOrder(state, order);
     const t = view.catalog.find((x) => x.id === track);
@@ -240,6 +306,10 @@ export const ops = {
     if (view.merged.has(track)) refuse(`${track} is already in main`);
     const hold = holdOf(state, t);
     if (hold) refuse(`${track} is held by order ${hold.order}; the owner lifts it (unhold)`);
+    if (t.owner_answer && order === undefined)
+      refuse(
+        `${track} waits for the owner's answer: ${t.owner_answer}. It starts with the order that answers it (--order <n>)`,
+      );
     const cur = state.claims[track];
     const handed = state.handed[track];
     // Work another chain wrote is continued on a copy of its branch: a session of that chain that
@@ -256,6 +326,10 @@ export const ops = {
         if (live(state, cur.chain, view.now))
           refuse(
             `${track} is claimed by chain ${cur.chain}, heard from ${age(state.chains[cur.chain].beat, view.now)} ago`,
+          );
+        if (!gone(state, cur.chain, view.now))
+          refuse(
+            `${track} is claimed by chain ${cur.chain}, which is silent, but ${waitsFor(state, cur.chain, view.now)}: its work waits for it`,
           );
         const last = view.branches[old];
         if (!marked(state, cur.chain, view.now) && last && hours(last, view.now) < AWAY_H)
@@ -284,7 +358,10 @@ export const ops = {
                   .map((r) => r.id)
                   .join(', ')}`,
               );
-          }
+          } else if (!gone(state, home, view.now))
+            refuse(
+              `${track} belongs to chain ${home}, which is silent, but ${waitsFor(state, home, view.now)}: its work waits for it`,
+            );
         }
         if (view.branches[base]) copyOf(base, handed?.from ?? home);
       } else if (handed?.copy && view.branches[base]) copyOf(base, handed.from);
@@ -399,11 +476,12 @@ export const ops = {
       kind: feature ? 'feature' : 'order',
       text: text.trim(),
     });
-    state.chains[chain].read = n;
+    if (chain !== OWNER) state.chains[chain].read = n;
     return `${feature ? 'feature request' : 'order'} ${n} recorded for ${scope === 'all' ? 'every chain' : `chain ${scope}`}`;
   },
 
   ack(state, { chain }, view) {
+    notOwner(chain);
     touch(state, chain, view.now);
     state.chains[chain].read = state.orders.length;
     return `chain ${chain} has read orders up to ${state.orders.length}`;
@@ -430,7 +508,7 @@ export const ops = {
   home(state, { chain, targets, to, order }, view) {
     touch(state, chain, view.now);
     needOrder(state, order);
-    if (!CHAIN.test(to ?? '')) refuse('name the chain that gets them with --to');
+    if (!CHAIN.test(to ?? '') || to === OWNER) refuse('name the chain that gets them with --to');
     if (!targets?.length) refuse('name tracks or parts (T14E, part:14)');
     for (const target of targets) {
       const part = /^part:(\d+)$/.exec(target);
@@ -463,7 +541,36 @@ export const ops = {
     return `now chain ${to}'s: ${targets.join(', ')}`;
   },
 
+  // Which chains an account runs and when its weekly limit resets: the owner's word only.
+  account(state, { chain, name, chains, reset, sessions, order }, view) {
+    touch(state, chain, view.now);
+    if (order === undefined) refuse('an account is changed only by an owner order (--order <n>)');
+    needOrder(state, order);
+    if (!CHAIN.test(name ?? '')) refuse('name the account (first, second, third)');
+    const acc = { ...(state.accounts[name] ?? { chains: [] }) };
+    if (chains !== undefined) {
+      const list = chains.split(',').map((c) => c.trim());
+      if (!list.length || list.some((c) => !CHAIN.test(c) || c === OWNER))
+        refuse('--chains is a list of chain names: b,e');
+      for (const other of Object.keys(state.accounts))
+        if (other !== name)
+          state.accounts[other].chains = state.accounts[other].chains.filter(
+            (c) => !list.includes(c),
+          );
+      acc.chains = list;
+    }
+    if (reset !== undefined) {
+      const m = /^(sun|mon|tue|wed|thu|fri|sat) ([01]?\d|2[0-3]):00$/.exec(reset.toLowerCase());
+      if (!m) refuse('--reset is a day and a full hour in UTC: "tue 16:00"');
+      acc.reset = { day: DAYS.indexOf(m[1]), hour: Number(m[2]) };
+    }
+    if (sessions !== undefined) acc.sessions = sessions;
+    state.accounts[name] = acc;
+    return `account ${name}: ${describeAccount(acc)}`;
+  },
+
   part(state, { chain, name, order }, view) {
+    notOwner(chain);
     touch(state, chain, view.now);
     needOrder(state, order);
     if (!name?.trim()) refuse('give the part a name');
@@ -480,12 +587,13 @@ export const ops = {
   },
 };
 
-/** The first state: homes from the catalog (the owner's split of 17 December 2026), chain C's parts and chain D's. */
+/** The first state: homes from the catalog (the owner's split of 17 December 2026), chain C's parts, chain D's and chain E's. */
 export function seed(view, parts = {}) {
   const state = emptyState();
   for (const t of view.catalog) if (t.owner === 'chain-b') state.homes.tracks[t.id] = 'b';
   for (const p of [14, 15, 16, 17, 18]) state.homes.parts[String(p)] = 'c';
   state.homes.parts['40'] = 'd';
+  state.homes.parts['41'] = 'e';
   state.parts = structuredClone(parts);
   return state;
 }
@@ -496,7 +604,7 @@ export function board(state, view) {
   const all = rows(state, view);
   const out = [`Board at ${view.now}${view.main ? `, main ${view.main}` : ''}`, '', 'Chains'];
   const names = [
-    ...new Set([...Object.keys(state.chains), ...all.map((r) => r.home), 'a', 'b', 'c', 'd']),
+    ...new Set([...Object.keys(state.chains), ...all.map((r) => r.home), 'a', 'b', 'c', 'd', 'e']),
   ].sort();
   const running = (c) => all.filter((r) => r.status === 'claimed' && r.claim.chain === c).length;
   for (const c of names) {
@@ -505,11 +613,19 @@ export function board(state, view) {
     if (marked(state, c, view.now))
       line = `away until ${info.away.until.slice(0, 16)}Z${info.away.order ? ` (order ${info.away.order})` : ''}: the others take what it left`;
     else if (info.beat)
-      line = `heard from ${age(info.beat, view.now)} ago${live(state, c, view.now) ? '' : ` (silent over ${AWAY_H} h, so away: the others take what it left)`}`;
+      line = `heard from ${age(info.beat, view.now)} ago${live(state, c, view.now) ? '' : gone(state, c, view.now) ? ` (silent over ${AWAY_H} h, so away: the others take what it left)` : ` (silent over ${AWAY_H} h, but ${waitsFor(state, c, view.now)}: its work waits for it)`}`;
     if (info.beat) line += `; orders read ${info.read ?? 0} of ${state.orders.length}`;
     if (info.slots && live(state, c, view.now))
       line += `; ${running(c)} of ${info.slots} places busy`;
     out.push(`  ${c}  ${line}`);
+  }
+  const accounts = Object.entries(state.accounts ?? {});
+  if (accounts.length) {
+    out.push('', 'Accounts (a weekly limit stops every chain of the account until its reset)');
+    for (const [name, acc] of accounts) {
+      const r = acc.chains.length ? resets(state, acc.chains[0], view.now) : null;
+      out.push(`  ${name}  ${describeAccount(acc)}${r ? `, next in ${age(view.now, r.next)}` : ''}`);
+    }
   }
   const idle = names
     .filter((c) => live(state, c, view.now) && state.chains[c].slots > running(c))
@@ -556,7 +672,7 @@ export function board(state, view) {
     const count = (s) => mine.filter((r) => r.status === s).length;
     out.push(
       '',
-      `Chain ${c}: ${count('claimed')} claimed, ${count('stranded')} left behind, ${count('lane')} in the lane, ${count('free')} free to start, ${count('waiting')} waiting, ${count('held')} held`,
+      `Chain ${c}: ${count('claimed')} claimed, ${count('stranded')} left behind, ${count('lane')} in the lane, ${count('free')} free to start, ${count('waiting')} waiting, ${count('held') + count('answer')} held or waiting for the owner`,
     );
     for (const r of mine) {
       const steps = r.progress ? `${r.progress.done}/${r.progress.total} steps; ` : '';
@@ -566,6 +682,7 @@ export function board(state, view) {
         detail = `${r.claim?.from ? `taken over from ${r.claim.from}; ` : ''}${steps}${last}`;
       else if (r.status === 'stranded') detail = `${steps}${last}; its chain is away`;
       else if (r.status === 'held') detail = `order ${r.hold.order}`;
+      else if (r.status === 'answer') detail = `waits for the owner's answer: ${r.answer}`;
       else if (r.status === 'waiting')
         detail = `needs ${r.open.slice(0, 8).join(', ')}${r.open.length > 8 ? ` and ${r.open.length - 8} more` : ''}`;
       else if (state.handed[r.id])
@@ -576,6 +693,143 @@ export function board(state, view) {
   }
   const done = all.filter((r) => r.status === 'merged').length;
   out.push('', `In main: ${done} of ${all.length} tracks`);
+  return out.join('\n');
+}
+
+/** Steps of a track that are still to build: from its run when it has one, else its estimate. */
+const stepsLeft = (r) =>
+  r.status === 'merged' ? 0 : r.progress ? Math.max(0, r.progress.total - r.progress.done) : r.steps;
+
+/**
+ * What is left, per part and per account, in build steps and in weeks of one account's weekly
+ * usage. `view.parts` is autobuild/tracks/parts.json on main: the names of the parts and how
+ * many steps one week of one account's usage has built (`usage.steps_per_week`, with the range
+ * it was measured in).
+ */
+export function progress(state, view) {
+  const all = rows(state, view);
+  const usage = view.parts?.usage ?? {};
+  const per = usage.steps_per_week ?? null;
+  const weeks = (steps, rate = per) => (rate ? steps / rate : null);
+  const sum = (list) => list.reduce((n, r) => n + stepsLeft(r), 0);
+  const group = (list) => ({
+    tracks: list.length,
+    merged: list.filter((r) => r.status === 'merged').length,
+    building: list.filter((r) => r.status === 'claimed' || r.status === 'lane' || r.progress).filter(
+      (r) => r.status !== 'merged',
+    ).length,
+    waitingForOwner: list.filter((r) => r.status === 'answer' || r.status === 'held').length,
+    stepsLeft: sum(list),
+    weeks: weeks(sum(list)),
+  });
+  const partNumbers = [...new Set(all.map((r) => Number(r.part)))].sort((x, y) => x - y);
+  const parts = partNumbers.map((n) => ({
+    part: n,
+    name: view.parts?.names?.[String(n)] ?? `part ${n}`,
+    ...group(all.filter((r) => Number(r.part) === n)),
+  }));
+  const accounts = Object.entries(state.accounts ?? {}).map(([name, acc]) => {
+    const mine = all.filter((r) => acc.chains.includes(r.claim?.chain ?? r.home));
+    const r = acc.chains.length ? resets(state, acc.chains[0], view.now) : null;
+    return {
+      account: name,
+      chains: acc.chains,
+      working: acc.chains.some((c) => live(state, c, view.now)),
+      nextReset: r?.next ?? null,
+      ...group(mine),
+    };
+  });
+  const total = group(all);
+  const waiting = all
+    .filter((r) => r.status === 'answer' || r.status === 'held')
+    .map((r) => ({
+      id: r.id,
+      part: r.part,
+      steps: stepsLeft(r),
+      why: r.answer ?? `held by order ${r.hold.order}`,
+    }));
+  return {
+    now: view.now,
+    main: view.main ?? null,
+    usage: { ...usage, steps_per_week: per },
+    parts,
+    accounts,
+    total: {
+      ...total,
+      weeksLow: weeks(total.stepsLeft, usage.high ?? per),
+      weeksHigh: weeks(total.stepsLeft, usage.low ?? per),
+    },
+    waiting,
+  };
+}
+
+/**
+ * Steps finished per account in each week between two resets of its limit. A week in which the
+ * account ran into its weekly limit shows what one week of usage builds.
+ */
+export function measure(state, history, now) {
+  const weeks = new Map();
+  for (const step of history) {
+    const acc = state.accounts?.[step.account];
+    if (!acc?.reset || !acc.chains.length) continue;
+    const start = resets(state, acc.chains[0], step.at).last;
+    const key = `${step.account} ${start}`;
+    const w = weeks.get(key) ?? { account: step.account, start, steps: 0, first: step.at, last: step.at };
+    w.steps += 1;
+    if (step.at < w.first) w.first = step.at;
+    if (step.at > w.last) w.last = step.at;
+    weeks.set(key, w);
+  }
+  const out = [
+    `Steps finished per account and week of its limit, at ${now.slice(0, 16)}Z`,
+    'A week that ended at the weekly limit shows what one week of usage builds; put that figure in autobuild/tracks/parts.json.',
+    '',
+  ];
+  for (const w of [...weeks.values()].sort((x, y) => (x.start < y.start ? -1 : x.start > y.start ? 1 : x.account < y.account ? -1 : 1)))
+    out.push(
+      `  week from ${w.start.slice(0, 16)}Z  account ${w.account.padEnd(7)} ${String(w.steps).padStart(4)} steps, first ${w.first.slice(0, 16)}Z, last ${w.last.slice(0, 16)}Z`,
+    );
+  return out.join('\n');
+}
+
+const wk = (n) => (n === null ? 'n/a' : n === 0 ? '0' : n < 0.995 ? n.toFixed(2) : n.toFixed(1));
+
+/** The progress as the owner reads it. */
+export function progressText(state, view) {
+  const p = progress(state, view);
+  const accountsN = p.accounts.length || 1;
+  const out = [`Progress at ${p.now.slice(0, 16)}Z${p.main ? `, main ${p.main}` : ''}`, ''];
+  out.push(
+    p.usage.steps_per_week
+      ? `Unit: one week of one account's usage builds about ${p.usage.steps_per_week} steps${p.usage.low ? ` (${p.usage.low} to ${p.usage.high})` : ''}. ${p.usage.measured ?? ''}`.trim()
+      : 'No usage figure in autobuild/tracks/parts.json: weeks cannot be given.',
+    '',
+    `In main: ${p.total.merged} of ${p.total.tracks} tracks. Left: ${p.total.stepsLeft} steps, about ${wk(p.total.weeks)} weeks of one account's usage (${wk(p.total.weeksLow)} to ${wk(p.total.weeksHigh)}).`,
+    `With ${accountsN} accounts at full speed: about ${wk(p.total.weeks === null ? null : p.total.weeks / accountsN)} calendar weeks, if each uses its whole weekly allowance and no track waits long for another.`,
+    '',
+    'Part  Name                                         Tracks  In main  Building  Steps left  Weeks',
+  );
+  for (const x of p.parts)
+    out.push(
+      `${String(x.part).padStart(4)}  ${x.name.slice(0, 43).padEnd(43)}  ${String(x.tracks).padStart(6)}  ${String(x.merged).padStart(7)}  ${String(x.building).padStart(8)}  ${String(x.stepsLeft).padStart(10)}  ${wk(x.weeks).padStart(5)}`,
+    );
+  out.push('', 'By account (what its chains hold or have as home)');
+  for (const a of p.accounts)
+    out.push(
+      `  ${a.account.padEnd(7)} chain ${a.chains.join(' and ').padEnd(7)}  ${String(a.stepsLeft).padStart(5)} steps left, ${wk(a.weeks)} weeks of its usage; ${a.building} tracks being built; ${a.working ? 'working' : 'not heard from on the board'}; weekly limit resets ${a.nextReset ? `${a.nextReset.slice(0, 16)}Z` : 'unknown'}`,
+    );
+  if (p.waiting.length) {
+    out.push('', "Waiting for the owner (not started until the answer or the order arrives)");
+    for (const w of p.waiting) out.push(`  ${w.id.padEnd(7)} part ${w.part}, ${w.steps} steps: ${w.why}`);
+  }
+  const uncut = Object.entries(state.parts).filter(
+    ([n]) => !view.catalog.some((t) => Number(t.part) === Number(n)),
+  );
+  out.push(
+    '',
+    `Not counted: ${uncut.map(([n, x]) => `part ${n} (${x.name}), which has no tracks in main yet; `).join('')}screens put off until the mock-ups (autobuild/UI_DEFERRED.md); the owner's own list (docs/HUMAN_TODO.md).`,
+    'A track without a plan counts with its estimate; a step that fails and is built again costs more than one step.',
+  );
   return out.join('\n');
 }
 
@@ -643,18 +897,22 @@ export function store(root, { remote = 'origin', branch = 'claude/coord' } = {})
     if (!r.ok) throw new Error(`git ${args.join(' ')}: ${r.err}`);
     return r.out;
   };
+  // One fetch serves a command: the board's branch and every other branch, also in a clone that
+  // was made to follow only one.
+  let fresh = false;
+  const sync = () => {
+    const r = run(['fetch', '--quiet', '--prune', remote, `+refs/heads/*:refs/remotes/${remote}/*`]);
+    if (!r.ok) throw new Error(`cannot reach ${remote}: ${r.err}`);
+  };
   return {
     run,
     /** `{ parent, state }`, or `{ parent: null, state: null }` when the branch does not exist. */
     read() {
-      const listed = run(['ls-remote', '--exit-code', remote, `refs/heads/${branch}`]);
-      if (!listed.ok) {
-        if (listed.err) throw new Error(`cannot reach ${remote}: ${listed.err}`);
-        return { parent: null, state: null };
-      }
-      must(['fetch', '--quiet', remote, `+refs/heads/${branch}:${ref}`]);
-      const parent = must(['rev-parse', ref]);
-      return { parent, state: JSON.parse(must(['show', `${parent}:state.json`])) };
+      sync();
+      fresh = true;
+      const head = run(['rev-parse', '--verify', '--quiet', ref]);
+      if (!head.ok) return { parent: null, state: null };
+      return { parent: head.out, state: JSON.parse(must(['show', `${head.out}:state.json`])) };
     },
     /** One commit on top of `parent`, pushed without force. False when another chain pushed first. */
     write(parent, state, message) {
@@ -670,12 +928,53 @@ export function store(root, { remote = 'origin', branch = 'claude/coord' } = {})
       if (/rejected|fetch first|non-fast-forward/.test(pushed.err)) return false;
       throw new Error(`the board could not be pushed to ${remote}/${branch}: ${pushed.err}`);
     },
+    /**
+     * Every finished step with its time and the account that ran its track, from the archives on
+     * main and the track branches: what `measure` counts.
+     */
+    history(state) {
+      const main = `${remote}/main`;
+      const steps = new Map();
+      const take = (spec) => {
+        const r = run(['show', spec]);
+        if (!r.ok) return;
+        let s;
+        try {
+          s = JSON.parse(r.out);
+        } catch {
+          return;
+        }
+        const account =
+          Object.keys(state.accounts ?? {}).find(
+            (name) => state.accounts[name].sessions && String(s.runner ?? '').startsWith(state.accounts[name].sessions),
+          ) ?? 'unknown';
+        for (const [id, step] of Object.entries(s.steps ?? {}))
+          if (step.status === 'done' && step.done_at && !steps.has(id))
+            steps.set(id, { at: step.done_at, account });
+      };
+      for (const dir of must(['ls-tree', '--name-only', main, 'autobuild/archive/']).split('\n'))
+        if (dir) take(`${main}:${dir}/state.json`);
+      const heads = must(['for-each-ref', '--format=%(refname:short)', `refs/remotes/${remote}`]);
+      for (const ref of heads.split('\n')) if (ref) take(`${ref}:autobuild/state.json`);
+      return [...steps.values()];
+    },
     /** What git says about the tracks: see `rows`. */
     view(state, now = new Date().toISOString()) {
-      // Every branch, also in a clone that was made to follow only one.
-      must(['fetch', '--quiet', '--prune', remote, `+refs/heads/*:refs/remotes/${remote}/*`]);
+      if (!fresh) sync();
+      fresh = false;
       const main = `${remote}/main`;
       const catalog = JSON.parse(must(['show', `${main}:autobuild/tracks.json`])).tracks;
+      // Parts designed after 20 December 2026 keep their tracks in a file of their own, so two
+      // chains never edit the same list: autobuild/tracks/part-<NN>.json.
+      const extra = run(['ls-tree', '--name-only', main, 'autobuild/tracks/']);
+      let parts = null;
+      for (const path of extra.ok ? extra.out.split('\n').filter(Boolean) : []) {
+        const file = path.split('/').pop();
+        if (file === 'parts.json') parts = JSON.parse(must(['show', `${main}:${path}`]));
+        if (!/^part-\d+\.json$/.test(file)) continue;
+        for (const t of JSON.parse(must(['show', `${main}:${path}`])).tracks)
+          if (!catalog.some((x) => x.id === t.id)) catalog.push(t);
+      }
       const merged = new Set(
         must(['ls-tree', '--name-only', main, 'autobuild/archive/'])
           .split('\n')
@@ -720,6 +1019,7 @@ export function store(root, { remote = 'origin', branch = 'claude/coord' } = {})
         branches,
         progress,
         landed,
+        parts,
         main: must(['rev-parse', '--short', main]),
       };
     },
@@ -753,6 +1053,9 @@ export function change(repo, op, args, now) {
 const HELP = `node autobuild/coord.mjs <command>   (rules: autobuild/COORDINATION.md)
 
   board [--json]                      where everything is; changes nothing
+  progress [--json]                   what is left, per part and per account, in build steps and
+                                      in weeks of one account's usage; changes nothing
+  measure                             steps finished per account and week of its limit
   beat --chain <c> [--slots <n>]      "this chain works"; at every check-in (the first one joins);
                                       --slots: how many track sessions it runs at once
   next --chain <c>                    what the chain may start now, best first; changes nothing
@@ -773,6 +1076,11 @@ const HELP = `node autobuild/coord.mjs <command>   (rules: autobuild/COORDINATIO
   pass <track|part:NN>... --to <chain> --chain <c> [--order <n>]
                                       hands tracks or parts to another chain
   part "<name>" --chain <c> [--order <n>]              the next free part number
+  account <name> [--chains b,e] [--reset "tue 16:00"] --chain <c> --order <n>
+                                      which chains an account runs, when its weekly limit resets
+
+A conversation of the owner that is not a chain uses --chain owner: it records orders and acts
+on them (--order <n>), and is never counted as a chain.
 
 The first command that writes creates the board (branch claude/coord).`;
 
@@ -825,6 +1133,14 @@ export function cli(argv, root, print = console.log) {
       return show((state, view) =>
         flags.json ? JSON.stringify({ state, rows: rows(state, view) }, null, 1) : board(state, view),
       );
+    case 'progress':
+      return show((state, view) =>
+        flags.json ? JSON.stringify(progress(state, view), null, 1) : progressText(state, view),
+      );
+    case 'measure':
+      return show((state, view) => measure(state, repo.history(state), view.now));
+    case 'account':
+      return run('account', { name: rest[0], chains: flags.chains, reset: flags.reset, sessions: flags.sessions });
     case 'beat':
       return run('beat', { slots: flags.slots });
     case 'away':
