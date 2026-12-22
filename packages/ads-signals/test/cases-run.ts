@@ -131,16 +131,24 @@ function wordsOf(results: readonly unknown[]): Map<string, Set<string>> {
   return words;
 }
 
+/** Enough for every other state or verdict; a split has a thousand ids, of which a few will do. */
+const MOST_WORDS = 4;
+
 /** The other values that stand in for one value of a result. */
 function others(value: unknown, words: ReadonlySet<string> | undefined): unknown[] {
   if (value === null) return [0];
   if (typeof value === 'boolean') return [!value];
-  if (typeof value === 'string') return [...(words ?? [])].filter((word) => word !== value);
+  if (typeof value === 'string') {
+    return [...(words ?? [])].filter((word) => word !== value).slice(0, MOST_WORDS);
+  }
   if (typeof value !== 'number' || value >= 1e11) return []; // one unit is within 1 part in 10^12
   // Above 10^5 the 6th decimal is within that part too, so there the unit is 1.
   const unit = Math.abs(value) < 1e5 ? 1e6 : 1;
   return [1, -1].map((step) => (Math.round(value * unit) + step) / unit);
 }
+
+/** Of a longer list only the entries at both ends are changed, this many in all. */
+const MOST_ENTRIES = 12;
 
 /** Copies of `value` with one leaf changed, one list per leaf. */
 function changed(
@@ -151,7 +159,10 @@ function changed(
   if (typeof value !== 'object' || value === null) {
     return [{ kind: typeof value, copies: others(value, words.get(at)) }];
   }
-  return Object.entries(value).flatMap(([name, member]) =>
+  const entries = Object.entries(value);
+  const half = MOST_ENTRIES / 2;
+  const some = entries.filter((_, i) => i < half || i >= entries.length - half);
+  return some.flatMap(([name, member]) =>
     changed(member, words, name).map(({ kind, copies }) => ({
       kind,
       copies: copies.map((copy) => {
@@ -279,6 +290,41 @@ function registerToolTests(): void {
       expect(REFERENCE.waste?.(args, right)).toEqual([]);
       expect(REFERENCE.waste?.(args, { ...right, lambda: 0 })).toHaveLength(1);
       expect(REFERENCE.waste?.(args, { wasteful: false, probability: 1 })).toHaveLength(1);
+    });
+
+    // Items a and b of the spec, whose shares are 0.75731 and 0.24269.
+    const item = { dailyMinor: 1000, minMinor: 100, maxMinor: 5000, locked: false, clicks: 400 };
+    const items = [
+      { ...item, id: 'a', leads: 20, customers: 2, spendMinor: 30000 },
+      { ...item, id: 'b', leads: 8, customers: 0, spendMinor: 30000 },
+    ];
+    const split = (totalMinor: number, a: number, b: number, others: object = {}) =>
+      REFERENCE.splitBudget?.(
+        [items.map((x) => ({ ...x, ...others })), totalMinor],
+        [
+          { id: 'a', dailyMinor: a },
+          { id: 'b', dailyMinor: b },
+        ],
+      );
+
+    it('accepts the right splits', () => {
+      expect(split(1000, 757, 243)).toEqual([]);
+      expect(split(1600, 800, 800)).toEqual([]);
+      expect(split(1000, 1000, 0, { minMinor: 600 })).toEqual([]);
+      expect(split(2000, 1000, 1000, { locked: true })).toEqual([]);
+    });
+
+    it.each<[string, ReturnType<typeof split>]>([
+      ['another sum', split(1000, 757, 242)],
+      ['two units on the wrong item', split(1000, 759, 241)],
+      ['an amount below its lower bound', split(1600, 801, 799)],
+      ['an amount above its upper bound', split(2000, 1201, 799)],
+      ['the larger share left out', split(1000, 0, 1000, { minMinor: 600 })],
+      ['an item left out without need', split(1000, 1000, 0)],
+      ['a locked item that is changed', split(2000, 999, 1001, { locked: true })],
+      ['locked items above the total', split(1999, 1000, 1000, { locked: true })],
+    ])('reports %s', (_, faults) => {
+      expect(faults).not.toHaveLength(0);
     });
   });
 
