@@ -1,0 +1,203 @@
+{
+  "group": "leaks",
+  "cases": [
+    {
+      "id": "leaks-1",
+      "title": "A page of leads is stored",
+      "step": "TADIS10b",
+      "given": [
+        "the lead: Anna Zzyzx, zzyzx@example.com, +46701234567, message \"Marker-Leak-41\"; beside it one refused, one test and one held back lead with the same values"
+      ],
+      "attempt": [
+        "the page is stored; then once with a failing database and once without a sealing key"
+      ],
+      "expect": [
+        "a search of the audit rows, the outbox, the job payloads, the log lines and the texts of the errors finds none of the four values",
+        "the receipts hold them only inside the sealed box; those refused, test and held back not at all"
+      ]
+    },
+    {
+      "id": "leaks-2",
+      "title": "A lead is written, and everything goes wrong once",
+      "step": "TADIS12a",
+      "given": [
+        "the lead: Anna Zzyzx, zzyzx@example.com, +46701234567, message \"Marker-Leak-41\"",
+        "the store refuses the phone field once, the role is refused once, a version conflict happens once"
+      ],
+      "attempt": ["the receipt is written until it is done"],
+      "expect": [
+        "none of the four values in an audit row of this track, an event of a lead, an outcome, a code or an error that leaves the function",
+        "the event at the end holds receiptId, accountId, platform, typeId and recordId and nothing else",
+        "fields_box, person_keys and click_id of the finished receipt are null"
+      ]
+    },
+    {
+      "id": "leaks-3",
+      "title": "The job of a lead fails",
+      "step": "TADIS12b",
+      "given": [
+        "the lead: Anna Zzyzx, zzyzx@example.com, +46701234567, message \"Marker-Leak-41\"",
+        "the job fails with an unexpected error whose text holds the e-mail address"
+      ],
+      "attempt": ["the job runs until it gives up"],
+      "expect": [
+        "the four values stand in no job payload, last error, alarm or log line",
+        "the receipt is still there and not done: the lead is not lost"
+      ]
+    },
+    {
+      "id": "leaks-4",
+      "title": "An origin is written and read",
+      "step": "TADIS05a",
+      "given": [
+        "an origin of record R1 with click id g-111, the platform's lead id 777, account number 310001 and landing www.example.com/offer"
+      ],
+      "attempt": [
+        "originOf for R1 by a caller who may read it",
+        "writeOrigin with an unknown source and with a source key of 201 characters"
+      ],
+      "expect": [
+        "the answer has hasClickId true, and nowhere g-111, 777 or 310001",
+        "the errors hold no click id, lead id or landing"
+      ]
+    },
+    {
+      "id": "leaks-5",
+      "title": "The landing address breaks the function",
+      "step": "TADIS05c",
+      "given": [
+        "the lead: Anna Zzyzx, zzyzx@example.com, +46701234567, message \"Marker-Leak-41\"",
+        "a landing address with all four values in its query"
+      ],
+      "attempt": [
+        "recordOrigin with that address and an unknown source; with an account of nobody; with a date that is none"
+      ],
+      "expect": ["each throws", "no error, log line or audit row holds a part of the address"]
+    },
+    {
+      "id": "leaks-6",
+      "title": "A bell with personal data and secrets",
+      "step": "TADIS13a",
+      "given": [
+        "the lead: Anna Zzyzx, zzyzx@example.com, +46701234567, message \"Marker-Leak-41\"",
+        "signed and unsigned bodies that hold these values; a Google address with its route key; the token of the challenge"
+      ],
+      "attempt": ["every request of the group bells is sent with them"],
+      "expect": [
+        "no log line, alarm, row, job payload or answer holds one of the values, the route key, the form key, the token or a signature"
+      ]
+    },
+    {
+      "id": "leaks-7",
+      "title": "A form is held by another tenant",
+      "step": "TADIS09b",
+      "given": ["the route of form 610001 is held by T1 while T2 holds its Page"],
+      "attempt": ["T2 discovers its forms at 2026-03-10T12:10:00Z"],
+      "expect": [
+        "the alarm, the need and the row of the form at T2 hold no name or id of T1",
+        "no log line names both tenants"
+      ]
+    },
+    {
+      "id": "leaks-8",
+      "title": "The notice about a lost Page",
+      "step": "TADIS09a",
+      "given": ["Page 510001 was lost by T1 and is held by T2"],
+      "attempt": [
+        "T1 reads its needs and its notices; the logs of the look at both sign-ins are read"
+      ],
+      "expect": [
+        "nothing names T2 or says that another tenant here has the Page",
+        "no log line holds a token or a name from the list of Pages"
+      ]
+    },
+    {
+      "id": "leaks-9",
+      "title": "The notice about a closed account that somebody else took",
+      "step": "TADIS09c",
+      "given": [
+        "T1 closed Google account 1112223333; T2 took it before the last read of T1 was complete"
+      ],
+      "attempt": ["T1 reads the notice about the closing"],
+      "expect": [
+        "it says that leads of the last minutes may have stayed at the platform",
+        "it does not name T2 and does not say who holds the account"
+      ]
+    },
+    {
+      "id": "leaks-10",
+      "title": "Answers of a lead for a caller who may not see a field",
+      "step": "TADIS15a",
+      "given": [
+        "T1 added a long text field with the key message, bound as optional; R1 has it filled and a second message \"Marker-Leak-41\" in left_box; caller M may see name, email and phone but not message; caller N may see all of them"
+      ],
+      "attempt": [
+        "both ask for the origin",
+        "the binding is changed to another type and N asks again"
+      ],
+      "expect": [
+        "M: the origin and an empty list of answers",
+        "N: the answer with its question",
+        "after the change N gets an empty list, and nothing says why"
+      ]
+    },
+    {
+      "id": "leaks-11",
+      "title": "Staff look at the leads of a tenant",
+      "step": "TADIS15b",
+      "given": [
+        "the lead: Anna Zzyzx, zzyzx@example.com, +46701234567, message \"Marker-Leak-41\"",
+        "receipts of it in the states waiting, done and refused; the record has the label \"Anna Zzyzx\""
+      ],
+      "attempt": [
+        "every staff procedure of the leads is called, also with wrong ids and with a permission missing"
+      ],
+      "expect": [
+        "no answer, error or staff audit row holds one of the four values or the label of the record",
+        "without the permission: FORBIDDEN and no row"
+      ]
+    },
+    {
+      "id": "leaks-12",
+      "title": "The address and the key of a Google form",
+      "step": "TADIS08",
+      "given": ["a plan of T1 makes a form on Google with a route key and a form key"],
+      "attempt": ["the change runs to its end; another one fails after the request was sent"],
+      "expect": [
+        "neither key nor the address stands in a stored step, log line, audit row, event or error",
+        "the row holds the hash of the route key and one sealed box"
+      ]
+    },
+    {
+      "id": "leaks-13",
+      "title": "What stays of a deleted person",
+      "step": "TADIS05b",
+      "given": [
+        "the lead: Anna Zzyzx, zzyzx@example.com, +46701234567, message \"Marker-Leak-41\"",
+        "the record of the lead has two origins and a finished receipt with left_box; the record is deleted"
+      ],
+      "attempt": ["the job origins.clean runs, twice"],
+      "expect": [
+        "no origin of the record",
+        "the receipt is there with left_box, fields_box, person_keys and record_id null",
+        "none of the four values in any row of the origins, the receipts or the audit rows of the job"
+      ]
+    },
+    {
+      "id": "leaks-14",
+      "title": "One run of everything with marked values",
+      "step": "TADIS16",
+      "given": [
+        "the lead: Anna Zzyzx, zzyzx@example.com, +46701234567, message \"Marker-Leak-41\"",
+        "the same values in a lead of each platform, a bell, a landing address and a name of a form"
+      ],
+      "attempt": [
+        "reading, bells, writing, waiting, deletion, closing, all staff procedures and every alarm run once"
+      ],
+      "expect": [
+        "a search of all log lines, events, audit rows of the track, alarms, job payloads, staff answers and errors finds none of the values",
+        "the search finds a value that the test plants on purpose"
+      ]
+    }
+  ]
+}

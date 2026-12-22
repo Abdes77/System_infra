@@ -1,0 +1,554 @@
+{
+  "group": "moves",
+  "cases": [
+    {
+      "id": "moves-1",
+      "title": "A Page moves from T1 to T2 while leads of the time of T1 are still at the platform",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds the route of Meta Page 510001 from 2026-03-01T08:00:00Z and gives it back at 2026-03-10T12:00:00Z",
+        "T2 names the Page with a connected account at 2026-03-10T12:05:00Z; its sign-in lists the Page; its admin has confirmed form 610001",
+        "form 610001 holds leads a1 of 11:50:00Z, a2 of 12:02:00Z and b1 of 12:06:00Z of that day, and T1 has read none of them"
+      ],
+      "attempt": [
+        "T2 reads form 610001 at 2026-03-10T12:10:00Z",
+        "a read of T1 for form 610001 that was still queued runs at 2026-03-10T12:11:00Z"
+      ],
+      "expect": [
+        "T2 has one receipt: b1",
+        "a1 and a2 are in no row of T2",
+        "T1 has no receipt of a1, a2 or b1, and its read ends with route_gone or sends no request"
+      ]
+    },
+    {
+      "id": "moves-2",
+      "title": "A Google account moves, and the platform answers whole days",
+      "step": "TADIS10c",
+      "given": [
+        "T1 gives Google account 1112223333 back at 2026-03-10T12:00:00Z; T2 takes it at 2026-03-10T12:05:00Z and has confirmed form 620001",
+        "the platform reads \"from\" as a day: it answers every lead of 2026-03-10, that is g1 of 08:00:00Z, g2 of 12:04:59Z, g3 of 12:05:00Z and g4 of 15:00:00Z"
+      ],
+      "attempt": ["T2 reads the account at 2026-03-10T16:00:00Z"],
+      "expect": [
+        "T2 has two receipts: g3 and g4",
+        "g1 and g2 are in no row of T2: they are before the instant from which T2 holds the account"
+      ]
+    },
+    {
+      "id": "moves-3",
+      "title": "A form still belongs to T1 here although T2 already holds its Page",
+      "step": "TADIS09b",
+      "given": [
+        "T2 holds the route of Page 510001 since 2026-03-10T12:05:00Z",
+        "the route of form 610001, which stands on that Page, is still held by T1"
+      ],
+      "attempt": [
+        "T2 discovers the forms of the Page at 2026-03-10T12:10:00Z",
+        "T1 gives the route of the form back at 2026-03-10T12:30:00Z and T2 discovers again at 2026-03-10T13:15:00Z"
+      ],
+      "expect": [
+        "after the first discovery: the route of the form is still held by T1, the form of T2 waits, alarm lead_foreign once for T2, no request for leads of the form",
+        "the alarm names the form and T2 and does not name T1",
+        "after the second discovery T2 holds the route of the form"
+      ]
+    },
+    {
+      "id": "moves-4",
+      "title": "T2 takes a route within two minutes of its release",
+      "step": "TADIS04a",
+      "given": [
+        "T1 holds the route of Page 510001 since 2026-03-01T08:00:00Z and gives it back at 2026-03-10T12:00:00Z"
+      ],
+      "attempt": [
+        "T2 claims it at 2026-03-10T12:01:59Z",
+        "T2 claims it again at 2026-03-10T12:02:01Z"
+      ],
+      "expect": [
+        "the first claim is refused and T2 holds nothing",
+        "the second claim succeeds with held_since = 2026-03-10T12:02:01Z, never the instant of the release or an earlier one"
+      ]
+    },
+    {
+      "id": "moves-5",
+      "title": "The same tenant gives a route back and returns, and nobody held it in between",
+      "step": "TADIS04a",
+      "given": [
+        "T1 holds the route of Google account 1112223333 since 2026-03-01T08:00:00Z and gives it back at 2026-03-05T10:00:00Z, not as lost"
+      ],
+      "attempt": [
+        "T1 claims it at 2026-03-05T10:00:30Z, inside the two minutes",
+        "T1 gives it back again at 2026-03-06T10:00:00Z and claims it at 2026-03-08T10:00:00Z"
+      ],
+      "expect": [
+        "both claims succeed",
+        "held_since stays 2026-03-01T08:00:00Z after both",
+        "the instant of the last claim is that of the last call, 2026-03-08T10:00:00Z"
+      ]
+    },
+    {
+      "id": "moves-6",
+      "title": "The same tenant returns, and T2 held the route in between",
+      "step": "TADIS04a",
+      "given": [
+        "T1 holds the route of Google account 1112223333 since 2026-03-01T08:00:00Z and gives it back at 2026-03-05T10:00:00Z",
+        "T2 holds it from 2026-03-05T11:00:00Z to 2026-03-07T10:00:00Z"
+      ],
+      "attempt": ["T1 claims it at 2026-03-08T10:00:00Z"],
+      "expect": [
+        "T1 holds it with held_since = 2026-03-08T10:00:00Z",
+        "the question since when T2 holds it answers null"
+      ]
+    },
+    {
+      "id": "moves-7",
+      "title": "A route was lost, and the same tenant claims it again with nobody in between",
+      "step": "TADIS04a",
+      "given": [
+        "T1 holds the route of Page 510001 since 2026-03-01T08:00:00Z; it is taken from T1 as lost at 2026-03-05T10:00:00Z",
+        "no other tenant claims it"
+      ],
+      "attempt": [
+        "T1 claims it at 2026-03-20T09:30:00Z",
+        "the same history without \"lost\" is run beside it for Page 510002"
+      ],
+      "expect": [
+        "Page 510001: held_since = 2026-03-20T09:30:00Z, a new hold",
+        "Page 510002: held_since stays 2026-03-01T08:00:00Z",
+        "between 2026-03-05T10:00:00Z and 2026-03-20T09:30:00Z nobody holds Page 510001"
+      ]
+    },
+    {
+      "id": "moves-8",
+      "title": "T1 loses a Page, never disconnects, and gets access again after T2 had it",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds Page 510001 since 2026-03-01T08:00:00Z and loses it at 2026-03-05T10:00:00Z (giveUpPage); its connected account stays open the whole time",
+        "T2 holds the Page from 2026-03-05T10:10:00Z to 2026-03-20T09:00:00Z",
+        "T1 names the Page anew at 2026-03-20T09:30:00Z; its sign-in lists it; form 610001 is still confirmed by T1",
+        "the platform still holds leads of the form of 2026-03-04T12:00:00Z (a1, never read), 2026-03-10T12:00:00Z (b1), 2026-03-20T09:15:00Z (x1) and 2026-03-20T10:00:00Z (a2)"
+      ],
+      "attempt": ["T1 reads the form at 2026-03-20T10:05:00Z"],
+      "expect": [
+        "T1 has one receipt from this read: a2",
+        "b1 and x1 are in no row of T1",
+        "a1 is not taken either: the new hold begins at 2026-03-20T09:30:00Z"
+      ]
+    },
+    {
+      "id": "moves-9",
+      "title": "Two tenants claim one free route at the same time",
+      "step": "TADIS04a",
+      "given": [
+        "the route of Page 510001 was never held",
+        "50 real connections, 25 for T1 and 25 for T2"
+      ],
+      "attempt": ["all 50 claim it at once with the instant 2026-03-10T12:00:00Z"],
+      "expect": [
+        "exactly one tenant holds it, and only the claims of that tenant succeed",
+        "there is one row for the Page, with held_since = 2026-03-10T12:00:00Z"
+      ]
+    },
+    {
+      "id": "moves-10",
+      "title": "The route changes hands between the request and its answer",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds Google account 1112223333 since 2026-03-01T08:00:00Z and starts a read; the request leaves at 2026-03-10T12:00:00Z",
+        "the platform keeps the answer back; the clock of the test is set by hand",
+        "the answer holds leads g1 of 11:00:00Z and g2 of 12:02:30Z"
+      ],
+      "attempt": [
+        "while the request waits: T1 gives the route back at 12:00:01Z and T2 takes it at 12:02:02Z",
+        "the answer arrives at 2026-03-10T12:02:40Z"
+      ],
+      "expect": [
+        "answer of the function: route_gone",
+        "T1 has no receipt of g1 or g2, and no job was queued",
+        "the cursor of the read is dropped and last_complete_at is unchanged",
+        "a later read of T2 stores g2 and never g1"
+      ]
+    },
+    {
+      "id": "moves-11",
+      "title": "The route leaves and returns to the same tenant between the request and its answer",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds Google account 1112223333 since 2026-03-01T08:00:00Z; its request leaves at 2026-03-10T12:00:00Z",
+        "the answer holds lead g1 of 2026-03-10T12:03:00Z, sent while T2 held the account"
+      ],
+      "attempt": [
+        "while the request waits: T1 gives the route back at 12:00:01Z, T2 holds it from 12:02:02Z to 12:04:00Z, T1 takes it at 12:06:01Z",
+        "the answer arrives at 2026-03-10T12:06:10Z, when T1 holds the route again"
+      ],
+      "expect": [
+        "answer of the function: route_gone, because the hold is another one than the read began with",
+        "T1 has no receipt of g1",
+        "the next read of T1 begins at 2026-03-10T12:06:01Z"
+      ]
+    },
+    {
+      "id": "moves-12",
+      "title": "The route changes hands between two pages of one read",
+      "step": "TADIS10c",
+      "given": [
+        "T1 reads LinkedIn account 520001 in two pages; page 1 holds l1, l2 and l3 of 2026-03-10T09:00:00Z, page 2 holds l4 of 2026-03-10T11:00:00Z",
+        "page 1 is stored at 2026-03-10T12:00:00Z"
+      ],
+      "attempt": [
+        "T1 gives the route back at 2026-03-10T12:00:02Z and T2 takes it at 2026-03-10T12:02:03Z",
+        "the answer to page 2 arrives at 2026-03-10T12:02:10Z"
+      ],
+      "expect": [
+        "T1 keeps the three receipts l1, l2, l3 and gets none of l4",
+        "the cursor is dropped, the read ends, last_complete_at is unchanged",
+        "T2 has no receipt of l1 to l4"
+      ]
+    },
+    {
+      "id": "moves-13",
+      "title": "T1 keeps another account and another Page while one of its Pages moves",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has Meta account 310001 with Page 510001 and account 310002 with Page 510002, both read, both forms (610001, 610002) confirmed",
+        "Page 510001 is given up at 2026-03-10T12:00:00Z and taken by T2 at 2026-03-10T12:05:00Z",
+        "lead b1 of 12:06:00Z stands in form 610001 and lead a1 of 12:06:00Z in form 610002"
+      ],
+      "attempt": ["T1 and T2 both read everything they hold at 2026-03-10T12:10:00Z"],
+      "expect": [
+        "T1 has a receipt of a1 with scope 510002 and none of b1",
+        "T2 has a receipt of b1 with scope 510001 and none of a1",
+        "no request of T1 names Page 510001 or form 610001 after 12:00:00Z"
+      ]
+    },
+    {
+      "id": "moves-14",
+      "title": "T1 has leads switched off while its Page changes",
+      "step": "TADIS09c",
+      "given": [
+        "T1 holds Page 510001 since 2026-03-01T08:00:00Z; its own switch for leads is off since 2026-03-02T00:00:00Z",
+        "its account changes its identity from Page 510001 to Page 510002 at 2026-03-05T10:00:00Z"
+      ],
+      "attempt": [
+        "the change of identity runs to its end",
+        "T2 claims Page 510001 at 2026-03-05T12:00:00Z"
+      ],
+      "expect": [
+        "the route of Page 510001 is released although leads are off",
+        "T2 gets it with held_since = 2026-03-05T12:00:00Z",
+        "no request for leads left for T1"
+      ]
+    },
+    {
+      "id": "moves-15",
+      "title": "Leads are off at T1 while its Page goes to T2 and comes back",
+      "step": "TADIS14a",
+      "given": [
+        "T1 reads Page 510001 until 2026-03-02T00:00:00Z, then its own switch for leads is off",
+        "the Page is given up at 2026-03-05T10:00:00Z, held by T2 from 2026-03-05T10:10:00Z to 2026-04-01T10:00:00Z, and named anew by T1 at 2026-04-02T10:00:00Z",
+        "the platform still holds leads of the confirmed form 610001 of 2026-03-10T12:00:00Z (b1), 2026-04-01T12:00:00Z (x1) and 2026-04-02T11:00:00Z (a1)"
+      ],
+      "attempt": [
+        "the switch of T1 is turned on at 2026-04-10T08:00:00Z and the sweep and the read run"
+      ],
+      "expect": [
+        "T1 has a receipt of a1",
+        "b1 and x1 are in no row of T1, although the last complete read of T1 was on 2026-03-02"
+      ]
+    },
+    {
+      "id": "moves-16",
+      "title": "A form of T1 is listed in the account of T2",
+      "step": "TADIS09b",
+      "given": [
+        "form 620001 of T1 has its row and its route at T1",
+        "the list of forms of Google account 4445556666, connected by T2, also names form 620001"
+      ],
+      "attempt": ["T2 discovers the forms of its account at 2026-03-10T12:00:00Z"],
+      "expect": [
+        "the row of the form at T2 has ours false and reading false",
+        "the route of the form stays with T1",
+        "alarm lead_foreign for T2",
+        "the row, the route and the reading of T1 are unchanged"
+      ]
+    },
+    {
+      "id": "moves-17",
+      "title": "A lead of a form of T1 stands in the answer for the account of T2",
+      "step": "TADIS10c",
+      "given": [
+        "T2 reads Google account 4445556666; its form 620002 is confirmed",
+        "the answer holds g1 of form 620002 and g2 of form 620001, which T1 made; both of 2026-03-10T11:00:00Z"
+      ],
+      "attempt": ["T2 reads the account at 2026-03-10T12:00:00Z"],
+      "expect": [
+        "T2 has a receipt of g1 and none of g2",
+        "T2 has a row for form 620001 with reading false, and that form counts one lead as not taken",
+        "nothing of T1 changed"
+      ]
+    },
+    {
+      "id": "moves-18",
+      "title": "Two tenants stand under one manager account",
+      "step": "TADIS10c",
+      "given": [
+        "Google accounts 1112223333 of T1 and 4445556666 of T2 are both managed accounts under our manager 9990001111",
+        "each has one lead of 2026-03-10T11:00:00Z: g1 in the first, g2 in the second"
+      ],
+      "attempt": [
+        "T1 reads at 2026-03-10T12:00:00Z, T2 at 2026-03-10T12:00:01Z, then both again in the reverse order"
+      ],
+      "expect": [
+        "every request of T1 names account 1112223333 and none names 4445556666 or asks the manager account for leads; the same the other way round",
+        "T1 has one receipt: g1; T2 has one receipt: g2"
+      ]
+    },
+    {
+      "id": "moves-19",
+      "title": "Two accounts of one tenant share one Page",
+      "step": "TADIS09b",
+      "given": [
+        "T1 has the managed Meta account 310001 and the connected account 310002, both with Page 510001",
+        "the port of the test proves the Page for the managed account"
+      ],
+      "attempt": [
+        "the scopes of T1 are made at 2026-03-10T12:00:00Z, twice",
+        "the connected account is closed at 2026-03-11T12:00:00Z and the scopes are made again"
+      ],
+      "expect": [
+        "one scope row for Page 510001 after both runs, read by the connected account 310002",
+        "after the closing the same row names the managed account 310001 and its held_from is unchanged",
+        "the route of the Page stays with T1"
+      ]
+    },
+    {
+      "id": "moves-20",
+      "title": "One lead arrives through two accounts of one tenant",
+      "step": "TADIS10b",
+      "given": [
+        "T1 reads Page 510001 through our account A1; receipt of lead a1 is stored for scope 510001"
+      ],
+      "attempt": [
+        "the same lead a1 of the same Page is handed over again, now with our account A2, at 2026-03-11T12:00:00Z",
+        "then a third time with A1 after it was connected anew under a new id of ours, A3"
+      ],
+      "expect": [
+        "one receipt of a1, still the first one with its first id",
+        "one job for the lead in all"
+      ]
+    },
+    {
+      "id": "moves-21",
+      "title": "The Page of an agency holds forms of three clients",
+      "step": "TADIS09b",
+      "given": [
+        "T1 is an agency's tenant with Page 510003 in a connected account; the Page lists form 610010 with the marker of a plan of T1, 610011 of client two and 610012 of client three"
+      ],
+      "attempt": [
+        "T1 discovers the forms at 2026-03-10T12:00:00Z",
+        "every due read of the Page is asked for"
+      ],
+      "expect": [
+        "reading is true for 610010 only",
+        "one need confirm_forms for T1",
+        "no read is due for 610011 and 610012, and no request for their leads is sent"
+      ]
+    },
+    {
+      "id": "moves-22",
+      "title": "The account of an agency holds forms of three clients",
+      "step": "TADIS10c",
+      "given": [
+        "T1 connected LinkedIn account 520003 of an agency; form 630010 is confirmed, 630011 is known and not confirmed, 630012 was never seen",
+        "one answer holds l1 of 630010, l2 of 630011 and l3 of 630012, all of 2026-03-10T11:00:00Z"
+      ],
+      "attempt": ["T1 reads the account at 2026-03-10T12:00:00Z"],
+      "expect": [
+        "one receipt: l1",
+        "form 630012 has a row with reading false",
+        "forms 630011 and 630012 count one lead each as not taken; no field of l2 or l3 is stored anywhere"
+      ]
+    },
+    {
+      "id": "moves-23",
+      "title": "A managed account starts its forms as read, a Page does not",
+      "step": "TADIS09b",
+      "given": [
+        "T1 has the managed Google account 1112223333 with form 620005 made by hand in the platform, and the managed Meta account 310001 with Page 510001 and form 610005 made by hand"
+      ],
+      "attempt": ["T1 discovers the forms of both at 2026-03-10T12:00:00Z"],
+      "expect": [
+        "form 620005 has reading true: that account was opened for T1 alone",
+        "form 610005 has reading false and the need confirm_forms stands: the Page can serve others"
+      ]
+    },
+    {
+      "id": "moves-24",
+      "title": "T1 leaves a Google account and returns, nobody held it in between",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds Google account 1112223333 from 2026-03-01T08:00:00Z; last complete read 2026-03-05T09:55:00Z; account closed 2026-03-05T10:00:00Z, connected again 2026-03-08T10:00:00Z",
+        "lead g1 of the confirmed form 620001 came at 2026-03-06T12:00:00Z"
+      ],
+      "attempt": ["T1 reads at 2026-03-08T10:05:00Z"],
+      "expect": [
+        "T1 has one receipt of g1: the hold goes on from 2026-03-01T08:00:00Z",
+        "leads read before the closing have still one receipt each, although the account has a new id of ours"
+      ]
+    },
+    {
+      "id": "moves-25",
+      "title": "T1 leaves a Google account and returns after T2 held it",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds Google account 1112223333 from 2026-03-01T08:00:00Z to 2026-03-05T10:00:00Z, T2 from 2026-03-05T11:00:00Z to 2026-03-07T10:00:00Z, T1 again from 2026-03-08T10:00:00Z",
+        "form 620001 is confirmed at both; leads g1 of 03-05T09:59:00Z, g2 of 03-06T12:00:00Z, g3 of 03-08T09:00:00Z, g4 of 03-08T11:00:00Z; T1 read none of them"
+      ],
+      "attempt": ["T1 reads at 2026-03-08T12:00:00Z"],
+      "expect": ["T1 has one receipt from this read: g4", "g1, g2 and g3 are in no row of T1"]
+    },
+    {
+      "id": "moves-26",
+      "title": "T1 leaves a Page for three days and returns, nobody here held it in between",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has Page 510001 in a connected account until 2026-03-05T10:00:00Z and again from 2026-03-08T10:00:00Z: 72 hours without a proof",
+        "form 610001 is confirmed and not ours; leads a1 of 03-06T12:00:00Z and a2 of 03-08T11:00:00Z"
+      ],
+      "attempt": ["T1 reads the form at 2026-03-08T12:00:00Z"],
+      "expect": [
+        "T1 has a receipt of a2 and none of a1: nobody proved whose Page it was on 2026-03-06, although no tenant here took the route"
+      ]
+    },
+    {
+      "id": "moves-27",
+      "title": "A process is killed between claiming a route and writing its row",
+      "step": "TADIS09c",
+      "given": [
+        "T1 connects Page 510001: the route is claimed at 2026-03-10T12:00:00Z and the process is killed before the row of the account names the Page"
+      ],
+      "attempt": [
+        "the sweep runs at 2026-03-10T12:59:00Z",
+        "the sweep runs at 2026-03-10T13:01:00Z",
+        "T2 claims the Page at 2026-03-10T13:04:00Z"
+      ],
+      "expect": [
+        "after the first sweep T1 still holds the route",
+        "after the second sweep it is released",
+        "T2 gets it"
+      ]
+    },
+    {
+      "id": "moves-28",
+      "title": "A process is killed between changing a Page and giving the old one back",
+      "step": "TADIS09c",
+      "given": [
+        "the account of T1 changes from Page 510001 (held since 2026-03-01T08:00:00Z, claimed last at that time) to Page 510002 at 2026-03-10T12:00:00Z",
+        "the row names Page 510002, then the process is killed; the route of Page 510001 is still there"
+      ],
+      "attempt": ["the sweep runs at 2026-03-10T12:30:00Z, twice"],
+      "expect": [
+        "the route of Page 510001 is released, that of Page 510002 stays with T1",
+        "the second run changes nothing",
+        "T2 can claim Page 510001 at 2026-03-10T12:33:00Z"
+      ]
+    },
+    {
+      "id": "moves-29",
+      "title": "The sweep runs at the moment a tenant comes back",
+      "step": "TADIS09c",
+      "given": [
+        "T1 held Page 510001 since 2026-03-01T08:00:00Z and gave it back at 2026-03-09T12:00:00Z",
+        "T1 claims it again at 2026-03-10T12:00:00Z, so its hold is old and its claim is new; the row of the account is not written yet"
+      ],
+      "attempt": [
+        "the sweep runs at 2026-03-10T12:00:01Z",
+        "the row of the account is written at 2026-03-10T12:00:02Z"
+      ],
+      "expect": [
+        "the route stays with T1: the age of the claim counts and not that of the hold",
+        "the account of T1 has its Page and its route"
+      ]
+    },
+    {
+      "id": "moves-30",
+      "title": "The clock of the platform is 5 seconds ahead of ours",
+      "step": "TADIS10c",
+      "given": [
+        "T1 gives Google account 1112223333 back at 2026-03-10T12:00:00Z; T2 takes it at 2026-03-10T12:02:01Z and has confirmed form 620001",
+        "lead g1, sent in the last second of T1, carries 12:00:04Z; lead g2, sent just now, carries 12:10:05Z"
+      ],
+      "attempt": ["T2 reads at 2026-03-10T12:10:00Z"],
+      "expect": [
+        "T2 has no receipt of g1",
+        "T2 has a receipt of g2 in state new: 5 seconds ahead is no error"
+      ]
+    },
+    {
+      "id": "moves-31",
+      "title": "An account closes while another account of the tenant uses the same Page",
+      "step": "TADIS09c",
+      "given": [
+        "T1 has accounts 310001 and 310002, both open, both with Page 510001; the last read of 310001 is complete"
+      ],
+      "attempt": [
+        "account 310001 is closed at 2026-03-10T12:00:00Z",
+        "account 310002 is closed at 2026-03-11T12:00:00Z after its last read"
+      ],
+      "expect": [
+        "after the first closing T1 still holds the route of the Page with its old held_since",
+        "after the second closing the routes of its forms are released and, last of all, that of the Page"
+      ]
+    },
+    {
+      "id": "moves-32",
+      "title": "An open account has lost its route",
+      "step": "TADIS09c",
+      "given": [
+        "connected Google accounts 1112223333 and 7778889999 of T1 are open; both routes are missing",
+        "the route of the second is held by T2"
+      ],
+      "attempt": ["the sweep of T1 runs at 2026-03-10T12:00:00Z"],
+      "expect": [
+        "T1 holds the route of the first again",
+        "the route of the second stays with T2; alarm lead_foreign for T1, without the name or id of T2"
+      ]
+    },
+    {
+      "id": "moves-33",
+      "title": "The sweep does not put back what was given up",
+      "step": "TADIS09c",
+      "given": [
+        "T1 has a managed Meta account with Page 510001 and a connected Google account 1112223333 in state lost_access; both routes were given up and are free"
+      ],
+      "attempt": ["the sweep of T1 runs at 2026-03-10T12:00:00Z and at 2026-03-10T13:00:00Z"],
+      "expect": ["T1 holds neither of the two routes", "T2 can claim both"]
+    },
+    {
+      "id": "moves-34",
+      "title": "A tenant is closed for good",
+      "step": "TADIS09c",
+      "given": [
+        "T1 holds the routes of Page 510001, form 610001 and Google account 1112223333 and is closed by staff at 2026-03-10T12:00:00Z; its jobs no longer run"
+      ],
+      "attempt": ["T2 claims all three at 2026-03-10T12:05:00Z"],
+      "expect": ["T2 gets all three with held_since = 2026-03-10T12:05:00Z", "T1 holds no route"]
+    },
+    {
+      "id": "moves-35",
+      "title": "A form is confirmed while a read of its account is running",
+      "step": "TADIS09b",
+      "given": [
+        "T1 holds LinkedIn account 520001 since 2026-03-01T08:00:00Z; form 630001 is not confirmed; its lead l1 is of 2026-03-02T12:00:00Z",
+        "a read that began at 2026-03-10T12:00:00Z has stored its first page and holds a cursor"
+      ],
+      "attempt": [
+        "the admin of T1 confirms the form at 2026-03-10T12:00:05Z",
+        "the running read tries to store its second page and to end"
+      ],
+      "expect": [
+        "the running read ends as stale and does not write last_complete_at",
+        "the next read of the account begins at 2026-03-01T08:00:00Z, so l1 is asked for"
+      ]
+    }
+  ]
+}

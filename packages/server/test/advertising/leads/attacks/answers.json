@@ -1,0 +1,398 @@
+{
+  "group": "answers",
+  "cases": [
+    {
+      "id": "answers-1",
+      "title": "An answer holds a lead of another form than the one asked for",
+      "step": "TADIS10c",
+      "given": [
+        "T1 reads form 610001 of Page 510001 at 2026-03-10T12:00:00Z; it holds the Page with an unbroken proof",
+        "the answer holds a1 with formId 610001 and x1 with formId 610999"
+      ],
+      "attempt": ["the answer is stored"],
+      "expect": [
+        "x1 is in no row",
+        "alarm lead_foreign with the ids of form and scope only",
+        "the page counts as a failure of the read"
+      ]
+    },
+    {
+      "id": "answers-2",
+      "title": "A lead with a time in the future, at an account",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds Google account 1112223333 since 2026-03-01T08:00:00Z, form 620001 is confirmed; our clock says 2026-03-10T12:00:00Z",
+        "the answer holds g1 of 12:10:00Z, g2 of 12:10:01Z and g3 of 2027-03-10T12:00:00Z"
+      ],
+      "attempt": ["the answer is stored"],
+      "expect": [
+        "g1: a receipt in state new",
+        "g2 and g3: receipts in state refused with the code clock, without fields, without a job",
+        "last_complete_at at the end of the read is 2026-03-10T12:00:00Z, not a time of a lead"
+      ]
+    },
+    {
+      "id": "answers-3",
+      "title": "A lead with 10,000 fields",
+      "step": "TADIS10b",
+      "given": ["one accepted lead with 10,000 fields named f1 to f10000"],
+      "attempt": ["its page is stored"],
+      "expect": [
+        "one receipt whose opened box has 50 fields",
+        "the box says that it was cut",
+        "the next lead of the same page is stored too"
+      ]
+    },
+    {
+      "id": "answers-4",
+      "title": "An e-mail address of 1 MB",
+      "step": "TADIS10b",
+      "given": [
+        "one accepted lead with the field email of 1,048,576 characters, and a field whose name has 201 characters"
+      ],
+      "attempt": ["its page is stored"],
+      "expect": [
+        "one receipt; the value in the box has 2,000 characters, the name 200",
+        "the box says that it was cut",
+        "values of exactly 2,000 and names of exactly 200 characters are kept whole"
+      ]
+    },
+    {
+      "id": "answers-5",
+      "title": "Control characters in a value",
+      "step": "TADIS10b",
+      "given": [
+        "one accepted lead: full_name = Ann + U+0000 + a + U+001B + [31m, message = he + U+0007 + llo"
+      ],
+      "attempt": ["its page is stored"],
+      "expect": [
+        "one receipt; the opened values hold no U+0000, U+0007 or U+001B",
+        "the letters around them are kept: \"Anna[31m\" and \"hello\"",
+        "the database raised no error"
+      ]
+    },
+    {
+      "id": "answers-6",
+      "title": "Fields with the names of built-in members",
+      "step": "TADIS10b",
+      "given": [
+        "one accepted lead with the fields __proto__ = x, constructor = y, toString = z and email = anna@example.com"
+      ],
+      "attempt": ["its page is stored and the box is opened"],
+      "expect": [
+        "the four fields come back as four pairs of name and value",
+        "no object of the process has a new member"
+      ]
+    },
+    {
+      "id": "answers-7",
+      "title": "A name that is a formula or a script",
+      "step": "TADIS06a",
+      "given": [
+        "three leads with full_name =HYPERLINK(\"https://example.org\",\"x\"), <script>alert(1)</script> and '; drop table x; --, each with the e-mail anna@example.com"
+      ],
+      "attempt": ["mapLead for each of them"],
+      "expect": [
+        "name is the text exactly as it was written, all three times",
+        "nothing is thrown, nothing is evaluated",
+        "left is empty"
+      ]
+    },
+    {
+      "id": "answers-8",
+      "title": "Two e-mail addresses in one lead",
+      "step": "TADIS06a",
+      "given": [
+        "fields email = anna@example.com and work_email = a.berg@example.org, in this order; once more in the reverse order"
+      ],
+      "attempt": ["mapLead for both"],
+      "expect": [
+        "email is the first readable one: anna@example.com, then a.berg@example.org",
+        "the other one stands in left with its question",
+        "neither is lost and the two are never joined"
+      ]
+    },
+    {
+      "id": "answers-9",
+      "title": "Fields nobody can name, two of them e-mail addresses",
+      "step": "TADIS06a",
+      "given": [
+        "a LinkedIn lead with question_1 = anna@example.com, question_2 = boss@example.org, question_3 = 12",
+        "a second one with question_1 = anna@example.com and question_2 = hello"
+      ],
+      "attempt": ["mapLead for both"],
+      "expect": [
+        "first: email is null, because two values could be it; all three stand in left",
+        "second: email is anna@example.com"
+      ]
+    },
+    {
+      "id": "answers-10",
+      "title": "Fields named like members of an object",
+      "step": "TADIS06a",
+      "given": ["fields constructor = a, __proto__ = b, hasOwnProperty = c and full_name = Anna"],
+      "attempt": ["mapLead"],
+      "expect": [
+        "name is Anna",
+        "the other three stand in left with their questions",
+        "nothing is thrown"
+      ]
+    },
+    {
+      "id": "answers-11",
+      "title": "A phone number and an address that cannot be read",
+      "step": "TADIS06a",
+      "given": ["country SE; phone = \"call me\", email = \"anna at example\", full_name missing"],
+      "attempt": ["mapLead", "the same with country null and phone = 070-123 45 67"],
+      "expect": [
+        "phone and email are null and both texts stand in left",
+        "name is the text given for a lead without a name",
+        "without a country the national number is not guessed: it stands in left"
+      ]
+    },
+    {
+      "id": "answers-12",
+      "title": "LinkedIn uses one lead id again",
+      "step": "TADIS10b",
+      "given": [
+        "LinkedIn account 520001; lead l1 of 2026-03-10T09:00:00.000Z, and l1 again of 2026-03-10T10:00:00.000Z when the same person sent the form again"
+      ],
+      "attempt": ["a page with both is stored", "the page is stored again by a second read"],
+      "expect": [
+        "two receipts, one for each time",
+        "two jobs in all",
+        "the same two leads on Google (one id, two times) give one receipt"
+      ]
+    },
+    {
+      "id": "answers-13",
+      "title": "The same page twice",
+      "step": "TADIS10b",
+      "given": ["a page of three leads with the next cursor c2"],
+      "attempt": [
+        "it is stored; the answer to the job is lost; the same page is stored again with the cursor it was asked with"
+      ],
+      "expect": ["three receipts, three jobs", "the second call answers stale and changes no row"]
+    },
+    {
+      "id": "answers-14",
+      "title": "Two workers on one read",
+      "step": "TADIS10b",
+      "given": ["the read of form 610001 is due"],
+      "attempt": [
+        "two workers take it at the same time",
+        "the lease of the first runs out after 60 seconds, a third worker goes on, and then the first tries to store its page"
+      ],
+      "expect": [
+        "one of the two gets the read, the other null",
+        "the late page of the first answers stale: no receipt, no job, the cursor of the third stays"
+      ]
+    },
+    {
+      "id": "answers-15",
+      "title": "A lead sent as a test",
+      "step": "TADIS10b",
+      "given": ["one lead with test true, a name and an e-mail address, beside one real lead"],
+      "attempt": ["the page is stored"],
+      "expect": [
+        "the test lead: a receipt in state test, without fields, without a job",
+        "the real lead: state new, one job"
+      ]
+    },
+    {
+      "id": "answers-16",
+      "title": "The key for sealing is missing",
+      "step": "TADIS10b",
+      "given": ["no sealing key is set; a page with two accepted leads"],
+      "attempt": ["the page is stored"],
+      "expect": [
+        "an error SecretsUnavailableError reaches the caller",
+        "0 receipts, 0 jobs, cursor and last_complete_at unchanged",
+        "the error holds no value of a lead"
+      ]
+    },
+    {
+      "id": "answers-17",
+      "title": "Two tenants, one lead id",
+      "step": "TADIS10b",
+      "given": [
+        "T1 reads LinkedIn account 520001, T2 account 520002; both answers hold a lead with the id 777 and the same time"
+      ],
+      "attempt": ["both pages are stored"],
+      "expect": [
+        "each tenant has one receipt of its own",
+        "neither page counts as a repeat of the other"
+      ]
+    },
+    {
+      "id": "answers-18",
+      "title": "A form is found late and holds an old lead",
+      "step": "TADIS10c",
+      "given": [
+        "T1 holds LinkedIn account 520001 since 2026-03-01T08:00:00Z; form 630009 is first seen on 2026-03-10 and then confirmed",
+        "its leads: l1 of 2026-02-28T12:00:00Z and l2 of 2026-03-02T12:00:00Z"
+      ],
+      "attempt": ["T1 reads at 2026-03-10T12:00:00Z"],
+      "expect": [
+        "one receipt: l2",
+        "l1 is not stored: the hold decides, not the day the form was first seen"
+      ]
+    },
+    {
+      "id": "answers-19",
+      "title": "Leads are switched off for all while a read runs",
+      "step": "TADIS04b",
+      "given": [
+        "leads are on; a reader of the test asks leadsOff(\"meta\") before each of its requests, one request a second"
+      ],
+      "attempt": [
+        "staff run the tool with leads-off for meta at 2026-03-10T12:00:00Z",
+        "staff run leads-on at 2026-03-10T13:00:00Z"
+      ],
+      "expect": [
+        "from 2026-03-10T12:00:30Z on no request leaves; after 13:00:30Z they leave again",
+        "leadsOff(\"google\") stays false the whole time, and becomes true when the row all is switched off",
+        "one staff audit row for each switch; a repeat of the command changes nothing"
+      ]
+    },
+    {
+      "id": "answers-20",
+      "title": "The switch cannot be read",
+      "step": "TADIS04b",
+      "given": [
+        "leadsOff(\"meta\") was false at its last reading; then the database does not answer",
+        "a second process has never read the switch"
+      ],
+      "attempt": ["both ask leadsOff(\"meta\") after 31 seconds"],
+      "expect": [
+        "the first: the last known answer, false",
+        "the second: true, leads count as off",
+        "the stop switch of advertising changes neither answer when the database is back"
+      ]
+    },
+    {
+      "id": "answers-21",
+      "title": "The answer to making a form is lost, and two forms carry one marker",
+      "step": "TADIS08",
+      "given": [
+        "a plan of T1 makes a form with marker m-0001 on Google; the platform makes it, the answer is lost, and a second form with the same marker appears",
+        "the list of forms names 620010 and 620011, both ending with [m-0001]"
+      ],
+      "attempt": [
+        "the change is looked up with the list of forms and brought to its end",
+        "the lookup runs once more"
+      ],
+      "expect": [
+        "one row for the marker, linked with 620010, the lower id",
+        "alarm created_twice once",
+        "form 620011 is not linked and not read as ours",
+        "one request to make a form was sent in all, and one pair of keys exists"
+      ]
+    },
+    {
+      "id": "answers-22",
+      "title": "Somebody copies the marker of our form",
+      "step": "TADIS08",
+      "given": [
+        "the row with marker m-0002 of T1 belongs to Page 510001 and has the id 610020",
+        "a form 610021 on Page 510001 and a form 610022 on Page 510004, both of T1, carry [m-0002] in their names; so does form 610023 on Page 510002 of T2"
+      ],
+      "attempt": ["each of the three is handed to linkForm"],
+      "expect": [
+        "the row keeps the id 610020",
+        "610021, 610022 and 610023 are linked with nothing, and none of them gets reading true",
+        "alarm created_twice for T1; T2 learns nothing of T1"
+      ]
+    },
+    {
+      "id": "answers-23",
+      "title": "The process is killed while a form is being made",
+      "step": "TADIS08",
+      "given": ["a plan of T1 makes a form on Google with marker m-0003"],
+      "attempt": [
+        "a kill before the row is written, after it, after the request was sent and after the answer, each followed by a repeat"
+      ],
+      "expect": [
+        "one row, one route key and one form key in all four cases",
+        "one form at the platform that is used",
+        "no route key stands in a log line, a stored step or an error"
+      ]
+    },
+    {
+      "id": "answers-24",
+      "title": "A form carries a marker that no row of the tenant has",
+      "step": "TADIS09b",
+      "given": [
+        "Page 510001 of T1 lists form 610030 with [m-0999] in its name; marker m-0999 belongs to a plan of T2 or to nobody"
+      ],
+      "attempt": ["T1 discovers its forms"],
+      "expect": [
+        "form 610030 has ours false and reading false at T1",
+        "the need confirm_forms stands",
+        "nothing tells T1 that T2 knows the marker, and nothing of T2 changed"
+      ]
+    },
+    {
+      "id": "answers-25",
+      "title": "One person sends two forms: one lead in the figures",
+      "step": "TADIS14a",
+      "given": [
+        "a person sends form 610001 at 2026-03-10T09:00:00Z and form 610002 at 2026-03-10T10:00:00Z, both Meta, with one e-mail address; one record, two origins"
+      ],
+      "attempt": [
+        "the figures of 2026-03-10 are read",
+        "both leads are read again by an overlapping read and the figures are read again",
+        "the record is deleted and the figures are read once more"
+      ],
+      "expect": [
+        "leads = 1 for Meta on that day, all three times",
+        "the sum over campaigns, ad groups and ads is 1 too"
+      ]
+    },
+    {
+      "id": "answers-26",
+      "title": "A lead whose ad becomes known later is not counted under two ads",
+      "step": "TADIS14a",
+      "given": [
+        "a lead of 2026-03-10T09:00:00Z was counted while its ad was unknown to us; the ad appears in the copy of the platform at 2026-03-10T15:00:00Z"
+      ],
+      "attempt": [
+        "the sweep runs at 16:00:00Z, is killed in the middle, and runs again; then once more"
+      ],
+      "expect": [
+        "the count of the day is 0 (or has no row) for the unknown ad and 1 for the ad",
+        "the sum of the day is 1 before, between and after the runs",
+        "a lead of a test and a receipt that is not done count 0"
+      ]
+    },
+    {
+      "id": "answers-27",
+      "title": "Leads are switched off in the middle of a read",
+      "step": "TADIS14a",
+      "given": [
+        "T1 holds LinkedIn account 520001 without a break; a read has stored page 1 with three leads of a confirmed form and holds a cursor; one of the three is a record already"
+      ],
+      "attempt": [
+        "the switch for leads of T1 is turned off at 2026-03-10T12:00:00Z and on again at 2026-03-17T12:00:00Z"
+      ],
+      "expect": [
+        "while it is off: no request for leads, no new record, bells answer 200 and store nothing; an origin can still be read inside the server",
+        "after it is on: every lead has one receipt and one record, also those sent in the week between"
+      ]
+    },
+    {
+      "id": "answers-28",
+      "title": "One lead that cannot be read stands between good ones",
+      "step": "TADIS16",
+      "given": [
+        "T1 reads Google form 620001; the wire refuses every page that holds lead g5 of 2026-03-09T09:00:00Z; g1 to g4 are of 2026-03-08, g6 to g9 of 2026-03-10; the account counts its days in UTC; form 620003 of the same account is sound"
+      ],
+      "attempt": ["the read job runs until it has gone round the bad place"],
+      "expect": [
+        "g6 to g9 and every lead of form 620003 have one receipt each; the read asks form by form",
+        "the skipped place is kept with its two instants and alarm lead_unreadable, without a value",
+        "the place is tried again once a day; when the wire can read g5, g1 to g5 arrive once"
+      ]
+    }
+  ]
+}

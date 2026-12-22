@@ -6,16 +6,18 @@
   "lean": true,
   "current": {
     "id": "TADIS02a",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "31944296dcac4657ec734cca14739f139f2fbf4f",
-    "issued": true,
-    "issued_at": "2026-12-22T23:14:37Z"
+    "issued": false,
+    "issued_at": "2026-12-22T23:30:53Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADIS02a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TADIS02b": {
       "status": "todo",
@@ -217,5 +219,13 @@
     "TADIS19"
   ],
   "watchdog": "trig_01JTLz6Vkur1ysxKLPL4rjaA",
-  "runner_started_at": "2026-12-22T23:14:35Z"
+  "runner_started_at": "2026-12-22T23:14:35Z",
+  "last_failure": {
+    "id": "TADIS02a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TADIS01.md; autobuild/steps/TADIS04a.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-22T23:30:53Z"
+  }
 }

@@ -1,0 +1,786 @@
+{
+  "group": "page-proof",
+  "cases": [
+    {
+      "id": "page-proof-1",
+      "title": "Two sign-ins, one lost the right to the Page, the other still lists it (pure)",
+      "step": "TADIS10a",
+      "given": [
+        "state before: chainFrom 2026-03-01T08:00:00Z, chainUntil 2026-03-10T06:00:00Z, missingSince null"
+      ],
+      "attempt": [
+        "nextChain with { kind: 'lists', at: 2026-03-10T08:00:00Z, answers: ['lacks', 'has'] }",
+        "the same at 2026-03-10T09:00:00Z, and once more with the order ['has', 'lacks'] at 2026-03-10T10:00:00Z"
+      ],
+      "expect": [
+        "lost is not true after any of the three",
+        "missingSince stays null",
+        "chainFrom stays 2026-03-01T08:00:00Z and chainUntil becomes 08:00:00Z, 09:00:00Z, 10:00:00Z of that day"
+      ]
+    },
+    {
+      "id": "page-proof-2",
+      "title": "Two sign-ins, one lost the right to the Page, the other still lists it (whole)",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has two sign-ins on Meta, C1 of Anna and C2 of Bo; Page 510001 is named in the connected accounts 310001 (read through C1) and 310002; T1 holds its route since 2026-03-01T08:00:00Z and the routes of forms 610001 and 610002",
+        "the scope has chain_from 2026-03-01T08:00:00Z, chain_until 2026-03-10T06:00:00Z, missing_since null; the platform refuses the Page to C1 since 2026-03-10T07:00:00Z",
+        "the list of C1 is complete without the Page; the list of C2 is complete with it",
+        "lead a1 of 2026-03-10T07:30:00Z stands in the confirmed form 610001"
+      ],
+      "attempt": [
+        "lookForPage runs at 2026-03-10T08:00:00Z and at 2026-03-10T09:00:00Z",
+        "then the proofs of the Page are asked for and lead a1 is judged with them"
+      ],
+      "expect": [
+        "state proved both times; both sign-ins were asked",
+        "the routes of the Page and of both forms stay with T1, held_since unchanged",
+        "both accounts still name the Page; no need page_choose",
+        "account 310001 goes on with sign-in C2",
+        "the proof has signedFrom 2026-03-01T08:00:00Z and until 2026-03-10T09:00:00Z; the verdict for a1 is take"
+      ]
+    },
+    {
+      "id": "page-proof-3",
+      "title": "Both sign-ins give complete lists without the Page, twice, 60 minutes apart (pure)",
+      "step": "TADIS10a",
+      "given": [
+        "state before: chainFrom 2026-03-01T08:00:00Z, chainUntil 2026-03-10T06:00:00Z, missingSince null"
+      ],
+      "attempt": [
+        "nextChain with { kind: 'lists', at: 2026-03-10T08:00:00Z, answers: ['lacks', 'lacks'] }",
+        "the same at 2026-03-10T09:00:00Z"
+      ],
+      "expect": [
+        "after the first: missingSince 2026-03-10T08:00:00Z, lost is not true, the chain has ended",
+        "after the second: lost is true"
+      ]
+    },
+    {
+      "id": "page-proof-4",
+      "title": "Both sign-ins give complete lists without the Page, twice, 60 minutes apart (whole)",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has two sign-ins on Meta, C1 of Anna and C2 of Bo; Page 510001 is named in the connected accounts 310001 (read through C1) and 310002; T1 holds its route since 2026-03-01T08:00:00Z and the routes of forms 610001 and 610002",
+        "the scope has chain_from 2026-03-01T08:00:00Z, chain_until 2026-03-10T06:00:00Z, missing_since null; the platform refuses the Page to C1 since 2026-03-10T07:00:00Z",
+        "both lists are complete and neither has the Page"
+      ],
+      "attempt": [
+        "lookForPage runs at 2026-03-10T08:00:00Z and at 2026-03-10T09:00:00Z",
+        "T2 claims the Page and form 610001 at 2026-03-10T09:01:59Z and at 2026-03-10T09:02:01Z"
+      ],
+      "expect": [
+        "state missing, then lost",
+        "the routes of the Page and of both forms are released as lost",
+        "neither account of T1 names the Page any more; one need page_choose for T1",
+        "no read of leads is made for the giving up",
+        "T2 is refused the first time and gets both the second time"
+      ]
+    },
+    {
+      "id": "page-proof-5",
+      "title": "Both lack the Page, but the second look comes after 59 minutes (pure)",
+      "step": "TADIS10a",
+      "given": [
+        "state before: chainFrom 2026-03-01T08:00:00Z, chainUntil 2026-03-10T06:00:00Z, missingSince null"
+      ],
+      "attempt": [
+        "nextChain with { kind: 'lists', at: 2026-03-10T08:00:00Z, answers: ['lacks', 'lacks'] }, then the same at 2026-03-10T08:59:00Z, at 2026-03-10T08:59:59Z and at 2026-03-10T09:00:00Z"
+      ],
+      "expect": [
+        "lost is not true at 08:59:00Z nor at 08:59:59Z",
+        "missingSince stays 2026-03-10T08:00:00Z through all of them",
+        "lost is true at 09:00:00Z"
+      ]
+    },
+    {
+      "id": "page-proof-6",
+      "title": "Both lack the Page, but the second look comes after 59 minutes (whole)",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has two sign-ins on Meta, C1 of Anna and C2 of Bo; Page 510001 is named in the connected accounts 310001 (read through C1) and 310002; T1 holds its route since 2026-03-01T08:00:00Z and the routes of forms 610001 and 610002",
+        "the scope has chain_from 2026-03-01T08:00:00Z, chain_until 2026-03-10T06:00:00Z, missing_since null; the platform refuses the Page to C1 since 2026-03-10T07:00:00Z",
+        "both lists are complete and neither has the Page"
+      ],
+      "attempt": ["lookForPage runs at 2026-03-10T08:00:00Z and at 2026-03-10T08:59:00Z"],
+      "expect": [
+        "state missing both times; the next look is due at 2026-03-10T09:00:00Z",
+        "the routes stay with T1 and both accounts still name the Page",
+        "the connected accounts have no proof now, so no lead is taken in this time"
+      ]
+    },
+    {
+      "id": "page-proof-7",
+      "title": "One sign-in lacks the Page and the list of the other breaks off (pure)",
+      "step": "TADIS10a",
+      "given": [
+        "state before: chainFrom 2026-03-01T08:00:00Z, chainUntil 2026-03-10T06:00:00Z, missingSince null"
+      ],
+      "attempt": [
+        "nextChain with { kind: 'lists', at: 2026-03-10T08:00:00Z, answers: ['lacks', 'broken'] }",
+        "the same at 2026-03-10T09:00:00Z and at 2026-03-10T10:00:00Z"
+      ],
+      "expect": [
+        "the state is unchanged after each: missingSince null, chainUntil 2026-03-10T06:00:00Z",
+        "lost is never true"
+      ]
+    },
+    {
+      "id": "page-proof-8",
+      "title": "One sign-in lacks the Page and the list of the other breaks off (whole)",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has two sign-ins on Meta, C1 of Anna and C2 of Bo; Page 510001 is named in the connected accounts 310001 (read through C1) and 310002; T1 holds its route since 2026-03-01T08:00:00Z and the routes of forms 610001 and 610002",
+        "the scope has chain_from 2026-03-01T08:00:00Z, chain_until 2026-03-10T06:00:00Z, missing_since null; the platform refuses the Page to C1 since 2026-03-10T07:00:00Z",
+        "the list of C1 is complete without the Page; the list of C2 breaks off after its first page, which does not have it"
+      ],
+      "attempt": ["lookForPage runs at 2026-03-10T08:00:00Z, 09:00:00Z and 10:00:00Z"],
+      "expect": [
+        "state unclear each time, and a next look is set",
+        "missing_since stays null",
+        "the routes stay with T1, both accounts still name the Page, no need page_choose"
+      ]
+    },
+    {
+      "id": "page-proof-9",
+      "title": "The second look finds the Page again (pure)",
+      "step": "TADIS10a",
+      "given": [
+        "state before: chainFrom 2026-03-01T08:00:00Z, chainUntil 2026-03-10T06:00:00Z, missingSince null"
+      ],
+      "attempt": [
+        "nextChain with { kind: 'lists', at: 2026-03-10T08:00:00Z, answers: ['lacks', 'lacks'] }",
+        "then { kind: 'lists', at: 2026-03-10T09:00:00Z, answers: ['lacks', 'has'] }",
+        "then { kind: 'proved', at: 2026-03-10T10:00:00Z }"
+      ],
+      "expect": [
+        "lost is never true",
+        "after the second: chainFrom and chainUntil are both 2026-03-10T09:00:00Z, missingSince null",
+        "after the third: chainFrom 2026-03-10T09:00:00Z, chainUntil 2026-03-10T10:00:00Z"
+      ]
+    },
+    {
+      "id": "page-proof-10",
+      "title": "The second look finds the Page again (whole)",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has two sign-ins on Meta, C1 of Anna and C2 of Bo; Page 510001 is named in the connected accounts 310001 (read through C1) and 310002; T1 holds its route since 2026-03-01T08:00:00Z and the routes of forms 610001 and 610002",
+        "the scope has chain_from 2026-03-01T08:00:00Z, chain_until 2026-03-10T06:00:00Z, missing_since null; the platform refuses the Page to C1 since 2026-03-10T07:00:00Z",
+        "at 08:00:00Z both lists are complete without the Page; at 09:00:00Z the list of C2 has it again",
+        "leads a1 of 2026-03-10T07:30:00Z and a2 of 2026-03-10T09:00:00Z stand in the confirmed form 610001, which is not ours"
+      ],
+      "attempt": [
+        "lookForPage runs at 2026-03-10T08:00:00Z and at 2026-03-10T09:00:00Z",
+        "the proofs of the Page are asked for and both leads are judged with them"
+      ],
+      "expect": [
+        "state missing, then proved",
+        "the routes stay with T1, held_since unchanged; both accounts name the Page",
+        "the proof has signedFrom 2026-03-10T09:00:00Z",
+        "verdict for a1: drop, not_ours; for a2: take"
+      ]
+    },
+    {
+      "id": "page-proof-11",
+      "title": "No sign-in of the tenant works",
+      "step": "TADIS10a",
+      "given": [
+        "state before: chainFrom 2026-03-01T08:00:00Z, chainUntil 2026-03-10T06:00:00Z, missingSince null"
+      ],
+      "attempt": [
+        "nextChain with { kind: 'lists', at: 2026-03-10T08:00:00Z, answers: [] }, again at 2026-03-10T09:00:00Z and at 2026-03-10T10:00:00Z"
+      ],
+      "expect": [
+        "the state is unchanged after each",
+        "lost is never true: nobody has said that the Page is gone"
+      ]
+    },
+    {
+      "id": "page-proof-12",
+      "title": "A break of exactly 48 hours, and of one second more",
+      "step": "TADIS10a",
+      "given": [
+        "state before: chainFrom 2026-03-01T08:00:00Z, chainUntil 2026-03-10T08:00:00Z, missingSince null"
+      ],
+      "attempt": [
+        "nextChain with { kind: 'proved', at: 2026-03-12T08:00:00Z }",
+        "from the same first state: { kind: 'proved', at: 2026-03-12T08:00:01Z }",
+        "both again with { kind: 'lists', answers: ['has'] } at the same instants"
+      ],
+      "expect": [
+        "48 hours: chainFrom stays 2026-03-01T08:00:00Z, chainUntil 2026-03-12T08:00:00Z",
+        "one second more: chainFrom and chainUntil are both 2026-03-12T08:00:01Z",
+        "a list that has the Page gives the same as a proof"
+      ]
+    },
+    {
+      "id": "page-proof-13",
+      "title": "An answer that was overtaken arrives late",
+      "step": "TADIS10a",
+      "given": [
+        "state before: chainFrom 2026-03-01T08:00:00Z, chainUntil 2026-03-10T08:00:00Z, missingSince null",
+        "second state: the chain has ended, missingSince 2026-03-10T09:00:00Z"
+      ],
+      "attempt": [
+        "first state: { kind: 'proved', at: 2026-03-10T07:00:00Z } and { kind: 'lists', at: 2026-03-10T07:30:00Z, answers: ['lacks'] }",
+        "second state: { kind: 'proved', at: 2026-03-10T08:30:00Z }, then { kind: 'lists', at: 2026-03-10T10:00:00Z, answers: ['lacks'] }"
+      ],
+      "expect": [
+        "first state: unchanged by both, chainUntil never goes back, missingSince stays null",
+        "second state: the older proof does not clear missingSince; the list of 10:00:00Z answers lost: true"
+      ]
+    },
+    {
+      "id": "page-proof-14",
+      "title": "A broken list between two complete ones without the Page",
+      "step": "TADIS10a",
+      "given": [
+        "state before: chainFrom 2026-03-01T08:00:00Z, chainUntil 2026-03-10T06:00:00Z, missingSince null"
+      ],
+      "attempt": [
+        "nextChain with { kind: 'lists', answers: ['lacks'] } at 2026-03-10T08:00:00Z, with answers ['broken'] at 2026-03-10T08:30:00Z and with answers ['lacks'] at 2026-03-10T09:00:00Z"
+      ],
+      "expect": [
+        "missingSince is 2026-03-10T08:00:00Z after the first and after the second",
+        "the third answers lost: true: two complete lists without the Page, 60 minutes apart, and none with it"
+      ]
+    },
+    {
+      "id": "page-proof-15",
+      "title": "No proof at all is judged",
+      "step": "TADIS10a",
+      "given": ["proofs is an empty list; the form is ours and the ad is ours"],
+      "attempt": ["judgePageLead for a lead of 2026-03-10T08:00:00Z at 2026-03-10T08:05:00Z"],
+      "expect": [
+        "a TypeError is thrown; no verdict comes back",
+        "its message holds no value but names of members"
+      ]
+    },
+    {
+      "id": "page-proof-16",
+      "title": "A managed Page is sold; the route and the access of our manager stay",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "a port of the test stands for the side that manages accounts and answers null: the sign-in of T1 no longer lists the Page",
+        "lead b1 of the buyer, 2026-03-10T09:00:00Z, stands in form 610001"
+      ],
+      "attempt": ["T1 reads the form at 2026-03-10T09:05:00Z and at 2026-03-10T09:20:00Z"],
+      "expect": [
+        "0 receipts at T1",
+        "no request for leads was sent: the proof is asked for before the first request too",
+        "last_complete_at is unchanged; the read is tried again after 15 minutes"
+      ]
+    },
+    {
+      "id": "page-proof-17",
+      "title": "A managed Page is sold an hour after a good proof",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "a port of the test stands for the side that manages accounts: { from: 2026-03-01T08:00:00Z, signedFrom: 2026-03-01T08:00:00Z, until: 2026-03-10T08:00:00Z }; asked with an \"after\" later than 08:00:00Z it answers null",
+        "the Page is sold at 2026-03-10T08:40:00Z; lead b1 of the buyer is of 2026-03-10T09:00:00Z, lead a1 of T1 of 2026-03-10T07:50:00Z"
+      ],
+      "attempt": [
+        "T1 reads the form at 2026-03-10T09:05:00Z",
+        "the newer proof that the answer calls for is asked for, and the read is made again"
+      ],
+      "expect": [
+        "one receipt at T1: a1",
+        "b1 is held back: it is in no row, no log line and no job; held_back_at of the read is 2026-03-10T09:00:00Z",
+        "the second read stores nothing",
+        "after both last_complete_at is not later than 2026-03-10T09:00:00Z"
+      ]
+    },
+    {
+      "id": "page-proof-18",
+      "title": "A managed Page comes back a month after it was given up",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "the Page was given up as lost at 2026-03-10T10:00:00Z; nobody here took it; T1 names it anew at 2026-04-10T10:00:00Z",
+        "a port of the test stands for the side that manages accounts: { from: 2026-04-10T10:00:00Z, signedFrom: 2026-04-10T10:00:00Z, until: 2026-04-10T10:30:00Z }",
+        "leads b1 of 2026-03-20T12:00:00Z and a1 of 2026-04-10T10:15:00Z in form 610001; o1 of 2026-03-20T12:00:00Z in form 610009, made by a plan of T1, with an ad of T1"
+      ],
+      "attempt": ["T1 reads both forms at 2026-04-10T10:31:00Z"],
+      "expect": [
+        "one receipt at T1: a1",
+        "neither b1 nor o1 is stored: both are before the present hold",
+        "no alarm is raised for them"
+      ]
+    },
+    {
+      "id": "page-proof-19",
+      "title": "Only staff vouched, sold on day 10, back on day 30, sign-in on day 35",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours; day 0 is 2026-03-01",
+        "staff vouched for the Page on day 0; it was sold on day 10 (2026-03-11) and came back on day 30 (2026-03-31), and nobody noticed; the first sign-in proof is of day 35, 2026-04-05T08:00:00Z",
+        "a port of the test stands for the side that manages accounts: { from: 2026-03-01T08:00:00Z, signedFrom: 2026-04-05T08:00:00Z, until: 2026-04-05T08:00:00Z }",
+        "form 610001 holds leads of day 5 (2026-03-06T12:00:00Z), day 20 (2026-03-21T12:00:00Z) and day 32 (2026-04-02T12:00:00Z); form 610009, made by a plan of T1, holds o1 of day 20 with an ad of T1 and o2 of day 20 with an ad of nobody here"
+      ],
+      "attempt": ["T1 reads both forms at 2026-04-05T08:05:00Z"],
+      "expect": [
+        "one receipt at T1: o1",
+        "none of the three leads of form 610001 is stored",
+        "o2 is not stored"
+      ]
+    },
+    {
+      "id": "page-proof-20",
+      "title": "40 days without a sign-in, sold and back in that time",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "the last sign-in proof is of 2026-03-02T08:00:00Z; the Page was sold on 2026-03-10 and was back on 2026-04-01; T1 signs in on 2026-04-11T08:00:00Z, 40 days later",
+        "a port of the test stands for the side that manages accounts: null until then, afterwards { from: 2026-03-01T08:00:00Z, signedFrom: 2026-04-11T08:00:00Z, until: 2026-04-11T08:00:00Z }",
+        "form 610001 holds leads of 2026-03-15T12:00:00Z and 2026-04-05T12:00:00Z; form 610009, made by a plan of T1, holds o1 of 2026-03-15T12:00:00Z with an ad of T1"
+      ],
+      "attempt": ["T1 reads both forms at 2026-04-01T12:00:00Z and at 2026-04-11T08:05:00Z"],
+      "expect": [
+        "the first read sends no request and stores nothing",
+        "after the second T1 has one receipt: o1",
+        "no lead of form 610001 is stored"
+      ]
+    },
+    {
+      "id": "page-proof-21",
+      "title": "A managed Page comes back a month after a single list without it",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "one complete list of 2026-03-10T08:00:00Z lacks the Page; every later list breaks off until 2026-04-10T08:00:00Z, which has it: never two complete ones, so nothing was given up",
+        "a port of the test stands for the side that manages accounts, now: { from: 2026-03-01T08:00:00Z, signedFrom: 2026-04-10T08:00:00Z, until: 2026-04-10T08:00:00Z }",
+        "form 610001 holds leads b1 of 2026-03-20T12:00:00Z and a1 of 2026-04-10T08:00:00Z"
+      ],
+      "attempt": ["T1 reads the form at 2026-04-10T08:05:00Z"],
+      "expect": ["one receipt at T1: a1", "b1 is not stored"]
+    },
+    {
+      "id": "page-proof-22",
+      "title": "A connected account alone: the Page is sold and the route stays",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the connected Meta account 310002 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; no managed account; form 610001 is confirmed and not ours",
+        "the platform refuses the token of the Page since the sale at 2026-03-10T08:40:00Z; lead b1 is of 2026-03-10T09:00:00Z"
+      ],
+      "attempt": ["T1 reads the form at 2026-03-10T09:05:00Z"],
+      "expect": [
+        "answer of the function: error; 0 receipts",
+        "the refused request is no proof: chain_until does not move",
+        "last_complete_at is unchanged"
+      ]
+    },
+    {
+      "id": "page-proof-23",
+      "title": "A connected account alone: sold an hour after a good proof",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the connected Meta account 310002 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; no managed account; form 610001 is confirmed and not ours",
+        "chain_until is 2026-03-10T08:00:00Z; the request for page 1 leaves at 2026-03-10T08:30:00Z; the Page is sold at 08:40:00Z; the request for page 2 leaves at 2026-03-10T09:05:00Z and is refused",
+        "page 1 holds a1 of 2026-03-10T08:10:00Z; page 2 would hold b1 of 2026-03-10T09:00:00Z"
+      ],
+      "attempt": ["T1 reads the form page by page"],
+      "expect": [
+        "one receipt at T1: a1; the proof now ends at 2026-03-10T08:30:00Z, the instant its request was sent",
+        "no receipt of b1",
+        "last_complete_at is unchanged: the read is not complete"
+      ]
+    },
+    {
+      "id": "page-proof-24",
+      "title": "A connected account alone: the Page is back a month later",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the connected Meta account 310002 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; no managed account; form 610001 is confirmed and not ours",
+        "the lists of 2026-03-10T08:00:00Z lack the Page, all later ones break off, that of 2026-04-10T08:00:00Z has it: chain_from is 2026-04-10T08:00:00Z",
+        "form 610001 holds b1 of 2026-03-20T12:00:00Z and a1 of 2026-04-10T08:02:00Z; form 610009, made by a plan of T1, holds o1 of 2026-03-20T12:00:00Z with an ad of T1"
+      ],
+      "attempt": ["T1 reads both forms at 2026-04-10T08:05:00Z"],
+      "expect": ["two receipts at T1: a1 and o1", "b1 is not stored"]
+    },
+    {
+      "id": "page-proof-25",
+      "title": "A managed and a connected account on one Page: sold, the route stays",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed account 310001 and the connected account 310002, both on Page 510001; the connected one reads it; the route is held since 2026-03-01T08:00:00Z; form 610001 is confirmed and not ours",
+        "the platform refuses the Page to the sign-in of T1; a port of the test stands for the side that manages accounts and answers null; our manager could still read the Page",
+        "lead b1 is of 2026-03-10T09:00:00Z"
+      ],
+      "attempt": [
+        "T1 reads the form at 2026-03-10T09:05:00Z, through each of the two accounts in turn"
+      ],
+      "expect": ["0 receipts at T1", "no request for leads was sent for the managed account"]
+    },
+    {
+      "id": "page-proof-26",
+      "title": "A managed and a connected account on one Page: sold an hour after a good proof",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed account 310001 and the connected account 310002, both on Page 510001; the connected one reads it; the route is held since 2026-03-01T08:00:00Z; form 610001 is confirmed and not ours",
+        "both chains end at 2026-03-10T08:00:00Z; the Page is sold at 08:40:00Z; the sign-in is refused, so the managed account takes over",
+        "a port of the test stands for the side that manages accounts: until 2026-03-10T08:00:00Z, and null when asked for a newer one",
+        "lead b1 is of 2026-03-10T09:00:00Z, lead a1 of 2026-03-10T07:30:00Z"
+      ],
+      "attempt": [
+        "T1 reads the form at 2026-03-10T09:05:00Z through the managed account, and again with the newer proof"
+      ],
+      "expect": [
+        "one receipt at T1: a1",
+        "b1 is held back and then not stored",
+        "last_complete_at is not later than 2026-03-10T09:00:00Z"
+      ]
+    },
+    {
+      "id": "page-proof-27",
+      "title": "A managed and a connected account on one Page: back a month later",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed account 310001 and the connected account 310002, both on Page 510001; the connected one reads it; the route is held since 2026-03-01T08:00:00Z; form 610001 is confirmed and not ours",
+        "the chain of the connected account begins anew at 2026-04-10T08:00:00Z",
+        "a port of the test stands for the side that manages accounts, vouched for by staff only: { from: 2026-03-01T08:00:00Z, signedFrom: null, until: 2026-04-01T08:00:00Z }",
+        "form 610001 holds b1 of 2026-03-20T12:00:00Z; form 610009, made by a plan of T1, holds o1 of the same instant with an ad of T1"
+      ],
+      "attempt": ["T1 reads both forms at 2026-04-10T08:05:00Z through the connected account"],
+      "expect": ["one receipt at T1: o1", "b1 is not stored: the word of staff proves no time"]
+    },
+    {
+      "id": "page-proof-28",
+      "title": "The reading account changes, and the chain of the other covers the time",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed account 310001 and the connected account 310002, both on Page 510001; the connected one reads it; the route is held since 2026-03-01T08:00:00Z; form 610001 is confirmed and not ours",
+        "the connected account was refused from 2026-03-05T08:00:00Z to 2026-03-08T08:00:00Z because its token had expired; its chain begins anew at 2026-03-08T08:00:00Z",
+        "a port of the test stands for the side that manages accounts: { from: 2026-03-01T08:00:00Z, signedFrom: 2026-03-01T08:00:00Z, until: 2026-03-08T06:00:00Z }",
+        "lead a1 of form 610001 is of 2026-03-06T12:00:00Z"
+      ],
+      "attempt": ["T1 reads the form at 2026-03-08T08:05:00Z through the connected account"],
+      "expect": ["T1 has a receipt of a1: a time counts as proved when either chain covers it"]
+    },
+    {
+      "id": "page-proof-29",
+      "title": "A Page is given up, then the tenant comes back",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has two sign-ins on Meta, C1 of Anna and C2 of Bo; Page 510001 is named in the connected accounts 310001 (read through C1) and 310002; T1 holds its route since 2026-03-01T08:00:00Z and the routes of forms 610001 and 610002",
+        "giveUpPage ran at 2026-03-10T09:00:00Z",
+        "the sign-in C1 lists the Page again at 2026-03-10T11:00:00Z"
+      ],
+      "attempt": [
+        "every job that looks at Pages runs at 2026-03-10T11:05:00Z",
+        "the admin of T1 names the Page anew at 2026-03-10T12:00:00Z"
+      ],
+      "expect": [
+        "before the naming nothing claims the Page back: no route, no account names it",
+        "after the naming: held_since, chain_from and the from of the proof are not earlier than 2026-03-10T12:00:00Z"
+      ]
+    },
+    {
+      "id": "page-proof-30",
+      "title": "A process is killed between two parts of giving a Page up",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has two sign-ins on Meta, C1 of Anna and C2 of Bo; Page 510001 is named in the connected accounts 310001 (read through C1) and 310002; T1 holds its route since 2026-03-01T08:00:00Z and the routes of forms 610001 and 610002",
+        "giveUpPage starts at 2026-03-10T09:00:00Z and is killed after its first part; once more after each later part"
+      ],
+      "attempt": [
+        "the same call is repeated after each kill",
+        "after the end it is called once more"
+      ],
+      "expect": [
+        "after the repeat: the routes of the Page and of forms 610001 and 610002 are released as lost, neither account names the Page, the chain has ended, one need page_choose",
+        "the last call changes no row and adds no need"
+      ]
+    },
+    {
+      "id": "page-proof-31",
+      "title": "No port is registered",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "no port is registered in the process"
+      ],
+      "attempt": [
+        "the proofs of the Page are asked for at 2026-03-10T09:05:00Z",
+        "the same with a port that throws"
+      ],
+      "expect": [
+        "no proof both times",
+        "the route stays with T1 and nothing is given up",
+        "the error of the port reaches no log line with a value of a lead or a token"
+      ]
+    },
+    {
+      "id": "page-proof-32",
+      "title": "No port is registered and leads are waiting",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "no port is registered; lead a1 is of 2026-03-10T08:00:00Z"
+      ],
+      "attempt": [
+        "T1 reads the form at 2026-03-10T09:05:00Z",
+        "a port with an unbroken proof until 2026-03-10T09:19:00Z is registered and T1 reads at 2026-03-10T09:20:00Z"
+      ],
+      "expect": [
+        "first: 0 requests for leads, 0 receipts, answer no_proof",
+        "second: one receipt, a1: waiting for the port lost nothing"
+      ]
+    },
+    {
+      "id": "page-proof-33",
+      "title": "A port answers an old proof when a newer one was asked for, or says less than it should",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "the port answers until 2026-03-10T08:00:00Z whatever \"after\" says; a second port leaves signedFrom out"
+      ],
+      "attempt": [
+        "the proof is asked for with after = 2026-03-10T09:05:00Z",
+        "the second port is asked without after"
+      ],
+      "expect": [
+        "first: no newer proof",
+        "second: a proof with signedFrom null, so no time counts as signed"
+      ]
+    },
+    {
+      "id": "page-proof-34",
+      "title": "The proof ends between the request and its answer",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "a port of the test stands for the side that manages accounts and proves the Page when it is asked before the request at 2026-03-10T09:05:00Z; asked after the answer it says null",
+        "the answer holds a1 of 2026-03-10T08:00:00Z and a cursor"
+      ],
+      "attempt": ["T1 reads the form"],
+      "expect": [
+        "answer of the function: no_proof",
+        "0 receipts, 0 jobs; the cursor is dropped, last_complete_at unchanged",
+        "the next try is due after 15 minutes"
+      ]
+    },
+    {
+      "id": "page-proof-35",
+      "title": "Staff vouch for the Page, and a confirmed form that is not ours has leads",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "a port of the test stands for the side that manages accounts: { from: 2026-03-01T08:00:00Z, signedFrom: null, until: 2026-03-09T08:00:00Z }",
+        "form 610001 has a lead; form 610009, made by a plan of T1, has o1 with an ad of T1, o2 that names no ad and o3 with an ad unknown to us, all of 2026-03-10T08:00:00Z"
+      ],
+      "attempt": ["every form of the Page is read at 2026-03-10T09:05:00Z"],
+      "expect": [
+        "no request for leads of form 610001",
+        "one receipt: o1",
+        "o2 is not stored and not held back",
+        "o3 is held back: held_back_at 2026-03-10T08:00:00Z, and the read of the structure of the account is made due once"
+      ]
+    },
+    {
+      "id": "page-proof-36",
+      "title": "Each answer holds one lead newer than the proof, and one is dated a year ahead",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "one lead every 2 seconds; the answer of 2026-03-10T09:05:10Z holds those up to 09:05:08Z and one, y1, dated 2027-03-10T09:05:00Z",
+        "a port of the test stands for the side that manages accounts: until 2026-03-10T09:05:00Z, signedFrom 2026-03-01T08:00:00Z"
+      ],
+      "attempt": ["T1 reads the form and stores the answer"],
+      "expect": [
+        "every lead up to and with 09:05:00Z has one receipt in state new",
+        "those of 09:05:02Z to 09:05:08Z are held back: held_back_at is 2026-03-10T09:05:02Z, and the answer asks for a newer proof",
+        "y1 has a receipt in state refused with the code clock and without fields; it does not count as held back"
+      ]
+    },
+    {
+      "id": "page-proof-37",
+      "title": "A lead every two seconds for ten minutes: the read gets forward",
+      "step": "TADIS16",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "one lead every 2 seconds from 2026-03-10T09:00:00Z to 09:10:00Z, 301 in all, and one dated a year ahead",
+        "a port of the test stands for the side that manages accounts and proves the Page up to the instant it is asked"
+      ],
+      "attempt": [
+        "the read job runs with the set clock, one drain a minute, until 2026-03-10T09:15:00Z"
+      ],
+      "expect": [
+        "301 receipts that lead to a record, each lead once",
+        "one receipt refused with clock",
+        "at no time more than one read of this form is due",
+        "last_complete_at never goes back"
+      ]
+    },
+    {
+      "id": "page-proof-38",
+      "title": "A job is killed between two pages after a lead was held back (rows)",
+      "step": "TADIS10b",
+      "given": [
+        "a read of form 610001 began with asked_at 2026-03-10T09:05:00Z; its first page is stored with held_back_at 2026-03-10T09:03:00Z and a cursor",
+        "the process is killed; the lease runs out at 2026-03-10T09:06:00Z"
+      ],
+      "attempt": [
+        "another run takes the read at 2026-03-10T09:07:00Z, stores the second page with nothing held back and ends the read"
+      ],
+      "expect": [
+        "held_back_at is still 2026-03-10T09:03:00Z after the second page",
+        "last_complete_at is 2026-03-10T09:03:00Z and last_full_at is 2026-03-10T09:05:00Z",
+        "asked_at did not move to 09:07:00Z"
+      ]
+    },
+    {
+      "id": "page-proof-39",
+      "title": "A job is killed between two pages, and the proof is renewed meanwhile (whole)",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "the read begins at 2026-03-10T09:05:00Z and page 1 is answered at once with a1 of 09:03:00Z while the proof ends at 09:00:00Z; the process is killed after the page is stored",
+        "at 2026-03-10T09:07:00Z the proof reaches 09:07:00Z; page 2 holds a2 of 2026-03-10T09:02:00Z"
+      ],
+      "attempt": ["the read goes on with page 2 and ends; then the next read runs"],
+      "expect": [
+        "after the first read: one receipt, a2; last_complete_at is 2026-03-10T09:03:00Z although the proof now covers a1",
+        "after the next read: a1 has one receipt and a2 still one"
+      ]
+    },
+    {
+      "id": "page-proof-40",
+      "title": "A managed account closes 17 hours after its last proof",
+      "step": "TADIS09c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "the last proof is of 2026-03-09T08:00:00Z; the last pause is confirmed at 2026-03-10T01:00:00Z",
+        "leads a1 of 2026-03-09T20:00:00Z and a2 of 2026-03-10T00:30:00Z were never read",
+        "a port of the test stands for the side that manages accounts and, asked with an \"after\", proves the Page up to that moment"
+      ],
+      "attempt": [
+        "the account is closed: beforeClose at 2026-03-10T01:00:00Z and then every minute, the last read running between"
+      ],
+      "expect": [
+        "the port was asked with an \"after\" not earlier than 2026-03-10T01:00:00Z",
+        "a1 and a2 have one receipt each",
+        "only then the routes of the form and, last, of the Page are released"
+      ]
+    },
+    {
+      "id": "page-proof-41",
+      "title": "A managed account closes and no newer proof comes",
+      "step": "TADIS09c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "the last proof is of 2026-03-09T08:00:00Z; the last pause is confirmed at 2026-03-10T01:00:00Z; a port of the test stands for the side that manages accounts and answers null when asked with an \"after\"",
+        "lead a1 is of 2026-03-09T20:00:00Z"
+      ],
+      "attempt": ["beforeClose at 2026-03-10T01:00:00Z, at 01:59:00Z and at 02:00:01Z"],
+      "expect": [
+        "\"wait\" at 01:00:00Z and at 01:59:00Z",
+        "no more \"wait\" after one hour: the account closes and its routes are released",
+        "a1 has no receipt"
+      ]
+    },
+    {
+      "id": "page-proof-42",
+      "title": "A Page is held for an account that does not exist yet, and the sweep runs",
+      "step": "TADIS09c",
+      "given": [
+        "the managed side claimed Page 510001 for T1 at 2026-03-01T08:00:00Z; no account of T1 names it",
+        "the port of the test lists it among its holders with an accountId that has no row"
+      ],
+      "attempt": [
+        "the sweep runs at 2026-03-10T12:00:00Z",
+        "the sweep runs again with no port registered, and with a port that throws"
+      ],
+      "expect": ["the route of the Page stays with T1 after all three"]
+    },
+    {
+      "id": "page-proof-43",
+      "title": "The managed side gives a Page up at the moment of the sweep",
+      "step": "TADIS09c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "giveUpPage and the sweep of T1 both run at 2026-03-10T12:00:00Z, in both orders and at once",
+        "the port still lists the Page among its holders during the sweep"
+      ],
+      "attempt": ["both run to their end", "the sweep runs again at 2026-03-10T13:00:00Z"],
+      "expect": [
+        "the route of the Page is released as lost and T1 does not hold it after any order",
+        "the second sweep does not claim it again",
+        "T2 can take it at 2026-03-10T12:02:01Z"
+      ]
+    },
+    {
+      "id": "page-proof-44",
+      "title": "Not to be lost: one list breaks off between two good ones",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "the sign-in lists the Page on 2026-03-08T08:00:00Z, the list of 2026-03-09T04:00:00Z breaks off, that of 2026-03-09T08:00:00Z has it",
+        "a port of the test stands for the side that manages accounts: { from: 2026-03-01T08:00:00Z, signedFrom: 2026-03-01T08:00:00Z, until: 2026-03-09T08:00:00Z }",
+        "leads a1 of 2026-03-08T20:00:00Z and a2 of 2026-03-09T05:00:00Z in form 610001"
+      ],
+      "attempt": ["T1 reads the form at 2026-03-09T08:05:00Z"],
+      "expect": ["T1 has two receipts: a1 and a2"]
+    },
+    {
+      "id": "page-proof-45",
+      "title": "Not to be lost: two sign-ins, and one of them loses the Page",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours; the tenant has two sign-ins",
+        "since 2026-03-08T08:00:00Z the first sign-in no longer lists the Page, the second does",
+        "a port of the test stands for the side that manages accounts: { from: 2026-03-01T08:00:00Z, signedFrom: 2026-03-01T08:00:00Z, until: 2026-03-10T08:00:00Z }",
+        "leads a1 of 2026-03-07T12:00:00Z and a2 of 2026-03-09T12:00:00Z in form 610001"
+      ],
+      "attempt": ["T1 reads the form at 2026-03-10T08:05:00Z"],
+      "expect": ["T1 has two receipts: a1 and a2", "the route stays with T1"]
+    },
+    {
+      "id": "page-proof-46",
+      "title": "Not to be lost: staff vouched first and the tenant signed in later",
+      "step": "TADIS10c",
+      "given": [
+        "T1 has the managed Meta account 310001 with Page 510001 and holds its route since 2026-03-01T08:00:00Z; our manager still has its access; form 610001 was confirmed by the admin of T1 and is not ours",
+        "staff vouched on 2026-03-01T08:00:00Z; the first sign-in proof is of 2026-03-05T08:00:00Z",
+        "a port of the test stands for the side that manages accounts: { from: 2026-03-01T08:00:00Z, signedFrom: 2026-03-05T08:00:00Z, until: 2026-03-10T08:00:00Z }",
+        "form 610001 holds a1 of 2026-03-05T09:00:00Z and a2 of 2026-03-09T12:00:00Z; form 610009, made by a plan of T1, holds o1 of 2026-03-03T12:00:00Z with an ad of T1"
+      ],
+      "attempt": ["T1 reads both forms at 2026-03-10T08:05:00Z"],
+      "expect": ["T1 has three receipts: a1, a2 and o1"]
+    },
+    {
+      "id": "page-proof-47",
+      "title": "Only the sign-in of another tenant lists the Page",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has one working sign-in on Meta and T2 another; Page 510001 is named in the connected account 310001 of T1, which holds its route since 2026-03-01T08:00:00Z",
+        "the list of T1 is complete without the Page; that of T2, who bought it, has it"
+      ],
+      "attempt": ["lookForPage runs for T1 at 2026-03-10T08:00:00Z and at 2026-03-10T09:00:00Z"],
+      "expect": [
+        "only the sign-in of T1 is asked",
+        "state missing, then lost",
+        "the route is released as lost and nothing tells T1 that T2 has the Page"
+      ]
+    },
+    {
+      "id": "page-proof-48",
+      "title": "Giving one Page up leaves the others alone",
+      "step": "TADIS09a",
+      "given": [
+        "T1 has account 310001 with Page 510001 and form 610001, and account 310002 with Page 510002 and form 610002; all four routes are held",
+        "T2 holds Page 510003"
+      ],
+      "attempt": [
+        "giveUpPage for Page 510001 of T1 at 2026-03-10T09:00:00Z",
+        "giveUpPage in T1 for Page 510003, which T1 does not hold"
+      ],
+      "expect": [
+        "the routes of Page 510001 and form 610001 are released as lost; those of Page 510002 and form 610002 stay with their held_since",
+        "account 310002 still names Page 510002",
+        "T2 still holds Page 510003, not lost, with its old held_since"
+      ]
+    }
+  ]
+}

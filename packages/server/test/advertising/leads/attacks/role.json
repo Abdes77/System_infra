@@ -1,0 +1,358 @@
+{
+  "group": "role",
+  "cases": [
+    {
+      "id": "role-1",
+      "title": "The role gets a grant",
+      "step": "TADIS07a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both"
+      ],
+      "attempt": [
+        "the role gets the grant config.edit.workflows and is published",
+        "the role gets the right to customize and nothing else"
+      ],
+      "expect": [
+        "{ ok: false, code: role_too_wide } both times: customize is a grant and implies others",
+        "chooseLeadRole answers another fitting role or null, never this one"
+      ]
+    },
+    {
+      "id": "role-2",
+      "title": "The role reads only under a condition",
+      "step": "TADIS07a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both"
+      ],
+      "attempt": [
+        "read of the bound type gets the condition \"assignee is me\"",
+        "create gets a condition",
+        "read goes through another record (via)"
+      ],
+      "expect": [
+        "{ ok: false, code: role_cannot_create } three times",
+        "chooseLeadRole never answers the role"
+      ]
+    },
+    {
+      "id": "role-3",
+      "title": "The role may not write or see a required field",
+      "step": "TADIS07a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "T1 added a long text field with the key message to the type lead; it is bound as an optional field"
+      ],
+      "attempt": [
+        "email becomes hidden for the role; readonly; then only the optional field message becomes hidden"
+      ],
+      "expect": ["role_cannot_create, role_cannot_create, then { ok: true }"]
+    },
+    {
+      "id": "role-4",
+      "title": "The role is deleted",
+      "step": "TADIS07a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both"
+      ],
+      "attempt": [
+        "the role is taken out of the published configuration",
+        "its id is kept in the binding"
+      ],
+      "expect": [
+        "{ ok: false, code: role_gone }",
+        "chooseLeadRole answers null when no other role fits: nothing is guessed"
+      ]
+    },
+    {
+      "id": "role-5",
+      "title": "A role with a tempting name",
+      "step": "TADIS07a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "a second role named \"Lead\" holds a grant; two more roles fit and may change equally few record types"
+      ],
+      "attempt": ["chooseLeadRole", "every role is renamed to \"x\" and it is asked again"],
+      "expect": [
+        "the answer is the fitting role that may change the fewest record types; between equals the one with the lowest id",
+        "the names change nothing"
+      ]
+    },
+    {
+      "id": "role-6",
+      "title": "The role changes between storing the binding and its use",
+      "step": "TADIS07b",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "the binding was stored at 2026-03-10T08:00:00Z"
+      ],
+      "attempt": [
+        "the role gets a grant at 2026-03-10T09:00:00Z and readLeadTarget is asked in the same process",
+        "the grant is taken away and it is asked again",
+        "the type of the binding is deleted and it is asked again"
+      ],
+      "expect": [
+        "{ ok: false, reason: role }, then { ok: true } with the same role, then { ok: false, reason: unbound }",
+        "nothing is answered from memory",
+        "the stored binding is not changed by asking"
+      ]
+    },
+    {
+      "id": "role-7",
+      "title": "Staff bind a role that is too wide",
+      "step": "TADIS07b",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both"
+      ],
+      "attempt": [
+        "storeBinding with the role admin",
+        "with the role viewer, which may not create leads",
+        "with a field of the wrong type for email"
+      ],
+      "expect": [
+        "role_too_wide, role_cannot_create, and a refusal that names the key email",
+        "binding, role and version are unchanged after each"
+      ]
+    },
+    {
+      "id": "role-8",
+      "title": "The role is widened between two steps of writing",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "receipt q1 with the e-mail new@example.com is in state new"
+      ],
+      "attempt": [
+        "a stop after step 1 (claim), after 2 (find), after 3 (fix) and after 4 (write) of the lead job; at each stop the change is made, then the receipt is written again; one run for each stop: the role gets a grant",
+        "afterwards the grant is taken away and the receipt is written once more"
+      ],
+      "expect": [
+        "stops after 1, 2 and 3: the receipt is waiting with the reason role and no record was made",
+        "stop after 4: the record is there already; the receipt ends done with it or waits with the reason role, and no second record is made",
+        "at the end of every run: one record, one origin, state done"
+      ]
+    },
+    {
+      "id": "role-9",
+      "title": "Read gets a condition between two steps of writing",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "receipt q1 with the e-mail new@example.com is in state new"
+      ],
+      "attempt": [
+        "a stop after step 1 (claim), after 2 (find), after 3 (fix) and after 4 (write) of the lead job; at each stop the change is made, then the receipt is written again; one run for each stop: read of the bound type gets a condition by which the role would not find its own record",
+        "afterwards the condition is taken away and the receipt is written once more"
+      ],
+      "expect": [
+        "stops after 1, 2 and 3: waiting, role, no record",
+        "stop after 4: never a second record, although the role cannot find the first one",
+        "at the end of every run: one record, one origin, state done"
+      ]
+    },
+    {
+      "id": "role-10",
+      "title": "The bound type changes between two steps of writing",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "a second type inquiry with the fields for name, e-mail and phone, and the role may create it too",
+        "receipt q1 with the e-mail new@example.com is in state new"
+      ],
+      "attempt": [
+        "a stop after step 1 (claim), after 2 (find), after 3 (fix) and after 4 (write) of the lead job; at each stop the change is made, then the receipt is written again; one run for each stop: the binding is changed from lead to inquiry"
+      ],
+      "expect": [
+        "stops after 1, 2 and 3: one record of the type inquiry and none of the type lead; the receipt names it",
+        "stop after 4: one record of the type lead, none of the type inquiry; the receipt ends done",
+        "one origin, on the record that exists"
+      ]
+    },
+    {
+      "id": "role-11",
+      "title": "The role is deleted between two steps of writing",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "receipt q1 with the e-mail new@example.com is in state new"
+      ],
+      "attempt": [
+        "a stop after step 1 (claim), after 2 (find), after 3 (fix) and after 4 (write) of the lead job; at each stop the change is made, then the receipt is written again; one run for each stop: the role is deleted",
+        "afterwards another fitting role is bound and the receipt is written once more"
+      ],
+      "expect": [
+        "stops after 1, 2 and 3: waiting, role, no record; the fields are still in the sealed box",
+        "at the end of every run: one record, one origin, state done"
+      ]
+    },
+    {
+      "id": "role-12",
+      "title": "The found record is deleted between two steps of writing",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "record R1 of T1 has the e-mail new@example.com and no phone; the lead brings a phone number",
+        "receipt q1 with the e-mail new@example.com is in state new"
+      ],
+      "attempt": [
+        "a stop after step 1 (claim), after 2 (find), after 3 (fix) and after 4 (write) of the lead job; at each stop the change is made, then the receipt is written again; one run for each stop: R1 is deleted and origins.clean has run for it",
+        "the same without the run of origins.clean until the receipt is at its end"
+      ],
+      "expect": [
+        "stops after 2 and 3: R1 stays deleted, one new record holds the lead, one origin on it",
+        "stop after 1: R1 is not found any more; one new record",
+        "stop after 4: one new record, with and without the run of origins.clean: the repeat finds R1 gone and looks again",
+        "never two new records"
+      ]
+    },
+    {
+      "id": "role-13",
+      "title": "The record made for the lead is deleted before the finish",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "receipt q1 with the e-mail new@example.com is in state new"
+      ],
+      "attempt": [
+        "a stop after step 4 (write); the new record is deleted; the receipt is written again, once after origins.clean ran and once before it",
+        "origins.clean runs at the end in both"
+      ],
+      "expect": [
+        "the receipt ends done; no record is made and the deleted one stays deleted",
+        "at the end no origin, no left_box and no fields_box",
+        "no lead is counted"
+      ]
+    },
+    {
+      "id": "role-14",
+      "title": "Two records carry the phone number of the lead",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "records R1 and R2 of T1 both have the phone +46701234567; the lead has this phone and no e-mail"
+      ],
+      "attempt": ["the receipt is written"],
+      "expect": [
+        "one new record",
+        "R1 and R2 are unchanged: two people are never joined by a guess"
+      ]
+    },
+    {
+      "id": "role-15",
+      "title": "One person sends 20 forms at once",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "20 receipts in state new with the e-mail new@example.com, no record with it"
+      ],
+      "attempt": [
+        "all 20 are written at the same time by 4 workers and repeated while the answer is again"
+      ],
+      "expect": [
+        "one record",
+        "20 receipts done, 20 origins on that record, one of them the first",
+        "one lead counted for the platform"
+      ]
+    },
+    {
+      "id": "role-16",
+      "title": "A lead wants to change a filled field",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "record R1 has the e-mail new@example.com and the phone +46700000001; the lead brings the same e-mail, the phone +46709999999 and another name"
+      ],
+      "attempt": [
+        "the receipt is written with a role that may change R1, and with one that may not"
+      ],
+      "expect": [
+        "phone and name of R1 are unchanged in both",
+        "the other phone and name stand in left_box",
+        "one origin on R1, no new record"
+      ]
+    },
+    {
+      "id": "role-17",
+      "title": "Two workers write one receipt",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "receipt q1 with the e-mail new@example.com is in state new"
+      ],
+      "attempt": [
+        "writeReceipt runs for q1 in two processes at the same time",
+        "one of them is stopped after step 3 and the other goes on",
+        "the stopped one goes on afterwards"
+      ],
+      "expect": [
+        "one record, with the id that was fixed first",
+        "one origin, one lead counted, one event of the finished receipt",
+        "the late one changes nothing: it ends skipped or done"
+      ]
+    },
+    {
+      "id": "role-18",
+      "title": "The binding is gone while leads arrive",
+      "step": "TADIS12b",
+      "given": [
+        "T1 has the CRM template published: type lead, role sales, which fits; the binding of its leads uses both",
+        "three receipts are new; the role is deleted and no other one fits"
+      ],
+      "attempt": [
+        "the three jobs run",
+        "a fitting role is published and bound, the receipts are set to new and the jobs run again"
+      ],
+      "expect": [
+        "first: three receipts waiting with the reason role, alarm with ids and codes only, no record",
+        "then: three records, each receipt done"
+      ]
+    },
+    {
+      "id": "role-19",
+      "title": "A person is deleted, then the same lead is read again",
+      "step": "TADIS05b",
+      "given": [
+        "a finished receipt of lead a1 (Meta, scope 510001) at T1 with matched false; its record R1 is deleted"
+      ],
+      "attempt": [
+        "origins.clean runs",
+        "the same lead is offered again: a receipt with the same platform, scope, lead id and submission key is inserted with \"on conflict do nothing\"",
+        "origins.keep runs 24 months after the lead"
+      ],
+      "expect": [
+        "the receipt is still there, done, without record_id",
+        "0 rows inserted: the lead cannot come in again",
+        "after 24 months the receipt is still there"
+      ]
+    },
+    {
+      "id": "role-20",
+      "title": "A record was made, the receipt was parked, the record is deleted, the reason ends",
+      "step": "TADIS05b",
+      "given": [
+        "receipt q1 is waiting with the reason role, matched false, and already names record R1, which was made for it; fields_box is full",
+        "receipt q2 is new and names R3, made for it"
+      ],
+      "attempt": [
+        "R1 and R3 are deleted and origins.clean runs for both",
+        "the reason has ended: every receipt that is waiting is set to new"
+      ],
+      "expect": [
+        "q1 and q2 are done with fields_box, person_keys and record_id null",
+        "neither is waiting or new, so nothing makes the person again"
+      ]
+    },
+    {
+      "id": "role-21",
+      "title": "An old record was found, then it is deleted before the lead was written",
+      "step": "TADIS05b",
+      "given": [
+        "receipt q1 is waiting, matched true, and names the old record R1; fields_box is full"
+      ],
+      "attempt": ["R1 is deleted and origins.clean runs"],
+      "expect": [
+        "q1 is still waiting; record_id, matched and command_id are null; fields_box is still full",
+        "its next run looks for a record anew: an old record that went away takes no new lead with it"
+      ]
+    }
+  ]
+}

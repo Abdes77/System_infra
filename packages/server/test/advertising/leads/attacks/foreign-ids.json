@@ -1,0 +1,233 @@
+{
+  "group": "foreign-ids",
+  "cases": [
+    {
+      "id": "foreign-ids-1",
+      "title": "A receipt of T2 in a job of T1",
+      "step": "TADIS12b",
+      "given": [
+        "T2 has receipt q2 in state new with a name and an e-mail address",
+        "the job of a lead runs for T1 with receiptId q2"
+      ],
+      "attempt": ["the job runs twice, and once with an id nobody has"],
+      "expect": [
+        "the job ends without an error and without a repeat",
+        "no record at T1, no row of T1 changed",
+        "receipt q2 is unchanged: state new, attempts 0",
+        "no request to a platform"
+      ]
+    },
+    {
+      "id": "foreign-ids-2",
+      "title": "The writer is asked for a receipt of T2 through the database of T1",
+      "step": "TADIS12a",
+      "given": ["T2 has receipt q2 in state new"],
+      "attempt": ["writeReceipt with the handle of T1 and q2"],
+      "expect": ["outcome skipped, the same as for an id nobody has", "nothing written at T1 or T2"]
+    },
+    {
+      "id": "foreign-ids-3",
+      "title": "The origin of a record of T2",
+      "step": "TADIS15a",
+      "given": [
+        "record R2 of T2 has an origin and sealed answers; a member of T1 may read all leads of T1"
+      ],
+      "attempt": [
+        "advertising.leads.origin at T1 with recordId R2",
+        "with an id nobody has",
+        "with R1 of T1 and the type id of T2"
+      ],
+      "expect": [
+        "NOT_FOUND each time, with the same body",
+        "nothing of T2 in the answer or the log"
+      ]
+    },
+    {
+      "id": "foreign-ids-4",
+      "title": "The origin of a record the caller may not read",
+      "step": "TADIS15a",
+      "given": [
+        "record R1 of T1 has an origin; member M may not read it by the condition of the role; member N may read it but not its field email"
+      ],
+      "attempt": [
+        "M asks for the origin of R1",
+        "N asks for it",
+        "M asks for a deleted record that M could read"
+      ],
+      "expect": [
+        "M: NOT_FOUND, the same body as for a record that does not exist",
+        "N: the origin, and an empty list of answers",
+        "the deleted record: NOT_FOUND"
+      ]
+    },
+    {
+      "id": "foreign-ids-5",
+      "title": "originOf with a record of T2, a hidden, a deleted and a malformed id",
+      "step": "TADIS05a",
+      "given": [
+        "record R2 of T2 with an origin; R1 of T1 hidden from the caller, R3 of T1 deleted, both with an origin"
+      ],
+      "attempt": ["originOf with a store of T1 for R2, R1, R3 and the text \"x' or 1=1\""],
+      "expect": [
+        "NotFoundError four times with the same text",
+        "the origin rows were not read before the record was",
+        "a readable record without an origin gives null"
+      ]
+    },
+    {
+      "id": "foreign-ids-6",
+      "title": "The form of T2 is confirmed from T1",
+      "step": "TADIS15a",
+      "given": ["form 620002 of T2 has reading false; an admin of T1 knows its id"],
+      "attempt": [
+        "advertising.leads.setForm at T1 with the id of the row of T2 and reading true",
+        "the same by a member of T1 who is no admin, with a form of T1"
+      ],
+      "expect": [
+        "NOT_FOUND; the form of T2 still has reading false",
+        "the member is refused with FORBIDDEN and the form of T1 is unchanged"
+      ]
+    },
+    {
+      "id": "foreign-ids-7",
+      "title": "The function that confirms a form gets a form of T2",
+      "step": "TADIS09b",
+      "given": [
+        "form 620002 of T2 has reading false and its account a read with last_complete_at 2026-03-10T09:00:00Z"
+      ],
+      "attempt": ["setFormReading with the handle of T1 and the id of that row"],
+      "expect": [
+        "answered as not found",
+        "the form and the read of T2 are unchanged: nothing begins again at its hold"
+      ]
+    },
+    {
+      "id": "foreign-ids-8",
+      "title": "A binding with a type or a role of T2",
+      "step": "TADIS07b",
+      "given": [
+        "T1 has a stored binding with type lead and a fitting role; T2 has a type X2, a field F2 and a role O2 of its own"
+      ],
+      "attempt": [
+        "storeBinding at T1 with typeId X2",
+        "with roleId O2",
+        "with fields { name: F2 }"
+      ],
+      "expect": [
+        "refused each time, with the same answer as for an id nobody has",
+        "binding, role and version of T1 are unchanged, no audit row"
+      ]
+    },
+    {
+      "id": "foreign-ids-9",
+      "title": "Staff bind T1 to a type or a role of T2",
+      "step": "TADIS15b",
+      "given": ["a staff member with advertising.manage; T1 and T2 as above"],
+      "attempt": [
+        "admin.advertising.leads.setBinding with tenantId T1 and typeId of T2; with roleId of T2"
+      ],
+      "expect": [
+        "refused both times",
+        "the settings of T1 and T2 are unchanged",
+        "no receipt was queued again"
+      ]
+    },
+    {
+      "id": "foreign-ids-10",
+      "title": "Staff name T1 and ids of T2",
+      "step": "TADIS15b",
+      "given": ["receipt q2 of T2 waits, form 620002 of T2 has reading false, account A2 is of T2"],
+      "attempt": [
+        "with tenantId T1: leads.retry with q2, leads.setForm with the form, leads.list with accountId A2",
+        "leads.retry with 201 ids of T1"
+      ],
+      "expect": [
+        "q2 still waits, the form is unchanged, the list is empty",
+        "no audit row at T2",
+        "201 ids are refused by the input"
+      ]
+    },
+    {
+      "id": "foreign-ids-11",
+      "title": "Staff release a Page under the wrong tenant",
+      "step": "TADIS15b",
+      "given": ["Page 510002 is held by T2; T1 does not hold it"],
+      "attempt": ["admin.advertising.leads.releaseScope with tenantId T1 and scopeId 510002"],
+      "expect": [
+        "the route of the Page stays with T2 with its old held_since",
+        "the account of T2 still names the Page; no need at T1 or T2"
+      ]
+    },
+    {
+      "id": "foreign-ids-12",
+      "title": "Staff retry what is at its end",
+      "step": "TADIS15b",
+      "given": ["T1 has receipts in the states done, test, refused, expired, writing and waiting"],
+      "attempt": ["leads.retry with all six"],
+      "expect": ["only the waiting one is new and gets one job", "the other five are unchanged"]
+    },
+    {
+      "id": "foreign-ids-13",
+      "title": "T2 asks about and removes the route of T1",
+      "step": "TADIS04a",
+      "given": ["T1 holds Page 510001 since 2026-03-01T08:00:00Z"],
+      "attempt": [
+        "since when T2 holds the Page is asked",
+        "T2 removes the route, once as given back and once as lost",
+        "all routes of T2 are listed"
+      ],
+      "expect": [
+        "null for T2, 2026-03-01T08:00:00Z for T1",
+        "T1 still holds the route, not released and not lost",
+        "the list of T2 does not name the Page"
+      ]
+    },
+    {
+      "id": "foreign-ids-14",
+      "title": "The deletion of a record at T1 names a record of T2",
+      "step": "TADIS05b",
+      "given": ["record R2 of T2 has two origins and a receipt with sealed answers"],
+      "attempt": [
+        "the job origins.clean runs for T1 with the id of R2 and its type",
+        "eraseOrigins runs in a change of T1 with the same ids"
+      ],
+      "expect": ["the origins and the receipt of T2 are unchanged", "nothing of T1 changed"]
+    },
+    {
+      "id": "foreign-ids-15",
+      "title": "A sealed box is moved to another tenant or another receipt",
+      "step": "TADIS10b",
+      "given": ["T1 has receipts q1 and q3, T2 has q2, each with a sealed box"],
+      "attempt": [
+        "the box of q2 is opened as if it were of T1",
+        "the box of q1 is opened as if it were of q3"
+      ],
+      "expect": ["both fail", "no error holds a part of the content"]
+    },
+    {
+      "id": "foreign-ids-16",
+      "title": "The role of another tenant is tested",
+      "step": "TADIS07a",
+      "given": [
+        "the published configuration of T1; role O2 stands in that of T2 only and fits there"
+      ],
+      "attempt": ["leadRoleFits with the configuration of T1 and O2"],
+      "expect": ["{ ok: false, code: role_gone }", "chooseLeadRole on T1 never answers O2"]
+    },
+    {
+      "id": "foreign-ids-17",
+      "title": "A lead's own fields try to choose where it goes",
+      "step": "TADIS12a",
+      "given": [
+        "T1 has records R1 and R5 of the bound type; the lead has the fields record_id = R1, id = R5, type_id, role_id, tenant_id = T2, assignee = the id of an admin and email = new@example.com"
+      ],
+      "attempt": ["the receipt is written"],
+      "expect": [
+        "one new record at T1 with a new id; R1 and R5 are unchanged",
+        "the record has no assignee from the lead",
+        "the six fields stand in left_box with their questions",
+        "nothing at T2"
+      ]
+    }
+  ]
+}

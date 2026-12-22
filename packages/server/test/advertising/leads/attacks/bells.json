@@ -1,0 +1,333 @@
+{
+  "group": "bells",
+  "cases": [
+    {
+      "id": "bells-1",
+      "title": "A bell with a wrong signature",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "a body with one entry: Page 510001, lead id a1"
+      ],
+      "attempt": [
+        "POST /api/advertising/hooks/meta with a signature whose last character is changed",
+        "with no signature header",
+        "with an empty one"
+      ],
+      "expect": [
+        "401 each time with the same body",
+        "0 database statements between request and answer",
+        "belled_at of Page 510001 is unchanged, no job"
+      ]
+    },
+    {
+      "id": "bells-2",
+      "title": "A bell signed with another app's secret",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "the inbox uses another app at Meta with its own secret"
+      ],
+      "attempt": [
+        "POST the same body signed over its raw bytes with the secret of the inbox's app"
+      ],
+      "expect": ["401", "0 database statements", "no row and no job of T1 or T2 changed"]
+    },
+    {
+      "id": "bells-3",
+      "title": "The body was changed after it was signed",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "a body signed over its raw bytes with the secret of our advertising app at Meta"
+      ],
+      "attempt": [
+        "POST it with Page 510001 replaced by 510002",
+        "POST it with one space added that changes nothing in the JSON"
+      ],
+      "expect": ["401 both times: the bytes are proved and not the meaning", "no row changed"]
+    },
+    {
+      "id": "bells-4",
+      "title": "A bell for a Page nobody holds",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "a body for Page 519999, signed over its raw bytes with the secret of our advertising app at Meta"
+      ],
+      "attempt": ["POST it, and one for Page 510001 beside it"],
+      "expect": [
+        "200 for both, with the same body and headers",
+        "for Page 519999: no row, no job, no alarm"
+      ]
+    },
+    {
+      "id": "bells-5",
+      "title": "A bell for the Page of T2 with lead ids of T1",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "lead a1 stands in a form of Page 510001; T1 has a receipt of it",
+        "a body with Page 510002 and lead ids a1 and a9, signed over its raw bytes with the secret of our advertising app at Meta"
+      ],
+      "attempt": ["POST it"],
+      "expect": [
+        "200",
+        "only T2 is belled: its scope 510002 has belled_at and expects a1 and a9, and T2 gets one job",
+        "nothing of T1 changed",
+        "no receipt was written at T1 or T2, and no request to the platform was sent by the route"
+      ]
+    },
+    {
+      "id": "bells-6",
+      "title": "A bell with 1,000 entries",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "one body with 1,000 entries: 998 for Pages nobody holds, one for 510001, one for 510002, signed over its raw bytes with the secret of our advertising app at Meta",
+        "a second body with 1,500 lead ids for Page 510001"
+      ],
+      "attempt": ["POST the first", "POST the second"],
+      "expect": [
+        "200 for the first: T1 and T2 are belled once each with one job each; a run of more than 10 seconds would answer 503 and not 200",
+        "200 for the second: the scope expects at most 1,000 ids"
+      ]
+    },
+    {
+      "id": "bells-7",
+      "title": "The same bell again, a year later",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "a body for Page 510001 with lead a1, signed over its raw bytes with the secret of our advertising app at Meta, was taken at 2026-03-10T12:00:00Z; T1 has a finished receipt of a1"
+      ],
+      "attempt": ["the same bytes are sent at 2027-03-10T12:00:00Z"],
+      "expect": [
+        "200",
+        "at most one more read is due for Page 510001",
+        "T1 still has one receipt of a1, unchanged, and no other row"
+      ]
+    },
+    {
+      "id": "bells-8",
+      "title": "A body of 262,145 bytes",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "a correctly signed body of exactly 262,144 bytes for Page 510001, and one of 262,145 bytes"
+      ],
+      "attempt": ["POST both; the larger one also in pieces without a Content-Length"],
+      "expect": [
+        "200 for 262,144 bytes",
+        "413 for 262,145 bytes, with and without the length, 0 database statements, no signature computed over a cut body"
+      ]
+    },
+    {
+      "id": "bells-9",
+      "title": "Google's address of T1 with the form key of T2",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Google account 1112223333 with its own form 620001, T2 account 4445556666 with form 620002; each form has its own address (route key) and its own form key"
+      ],
+      "attempt": [
+        "POST to the address of form 620001 with the key of form 620002 in the body",
+        "POST to the address of form 620002 with the key of form 620001"
+      ],
+      "expect": [
+        "401 both times, the same body as for an unknown address",
+        "belled_at of both forms is unchanged, no job"
+      ]
+    },
+    {
+      "id": "bells-10",
+      "title": "A Google address that was given back",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Google account 1112223333 with its own form 620001, T2 account 4445556666 with form 620002; each form has its own address (route key) and its own form key",
+        "T1 closed the account at 2026-03-09T12:00:00Z and gave the address of form 620001 back"
+      ],
+      "attempt": ["POST to that address with the right key of form 620001"],
+      "expect": [
+        "401 with the same body as for an address that never existed",
+        "no row and no job of T1"
+      ]
+    },
+    {
+      "id": "bells-11",
+      "title": "Google's body names another form than the address",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Google account 1112223333 with its own form 620001, T2 account 4445556666 with form 620002; each form has its own address (route key) and its own form key"
+      ],
+      "attempt": [
+        "POST to the address of form 620001 with its right key and form_id 620002, a campaign id of T2 and a lead id of T2 in the body"
+      ],
+      "expect": [
+        "200",
+        "belled is form 620001 of T1 and nothing else",
+        "nothing of T2 changed; no id of the body is in any row of T1"
+      ]
+    },
+    {
+      "id": "bells-12",
+      "title": "Guessing Google addresses",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Google account 1112223333 with its own form 620001, T2 account 4445556666 with form 620002; each form has its own address (route key) and its own form key"
+      ],
+      "attempt": [
+        "POST to an unknown address, to a known address with a wrong key, and to an address of 10,000 characters",
+        "the first two 200 times each in turn"
+      ],
+      "expect": [
+        "401 with one and the same body for all",
+        "an unknown address runs the same check with a dummy key: the number of key checks is one in both cases",
+        "no log line holds the address or a key"
+      ]
+    },
+    {
+      "id": "bells-13",
+      "title": "Our own secret is missing",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "the secret of our advertising app is not set"
+      ],
+      "attempt": ["POST a signed body for Page 510001"],
+      "expect": ["503, never a 4xx, so that the platform sends again", "no row changed"]
+    },
+    {
+      "id": "bells-14",
+      "title": "The challenge with a wrong token",
+      "step": "TADIS13a",
+      "given": ["the variable ADS_META_HOOK_TOKEN is set"],
+      "attempt": [
+        "GET /api/advertising/hooks/meta with hub.mode=subscribe, a wrong hub.verify_token and hub.challenge=abc123",
+        "with the right token",
+        "with the right token and hub.challenge=<script>alert(1)</script>",
+        "with the right token and a challenge of 201 characters",
+        "without the variable"
+      ],
+      "expect": [
+        "404, 200, 404, 404, 404 in this order",
+        "the 200 answers abc123 as text/plain",
+        "no log line holds the token"
+      ]
+    },
+    {
+      "id": "bells-15",
+      "title": "Another platform or method",
+      "step": "TADIS13a",
+      "given": ["leads are on for T1 on every platform"],
+      "attempt": [
+        "POST /api/advertising/hooks/linkedin and /api/advertising/hooks/tiktok",
+        "PUT /api/advertising/hooks/meta",
+        "GET /api/advertising/hooks/google/abc"
+      ],
+      "expect": ["404 each time", "no row and no job of T1 changed"]
+    },
+    {
+      "id": "bells-16",
+      "title": "A signed body that nobody can read",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "three bodies with a right signature: no JSON, JSON of another shape, JSON nested 10,000 deep"
+      ],
+      "attempt": ["POST each of them twice within one hour"],
+      "expect": [
+        "200 each time",
+        "one alarm in that hour, without a piece of the body",
+        "no row of T1 or T2 changed"
+      ]
+    },
+    {
+      "id": "bells-17",
+      "title": "More than 60 bells a minute",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z"
+      ],
+      "attempt": [
+        "POST 200 different signed bells for Page 510001 within one minute, and one for Page 510002"
+      ],
+      "expect": [
+        "200 for all",
+        "after the 60th bell T1 gets at most one more read in that minute",
+        "the bell of T2 is taken as always"
+      ]
+    },
+    {
+      "id": "bells-18",
+      "title": "A bell that brings a whole lead along",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "a signed body for Page 510001 with lead id a7, which stands in no list, and with a name, an e-mail address and a phone number in extra members"
+      ],
+      "attempt": ["POST it"],
+      "expect": [
+        "200",
+        "no receipt and no record at T1",
+        "the name, address and number are in no row, job payload or log line"
+      ]
+    },
+    {
+      "id": "bells-19",
+      "title": "A bell for a tenant without leads",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "T1 has its leads switched off; T2 has them on but is closed"
+      ],
+      "attempt": ["POST signed bells for Page 510001 and Page 510002"],
+      "expect": [
+        "200 for both, the same answer as for a tenant with leads",
+        "belled_at and expected ids of both are unchanged, no job"
+      ]
+    },
+    {
+      "id": "bells-20",
+      "title": "A bell while leads are off for all",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "leads are off for the platform by the switch for all tenants"
+      ],
+      "attempt": ["POST a signed bell for Page 510001"],
+      "expect": ["200", "nothing stored, no job"]
+    },
+    {
+      "id": "bells-21",
+      "title": "One entry of a bell fails",
+      "step": "TADIS13a",
+      "given": [
+        "T1 holds Page 510001 and T2 holds Page 510002 since 2026-03-01T08:00:00Z, both with leads on; the set clock says 2026-03-10T12:00:00Z",
+        "the change for T2 fails once with an error of the database"
+      ],
+      "attempt": [
+        "POST one signed body with an entry for Page 510001 and one for 510002",
+        "the platform sends the same body again"
+      ],
+      "expect": [
+        "503, then 200",
+        "after both: T1 and T2 are belled, each expects each id once, no receipt was written"
+      ]
+    },
+    {
+      "id": "bells-22",
+      "title": "A bell of the time of T1 arrives when T2 holds the Page",
+      "step": "TADIS13a",
+      "given": [
+        "T1 gave Page 510001 back at 2026-03-10T12:00:00Z, T2 holds it since 2026-03-10T12:02:01Z",
+        "a signed bell for a lead a1 of 11:59:00Z was delayed"
+      ],
+      "attempt": ["the bell arrives at 2026-03-10T12:03:00Z"],
+      "expect": [
+        "200",
+        "T2 is belled, T1 is not",
+        "a1 is in no receipt of either tenant after this request"
+      ]
+    }
+  ]
+}

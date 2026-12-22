@@ -1,0 +1,168 @@
+{
+  "group": "landing",
+  "cases": [
+    {
+      "id": "landing-1",
+      "title": "A person's e-mail address stands in the query",
+      "step": "TADIS05a",
+      "given": [
+        "landing address https://www.example.com/offer?email=anna%40example.com&name=Anna#tel=+46701234567",
+        "referrer https://search.example.org/find?q=anna@example.com"
+      ],
+      "attempt": [
+        "landingText and referrerHost read them and the origin of record R1 of T1 is written with the results"
+      ],
+      "expect": [
+        "landing is www.example.com/offer",
+        "referrer_host is search.example.org",
+        "neither \"anna\", \"Anna\" nor \"46701234567\" stands in any column of the row, the audit row or the event"
+      ]
+    },
+    {
+      "id": "landing-2",
+      "title": "A landing address of 9 kB",
+      "step": "TADIS05a",
+      "given": [
+        "https://www.example.com/ followed by 9,000 letters a, and one with a short path and a query of 9,000 characters"
+      ],
+      "attempt": ["landingText for both"],
+      "expect": [
+        "the first: exactly 500 characters, beginning with www.example.com/",
+        "the second: host and path only",
+        "nothing is thrown"
+      ]
+    },
+    {
+      "id": "landing-3",
+      "title": "A user name and a password in the address",
+      "step": "TADIS05a",
+      "given": [
+        "https://anna:secret@www.example.com:8443/offer",
+        "as landing address and as referrer"
+      ],
+      "attempt": ["landingText and referrerHost"],
+      "expect": ["neither result holds \"anna\" or \"secret\"", "both begin with www.example.com"]
+    },
+    {
+      "id": "landing-4",
+      "title": "A landing address that is none",
+      "step": "TADIS05a",
+      "given": [
+        "javascript:alert(1), data:text/html,x, file:///etc/passwd, \"not an address\", an empty text, a text of 1 MB"
+      ],
+      "attempt": ["landingText and referrerHost for each"],
+      "expect": ["null for each", "nothing is thrown, and nothing is logged"]
+    },
+    {
+      "id": "landing-5",
+      "title": "The person has refused consent",
+      "step": "TADIS05a",
+      "given": [
+        "consent denied, with click id gclid = g-111, landing www.example.com/offer, referrer search.example.org and utm source, medium, campaign, term and content"
+      ],
+      "attempt": [
+        "the origin is written",
+        "a second origin is written with granted, then setOriginConsent with denied, then with granted"
+      ],
+      "expect": [
+        "the row holds no click id, landing or referrer; of utm only source, medium and campaign",
+        "after the withdrawal the second row has lost the same columns",
+        "a later granted brings nothing back"
+      ]
+    },
+    {
+      "id": "landing-6",
+      "title": "The landing address carries the marker of an ad of T2",
+      "step": "TADIS05c",
+      "given": [
+        "T1 and T2 each have an account at Meta with a campaign, an ad group and an ad; the ad of T2 has marker m-2222; record R1 of T1 was just made",
+        "landing address https://www.example.com/?utm_content=m-2222&fbclid=f-1"
+      ],
+      "attempt": [
+        "recordOrigin for R1 in a change of T1",
+        "the same with marker m-0000, which nobody has"
+      ],
+      "expect": [
+        "the origin of R1 has no campaign, ad group, ad or account of ours",
+        "both answers and both rows are alike but for the marker: nothing says that the first one exists elsewhere",
+        "nothing of T2 changed, also not its count of leads"
+      ]
+    },
+    {
+      "id": "landing-7",
+      "title": "The landing address carries a campaign id of T2",
+      "step": "TADIS05c",
+      "given": [
+        "T1 and T2 each have an account at Meta with a campaign, an ad group and an ad; the ad of T2 has marker m-2222; record R1 of T1 was just made",
+        "landing address with the platform's id of the campaign of T2 in utm_campaign and utm_id"
+      ],
+      "attempt": ["recordOrigin for R1", "originOf R1 with a store of T1"],
+      "expect": [
+        "no campaign of ours in the row",
+        "the answer has campaign null and never the name of the campaign of T2",
+        "no lead is counted for the campaign of T2"
+      ]
+    },
+    {
+      "id": "landing-8",
+      "title": "The landing address carries a click id that T2 already has",
+      "step": "TADIS05c",
+      "given": [
+        "T1 and T2 each have an account at Meta with a campaign, an ad group and an ad; the ad of T2 has marker m-2222; record R1 of T1 was just made",
+        "record R2 of T2 has an origin with gclid g-777; the landing address of R1 has gclid=g-777"
+      ],
+      "attempt": ["recordOrigin for R1"],
+      "expect": [
+        "R1 has one origin of its own",
+        "the origin of R2 is unchanged",
+        "the answer is not \"repeated\", and nothing names R2 or T2"
+      ]
+    },
+    {
+      "id": "landing-9",
+      "title": "A landing address of 9 kB with a marker, a click id and a second one",
+      "step": "TADIS05c",
+      "given": [
+        "T1 and T2 each have an account at Meta with a campaign, an ad group and an ad; the ad of T2 has marker m-2222; record R1 of T1 was just made",
+        "https://www.example.com/ with 9,000 characters of query: the marker of the ad of T1 at the front, gclid twice, a gclid of 5,000 characters, broken percent signs"
+      ],
+      "attempt": ["recordOrigin for R1"],
+      "expect": [
+        "one row, nothing thrown",
+        "landing is www.example.com/",
+        "no column holds more than its limit and no part of the query beyond marker, click ids and utm values is stored"
+      ]
+    },
+    {
+      "id": "landing-10",
+      "title": "A person's e-mail address beside the known names of the query",
+      "step": "TADIS05c",
+      "given": [
+        "T1 and T2 each have an account at Meta with a campaign, an ad group and an ad; the ad of T2 has marker m-2222; record R1 of T1 was just made",
+        "https://www.example.com/?gclid=g-5&email=anna@example.com&phone=0701234567&utm_source=meta"
+      ],
+      "attempt": ["recordOrigin for R1 with consent unknown"],
+      "expect": [
+        "the row holds the click id and utm source",
+        "\"anna@example.com\" and \"0701234567\" stand in no column, audit row, event or log line"
+      ]
+    },
+    {
+      "id": "landing-11",
+      "title": "The account handed over is one of T2",
+      "step": "TADIS05c",
+      "given": [
+        "T1 and T2 each have an account at Meta with a campaign, an ad group and an ad; the ad of T2 has marker m-2222; record R1 of T1 was just made"
+      ],
+      "attempt": [
+        "recordOrigin for R1 with ad.accountId = our id of the account of T2, in a change of T1",
+        "the same with an id that nobody has"
+      ],
+      "expect": [
+        "TypeError both times with the same text",
+        "no origin and no count was written",
+        "the text holds neither the address nor a value of the person"
+      ]
+    }
+  ]
+}

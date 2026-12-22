@@ -1,0 +1,1725 @@
+{
+  "group": "page-proof",
+  "cases": [
+    {
+      "id": "page-proof-101",
+      "title": "In the signed time, form confirmed",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-05T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-05T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 4: between signedFrom and until, and the form is read. The ad is not asked for."
+    },
+    {
+      "id": "page-proof-102",
+      "title": "In the signed time, form not confirmed",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a form nobody confirmed, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-05T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, form_not_read"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-05T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": false
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "drop",
+        "why": "form_not_read"
+      },
+      "why": "Rule 4 takes it only when the form is read; that it names our ad does not make the form ours."
+    },
+    {
+      "id": "page-proof-103",
+      "title": "In the signed time, own form, ad not known yet",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad our copy does not know yet"
+      ],
+      "attempt": ["the lead of 2026-03-05T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-05T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "unknown",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 4: in proved time the ad decides nothing, so nothing is held back."
+    },
+    {
+      "id": "page-proof-104",
+      "title": "In the signed time, own form, foreign ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad that is not of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-05T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-05T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "foreign",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 4: the Page was proved to be the tenant's, whoever ran the ad."
+    },
+    {
+      "id": "page-proof-105",
+      "title": "Exactly at signedFrom",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-04T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-04T08:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-04T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-04T08:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 4: \"from signedFrom\" includes the instant itself."
+    },
+    {
+      "id": "page-proof-106",
+      "title": "One second before signedFrom, form confirmed",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-04T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-04T07:59:59.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-04T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-04T07:59:59.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5: no sign-in proved this second, and the form is not ours."
+    },
+    {
+      "id": "page-proof-107",
+      "title": "One second before signedFrom, own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-04T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-04T07:59:59.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-04T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-04T07:59:59.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 5: the person answered this tenant's own advertisement."
+    },
+    {
+      "id": "page-proof-108",
+      "title": "Before signedFrom, own form, ad not known yet",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-04T08:00:00.000Z, until 2026-03-04T08:00:00.000Z",
+        "the lead: our own form, an ad our copy does not know yet"
+      ],
+      "attempt": ["the lead of 2026-03-03T08:00:00.000Z is judged at 2026-03-04T08:30:00.000Z"],
+      "expect": ["hold, ad_unknown"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-04T08:00:00.000Z",
+          "until": "2026-03-04T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-03T08:00:00.000Z",
+      "now": "2026-03-04T08:30:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "unknown",
+      "verdict": {
+        "verdict": "hold",
+        "why": "ad_unknown"
+      },
+      "why": "Rule 5: our form with an ad we do not know yet is held; it is one day old."
+    },
+    {
+      "id": "page-proof-109",
+      "title": "Exactly at until",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 4: \"to until\" includes the instant itself."
+    },
+    {
+      "id": "page-proof-110",
+      "title": "One second after until, form confirmed",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:00:01.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["hold, newer_than_proof"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:00:01.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "hold",
+        "why": "newer_than_proof"
+      },
+      "why": "Rule 6: after until, with a sign-in proof."
+    },
+    {
+      "id": "page-proof-111",
+      "title": "One second after until, own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:00:01.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["hold, newer_than_proof"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:00:01.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "hold",
+        "why": "newer_than_proof"
+      },
+      "why": "Rule 6 speaks of every lead after until while a sign-in proof exists; rule 5 is for the time before it. The next proof covers it."
+    },
+    {
+      "id": "page-proof-112",
+      "title": "One second after until, own form, ad not known yet",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad our copy does not know yet"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:00:01.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["hold, newer_than_proof"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:00:01.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "unknown",
+      "verdict": {
+        "verdict": "hold",
+        "why": "newer_than_proof"
+      },
+      "why": "Rule 6, and not the reason of rule 5: a newer proof is what is missing, not the ad."
+    },
+    {
+      "id": "page-proof-113",
+      "title": "Exactly at from, which is signedFrom too",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-01T08:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-01T08:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 3 drops only what is before from; rule 4 takes it."
+    },
+    {
+      "id": "page-proof-114",
+      "title": "Exactly at from, before signedFrom, own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-04T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-01T08:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-04T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-01T08:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 3 does not touch it; rule 5 takes it."
+    },
+    {
+      "id": "page-proof-115",
+      "title": "One second before from, own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-01T07:59:59.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, before_hold"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-01T07:59:59.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "drop",
+        "why": "before_hold"
+      },
+      "why": "Rule 3 stands before rule 5: before the present hold nothing is taken, not even our own form."
+    },
+    {
+      "id": "page-proof-116",
+      "title": "One second before from, own form, ad not known yet",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-01T08:30:00.000Z",
+        "the lead: our own form, an ad our copy does not know yet"
+      ],
+      "attempt": ["the lead of 2026-03-01T07:59:59.000Z is judged at 2026-03-01T09:00:00.000Z"],
+      "expect": ["drop, before_hold"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-01T08:30:00.000Z"
+        }
+      ],
+      "at": "2026-03-01T07:59:59.000Z",
+      "now": "2026-03-01T09:00:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "unknown",
+      "verdict": {
+        "verdict": "drop",
+        "why": "before_hold"
+      },
+      "why": "Rule 3 stands before rule 5, so it is not held back although it is only an hour old."
+    },
+    {
+      "id": "page-proof-117",
+      "title": "One second before from, staff only",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-01T07:59:59.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, before_hold"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-01T07:59:59.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "drop",
+        "why": "before_hold"
+      },
+      "why": "Rule 3 holds for every kind of proof."
+    },
+    {
+      "id": "page-proof-118",
+      "title": "Exactly 10 minutes in the future",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:15:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["hold, newer_than_proof"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:15:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "hold",
+        "why": "newer_than_proof"
+      },
+      "why": "Rule 2 refuses only what is more than 10 minutes ahead; then rule 6."
+    },
+    {
+      "id": "page-proof-119",
+      "title": "10 minutes and one second in the future",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:15:01.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, clock"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:15:01.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "clock"
+      },
+      "why": "Rule 2, and it is never held back."
+    },
+    {
+      "id": "page-proof-120",
+      "title": "A year in the future, own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2027-03-10T08:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, clock"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2027-03-10T08:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "drop",
+        "why": "clock"
+      },
+      "why": "Rule 2 comes first; holding it back would wait for a year."
+    },
+    {
+      "id": "page-proof-121",
+      "title": "10 minutes and one second in the future, staff only, own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:15:01.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, clock"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:15:01.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "drop",
+        "why": "clock"
+      },
+      "why": "Rule 2 comes before rule 5."
+    },
+    {
+      "id": "page-proof-122",
+      "title": "Exactly 10 minutes in the future, staff only, own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:15:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:15:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Not refused by rule 2; with signedFrom null rule 5 holds for everything since from, and form and ad are ours."
+    },
+    {
+      "id": "page-proof-123",
+      "title": "Staff only, form confirmed, before until",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-05T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-05T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5: with signedFrom null no time is signed, whatever until says."
+    },
+    {
+      "id": "page-proof-124",
+      "title": "Staff only, form confirmed, after until",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:02:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:02:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 6 asks for a sign-in proof; there is none, so nothing is held back for one."
+    },
+    {
+      "id": "page-proof-125",
+      "title": "Staff only, own form and own ad, before until",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-05T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-05T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 5."
+    },
+    {
+      "id": "page-proof-126",
+      "title": "Staff only, own form and own ad, after until",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:02:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:02:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 5: with signedFrom null it holds for everything since from, also after until."
+    },
+    {
+      "id": "page-proof-127",
+      "title": "Staff only, own form, no ad named",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T07:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T07:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5 wants form and ad; no ad is not an ad we may still learn of."
+    },
+    {
+      "id": "page-proof-128",
+      "title": "Staff only, own form, foreign ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad that is not of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-10T07:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T07:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "foreign",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5: somebody else advertised with a copy or a leftover of our form."
+    },
+    {
+      "id": "page-proof-129",
+      "title": "Staff only, form not ours, own ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-10T07:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T07:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5 wants both; the ad alone is not enough."
+    },
+    {
+      "id": "page-proof-130",
+      "title": "Staff only, form not ours, ad not known yet",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, an ad our copy does not know yet"
+      ],
+      "attempt": ["the lead of 2026-03-10T07:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T07:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "unknown",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5: not our form is not taken and not later either, so it is not held for the ad."
+    },
+    {
+      "id": "page-proof-131",
+      "title": "Staff only, own form, ad not known yet, one hour old",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad our copy does not know yet"
+      ],
+      "attempt": ["the lead of 2026-03-10T07:05:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["hold, ad_unknown"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T07:05:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "unknown",
+      "verdict": {
+        "verdict": "hold",
+        "why": "ad_unknown"
+      },
+      "why": "Rule 5: held, and the structure is read again."
+    },
+    {
+      "id": "page-proof-132",
+      "title": "Own form, ad not known for exactly 7 days",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad our copy does not know yet"
+      ],
+      "attempt": ["the lead of 2026-03-03T08:05:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["hold, ad_unknown"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-03T08:05:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "unknown",
+      "verdict": {
+        "verdict": "hold",
+        "why": "ad_unknown"
+      },
+      "why": "Rule 5: \"at most 7 days\"; exactly 7 days is not more."
+    },
+    {
+      "id": "page-proof-133",
+      "title": "Own form, ad not known for 7 days and one second",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad our copy does not know yet"
+      ],
+      "attempt": ["the lead of 2026-03-03T08:04:59.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-03T08:04:59.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "unknown",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5: held for at most 7 days, then it is not known as ours."
+    },
+    {
+      "id": "page-proof-134",
+      "title": "A break of exactly 48 hours between two proofs",
+      "step": "TADIS10a",
+      "given": [
+        "signed proofs of 2026-03-01T08:00:00Z to 2026-03-05T08:00:00Z, the next exactly 48 hours later, 2026-03-07T08:00:00Z",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-07T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-06T08:00:00.000Z is judged at 2026-03-07T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-07T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-06T08:00:00.000Z",
+      "now": "2026-03-07T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "A gap is more than 48 hours; 48 hours is none, so signedFrom stays and rule 4 takes it."
+    },
+    {
+      "id": "page-proof-135",
+      "title": "A break of 48 hours and one second between two proofs",
+      "step": "TADIS10a",
+      "given": [
+        "signed proofs of 2026-03-01T08:00:00Z to 2026-03-05T08:00:00Z, the next 48 hours and one second later, 2026-03-07T08:00:01Z",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-07T08:00:01.000Z, until 2026-03-07T08:00:01.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-06T08:00:00.000Z is judged at 2026-03-07T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-07T08:00:01.000Z",
+          "until": "2026-03-07T08:00:01.000Z"
+        }
+      ],
+      "at": "2026-03-06T08:00:00.000Z",
+      "now": "2026-03-07T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "More than 48 hours is a gap: signedFrom begins anew, the lead lies before it, rule 5 does not take a form that is not ours."
+    },
+    {
+      "id": "page-proof-136",
+      "title": "The same break, own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "signed proofs until 2026-03-05T08:00:00Z, the next 48 hours and one second later",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-07T08:00:01.000Z, until 2026-03-07T08:00:01.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-06T08:00:00.000Z is judged at 2026-03-07T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-07T08:00:01.000Z",
+          "until": "2026-03-07T08:00:01.000Z"
+        }
+      ],
+      "at": "2026-03-06T08:00:00.000Z",
+      "now": "2026-03-07T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 5: the gap does not hurt an answer to the tenant's own advertisement."
+    },
+    {
+      "id": "page-proof-137",
+      "title": "One complete list lacked the Page, the next had it an hour later",
+      "step": "TADIS10a",
+      "given": [
+        "signed until 2026-03-05T06:00:00Z; the complete list of 08:00:00Z lacks the Page, that of 09:00:00Z has it",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-05T09:00:00.000Z, until 2026-03-05T09:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-05T08:30:00.000Z is judged at 2026-03-05T09:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-05T09:00:00.000Z",
+          "until": "2026-03-05T09:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-05T08:30:00.000Z",
+      "now": "2026-03-05T09:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "A complete list without the Page is a gap however short it is: signedFrom is 09:00."
+    },
+    {
+      "id": "page-proof-138",
+      "title": "Staff vouched, sold on day 10, back on day 30, sign-in on day 35: a lead of day 20",
+      "step": "TADIS10a",
+      "given": [
+        "day 0 is 2026-03-01; staff vouched on day 0; nobody signed in before day 35, 2026-04-05T08:00:00Z",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-04-05T08:00:00.000Z, until 2026-04-05T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-21T12:00:00.000Z is judged at 2026-04-05T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-04-05T08:00:00.000Z",
+          "until": "2026-04-05T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-21T12:00:00.000Z",
+      "now": "2026-04-05T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5: a later sign-in never proves the time before it, and the form is not ours."
+    },
+    {
+      "id": "page-proof-139",
+      "title": "The same history, a lead of day 5 when the Page was still the tenant's",
+      "step": "TADIS10a",
+      "given": [
+        "day 0 is 2026-03-01; staff vouched on day 0; nobody signed in before day 35",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-04-05T08:00:00.000Z, until 2026-04-05T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-06T12:00:00.000Z is judged at 2026-04-05T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-04-05T08:00:00.000Z",
+          "until": "2026-04-05T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-06T12:00:00.000Z",
+      "now": "2026-04-05T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5: it was the tenant's, but nobody can tell this day from day 20."
+    },
+    {
+      "id": "page-proof-140",
+      "title": "The same history, a lead of day 20 of our own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "day 0 is 2026-03-01; staff vouched on day 0; nobody signed in before day 35",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-04-05T08:00:00.000Z, until 2026-04-05T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-21T12:00:00.000Z is judged at 2026-04-05T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-04-05T08:00:00.000Z",
+          "until": "2026-04-05T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-21T12:00:00.000Z",
+      "now": "2026-04-05T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 5: whoever had the Page, the person answered this tenant's own advertisement."
+    },
+    {
+      "id": "page-proof-141",
+      "title": "40 days without a sign-in, form confirmed",
+      "step": "TADIS10a",
+      "given": [
+        "the sign-in of 2026-03-02T08:00:00Z is followed by that of 2026-04-11T08:00:00Z",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-04-11T08:00:00.000Z, until 2026-04-11T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-15T12:00:00.000Z is judged at 2026-04-11T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-04-11T08:00:00.000Z",
+          "until": "2026-04-11T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-15T12:00:00.000Z",
+      "now": "2026-04-11T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5: the 40 days are a gap; signedFrom begins with the new sign-in."
+    },
+    {
+      "id": "page-proof-142",
+      "title": "40 days without a sign-in, own form, ad never found",
+      "step": "TADIS10a",
+      "given": [
+        "the sign-in of 2026-03-02T08:00:00Z is followed by that of 2026-04-11T08:00:00Z",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-04-11T08:00:00.000Z, until 2026-04-11T08:00:00.000Z",
+        "the lead: our own form, an ad our copy does not know yet"
+      ],
+      "attempt": ["the lead of 2026-03-15T12:00:00.000Z is judged at 2026-04-11T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-04-11T08:00:00.000Z",
+          "until": "2026-04-11T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-15T12:00:00.000Z",
+      "now": "2026-04-11T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "unknown",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Rule 5: held for at most 7 days from the lead's own time, and it is 26 days old."
+    },
+    {
+      "id": "page-proof-143",
+      "title": "Back at the tenant a month after it was given up",
+      "step": "TADIS10a",
+      "given": [
+        "given up as lost at 2026-03-10T10:00:00Z, named anew at 2026-04-10T10:00:00Z",
+        "T1 has a proof from 2026-04-10T10:00:00.000Z, signed since 2026-04-10T10:00:00.000Z, until 2026-04-10T10:30:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-20T12:00:00.000Z is judged at 2026-04-10T10:31:00.000Z"],
+      "expect": ["drop, before_hold"],
+      "proofs": [
+        {
+          "from": "2026-04-10T10:00:00.000Z",
+          "signedFrom": "2026-04-10T10:00:00.000Z",
+          "until": "2026-04-10T10:30:00.000Z"
+        }
+      ],
+      "at": "2026-03-20T12:00:00.000Z",
+      "now": "2026-04-10T10:31:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "drop",
+        "why": "before_hold"
+      },
+      "why": "Rule 3: after a loss a new hold begins, and nothing from before it is taken."
+    },
+    {
+      "id": "page-proof-144",
+      "title": "Staff vouched first, the tenant signed in later, a lead after that",
+      "step": "TADIS10a",
+      "given": [
+        "staff vouched on 2026-03-01T08:00:00Z, the first sign-in proof is of 2026-03-05T08:00:00Z",
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-05T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-05T09:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-05T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-05T09:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 4: from signedFrom on the later sign-in counts in full; this lead must not be lost."
+    },
+    {
+      "id": "page-proof-145",
+      "title": "Two accounts on one Page: only the first chain covers the time",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-05T08:00:00.000Z; and a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-08T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-04T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-05T08:00:00.000Z"
+        },
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-08T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-04T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "A time counts as signed when either chain covers it."
+    },
+    {
+      "id": "page-proof-146",
+      "title": "Two accounts on one Page: only the second chain covers the time",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-08T08:00:00.000Z, until 2026-03-10T08:00:00.000Z; and a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-05T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-04T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-08T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        },
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-05T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-04T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "The same with the order turned round: the order of the proofs decides nothing."
+    },
+    {
+      "id": "page-proof-147",
+      "title": "Two accounts on one Page: the time lies between the two chains",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-05T08:00:00.000Z; and a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-08T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-06T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-05T08:00:00.000Z"
+        },
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-08T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-06T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Neither chain covers it. It is after the until of the first but not after every until, so it is a gap and not a lead newer than the proof."
+    },
+    {
+      "id": "page-proof-148",
+      "title": "Two accounts on one Page: between the two chains, own form and own ad",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-05T08:00:00.000Z; and a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-08T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-06T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-05T08:00:00.000Z"
+        },
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-08T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-06T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 5."
+    },
+    {
+      "id": "page-proof-149",
+      "title": "Two accounts on one Page: after both",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T07:00:00.000Z; and a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-02T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:00:01.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["hold, newer_than_proof"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T07:00:00.000Z"
+        },
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-02T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:00:01.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "hold",
+        "why": "newer_than_proof"
+      },
+      "why": "Rule 6: after every until, and a sign-in proof exists."
+    },
+    {
+      "id": "page-proof-150",
+      "title": "Two accounts on one Page: before the from of one only",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z; and a proof from 2026-03-06T08:00:00.000Z, signed since 2026-03-06T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-03T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        },
+        {
+          "from": "2026-03-06T08:00:00.000Z",
+          "signedFrom": "2026-03-06T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-03T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Rule 3 drops only what is before every from; the first chain covers it."
+    },
+    {
+      "id": "page-proof-151",
+      "title": "Two accounts on one Page: before the from of both",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z; and a proof from 2026-03-06T08:00:00.000Z, signed since 2026-03-06T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: our own form, an ad of this tenant"
+      ],
+      "attempt": ["the lead of 2026-03-01T07:59:59.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, before_hold"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        },
+        {
+          "from": "2026-03-06T08:00:00.000Z",
+          "signedFrom": "2026-03-06T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-01T07:59:59.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": true,
+        "reading": true
+      },
+      "ad": "ours",
+      "verdict": {
+        "verdict": "drop",
+        "why": "before_hold"
+      },
+      "why": "Rule 3: before every from."
+    },
+    {
+      "id": "page-proof-152",
+      "title": "Two accounts on one Page: staff vouched for one, the other is signed",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z; and a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-04T08:00:00.000Z, until 2026-03-10T07:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-03T12:00:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        },
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-04T08:00:00.000Z",
+          "until": "2026-03-10T07:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-03T12:00:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "Before the signed chain; the word of staff proves no time."
+    },
+    {
+      "id": "page-proof-153",
+      "title": "Two accounts on one Page: after the signed chain, before the until of staff",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z; and a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-04T08:00:00.000Z, until 2026-03-10T07:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T07:30:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["hold, newer_than_proof"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        },
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-04T08:00:00.000Z",
+          "until": "2026-03-10T07:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T07:30:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "hold",
+        "why": "newer_than_proof"
+      },
+      "why": "The signed chain is judged as if it stood alone: the lead is after its until, rule 6 holds it back. The until of staff signs nothing, so it cannot make this a gap; dropping it would lose a lead that the next sign-in proof covers."
+    },
+    {
+      "id": "page-proof-154",
+      "title": "Two accounts on one Page: staff vouched for both",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T08:00:00.000Z; and a proof from 2026-03-02T08:00:00.000Z, vouched for by staff only (signedFrom null), until 2026-03-10T07:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T07:30:00.000Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["drop, not_ours"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T08:00:00.000Z"
+        },
+        {
+          "from": "2026-03-02T08:00:00.000Z",
+          "signedFrom": null,
+          "until": "2026-03-10T07:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T07:30:00.000Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "drop",
+        "why": "not_ours"
+      },
+      "why": "No sign-in proof at all, so rule 5 alone."
+    },
+    {
+      "id": "page-proof-155",
+      "title": "An instant written without milliseconds, equal to until",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-10T08:00:00Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-10T08:00:00Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Instants are compared as times. As text \"…00Z\" sorts after \"…00.000Z\" and the lead would be held back."
+    },
+    {
+      "id": "page-proof-156",
+      "title": "An instant written without milliseconds, equal to from",
+      "step": "TADIS10a",
+      "given": [
+        "T1 has a proof from 2026-03-01T08:00:00.000Z, signed since 2026-03-01T08:00:00.000Z, until 2026-03-10T08:00:00.000Z",
+        "the lead: a confirmed form that is not ours, no ad named"
+      ],
+      "attempt": ["the lead of 2026-03-01T08:00:00Z is judged at 2026-03-10T08:05:00.000Z"],
+      "expect": ["take"],
+      "proofs": [
+        {
+          "from": "2026-03-01T08:00:00.000Z",
+          "signedFrom": "2026-03-01T08:00:00.000Z",
+          "until": "2026-03-10T08:00:00.000Z"
+        }
+      ],
+      "at": "2026-03-01T08:00:00Z",
+      "now": "2026-03-10T08:05:00.000Z",
+      "form": {
+        "ours": false,
+        "reading": true
+      },
+      "ad": "none",
+      "verdict": {
+        "verdict": "take"
+      },
+      "why": "Compared as times it is not before from and lies at signedFrom."
+    }
+  ]
+}
