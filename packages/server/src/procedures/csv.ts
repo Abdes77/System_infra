@@ -27,6 +27,7 @@ import { commitChange, ForbiddenError, type TenantDb, ValidationError } from '@e
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import {
+  applyDefaults,
   type FieldDef,
   type Money,
   NotFoundError,
@@ -310,7 +311,9 @@ export const csvProcedures = {
       const keyOf = fieldKeys(type);
       const locked = lockedFields(rule);
       const entities = await importEntities(ctx.db, type, columns, locked, input.dryRun);
-      const dry = input.dryRun ? { rule, locked, entities } : undefined;
+      const formulas = { schema: ctx.schema, now: () => new Date(), actor: ctx.actor };
+      const defaults = (values: Record<string, unknown>) => applyDefaults(formulas, type, values);
+      const dry = input.dryRun ? { rule, locked, entities, defaults } : undefined;
       let created = 0;
       let updated = 0;
       for (const [index, cells] of body.entries()) {

@@ -311,7 +311,8 @@ const entityIndex = (entities: readonly LegalEntity[]): EntityIndex => ({
 /**
  * The legal entities an import needs, read once through the tenant's own handle: when the file has a
  * `legalEntity` column the importer may write, and for a dry run also when the type has a
- * `required` one, which the store would fill with the default entity. Else `null`, nothing read.
+ * `required` one, which the store would fill with the default entity, or an open one with a default
+ * formula, whose result the store would check. Else `null`, nothing read.
  */
 export async function importEntities(
   db: TenantDb,
@@ -323,7 +324,13 @@ export async function importEntities(
   const inFile = columns.some(
     (c) => c !== null && c !== 'id' && c.field.type === 'legalEntity' && !locked.has(c.field.id),
   );
-  const filled = dryRun && type.fields.some((f) => f.type === 'legalEntity' && f.required);
+  const filled =
+    dryRun &&
+    type.fields.some(
+      (f) =>
+        f.type === 'legalEntity' &&
+        (f.required || (f.defaultValue !== undefined && !locked.has(f.id))),
+    );
   return inFile || filled ? entityIndex(await listEntities(db)) : null;
 }
 
@@ -385,6 +392,8 @@ export interface DryRow {
   locked: ReadonlySet<string>;
   /** What `importEntities` read, when the import needs it. */
   entities?: EntityIndex | null | undefined;
+  /** The values with the type's default formulas applied, as the store's `create` applies them. */
+  defaults?: ((values: Record<string, unknown>) => Record<string, unknown>) | undefined;
 }
 
 /** What `dryCheck` needs to answer for `legalEntity` fields as the store does. */
@@ -392,6 +401,8 @@ export interface DryEntities {
   index: EntityIndex;
   /** The values of the record an update would change. */
   stored?: Readonly<Record<string, unknown>> | undefined;
+  /** See `DryRow`. */
+  defaults?: DryRow['defaults'];
 }
 
 /**
@@ -412,7 +423,7 @@ export async function writeRow(
   const command = options.commandId !== undefined ? { commandId: options.commandId } : {};
   const existing = mode === 'upsert' && id !== undefined ? await store.get(type.id, id) : null;
   if (options.dry) {
-    const { rule, locked, entities } = options.dry;
+    const { rule, locked, entities, defaults } = options.dry;
     dryCheck(
       type,
       rule,
@@ -420,7 +431,7 @@ export async function writeRow(
       existing !== null,
       id,
       values,
-      entities ? { index: entities, stored: existing?.values } : undefined,
+      entities ? { index: entities, stored: existing?.values, defaults } : undefined,
     );
   } else if (existing) {
     await store.update(type.id, existing.id, {
@@ -502,11 +513,13 @@ export async function rowsToCreate(
  * What a dry run can tell without writing: the permissions that do not depend on a record, and
  * the validation of the values exactly as the store applies it (locked fields dropped first, and
  * the value of a field with `autoNumber`, which the store gives and never requires of the caller:
- * records.md §6.8). With `entities`, the `legalEntity` fields as the store treats them too: on a
- * create an empty `required` one gets the default entity, a locked one the store cannot give
- * refuses the row without naming it, and an archived entity that is newly set is
- * `archived_entity`. Conditions on a record (own records only) are judged by the store on the
- * real run.
+ * records.md §6.8). A locked `required` field that the store cannot give refuses a create as
+ * forbidden, before validation and without naming the field (permissions.md §4.2): the importer
+ * may not even see it. With `entities`, the `legalEntity` fields as the store treats them too: on a
+ * create an open one without a value gets the result of its default formula, an empty `required`
+ * one the default entity, and an entity newly set must be one of the tenant's (`unknown_entity`)
+ * that is live (`archived_entity`). Default formulas of other field types are not evaluated.
+ * Conditions on a record (own records only) are judged by the store on the real run.
  */
 export function dryCheck(
   type: RecordTypeDef,
@@ -524,15 +537,24 @@ export function dryCheck(
     Object.fromEntries(Object.entries(values).filter(([f]) => !locked.has(f))),
   );
   const entityFields = type.fields.filter((f) => f.type === 'legalEntity');
-  if (entities && !exists) {
-    const { defaultId } = entities.index;
-    for (const field of entityFields.filter((f) => f.required)) {
-      // records.md §6.8: the store gives a locked one only from the default entity, and never
-      // to a field with a default formula.
-      if (locked.has(field.id) && (defaultId === null || field.defaultValue !== undefined)) {
-        throw new ForbiddenError();
+  if (!exists) {
+    const defaultId = entities?.index.defaultId ?? null;
+    // records.md §6.8: the store gives a locked `legalEntity` field only from the default entity,
+    // and never one with a default formula. Any other locked field it would have to be sent.
+    const given = (f: FieldDef) =>
+      f.type === 'legalEntity' && f.defaultValue === undefined && defaultId !== null;
+    const mustGive = withoutNumberedRequired(type).fields;
+    if (mustGive.some((f) => f.required && locked.has(f.id) && !given(f))) {
+      throw new ForbiddenError();
+    }
+    const defaulted = entities?.defaults?.(open) ?? open;
+    for (const field of entityFields) {
+      if (!locked.has(field.id) && Object.hasOwn(defaulted, field.id)) {
+        open[field.id] = defaulted[field.id];
       }
-      if (defaultId !== null && (open[field.id] ?? null) === null) open[field.id] = defaultId;
+      const value = open[field.id] ?? null;
+      const empty = value === null || (typeof value === 'string' && value.trim() === '');
+      if (field.required && defaultId !== null && empty) open[field.id] = defaultId;
     }
   }
   const result = validateValues(exists ? type : withoutNumberedRequired(type), open, action);
@@ -541,13 +563,12 @@ export function dryCheck(
     throw new ValidationError([{ path: 'id', code: 'invalid_id' }]);
   }
   if (!entities) return;
-  const archived = entityFields.flatMap((field) => {
+  const refused = entityFields.flatMap((field) => {
     const value = result.values[field.id];
     if (typeof value !== 'string' || entities.stored?.[field.id] === value) return [];
     const entity = entities.index.byId.get(value);
-    return entity && entity.archivedAt !== null
-      ? [{ path: field.id, code: 'archived_entity' }]
-      : [];
+    if (entity === undefined) return [{ path: field.id, code: 'unknown_entity' }];
+    return entity.archivedAt !== null ? [{ path: field.id, code: 'archived_entity' }] : [];
   });
-  if (archived.length > 0) throw new ValidationError(archived);
+  if (refused.length > 0) throw new ValidationError(refused);
 }

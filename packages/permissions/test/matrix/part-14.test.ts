@@ -8,11 +8,16 @@
 // it is new), and their own cases below. Case 2 (T14ES10, its own describe at the end, with a
 // workspace of its own): `records.totals` with `convert` over a money field hidden for a role, a
 // row rule and the currencies `conversion.rates` names; the `not_available` row of case 1 is in
-// case 1's describe. Two workspaces on the CRM template: `granted`, with every
+// case 1's describe. Cases 3 to 5 (T14FS05, each its own describe with workspaces of its own): the
+// field type `legalEntity` under hidden and read-only modes, the default entity a creator who may
+// not write the field gets, and a row rule on the field.
+//
+// Two workspaces on the CRM template (case 1): `granted`, with every
 // key of `PART_14_KEYS` on through an override, and `bare`, with none of them (they are in no
 // plan). Each has a default legal entity. The server's test helpers are imported by relative path.
 import type { ConfigObject } from '@erp/config';
-import { withConn } from '@erp/db/testing';
+import { newId } from '@erp/db/id';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { ensureDefaultEntity } from '@erp/records/entities';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -20,10 +25,12 @@ import { testApp } from '../../../server/src/testing.ts';
 import {
   AMOUNT,
   answer,
+  COMPANY,
   crmWorkspace,
   DEAL,
   type Member,
   NAME,
+  objectOf,
   PROBABILITY,
   ROLE_NAMES,
   STAGE,
@@ -466,5 +473,517 @@ describe('part 14 K2 case 2: converted totals under hidden fields and row rules'
         }
       }
     }
+  });
+});
+
+// ---------- cases 3 to 5: the field type `legalEntity` ----------
+
+interface Rec {
+  id: string;
+  version: number;
+  values: Record<string, unknown>;
+}
+interface Refusal {
+  code?: string;
+  data?: { issues?: { path: string; code: string }[] };
+}
+
+/** A field of the tenant's own; a `legalEntity` field unless `body` says otherwise. */
+const fieldOn = (typeId: string, id: string, key: string, body: object = {}): ConfigObject =>
+  ({
+    id,
+    kind: 'field',
+    key,
+    rev: 1,
+    body: { typeId, name: { en: key }, order: 500, type: 'legalEntity', ...body },
+  }) as ConfigObject;
+/** A role with these rules by record type. */
+const roleWith = (id: string, key: string, rules: Record<string, object>): ConfigObject =>
+  ({
+    id,
+    kind: 'role',
+    key,
+    rev: 1,
+    body: { name: { en: key }, grants: {}, rules },
+  }) as ConfigObject;
+const may = { read: { allow: true }, create: { allow: true }, update: { allow: true } };
+
+/** Adds a live entity to a workspace, past the API: the feature `money.entities` may be off. */
+async function addEntity(ws: Workspace, code: string, id: string = newId()): Promise<string> {
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+    await c.query(
+      `insert into tenant.legal_entities (tenant_id, id, code, name, base_currency)
+       values ($1::uuid, $2::uuid, $3, $3, 'EUR')`,
+      [ws.tenantId, id, code],
+    );
+    await c.query('commit');
+  });
+  return id;
+}
+/** The members `sales` and `viewer` of `ws` with one role each, before their first call. */
+async function giveRoles(ws: Workspace, sales: string, viewer: string): Promise<void> {
+  await setUserRoles(ws.db, seedActor, ws.members.sales.userId, [sales]);
+  await setUserRoles(ws.db, seedActor, ws.members.viewer.userId, [viewer]);
+}
+const callIn = <T>(ws: Workspace, m: Member, path: string, input: unknown) =>
+  answer<T>(app.as(m.session, ws.host).call(path, input));
+const okIn = async <T>(ws: Workspace, m: Member, path: string, input: unknown): Promise<T> => {
+  const res = await callIn<T>(ws, m, path, input);
+  expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
+  return res.data;
+};
+/** The deal as the admin, who sees every field and record, reads it. */
+const asAdmin = (ws: Workspace, id: string, typeId = DEAL) =>
+  okIn<Rec | null>(ws, ws.members.admin, 'records.get', { typeId, id });
+/** How many records of a type there are, as the admin counts them. */
+const countIn = async (ws: Workspace, typeId = DEAL): Promise<unknown> =>
+  (
+    await okIn<{ groups: { values: unknown[] }[] }>(ws, ws.members.admin, 'records.totals', {
+      typeId,
+      measures: [{ fn: 'count' }],
+    })
+  ).groups[0]?.values[0];
+const expr = (root: object) => ({ v: 1, root });
+
+describe('part 14 K2 case 3: a hidden and a read-only legalEntity field', () => {
+  const ENTITY = newId();
+  /** A second hidden field of the same role, of a type that filters and groups the same way. */
+  const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
+  const [HIDDEN_ROLE, READONLY_ROLE] = [newId(), newId()];
+  let ws: K2Workspace;
+  let hidden: Member;
+  let readonly: Member;
+  let second = '';
+
+  beforeAll(async () => {
+    // `money.entities` stays off here: the field works without it (design D14).
+    ws = await workspace(false, [
+      fieldOn(DEAL, ENTITY, 'x_entity'),
+      roleWith(HIDDEN_ROLE, 'x_entity_hidden', {
+        [DEAL]: { ...may, fields: { [ENTITY]: 'hidden', [DEAL_COMPANY]: 'hidden' } },
+      }),
+      roleWith(READONLY_ROLE, 'x_entity_ro', {
+        [DEAL]: { ...may, fields: { [ENTITY]: 'readonly', [PROBABILITY]: 'readonly' } },
+      }),
+    ]);
+    await grantTenantFeature(ws.tenantId, 'records.csv');
+    await grantTenantFeature(ws.tenantId, 'records.history');
+    await giveRoles(ws, HIDDEN_ROLE, READONLY_ROLE);
+    hidden = ws.members.sales;
+    readonly = ws.members.viewer;
+    second = await addEntity(ws, 'SECOND');
+  }, 180_000);
+
+  const deal = (values: Record<string, unknown> = {}) =>
+    okIn<Rec>(ws, ws.members.admin, 'records.create', {
+      typeId: DEAL,
+      values: { [NAME]: 'K2C3', [STAGE]: 'lead', ...values },
+    });
+
+  it('part 14 K2 case 3: the feature money.entities is off in this workspace, and the field works', async () => {
+    const list = await callIn<Refusal>(ws, ws.members.admin, 'money.entities.list', undefined);
+    expect([list.status, list.data.code]).toEqual([404, 'NOT_FOUND']);
+    expect((await deal({ [ENTITY]: second })).values[ENTITY]).toBe(second);
+  });
+
+  it('part 14 K2 case 3: a hidden field is absent from get, list, history and the CSV export', async () => {
+    const { id } = await deal({ [ENTITY]: second });
+    const { rows } = await okIn<{ rows: Rec[] }>(ws, hidden, 'records.list', { typeId: DEAL });
+    const answers: Record<string, unknown> = {
+      get: await okIn<Rec>(ws, hidden, 'records.get', { typeId: DEAL, id }),
+      list: rows.filter((r) => r.id === id),
+      history: await okIn(ws, hidden, 'records.history', { typeId: DEAL, id }),
+      csv: await okIn(ws, hidden, 'records.exportCsv', { typeId: DEAL }),
+      // The answer of a save, too.
+      update: await okIn(ws, hidden, 'records.update', {
+        typeId: DEAL,
+        id,
+        expectedVersion: 1,
+        values: { [NAME]: 'K2C3 renamed' },
+      }),
+    };
+    expect(answers.list).toHaveLength(1);
+    for (const [what, data] of Object.entries(answers)) {
+      const text = JSON.stringify(data);
+      expect(text, `${what} holds the record`).toContain('K2C3');
+      for (const secret of [ENTITY, second, 'x_entity', 'SECOND']) {
+        expect(text, `${what} names ${secret}`).not.toContain(secret);
+      }
+    }
+    // The controls: the admin's answers hold the value, and the hidden user's save left it.
+    const own = await okIn<{ csv: string }>(ws, ws.members.admin, 'records.exportCsv', {
+      typeId: DEAL,
+    });
+    expect(own.csv).toContain('x_entity');
+    expect(own.csv).toContain('SECOND');
+    expect((await asAdmin(ws, id))?.values[ENTITY]).toBe(second);
+  });
+
+  it('part 14 K2 case 3: a filter, a sort, a groupBy and a thenBy on a hidden field are refused as on any hidden field', async () => {
+    await deal({ [ENTITY]: second });
+    const count = [{ fn: 'count' }];
+    const queries: [string, string, (field: string) => object][] = [
+      [
+        'filter eq',
+        'records.list',
+        (field) => ({ filter: expr({ op: 'eq', left: { field }, right: { value: second } }) }),
+      ],
+      [
+        'filter in',
+        'records.list',
+        (field) => ({ filter: expr({ op: 'in', left: { field }, right: [{ value: second }] }) }),
+      ],
+      [
+        'filter empty',
+        'records.exportCsv',
+        (field) => ({ filter: expr({ op: 'empty', arg: { field } }) }),
+      ],
+      ['sort', 'records.list', (field) => ({ sort: [{ field, dir: 'asc' }] })],
+      ['groupBy', 'records.totals', (field) => ({ measures: count, groupBy: { field } })],
+      [
+        'thenBy',
+        'records.totals',
+        (field) => ({ measures: count, groupBy: { field: STAGE }, thenBy: { field } }),
+      ],
+      [
+        'filter of a total',
+        'records.totals',
+        (field) => ({
+          measures: count,
+          filter: expr({ op: 'eq', left: { field }, right: { value: second } }),
+        }),
+      ],
+    ];
+    for (const [what, path, query] of queries) {
+      const ask = (m: Member, field: string) =>
+        callIn<Refusal>(ws, m, path, { typeId: DEAL, ...query(field) });
+      const refused = await ask(hidden, ENTITY);
+      expect(refused.status, `${what} ${JSON.stringify(refused.data)}`).toBe(422);
+      expect(
+        refused.data.data?.issues?.map((i) => i.code),
+        what,
+      ).toEqual(['unknown_field']);
+      // Word for word the answer for another hidden field, and for a field that does not exist.
+      expect(await ask(hidden, DEAL_COMPANY), what).toEqual(refused);
+      expect(await ask(hidden, newId()), what).toEqual(refused);
+      // The control: who sees the field is answered (an id has no order, so no sort).
+      if (what !== 'sort') expect((await ask(readonly, ENTITY)).status, what).toBe(200);
+    }
+  });
+
+  it('part 14 K2 case 3: a value sent for a read-only field is dropped as for any read-only field, and the value stays readable', async () => {
+    // Values that would be refused in a field the caller may write are not even validated.
+    for (const sent of [second, newId(), 'no id', 7, null]) {
+      const values = { [NAME]: 'K2C3 ro', [STAGE]: 'lead', [ENTITY]: sent, [PROBABILITY]: sent };
+      const made = await okIn<Rec>(ws, readonly, 'records.create', { typeId: DEAL, values });
+      expect(Object.keys(made.values).sort(), String(sent)).toEqual([NAME, STAGE].sort());
+
+      const stored = await deal({ [ENTITY]: ws.entityId, [PROBABILITY]: 30 });
+      const next = await okIn<Rec>(ws, readonly, 'records.update', {
+        typeId: DEAL,
+        id: stored.id,
+        expectedVersion: 1,
+        values: { [ENTITY]: sent, [PROBABILITY]: sent },
+      });
+      expect(next, String(sent)).toMatchObject({
+        version: 2,
+        values: { [ENTITY]: ws.entityId, [PROBABILITY]: 30 },
+      });
+      expect((await asAdmin(ws, stored.id))?.values).toEqual(stored.values);
+    }
+    const { id } = await deal({ [ENTITY]: second });
+    const got = await okIn<Rec>(ws, readonly, 'records.get', { typeId: DEAL, id });
+    expect(got.values[ENTITY]).toBe(second);
+    const { rows } = await okIn<{ rows: Rec[] }>(ws, readonly, 'records.list', {
+      typeId: DEAL,
+      filter: expr({ op: 'eq', left: { field: ENTITY }, right: { value: second } }),
+    });
+    expect(rows.find((r) => r.id === id)?.values[ENTITY]).toBe(second);
+  });
+});
+
+describe('part 14 K2 case 4: a required legalEntity field the creator may not write', () => {
+  /** On `deal`: `required`, without a formula. On `company`: one whose formula reads `x_picked`. */
+  const [REQUIRED, PICKED, FORMULA] = [newId(), newId(), newId()];
+  const [HIDDEN_ROLE, READONLY_ROLE, NAMELESS_ROLE] = [newId(), newId(), newId()];
+  const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+  const locks = (mode: 'hidden' | 'readonly') => ({
+    [DEAL]: { ...may, fields: { [REQUIRED]: mode } },
+    [COMPANY]: { ...may, fields: { [FORMULA]: mode } },
+  });
+  const extra: ConfigObject[] = [
+    fieldOn(DEAL, REQUIRED, 'x_billing', { required: true }),
+    fieldOn(COMPANY, PICKED, 'x_picked', { type: 'user' }),
+    fieldOn(COMPANY, FORMULA, 'x_issuer', {
+      required: true,
+      defaultValue: { formula: 'x_picked' },
+    }),
+    roleWith(HIDDEN_ROLE, 'x_billing_hidden', locks('hidden')),
+    roleWith(READONLY_ROLE, 'x_billing_ro', locks('readonly')),
+    roleWith(NAMELESS_ROLE, 'x_billing_nameless', {
+      [DEAL]: { ...may, fields: { [REQUIRED]: 'hidden', [NAME]: 'readonly' } },
+    }),
+  ];
+  let ws: K2Workspace;
+  /** The same configuration in a tenant without any legal entity. */
+  let none: Workspace;
+  let second = '';
+  const lockedMembers = (w: Workspace) =>
+    [
+      ['hidden', w.members.sales],
+      ['readonly', w.members.viewer],
+    ] as const;
+
+  beforeAll(async () => {
+    [ws, none] = await Promise.all([workspace(true, extra), crmWorkspace('standard', extra)]);
+    for (const w of [ws, none]) await giveRoles(w, HIDDEN_ROLE, READONLY_ROLE);
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, [NAMELESS_ROLE]);
+    second = await addEntity(ws, 'SECOND');
+  }, 180_000);
+
+  const create = (
+    w: Workspace,
+    m: Member,
+    values: Record<string, unknown>,
+    typeId: string = DEAL,
+  ) =>
+    callIn<Rec & Refusal>(w, m, 'records.create', {
+      typeId,
+      values: typeId === DEAL ? { [NAME]: 'K2C4', [STAGE]: 'lead', ...values } : values,
+    });
+
+  it("part 14 K2 case 4: the record gets the default entity, whatever the creator sent, and a hidden field is not in the creator's answer", async () => {
+    for (const [mode, m] of lockedMembers(ws)) {
+      for (const sent of [undefined, second, newId(), 'no id', null]) {
+        const what = `${mode} ${String(sent)}`;
+        const made = await create(ws, m, sent === undefined ? {} : { [REQUIRED]: sent });
+        expect(made.status, `${what} ${JSON.stringify(made.data)}`).toBe(200);
+        if (mode === 'hidden') {
+          const text = JSON.stringify(made.data);
+          for (const secret of [REQUIRED, ws.entityId, second]) {
+            expect(text, what).not.toContain(secret);
+          }
+        } else expect(made.data.values[REQUIRED], what).toBe(ws.entityId);
+        expect((await asAdmin(ws, made.data.id))?.values[REQUIRED], what).toBe(ws.entityId);
+      }
+    }
+    // The control: who may write the field chooses.
+    const own = await create(ws, ws.members.admin, { [REQUIRED]: second });
+    expect(own.data.values[REQUIRED]).toBe(second);
+  });
+
+  it('part 14 K2 case 4: a field whose default formula reads a sent field refuses the create, so the caller cannot choose the entity', async () => {
+    const before = await countIn(ws, COMPANY);
+    const refusals: unknown[] = [];
+    for (const [mode, m] of lockedMembers(ws)) {
+      for (const values of [
+        { [PICKED]: second },
+        { [PICKED]: ws.entityId },
+        { [PICKED]: newId() },
+        {},
+      ]) {
+        const res = await create(ws, m, { [COMPANY_NAME]: 'K2C4', ...values }, COMPANY);
+        expect([res.status, res.data.code], `${mode} ${JSON.stringify(values)}`).toEqual([
+          403,
+          'FORBIDDEN',
+        ]);
+        expect(JSON.stringify(res.data)).not.toContain(FORMULA);
+        refusals.push(res.data);
+      }
+    }
+    // One answer for all of them: it tells nothing of the entity that was picked.
+    for (const refusal of refusals) expect(refusal).toEqual(refusals[0]);
+    expect(await countIn(ws, COMPANY)).toBe(before);
+    // The control: for who may write the field the formula is a default as any other.
+    const own = await create(
+      ws,
+      ws.members.admin,
+      { [COMPANY_NAME]: 'K2C4', [PICKED]: second },
+      COMPANY,
+    );
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    expect(own.data.values[FORMULA]).toBe(second);
+  });
+
+  it('part 14 K2 case 4: another required field locked for the creator still refuses the create', async () => {
+    const before = await countIn(ws);
+    for (const values of [{}, { [REQUIRED]: second }]) {
+      const res = await create(ws, ws.mover, values);
+      expect([res.status, res.data.code], JSON.stringify(res.data)).toEqual([403, 'FORBIDDEN']);
+    }
+    expect(await countIn(ws)).toBe(before);
+  });
+
+  it('part 14 K2 case 4: without a default entity the create is refused: forbidden where the field is locked, required where it is not', async () => {
+    for (const [mode, m] of lockedMembers(none)) {
+      // An invalid value beside it changes nothing: the refusal comes before validation.
+      for (const values of [{}, { [REQUIRED]: second }, { [PROBABILITY]: 'many' }]) {
+        const res = await create(none, m, values);
+        expect([res.status, res.data.code], `${mode} ${JSON.stringify(res.data)}`).toEqual([
+          403,
+          'FORBIDDEN',
+        ]);
+        expect(JSON.stringify(res.data)).not.toContain(REQUIRED);
+      }
+    }
+    const open = await create(none, none.members.admin, {});
+    expect(open.status).toBe(422);
+    expect(open.data.data?.issues).toEqual([{ path: REQUIRED, code: 'required' }]);
+    expect(await countIn(none)).toBe(0);
+  });
+});
+
+describe('part 14 K2 case 5: a row rule on a legalEntity field', () => {
+  const ENTITY = newId();
+  /** The entity the rule admits; its id is in the role, so it is fixed before the workspace. */
+  const E1 = newId();
+  const [ALL_RULED, READ_RULED] = [newId(), newId()];
+  const DAY = '2011-03-07';
+  const inE1 = {
+    allow: true,
+    when: expr({ op: 'in', left: { field: ENTITY }, right: [{ value: E1 }] }),
+  };
+  let ws: K2Workspace;
+  /** Reads, creates and updates in E1 only; and one who reads in E1 only but writes anywhere. */
+  let ruled: Member;
+  let reader: Member;
+  /** The default entity, which the rule does not admit. */
+  let e2 = '';
+
+  beforeAll(async () => {
+    ws = await workspace(true, [
+      fieldOn(DEAL, ENTITY, 'x_entity', { required: true }),
+      roleWith(ALL_RULED, 'x_in_e1', { [DEAL]: { read: inE1, create: inE1, update: inE1 } }),
+      roleWith(READ_RULED, 'x_reads_e1', { [DEAL]: { ...may, read: inE1 } }),
+    ]);
+    await giveRoles(ws, ALL_RULED, READ_RULED);
+    ruled = ws.members.sales;
+    reader = ws.members.viewer;
+    e2 = ws.entityId;
+    await addEntity(ws, 'E1', E1);
+    await okIn(ws, ws.members.admin, 'money.rates.set', {
+      base: 'USD',
+      quote: 'EUR',
+      day: DAY,
+      rate: '0.5',
+    });
+  }, 180_000);
+
+  const deal = (prefix: string, entity: string, amount?: [number, string]) =>
+    okIn<Rec>(ws, ws.members.admin, 'records.create', {
+      typeId: DEAL,
+      values: {
+        [NAME]: `${prefix} deal`,
+        [STAGE]: 'lead',
+        [ENTITY]: entity,
+        ...(amount ? { [AMOUNT]: { amount: amount[0], currency: amount[1] } } : {}),
+      },
+    });
+  const named = (prefix: string) =>
+    expr({ op: 'startsWith', left: { field: NAME }, right: { value: prefix } });
+
+  it('part 14 K2 case 5: list, get and converted totals cover the records of the admitted entity only', async () => {
+    const prefix = `K2C5 ${newId()}`;
+    const mine = [await deal(prefix, E1, [1000, 'USD']), await deal(prefix, E1, [300, 'EUR'])].map(
+      (r) => r.id,
+    );
+    const other = await deal(prefix, e2, [7000, 'NOK']);
+    const query = {
+      typeId: DEAL,
+      filter: named(prefix),
+      measures: [{ fn: 'count' }, { fn: 'sum', field: AMOUNT }],
+      convert: { currency: 'EUR', day: DAY },
+    };
+    interface Totals {
+      groups: { key: unknown; values: unknown[] }[];
+      conversion: { rates: Record<string, unknown>; missing: string[] };
+    }
+    for (const m of [ruled, reader]) {
+      const { rows } = await okIn<{ rows: Rec[] }>(ws, m, 'records.list', {
+        typeId: DEAL,
+        filter: named(prefix),
+      });
+      expect(rows.map((r) => r.id).sort()).toEqual([...mine].sort());
+      expect((await okIn<Rec>(ws, m, 'records.get', { typeId: DEAL, id: mine[0] })).id).toBe(
+        mine[0],
+      );
+      // The other record is answered as one that does not exist.
+      const hiddenRow = await callIn(ws, m, 'records.get', { typeId: DEAL, id: other.id });
+      expect(hiddenRow).toEqual(await callIn(ws, m, 'records.get', { typeId: DEAL, id: newId() }));
+      const total = await okIn<Totals>(ws, m, 'records.totals', query);
+      // 10.00 USD at 0.5 and 3.00 EUR.
+      expect(total.groups).toEqual([
+        { key: null, values: [2, [{ currency: 'EUR', amount: 800 }]] },
+      ]);
+      expect(total.conversion.missing).toEqual([]);
+      expect(JSON.stringify(total)).not.toContain('NOK');
+      const grouped = await okIn<Totals>(ws, m, 'records.totals', {
+        ...query,
+        groupBy: { field: ENTITY },
+      });
+      expect(grouped.groups.map((g) => g.key)).toEqual([E1]);
+      // A filter on the other entity finds nothing: it does not widen the rule.
+      const asked = await okIn<{ rows: Rec[] }>(ws, m, 'records.list', {
+        typeId: DEAL,
+        filter: expr({ op: 'eq', left: { field: ENTITY }, right: { value: e2 } }),
+      });
+      expect(asked.rows).toEqual([]);
+    }
+    // The control: the admin's total covers both entities.
+    const all = await okIn<Totals>(ws, ws.members.admin, 'records.totals', query);
+    expect(all.groups[0]?.values[0]).toBe(3);
+    expect(all.conversion.missing).toEqual(['NOK']);
+  });
+
+  it('part 14 K2 case 5: a create that would put the record in another entity is refused, the default fill included', async () => {
+    const before = await countIn(ws);
+    const create = (m: Member, values: Record<string, unknown>) =>
+      callIn<Rec & Refusal>(ws, m, 'records.create', {
+        typeId: DEAL,
+        values: { [NAME]: 'K2C5 create', [STAGE]: 'lead', ...values },
+      });
+    // Sent, or filled by the store with the default entity (permissions.md §4.2: the new row).
+    for (const values of [{ [ENTITY]: e2 }, {}]) {
+      const res = await create(ruled, values);
+      expect([res.status, res.data.code], JSON.stringify(res.data)).toEqual([403, 'FORBIDDEN']);
+    }
+    expect(await countIn(ws)).toBe(before);
+    const own = await create(ruled, { [ENTITY]: E1 });
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    // The read rule does not limit `create`: the row is answered and cannot be read back.
+    const away = await create(reader, { [ENTITY]: e2 });
+    expect(away.status, JSON.stringify(away.data)).toBe(200);
+    expect(await okIn(ws, reader, 'records.get', { typeId: DEAL, id: away.data.id })).toBeNull();
+    expect((await asAdmin(ws, away.data.id))?.values[ENTITY]).toBe(e2);
+  });
+
+  it('part 14 K2 case 5: an update cannot move a record out of the admitted entity, and a record outside does not exist', async () => {
+    const update = (m: Member, id: string, values: Record<string, unknown>) =>
+      callIn<Rec & Refusal>(ws, m, 'records.update', {
+        typeId: DEAL,
+        id,
+        expectedVersion: 1,
+        values,
+      });
+    const inside = await deal('K2C5 update', E1);
+    const outside = await deal('K2C5 update', e2);
+    const moved = await update(ruled, inside.id, { [ENTITY]: e2 });
+    expect([moved.status, moved.data.code], JSON.stringify(moved.data)).toEqual([403, 'FORBIDDEN']);
+    // Nor can one bring a record in that one may not read.
+    for (const m of [ruled, reader]) {
+      const brought = await update(m, outside.id, { [ENTITY]: E1 });
+      expect([brought.status, brought.data.code]).toEqual([404, 'NOT_FOUND']);
+      expect(brought).toEqual(await update(m, newId(), { [ENTITY]: E1 }));
+    }
+    for (const row of [inside, outside]) {
+      expect(await asAdmin(ws, row.id)).toEqual(row);
+    }
+    // permissions.md §4.5: a move out of what one reads is answered once by one's own update.
+    const left = await update(reader, inside.id, { [ENTITY]: e2 });
+    expect(left.status, JSON.stringify(left.data)).toBe(200);
+    expect(left.data.values[ENTITY]).toBe(e2);
+    expect(await okIn(ws, reader, 'records.get', { typeId: DEAL, id: inside.id })).toBeNull();
   });
 });
