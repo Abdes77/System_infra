@@ -64,3 +64,9 @@ All paths are under `/tmp/claude-0/s/954334659146/scratchpad/rev`.
 - `set local lock_timeout to default` restores the connection's reset value. If a pool ever set a session-level value after connecting, the one following statement would run with the reset value instead.
 - The support half's own repairs (`logged.test.ts` entries, staff cleanup) were read only for weakened assertions.
 - `autobuild/reports/T12GS06b.md` was not read.
+
+## Last look, same reviewer, at a32bf0df5 (`git diff eeaa69993 HEAD`)
+
+VERDICT: APPROVED, no findings. Read only, nothing run. The cut of `before` and `after` on rows of kind
+`offline_working_set` (closing) and the tolerance for an inbox binding without a type (review of
+T12GS06b) are right and fail closed; the tests only gained cases.
