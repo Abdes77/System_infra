@@ -132,6 +132,7 @@
     "esbuild": "catalog:",
     "happy-dom": "catalog:",
     "license-checker-rseidelsohn": "catalog:",
+    "lighthouse": "catalog:",
     "pdfjs-dist": "catalog:",
     "postgres": "catalog:",
     "squawk-cli": "catalog:",

@@ -44,6 +44,8 @@ const allowedMajor = {
   'squawk-cli': '2',
   'dependency-cruiser': '18',
   'license-checker-rseidelsohn': '5',
+  // Speed and weight of the public pages in tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
+  lighthouse: '13',
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',

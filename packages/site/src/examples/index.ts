@@ -5,6 +5,8 @@ import { consultancy } from './consultancy.ts';
 import { craftsman } from './craftsman.ts';
 import { restaurant } from './restaurant.ts';
 
+export { SHOWCASE_DESIGNS, type Showcase, showcaseSite } from './showcase.ts';
+
 export const EXAMPLE_SITES: readonly {
   key: string;
   doc: SiteDoc;

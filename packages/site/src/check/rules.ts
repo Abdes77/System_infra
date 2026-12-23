@@ -24,7 +24,7 @@ const isPath = (path: string): boolean =>
   PATH.test(path) && !path.includes('//') && (path === '/' || !path.endsWith('/'));
 
 /** Every address a Markdown text links to, each once, at any depth. */
-function linksOf(markdown: string): Set<string> {
+export function linksOf(markdown: string): Set<string> {
   const out = new Set<string>();
   const walk = (nodes: readonly Inline[]): void => {
     for (const node of nodes) {

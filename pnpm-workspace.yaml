@@ -58,6 +58,8 @@ catalog:
   "image-dimensions": 2.6.0
   "jose": 6.3.0
   "license-checker-rseidelsohn": 5.0.1
+  # Speed and weight of the public pages, measured by tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
+  "lighthouse": 13.9.1
   "postgres": 4.2.0
   "qrcode-generator": 2.0.4
   "react": 19.3.1
