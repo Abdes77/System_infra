@@ -204,6 +204,37 @@ describe('text: what is read', () => {
       OFFICE,
       2,
     ],
+    ['a phone number under the hours', 'Öppettider\nMån-fre 8-17\n08-465 004 00', OFFICE, 2],
+    ['a phone between heading and hours', 'Öppettider\nTel 08-465 004 00\nMån-fre 8-17', OFFICE, 2],
+    [
+      'a call to ring between the days',
+      'Öppettider\nMån-fre 8-17\nRing oss\nSön stängt',
+      OFFICE,
+      2,
+    ],
+    ['free shipping is no Friday', 'Öppettider\nMån-fre 8-17\nFri frakt', OFFICE, 2],
+    ['a holiday with its time below', 'Öppettider\nMån-fre 8-17\n24 dec\nStängt', OFFICE, 2],
+    ['Good Friday', 'Hours\nMon-Fri 8-17\nGood Friday closed', OFFICE, 2, 'en'],
+    [
+      'phone hours under the hours',
+      'Öppettider\nMån-fre 8-17\nTelefon\n08-465 004 00\nMån-fre 9-11',
+      OFFICE,
+      2,
+    ],
+    [
+      'the shop after the service desk',
+      'Öppettider\nKundtjänst\nMån-fre 9-11\nButik\nMån-fre 8-17',
+      OFFICE,
+      2,
+    ],
+    [
+      'a morning on a page that counts to 24',
+      'Hours\nMon-Fri 08:00-17:00\nSat 10:00-12:00',
+      workdays('08:00-17:00', '10:00-12:00'),
+      2,
+      'en-GB',
+    ],
+    ['the date of an update', 'Öppettider\nUppdaterad 1 dec 2026\nMån-fre 8-17', OFFICE, 2],
   ];
   it.each(read)('%s', (_name, text, expected, sure, lang) => {
     expect(hoursFrom(page({ text, lang: lang ?? 'sv' }))).toEqual(found(expected, sure));
@@ -257,6 +288,39 @@ describe('text: what is refused', () => {
     ['dates in the heading', 'Öppettider 1 juni - 31 aug\nMån-fre 9-15'],
     ['the days of Christmas', 'Julhelgen\nMån-fre 10-14'],
     ['a badge', 'Varför oss?\n24/7\nSnabbt'],
+    ['weekends by phone', 'Öppettider\nMån-fre 8-17\nHelger: ring oss'],
+    ['weekends on request', 'Hours\nMon-Fri 8am-5pm\nWeekends on request', 'en'],
+    ['a short day name without a time', 'Hours\nMon-Fri 8am-5pm\nSat call for times', 'en'],
+    ['the rest of the week', 'Öppettider\nMån-fre 8-17\nResten av veckan: se Facebook'],
+    ['days not understood before a day', 'Hours\nM-F 8am-5pm\nSat 10am-2pm', 'en'],
+    ['the same with a line between', 'Hours\nM-F 8am-5pm\nWelcome\nSat 10am-2pm', 'en'],
+    ['seven to ten in English', 'Hours\nMon-Sat 7-10', 'en'],
+    ['seven to ten in no language', 'Hours\nMon-Sat 7-10', ''],
+    ['eleven to twelve with minutes', 'Hours\nMon-Sat 11:00-12:00', 'en-US'],
+    ['a phone number between phone and hours', 'Telefon\n08-465 004 00\nMån-fre 9-11'],
+    ['a phone number on the line above', 'Tel: 08-465 004 00\nMån-fre 9-11'],
+    ['customer service', 'Customer service\nMon-Fri 9-17', 'en'],
+    ['call us', 'Call us\n020 7946 0000\nMon-Fri 9-17', 'en'],
+    ['a kitchen with a heading of its own', 'Kök\nÖppettider\nMån-fre 11-22'],
+    ['a service with hours beside a heading', 'Kundtjänst\nÖppettider: mån-fre 9-16'],
+    ['Christmas with hours beside a heading', 'Julen 2026\nVi har öppet mån-fre 10-14'],
+    ['an open house', 'Öppet hus\nLör 10-14'],
+    ['weeks of the year', 'Öppettider\nVecka 26-30\nMån-fre 9-15'],
+    ['dates under the heading', 'Öppettider\n1 juni - 31 augusti\nMån-fre 9-15'],
+    ['dates in figures', 'Öppettider\n24/12 - 6/1\nMån-fre 9-15'],
+    ['dates as ISO', 'Öppettider\n2026-06-01 - 2026-08-31\nMån-fre 9-15'],
+    ['english dates', 'Opening hours\nJune 1 - August 31\nMon-Fri 9-15', 'en'],
+    ['a summer with its year', 'Öppettider\nSommaren 2026\nMån-fre 9-15'],
+    ['special hours', 'Special hours\nMon-Fri 10-14', 'en'],
+    ['a school holiday', 'Höstlov\nMån-fre 10-14'],
+    [
+      'Saturdays without a time beside a heading',
+      'Öppettider\nMån-fre 8-17\nVi har öppet lördagar',
+    ],
+    ['Saturdays too', 'Öppettider\nMån-fre 8-17\nÖppet även lördagar'],
+    ['a lunch break', 'Öppettider\nMån-fre 8-17\nLunchrast 12-13'],
+    ['two spans of a holiday', 'Öppettider\nMån-fre 8-12\nJulafton\n8-10\n13-15'],
+    ['a new day under a date', 'Öppettider\nMån-fre 8-17\nPublicerad 24 dec 2026\nLör 10-14'],
     ['an Arabic page', 'Opening hours\nMon-Fri 8-17', 'ar'],
   ];
   it.each(refused)('%s', (_name, text, lang) => {
@@ -324,6 +388,23 @@ describe('JSON-LD', () => {
       OFFICE,
     ],
     [
+      'a seller and a review that name the business by its @id',
+      [
+        business({ '@id': '#us', openingHoursSpecification: office }),
+        { '@type': 'Product', offers: { '@type': 'Offer', seller: { '@id': '#us' } } },
+        { '@type': 'Review', itemReviewed: { '@id': '#us' } },
+      ],
+      OFFICE,
+    ],
+    [
+      'a department named by its @id',
+      [
+        business({ openingHoursSpecification: office, department: [{ '@id': '#kitchen' }] }),
+        business({ '@id': '#kitchen', openingHoursSpecification: late }),
+      ],
+      OFFICE,
+    ],
+    [
       'of two places the one of this host',
       [
         business({ url: 'https://other.example.org/', openingHoursSpecification: late }),
@@ -345,6 +426,33 @@ describe('JSON-LD', () => {
           business({ openingHoursSpecification: late }),
         ],
       },
+    ],
+    [
+      'a branch and the business it belongs to',
+      {
+        structured: [
+          business({ '@id': '#us', openingHoursSpecification: office }),
+          business({ openingHoursSpecification: late, parentOrganization: { '@id': '#us' } }),
+        ],
+      },
+    ],
+    [
+      'the hours of the centre the shop is in',
+      {
+        structured: [
+          business({ containedInPlace: business({ openingHours: 'Mo-Su 10:00-20:00' }) }),
+        ],
+      },
+    ],
+    [
+      'the hours of a restaurant in the house',
+      {
+        structured: [business({ containsPlace: business({ openingHours: 'Mo-Su 10:00-20:00' }) })],
+      },
+    ],
+    [
+      'a day both open and closed',
+      { structured: [business({ openingHours: ['Mo-Fr 08:00-17:00', 'Mo closed'] })] },
     ],
     [
       'two places of this host',
@@ -438,6 +546,12 @@ describe('made-up pages', () => {
     const cut = `${'a\n'.repeat(99_989)}Öppettider\nMån-fre 8-17 `;
     expect(cut.length).toBeGreaterThan(200_000);
     expect(hoursFrom(page({ text: cut }))).toEqual([]);
+    // The reader of the page cuts at the same length, maybe within the hours.
+    const start = 'Öppettider\nMån-fre 8-17\n';
+    const full = `${'a\n'.repeat(100_000 - start.length)}${start}`.padStart(200_000, 'a');
+    expect(full).toHaveLength(200_000);
+    expect(hoursFrom(page({ text: full }))).toEqual([]);
+    expect(hoursFrom(page({ text: full.slice(1) }))).toEqual(found(OFFICE, 2));
   });
 });
 
@@ -455,6 +569,8 @@ describe('hostile input', () => {
     ['digits and dots', (s) => ({ text: lines('1.', 100_000 * s) })],
     ['"8-" repeated', (s) => ({ text: lines('8-', 100_000 * s) })],
     ['times after a day', (s) => ({ text: lines('mån 8-9, ', 100_000 * s) })],
+    ['dates', (s) => ({ text: lines('24/12 - 6 dec 10-12 ', 100_000 * s) })],
+    ['short lines of dates', (s) => ({ text: '1 juni - 31 aug\n'.repeat(6_250 * s) })],
     ['blanks', (s) => ({ text: ' '.repeat(100_000 * s) })],
     ['one line', (s) => ({ text: 'mån-'.repeat(25_000 * s) })],
     [

@@ -38,6 +38,17 @@ export const WEAK_DAY_WORDS: ReadonlySet<string> = new Set([
   'sun',
 ]);
 
+/** Words for several days that say something about hours wherever they stand near them. */
+export const GROUP_WORDS: ReadonlySet<string> = new Set([
+  'vardagar',
+  'vardagarna',
+  'weekdays',
+  'helger',
+  'helgen',
+  'weekends',
+  'weekend',
+]);
+
 const WEEKDAYS = [0, 1, 2, 3, 4];
 const WEEKEND = [5, 6];
 const EVERY = [0, 1, 2, 3, 4, 5, 6];
@@ -166,8 +177,29 @@ const SERVICE_PREFIXES = [
   'vinter',
   'winter',
   'semester',
+  'helpline',
+  'helpdesk',
+  'hotline',
+  'catering',
+  'pickup',
+  'upphämtning',
+  'utlämning',
 ];
 const SERVICE_WORDS = new Set(['tel', 'bar', 'baren', 'happy', 'check']);
+const SERVICE_PHRASES = [
+  ' customer service ',
+  ' customer care ',
+  ' call cent',
+  ' pick up ',
+  ' drive thru ',
+  ' drive through ',
+  // An event, though it begins as a heading does.
+  ' öppet hus ',
+  ' open house ',
+  ' open day ',
+];
+/** "Ring oss", "Call us": the hours after it may be those of the phone. */
+const CALL_WORDS = new Set(['ring', 'call']);
 
 const HOLIDAY_PREFIXES = [
   'julafton',
@@ -194,11 +226,33 @@ const HOLIDAY_PREFIXES = [
   'easter',
   'thanksgiving',
   'holiday',
+  'skärtorsdag',
+  'nationaldag',
+  'allhelgona',
+  'halloween',
+  'ramadan',
+  'hanukkah',
+  'passover',
+  'diwali',
+  'höst',
+  'sportlov',
+  'vårlov',
+  'autumn',
+  'säsong',
+  'lågsäsong',
+  'högsäsong',
+  'season',
+  'specialöpp',
+  'särskild',
+  'undantag',
+  'förkortad',
+  'begränsad',
+  'tempor',
 ];
 /** Whole words only: a date or a month marks an exception or a season, as does "today". */
 const HOLIDAY_WORDS = new Set(
   [
-    'jul idag today tomorrow imorgon',
+    'jul eid advent våren vårens idag today tomorrow imorgon',
     'januari februari mars april maj juni juli augusti september oktober november december',
     'january february march may june july august october',
     'jan feb apr jun aug sep sept okt oct nov dec',
@@ -206,13 +260,36 @@ const HOLIDAY_WORDS = new Set(
     .join(' ')
     .split(' '),
 );
-const HOLIDAY_PHRASES = [' new year', ' boxing day', ' röda dagar', ' i dag '];
+const HOLIDAY_PHRASES = [
+  ' new year',
+  ' boxing day',
+  ' good friday',
+  ' memorial day',
+  ' labour day',
+  ' labor day',
+  ' independence day',
+  ' kristi himmel',
+  ' alla helgon',
+  ' röda dagar',
+  ' i dag ',
+  ' special hours',
+  ' special opening',
+  ' spring hours',
+  ' fall hours',
+];
 
 export function namesService(words: readonly string[]): boolean {
-  return words.some(
-    (word) => SERVICE_WORDS.has(word) || SERVICE_PREFIXES.some((p) => word.startsWith(p)),
+  const joined = ` ${words.join(' ')} `;
+  return (
+    SERVICE_PHRASES.some((phrase) => joined.includes(phrase)) ||
+    words.some(
+      (word) => SERVICE_WORDS.has(word) || SERVICE_PREFIXES.some((p) => word.startsWith(p)),
+    )
   );
 }
+
+export const asksToCall = (words: readonly string[]): boolean =>
+  words.length <= 4 && words.some((word) => CALL_WORDS.has(word));
 
 export function namesHoliday(words: readonly string[]): boolean {
   const joined = ` ${words.join(' ')} `;

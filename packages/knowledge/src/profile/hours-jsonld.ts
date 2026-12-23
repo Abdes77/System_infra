@@ -32,8 +32,22 @@ const NOT_OURS = new Set([
   'suborganization',
   'parentorganization',
   'branchof',
+  'containsplace',
+  'containedinplace',
+  'containedin',
   'contactpoint',
   'specialopeninghoursspecification',
+]);
+/**
+ * Of these keys an `@id` alone tells that the node it names elsewhere is not the business. Not of
+ * the others: a review, an offer or a branch names the business itself by its `@id`.
+ */
+const NOT_OURS_BY_ID = new Set([
+  'department',
+  'suborganization',
+  'containsplace',
+  'containedinplace',
+  'containedin',
 ]);
 const NOT_OUR_TYPES = /(?:event|review|offer|contactpoint)$/i;
 
@@ -69,8 +83,6 @@ function nodesWithHours(structured: readonly unknown[]): Node[] {
     const types = list(own(node, '@type'));
     const mine =
       ours && !types.some((type) => typeof type === 'string' && NOT_OUR_TYPES.test(type));
-    const id = own(node, '@id');
-    if (!mine && typeof id === 'string') notOurs.add(id);
     if (
       mine &&
       (own(node, 'openingHoursSpecification') ?? own(node, 'openingHours')) !== undefined
@@ -80,7 +92,14 @@ function nodesWithHours(structured: readonly unknown[]): Node[] {
     for (const key of Object.keys(node)) {
       if (visited >= MAX_NODES) return;
       if (key === 'openingHoursSpecification') continue;
-      walk(node[key], depth + 1, mine && !NOT_OURS.has(key.toLowerCase()));
+      const name = key.toLowerCase();
+      if (mine && NOT_OURS_BY_ID.has(name)) {
+        for (const item of list(node[key]).slice(0, MAX_NODES)) {
+          const id = isNode(item) ? own(item, '@id') : item;
+          if (typeof id === 'string') notOurs.add(id);
+        }
+      }
+      walk(node[key], depth + 1, mine && !NOT_OURS.has(name));
     }
   };
   for (const block of structured) walk(block, 0, true);
@@ -116,7 +135,10 @@ function minutesOf(value: unknown): number | null {
 type Draft = Map<number, Span[]>;
 
 function put(draft: Draft, day: number, span: Span | null): boolean {
-  const spans = draft.get(day) ?? [];
+  const before = draft.get(day);
+  // Closed and open on the same day.
+  if (before !== undefined && (before.length === 0) !== (span === null)) return false;
+  const spans = before ?? [];
   if (span !== null && !spans.some((s) => s.open === span.open && s.close === span.close)) {
     if (spans.length > 3) return false;
     spans.push(span);

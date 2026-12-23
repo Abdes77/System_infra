@@ -87,8 +87,10 @@ interface Time {
   readonly minutes: number;
   /** "am", "pm", noon or midnight: the time cannot be read two ways. */
   readonly marked: boolean;
-  /** Written with two digits for the hour or with minutes of a 24 hour clock. */
+  /** Written with two digits for the hour. */
   readonly padded: boolean;
+  /** Written with a zero before the hour, as only a 24 hour clock is. */
+  readonly zero: boolean;
   /** An hour from 1 to 6 written bare: it may well mean the afternoon. */
   readonly bare: boolean;
   readonly midnight: boolean;
@@ -115,6 +117,7 @@ function time(tokens: readonly Token[], at: number): Time | null {
     minutes,
     marked: true,
     padded: true,
+    zero: false,
     bare: false,
     midnight: minutes === 0,
     next,
@@ -150,6 +153,7 @@ function time(tokens: readonly Token[], at: number): Time | null {
       minutes,
       marked: true,
       padded: true,
+      zero: false,
       bare: false,
       midnight: minutes === 0,
       next: half.next,
@@ -159,6 +163,7 @@ function time(tokens: readonly Token[], at: number): Time | null {
     minutes: hour * 60 + minute,
     marked: false,
     padded: first.length === 2,
+    zero: first.length === 2 && first.startsWith('0'),
     bare: first.length === 1 && hour >= 1 && hour <= 6,
     midnight: false,
     next,
@@ -167,11 +172,14 @@ function time(tokens: readonly Token[], at: number): Time | null {
 
 const UNTIL = new Set(['-', 'to', 'till', 'until']);
 
-/** `open - close` at `at`; `american` pages get no span with a closing hour up to 12 unmarked. */
+/**
+ * `open - close` at `at`. On a page that may count to twelve (`twelve`) a bare span that closes at
+ * 12 or earlier is not read: "7-10" and "11:00-12:00" may both end in the evening.
+ */
 function span(
   tokens: readonly Token[],
   at: number,
-  american: boolean,
+  twelve: boolean,
 ): { span: Span; next: number } | null {
   const open = time(tokens, at);
   if (open === null || !UNTIL.has(word(tokens, open.next))) return null;
@@ -181,7 +189,7 @@ function span(
   if (open.marked !== close.marked) return null;
   if (!open.marked) {
     if (open.bare && close.minutes <= 12 * 60) return null;
-    if (american && close.minutes <= 12 * 60 && !open.padded) return null;
+    if (twelve && close.minutes <= 12 * 60 && !open.zero) return null;
   }
   if (open.minutes >= 24 * 60) return null;
   const end = close.midnight
@@ -198,7 +206,7 @@ interface Value {
   readonly next: number;
 }
 
-function value(tokens: readonly Token[], at: number, american: boolean): Value | null {
+function value(tokens: readonly Token[], at: number, twelve: boolean): Value | null {
   const closed = matchAny(tokens, at, CLOSED);
   if (closed >= 0) return { spans: [], next: closed };
   const appointment = matchAny(tokens, at, APPOINTMENT);
@@ -212,7 +220,7 @@ function value(tokens: readonly Token[], at: number, american: boolean): Value |
     let from = next;
     if (spans.length > 0 && SPAN_JOINERS.has(word(tokens, from))) from += 1;
     while (FILLERS.has(word(tokens, from))) from += 1;
-    const found = span(tokens, from, american);
+    const found = span(tokens, from, twelve);
     if (found === null) break;
     spans.push(found.span);
     next = found.next;
@@ -311,7 +319,7 @@ function skipTail(tokens: readonly Token[], at: number): number {
 }
 
 /** The whole line as entries, as days only or as times only; null when any part is not read. */
-export function parseLine(tokens: readonly Token[], american: boolean): Parsed | null {
+export function parseLine(tokens: readonly Token[], twelve: boolean): Parsed | null {
   const end = tokens.length;
   let at = skipFillers(tokens, 0);
 
@@ -325,7 +333,7 @@ export function parseLine(tokens: readonly Token[], american: boolean): Parsed |
   }
 
   if (dayItem(tokens, at) === null) {
-    const times = value(tokens, at, american);
+    const times = value(tokens, at, twelve);
     if (times === null) return null;
     const from = skipFillers(tokens, times.next);
     const days = dayList(tokens, from);
@@ -340,7 +348,7 @@ export function parseLine(tokens: readonly Token[], american: boolean): Parsed |
     const days = dayList(tokens, at);
     if (days === null) return null;
     const from = skipFillers(tokens, days.next);
-    const times = value(tokens, from, american);
+    const times = value(tokens, from, twelve);
     if (times === null) {
       return entries.length === 0 && skipTail(tokens, from) === end
         ? { kind: 'days', days: days.days }
