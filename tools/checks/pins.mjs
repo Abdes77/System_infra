@@ -144,6 +144,8 @@ const allowedMajor = {
   officeparser: '8',
   // Draws PDF pages and re-encodes pictures in @erp/intake-docs (TIMPU1S01; MIT).
   '@napi-rs/canvas': '1',
+  // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
+  'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
   // Zone offsets (only tzOffset) of @erp/intake (TIMPKS01; MIT, no dependencies).
