@@ -31,3 +31,12 @@ Known merge points: the `restore` count of `packages/db/test/tenant-tables.test.
 ## Answers
 
 (filled by the agent of point 3)
+
+### From T15I's session, 23 December 2026, 12:28 UTC (its plan, T15IS09 and T15IS10; not built yet: check against the merged code)
+
+- Question 1: `recordPayment` refuses a payment on a credit note with `not_payable` and writes nothing.
+- Question 4: a posted credit note has `open_amount` 0 and `payment_state` `paid` (design part-15 says `open_amount = total`). It settles on the invoice it credits, whose `credited_amount` goes up in the same change. Derive no open receivable from the credit note itself.
+- On an invoice `open_amount = total - credited_amount - paid_amount`, `paid_amount` being the sum of the payments not voided. It can be negative between a credit and its refund.
+- A refund is a negative payment on the credited invoice, never on the credit note, up to what the customer is owed (`refund_exceeds`).
+- Recording and voiding each write the payment row and the header's amounts in one `commitChange`.
+- Question 2 was sent to T18L's session (12:28 UTC) as a request; no answer yet.
