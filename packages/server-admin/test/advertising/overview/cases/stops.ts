@@ -695,6 +695,33 @@ const LIMITS: StopCase[] = [
   },
   {
     path: null,
+    name: 'campaigns active in a fresh reading, but the last try failed or the tenant is switched off',
+    stops: GOOGLE,
+    moments: [
+      {
+        at: 300,
+        pairs: [
+          pair({
+            check: seen(200, 150, { campaigns: 2, problem: 'unreadable' }),
+            reallyActive: true,
+          }),
+          pair({
+            tenant: 't2',
+            switchedOff: true,
+            check: seen(200, 150, { campaigns: 1 }),
+            reallyActive: true,
+          }),
+        ],
+        expect: [
+          // Running needs points 1 and 4 as confirmed does. t1 has a problem (point 1), t2 is switched
+          // off by itself (point 4): both not read, although their rows are 100 s old.
+          counts({ toCheck: 2, notRead: 2, campaigns: 3, done: false }),
+        ],
+      },
+    ],
+  },
+  {
+    path: null,
     name: 'an open account whose structure was never read',
     stops: GOOGLE,
     moments: [
@@ -1162,6 +1189,53 @@ const ROUTES: StopCase[] = [
   },
   {
     path: null,
+    name: 'disconnected after the stop, structure read 60 seconds after it',
+    stops: GOOGLE,
+    moments: [
+      {
+        at: 600,
+        pairs: [pair({ route: { releasedAt: 400 }, check: shut(500, 60, 500) })],
+        expect: [
+          // The 60 s of the third point hold without an open account too: a claim that saw no stop may
+          // have committed after this structure. Exactly 60 is not later.
+          counts({ toCheck: 1, notRead: 1, done: false }),
+        ],
+      },
+    ],
+  },
+  {
+    path: null,
+    name: 'disconnected after the stop, structure read 61 seconds after it',
+    stops: GOOGLE,
+    moments: [
+      {
+        at: 600,
+        pairs: [pair({ route: { releasedAt: 400 }, check: shut(500, 61, 500) })],
+        expect: [
+          // One second later the platform was asked in time.
+          counts({ toCheck: 1, confirmed: 1, done: true }),
+        ],
+      },
+    ],
+  },
+  {
+    path: null,
+    name: 'released at the very time of the stop',
+    stops: GOOGLE,
+    moments: [
+      {
+        at: 200,
+        pairs: [pair({ route: { releasedAt: 0 }, check: shut(150, -600, 150) })],
+        expect: [
+          // It counts as released after the stop, so the later reading does not take it out of the
+          // set; the platform was last asked before the stop.
+          counts({ toCheck: 1, notRead: 1, done: false }),
+        ],
+      },
+    ],
+  },
+  {
+    path: null,
     name: 'disconnected after the stop, structure read before it',
     stops: [
       { platform: 'google', at: 0 },
@@ -1223,6 +1297,39 @@ const ROUTES: StopCase[] = [
           // Quiet long before the stop, but that lets only closed accounts go. A new account came at
           // -300 and its route is live: the row is older than the stop.
           counts({ toCheck: 1, notRead: 1, done: false }),
+        ],
+      },
+    ],
+  },
+  {
+    path: null,
+    name: 'disconnected after the stop, confirmed, and connected anew hours later',
+    stops: GOOGLE,
+    moments: [
+      {
+        at: 17_940,
+        pairs: [pair({ route: { releasedAt: 400 }, check: shut(17_900, 350, 500) })],
+        expect: [
+          // Closed after the platform was asked: confirmed, however old the structure is.
+          counts({ toCheck: 1, confirmed: 1, done: true }),
+        ],
+      },
+      {
+        at: 18_000,
+        pairs: [pair({ check: shut(17_900, 350, 500), reallyActive: true })],
+        expect: [
+          // Connected again at 17,950, with a campaign of ours that a person switched on in between.
+          // The row still says "no open account", but the live route of today is one: the 150 minutes
+          // count again, and the platform was asked almost 5 hours ago.
+          counts({ toCheck: 1, notRead: 1, done: false }),
+        ],
+      },
+      {
+        at: 18_400,
+        pairs: [pair({ check: seen(18_300, 18_250, { campaigns: 1 }), reallyActive: true })],
+        expect: [
+          // Read with its structure: an open account and the campaign.
+          counts({ toCheck: 1, running: 1, campaigns: 1, done: false }),
         ],
       },
     ],

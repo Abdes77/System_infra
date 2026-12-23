@@ -922,6 +922,26 @@ const SEALS: SwitchCase[] = [
       audit: { target: 'all', reason: REASON, woken: 0 },
     },
   },
+  // The retry of a seal over nothing live, and an account came since: what it wanted is so, hence no
+  // `still_running`.
+  {
+    name: 'seal google by procedure with live routes, twice, whileRunning not said',
+    via: 'procedure',
+    command: 'seal',
+    before: {
+      platforms: [{ platform: 'google', sealed_at: SEEN, updated_at: SEEN }],
+      tenants: TENANTS,
+    },
+    input: { platform: 'google', reason: REASON },
+    killed: null,
+    expect: {
+      answer: { changed: false, tenants: 0 },
+      refusal: null,
+      columns: [],
+      wakes: [],
+      audit: { target: 'google', reason: REASON, woken: 0 },
+    },
+  },
   {
     name: 'seal google, killed before the commit',
     via: 'procedure',
@@ -1928,6 +1948,25 @@ const SMALLER: SwitchCase[] = [
     input: { what: 'leads', platform: 'google', off: true, reason: REASON },
     killed: 'after_commit',
     expect: { ...turned('google', 'leads_off_at', 'NOW'), answer: null },
+  },
+  // Events and public have no switch for one platform: refused, not turned for all.
+  {
+    name: 'events of google off',
+    via: 'procedure',
+    command: 'set-switch',
+    before: { platforms: [], tenants: TENANTS },
+    input: { what: 'events', platform: 'google', off: true, reason: REASON },
+    killed: null,
+    expect: refused('VALIDATION', 'platform'),
+  },
+  {
+    name: 'public of meta off',
+    via: 'procedure',
+    command: 'set-switch',
+    before: { platforms: [], tenants: TENANTS },
+    input: { what: 'public', platform: 'meta', off: true, reason: REASON },
+    killed: null,
+    expect: refused('VALIDATION', 'platform'),
   },
   {
     name: 'leads of amazon off by procedure',
