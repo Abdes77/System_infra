@@ -1732,3 +1732,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADVS02A | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 29 ms, p95 1062 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 45 ms, p95 970 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 21 ms, p95 311 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
