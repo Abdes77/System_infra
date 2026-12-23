@@ -324,7 +324,7 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW (owner rule
 
 ### Track TINB2 (Meta, WhatsApp and website chat), added by TINB2S14
 
-The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB2, with the step that built their procedures, the mailbox verification screen and the lines of the step reports (owner rule of 9 December 2026, builder rule 16). The procedures and routes are built and tested.
+The rows of "Screens for later" in `autobuild/archive/TINB2/SPEC.md`, with the step that built their procedures, the mailbox verification screen and the lines of the step reports (owner rule of 9 December 2026, builder rule 16). The procedures and routes are built and tested.
 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |

@@ -5685,7 +5685,7 @@ Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/ser
 
 ## Meta, WhatsApp and website chat channels (track TINB2)
 
-TINB2 adds the kinds `whatsapp`, `messenger`, `instagram` and `widget` to the unified inbox above (`autobuild/SPEC.md` QINB.20 to QINB.39, design `docs/design/part-36.md`), and closes what TINB left open: proof of mailbox ownership, one refusal for the open hooks, and route safety. They are adapters, routes and jobs over TINB's parts: the channel contract and registry, `stageInbound`, `resolveLead`, the `inbox.send` job, `queueOutbound`, the connector framework (`callConnector` and the outgoing-call gate), the signed upload flow and `files.scan` are reused, not copied (`docs/DECISIONS.md`, the `TINB2S.. reuse existing` lines). Feature keys, all off for a new tenant: `inbox.whatsapp`, `inbox.meta` (Messenger and Instagram), `inbox.widget`; each also needs `inbox.core`. No screen was built (`autobuild/UI_DEFERRED.md`). Where this section and the one above differ (the procedure count, the create input, the channel kinds), this one is newer.
+TINB2 adds the kinds `whatsapp`, `messenger`, `instagram` and `widget` to the unified inbox above (`autobuild/archive/TINB2/SPEC.md` QINB.20 to QINB.39, design `docs/design/part-36.md`), and closes what TINB left open: proof of mailbox ownership, one refusal for the open hooks, and route safety. They are adapters, routes and jobs over TINB's parts: the channel contract and registry, `stageInbound`, `resolveLead`, the `inbox.send` job, `queueOutbound`, the connector framework (`callConnector` and the outgoing-call gate), the signed upload flow and `files.scan` are reused, not copied (`docs/DECISIONS.md`, the `TINB2S.. reuse existing` lines). Feature keys, all off for a new tenant: `inbox.whatsapp`, `inbox.meta` (Messenger and Instagram), `inbox.widget`; each also needs `inbox.core`. No screen was built (`autobuild/UI_DEFERRED.md`). Where this section and the one above differ (the procedure count, the create input, the channel kinds), this one is newer.
 
 ### The Meta route
 
@@ -5737,7 +5737,7 @@ Tenant migrations `3610_inbox_widget_sessions`, `3611_inbox_wa_templates`, `3612
 
 ### Who a lead joins, and what reaches across it
 
-Added at the merge of `main` and its review (`autobuild/reports/TINB2.merge.md`, `TINB2.review-repairs.md`).
+Added at the merge of `main` and its review (`autobuild/archive/TINB2/reports/TINB2.merge.md`, `TINB2.review-repairs.md`).
 
 - The website chat's email and phone are only typed (`UNPROVEN_KEY_CHANNELS`, `inbox/leads-resolve.ts`). They may put a visitor on the lead of the person who proved the key, for the members to see, never the other way round: a proven identity finds its lead through proven keys only. A visitor who wrote first and the real person after stay two leads until TINB4's suggestions.
 - On a lead with a proven identity, a website chat writes nothing to the lead record, neither its messages nor answers sent in it. Members find the chat by the unread count, the timeline and the conversation list.

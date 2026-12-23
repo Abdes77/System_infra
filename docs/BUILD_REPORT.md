@@ -4443,11 +4443,11 @@ first `setAccountCap` of an account needs.
 
 ## Final build, track TINB2
 
-Track TINB2 adds WhatsApp, Messenger, Instagram and the website chat to the unified inbox, proves who owns a mailbox or a Meta account before its route is claimed, makes the open hooks answer refusals the same way, and adds templates, the messaging window, media and the widget's routes. New feature keys `inbox.whatsapp`, `inbox.meta` and `inbox.widget` are off for every tenant, and no screen was built (`autobuild/UI_DEFERRED.md`). Tables: tenant `3610` to `3617`, platform `3610`. Design: `docs/ARCHITECTURE.md`, "Meta, WhatsApp and website chat channels (track TINB2)"; setup `docs/HOWTO.md`; operations `docs/RUNBOOK.md`. After the merge of `main` (with TINB3) an independent review asked for changes; its findings F-1, F-2, F-4 and F-5 were repaired and F-3 is accepted as F-TINB2-4; the second round passed (`autobuild/reports/TINB2.merge.review.md`, `TINB2.review-repairs.md`).
+Track TINB2 adds WhatsApp, Messenger, Instagram and the website chat to the unified inbox, proves who owns a mailbox or a Meta account before its route is claimed, makes the open hooks answer refusals the same way, and adds templates, the messaging window, media and the widget's routes. New feature keys `inbox.whatsapp`, `inbox.meta` and `inbox.widget` are off for every tenant, and no screen was built (`autobuild/UI_DEFERRED.md`). Tables: tenant `3610` to `3617`, platform `3610`. Design: `docs/ARCHITECTURE.md`, "Meta, WhatsApp and website chat channels (track TINB2)"; setup `docs/HOWTO.md`; operations `docs/RUNBOOK.md`. After the merge of `main` (with TINB3) an independent review asked for changes; its findings F-1, F-2, F-4 and F-5 were repaired and F-3 is accepted as F-TINB2-4; the second round passed (`autobuild/archive/TINB2/reports/TINB2.merge.review.md`, `TINB2.review-repairs.md`).
 
 Steps: TINB2S01, S15a, S15b, S16, S17 (tables, route safety, refusals, mailbox proof, KINB1), S02 to S07, S08a, S08b (shared Meta code, connectors, adapters, Meta route, window and templates, system files, media), S09, S18, S10 (widget, procedures), S11 (attack cases), S12 (independent review), S13 (acceptance, blocked by one browser test), S13a (the repair), S13b (acceptance), S14 (documents).
 
-Readings of TINB2S13b (`autobuild/reports/TINB2S13b.md`, `docs/KPI_LOG.md`). Verify and the browser suite were run in S13b; the KPI and KINB rows are taken over from S13 (the product code differs only by two table cells of S13a).
+Readings of TINB2S13b (`autobuild/archive/TINB2/reports/TINB2S13b.md`, `docs/KPI_LOG.md`). Verify and the browser suite were run in S13b; the KPI and KINB rows are taken over from S13 (the product code differs only by two table cells of S13a).
 
 | Measure | Reading | Target | Verdict |
 | --- | --- | --- | --- |
@@ -4479,7 +4479,7 @@ The eight must-close points of TINB and their tests (under `packages/server/test
 
 Reuse instead of port (the lines `TINB2S.. reuse existing` of `docs/DECISIONS.md`): TINB's route functions and reconcile, test hook and channel secret box, `sendEmail` and the email poll; `callConnector`, the outgoing-call gate, `defineConnector` and the connection secret box; the channel store, `stageInbound`, `resolveLead`, the `inbox.send` job, `queueOutbound` and the channel capabilities; the hook route and `signals.ts`; the object store, `files/detect.ts`, `files.scan`, `files.download` and the signed upload flow; `countRequest`; `inbox.channels.*`; and at the merge `main`'s `middleware/client-ip.ts` and `binding/by-keys.ts`.
 
-Frozen change: `docs/contracts/records.md` 1.8 and the attachment clause of 6.8 (the system-file writer and a system write's claim of a file no member uploaded; TINB2S08a, review `autobuild/reports/TINB2S08a.review.md`, record line in `docs/DECISIONS.md`).
+Frozen change: `docs/contracts/records.md` 1.8 and the attachment clause of 6.8 (the system-file writer and a system write's claim of a file no member uploaded; TINB2S08a, review `autobuild/archive/TINB2/reports/TINB2S08a.review.md`, record line in `docs/DECISIONS.md`).
 
 Security findings F-TINB2-1 to 3 are closed by a test and F-TINB2-4 is accepted (low); see "Security findings". Left open for later: record-store statements name no `tenant_id`, so each is planned over all partitions of `records_v2` (TINB2S17); a member cannot send an image to a website visitor; the website chat has no embed script.
 
