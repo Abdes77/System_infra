@@ -129,6 +129,21 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
 
 ## For the reviewer (independent: you did not see the work)
 
+**After the build (orchestrator, 23 December). Repair the first two; check the others and do not undo them:**
+
+1. **No model call for a lead that is won, lost or merged.** Nothing of the answer can be written, automatic merges never touch such a
+   lead, and a customer who was won keeps writing for years: each message would use up the tenant's daily AI requests. The job
+   stops before the model for a `closed` or merged lead (an open write is still settled first). When a member sets the lead back to
+   an open status, the next message assesses it with its whole history. Test both. One line in `docs/DECISIONS.md`.
+2. **The month's quota.** This job spends tokens by itself, so it respects `ai.tokens_month` (T06C), read the way main's own callers read it;
+   no second counter. Past the quota it does what it does past the daily limit: no model call, the turn row says so, no error, and
+   the next message after the month turns is assessed. If main has nothing a background job can call for this, say what is missing and leave it as finding
+   F-TINB4-S07b-1. `inbox.reply` stays as it is (outside this step). Test it.
+3. Registered under `inbox.core` with the check of `inbox.ai.leads` in the handler: accepted, because the two frozen KPI tests expect every run to
+   end `done`. Check that a tenant without the feature pays only that early stop: one read, no turn row, no model.
+4. `stayedSilent` reads `inbox.reply` turns only: right. Look for any other reader of `tenant.inbox_ai_turns` that takes an assessment's turn for a reply's.
+
+
 This sends tenant data to a model and writes records as the system. Check: the lead comes only from
 the run's tenant; no lead field or hidden field reaches the model; no model call inside a
 transaction, without a ready model, or on another route than the tenant's; nothing a website visitor

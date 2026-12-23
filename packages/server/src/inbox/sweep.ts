@@ -39,7 +39,10 @@
 // TINB4S07a, the lead writes of an assessment (`leads/write.ts`), on
 // `tenant.inbox_lead_assessments`: a write that is stored and not confirmed (`writing_seq`), not
 // updated for 5 minutes (the run that made it died): a new `job.inbox.leads.assess` event, whose run
-// finishes it under its stored command id.
+// finishes it under its stored command id. TINB4S07b: only while such a run can finish it, that is
+// while the tenant has `inbox.ai.leads` and a lead binding that fits the row's type. Otherwise the
+// stored write is dropped, or confirmed when its record version exists already (`settleWrite`), and the
+// next assessment starts anew.
 //
 // Every row the run acts on gets `updated_at` now (or is gone), so it is acted on again at the
 // earliest one sweep later. The record check runs before any write, with no transaction open;
@@ -51,7 +54,10 @@ import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
+import { readLeadBinding } from './leads/binding.ts';
+import { ASSESS_FEATURE } from './leads/job.ts';
 import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './leads/match.ts';
+import { settleWrite } from './leads/write.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError, inboxRecords } from './records.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
@@ -73,7 +79,7 @@ export const MERGE_AGAIN_MAX_SECONDS = 86_400;
 export const LEAD_WRITE_AFTER_SECONDS = 300;
 /** The most rows of one slice in one run. */
 export const SWEEP_BATCH = 200;
-/** The event of a run that acted on rows: `{ staged, queued, deleted, resent, merges, leadWrites }` (counts). */
+/** The event of a run that acted on rows: `{ staged, queued, deleted, resent, merges, leadWrites, leadDrops }` (counts). */
 export const INBOX_SWEPT = 'inbox.swept';
 /** When a run that left rows waiting runs again. */
 const AGAIN_AFTER_SECONDS = 1;
@@ -81,6 +87,11 @@ const AGAIN_AFTER_SECONDS = 1;
 export interface SweepOptions {
   /** The record types of the tenant; default its published configuration (`inboxRecords`). */
   schemaOf?: (tenantId: string) => Promise<SchemaView>;
+  /**
+   * The feature keys the tenant has now; the registered job passes `tenantFeatures`. Without it the
+   * features are unknown, and no write is dropped for a missing one.
+   */
+  featuresOf?: (tenantId: string) => Promise<readonly string[]>;
 }
 
 /** What one run did, by slice (the ids it acted on). */
@@ -95,6 +106,8 @@ export interface SweepOutcome {
   merges: string[];
   /** The leads whose assessment job was queued again. */
   leadWrites: string[];
+  /** The leads whose stored write was dropped: no run can finish it now. */
+  leadDrops: string[];
 }
 
 type Slice = 'staged' | 'queued' | 'sending';
@@ -119,7 +132,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
   const drafts = await lostDrafts(ctx, options);
   const merging = await staleMerges(ctx.db, 'merging');
   const open = await staleMerges(ctx.db, 'open');
-  const writes = await staleLeadWrites(ctx.db);
+  const writes = await staleLeadWrites(ctx, options);
   const more = [staged, queued, sending, drafts, merging, open, writes].some((s) => s.more);
 
   const { withRecord, without } = queued;
@@ -131,7 +144,8 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
     drafts.without.length +
     merging.ids.length +
     open.ids.length +
-    writes.ids.length;
+    writes.again.length +
+    writes.dropped.length;
   if (planned === 0) return more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
 
   await ctx.commit({
@@ -198,7 +212,15 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
         `update tenant.inbox_lead_assessments set updated_at = now()
           where tenant_id = $1::uuid and lead_id = any($2::uuid[]) and ${STALE_LEAD_WRITE}
           returning lead_id`,
-        [tx.tenantId, writes.ids],
+        [tx.tenantId, writes.again],
+      );
+      const dropped = await tx.query<{ lead_id: string }>(
+        `update tenant.inbox_lead_assessments
+            set writing_seq = null, command_id = null, pending_values = null,
+                pending_base_version = null, updated_at = now()
+          where tenant_id = $1::uuid and lead_id = any($2::uuid[]) and ${STALE_LEAD_WRITE}
+          returning lead_id`,
+        [tx.tenantId, writes.dropped],
       );
       return {
         staged: ids(touched),
@@ -208,6 +230,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
         repaired: await repairLostTurns(tx, gone),
         merges,
         leadWrites: written.map((r) => r.lead_id),
+        leadDrops: dropped.map((r) => r.lead_id),
       };
     },
     audit: (done) => ({
@@ -218,6 +241,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
       repaired: done.repaired.map((r) => r.turnId),
       merges: done.merges,
       leadWrites: done.leadWrites,
+      leadDrops: done.leadDrops,
     }),
     events: (done) => [
       ...done.staged.map((messageId) => ({ topic: INBOX_MESSAGE_STAGED, payload: { messageId } })),
@@ -240,6 +264,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
           resent: done.resent.length,
           merges: done.merges.length,
           leadWrites: done.leadWrites.length,
+          leadDrops: done.leadDrops.length,
         },
       },
     ],
@@ -306,19 +331,57 @@ async function staleMerges(
 const STALE_LEAD_WRITE = `writing_seq is not null
   and updated_at <= now() - make_interval(secs => ${LEAD_WRITE_AFTER_SECONDS})`;
 
-/** The leads with such a write, the longest waiting first, at most `SWEEP_BATCH`. */
-async function staleLeadWrites(db: TenantDb): Promise<{ ids: string[]; more: boolean }> {
-  const found = await db.read((tx) =>
-    tx.query<{ lead_id: string }>(
-      `select lead_id from tenant.inbox_lead_assessments
+/**
+ * The leads with such a write, the longest waiting first, at most `SWEEP_BATCH`: those whose job runs
+ * `again`, and those whose write is `dropped`, because no run of it can finish it (the feature is off,
+ * or no binding fits the type it was made for). Of the latter, one that is on the record already is
+ * confirmed here and is not stale any more.
+ */
+async function staleLeadWrites(
+  ctx: JobContext,
+  options: SweepOptions,
+): Promise<{ again: string[]; dropped: string[]; more: boolean }> {
+  const found = await ctx.db.read((tx) =>
+    tx.query<{ lead_id: string; type_id: string }>(
+      `select lead_id, type_id from tenant.inbox_lead_assessments
         where tenant_id = $1::uuid and ${STALE_LEAD_WRITE}
         order by updated_at, lead_id
         limit $2`,
       [tx.tenantId, SWEEP_BATCH + 1],
     ),
   );
+  if (found.length === 0) return { again: [], dropped: [], more: false };
+  const { schemaOf } = options;
+  const features = await options.featuresOf?.(ctx.tenantId);
+  const { binding, stored } = await readLeadBinding(ctx.db, await schemaOf?.(ctx.tenantId));
+  const on = features === undefined || features.includes(ASSESS_FEATURE);
+  const stale = found.slice(0, SWEEP_BATCH);
+  const goesOn = (r: { type_id: string }) => on && r.type_id === binding?.typeId;
+  const dropped = stale.filter((r) => !goesOn(r)).map((r) => r.lead_id);
+  if (dropped.length > 0 && stored) {
+    try {
+      const records = await inboxRecords(ctx.tenantId, {
+        requestId: ctx.idempotencyKey,
+        ...(schemaOf ? { schemaOf } : {}),
+      });
+      if (records.bindings.lead.typeId === stored.typeId) {
+        for (const leadId of dropped) {
+          await settleWrite(ctx.db, records, stored, leadId, {
+            make: false,
+            contactFacts: false,
+            actor: ctx.actor,
+            ...(schemaOf ? { schemaOf } : {}),
+          });
+        }
+      }
+    } catch (error) {
+      // Without the inbox's own binding no record can be read.
+      if (!(error instanceof InboxBindingError)) throw error;
+    }
+  }
   return {
-    ids: found.slice(0, SWEEP_BATCH).map((r) => r.lead_id),
+    again: stale.filter(goesOn).map((r) => r.lead_id),
+    dropped,
     more: found.length > SWEEP_BATCH,
   };
 }

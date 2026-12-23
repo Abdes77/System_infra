@@ -8,18 +8,25 @@
 // `autoMergeableSql` says so, a lead binding is stored and neither lead is won, lost or merged;
 // the start queues the job again, and that run merges. Anything else ends without a write, so an
 // event sent twice, or too early, changes nothing.
+//
+// `inbox.leads.assess` (TINB4S07b, `job.ts`) runs on `inbox.message.stored` and on its own topic
+// `job.inbox.leads.assess { leadId, conversationId?, notAFit? }`, which the reply job, a finished
+// merge, a lead write that met too many conflicts and the sweeper write. Its feature is
+// `inbox.ai.leads`, which the handler asks for first, before it reads anything else. It is registered
+// under `inbox.core`, so that a stored message ends every job it starts as `done` (which the KPI
+// tests of the ingest hold), also for the tenants without the feature.
 import { commitChange, type Json, type TenantDb, ValidationError } from '@erp/db';
-import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import { defineJob, type JobContext, type JobResult, jobByName, onEvent } from '@erp/jobs';
 import type { RecordRow } from '@erp/records';
 import { publishedSchema } from '../binding.ts';
+import { INBOX_MESSAGE_STORED } from '../ingest.ts';
 import { InboxBindingError, inboxRecords } from '../records.ts';
 import { readLeadBinding } from './binding.ts';
-import { autoMergeableSql, INBOX_LEADS_MERGE_JOB } from './match.ts';
+import { assessAsked } from './job.ts';
+import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './match.ts';
 import { type MergeOptions, mergeLeads, startMerge } from './merge.ts';
 
-export { INBOX_LEADS_MERGE_JOB };
-/** The job that assesses a lead: `job.inbox.leads.assess { leadId }`. */
-export const INBOX_LEADS_ASSESS_JOB = 'inbox.leads.assess';
+export { INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -32,6 +39,15 @@ export function registerLeadJobs(): void {
       feature: 'inbox.core',
       handler: (ctx) => mergeSuggested(ctx),
     });
+  }
+  if (!jobByName(INBOX_LEADS_ASSESS_JOB)) {
+    const assess = defineJob({
+      name: INBOX_LEADS_ASSESS_JOB,
+      queue: 'automation',
+      feature: 'inbox.core',
+      handler: (ctx) => assessAsked(ctx),
+    });
+    onEvent(INBOX_MESSAGE_STORED, assess);
   }
 }
 

@@ -25,7 +25,7 @@ import { leadTimeline, TIMELINE_LIMIT_MAX } from '../../leads.ts';
 import type { LeadKey } from '../../leads-resolve.ts';
 import type { InboxRecords } from '../../records.ts';
 import { inboxText } from '../../text.ts';
-import type { TurnAction, TurnHistoryItem, TurnInput } from '../contract.ts';
+import type { NotAFitCategory, TurnAction, TurnHistoryItem, TurnInput } from '../contract.ts';
 import { GUARD_CODES, type GuardCode, guardReply } from '../guard/guard.ts';
 import { historyItem } from '../history.ts';
 import { InboxAiLimitError, inboxModelTurn } from '../model.ts';
@@ -173,6 +173,8 @@ export interface TurnDecision {
   handOver: boolean;
   /** Whether the model noted that the customer gave facts of the lead (`update_lead_fields`). */
   leadFactsNoted: boolean;
+  /** The category the model marked the customer with (`mark_not_a_fit`); null when it did not. */
+  notAFit: NotAFitCategory | null;
   /** Why the model gave no answer (`cannot-answer.ts`); null when it was not needed or answered. */
   cannotAnswer: CannotAnswerCause | null;
   /** Whether `text` holds the fixed safety sentence (`withNotice`). */
@@ -195,6 +197,7 @@ export function plainDecision(
     advance: true,
     handOver: false,
     leadFactsNoted: false,
+    notAFit: null,
     cannotAnswer: null,
     safetyNotice: false,
     ...rest,
@@ -203,6 +206,12 @@ export function plainDecision(
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/;
 const PROMPT_VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+
+/** What a model run cost, as a turn row may hold it: whole tokens, and the model's id when it is one. */
+export const turnCost = (run: { tokens: number; modelId: string }) => ({
+  tokens: Math.max(0, Math.round(run.tokens)),
+  model: MODEL_ID.test(run.modelId) ? run.modelId : null,
+});
 
 /** The codes the turn row may hold: members of `GUARD_CODES` only, each once. */
 export function guardCodesOnly(codes: readonly string[]): GuardCode[] {
@@ -349,11 +358,7 @@ export async function decideTurn(
     }
     throw error;
   }
-  const cost = {
-    tokens: Math.max(0, Math.round(result.tokens)),
-    model: MODEL_ID.test(result.modelId) ? result.modelId : null,
-    promptVersion,
-  };
+  const cost = { ...turnCost(result), promptVersion };
   // Every call counts, also one the tool refused (a second call that raised the urgency).
   const emergency = result.toolCalls.some(
     (call) => call.name === 'handoff_to_human' && isUrgent(call.input),
@@ -362,7 +367,12 @@ export async function decideTurn(
     const set = afterHoursDecision(situation, cost);
     if (set) return set;
   }
-  const spent = { ...cost, leadFactsNoted: noted.value };
+  const marked = actions.find((a) => a.type === 'mark_not_a_fit');
+  const spent = {
+    ...cost,
+    leadFactsNoted: noted.value,
+    notAFit: marked?.type === 'mark_not_a_fit' ? marked.category : null,
+  };
 
   const guard = guardReply(result.text, {
     input,
@@ -371,7 +381,6 @@ export async function decideTurn(
     emergency,
   });
   const handoff = emergency || actions.some((a) => a.type === 'handoff_to_human');
-  const notAFit = actions.some((a) => a.type === 'mark_not_a_fit');
   const end = actions.find((a) => a.type === 'end_conversation');
   const stop = end?.type === 'end_conversation' && end.disposition === 'stop_replying';
 
@@ -387,7 +396,7 @@ export async function decideTurn(
   }
   if (emergency && text === null) return handOverWithNotice(mode, spent);
   if (handoff) outcome = 'handoff';
-  else if (notAFit) outcome = 'not_a_fit';
+  else if (marked) outcome = 'not_a_fit';
   else if (end) outcome = 'ended';
   else if (guard.reply.kind === 'after_hours_message') outcome = 'after_hours';
   else if (text === null) outcome = 'silent';
@@ -396,6 +405,6 @@ export async function decideTurn(
     ...spent,
     text,
     codes: guardCodesOnly(guard.codes),
-    handOver: handoff || notAFit || stop,
+    handOver: handoff || marked !== undefined || stop,
   });
 }

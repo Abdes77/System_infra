@@ -21,6 +21,9 @@
 // check fails writes nothing. The bound `ai_state` is mirrored through the system store after.
 // TINB4S06d: a turn the model could not answer (`cannotAnswer`) leaves `handled_through_seq`, may
 // carry the fixed notice to the writer (`cannot-answer.ts`) and tells staff (`inbox.unanswered`).
+// TINB4S07b: a turn in which the model noted facts of the customer or marked them as not a fit asks
+// for an assessment of the lead (`../../leads/job.ts`) in the same change. It names the conversation:
+// whether what is said there counts for the lead is the job's to decide.
 //
 // Crash safety (with the sweeper, `../../sweep.ts`): after `queueOutbound`'s step 1 the row, the
 // turn row and `handled_through_seq` are written but no record; the sweeper deletes such a row
@@ -31,6 +34,7 @@ import { commitChange, type OutboxEvent, type TenantReadTx, type TenantWriteTx }
 import { newId } from '@erp/db/id';
 import { type JobContext, jobEvent } from '@erp/jobs';
 import { INBOX_REPLY_JOB, leadPaused, mirrorAiState } from '../../handoff/locks.ts';
+import { INBOX_LEADS_ASSESS_JOB } from '../../leads/match.ts';
 import { queueOutbound } from '../../outbound.ts';
 import type { InboxRecords } from '../../records.ts';
 import type { GuardCode } from '../guard/guard.ts';
@@ -132,6 +136,7 @@ export async function stayedSilent(
   const [earlier] = await tx.query(
     `select 1 from tenant.inbox_ai_turns a
       where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid and a.seq >= $3
+        and a.task = 'inbox.reply'
         and case when $4::boolean then a.outcome = 'silent' and a.model is not null
                  else a.outcome in ('silent', 'limit', 'after_hours')
                       and not exists (
@@ -276,6 +281,9 @@ export async function commitTurn(
       topic: INBOX_AI_TURN,
       payload: { conversationId, turnId, outcome: decision.outcome },
     });
+    if (decision.leadFactsNoted || decision.notAFit !== null) {
+      events.push(...(await assessmentOf(tx, conversationId, decision.notAFit)));
+    }
   };
 
   let messageId: string | null = null;
@@ -314,6 +322,23 @@ export async function commitTurn(
   const committed = { turnId, messageId, discarded: [...discarded], paused: decision.handOver };
   await afterCommit(records, conversationId, committed);
   return committed;
+}
+
+/** The event that asks for an assessment of the conversation's lead; none while it has no lead. */
+async function assessmentOf(
+  tx: TenantWriteTx,
+  conversationId: string,
+  notAFit: TurnDecision['notAFit'],
+): Promise<OutboxEvent[]> {
+  const [row] = await tx.query<{ lead_id: string | null }>(
+    `select i.lead_id from tenant.inbox_threads t
+       join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+      where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid`,
+    [tx.tenantId, conversationId],
+  );
+  if (!row?.lead_id) return [];
+  const about = { leadId: row.lead_id, conversationId };
+  return [jobEvent(INBOX_LEADS_ASSESS_JOB, notAFit ? { ...about, notAFit } : about)];
 }
 
 /** Whether the conversation's identity opted out (read under the thread's row lock). */

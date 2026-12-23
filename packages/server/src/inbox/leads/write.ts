@@ -27,6 +27,7 @@
 import { createHash } from 'node:crypto';
 import {
   type Actor,
+  type Change,
   commitChange,
   type OutboxEvent,
   type TenantDb,
@@ -142,20 +143,7 @@ export async function writeAssessment(
   assessment: LeadAssessment,
   options: WriteAssessmentOptions,
 ): Promise<AssessmentWritten> {
-  // The store also serves conversations and messages: this writes the bound lead type only.
-  if (records.bindings.lead.typeId !== binding.typeId) {
-    throw new InboxTypeNotBoundError(binding.typeId);
-  }
-  const run: WriteRun = {
-    db,
-    store: records.store,
-    binding,
-    leadId,
-    actor: options.actor ?? { userId: null, staffId: null, requestId: 'inbox' },
-    withoutContact: !options.contactFacts,
-    refused: new Set(),
-    schema: () => (options.schemaOf ?? publishedSchema)(db.tenantId),
-  };
+  const run = writeRun(db, records, binding, leadId, options);
   const at = (options.now ?? (() => new Date()))();
   const wanted = valuesOf(binding, assessment, at);
   const hash = createHash('sha256').update(JSON.stringify(assessment)).digest('hex');
@@ -167,7 +155,7 @@ export async function writeAssessment(
     // The row before the lead: a write confirmed in between is seen by `storeWrite`, not missed.
     const row = await readRow(run);
     const lead = await run.store.get(binding.typeId, leadId);
-    const shut = !lead ? 'gone' : isShut(binding, lead) ? 'closed' : null;
+    const shut = shutOf(binding, lead);
     let open = row.open;
     if (!open) {
       if (!lead || shut) return { state: shut ?? 'gone' };
@@ -212,7 +200,60 @@ export async function writeAssessment(
   }
 }
 
+function writeRun(
+  db: TenantDb,
+  records: InboxRecords,
+  binding: LeadBinding,
+  leadId: string,
+  options: WriteAssessmentOptions,
+): WriteRun {
+  // The store also serves conversations and messages: this writes the bound lead type only.
+  if (records.bindings.lead.typeId !== binding.typeId) {
+    throw new InboxTypeNotBoundError(binding.typeId);
+  }
+  return {
+    db,
+    store: records.store,
+    binding,
+    leadId,
+    actor: options.actor ?? { userId: null, staffId: null, requestId: 'inbox' },
+    withoutContact: !options.contactFacts,
+    refused: new Set(),
+    schema: () => (options.schemaOf ?? publishedSchema)(db.tenantId),
+  };
+}
+
+/**
+ * Ends a write an earlier run stored on the lead and did not confirm, without a new assessment;
+ * nothing when there is none. `make`: the record write is made, or the stored one dropped when it
+ * cannot be. Without it only a write whose record version exists already is confirmed, so that its
+ * values are known as the inbox's own and not taken for a member's; any other is left as it is.
+ */
+export async function settleWrite(
+  db: TenantDb,
+  records: InboxRecords,
+  binding: LeadBinding,
+  leadId: string,
+  options: WriteAssessmentOptions & { make: boolean },
+): Promise<void> {
+  const run = writeRun(db, records, binding, leadId, options);
+  const row = await readRow(run);
+  if (!row.open) return;
+  const lead = await run.store.get(binding.typeId, leadId);
+  const saved = options.make
+    ? await save(run, row.open, lead, shutOf(binding, lead))
+    : lead && (await versionOf(run, row.open, lead.version));
+  if (lead && typeof saved === 'number') await confirm(run, row, lead, row.open, saved, null);
+  else if (options.make) await dropWrite(run, row.open, null);
+}
+
 // ---------- 1, 2: what may be written ----------
+
+/** Why the lead may not be written at all: it does not exist, or is won, lost or merged. */
+function shutOf(binding: LeadBinding, lead: RecordRow | null): 'gone' | 'closed' | null {
+  if (!lead) return 'gone';
+  return isShut(binding, lead) ? 'closed' : null;
+}
 
 /** Won, lost or merged. An empty status is that of a lead from before the field existed: open. */
 function isShut({ statusFieldId, values }: LeadBinding, lead: RecordRow): boolean {
@@ -422,27 +463,32 @@ async function readRow(run: WriteRun): Promise<AssessmentRow> {
   };
 }
 
-/** One change of the lead's assessment row. The audit row and the event name the lead only. */
-async function writeChange(
-  run: WriteRun,
-  step: 'store' | 'confirm' | 'same' | 'drop',
+/**
+ * One change of the lead's assessment row, the job's (`job.ts`) included; it answers whether `apply`
+ * wrote a row. The audit row and the event name the lead and the step only.
+ */
+export function assessmentChange(
+  about: { leadId: string; actor: Actor },
+  step: 'store' | 'confirm' | 'same' | 'drop' | 'claim' | 'end' | 'fail',
   apply: (tx: TenantWriteTx) => Promise<unknown[]>,
   also: OutboxEvent[] = [],
-): Promise<boolean> {
-  return commitChange(run.db, {
-    actor: run.actor,
+): Change<boolean> {
+  const { leadId, actor } = about;
+  return {
+    actor,
     action: 'inbox.leads.assess',
-    object: { kind: 'inbox_lead_assessment', id: run.leadId },
+    object: { kind: 'inbox_lead_assessment', id: leadId },
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => (await apply(tx)).length > 0,
     audit: () => ({ step }),
-    events: () => [
-      { topic: 'inbox.leads.assessment', payload: { leadId: run.leadId, step } },
-      ...also,
-    ],
-  });
+    events: () => [{ topic: 'inbox.leads.assessment', payload: { leadId, step } }, ...also],
+  };
 }
+
+const writeChange = (run: WriteRun, ...change: ChangeOf): Promise<boolean> =>
+  commitChange(run.db, assessmentChange(run, ...change));
+type ChangeOf = Parameters<typeof assessmentChange> extends [unknown, ...infer R] ? R : never;
 
 /** Stores the write before it is made; null when another run stored or confirmed one since `row`. */
 async function storeWrite(

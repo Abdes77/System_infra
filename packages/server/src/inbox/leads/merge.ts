@@ -8,7 +8,8 @@
 // `mergeLeads` does the work, in the eight steps of `merge_cursor.step` (the next one to run):
 //   1 checks; 2 identities and keys; 3 conversations; 4 the assessment row; 5 unread state;
 //   6 the two lead records; 7 nothing points at the merged lead any more, else again from 2;
-//   8 the suggestion `merged`, the other suggestions of the merged lead re-pointed.
+//   8 the suggestion `merged`, the other suggestions of the merged lead re-pointed, and an assessment
+//     of the kept lead asked for (`job.ts`).
 // Each step is a transaction of its own that advances the cursor, or record writes whose command
 // ids are in the cursor before the write (records.md §6.14), so a run cut off anywhere is resumed by
 // the next one (the job's retry, or the sweeper `../sweep.ts`) without writing anything twice.
@@ -56,7 +57,7 @@ import {
 import { InboxBindingError, inboxRecords } from '../records.ts';
 import { inboxText } from '../text.ts';
 import { type LeadBinding, readLeadBinding } from './binding.ts';
-import { autoMergeableSql, INBOX_LEADS_MERGE_JOB } from './match.ts';
+import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './match.ts';
 
 /** How long one run works before it answers `again`. */
 export const MERGE_BUDGET_MS = 15_000;
@@ -1092,6 +1093,8 @@ async function finishMerge(run: MergeRun): Promise<MergeResult> {
       [tx.tenantId, run.keepId],
     );
     for (const { id } of next) await enqueueJob(tx, INBOX_LEADS_MERGE_JOB, { suggestionId: id });
+    // Everything both leads wrote is the kept one's now: it is assessed from all of it.
+    await enqueueJob(tx, INBOX_LEADS_ASSESS_JOB, { leadId: run.keepId });
     return null;
   });
   return { state: 'merged' };

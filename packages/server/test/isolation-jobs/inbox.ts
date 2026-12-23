@@ -63,9 +63,24 @@
 // A and moves nothing, so no lead, identity or conversation of B or C is read, moved or marked. The
 // events naming B's record ids (with B's tenant id beside them) or C's tenant id find no suggestion
 // in A and end without a write.
+//
+// `inbox.leads.assess` (TINB4S07b) runs on `inbox.message.stored` and on its queued topic
+// `job.inbox.leads.assess`. It looks up the message, the lead and the conversation the event names in
+// the run's tenant only. `prepare` binds A's lead fields and puts a scripted model in place, so that A's
+// own message is assessed for real (one model call, a turn row, the lead written); the events naming B's
+// message, lead and conversation (with B's tenant id beside them), A's lead with B's conversation, and
+// C's tenant id find nothing in A and end without a write or a model call. `produced` returns
+// everything the model was sent and A's rows of the job.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { MockLanguageModelV4 } from 'ai/test';
+import { templatesDir } from '../../../../tools/seed/templates.mjs';
+import { modelHooks } from '../../src/adapters/model.ts';
+import { publishedSchema } from '../../src/inbox/binding.ts';
+import { bindLeads } from '../../src/inbox/leads/binding.ts';
 import { stageInbound } from '../../src/inbox/stage.ts';
 import type { JobInputs } from './types.ts';
 
@@ -79,6 +94,29 @@ const REPLY_TOPIC = 'job.inbox.reply';
 const TEMPLATES_TOPIC = 'job.inbox.whatsapp.templates.sync';
 const MEDIA_TOPIC = 'job.inbox.media.fetch';
 const MERGE_TOPIC = 'job.inbox.leads.merge';
+const ASSESS_TOPIC = 'job.inbox.leads.assess';
+
+/** A model that records that a customer stated no facts, and keeps what it was sent. */
+const factsModel = () =>
+  new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'k1-jobs-facts',
+          toolName: 'record_lead_facts',
+          input: JSON.stringify({ facts: [] }),
+        },
+      ],
+      finishReason: { unified: 'tool-calls', raw: 'tool_use' },
+      usage: {
+        inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 5, text: 5, reasoning: 0 },
+      },
+      warnings: [],
+    }),
+  });
+let asked = factsModel();
 
 /** The items of a media event: a stored file of `fileId`, a WhatsApp media id and a Meta URL. */
 const mediaItems = (fileId: string) => [
@@ -337,6 +375,69 @@ export const jobs: JobInputs = {
         throw new Error('the merges of A that name leads of B and C did not end unmerged');
       }
       return states;
+    },
+  },
+  'inbox.leads.assess': {
+    prepare: async ({ a }) => {
+      const map = readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8');
+      const actor = { userId: null, staffId: null, requestId: 'k1-jobs-assess' };
+      const schema = await publishedSchema(a.tenantId);
+      await bindLeads(getTenantDb(a.tenantId), actor, schema, JSON.parse(map));
+      asked = factsModel();
+      modelHooks.languageModel = asked;
+    },
+    events: ({ a, b, c }) => {
+      const stored = (messageId: string, conversationId: string) => ({
+        topic: STORED_TOPIC,
+        payload: { messageId, conversationId, direction: 'in' },
+      });
+      return [
+        stored(a.inboxMessageId, a.inboxConversationId),
+        stored(b.inboxMessageId, b.inboxConversationId),
+        { topic: ASSESS_TOPIC, payload: { leadId: b.inboxLeadId } },
+        {
+          topic: ASSESS_TOPIC,
+          payload: {
+            leadId: b.inboxLeadId,
+            conversationId: b.inboxConversationId,
+            notAFit: 'spam',
+            tenantId: b.tenantId,
+          },
+        },
+        {
+          topic: ASSESS_TOPIC,
+          payload: {
+            leadId: a.inboxLeadId,
+            conversationId: b.inboxConversationId,
+            notAFit: 'spam',
+          },
+        },
+        { topic: ASSESS_TOPIC, payload: { leadId: c.tenantId } },
+      ];
+    },
+    produced: async ({ a }) => {
+      modelHooks.languageModel = null;
+      // The next cases find A as it was, without a lead binding.
+      await rowsOf(
+        a.tenantId,
+        `update tenant.inbox_settings set lead_binding = '{}' where tenant_id = $1::uuid`,
+      );
+      const sent = asked.doGenerateCalls.map((call) => call.prompt);
+      const turns = await rowsOf(
+        a.tenantId,
+        `select * from tenant.inbox_ai_turns where tenant_id = $1::uuid and task = 'inbox.leads'`,
+      );
+      const assessments = await rowsOf(
+        a.tenantId,
+        'select * from tenant.inbox_lead_assessments where tenant_id = $1::uuid',
+      );
+      if (sent.length !== 1 || turns.length !== 1 || turns[0]?.outcome !== 'assessed') {
+        throw new Error('the job did not assess the one lead of A once');
+      }
+      if (assessments.length !== 1 || assessments[0]?.not_a_fit_code !== null) {
+        throw new Error("an event naming B's conversation changed A's lead");
+      }
+      return { sent, turns, assessments };
     },
   },
   'inbox.whatsapp.templates.sync': {

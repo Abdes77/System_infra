@@ -317,7 +317,7 @@ async function tellOptedOut(
 }
 
 /** The tenant's runtime row when it is `active` (read now, not from a cache); else null. */
-async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
+export async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   return runtime !== null && runtime.status === 'active' ? runtime : null;
 }
