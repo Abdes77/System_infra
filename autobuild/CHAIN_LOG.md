@@ -362,3 +362,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 20:10 UTC: bundle 2: whole verify 73,754 passed, 13 failed in 6 files, each explained and repaired (two real: country-pack lists without a context check, a memory test that read its parent's memory); main 4258035c0 merged; K1 and K2 next. 169: the guard's rules on the copies are tightened (last round) before it lands.
 - 2026-12-23 20:16 UTC: TS6B 8 of 19; its note on ddl_pending during a move passed to TS6D. Guard of 169 tightened (eb741b774).
 - 2026-12-23 20:18 UTC: TAB1 14 of 17: S10 (09d8a15a6) passed to TAB2 and TAB3; the K1 self-test's 1,000 s recorded for the K1 work.
+- 2026-12-23 20:20 UTC: 169's guard: approve; every part of 169 is reviewed.
