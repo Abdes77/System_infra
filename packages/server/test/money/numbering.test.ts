@@ -6,7 +6,7 @@
 // the tenant boundary K1's (test/isolation/part-14-numbering.test.ts). Each case has a workspace
 // of its own.
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
-import type { Change, TenantDb, TenantWriteTx } from '@erp/db';
+import { type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { pollUntil } from '@erp/db/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +21,7 @@ import {
   callsOf,
   F,
   inTenant,
+  type Member,
   may,
   type Numbering,
   type NumberWorkspace,
@@ -28,6 +29,7 @@ import {
   numberWorkspace,
   OPTIONS,
   type RefusalJson,
+  seedActor,
   storedCounters,
   type WorkspaceSpec,
 } from './numbering-support.ts';
@@ -847,5 +849,176 @@ describe('the lock on the fiscal year start of an entity', () => {
     expect((await changed).status).toBe(200);
     expect(issuesOf(await raised)).toEqual([{ path: 'scope', code: 'invalid_scope' }]);
     expect(await storedCounters(ws, id)).toEqual({});
+  });
+});
+
+describe('money.counter.raise in the audit log', () => {
+  it('numbering audit log: a raise shows its values only to who sees that counter, in the list and the export', async () => {
+    const ids = { plain: newId(), dated: newId(), perCustomer: newId(), perCompany: newId() };
+    const reader = (customize: boolean, bill: object, customers: object) => ({
+      customize,
+      manageMembers: true,
+      rules: { [BILL]: { ...may, ...bill }, [CUSTOMER]: { ...may, ...customers } },
+    });
+    const ws = await numberWorkspace({
+      features: ['money.numbering', 'audit.log'],
+      numbers: {
+        x_plain: { id: ids.plain, numbering: { prefix: 'P-' } },
+        x_dated: { id: ids.dated, numbering: { pattern: '{YYYY}-{seq:4}', date: true } },
+        x_customer_no: { id: ids.perCustomer, numbering: { pattern: '{seq:4}', per: 'customer' } },
+        x_company_no: {
+          id: ids.perCompany,
+          numbering: { pattern: '{ENTITY}-{FY}-{seq:4}', per: 'company' },
+        },
+      },
+      roles: {
+        whole: reader(true, {}, {}),
+        // The date is hidden, and with it the number dated by it; only one customer is readable.
+        partial: reader(
+          true,
+          { fields: { [F.date]: 'hidden' } },
+          {
+            read: {
+              allow: true,
+              when: {
+                v: 1,
+                root: { op: 'eq', left: { field: F.customerName }, right: { value: 'Open' } },
+              },
+            },
+          },
+        ),
+        no_customers: { customize: true, manageMembers: true, rules: { [BILL]: may } },
+        blind: { customize: true, manageMembers: true, rules: {} },
+        uncustomized: reader(false, {}, {}),
+      },
+    });
+    const [company, open, closed] = [
+      await addEntity(ws, 'ACME'),
+      await customer(ws, 'Open'),
+      await customer(ws, 'Closed'),
+    ];
+    const raised = [
+      [ids.plain, '', 4001],
+      [ids.dated, '2026|', 4002],
+      [ids.perCustomer, `|${open}`, 4003],
+      [ids.perCustomer, `|${closed}`, 4004],
+      [ids.perCustomer, '|', 4005],
+      [ids.perCompany, `FY2026|${company}`, 4006],
+    ] as const;
+    for (const [fieldId, scope, next] of raised) {
+      const res = await raise(ws, { fieldId, scope, next });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    }
+
+    interface Item {
+      objectKind: string;
+      objectId: string;
+      detail: { changes?: { nextValue?: [number | null, number] } };
+    }
+    const app = testApp();
+    const window = new URLSearchParams({
+      from: new Date(Date.now() - 3_600_000).toISOString(),
+      to: new Date(Date.now() + 3_600_000).toISOString(),
+      format: 'jsonl',
+    });
+    /** The values a member reads of the raises; every row is there, one without values is `{}`. */
+    const seenBy = async (role: string) => {
+      const m = ws.members[role];
+      if (!m) throw new Error(`no member ${role}`);
+      const { items } = await ok<{ items: Item[] }>(ws, m, 'audit.list', {
+        objectKind: 'number_counter',
+      });
+      const file = await app.as(m.session, ws.host).get(`/api/audit/export?${window}`);
+      expect(file.status).toBe(200);
+      const lines = (await file.text()).trim().split('\n');
+      const exported = lines
+        .map((line) => JSON.parse(line) as Item)
+        .filter((i) => i.objectKind === 'number_counter');
+      const valuesOf = (rows: Item[]) => {
+        expect(rows.map((i) => i.objectId).sort()).toEqual(
+          raised.map(([fieldId, scope]) => `${fieldId}|${scope}`).sort(),
+        );
+        return rows
+          .flatMap((i) => {
+            if (i.detail.changes !== undefined) return [i.detail.changes.nextValue?.[1]];
+            expect(i.detail).toEqual({});
+            return [];
+          })
+          .sort();
+      };
+      expect(valuesOf(exported), `the export of ${role}`).toEqual(valuesOf(items));
+      return valuesOf(items);
+    };
+    expect(await seenBy('whole')).toEqual([4001, 4002, 4003, 4004, 4005, 4006]);
+    expect(await seenBy('partial')).toEqual([4001, 4003, 4005, 4006]);
+    expect(await seenBy('no_customers')).toEqual([4001, 4002, 4005, 4006]);
+    expect(await seenBy('blind')).toEqual([]);
+    expect(await seenBy('uncustomized')).toEqual([]);
+  });
+
+  it('numbering audit log: by the rule of the list, a scope the present pattern cannot produce shows nothing', async () => {
+    const ids = { plain: newId(), yearly: newId(), perKind: newId(), fiscal: newId() };
+    const ws = await numberWorkspace({
+      features: ['money.numbering', 'audit.log'],
+      numbers: {
+        x_plain: { id: ids.plain, numbering: { prefix: 'P-' } },
+        x_yearly: { id: ids.yearly, numbering: { pattern: '{YYYY}-{seq:4}' } },
+        x_per_kind: { id: ids.perKind, numbering: { pattern: '{seq:4}', per: 'kind' } },
+        x_fiscal: { id: ids.fiscal, numbering: { pattern: '{FY}-{seq:4}', per: 'company' } },
+      },
+      roles: {
+        reader: { customize: true, manageMembers: true, rules: { [BILL]: may } },
+      },
+    });
+    const [archived, other] = [
+      await addEntity(ws, 'OLD', { archived: true }),
+      await addEntity(await numberWorkspace({ numbers: {} }), 'OTHER'),
+    ];
+    const shown = [
+      `${ids.plain}|`,
+      `${ids.yearly}|2026|`,
+      `${ids.perKind}||${OPTIONS.sale}`,
+      `${ids.fiscal}|FY2026|${archived}`,
+    ];
+    const masked = [
+      // Of an earlier pattern: dated, or counted per a choice, by a field nobody knows any more.
+      `${ids.plain}|2026|`,
+      `${ids.plain}||old_option`,
+      `${ids.yearly}|2026-05|`,
+      `${ids.yearly}|2026|old_option`,
+      `${ids.yearly}|2026|${OPTIONS.sale}`,
+      `${ids.perKind}||old_option`,
+      `${ids.fiscal}|FY2026|`,
+      `${ids.fiscal}|FY0000|${archived}`,
+      `${ids.fiscal}|FY2026|${other}`,
+      // No longer numbered, an unknown field, and malformed objects.
+      `${F.title}|`,
+      `${newId()}|`,
+      ids.plain,
+      `${ids.plain}x`,
+      `${ids.yearly}|2026`,
+      '',
+    ];
+    for (const id of [...shown, ...masked]) {
+      await commitChange(ws.db, {
+        actor: seedActor,
+        action: 'money.counter.raise',
+        object: { kind: 'number_counter', id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async () => {},
+        audit: () => ({ changes: { nextValue: [null, 7] } }),
+        events: () => [{ topic: 'test.numbering', payload: {} }],
+      });
+    }
+    const { items } = await ok<{ items: { objectId: string; detail: object }[] }>(
+      ws,
+      ws.members.reader as Member,
+      'audit.list',
+      { objectKind: 'number_counter' },
+    );
+    expect(items).toHaveLength(shown.length + masked.length);
+    const withValues = items.filter((i) => Object.keys(i.detail).length > 0);
+    expect(withValues.map((i) => i.objectId).sort()).toEqual([...shown].sort());
   });
 });

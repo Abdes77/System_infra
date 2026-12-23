@@ -161,6 +161,10 @@ async function world() {
   const tenant = await createTestTenant();
   tenants.push(tenant);
   const db = getTenantDb(tenant.tenantId);
+  // The first write of a tenant adds its row in `hosting.tenants`, and until it commits every other
+  // write of the tenant waits for it. It is made here, so a case that holds a write open is about
+  // the locks it names.
+  await change(db, async () => {});
   return {
     tenant,
     db,

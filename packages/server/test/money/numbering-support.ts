@@ -75,6 +75,8 @@ export const may = { read: all, create: all, update: all, delete: all };
 export interface RoleSpec {
   /** Whether the role holds the grant `customize`. */
   customize: boolean;
+  /** Whether it also holds `manageMembers`, the grant of the audit log. */
+  manageMembers?: boolean;
   rules: Record<string, object>;
 }
 export interface WorkspaceSpec {
@@ -153,7 +155,10 @@ export async function numberWorkspace(spec: WorkspaceSpec): Promise<NumberWorksp
               rev: 1,
               body: {
                 name: name(key),
-                grants: role.customize ? { customize: true } : {},
+                grants: {
+                  ...(role.customize ? { customize: true } : {}),
+                  ...(role.manageMembers ? { manageMembers: true } : {}),
+                },
                 rules: role.rules,
               },
             }) as ConfigObject,

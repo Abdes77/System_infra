@@ -3201,6 +3201,8 @@ Track T12H takes the staff API's reach into tenant databases away.
   field; totals over all types are shown only to a reader of all of every type. The name of an
   uploaded file is shown to nobody. Without the grant `customize` a reader sees no values of module
   settings, and of legal entities and manual rates only what every member reads elsewhere.
+  The row of a raised number counter (`money.counter.raise`) gives `{}` to a reader who does not see
+  that counter by the rule of `money.numbering.list` (`visibleCounterObjects`).
 
 ## 14. Client platform
 
@@ -7993,7 +7995,7 @@ The export reads the codes with the handle its rows came from (`readExport`: the
 
 **Feature key.** The type is not gated by `money.entities`: `builder.draftApply` accepts it. Design D14 gates procedures and editors, not stored behaviour, because a template upgrade may bring such a field to a tenant without the key. The builder's offered types leave it out for now.
 
-**For later parts.** A record type belongs to an entity through a `required` field of this type; a typed table of a later part keeps it as the column `legal_entity_id`. Number patterns per entity are T14N: `perFieldId` naming the type is still refused. A role rule by company (`entity in [...]`) filters rows but is not served by the record index, whose candidates from a read condition come only from `orgUnit` fields (`store/index-plan.ts`).
+**For later parts.** A record type belongs to an entity through a `required` field of this type; a typed table of a later part keeps it as the column `legal_entity_id`. Number patterns per entity are T14N (next section): `perFieldId` may name a field of the type. A role rule by company (`entity in [...]`) filters rows but is not served by the record index, whose candidates from a read condition come only from `orgUnit` fields (`store/index-plan.ts`).
 
 **Screens are deferred.** The input and value widgets, the filter editor and group labels, the money currency of the chosen entity, the schema editor's option and the browser test are not built (`autobuild/UI_DEFERRED.md`, the T14F rows); screens that show the value show the id.
 

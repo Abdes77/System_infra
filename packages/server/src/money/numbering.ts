@@ -84,7 +84,7 @@ function numberedOf(type: RecordTypeDef, field: FieldDef): NumberedField | null 
 }
 
 /** The numbered fields of the types and fields the caller may see, in the order of the schema. */
-function visibleFields(ctx: NumberingContext): NumberedField[] {
+function visibleFields(ctx: Pick<NumberingContext, 'schema' | 'policy'>): NumberedField[] {
   return ctx.schema.types.flatMap((type) => {
     const entry = Object.hasOwn(ctx.policy.types, type.id)
       ? ctx.policy.types[type.id]
@@ -149,6 +149,26 @@ function partsOf(scope: string): { period: string; per: string } {
   return { period: scope.slice(0, at), per: scope.slice(at + 1) };
 }
 
+/** What a scope names that is still to be looked up. */
+type ScopeNames =
+  | { kind: 'nothing' }
+  | { kind: 'entity'; id: string }
+  | { kind: 'record'; typeId: string; id: string };
+
+/** What `scope` names, or null when the present pattern of the field cannot produce it. */
+function namedBy(target: NumberedField, scope: string): ScopeNames | null {
+  if (target.pattern === null) return scope === '' ? { kind: 'nothing' } : null;
+  if (!scope.includes('|')) return null;
+  const { period, per } = partsOf(scope);
+  if (!new RegExp(PERIOD_FORM[target.pattern.period]).test(period)) return null;
+  if (per === '') return patternNeedsEntity(target.pattern) ? null : { kind: 'nothing' };
+  if (optionIds(target.per).includes(per)) return { kind: 'nothing' };
+  if (!UUID.test(per)) return null;
+  if (target.per?.type === 'legalEntity') return { kind: 'entity', id: per };
+  const typeId = countsRecords(target.per) ? target.per?.targetTypeId : undefined;
+  return typeId === undefined ? null : { kind: 'record', typeId, id: per };
+}
+
 /** The counter of `scope` with its next number: dated by the scope's period, with the code now. */
 function patternCounter(
   target: PatternField,
@@ -175,7 +195,7 @@ function patternCounter(
 /** Which records the caller's store returned, by type, for the whole of one answer. */
 class ReadableRecords {
   private readonly known = new Map<string, boolean>();
-  constructor(private readonly ctx: NumberingContext) {}
+  constructor(private readonly ctx: Pick<NumberingContext, 'schema' | 'store'>) {}
 
   /** The ids among `ids` whose record of type `typeId` the caller may read. */
   async among(typeId: string | undefined, ids: readonly string[]): Promise<Set<string>> {
@@ -370,6 +390,59 @@ const plainCounter = ({ type, field }: NumberedField, nextValue: number): Counte
   sample: formatNumber(field, nextValue),
 });
 
+// ---------- the audit log ----------
+
+/** The object kind of the audit row of a raise; its id is `<field id>|<scope>`. */
+export const COUNTER_AUDIT_KIND = 'number_counter';
+
+/**
+ * Of the objects of audit rows of `COUNTER_AUDIT_KIND`, those whose counter the caller may see, by the
+ * rule of `listCounters`: of a field they see, with a scope its present pattern can produce, and one
+ * kept for a record only when their store returns that record. A scope of an earlier pattern is left
+ * out: nobody can tell any more which field, perhaps a hidden one, it was dated by or counted per.
+ */
+export async function visibleCounterObjects(
+  ctx: Pick<NumberingContext, 'db' | 'schema' | 'policy' | 'store'>,
+  objectIds: readonly string[],
+): Promise<Set<string>> {
+  const seen = new Set<string>();
+  if (objectIds.length === 0) return seen;
+  const fields = new Map(visibleFields(ctx).map((f) => [f.field.id, f]));
+  const ofEntity: { id: string; period: string; per: string; fiscal: boolean }[] = [];
+  const ofRecord = new Map<string, { id: string; per: string }[]>();
+  for (const id of new Set(objectIds)) {
+    const { period: fieldId, per: scope } = partsOf(id);
+    const target = fields.get(fieldId);
+    const named = target ? namedBy(target, scope) : null;
+    if (!target || !named) continue;
+    if (named.kind === 'nothing') seen.add(id);
+    else if (named.kind === 'entity') {
+      const fiscal = target.pattern?.period === 'fiscal';
+      ofEntity.push({ id, ...partsOf(scope), fiscal });
+    } else {
+      const rows = ofRecord.get(named.typeId) ?? [];
+      rows.push({ id, per: named.id });
+      ofRecord.set(named.typeId, rows);
+    }
+  }
+  if (ofEntity.length > 0) {
+    const entities = new Map((await listEntities(ctx.db)).map((e) => [e.id, e]));
+    for (const { id, period, per, fiscal } of ofEntity) {
+      const entity = entities.get(per);
+      if (entity && (!fiscal || fiscalPeriodOf(entity, period))) seen.add(id);
+    }
+  }
+  const records = new ReadableRecords(ctx);
+  for (const [typeId, rows] of ofRecord) {
+    const readable = await records.among(
+      typeId,
+      rows.map((r) => r.per),
+    );
+    for (const { id, per } of rows) if (readable.has(per)) seen.add(id);
+  }
+  return seen;
+}
+
 // ---------- the change ----------
 
 const refuse = (path: string, code: string): never => {
@@ -387,18 +460,14 @@ async function checkedScope(
   target: NumberedField,
   scope: string,
 ): Promise<{ entityId: string | null }> {
-  const none = { entityId: null };
-  if (target.pattern === null) return scope === '' ? none : invalidScope();
-  if (!scope.includes('|')) return invalidScope();
-  const { period, per } = partsOf(scope);
-  if (!new RegExp(PERIOD_FORM[target.pattern.period]).test(period)) return invalidScope();
-  if (per === '') return patternNeedsEntity(target.pattern) ? invalidScope() : none;
-  if (optionIds(target.per).includes(per)) return none;
-  if (!UUID.test(per)) return invalidScope();
-  if (target.per?.type === 'legalEntity') return { entityId: per };
-  if (!countsRecords(target.per)) return invalidScope();
-  const readable = await new ReadableRecords(ctx).among(target.per?.targetTypeId, [per]);
-  return readable.has(per) ? none : invalidScope();
+  const named = namedBy(target, scope);
+  if (!named) return invalidScope();
+  if (named.kind === 'entity') return { entityId: named.id };
+  if (named.kind === 'record') {
+    const readable = await new ReadableRecords(ctx).among(named.typeId, [named.id]);
+    if (!readable.has(named.id)) return invalidScope();
+  }
+  return { entityId: null };
 }
 
 /**
@@ -475,7 +544,7 @@ export async function raiseCounter(
   await commitChange<{ old: number | null }>(ctx.db, {
     actor: ctx.actor,
     action: 'money.counter.raise',
-    object: { kind: 'number_counter', id: `${fieldId}|${scope}` },
+    object: { kind: COUNTER_AUDIT_KIND, id: `${fieldId}|${scope}` },
     authorize: async () => {},
     validate: async (tx) => {
       if (entityId !== null && target.pattern !== null)
