@@ -6596,7 +6596,7 @@ A transient failure is thrown and the queue tries again. A failure that is about
 
 ### Booking for a caller (`schedule/booking-callers.ts`)
 
-One module books for three kinds of caller and imports nothing of `inbox/`: `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and, to read, `liveBooking(caller, now)`, which leaves out a booking whose record says it is over. `bookingSeenBy(db, store, bookingId, now)` answers one booking as a member's own store gives it. A refusal is an answer, `{ status: 'refused', code }`; the codes are `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
+One module books for three kinds of caller and imports nothing of `inbox/`: `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and, to read, `liveBooking(caller, now)`. `bookingSeenBy(db, store, bookingId, now)` answers one booking as a member's own store gives it. A refusal is an answer, `{ status: 'refused', code }`; the codes are `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
 
 | Caller | Known by | Acts through | Offers last | Books | Cancels |
 | --- | --- | --- | --- | --- | --- |
@@ -6605,6 +6605,19 @@ One module books for three kinds of caller and imports nothing of `inbox/`: `off
 | `user` | their own actor | their own record store | 24 hours, per user | source `manual`, `commandId` honoured, no limit of one | the booking named, as far as their store lets them update it |
 
 Only a slot in `tenant.schedule_offers` for the same kind and key, not expired, is booked, and `bookSlot` checks it again against the bookings and the calendar. "One live future booking" is checked in `writeHold` under the booking lock. The same slot again answers the same booking (`repeated`). The tenant is `caller.db`'s.
+
+**When a caller's booking is live** is one rule for offering, booking, cancelling and reading, `callerBookings` in `schedule/book.ts`: by its record, never by its hold. A member may move the record, and the hold follows only with the next sweep, never once it has ended. The lead's or visitor's holds that are not cancelled are read whatever their end (the newest 200), and their records through the system store:
+
+| Record | What holds |
+| --- | --- |
+| over, its hold ending later | no booking: none is named, times are offered, a new one is made, a cancel is `schedule_nothing_to_cancel` |
+| in the future, whatever its hold's times | live, with the record's time |
+| its times cannot be read | live until the hold ends, answered without a time |
+| cancelled, not written yet or gone, its hold live | not live, but booking is `schedule_caller_booked` without a `booking` until the sweep ends the hold |
+
+The check under the lock goes by the holds. So `bookSlot` for a caller first gives each confirmed hold of theirs whose record is over that record's times, as the sweep would, in the change of the new hold and under the same lock; the audit row of `schedule.book` names them (`moved`).
+
+**A field the user may not write.** The record store drops such a field and saves the rest. A booking saved without its status or its times is refused as `FORBIDDEN`: its hold is released, and its record cancelled where the user may do that. (The CRM template requires these fields, so there the store itself refuses.) A dropped customer field leaves the booking as it is; the answer shows the record as saved.
 
 What the code over the module owes: the kind and the ids come from server code, never from a request body or a model's input; `db`, `features`, `store` and `actor` come from one request context; the procedure has a feature key of its own and the effect `change`; a public endpoint limits calls per address, because one person can make many tokens. No such endpoint exists yet.
 

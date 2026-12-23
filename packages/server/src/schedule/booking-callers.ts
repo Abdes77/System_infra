@@ -143,6 +143,9 @@ const SYSTEM: Actor = { userId: null, staffId: null, requestId: 'schedule' };
 
 /** The most local days `offerTimes` looks at with `days`, as the procedure `schedule.slots`. */
 const OFFER_DAYS_MAX = 31;
+/** The times `from` may name: what is outside has no local date to search. */
+const FROM_MIN = new Date(0);
+const FROM_MAX = new Date('9000-01-01T00:00:00Z');
 
 /** Text the database can store: a visitor's text comes from the open internet. */
 const text = (max: number, min = 0) =>
@@ -155,7 +158,7 @@ const text = (max: number, min = 0) =>
 const OfferInput = z.object({
   count: z.number().int().min(1).max(50),
   preference: z.string().max(200).optional(),
-  from: z.date().optional(),
+  from: z.date().min(FROM_MIN).max(FROM_MAX).optional(),
   days: z.number().int().min(1).max(OFFER_DAYS_MAX).optional(),
 });
 const BookInput = z.object({
@@ -291,7 +294,10 @@ function bookingOf(reach: Reading, record: RecordRow): CallerBooking {
 const isCancelled = (reach: Reach, record: RecordRow): boolean =>
   record.values[reach.bindings.schedule_booking.fields.status] === 'cancelled';
 
-/** The live future bookings the system made for a lead or a visitor; none for a user. */
+/**
+ * The live future bookings the system made for a lead or a visitor, as `callerBookings` decides it
+ * for every function here: by the record, never by its hold. None for a user.
+ */
 async function ownBookings(reach: Reach, now: Date): Promise<RecordRow[]> {
   const { db, store, bindings, holder } = reach;
   return holder === null ? [] : callerBookings({ db, store, bindings, caller: holder, now });
@@ -574,19 +580,19 @@ export async function cancelBookings(
 
 // ---------- read ----------
 
-/** Whether the booking's own time is over: a member may have moved the record and not its hold. */
+/** Whether the booking's own time is over; not while its times cannot be read. */
 const isOver = ({ endsAt }: CallerBooking, now: Date): boolean =>
   endsAt !== null && Date.parse(endsAt) <= now.getTime();
 
 /**
- * The live future booking the system made for a lead or a visitor, read now, by the times of its
- * record; none for a user, who reads bookings through their own store.
+ * The live future booking the system made for a lead or a visitor, read now; none for a user, who
+ * reads bookings through their own store.
  */
 export async function liveBooking(caller: BookingCaller, now: Date): Promise<Live | Refused> {
   const reach = await reachOf(caller);
   if (reach === null) return refused('schedule_unavailable');
-  const own = (await ownBookings(reach, now)).map((record) => bookingOf(reach, record));
-  return { status: 'live', booking: own.find((booking) => !isOver(booking, now)) ?? null };
+  const [own] = await ownBookings(reach, now);
+  return { status: 'live', booking: own ? bookingOf(reach, own) : null };
 }
 
 /**

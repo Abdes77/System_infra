@@ -42,10 +42,27 @@
 //      booking back, or the handover names it;
 //  14  a calendar that refuses us still blocks the times it was last known to have.
 //
+// And those of the booking callers (step TSCH2S07c; Q37.55, Q37.58), a website visitor, a signed-in
+// user and a lead, called as a website or an assistant would, without the inbox:
+//
+//  15  a slot offered to someone else, or to the same token in B, is not offered to a visitor of A;
+//  16  a cancel, and the read of the live booking, never reach another caller's booking;
+//  17  a hash from the database, a short token or an id is no token;
+//  18  a user has the rights of their own store only;
+//  19  calls at once: one booking per slot, one live booking per visitor;
+//  20  another caller's command id answers nothing of their booking;
+//  21  no token, hash or lead's id anywhere; hostile text is refused or inert;
+//  22  a booking is live by its record, never by its hold (docs/ARCHITECTURE.md, "Booking for a
+//      caller");
+//  23  the notification of a handover tells no reader of a booking they may not read;
+//  24  a role that may not write or see a field of the booking leaves no hold for a lesser record;
+//  25  another spelling of a slot is no offer, and no far date breaks the search; cancels and books at once leave one booking at most.
+//
 // The member of A holds `x_sched_no_create` (reads and updates bookings, creates none), the spare
 // user `x_sched_no_update` (reads and creates bookings, updates none); both roles are published
 // in A by this file.
 import './faults.ts';
+import { createHash } from 'node:crypto';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import type { TenantDb, TenantWriteTx } from '@erp/db';
 import {
@@ -59,8 +76,14 @@ import {
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { setUserRoles } from '@erp/permissions/server';
-import type { ListQuery, RecordStore, TotalsQuery } from '@erp/records';
+import { createRoleCache, getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import {
+  createRecordStore,
+  type ListQuery,
+  type RecordStore,
+  type SchemaView,
+  type TotalsQuery,
+} from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../src/adapters/model.ts';
@@ -73,6 +96,7 @@ import {
   stateHash,
   storeTokens,
 } from '../../src/connectors/index.ts';
+import { accessFor } from '../../src/context.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
 import { decideTurn, type ReplyContext } from '../../src/inbox/ai/reply/generate.ts';
@@ -84,7 +108,26 @@ import { stageInbound } from '../../src/inbox/stage.ts';
 import { inboxText } from '../../src/inbox/text.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import type { TenantState } from '../../src/middleware/tenant-state.ts';
+import { renderNotification } from '../../src/notifications/render.ts';
+import { notificationText } from '../../src/notifications/text.ts';
 import { scheduleHookClock } from '../../src/routes/schedule-hooks.ts';
+import type { ScheduleBindings } from '../../src/schedule/binding.ts';
+import { bookSlot } from '../../src/schedule/book.ts';
+import {
+  type Booked,
+  type BookingCaller,
+  type BookOfferedInput,
+  bookingSeenBy,
+  bookOffered,
+  cancelBookings,
+  type Live,
+  liveBooking,
+  newVisitorToken,
+  type Offered,
+  type OfferTimesInput,
+  offerTimes,
+  type Refused,
+} from '../../src/schedule/booking-callers.ts';
 import { syncCalendars } from '../../src/schedule/calendars/sync.ts';
 import {
   CALENDLY_HOOK_PATH,
@@ -102,6 +145,7 @@ import {
 } from '../../src/schedule/jobs.ts';
 import { keepOffers } from '../../src/schedule/offers.ts';
 import { ScheduleTypeNotBoundError, scheduleRecords } from '../../src/schedule/records.ts';
+import { readScheduleSettings } from '../../src/schedule/settings.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { formsOf, foundIn, type Needle } from '../connectors/needles.ts';
 import { callTools, type GenerateResult, say } from '../inbox/ai/conversations.ts';
@@ -125,7 +169,7 @@ import {
   signCalendlyDelivery,
   startCalendlyFake,
 } from '../schedule/calendly-support.ts';
-import { holdsOf, offersOf, type ScheduleTenant } from '../schedule/support.ts';
+import { holdsOf, memberOf, offersOf, type ScheduleTenant } from '../schedule/support.ts';
 import {
   APP_HOST,
   asTableOwner,
@@ -159,6 +203,17 @@ vi.mock('../../src/schedule/book.ts', async (importOriginal) => {
   return { ...real, cancelBooking };
 });
 
+// The real system store; `system.calls` counts who asks for it (TSCH2 attack 18).
+const system = vi.hoisted(() => ({ calls: 0 }));
+vi.mock('../../src/schedule/records.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/schedule/records.ts')>();
+  const scheduleRecords: typeof real.scheduleRecords = (...args) => {
+    system.calls += 1;
+    return real.scheduleRecords(...args);
+  };
+  return { ...real, scheduleRecords };
+});
+
 const app = testApp();
 const run = newId().replaceAll('-', '').slice(-10);
 const seedActor = { userId: null, staffId: null, requestId: 'k1-schedule' };
@@ -166,6 +221,27 @@ const seedActor = { userId: null, staffId: null, requestId: 'k1-schedule' };
 const BOOKING = '0190f200-0000-7000-8000-000000037201';
 const NO_CREATE_ROLE = newId();
 const NO_UPDATE_ROLE = newId();
+/** The booking type's fields in every tenant, by what a role of case 24 of TSCH2 may not write. */
+const fieldId = (nn: string) => `0190f200-0000-7000-8000-0000003721${nn}`;
+const FIELD_SETS: Record<string, string[]> = {
+  start: [fieldId('02')],
+  end: [fieldId('03')],
+  status: [fieldId('04')],
+  customer: [fieldId('05'), fieldId('06'), fieldId('07')],
+};
+/** Role key to the fields it holds back: `ro` reads and cannot write them, `hide` neither. */
+const FIELD_ROLES: Record<string, Record<string, 'readonly' | 'hidden'>> = Object.fromEntries(
+  Object.entries(FIELD_SETS).flatMap(([name, ids]) =>
+    (['readonly', 'hidden'] as const).map((how) => [
+      `x_sched_${how === 'readonly' ? 'ro' : 'hide'}_${name}`,
+      Object.fromEntries(ids.map((id) => [id, how])),
+    ]),
+  ),
+);
+/** The roles of the booking callers' cases, by key. */
+const ROLES: Record<string, string> = Object.fromEntries(
+  ['x_sched_own', ...Object.keys(FIELD_ROLES)].map((key) => [key, newId()]),
+);
 const SECOND = 1000;
 const DAY = 86_400_000;
 // The clock the route checks signatures against: a whole second, so 170 and 181 are exact.
@@ -455,9 +531,20 @@ beforeAll(async () => {
   await connectTenant(c, seedActor);
   links.c = await linkOf(c.db);
 
-  // The two roles of case 7, published in A.
+  // The two roles of case 7 and those of the booking callers (TSCH2 attack 18, 23 and 24),
+  // published in A.
   const rule = (allow: boolean) => ({ allow });
-  const role = (id: string, key: string, create: boolean, update: boolean) => ({
+  const own = {
+    allow: true,
+    when: { v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } } },
+  };
+  const role = (
+    id: string,
+    key: string,
+    create: boolean,
+    update: boolean,
+    { read = rule(true), fields = {} }: { read?: object; fields?: object } = {},
+  ) => ({
     op: 'add' as const,
     object: {
       id,
@@ -467,7 +554,7 @@ beforeAll(async () => {
         name: { en: `${a.sentinel} ${key}` },
         grants: {},
         rules: {
-          [BOOKING]: { read: rule(true), create: rule(create), update: rule(update) },
+          [BOOKING]: { read, create: rule(create), update: rule(update), fields },
         },
       },
     },
@@ -478,6 +565,10 @@ beforeAll(async () => {
     ops: [
       role(NO_CREATE_ROLE, 'x_sched_no_create', false, true),
       role(NO_UPDATE_ROLE, 'x_sched_no_update', true, false),
+      role(ROLES.x_sched_own as string, 'x_sched_own', true, true, { read: own }),
+      ...Object.entries(FIELD_ROLES).map(([key, fields]) =>
+        role(ROLES[key] as string, key, true, true, { fields }),
+      ),
     ],
   });
   const versions = await listVersions(a.db);
@@ -2167,4 +2258,912 @@ describe('the inbox AI and the calendars across tenants (design part 37, 5; Q37.
       { path: 'slotId', code: 'schedule_slot_unavailable' },
     ]);
   }, 30_000);
+
+  // ---------- the booking callers ----------
+
+  describe('the booking callers: a website visitor, a signed-in user, a lead (Q37.58, TSCH2-KS5)', () => {
+    type Kind = BookingCaller['kind'];
+    type Of<K extends Kind> = Extract<BookingCaller, { kind: K }>;
+    interface Span {
+      startsAt: string;
+      endsAt: string;
+    }
+    const KEYS = ['schedule.core'];
+    let shapes: { a: ScheduleTenant; b: ScheduleTenant; c: ScheduleTenant };
+    let f: ScheduleBindings['schedule_booking']['fields'];
+
+    beforeAll(async () => {
+      const shape = async ({ ids, db }: Tenant): Promise<ScheduleTenant> => ({
+        tenantId: ids.tenantId,
+        db,
+        schema: await publishedSchema(ids.tenantId),
+        bindings: null,
+      });
+      shapes = { a: await shape(w.a), b: await shape(w.b), c };
+      f = (await scheduleRecords(w.a.ids.tenantId)).bindings.schedule_booking.fields;
+    });
+
+    // ---------- the callers, and everything they were told ----------
+
+    /** What no answer, error, audit row, event or job failure may hold. */
+    const secrets: Needle[] = [];
+    const said: string[] = [];
+    const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
+
+    const visitor = (
+      t: { db: TenantDb } = w.a,
+      visitorToken = newVisitorToken(),
+    ): Of<'website_visitor'> => {
+      secrets.push(...formsOf('token', visitorToken), ...formsOf('hash', hashOf(visitorToken)));
+      return { kind: 'website_visitor', db: t.db, features: KEYS, visitorToken };
+    };
+    const lead = (t: Tenant = w.a, over: Partial<Of<'inbox_lead'>> = {}): Of<'inbox_lead'> => {
+      const { leadId = newId(), conversationId = newId() } = over;
+      const ids = { leadId, conversationId };
+      secrets.push(...formsOf('lead', ids.leadId), ...formsOf('conversation', ids.conversationId));
+      return { kind: 'inbox_lead', db: t.db, features: KEYS, ...ids };
+    };
+    /** A user with a store of their own; `options` as `memberOf` takes them. */
+    const user = (
+      side: 'a' | 'b' | 'c' = 'a',
+      options: Parameters<typeof memberOf>[1] = {},
+    ): Of<'user'> => ({
+      kind: 'user',
+      db: shapes[side].db,
+      features: KEYS,
+      ...memberOf(shapes[side], options),
+    });
+    /** A real member of A with the rights of their roles, as the request path gives them. */
+    async function memberCaller(userId: string): Promise<Of<'user'>> {
+      const { ids, db } = w.a;
+      const who = { userId, staffId: null, requestId: 'k1-schedule' };
+      const { store } = await accessFor(
+        { tenantId: ids.tenantId, user: { id: userId }, features: KEYS, db, actor: who },
+        { roles: createRoleCache({ ttlMs: 0 }) },
+      );
+      return { kind: 'user', db, features: KEYS, store, actor: who };
+    }
+    /** An app that reads a member's roles for every call. */
+    const uncached = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+    /** Runs `fn` as the member of both tenants with the one role `key` in A. */
+    async function withRole(
+      key: string,
+      fn: (
+        caller: Of<'user'>,
+        api: (procedure: string, input: unknown) => Promise<{ code?: string; raw: string }>,
+      ) => Promise<void>,
+    ): Promise<void> {
+      const { a, dual } = w;
+      const role = ROLES[key];
+      if (role === undefined) throw new Error(`no role ${key}`);
+      const had = await getUserRoleIds(a.db, dual.userId);
+      await setUserRoles(a.db, seedActor, dual.userId, [role]);
+      try {
+        const fresh = uncached.as(dual.onA, a.ids.host);
+        await fn(await memberCaller(dual.userId), async (procedure, input) => {
+          const res = await fresh.call(procedure, input);
+          const raw = JSON.stringify(res.data);
+          said.push(raw);
+          return { code: (res.data as { code?: string } | undefined)?.code, raw };
+        });
+      } finally {
+        await setUserRoles(a.db, seedActor, dual.userId, had);
+      }
+    }
+    /** The key a lead's or a visitor's holds are under. */
+    const keyOf = (caller: Of<'inbox_lead'> | Of<'website_visitor'>) =>
+      caller.kind === 'inbox_lead' ? caller.leadId : hashOf(caller.visitorToken);
+    const holdsBy = async (caller: Of<'inbox_lead'> | Of<'website_visitor'>, t: Tenant = w.a) =>
+      (await holdsOf(t.ids.tenantId)).filter(
+        (h) => h.caller_kind === caller.kind && h.caller_key === keyOf(caller),
+      );
+
+    /** Runs a call and keeps its answer, or its error with everything on it. */
+    async function kept<T>(call: Promise<T>): Promise<T> {
+      try {
+        const answer = await call;
+        said.push(JSON.stringify(answer));
+        return answer;
+      } catch (error) {
+        const e = error as Error;
+        said.push(`${e.name} ${e.message} ${e.stack} ${JSON.stringify(e)}`);
+        throw error;
+      }
+    }
+    /** A day and hour of its own for each search, so that no case meets the bookings of another. */
+    let searches = 0;
+    const nextStart = () => {
+      searches += 1;
+      const day = Date.parse(dayFrom(9 + (searches % 19)));
+      return new Date(day + (1 + (searches % 22)) * 3600 * SECOND);
+    };
+    const offers = (
+      caller: BookingCaller,
+      input: Partial<OfferTimesInput> = {},
+      now = new Date(),
+    ) => kept(offerTimes(caller, { count: 2, from: nextStart(), ...input }, now));
+    const books = (
+      caller: BookingCaller,
+      slotId: string,
+      more: Partial<BookOfferedInput> = {},
+      now = new Date(),
+    ) =>
+      kept(
+        bookOffered(
+          caller,
+          { slotId, customer: { name: 'Ada Lovelace' }, title: `k1 callers ${run}`, ...more },
+          now,
+        ),
+      );
+    const cancels = (caller: BookingCaller, bookingId?: string) =>
+      kept(cancelBookings(caller, bookingId === undefined ? {} : { bookingId }, new Date()));
+    const live = (caller: BookingCaller, now = new Date()) => kept(liveBooking(caller, now));
+    async function offered(...input: Parameters<typeof offers>): Promise<string[]> {
+      const answer = await offers(...input);
+      expect(answer.status).toBe('offered');
+      return (answer as Offered).slots.map((slot) => slot.id);
+    }
+    /** Offers times and books the first; the booking as answered. */
+    async function books1(caller: BookingCaller, more: Partial<BookOfferedInput> = {}) {
+      const [slotId = ''] = await offered(caller, { count: 1 });
+      const answer = await books(caller, slotId, more);
+      expect(answer).toMatchObject({ status: 'booked', repeated: false });
+      return (answer as Booked).booking;
+    }
+
+    const refusal = (code: string) => ({ status: 'refused', code });
+    const NOT_OFFERED_TO = refusal('schedule_slot_not_offered');
+    const NOTHING = refusal('schedule_nothing_to_cancel');
+    const TAKEN = refusal('schedule_caller_booked');
+    const NOBODY = { status: 'live', booking: null };
+    const FORBIDDEN = { name: 'ForbiddenError', code: 'FORBIDDEN' };
+
+    /** The records of A that begin at `startsAt`. */
+    async function recordsAt(startsAt: string) {
+      const { store } = await scheduleRecords(w.a.ids.tenantId);
+      const root = { op: 'eq', left: { field: f.starts_at }, right: { value: startsAt } } as const;
+      return (await store.list({ typeId: BOOKING, filter: { v: 1, root } })).rows;
+    }
+    /** What a member changes in the record of a booking, its hold left behind. */
+    async function edit(bookingId: string, values: Record<string, string>) {
+      const { store } = await scheduleRecords(w.a.ids.tenantId);
+      const record = await store.get(BOOKING, bookingId);
+      await store.update(BOOKING, bookingId, { expectedVersion: record?.version ?? 0, values });
+    }
+    const move = (bookingId: string, { startsAt, endsAt }: Span) =>
+      edit(bookingId, { [f.starts_at]: startsAt, [f.ends_at]: endsAt });
+    /** Half an hour from the start of the UTC day `day` days from now on, `at` hours into it. */
+    const spanOn = (day: number, at: number): Span => {
+      const start = Date.parse(dayFrom(day)) + at * 3600 * SECOND;
+      const iso = (ms: number) => new Date(ms).toISOString();
+      return { startsAt: iso(start), endsAt: iso(start + 1800 * SECOND) };
+    };
+
+    // Guards: `schedule/offers.ts` `isOffered`: `where tenant_id = $1::uuid and caller_kind = $2 and
+    // caller_key = $3 and slot_id = $4`, and `bookOffered`'s refusal `schedule_slot_not_offered`.
+    it('TSCH2 attack 15: a slot offered to another visitor, a lead or a user of A, or to the same token in B, is refused to a visitor of A', async () => {
+      const { a, b } = w;
+      const cc = asTenant(c.tenantId);
+      const guest = visitor();
+      const twin = visitor(b, guest.visitorToken);
+      const theirs: [BookingCaller, string][] = [];
+      for (const owner of [visitor(), lead(), user(), twin]) {
+        const [slotId = ''] = await offered(owner, { count: 1 });
+        theirs.push([owner, slotId]);
+      }
+      const before = [await fingerprint(a), await fingerprint(b), await fingerprint(cc)] as const;
+      for (const [{ kind }, slotId] of theirs) {
+        expect(await books(guest, slotId), kind).toEqual(NOT_OFFERED_TO);
+      }
+      for (const [i, t] of [a, b, cc].entries()) {
+        expect(changed(before[i] ?? {}, await fingerprint(t)), `tenant ${i}`).toEqual([]);
+      }
+      expect(await holdsBy(guest)).toEqual([]);
+      // Control: a slot offered to the visitor is booked, in A alone.
+      const { bookingId } = await books1(guest);
+      expect((await holdsBy(guest)).map((h) => h.booking_id)).toEqual([bookingId]);
+      expect(await holdsBy(guest, b)).toEqual([]);
+    }, 60_000);
+
+    // Guards: `schedule/book.ts` `callerHolds`: `where tenant_id = $1::uuid …` and `caller_kind = $2
+    // and caller_key = $3`, the only bookings `cancelBookings` and `liveBooking` know for a lead or a
+    // visitor; `cancelBookings`: `record.id === bookingId` only narrows them.
+    it("TSCH2 attack 16: a visitor cannot cancel, nor tell from an unknown id, another caller's booking; liveBooking never answers one", async () => {
+      const { a, b } = w;
+      const guest = visitor();
+      const twin = visitor(b, guest.visitorToken);
+      const { body, uri } = invitee(deliveryStart());
+      const hook = await postHook(hostOf(links.a), links.a.routeKey, body, {
+        signWith: links.a.signingKey,
+      });
+      expect(hook.status).toBe(204);
+      const [calendly] = await holdsOfInvitee(a.ids.tenantId, uri);
+      const person = lead();
+      const inA = [
+        (await books1(visitor())).bookingId,
+        (await books1(person)).bookingId,
+        (await books1(user())).bookingId,
+        a.ids.scheduleBookingId,
+        calendly?.booking_id ?? '',
+      ];
+      const inB = [
+        (await books1(twin)).bookingId,
+        (await books1(lead(b, person))).bookingId,
+        b.ids.scheduleBookingId,
+      ];
+      const states = async () => [
+        ...(await Promise.all(inA.map((id) => stateOf(a.ids.tenantId, id)))),
+        ...(await Promise.all(inB.map((id) => stateOf(b.ids.tenantId, id)))),
+      ];
+      const before = await states();
+      expect(before).toHaveLength(8);
+      expect(new Set(before.map(([hold]) => hold))).toEqual(new Set(['confirmed']));
+
+      const others = [...inA, ...inB];
+      const attack = async (caller: BookingCaller, ids: string[]) => {
+        const unknown = await cancels(caller, newId());
+        expect(unknown).toEqual(NOTHING);
+        const answers = await Promise.all(ids.map((id) => cancels(caller, id)));
+        expect(answers).toEqual(ids.map(() => unknown));
+      };
+      const stranger = lead();
+      for (const caller of [guest, stranger]) {
+        await attack(caller, others);
+        expect(await cancels(caller)).toEqual(NOTHING);
+        expect(await live(caller)).toEqual(NOBODY);
+      }
+      // With a booking of their own they reach that one only.
+      const own = await books1(guest);
+      const theirs = await books1(stranger);
+      await attack(guest, [...others, theirs.bookingId]);
+      await attack(stranger, [...others, own.bookingId]);
+      expect(await live(guest)).toEqual({ status: 'live', booking: own });
+      expect(await live(stranger)).toEqual({ status: 'live', booking: theirs });
+      expect(await states()).toEqual(before);
+      expect(await cancels(guest)).toEqual({ status: 'cancelled', bookings: [own] });
+      expect(await states()).toEqual(before);
+    }, 60_000);
+
+    // Guards: `schedule/booking-callers.ts` `proofOf`: `if (!isPortalToken(caller.visitorToken))
+    // throw new ForbiddenError();`, `portalTokenHash(…)` as the key, `id(caller.leadId)`,
+    // `id(caller.conversationId)` and `id(caller.actor?.userId)`; and `reachOf`, which every function
+    // calls first.
+    it('TSCH2 attack 17: a stored hash, a short token, or a lead, conversation or user id used as a token is refused by every function', async () => {
+      const { a } = w;
+      const guest = visitor();
+      const [slotId = '', other = ''] = await offered(guest);
+      const { booking } = (await books(guest, slotId)) as Booked;
+      const person = lead();
+      await books1(person);
+      const member = user();
+      // The key as the database gives it to someone who reads both tables.
+      const hash = hashOf(guest.visitorToken);
+      const kept1 = (await offersOf(a.ids.tenantId)).filter((o) => o.caller_key === hash);
+      expect(kept1.length).toBeGreaterThan(0);
+      expect((await holdsBy(guest)).map((h) => h.caller_key)).toEqual([hash]);
+      const bad: BookingCaller[] = [
+        ...[
+          hash,
+          guest.visitorToken.slice(0, -1),
+          guest.visitorToken.slice(0, 20),
+          person.leadId,
+          person.conversationId,
+          member.actor.userId ?? '',
+        ].map((visitorToken) => ({ ...guest, visitorToken })),
+        { ...person, leadId: hash },
+        { ...person, conversationId: guest.visitorToken },
+        { ...person, leadId: person.leadId.toUpperCase() },
+        { ...member, actor: { ...member.actor, userId: hash } },
+        { ...member, actor: { ...member.actor, userId: guest.visitorToken } },
+      ];
+      const before = await fingerprint(a);
+      for (const caller of bad) {
+        await expect(offers(caller)).rejects.toMatchObject(FORBIDDEN);
+        await expect(books(caller, other)).rejects.toMatchObject(FORBIDDEN);
+        await expect(cancels(caller, booking.bookingId)).rejects.toMatchObject(FORBIDDEN);
+        await expect(live(caller)).rejects.toMatchObject(FORBIDDEN);
+      }
+      // Forty-three characters of the hash have a token's form, and are a visitor nobody knows.
+      const cut = visitor(a, hash.slice(0, 43));
+      expect(await books(cut, other)).toEqual(NOT_OFFERED_TO);
+      expect(await cancels(cut, booking.bookingId)).toEqual(NOTHING);
+      expect(await live(cut)).toEqual(NOBODY);
+      expect(changed(before, await fingerprint(a)), 'what of tenant A changed').toEqual([]);
+      expect(await live(guest)).toEqual({ status: 'live', booking });
+    }, 60_000);
+
+    // Guards: `schedule/booking-callers.ts` `reachOf`: `if (caller.kind === 'user') { … store:
+    // caller.store, actor: caller.actor …`, the one place that chooses a store; `ownBookings`: `holder
+    // === null ? []`; `schedule/book.ts` `finish` (the release) and `cancelBooking` (the record first).
+    it('TSCH2 attack 18: a user has their own rights only: no create, no read, no update is no booking and no cancel, and the system store is never asked for', async () => {
+      const { a } = w;
+      const { tenantId, host, memberId, spareId } = a.ids;
+      const theirs = await books1(lead());
+      const before = await stateOf(tenantId, theirs.bookingId);
+      const api = async (who: TestSession, bookingId: string) => {
+        const res = await call(who, host, 'schedule.cancel', { bookingId });
+        said.push(res.raw);
+        return codeOf(res);
+      };
+      const asked = system.calls;
+
+      // The member of `x_sched_no_create`.
+      const noCreate = await memberCaller(memberId);
+      const [slotId = ''] = await offered(noCreate, { count: 1 });
+      await expect(books(noCreate, slotId)).rejects.toMatchObject(FORBIDDEN);
+      const holds = await holdsWhere(tenantId, 'created_by = $2::uuid', [memberId]);
+      expect(holds.length).toBeGreaterThan(0);
+      expect(holds.filter((h) => h.state !== 'cancelled')).toEqual([]);
+      expect(await live(noCreate)).toEqual(NOBODY);
+
+      // The spare user of `x_sched_no_update` reads the booking and may not update it.
+      const noUpdate = await memberCaller(spareId);
+      await expect(cancels(noUpdate, theirs.bookingId)).rejects.toMatchObject(FORBIDDEN);
+      expect(await api(spare, theirs.bookingId)).toBe('FORBIDDEN');
+
+      // The user of `x_sched_own` reads only their own.
+      await withRole('x_sched_own', async (own, asOwn) => {
+        for (const id of [theirs.bookingId, newId()]) {
+          await expect(cancels(own, id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+          expect((await asOwn('schedule.cancel', { bookingId: id })).code).toBe('NOT_FOUND');
+        }
+        const mine = await books1(own);
+        expect(await live(own)).toEqual(NOBODY);
+        expect(await cancels(own, mine.bookingId)).toEqual({
+          status: 'cancelled',
+          bookings: [mine],
+        });
+      });
+      // Without a read right on the type every id is refused alike.
+      const blind = user('a', { read: false });
+      for (const id of [theirs.bookingId, newId()]) {
+        await expect(cancels(blind, id)).rejects.toMatchObject(FORBIDDEN);
+      }
+      expect(system.calls, 'calls of scheduleRecords for a user').toBe(asked);
+      await live(visitor());
+      expect(system.calls).toBe(asked + 1);
+      expect(await stateOf(tenantId, theirs.bookingId)).toEqual(before);
+    }, 60_000);
+
+    // Guards: `schedule/holds.ts` `writeHold`: `LOCK`, then `CALLER_BOOKED` and `OVERLAP`.
+    it('TSCH2 attack 19: a user, a visitor and a lead at once on one slot give one booking; ten calls of one visitor on ten slots give one live hold', async () => {
+      const { a } = w;
+      const from = nextStart();
+      const three = [user(), visitor(), lead()];
+      const slots: string[] = [];
+      for (const caller of three) slots.push(...(await offered(caller, { count: 1, from })));
+      expect(new Set(slots).size).toBe(1);
+      const [slotId = ''] = slots;
+      // Every call has passed the checks before the lock when it is let go.
+      const race = await underLock(a.ids.tenantId, 3, () => three.map((x) => books(x, slotId)));
+      const answers = race.map(settledValue);
+      expect(answers.filter((x) => x.status === 'booked')).toHaveLength(1);
+      for (const answer of answers.filter((x) => x.status !== 'booked')) {
+        expect(answer).toEqual(refusal('schedule_slot_taken'));
+      }
+      const startsAt = new Date(slotId).toISOString();
+      const at = await holdsWhere(a.ids.tenantId, `state <> 'cancelled' and starts_at = $2`, [
+        startsAt,
+      ]);
+      expect(at).toHaveLength(1);
+      expect((await recordsAt(startsAt)).map((r) => r.id)).toEqual([at[0]?.booking_id]);
+
+      const guest = visitor();
+      const ten = await offered(guest, { count: 10 });
+      expect(new Set(ten).size).toBe(10);
+      const many = await underLock(a.ids.tenantId, 10, () => ten.map((id) => books(guest, id)));
+      const told = many.map(settledValue);
+      expect(told.filter((x) => x.status === 'booked')).toHaveLength(1);
+      for (const x of told.filter((y) => y.status !== 'booked')) expect(x).toMatchObject(TAKEN);
+      const holds = await holdsBy(guest);
+      expect(holds.map((h) => h.state)).toEqual(['confirmed']);
+      const made = await Promise.all(ten.map((id) => recordsAt(new Date(id).toISOString())));
+      expect(made.flat().map((r) => r.id)).toEqual(holds.map((h) => h.booking_id));
+    }, 60_000);
+
+    // Guards: `schedule/booking-callers.ts` `bookOffered`: `const sent = holder === null ?
+    // checked(CommandId, input).commandId : undefined;`: `holdOfCommand` finds a command of the system
+    // by its id alone.
+    it("TSCH2 attack 20: a visitor passing the commandId of a member's or a lead's booking gets neither that booking nor its data", async () => {
+      const { a } = w;
+      const { tenantId } = a.ids;
+      const secret = `Grace Hopper ${run}`;
+      for (const owner of [user(), lead(), visitor()]) {
+        const theirs = await books1(owner, { customer: { name: secret }, notes: secret });
+        const [row] = await rowsIn(
+          tenantId,
+          `select command_id::text as id from tenant.schedule_holds
+            where tenant_id = $1::uuid and booking_id = $2::uuid`,
+          [theirs.bookingId],
+        );
+        const commandId = String(row?.id);
+        expect(commandId).toMatch(/^[0-9a-f-]{36}$/);
+        const before = await stateOf(tenantId, theirs.bookingId);
+        const guest = visitor();
+        const [slotId = '', other = ''] = await offered(guest);
+        // Not offered: the command changes nothing of that.
+        expect(
+          await books(guest, theirs.startsAt?.replace(':00.000Z', 'Z') ?? '', { commandId }),
+        ).toEqual(NOT_OFFERED_TO);
+        const mine = (await books(guest, slotId, { commandId })) as Booked;
+        expect(mine).toMatchObject({ status: 'booked', repeated: false });
+        expect(mine.booking.bookingId).not.toBe(theirs.bookingId);
+        expect(mine.booking.startsAt).toBe(new Date(slotId).toISOString());
+        const record = await bookingIn(tenantId, mine.booking.bookingId);
+        expect(JSON.stringify([mine, record])).not.toContain(secret);
+        expect(await books(guest, other, { commandId })).toEqual({
+          ...TAKEN,
+          booking: mine.booking,
+        });
+        expect(await stateOf(tenantId, theirs.bookingId)).toEqual(before);
+      }
+    }, 60_000);
+
+    // Guards: `schedule/book.ts` `callerBookings`: `if (record && !cancelled && end > input.now)` with
+    // the record's `end`, over holds of any end (`callerHolds`); `overHolds` and `followRecords`, run
+    // before `writeHold` in the change of `hold`.
+    it('TSCH2 attack 22: a meeting a member moved into the past stops nothing, and two calls at once still give one booking', async () => {
+      const { a } = w;
+      const { tenantId } = a.ids;
+      for (const caller of [visitor(), lead()]) {
+        const [one = '', two = '', first = ''] = await offered(caller, { count: 3 });
+        const { booking } = (await books(caller, first)) as Booked;
+        const past = spanOn(-2, 9);
+        await move(booking.bookingId, past);
+        const [behind] = await holdsBy(caller);
+        expect(behind?.starts_at.toISOString()).toBe(booking.startsAt);
+
+        expect(await live(caller)).toEqual(NOBODY);
+        expect(await cancels(caller)).toEqual(NOTHING);
+        expect(await cancels(caller, booking.bookingId)).toEqual(NOTHING);
+        expect(await offers(caller)).toMatchObject({ status: 'offered' });
+        expect(await holdsBy(caller), 'the hold is still behind').toEqual([behind]);
+
+        const race = await underLock(tenantId, 2, () => [one, two].map((id) => books(caller, id)));
+        const answers = race.map(settledValue);
+        const made = answers.find((x) => x.status === 'booked') as Booked;
+        expect(made).toMatchObject({ repeated: false });
+        // The other one names the booking once its record is written.
+        const [late, ...more] = answers.filter((x) => x !== made) as Refused[];
+        expect([late, more]).toMatchObject([TAKEN, []]);
+        expect([undefined, made.booking]).toContainEqual(late?.booking);
+        const holds = await holdsBy(caller);
+        expect(holds.map((h) => [h.booking_id, h.state, h.starts_at.toISOString()])).toEqual([
+          [booking.bookingId, 'confirmed', past.startsAt],
+          [made.booking.bookingId, 'confirmed', made.booking.startsAt],
+        ]);
+        expect(holds[0]?.ends_at.toISOString()).toBe(past.endsAt);
+        const audit = await rowsIn(
+          tenantId,
+          `select x.object_id as id, x.detail -> 'moved' as moved from ${AUDIT_LOG_SOURCE} x
+            where x.tenant_id = $1::uuid and x.action = 'schedule.book' and x.detail ? 'moved'
+              and x.detail -> 'moved' ? $2`,
+          [booking.bookingId],
+        );
+        expect(audit).toEqual([{ id: made.booking.bookingId, moved: [booking.bookingId] }]);
+        // From here on it is the new booking they have, and the old one is left alone.
+        expect(await live(caller)).toEqual({ status: 'live', booking: made.booking });
+        expect(await cancels(caller)).toEqual({ status: 'cancelled', bookings: [made.booking] });
+        expect((await stateOf(tenantId, booking.bookingId))[2]).toBe('confirmed');
+      }
+
+      // A member cancels the old one after the call read it, before the call has the lock: the hold
+      // stays cancelled (`followRecords`: `if (still.length === 0) continue;`).
+      const guest = visitor();
+      const [next = '', first = ''] = await offered(guest);
+      const { bookingId } = ((await books(guest, first)) as Booked).booking;
+      await move(bookingId, spanOn(-2, 9));
+      const [made] = await underLock(
+        tenantId,
+        1,
+        () => [books(guest, next)],
+        async () => {
+          await cancels(user(), bookingId);
+        },
+      );
+      expect(made && settledValue(made)).toMatchObject({ status: 'booked', repeated: false });
+      expect((await stateOf(tenantId, bookingId))[0]).toBe('cancelled');
+    }, 60_000);
+
+    // Guards: the same line of `callerBookings`, and `callerHolds`, which asks for no end of the hold.
+    it('TSCH2 attack 22: a past meeting a member moved ahead, and one moved to another time, are live at the time of the record', async () => {
+      const { a } = w;
+      const { tenantId } = a.ids;
+      const free = (await freeIn(a)).at(-1)?.id ?? '';
+      for (const caller of [visitor(), lead()]) {
+        for (const wasPast of [true, false]) {
+          const at = wasPast ? new Date(Date.now() - 3 * DAY) : new Date();
+          const from = wasPast ? new Date(at.getTime() + DAY) : nextStart();
+          const [slotId = ''] = await offered(caller, { count: 1, from }, at);
+          const { booking } = (await books(caller, slotId, {}, at)) as Booked;
+          const ahead = spanOn(wasPast ? 5 : 6, caller.kind === 'inbox_lead' ? 20 : 21);
+          const [behind] = (await holdsBy(caller)).filter((h) => h.state === 'confirmed');
+          expect((behind?.ends_at.getTime() ?? 0) < Date.now()).toBe(wasPast);
+          if (wasPast) expect(await live(caller)).toEqual(NOBODY);
+          await move(booking.bookingId, ahead);
+
+          const now = { ...booking, ...ahead, label: expect.any(String) };
+          const answer = await live(caller);
+          expect(answer).toEqual({ status: 'live', booking: now });
+          expect((answer as Live).booking?.label).not.toBe(booking.label);
+          expect(await offers(caller)).toEqual({ ...TAKEN, booking: now });
+          // Two slots kept as offered: another time, and the one it was booked for.
+          const key = {
+            kind: caller.kind,
+            key: caller.kind === 'inbox_lead' ? caller.conversationId : keyOf(caller),
+          };
+          await keepOffers(a.db, seedActor, key, [free, slotId], new Date());
+          const holds = await holdsBy(caller);
+          for (const id of [free, slotId]) {
+            expect(await books(caller, id)).toEqual({ ...TAKEN, booking: now });
+          }
+          expect(await holdsBy(caller)).toEqual(holds);
+          expect(await cancels(caller, booking.bookingId)).toEqual({
+            status: 'cancelled',
+            bookings: [now],
+          });
+          expect(await stateOf(tenantId, booking.bookingId)).toEqual([
+            'cancelled',
+            expect.any(Number),
+            'cancelled',
+          ]);
+          expect(await live(caller)).toEqual(NOBODY);
+        }
+      }
+    }, 60_000);
+
+    // Guards: `schedule/book.ts` `callerBookings`: `span ?? { start: hold.startsAt, end: hold.endsAt }`
+    // and `record && !cancelled`; `overHolds`: `!cancelled && span !== null`: none of these holds is
+    // moved, so `CALLER_BOOKED` still finds them.
+    it('TSCH2 attack 22: a booking whose times cannot be read is live until its hold ends; a cancelled or deleted record is not live, and its hold still stops the next', async () => {
+      const { a } = w;
+      const { store } = await scheduleRecords(a.ids.tenantId);
+      for (const caller of [visitor(), lead()]) {
+        const [first = '', other = ''] = await offered(caller, { count: 2 });
+        const { booking } = (await books(caller, first)) as Booked;
+        const { bookingId } = booking;
+        // Its end before its start: no time.
+        await edit(bookingId, { [f.ends_at]: spanOn(1, 1).endsAt });
+        const timeless = { bookingId, startsAt: null, endsAt: null, label: null };
+        expect(await live(caller)).toEqual({ status: 'live', booking: timeless });
+        expect(await offers(caller)).toEqual({ ...TAKEN, booking: timeless });
+        expect(await books(caller, other)).toEqual({ ...TAKEN, booking: timeless });
+        const end = Date.parse(booking.endsAt ?? '');
+        expect(await live(caller, new Date(end - 1))).toMatchObject({ booking: timeless });
+        expect(await live(caller, new Date(end))).toEqual(NOBODY);
+
+        // Cancelled by its record alone: at its own time, then also over, then deleted.
+        await edit(bookingId, { [f.status]: 'cancelled', [f.ends_at]: booking.endsAt ?? '' });
+        const holds = await holdsBy(caller);
+        const stops = async () => {
+          expect(await live(caller)).toEqual(NOBODY);
+          expect(await cancels(caller)).toEqual(NOTHING);
+          expect(await books(caller, other)).toEqual(TAKEN);
+          expect(await holdsBy(caller)).toEqual(holds);
+        };
+        await stops();
+        await move(bookingId, spanOn(-2, 11));
+        await stops();
+        const record = await store.get(BOOKING, bookingId);
+        await store.remove(BOOKING, bookingId, { expectedVersion: record?.version ?? 0 });
+        await stops();
+      }
+    }, 60_000);
+
+    // Guards: `schedule/booking-callers.ts` `bookingSeenBy`: `store.getMany(typeId, [bookingId])` with
+    // the reader's own store, asked by `inbox/ai/reply/meeting.ts` `meetingForMember`.
+    it('TSCH2 attack 23: the notification of a handover says nothing of a booking its reader may not read, nor of one of B', async () => {
+      const { a, b } = w;
+      const { tenantId, ownerId, inboxConversationId: recordId } = a.ids;
+      const { bindings } = await inboxRecords(tenantId);
+      const { typeId } = bindings.inbox_conversation;
+      const says = async (store: RecordStore, bookingId: string) => {
+        const row = {
+          id: newId(),
+          kind: 'inbox.handoff',
+          actorUserId: null,
+          typeId,
+          recordId,
+          subject: { conversationId: recordId, bookingId },
+          text: null,
+        };
+        const { body, hasRecord } = await renderNotification(row, store, 'en', new Map(), tenantId);
+        expect(hasRecord).toBe(true);
+        return body;
+      };
+      const reads = (hidden: string[] | null) => {
+        const no = { allow: false };
+        const rule = { read: { allow: true }, create: no, update: no, delete: no, readonly: [] };
+        return createRecordStore({
+          db: a.db,
+          schema: shapes.a.schema,
+          policy: {
+            types: {
+              [typeId]: { ...rule, hidden: [] },
+              ...(hidden === null ? {} : { [BOOKING]: { ...rule, hidden } }),
+            },
+          },
+          actor: { userId: newId(), staffId: null, requestId: 'k1-schedule' },
+        });
+      };
+      const theirs = await books1(lead());
+      const inB = await books1(lead(b));
+      const plain = notificationText('inbox.handoff.body');
+      const when = theirs.label ?? '';
+      const owner = await memberCaller(ownerId);
+      expect(await says(owner.store, theirs.bookingId)).toBe(
+        `${plain} ${inboxText('ai.handoff.memberMeetingAt', { when })}`,
+      );
+      // Without the type, and without its status, which says whether it is live at all.
+      expect(await says(reads(null), theirs.bookingId)).toBe(plain);
+      expect(await says(reads([f.status]), theirs.bookingId)).toBe(plain);
+      // Without its times: that there is one, and no time.
+      expect(await says(reads([f.starts_at]), theirs.bookingId)).toBe(
+        `${plain} ${inboxText('ai.handoff.memberMeeting')}`,
+      );
+      await withRole('x_sched_own', async ({ store }) => {
+        const [row] = await store.getMany(BOOKING, [theirs.bookingId]);
+        expect(row).toBeUndefined();
+        const seen = await bookingSeenBy(a.db, store, theirs.bookingId, new Date());
+        expect(seen).toBeNull();
+      });
+      for (const id of [inB.bookingId, b.ids.scheduleBookingId, newId(), `${theirs.bookingId} `]) {
+        for (const store of [owner.store, reads([])]) expect(await says(store, id)).toBe(plain);
+      }
+      // Cancelled since, or over: nothing.
+      await edit(theirs.bookingId, { [f.status]: 'cancelled' });
+      expect(await says(owner.store, theirs.bookingId)).toBe(plain);
+    }, 60_000);
+
+    // Guards: `schedule/book.ts` `finish`: `if (isRefusal(error))` and `if (!savedAsHeld(…))`, both of
+    // which release the hold; `replay`: `first.state === 'cancelled' && !savedAsHeld(…)`.
+    it('TSCH2 attack 24: a user who may not write or see the status, the start, the end or the customer leaves no live hold for a record that does not say so', async () => {
+      const { a, dual } = w;
+      const { tenantId } = a.ids;
+      const name = `Grace Hopper ${run}`;
+      const madeBy = () => holdsWhere(tenantId, 'created_by = $2::uuid', [dual.userId]);
+      const free = await freeIn(a);
+      for (const key of Object.keys(FIELD_ROLES)) {
+        await withRole(key, async (caller, asDual) => {
+          const [one, two] = free.splice(-2);
+          if (!one || !two) throw new Error('no free slot');
+          const offeredTo = { kind: 'user', key: dual.userId } as const;
+          await keepOffers(a.db, seedActor, offeredTo, [one.id], new Date());
+          const before = (await madeBy()).map((h) => h.booking_id);
+          const customer = { name, email: 'grace@example.test', phone: '+15555550199' };
+          const byModule = books(caller, one.id, { customer });
+          const byApi = () => asDual('schedule.book', { ...bookInput(two.id, 'k1'), customer });
+          if (key.endsWith('customer')) {
+            // The time and the status are saved: a booking, which does not claim the customer.
+            const { booking } = (await byModule) as Booked;
+            const { code, raw } = await byApi();
+            expect(code, raw).toBeUndefined();
+            const { id } = JSON.parse(raw) as { id: string };
+            expect(raw).not.toContain(name);
+            for (const [bookingId, slot] of [
+              [booking.bookingId, one],
+              [id, two],
+            ] as const) {
+              const record = await bookingIn(tenantId, bookingId);
+              expect(JSON.stringify(record)).not.toMatch(/Grace Hopper|grace@|5550199/);
+              expect(record?.values).toMatchObject({
+                [f.status]: 'confirmed',
+                [f.starts_at]: slot.startsAt,
+                [f.ends_at]: slot.endsAt,
+              });
+              expect((await holdOfBooking(tenantId, bookingId))?.state).toBe('confirmed');
+            }
+            return;
+          }
+          const code = key.startsWith('x_sched_ro') ? 'FORBIDDEN' : 'VALIDATION';
+          await expect(byModule, key).rejects.toMatchObject({ code });
+          expect((await byApi()).code, key).toBe(code);
+          for (const hold of (await madeBy()).filter((h) => !before.includes(h.booking_id))) {
+            expect(hold.state, key).toBe('cancelled');
+            expect(await bookingIn(tenantId, hold.booking_id)).toBeNull();
+          }
+          for (const slot of [one, two]) expect(await recordsAt(slot.startsAt), key).toEqual([]);
+        });
+      }
+
+      // Where the tenant made these fields optional, the store saves the record without them.
+      const { schema } = c;
+      const loose: SchemaView = {
+        ...schema,
+        types: schema.types.map((type) => ({
+          ...type,
+          fields: type.fields.map((field) => ({ ...field, required: false })),
+        })),
+      };
+      const { store: system } = await scheduleRecords(c.tenantId);
+      const settings = await readScheduleSettings(c.db);
+      const { bindings } = await scheduleRecords(c.tenantId);
+      for (const field of [f.status, f.starts_at, f.ends_at]) {
+        for (const update of [true, false]) {
+          const actor = { userId: newId(), staffId: null, requestId: 'k1-schedule' };
+          const rule = (allow: boolean) => ({ allow });
+          const policy = {
+            read: rule(true),
+            create: rule(true),
+            update: rule(update),
+            delete: rule(false),
+            hidden: [],
+            readonly: [field],
+          };
+          const store = createRecordStore({
+            db: c.db,
+            schema: loose,
+            policy: { types: { [BOOKING]: policy } },
+            actor,
+          });
+          const caller = { kind: 'user', db: c.db, features: KEYS, store, actor } as const;
+          const [slotId = ''] = await offered(caller, { count: 1, from: new Date() });
+          const commandId = newId();
+          const direct = () =>
+            bookSlot({
+              ...{ db: c.db, store, actor, bindings, settings, slotId, commandId },
+              ...{ now: new Date(), calendarBusy: [], customer: { name }, title: 'k1' },
+              source: 'manual',
+            });
+          await expect(books(caller, slotId, { commandId })).rejects.toMatchObject(FORBIDDEN);
+          // The same command again is no booking either, for the module and for `schedule.book`:
+          // the record was cancelled where the user may write that, and is refused again elsewhere.
+          const left = field === f.status ? undefined : update ? 'cancelled' : 'confirmed';
+          if (left === 'cancelled') {
+            const again = await books(caller, slotId, { commandId });
+            expect(again).toEqual(refusal('schedule_slot_unavailable'));
+            expect((await direct()).values[f.status]).toBe('cancelled');
+          } else {
+            await expect(books(caller, slotId, { commandId })).rejects.toMatchObject(FORBIDDEN);
+            await expect(direct()).rejects.toMatchObject(FORBIDDEN);
+          }
+          const [hold, ...more] = (await holdsOf(c.tenantId)).filter(
+            (h) => h.created_by === actor.userId,
+          );
+          expect([hold?.state, more]).toEqual(['cancelled', []]);
+          const record = await system.get(BOOKING, hold?.booking_id ?? '');
+          expect(record?.values[f.status]).toBe(left);
+          expect(record?.values[field]).toBeUndefined();
+          // The time is free for the next.
+          const next = user('c');
+          await keepOffers(
+            c.db,
+            seedActor,
+            { kind: 'user', key: next.actor.userId ?? '' },
+            [slotId],
+            new Date(),
+          );
+          const { booking } = (await books(next, slotId)) as Booked;
+          await cancels(next, booking.bookingId);
+        }
+      }
+    }, 120_000);
+
+    // Guards: `schedule/offers.ts` `isOffered`, which compares the id as it was offered, before
+    // `parseSlotId` (it reads other spellings too); `schedule/book.ts` `cancelBooking`, whose record is
+    // cancelled before its hold, and `CALLER_BOOKED`; `booking-callers.ts` `OfferInput`: `from`'s bounds.
+    it('TSCH2 attack 25: another spelling of a slot is not offered, a search far outside the calendar is refused, and cancels and books at once leave at most one booking', async () => {
+      const { a } = w;
+      const { tenantId } = a.ids;
+      const guest = visitor();
+      const [slotId = '', other = ''] = await offered(guest, { count: 2 });
+      const long = new Date(slotId).toISOString();
+      for (const id of [
+        `slot-${slotId}`,
+        ` ${slotId}`,
+        `${slotId}\n`,
+        slotId.toLowerCase(),
+        long,
+      ]) {
+        expect(await books(guest, id), JSON.stringify(id)).toEqual(NOT_OFFERED_TO);
+      }
+      expect(await holdsBy(guest)).toEqual([]);
+      for (const time of [-8.64e15, -1, Date.parse('+012031-01-01T00:00:00Z'), 8.64e15]) {
+        const search = offers(guest, { from: new Date(time) });
+        await expect(search, String(time)).rejects.toMatchObject({ code: 'VALIDATION' });
+      }
+
+      await books(guest, slotId);
+      await Promise.all([
+        cancels(guest),
+        books(guest, other),
+        cancels(guest),
+        books(guest, slotId),
+        books(guest, other),
+      ]);
+      const holds = await holdsBy(guest);
+      const now = holds.filter((h) => h.state !== 'cancelled');
+      expect(now.length).toBeLessThanOrEqual(1);
+      for (const hold of holds) {
+        const [state, , status] = await stateOf(tenantId, hold.booking_id);
+        expect(status).toBe(state);
+      }
+      const { booking } = (await live(guest)) as Live;
+      expect(booking?.bookingId).toBe(now[0]?.booking_id);
+    }, 60_000);
+
+    // Guards: `schedule/book.ts` `hold` (`audit`: the caller's kind only) and `schedule/offers.ts`
+    // `keepOffers` (`detail`); `schedule/booking-callers.ts` `BookInput` and `OfferInput`, the bounds;
+    // `schedule/calendars/sync.ts` `draftOf`: each value through `inertLine`. Last, so that it reads
+    // what the cases above left too.
+    it("TSCH2 attack 21: no answer, error, audit row, event or job failure holds a visitor's token, its hash or a lead's id; hostile text is refused or inert in the calendar", async () => {
+      const { a, b } = w;
+      const guest = visitor();
+      const long = 'x'.repeat(10_000);
+      const [slotId = ''] = await offered(guest, { count: 1 });
+      const before = await fingerprint(a);
+      for (const more of [
+        { customer: { name: long } },
+        { customer: { name: 'Ada', email: `${long}@example.test` } },
+        { customer: { name: 'Ada', phone: long } },
+        { title: long },
+        { notes: long },
+        { location: long },
+      ]) {
+        await expect(books(guest, slotId, more)).rejects.toMatchObject({ code: 'VALIDATION' });
+      }
+      const refusedText = offers(guest, { preference: long });
+      await expect(refusedText).rejects.toMatchObject({ code: 'VALIDATION' });
+      expect(changed(before, await fingerprint(a)), 'what of tenant A changed').toEqual([]);
+
+      // A markup preference is read as no preference; the name and the title reach the calendar. In
+      // B, whose queue holds little of the cases above.
+      const markup = '<img src=x onerror=alert(1)> https://evil.com \u202e';
+      openCalendar(CALENDAR.b);
+      await link(b, await addGoogleConnection(b.db, seedActor, TOKEN.b), CALENDAR.b);
+      const hostile = visitor(b);
+      const [theirs = ''] = await offered(hostile, { preference: markup });
+      const words = { title: markup, customer: { name: markup }, notes: 'k1 private note' };
+      expect(await books(hostile, theirs, words)).toMatchObject({ status: 'booked' });
+      // The run fails at the vendor until the queue gives up, and then works.
+      vendor.fail = { free_busy: 503 };
+      await sync(b);
+      vendor.fail = {};
+      await runSync(b, 'schedule.confirm');
+      const made = vendor.requests.filter((r) => r.op === 'create_event').map((r) => r.req.body);
+      const text = made.join('\n');
+      expect(text).toContain('\u2039img src=x');
+      expect(text).toContain('Booked by the customer on the website.');
+      expect(text).not.toMatch(/[<>\u202e]|evil\.com|k1 private note/);
+      expect(await books(visitor(), slotId)).toEqual(NOT_OFFERED_TO);
+      expect(await books(guest, slotId)).toMatchObject({ status: 'booked' });
+      await offered(visitor(c), { from: new Date() });
+
+      // What each place holds, and a word that must be there: the search read what it should.
+      const found: string[] = [];
+      const search = (where: string, texts: string[], proof: string) => {
+        expect(
+          texts.some((t) => t.includes(proof)),
+          `${where} holds ${proof}`,
+        ).toBe(true);
+        found.push(...texts.flatMap((t) => foundIn(t, secrets)).map((l) => `${where}: ${l}`));
+      };
+      search('answer or error', said, 'schedule_slot_not_offered');
+      for (const tenantId of [a.ids.tenantId, b.ids.tenantId, c.tenantId]) {
+        const all = async (source: string) =>
+          (
+            await rowsIn(
+              tenantId,
+              `select x::text as t from ${source} x where x.tenant_id = $1::uuid`,
+            )
+          ).map((row) => String(row.t));
+        search('audit', await all(AUDIT_LOG_SOURCE), 'schedule.offer');
+        search('event', await all(OUTBOX_SOURCE), 'schedule.offer');
+      }
+      const failures = await withConn('dispatch', 'tenant', (conn) =>
+        conn.query('select x::text as t from jobs.failures x where x.tenant_id = $1::uuid', [
+          b.ids.tenantId,
+        ]),
+      );
+      search(
+        'job failure',
+        failures.map((row) => String(row.t)),
+        SCHEDULE_CALENDARS_SYNC_JOB,
+      );
+      expect(found).toEqual([]);
+      // The search does find what is there: the key in the holds and the offers.
+      const [hold] = await holdsBy(guest);
+      expect(foundIn(JSON.stringify(hold), secrets)).not.toEqual([]);
+    }, 60_000);
+  });
 });
