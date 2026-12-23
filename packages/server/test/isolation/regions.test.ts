@@ -587,6 +587,15 @@ describe('a request that reaches the deployment of another region', () => {
     try {
       sides.eu = await seedSide('eu');
       sides.na = await seedSide('na');
+      // Each owner has a workspace in both regions: a hand-off tried in the other one is refused
+      // for the tenant it was made for, not for its person.
+      for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
+        await migrator(
+          `insert into auth.member (id, organization_id, user_id, role, created_at)
+           values ($1::uuid, $2::uuid, $3::uuid, 'member', now())`,
+          [newId(), sides[here].tenantId, sides[there].userId],
+        );
+      }
     } finally {
       place.database = 'main';
       vi.unstubAllEnvs();
@@ -759,6 +768,12 @@ describe('a request that reaches the deployment of another region', () => {
     expect(made.status, JSON.stringify(made.data)).toBe(200);
     const options = await eu.as(member, APP_HOST).get(`/api/signin/options?workspace=${side.host}`);
     expect(options.status).toBe(200);
+    // What the platform address shows a person of their workspaces and devices.
+    for (const path of ['tenants.mine', 'signin.account', 'signin.devices']) {
+      const shown = await eu.as(member, APP_HOST).call(path);
+      expect(shown.status, path).toBe(200);
+      if (path === 'tenants.mine') expect(JSON.stringify(shown.data)).toContain(side.tenantId);
+    }
     // The platform's normal answer: a link to the tenant's own address, and nothing read there.
     const url = new URL((made.data as { url: string }).url);
     expect([url.host, url.pathname]).toEqual([side.host, '/api/handoff/redeem']);
@@ -766,6 +781,14 @@ describe('a request that reaches the deployment of another region', () => {
     const token = String(url.searchParams.get('token'));
     await expectUnknownHost(eu, [redeemAt(side.host, token)], side.host);
     expect(await handoffUsed(token)).toBe(false);
+    // On the host of their workspace in the EU another one is spent, and gives nothing for it.
+    const second = await eu.as(member, APP_HOST).call('tenants.handoff', input);
+    const spent = String(new URL((second.data as { url: string }).url).searchParams.get('token'));
+    resetRecorded();
+    const elsewhere = await eu.fetch(redeemAt(sides.eu.host, spent));
+    expect([elsewhere.status, elsewhere.headers.getSetCookie()]).toEqual([404, []]);
+    expect(await handoffUsed(spent)).toBe(true);
+    expect(touched(regions, 'na')).toEqual(NOTHING);
     expect(await sessionRows(side.userId)).toEqual(sessions);
 
     const na = clientApi('na');
