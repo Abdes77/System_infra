@@ -262,6 +262,7 @@ describe('the runner', () => {
     interface Asked {
       draw: () => string;
       check: (key: string) => unknown;
+      off: boolean;
       open: { dropped: string[] };
     }
     const linesFor = (act: (input: Asked) => void) =>
@@ -289,6 +290,13 @@ describe('the runner', () => {
     });
     expect(changing).toHaveLength(1);
     expect(changing[0]).toContain('after the call');
+    // `draw` and `check` are put into a copy, so a member changed there would not show in the case.
+    const replacing = linesFor((input) => {
+      right(input);
+      input.off = true;
+    });
+    expect(replacing).toHaveLength(1);
+    expect(replacing[0]).toContain('read only');
   });
 
   it('checks a guard case: a touch, a call or a count that does not go with its data', () => {

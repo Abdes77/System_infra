@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:36:21Z",
   "runner": "016VpDmkuiFEeewcmm8aSL8f",
   "lean": true,
-  "current": {
-    "id": "TAB7S02b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4323267ee01bec3d3cc166dead974be0f010d2e5",
-    "issued": false,
-    "issued_at": "2026-12-23T03:07:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB7S01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TAB7S02b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:26:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB7S03": {
       "status": "todo",

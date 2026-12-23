@@ -453,7 +453,8 @@ function guardCall({ drawn, answers, ...input }: Case['input']): Call {
   };
   return {
     name: 'chooseVersion',
-    args: [{ ...input, draw, check }],
+    // Frozen: a member changed in this copy would not show in the case.
+    args: [Object.freeze({ ...input, draw, check })],
     got: (answer) => ({ answer, draws, checked }),
   };
 }
