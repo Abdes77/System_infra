@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 1,
     "base": "c50ef69473defa08687794d68274faddeaa84e31",
-    "issued": false,
-    "issued_at": "2026-12-23T03:59:58Z"
+    "issued": true,
+    "issued_at": "2026-12-23T07:11:39Z"
   },
   "steps": {
     "TWS5S01": {
@@ -96,7 +96,7 @@
     "TWS5S15",
     "TWS5S16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01HVQ8c6qdQpPzoaizZ35QaK",
   "runner_started_at": "2026-12-23T03:59:56Z",
   "taken_over_at": "2026-12-23T07:11:37Z"
 }
