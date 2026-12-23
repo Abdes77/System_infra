@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T23:10:10Z",
+  "runner": "016VpDmnrJfuVsrHpd6SzaCD",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TSI1S02",
+    "TSI1S03",
+    "TSI1S04",
+    "TSI1S05",
+    "TSI1S06",
+    "TSI1S08",
+    "TSI1S07",
+    "TSI1S09",
+    "TSI1S10",
+    "TSI1S11",
+    "TSI1S12",
+    "TSI1S10a",
+    "TSI1S10b",
+    "TSI1S10c",
+    "TSI1S13",
+    "TSI1S14"
+  ],
+  "watchdog": null
+}
