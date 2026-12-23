@@ -195,9 +195,9 @@
     "detail": "12 of 12 builder cases pass; at least 12 required"
   },
   "KTAS8F": {
-    "value": 1.082,
+    "value": 1.101,
     "target": "findActions at most 5 ms at p95 over all procedures",
     "pass": true,
-    "detail": "findActions p95 1.082 ms over 50 queries"
+    "detail": "findActions p95 1.101 ms over 50 queries"
   }
 }
