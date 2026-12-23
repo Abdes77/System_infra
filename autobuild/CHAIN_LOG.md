@@ -392,3 +392,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 23:02 UTC: K1's repair built: kpi:k1 252.9 s (418 s before, same quarter hour), 0 leaks, 2,915 cases; self-test 585 s (1,598 before; limit 300 s, still missed); 240 s not proven. It is laid on repairs 3 and lands with it; Fable review running. The database then goes to bundle 4.
 - 2026-12-23 23:04 UTC: TUI01 step 1 done, step 2 in review; takes orders 134 and 148 into step 3 (order on the board).
 - 2026-12-23 23:08 UTC: T11F: main merged, pull request 180 open, verify green (76,255), K1 0 leaks of 3,043; two Fable reviews running. Decision: the missing bucket is a condition of the next hosted release, not of the merge.
+- 2026-12-23 23:14 UTC: bundle 4 reviewed: OK after repairs; one MUST (an email with a foreign Reply-To or forged From could cancel that person's meeting through the inbox AI; keys are off) being repaired, contract change approved.
