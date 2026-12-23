@@ -25,10 +25,11 @@ export function initialVars(vars: readonly PageVariable[]): Record<string, Scope
 }
 
 /** The catalog key (under `workflows:startErrors`) of what `workflows.start` refused with. */
-function startErrorKey(error: unknown): string {
+export function startErrorKey(error: unknown): string {
   const code = toDataError(error).code;
   if (code === 'FORBIDDEN') return 'forbidden';
   if (code === 'NOT_FOUND') return 'not_found';
+  if (code === 'TENANT_MOVING') return 'moving';
   const issues = (error as { data?: { issues?: unknown } } | null)?.data?.issues;
   if (
     code === 'VALIDATION' &&

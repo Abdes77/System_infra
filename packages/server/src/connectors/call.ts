@@ -9,12 +9,18 @@
 // `cleanSecrets` (the password of a `basic` header a server decodes and echoes) are cleaned here,
 // from the answer's headers and body before the operation reads it, from what it read, and from
 // the call record, with the gate's own placeholder (T08ES08).
+// An operation may read a small JSON detail of an error answer (`readError`, returned as `detail`
+// of the failed result) and may ask for the answer's bytes (`raw`, returned as `body` and
+// `contentType`); both come from the cleaned answer and neither is written to the call record
+// (TINB2S03, for the Graph API's error codes and Meta's media downloads).
 // An OAuth connector (TOAUS06) needs `connectors.core` and `connectors.oauth` besides its own
 // feature (`oauthFlowUsable`, the rule of its sign-in and refresh too); its token is refreshed
 // before the call when it runs out within 60 seconds (`oauth/refresh.ts`). Of the
 // platform's OAuth names only the access token is handed to the gate; the refresh token is cleaned
 // from the answer and the record like the values a connector names.
-import { randomUUID } from 'node:crypto';
+// A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`); what its
+// `read` makes of it is cleaned once more, also of the secrets the request itself carried.
+import { randomInt, randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -46,8 +52,18 @@ import {
 import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
 import { boxOwner, type ConnectionRow, readConnection } from './store.ts';
 
-/** Who caused a call; later tracks widen it with an additive migration (design 10.1). */
-export type ConnectorCallSource = 'test' | 'workflow' | 'schedule' | 'import';
+/** Who caused a call; `connector_calls_source_check` holds these and later tracks' values. */
+export type ConnectorCallSource =
+  | 'test'
+  | 'workflow'
+  | 'schedule'
+  | 'datasource'
+  | 'import'
+  | 'script'
+  | 'inbox';
+
+/** The most bytes of an answer a caller can ask for with `ConnectorCallInput.body`. */
+export const CONNECTOR_BODY_MAX_BYTES = 5_242_880;
 
 export interface ConnectorCallInput {
   connectionId: string;
@@ -67,11 +83,44 @@ export interface ConnectorCallInput {
    * call record, exactly as the values of `ConnectorDef.cleanSecrets` are. An empty one is ignored.
    */
   clean?: readonly string[];
+  /**
+   * Asks for the answer's body besides what the operation reads. `maxBytes` (1 to
+   * `CONNECTOR_BODY_MAX_BYTES`, else a `TypeError`) replaces the gate's limit of 1 MB. Without
+   * `read` the result carries `body`, which may still hold a secret in JSON escapes (`\u0041`):
+   * whoever parses it uses `read`, whose value comes back as `data`, cleaned after the parsing. What
+   * `read` throws makes the call `response_unreadable`; the call is recorded all the same.
+   */
+  body?: { maxBytes: number; read?: (body: Uint8Array, contentType: string) => Json };
 }
 
 export type ConnectorCallResult =
-  | { ok: true; status: number; output: Record<string, Json>; ms: number }
-  | { ok: false; code: string; status?: number; ms: number; transient: boolean };
+  | {
+      ok: true;
+      status: number;
+      output: Record<string, Json>;
+      ms: number;
+      /**
+       * With `ConnectorCallInput.body`: the answer's content type, '' when it named none. Of a `raw`
+       * operation called without it: the header as sent, or the default.
+       */
+      contentType?: string;
+      /**
+       * With `body` and no `read`, and of a `raw` operation called without `body`: the answer's
+       * bytes, cleaned like the rest of the answer.
+       */
+      body?: Uint8Array;
+      /** With `body.read`: what it made of the bytes, cleaned again. */
+      data?: Json;
+    }
+  | {
+      ok: false;
+      code: string;
+      status?: number;
+      ms: number;
+      transient: boolean;
+      /** An answer of status 400 or more whose operation has `readError`: its small detail. */
+      detail?: JsonObject;
+    };
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
 const MAX_PATH = 500;
@@ -85,6 +134,11 @@ const SENT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
+
+/** The most characters of a detail as JSON; a larger one is left out. */
+const MAX_DETAIL_CHARS = 2048;
+/** The content type of a `raw` answer that names none. */
+const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 
 /** A token that runs out within this many seconds is refreshed before the call. */
 export const OAUTH_REFRESH_WITHIN_SECONDS = 60;
@@ -134,17 +188,40 @@ function cleanOf(
   return (text) => redactSecrets(text, forms);
 }
 
-/** Every string of a JSON value cleaned. */
-function cleanJson(value: Json, clean: Clean): Json {
+/** Every string of a JSON value cleaned; its numbers as they are, or what `number` makes of them. */
+function cleanJson(value: Json, clean: Clean, number: (n: number) => Json = (n) => n): Json {
   if (typeof value === 'string') return clean(value);
-  if (Array.isArray(value)) return value.map((item) => cleanJson(item, clean));
+  if (typeof value === 'number') return number(value);
+  if (Array.isArray(value)) return value.map((item) => cleanJson(item, clean, number));
   if (value !== null && typeof value === 'object') {
     // `fromEntries` defines own properties, so a name like `__proto__` stays a plain key.
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [clean(key), cleanJson(item, clean)]),
+      Object.entries(value).map(([key, item]) => [clean(key), cleanJson(item, clean, number)]),
     );
   }
   return value;
+}
+
+/**
+ * What `body.read` made of an answer, cleaned with `cleanJson`. All its texts are searched at once,
+ * joined by a mark no answer can foresee: a cleaning builds its search anew for every text, which
+ * for the cells of thousands of rows would hold the one thread for minutes. A number that holds a
+ * value (a secret of digits, echoed in escapes and converted) becomes null.
+ */
+function cleanData(data: Json, clean: Clean): Json {
+  const texts: string[] = [];
+  const note = (text: string): string => {
+    texts.push(text);
+    return text;
+  };
+  cleanJson(data, note, (n) => note(String(n)));
+  // Private-use characters: no form of a value that is not made of them can reach into the mark.
+  const mark = String.fromCharCode(...Array.from({ length: 8 }, () => randomInt(0xe000, 0xf900)));
+  const cleaned = clean(texts.join(mark)).split(mark);
+  if (cleaned.length !== Math.max(1, texts.length)) throw new Error('the cleaned texts do not fit');
+  let at = 0;
+  const next = (): string => cleaned[at++] as string;
+  return cleanJson(data, next, (n) => (next() === String(n) ? n : null));
 }
 
 /** An answer with the named values cleaned from its headers, its body and its record. */
@@ -160,6 +237,29 @@ function cleanResponse(res: EgressResponse, clean: Clean): EgressResponse {
 /** A call record with the named values cleaned from its host and path. */
 function cleanCall(call: EgressCallRecord, clean: Clean): EgressCallRecord {
   return { ...call, host: clean(call.host), path: clean(call.path) };
+}
+
+/**
+ * The detail an operation reads of an error answer, cleaned like the data of `body.read`: the
+ * operation parses the answer, so a secret echoed in JSON escapes shows only in what it read. `clean`
+ * therefore cleans the secrets the request carried too. Undefined when it reads none, reads one
+ * that is not a JSON object or is too large, or fails while reading.
+ */
+function errorDetail(
+  op: ConnectorOperation,
+  res: EgressResponse,
+  clean: Clean,
+): JsonObject | undefined {
+  if (op.readError === undefined) return undefined;
+  try {
+    const read = op.readError(res);
+    if (read === null || typeof read !== 'object' || Array.isArray(read)) return undefined;
+    const detail = cleanData(read, clean) as JsonObject;
+    return JSON.stringify(detail).length > MAX_DETAIL_CHARS ? undefined : detail;
+  } catch {
+    // An answer the operation cannot read has no detail; the failure itself is still answered.
+    return undefined;
+  }
 }
 
 function refused(code: string, started: number): ConnectorCallResult {
@@ -195,6 +295,18 @@ function urlParts(url: string): { host: string; path: string } {
 }
 
 const PLACEHOLDER = /\{\{secret:([^{}]*)\}\}/g;
+
+/** The values of the secrets a built request carries: those its URL or a header names. */
+function sentSecrets(req: EgressRequest, secrets: Readonly<Record<string, string>>): string[] {
+  const names = new Set(
+    [req.url, ...Object.values(req.headers ?? {})].flatMap((text) =>
+      [...text.matchAll(PLACEHOLDER)].map((m) => m[1]),
+    ),
+  );
+  return Object.entries(secrets)
+    .filter(([name]) => names.has(name))
+    .map(([, value]) => value);
+}
 
 /**
  * The path of a built URL with its `{{secret:<name>}}` placeholders as written (the URL parser
@@ -303,6 +415,26 @@ function writeCallRecord(
   });
 }
 
+/**
+ * A connection that may be used with the tenant's features that are on, with its connector, or why
+ * not: `connection_missing`, `connection_disabled` or `connector_off`.
+ */
+export function usableConnection(
+  connection: ConnectionRow | null,
+  features: readonly string[],
+): { connection: ConnectionRow; def: ConnectorDef } | { refusal: string } {
+  if (connection === null) return { refusal: 'connection_missing' };
+  if (connection.status === 'disabled') return { refusal: 'connection_disabled' };
+  const def = getConnector(connection.connector);
+  // The one feature rule: its own feature; for an OAuth connector also `connectors.oauth` and
+  // `connectors.core` (`oauthFlowUsable`; checked here too, so no call of an OAuth connector
+  // depends on the order of the refresh's own checks).
+  const usable =
+    def !== undefined &&
+    (def.oauth === undefined ? oauthUsable(def, features) : oauthFlowUsable(def, features));
+  return usable ? { connection, def } : { refusal: 'connector_off' };
+}
+
 interface Prepared {
   connection: ConnectionRow;
   def: ConnectorDef;
@@ -314,17 +446,9 @@ async function prepare(
   db: TenantDb,
   c: ConnectorCallInput,
 ): Promise<Prepared | { refusal: string }> {
-  const connection = await readConnection(db, c.connectionId);
-  if (connection === null) return { refusal: 'connection_missing' };
-  if (connection.status === 'disabled') return { refusal: 'connection_disabled' };
-  const def = getConnector(connection.connector);
-  // The one feature rule: its own feature; for an OAuth connector also `connectors.oauth` and
-  // `connectors.core` (`oauthFlowUsable`; checked here too, so no call of an OAuth connector
-  // depends on the order of the refresh's own checks).
-  const usable =
-    def !== undefined &&
-    (def.oauth === undefined ? oauthUsable(def, c.features) : oauthFlowUsable(def, c.features));
-  if (!usable) return { refusal: 'connector_off' };
+  const found = usableConnection(await readConnection(db, c.connectionId), c.features);
+  if ('refusal' in found) return found;
+  const { connection, def } = found;
   const op = def.operations.find((o) => o.key === c.operation);
   if (op === undefined) return { refusal: 'invalid_input' };
   return { connection, def, op };
@@ -340,7 +464,14 @@ function secretsOf(
   connection: ConnectionRow,
   def: ConnectorDef,
   fromCaller: readonly string[],
-): { secrets: Record<string, string>; clean: Clean } | { refusal: string } {
+):
+  | {
+      secrets: Record<string, string>;
+      clean: Clean;
+      /** `clean` that also cleans the `more` values. */
+      cleanWith: (more: readonly string[]) => Clean;
+    }
+  | { refusal: string } {
   let values: Record<string, string> = {};
   try {
     if (connection.secretBox !== null) {
@@ -370,7 +501,9 @@ function secretsOf(
     // Derived names are added; an opened value of the same name is never replaced.
     const secrets: Record<string, string> = { ...(def.deriveSecrets?.(own) ?? {}), ...own };
     for (const name of OAUTH_KEPT_NAMES) delete secrets[name];
-    return { secrets, clean: cleanOf(def, own, [...kept, ...fromCaller]) };
+    const cleanWith = (more: readonly string[]) =>
+      cleanOf(def, own, [...kept, ...fromCaller, ...more]);
+    return { secrets, clean: cleanWith([]), cleanWith };
   } catch (error) {
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
@@ -384,6 +517,12 @@ export async function callConnector(
   c: ConnectorCallInput,
 ): Promise<ConnectorCallResult> {
   const started = Date.now();
+  if (c.body !== undefined) {
+    const { maxBytes } = c.body;
+    if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > CONNECTOR_BODY_MAX_BYTES) {
+      throw new TypeError(`callConnector: maxBytes must be 1 to ${CONNECTOR_BODY_MAX_BYTES}`);
+    }
+  }
   // 1. One read; the transaction is closed when it resolves.
   let prepared = await prepare(db, c);
   if ('refusal' in prepared) return refused(prepared.refusal, started);
@@ -411,7 +550,7 @@ export async function callConnector(
   // 2. The secrets, only for the gate; and the cleaning of the values the connector names.
   const opened = secretsOf(connection, def, c.clean ?? []);
   if ('refusal' in opened) return refused(opened.refusal, started);
-  const { secrets, clean } = opened;
+  const { secrets, clean, cleanWith } = opened;
   const record = (row: CallRow) =>
     writeCallRecord(db, actor, connection, c, { ...row, call: cleanCall(row.call, clean) });
 
@@ -446,7 +585,12 @@ export async function callConnector(
   }
   // The connector's hosts and ports bound every call; an operation may tighten the rest.
   const bounds = policyFor(def, connection.settings);
-  const policy: EgressPolicy = { ...extra, hosts: bounds.hosts, ports: bounds.ports };
+  const policy: EgressPolicy = {
+    ...extra,
+    hosts: bounds.hosts,
+    ports: bounds.ports,
+    ...(c.body === undefined ? {} : { maxResponseBytes: c.body.maxBytes }),
+  };
   // Only what comes from the row is looked at: an operation's own policy stays the gate's to judge.
   if (unusablePolicy({ hosts: bounds.hosts, ports: bounds.ports })) {
     // Refused like any other host the gate does not call, with the code of its URL check
@@ -498,15 +642,38 @@ export async function callConnector(
     responseBytes: received.body.byteLength,
   });
   if (code !== null) {
+    const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));
     return {
       ok: false,
       code,
       status: res.status,
       ms: res.ms,
       transient: isTransientStatus(res.status),
+      ...(detail === undefined ? {} : { detail }),
     };
   }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
   const output = cleanJson(op.read(res, c.declared), clean) as Record<string, Json>;
-  return { ok: true, status: res.status, output, ms: res.ms };
+  const done = { ok: true as const, status: res.status, output, ms: res.ms };
+  if (c.body === undefined) {
+    if (op.raw !== true) return done;
+    // The bytes of the cleaned answer: the gate replaced the values it injected, `clean` the
+    // values the connector names; its size was bounded by the operation's policy.
+    const contentType = res.headers['content-type'] ?? DEFAULT_CONTENT_TYPE;
+    return { ...done, body: res.body, contentType };
+  }
+
+  // 7. The body the caller asked for. A parser turns `\u0041` into the letter, so a secret echoed in
+  //    escapes shows only in what `read` made: there the secrets the request carried are cleaned too.
+  const contentType = res.headers['content-type'] ?? '';
+  const { read } = c.body;
+  if (read === undefined) return { ...done, contentType, body: res.body };
+  try {
+    const data = cleanData(read(res.body, contentType), cleanWith(sentSecrets(req, secrets)));
+    return { ...done, contentType, data };
+  } catch {
+    // Whatever the answer made of the reader (a `RangeError` of deep nesting too).
+    const code = 'response_unreadable';
+    return { ok: false, code, status: res.status, ms: res.ms, transient: false };
+  }
 }

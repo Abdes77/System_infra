@@ -878,6 +878,7 @@ describe('the schedule across tenants (design part 37, 5; Q37.39)', () => {
       history: (typeId) => store.history(typeId, recordOf(typeId)),
       computed: (typeId) => store.computed(typeId, [recordOf(typeId)]),
       recompute: (typeId) => store.recompute(typeId, [recordOf(typeId)]),
+      allows: (typeId) => store.allows(typeId, 'export', recordOf(typeId)),
     };
     // Every method the store has is tried.
     expect(Object.keys(store).sort()).toEqual(Object.keys(methods).sort());
