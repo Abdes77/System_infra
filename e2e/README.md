@@ -4,8 +4,9 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
 
 - Each run starts from a fresh `erp_e2e` (dropped, migrated and seeded), with its own servers.
 - A test never relies on rows a previous test changed; any test can run on its own. GitHub runs the
-  files in three parts, each on a fresh database (`tools/e2e/shard.mjs`): a file that needs another
-  one fails there.
+  files in three parts, each on a fresh database (`tools/e2e/shard.mjs`): a file that needs one
+  of another part fails there; one that needs a file of its own part fails only when a new file moves
+  the borders, so read the rule above, do not trust the run.
 - A test that creates or changes data uses `unique()` names, and for signups `unique()` subdomains.
 - Requests from Node use `api(host, path)`; `*.localhost` only resolves in the browser. It
   sends the `Host` header through `node:http` (Node's `fetch` drops it); bodies are strings.

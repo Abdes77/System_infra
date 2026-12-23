@@ -198,10 +198,35 @@ function growth(textOf: (size: number) => string): number {
  */
 const AGAINST_LEADS = 3;
 
+/**
+ * Leads against work that does not use the parser, on the same bytes: the text is decoded and every
+ * character looked at eight times. Read as 1.1 to 2.2, also on a busy machine. A parser three times
+ * slower for every file alike, which the other ratios do not see, was red in 3 of 5 runs.
+ */
+const AGAINST_FIXED = 3;
+function fixedWork(bytes: Uint8Array): number {
+  const text = new TextDecoder().decode(bytes);
+  let sum = 0;
+  for (let pass = 0; pass < 8; pass++) {
+    for (let i = 0; i < text.length; i++) sum = (sum * 31 + text.charCodeAt(i)) | 0;
+  }
+  return sum;
+}
+
 describe('a long file', () => {
   it('of leads is read whole, and takes as long as its parts', () => {
     expect(resultOf(rows(8 * MB))).toBeGreaterThan(35_000);
     expect(growth(rows)).toBeLessThan(GROWTH);
+  });
+
+  it('of leads takes no longer than a fixed work on the same bytes allows', () => {
+    const leads = strToU8(rows(4 * MB));
+    const against = ratio(
+      () => read(leads),
+      () => fixedWork(leads),
+      AGAINST_FIXED,
+    );
+    expect(against).toBeLessThan(AGAINST_FIXED);
   });
 
   const FILES: [string, (size: number) => string, number | string][] = [

@@ -4,8 +4,9 @@
 // the test runner's own, made with the command of the job and `--list`: that starts no browser and
 // no server and touches no database.
 import { execFile, spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { partOf, specFiles } from '../e2e/shard.mjs';
@@ -92,4 +93,31 @@ describe('the command', () => {
       expect(stderr).toContain('usage:');
     },
   );
+
+  // A `pnpm` of our own stands first on the PATH: it writes down what it was given and ends as told.
+  it.each([0, 1, 7])('runs the files of the part and nothing else, and ends with %s', (code) => {
+    const dir = mkdtempSync(join(tmpdir(), 'e2e-shard-'));
+    try {
+      const pnpm = join(dir, 'pnpm');
+      writeFileSync(
+        pnpm,
+        `#!/bin/sh\nprintf '%s\\n' "reset=$E2E_RESET_DONE" "$@" > '${dir}/given'\nexit ${code}\n`,
+      );
+      chmodSync(pnpm, 0o755);
+      const { E2E_RESET_DONE: _, ...env } = process.env;
+      const { status } = spawnSync(process.execPath, [tool, `1/${count}`], {
+        cwd: root,
+        env: { ...env, PATH: `${dir}${delimiter}${process.env.PATH}` },
+      });
+      expect(status).toBe(code);
+      // No retry, no filter, no other option, and the database is built anew.
+      expect(readFileSync(join(dir, 'given'), 'utf8').trimEnd().split('\n')).toEqual([
+        'reset=',
+        `test:${'e2e'}`,
+        ...partOf(specFiles(), 1, count),
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
 });
