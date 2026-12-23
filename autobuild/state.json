@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:31:38Z",
   "runner": "01Mqro98oJc1HiNVZxccAcin",
   "lean": true,
-  "current": {
-    "id": "TLFCS03b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "c1d7b3a82470f8854c58d9d2a8e8a674472a421d",
-    "issued": false,
-    "issued_at": "2026-12-23T19:26:47Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TLFCS01": {
       "status": "done",
@@ -104,8 +95,12 @@
       "review": "applied"
     },
     "TLFCS03b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T19:35:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TLFCS03c": {
       "status": "todo",
@@ -134,13 +129,5 @@
   ],
   "watchdog": "trig_01NhaEZWxHHC8cvzP6YHSbJx",
   "runner_started_at": "2026-12-23T02:31:40Z",
-  "taken_over_at": "2026-12-23T18:07:22Z",
-  "last_failure": {
-    "id": "TLFCS03b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TLFCS03b.md; autobuild/steps/TLFCS03c.md; autobuild/steps/TLFCS04.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-23T19:26:47Z"
-  }
+  "taken_over_at": "2026-12-23T18:07:22Z"
 }

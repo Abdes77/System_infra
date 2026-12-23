@@ -57,6 +57,8 @@ export const roundCoordinate = (degrees) => Math.round(degrees * 1e6) / 1e6 + 0;
  */
 export function tileOf(lat, lng, zoom) {
   if (!Number.isInteger(zoom) || zoom < 0 || zoom > MAX_ZOOM) refuse(`not a zoom: ${zoom}`);
+  // Arithmetic takes null for 0: a place without a position would come to lie off Africa.
+  if (typeof lat !== 'number' || typeof lng !== 'number') refuse(`not a position: ${lat}, ${lng}`);
   const north = roundCoordinate(lat);
   const east = roundCoordinate(lng);
   if (!(Math.abs(north) <= 90 && Math.abs(east) <= 180)) refuse(`not a position: ${lat}, ${lng}`);
@@ -202,8 +204,12 @@ function placeText(place) {
   const row = {};
   for (const member of PLACE_MEMBERS) {
     // JSON would leave it out without a word, and the reader expects null.
-    if (place[member] === undefined) refuse(`place ${place.id} has no ${member}`);
-    row[member] = place[member];
+    const value = place[member];
+    if (value === undefined) refuse(`place ${place.id} has no ${member}`);
+    // And it writes null for NaN and Infinity.
+    if (typeof value === 'number' && !Number.isFinite(value))
+      refuse(`place ${place.id} has ${value} as ${member}`);
+    row[member] = value;
   }
   row.lat = roundCoordinate(place.lat);
   row.lng = roundCoordinate(place.lng);

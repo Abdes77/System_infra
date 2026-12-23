@@ -224,6 +224,16 @@ describe('tileOf', () => {
   });
 });
 
+describe('a place without a position', () => {
+  it.each([null, undefined, '', '59.3', true])('has no tile, not the one at 0, 0 (%j)', (none) => {
+    const value = none as unknown as number;
+    expect(() => tileOf(value, 18, 8)).toThrow('finder squares: not a position');
+    expect(() => tileOf(59.3, value, 8)).toThrow('finder squares: not a position');
+    const lost = place('a', { lat: value, lng: value });
+    expect(() => packSquare('8-128-128', [lost])).toThrow('finder squares: not a position');
+  });
+});
+
 describe('roundCoordinate', () => {
   it('keeps 6 decimals and no -0', () => {
     expect(roundCoordinate(18.06861234567)).toBe(18.068612);
@@ -465,6 +475,9 @@ describe('packSquare', () => {
     expect(() =>
       packSquare('8-140-75', [{ ...a, site: undefined } as unknown as CataloguePlace]),
     ).toThrow('place a has no site');
+    expect(() => packSquare('8-140-75', [{ ...a, confidence: Number.NaN }])).toThrow(
+      'place a has NaN as confidence',
+    );
     const many = Array.from({ length: 5_001 }, (_, n) => place(`p${n}`, at));
     expect(() => packSquare('8-140-75', many)).toThrow('has 5001 places and was not cut');
     const huge = { ...a, name: 'x'.repeat(MAX_FILE_BYTES) };
