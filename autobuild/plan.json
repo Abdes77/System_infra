@@ -1,0 +1,909 @@
+{
+  "version": 1,
+  "project": "erp-final-TLFK",
+  "branch": "claude/final-build-tlfk",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex31TrEjJXLEUSyx3tP",
+  "requirements": {
+    "Q39.101": "The package @erp/finder: pure, only tldts and libphonenumber-js, every day and salt comes in",
+    "Q39.102": "checkFinderPlan never throws and finds every problem; finderPlanHash over canonical JSON",
+    "Q39.103": "keysOf and allKeysOf: four kinds of keys, numbered rules, fixed vectors per version",
+    "Q39.104": "legalFormOf: endings per open country, the Swedish number, contradiction is unknown",
+    "Q39.105": "addressKindOf: general only by exact list and the domain of the site",
+    "Q39.106": "The law table with sources read again; an open row without an official source fails; ruleHash",
+    "Q39.107": "mayApproach in the order of design section 5, all countries must allow, duties add up",
+    "Q39.108": "shareOf: the table of design 4.2 with the rule as data",
+    "Q39.109": "The money model shareStep and guardView with its invariants",
+    "Q39.110": "scoreOf and orderOf",
+    "Q39.111": "Mailbox allowance, brake, what an answer means, sending hours",
+    "Q39.112": "checkLetter and finishLetter; a duty without its text throws",
+    "Q39.113": "The rule hashes are pinned in a file and a test fails when they move"
+  },
+  "kpis": [
+    {
+      "id": "KLF1",
+      "name": "Money model: histories that break an invariant (model half)",
+      "target": "0 of 100,000",
+      "how": "node tools/kpi/finder-money.mjs --only model",
+      "step": "TLFKS14"
+    },
+    {
+      "id": "KLF2",
+      "name": "Generated cases the guard allows against a second table (pure half)",
+      "target": "0 of 100,000",
+      "how": "pnpm test packages/finder (guard.test.ts, guard.node.test.ts)",
+      "step": "TLFKS07"
+    },
+    {
+      "id": "KLF-same",
+      "name": "Same input, same output in node and happy-dom",
+      "target": "100 %",
+      "how": "pnpm test packages/finder (same-answer.test.ts, same-answer.node.test.ts)",
+      "step": "TLFKS14"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M0",
+      "title": "Package and expected cases"
+    },
+    {
+      "id": "M1",
+      "title": "Independent parts"
+    },
+    {
+      "id": "M2",
+      "title": "Guard, money, letters"
+    },
+    {
+      "id": "M3",
+      "title": "Measures and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TLFKS01",
+      "title": "The package: types, index, shared helpers, gate, entries in the shared lists",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The types are given word for word and the shape is that of an existing package; Opus reviews because every later step stands on it.",
+      "depends_on": [],
+      "covers": [
+        "Q39.101"
+      ],
+      "checks": [
+        {
+          "cmd": "cmp autobuild/steps/types.ts.txt packages/finder/src/types.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TLFKS02a",
+      "title": "Expected cases of the approach guard, and a second table, before the code",
+      "milestone": "M0",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing the expected answers is the judgment; the guard then only has to satisfy them.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.106",
+        "Q39.107"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs law-cases",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS02b",
+      "title": "Expected cases of the money model, by hand, before the code",
+      "milestone": "M0",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The numbers of design 4.2 and 4.3 are worked out before any code exists, so that code and expectation do not share a mistake.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.109"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs money-cases",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS03",
+      "title": "The plan, its check and its hash",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Follows design 9.1 with every limit named in the brief; one case per problem code, and an Opus review.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.102"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs plan plan.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS04a",
+      "title": "Same business: the keys and their numbered rules",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Keys are kept for ever as hashes, so a wrong choice here cannot be repaired later.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.103"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs same same.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS04b",
+      "title": "Same business: 200 pairs written from the spec",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pairs from the written rules by an agent that did not write the code; Opus reviews the expectations.",
+      "depends_on": [
+        "TLFKS04a"
+      ],
+      "covers": [
+        "Q39.103"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs same-pairs same-pairs.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node packages/finder/test/gate.mjs same same.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS05",
+      "title": "Legal form and address kind",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Lists for eight countries whose mistakes open an approach that the law forbids.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.104",
+        "Q39.105"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs form form.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node packages/finder/test/gate.mjs address address.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS06",
+      "title": "The sources of the law read again; the law table",
+      "milestone": "M1",
+      "kind": "design",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reading legal sources and judging whether they carry a row needs judgment; no command can prove it, so Opus reviews.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.106"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs law law.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS07",
+      "title": "The approach guard",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The function that decides whether a stranger may be written to; frozen cases and a second table hold it.",
+      "depends_on": [
+        "TLFKS02a",
+        "TLFKS06"
+      ],
+      "covers": [
+        "Q39.106",
+        "Q39.107"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs guard guard.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node packages/finder/test/gate.mjs law-cases",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs",
+        "packages/finder/test/law.cases.ts",
+        "packages/finder/test/law.reference.ts",
+        "packages/finder/test/law-cases.test.ts"
+      ]
+    },
+    {
+      "id": "TLFKS08",
+      "title": "The share",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A table of eight rows with its order and rounding fixed in the brief.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.108"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs share share.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS09",
+      "title": "The money model",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A state machine over money; the review runs on Fable once, because it limits money (COORDINATION section 13, point 2).",
+      "depends_on": [
+        "TLFKS02b"
+      ],
+      "covers": [
+        "Q39.109"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs money money.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node packages/finder/test/gate.mjs money-properties money-properties.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node packages/finder/test/gate.mjs money-cases",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs",
+        "packages/finder/test/money.cases.ts",
+        "packages/finder/test/money-cases.test.ts"
+      ]
+    },
+    {
+      "id": "TLFKS10",
+      "title": "Score and order",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two small functions with their arithmetic fixed.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.110"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs score score.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS11a",
+      "title": "Days, hours, holidays, mailbox allowance and brake",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Arithmetic over fixed tables with every edge named in the brief.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.111"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs days days.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS11b",
+      "title": "What an answer means, in five languages",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Lists and one matching rule, proven by 500 examples; Opus reviews the languages.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.111"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs answer answer.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS12a",
+      "title": "Letter checker, part 1: numbers, prices, claims, language",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deciding whether a fact holds a claim needs judgment in five languages.",
+      "depends_on": [
+        "TLFKS01"
+      ],
+      "covers": [
+        "Q39.112"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs letter-claims letter-claims.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS12b",
+      "title": "Letter checker, part 2: form, link, greeting, pressure; checkLetter",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins all problems into the one function that lets a letter out.",
+      "depends_on": [
+        "TLFKS12a"
+      ],
+      "covers": [
+        "Q39.112"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs letter letter.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node packages/finder/test/gate.mjs letter-claims letter-claims.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS13",
+      "title": "Fixed part of the letter, stop page, caller text; the hash and its pinned file",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Texts and one hash, with the lines of each named in the brief; Opus reviews the texts in all five languages.",
+      "depends_on": [
+        "TLFKS06"
+      ],
+      "covers": [
+        "Q39.106",
+        "Q39.112",
+        "Q39.113"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs fixed fixed.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node packages/finder/test/gate.mjs rule-hash rule-hash.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node packages/finder/test/gate.mjs law law.node",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS14",
+      "title": "Measures and acceptance",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins all parts, measures, and brings the documents in line; the full verify and the browser suite run here.",
+      "depends_on": [
+        "TLFKS03",
+        "TLFKS04b",
+        "TLFKS05",
+        "TLFKS07",
+        "TLFKS08",
+        "TLFKS09",
+        "TLFKS10",
+        "TLFKS11a",
+        "TLFKS11b",
+        "TLFKS12b",
+        "TLFKS13"
+      ],
+      "covers": [
+        "Q39.101",
+        "Q39.102",
+        "Q39.103",
+        "Q39.104",
+        "Q39.105",
+        "Q39.106",
+        "Q39.107",
+        "Q39.108",
+        "Q39.109",
+        "Q39.110",
+        "Q39.111",
+        "Q39.112",
+        "Q39.113"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs complete same-answer same-answer.node guard",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/finder-money.mjs --only model --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KLF1 && node tools/checks/kpi-log.mjs KLF2",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/finder/test/gate.mjs",
+        "packages/finder/test/law.cases.ts",
+        "packages/finder/test/law.reference.ts",
+        "packages/finder/test/money.cases.ts"
+      ]
+    }
+  ]
+}
