@@ -4447,7 +4447,13 @@ Closing on main 6befe96f (22 December 2026): `pnpm verify` exit 0 in 1,466 s (57
 `pnpm test:e2e` 190 passed, K1 0 leaks in 2,517 cases, K2 13,003 of 13,003, K3 list p95 50.5 ms and
 grouped total 600 ms.
 
-CLOSING_TBD
+Closing with T09F, on main 7e474636 (23 December 2026, b8ab9ea5c): `pnpm verify` exit 0 in 1,427 s
+(72,486 tests passed, 50 skipped), `pnpm test:e2e` 190 passed, K1 0 leaks in 2,806 cases, K2 19,008 of
+19,008, K3 list p95 32.9 ms and grouped total 674.7 ms, the slow import test 3 of 3. T09F's own tests
+pass unedited.
+
+Screens this track owes: none. Whether removing a connection in use warns first is the owner's
+choice (above); `connectionUses` gives such a warning its numbers.
 
 Not verified: GitHub's checks; no caller of `connectionUses` and no writer of a line with `version`
 exists yet, so both are proven by tests only.

@@ -2018,3 +2018,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TINB2S13b | K6 | navigation p95 92.2 ms; shell 319.84 kB gzip | target met; visited p95 92.2 ms, hovered p95 56.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TWEMS07 | KW1 | 459 of 459 cases | target met; node autobuild/archive/TWEM/steps/twem-checks.mjs code TWEMS06: 459 tests in 11 files (fake and real routes; the count includes the bundle test) |
 | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
+| 2026-12-23 | TIMPDW | KS2 | split of 2000000 records in 5.6 min; longest lock 101 ms | target met; 1001 tenants moved |
+| 2026-12-23 | TIMPDW | K3 | list p95 32.9 ms; total 674.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
