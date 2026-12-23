@@ -1,7 +1,7 @@
 {
  "version": 1,
  "project": "erp-final-TADK",
- "branch": "claude/final-build-tadk",
+ "branch": "claude/final-build-tadk-c",
  "verify": "pnpm verify",
  "verify_timeout_s": 1000,
  "max_attempts": 4,
@@ -10,7 +10,7 @@
   "sonnet",
   "opus"
  ],
- "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewynApN6q64Yceo1WrK",
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro967D3xQYnPr4p7B3BF",
  "requirements": {
   "Q41.101": "The package",
   "Q41.102": "Types",
