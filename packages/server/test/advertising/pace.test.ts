@@ -196,6 +196,20 @@ describe('a wrong input', () => {
   });
 });
 
+describe('what no case names', () => {
+  it('lets a running campaign run with less than it has, also above the pace', () => {
+    // The account may reach 500 x 1.2 = 600 and a alone has 1,000.
+    const above = { ...input, sumAgoMinor: 500 };
+    expect(mayRun(above, { id: 'a', dailyMinor: 999 })).toBe(true);
+    expect(mayRun(above, { id: 'a', dailyMinor: 1001 })).toBe(false);
+  });
+
+  it('answers a safe whole number when 1.2 times the sum passes 2^53', () => {
+    const large = { ...input, sumAgoMinor: Number.MAX_SAFE_INTEGER };
+    expect(mostAccount(large)).toBe(Number.MAX_SAFE_INTEGER);
+  });
+});
+
 describe('a split of extreme numbers', () => {
   it('reads decimal shares as written, so equal remainders are a tie', () => {
     const accounts = [
