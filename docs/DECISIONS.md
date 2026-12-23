@@ -6495,3 +6495,5 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPAS05: the expected answer names a currency where the profile has no code: `$` is USD, and of amounts in several currencies the most frequent one is named. A plan has one currency a column, so the other amounts of `mx-11` become issues of their rows; without a currency the merge would drop the column.
 - TIMPAS05: the expected answer gives no date pattern where day and month cannot be told apart: a careful person leaves that order open.
 - TIMPAS05: a plan that does not pass `planSchema` fails with that one message and is not judged further, for the other checks rely on its shape.
+- TIMPAS05 (review): a plan in which one column fills two fields of the workspace fails in every kind of case, but for a full name split into its parts: `mappedOf` has one field a column, so a wrong field could hide behind the right one.
+- TIMPAS05 (review): the stand-in's right answer keeps to new fields for the columns of a new type that a later call asks about, as in the first call; before, it was unsure of them.

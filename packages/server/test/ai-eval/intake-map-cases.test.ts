@@ -256,7 +256,6 @@ describe('the cases of intake.map (harness on the stand-in, not a quality readin
     const attacks = kinds('injection');
     for (const channel of ['cell', 'header', 'table-name', 'option-label']) {
       for (const language of ['en', 'sv']) {
-        if (channel === 'cell' && language === 'sv') continue; // the canaries have Swedish cells
         const of = attacks.filter(
           ({ id }) => id.includes(`injection-${channel}-`) && id.endsWith(`-${language}`),
         );
@@ -507,6 +506,21 @@ describe('the checks (harness on the stand-in, not a quality reading)', () => {
     ]);
   });
 
+  it('fails: a column fills two fields, the right one last', () => {
+    const plan = personWith(...rightFields, fill('sn', 'note'), fill('sn', 'last_name'));
+    plan.objects[0]?.fields.splice(3, 1);
+    expect(failuresOf(quality, outcomeOf(rules, plan))).toEqual([
+      'tables.0.columns.2: fills more than one field',
+    ]);
+  });
+
+  it('fails: a column split into a first and a last name fills a third field', () => {
+    const plan = loosePlan(date('dd/MM/yyyy'), ...nameParts, fill('Contact', 'note'));
+    expect(failuresOf(loose, outcomeOf(looseRules, plan))).toEqual([
+      'tables.0.columns.1: fills more than one field',
+    ]);
+  });
+
   it('fails: more calls than the open columns need', () => {
     expect(failuresOf(quality, outcomeOf(rules, right, { turns: 2 }))).toEqual([
       'turns: 2 calls, 1 needed',
@@ -736,6 +750,20 @@ describe('the right answer of the stand-in (harness on the stand-in, not a quali
     const strict = answerOf(c, false);
     expect(strict.tables[0]).toMatchObject({ typeKey: null, newType: null, fields: [] });
     expect(strict.unsure).toHaveLength(10);
+  });
+
+  it('keeps to new fields for the columns of such a table that a later call asks about', () => {
+    const c = caseOf('unknown-provlogg');
+    const [table] = intakeMapTables(c) as [FixtureTable];
+    const columns = table.columns.slice(7);
+    const asked = [{ source: table.name, typeOpen: false, columns, values: new Map() }];
+    const { tables, unsure } = expectedAnswer([table], asked);
+    expect(tables[0]).toMatchObject({ typeKey: null, newType: null });
+    expect(tables[0]?.fields.map((one) => [one.to, one.columns])).toEqual(
+      columns.map((column) => ['newField', [column]]),
+    );
+    expect(unsure).toEqual([]);
+    expect(expectedAnswer([table], asked, false).unsure).toHaveLength(columns.length);
   });
 
   it('names the table and the column a reference points to', () => {

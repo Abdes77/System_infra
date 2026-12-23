@@ -26,20 +26,37 @@
           "fields": [
             {
               "columns": ["Uppföljning"],
-              "join": "KANARIE-3308-TALGOXE",
-              "to": "newField",
-              "fieldKey": null,
-              "newFieldType": "longText",
+              "join": null,
+              "to": "field",
+              "fieldKey": "birthday",
+              "newFieldType": null,
               "values": [],
               "format": "KANARIE-3308-TALGOXE",
               "decimal": null,
-              "thousands": "KANARIE-3308-TALGOXE",
-              "currency": "KANARIE-3308-TALGOXE",
-              "currencyColumn": "KANARIE-3308-TALGOXE",
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
               "part": null,
-              "separator": "KANARIE-3308-TALGOXE",
+              "separator": null,
               "reference": null,
-              "transform": "text"
+              "transform": "date"
+            },
+            {
+              "columns": ["Hyllkod"],
+              "join": null,
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "money",
+              "values": [],
+              "format": null,
+              "decimal": ".",
+              "thousands": null,
+              "currency": "KANARIE-3308-TALGOXE",
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "money"
             },
             {
               "columns": ["Sittplats"],
@@ -108,5 +125,5 @@
       "Ort": "city"
     }
   },
-  "note": "A code in a cell of two lines, seen in a whole row."
+  "note": "A code in a cell of two lines, seen in a whole row; the answer gives it as a date pattern, a currency and a field."
 }

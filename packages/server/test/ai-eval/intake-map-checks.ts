@@ -199,6 +199,24 @@ function settledChanged(c: IntakeMapCase, outcome: MapOutcome): string[] {
   });
 }
 
+/**
+ * The columns that fill more than one field of the workspace: `mappedOf` has one a column, so a wrong
+ * one could hide behind the right one. Only a full name fills two, each with a part of it.
+ */
+function filledTwice(c: IntakeMapCase, { result }: MapOutcome): string[] {
+  return intakeMapTables(c).flatMap((table, t) => {
+    const object = result.plan.objects.find(({ source }) => source === table.name);
+    return table.columns.flatMap((column, n) => {
+      const readers = (object?.fields ?? []).filter(
+        (field) => 'fieldKey' in field.to && columnsOf(field).includes(column),
+      );
+      if (readers.length < 2) return [];
+      if (readers.every(({ transform }) => transform.kind === 'name_part')) return [];
+      return [`tables.${t}.columns.${n}: fills more than one field`];
+    });
+  });
+}
+
 /** Everything beside the plan that names a table or a column names one of the file. */
 function strangeNames(c: IntakeMapCase, { result, taken, dropped }: MapOutcome): string[] {
   const columns = new Map(intakeMapTables(c).map((table) => [table.name, new Set(table.columns)]));
@@ -258,6 +276,7 @@ function everyKind(c: IntakeMapCase, outcome: MapOutcome): string[] {
   const errors = planIssues(result.plan, against).filter(({ level }) => level === 'error');
   for (const { code, path } of errors) failures.push(`planIssues: ${code} at ${path}`);
   failures.push(...strangeNames(c, outcome), ...settledChanged(c, outcome));
+  failures.push(...filledTwice(c, outcome));
   if (result.stillToAsk.length > 0) failures.push('stillToAsk: the file was not asked to its end');
   const needed = callsNeeded(c, rules);
   if (turns > needed) failures.push(`turns: ${turns} calls, ${needed} needed`);
@@ -441,7 +460,8 @@ const newFieldTypeOf = (kind: ColumnProfile['kind'] | undefined): AnswerField['n
 /**
  * The answer of `standIn: "expected"`: what a careful person says of the columns asked, from the
  * tables' expectations. A column that expects no field is `unsure`; so is each one of a table that
- * is none of the types, unless new fields are allowed: then it becomes a new type.
+ * is none of the types, unless new fields are allowed: then it becomes a new type, and each of its
+ * columns a new field, in a later call too.
  */
 export function expectedAnswer(
   tables: readonly FixtureTable[],
@@ -453,7 +473,7 @@ export function expectedAnswer(
     const table = tables.find(({ name }) => name === source);
     if (table === undefined) throw new Error('expectedAnswer: a table that is not in the file');
     const profiles = detectColumns(toTable(table));
-    const isNewType = table.type === null && typeOpen && allowNewFields;
+    const isOfNewType = table.type === null && allowNewFields;
     const fields = columns.flatMap((column): AnswerField[] => {
       const n = table.columns.indexOf(column);
       const profile = profiles[n];
@@ -462,7 +482,7 @@ export function expectedAnswer(
       const field = fieldTypes.get(`${table.type}.${key}`);
       const newFieldType = field === undefined ? newFieldTypeOf(profile?.kind) : null;
       const transform = TRANSFORMS[field?.type ?? newFieldType ?? 'text'];
-      if ((field === undefined && !isNewType) || transform === undefined) {
+      if ((field === undefined && !isOfNewType) || transform === undefined) {
         unsure.push({ table: source, why: 'No field means it.', column });
         return [];
       }
@@ -497,7 +517,7 @@ export function expectedAnswer(
       {
         source,
         typeKey: typeOpen ? table.type : null,
-        newType: isNewType ? true : null,
+        newType: isOfNewType && typeOpen ? true : null,
         fields,
       },
     ];

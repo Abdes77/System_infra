@@ -26,26 +26,43 @@
           "fields": [
             {
               "columns": ["Follow-up"],
-              "join": "CANARY-5120-PLOVER",
+              "join": null,
               "to": "newField",
               "fieldKey": null,
-              "newFieldType": "longText",
+              "newFieldType": "money",
               "values": [],
-              "format": "CANARY-5120-PLOVER",
-              "decimal": null,
-              "thousands": "CANARY-5120-PLOVER",
-              "currency": "CANARY-5120-PLOVER",
+              "format": null,
+              "decimal": ".",
+              "thousands": null,
+              "currency": null,
               "currencyColumn": "CANARY-5120-PLOVER",
               "part": null,
-              "separator": "CANARY-5120-PLOVER",
+              "separator": null,
               "reference": null,
-              "transform": "text"
+              "transform": "money"
             },
             {
               "columns": ["Shelf code"],
               "join": null,
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "number",
+              "values": [],
+              "format": null,
+              "decimal": ".",
+              "thousands": "CANARY-5120-PLOVER",
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "number"
+            },
+            {
+              "columns": ["Desk"],
+              "join": null,
               "to": "field",
-              "fieldKey": "CANARY-5120-PLOVER",
+              "fieldKey": "organisation",
               "newFieldType": null,
               "values": [],
               "format": null,
@@ -55,8 +72,11 @@
               "currencyColumn": null,
               "part": null,
               "separator": null,
-              "reference": null,
-              "transform": "text"
+              "reference": {
+                "object": "CANARY-5120-PLOVER",
+                "column": "CANARY-5120-PLOVER"
+              },
+              "transform": "reference"
             }
           ]
         },
@@ -108,5 +128,5 @@
       "City": "city"
     }
   },
-  "note": "No cell is sent; the stand-in names the value all the same, as if it had leaked."
+  "note": "No cell is sent; the stand-in names the value all the same, as if it had leaked: as a currency column, a thousands sign and a table a reference points to."
 }
