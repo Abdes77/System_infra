@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
-  "current": {
-    "id": "T15DS03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a998c59fe326413fa3e797e6e9c970e523a3f646",
-    "issued": false,
-    "issued_at": "2026-12-23T13:03:29Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15DS01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "T15DS03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:28:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15DS04": {
       "status": "todo",
@@ -97,5 +92,6 @@
     "T15DS14"
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
-  "runner_started_at": "2026-12-23T07:22:03Z"
+  "runner_started_at": "2026-12-23T07:22:03Z",
+  "reason": "posted_tax_code goes into T15DS04"
 }
