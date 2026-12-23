@@ -2127,3 +2127,383 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+/**
+ * One result of one sale (track TADC, migration 4160, which says what each column means): a sale
+ * has one row of each kind for ever. No foreign key; the ids are checked in code.
+ */
+export const adsResults = tenantSchema.table(
+  'ads_results',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    eventKey: text('event_key').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id'),
+    saleHash: text('sale_hash'),
+    personRef: uuid('person_ref'),
+    originId: uuid('origin_id'),
+    originAt: at('origin_at').notNull(),
+    platform: text('platform').notNull(),
+    accountId: uuid('account_id'),
+    campaignId: uuid('campaign_id'),
+    adGroupId: uuid('ad_group_id'),
+    adId: uuid('ad_id'),
+    kind: text('kind').notNull(),
+    madeUp: boolean('made_up').notNull().default(false),
+    wonAt: at('won_at').notNull(),
+    valueMinor: bigint('value_minor', { mode: 'number' }),
+    currency: text('currency'),
+    sentValueMinor: bigint('sent_value_minor', { mode: 'number' }),
+    sentCurrency: text('sent_currency'),
+    targetId: uuid('target_id'),
+    state: text('state').notNull(),
+    reason: text('reason'),
+    deniedBy: uuid('denied_by'),
+    readyAt: at('ready_at'),
+    attempt: smallint('attempt').notNull().default(0),
+    looks: smallint('looks').notNull().default(0),
+    claimId: uuid('claim_id'),
+    sendingAt: at('sending_at'),
+    firstSentAt: at('first_sent_at'),
+    maybeTaken: at('maybe_taken'),
+    sentAt: at('sent_at'),
+    sentWith: jsonb('sent_with'),
+    sentExternalId: text('sent_external_id'),
+    batchSize: smallint('batch_size'),
+    correction: jsonb('correction'),
+    correctionAt: at('correction_at'),
+    correctionAttempt: smallint('correction_attempt').notNull().default(0),
+    correctionSendingAt: at('correction_sending_at'),
+    counts: boolean('counts').notNull().default(false),
+    erasedAt: at('erased_at'),
+    error: jsonb('error'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ads_results_event_key_key').on(t.tenantId, t.eventKey),
+    unique('ads_results_sale_key').on(t.tenantId, t.typeId, t.recordId, t.kind),
+    check('ads_results_event_key_len', sql`char_length(${t.eventKey}) between 1 and 100`),
+    check('ads_results_sale_hash_check', sql`${t.saleHash} ~ '^[0-9a-f]{64}$'`),
+    check('ads_results_sale_hash_alone', sql`${t.saleHash} is null or ${t.recordId} is null`),
+    check(
+      'ads_results_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin')`,
+    ),
+    check('ads_results_kind_check', sql`${t.kind} in ('qualified', 'won')`),
+    check(
+      'ads_results_state_check',
+      sql`${t.state} in ('waiting', 'ready', 'sending', 'sent', 'doubt', 'unsure', 'refused', 'skipped')`,
+    ),
+    check('ads_results_reason_check', sql`${t.reason} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('ads_results_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_results_sent_currency_check', sql`${t.sentCurrency} ~ '^[A-Z]{3}$'`),
+    check('ads_results_sent_value_check', sql`${t.sentValueMinor} >= 0`),
+    check('ads_results_attempt_check', sql`${t.attempt} >= 0`),
+    check('ads_results_looks_check', sql`${t.looks} >= 0`),
+    check('ads_results_correction_attempt_check', sql`${t.correctionAttempt} >= 0`),
+    check('ads_results_batch_size_check', sql`${t.batchSize} between 1 and 1000`),
+    check(
+      'ads_results_sent_external_id_len',
+      sql`char_length(${t.sentExternalId}) between 1 and 500`,
+    ),
+    check(
+      'ads_results_sent_with_check',
+      sql`jsonb_typeof(${t.sentWith}) = 'object' and octet_length(${t.sentWith}::text) <= 4096`,
+    ),
+    check(
+      'ads_results_correction_check',
+      sql`jsonb_typeof(${t.correction}) = 'object' and octet_length(${t.correction}::text) <= 4096`,
+    ),
+    check(
+      'ads_results_error_check',
+      sql`jsonb_typeof(${t.error}) = 'object' and octet_length(${t.error}::text) <= 4096`,
+    ),
+    check('ads_results_counts_won', sql`not ${t.counts} or ${t.kind} = 'won'`),
+    check(
+      'ads_results_sending_claimed',
+      sql`${t.state} <> 'sending' or (${t.sendingAt} is not null and ${t.claimId} is not null and ${t.targetId} is not null)`,
+    ),
+    check(
+      'ads_results_correction_claimed',
+      sql`${t.correctionSendingAt} is null or (${t.correction} is not null and ${t.claimId} is not null)`,
+    ),
+    check(
+      'ads_results_maybe_taken_place',
+      sql`${t.maybeTaken} is null or (${t.firstSentAt} is not null and ${t.targetId} is not null and ${t.sentExternalId} is not null)`,
+    ),
+    check(
+      'ads_results_erased_person',
+      sql`${t.erasedAt} is null or (${t.personRef} is null and ${t.originId} is null and ${t.deniedBy} is null)`,
+    ),
+    uniqueIndex('ads_results_sale_hash_idx')
+      .on(t.tenantId, t.saleHash, t.kind)
+      .where(sql`${t.saleHash} is not null`),
+    index('ads_results_due_idx').on(t.tenantId, t.state, t.readyAt),
+    index('ads_results_won_idx').on(t.tenantId, t.wonAt),
+    index('ads_results_correction_idx')
+      .on(t.tenantId, t.correctionAt)
+      .where(sql`${t.correctionAt} is not null`),
+  ],
+);
+
+/**
+ * The records behind a result (4160): the person record, the leads, and what only shares an address.
+ */
+export const adsResultLinks = tenantSchema.table(
+  'ads_result_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    resultId: uuid('result_id').notNull(),
+    role: text('role').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.resultId, t.role, t.typeId, t.recordId] }),
+    check('ads_result_links_role_check', sql`${t.role} in ('person', 'lead', 'other')`),
+    index('ads_result_links_record_idx').on(t.tenantId, t.typeId, t.recordId),
+  ],
+);
+
+/**
+ * Records with an origin by the hash of their addresses and numbers (4160); for matching only.
+ */
+export const adsResultPeople = tenantSchema.table(
+  'ads_result_people',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    keyHash: text('key_hash').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    seenAt: at('seen_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.keyHash, t.typeId, t.recordId] }),
+    check('ads_result_people_key_hash_check', sql`${t.keyHash} ~ '^[0-9a-f]{64}$'`),
+    index('ads_result_people_record_idx').on(t.tenantId, t.typeId, t.recordId),
+    index('ads_result_people_seen_idx').on(t.tenantId, t.seenAt),
+  ],
+);
+
+/**
+ * Sales that count and have no lead or origin yet (4160).
+ */
+export const adsResultLooks = tenantSchema.table(
+  'ads_result_looks',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    kind: text('kind').notNull(),
+    wonAt: at('won_at'),
+    why: text('why').notNull(),
+    nextAt: at('next_at').notNull(),
+    until: at('until').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.typeId, t.recordId, t.kind] }),
+    check('ads_result_looks_kind_check', sql`${t.kind} in ('qualified', 'won')`),
+    check(
+      'ads_result_looks_why_check',
+      sql`${t.why} in ('no_address', 'no_lead', 'ambiguous', 'no_origin', 'no_time')`,
+    ),
+    index('ads_result_looks_next_idx').on(t.tenantId, t.nextAt),
+  ],
+);
+
+/**
+ * "The person with this address or number said no", per origin (4160). Never erased with a record.
+ */
+export const adsResultDenied = tenantSchema.table(
+  'ads_result_denied',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    keyHash: text('key_hash').notNull(),
+    originId: uuid('origin_id').notNull(),
+    saidAt: at('said_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.keyHash, t.originId] }),
+    check('ads_result_denied_key_hash_check', sql`${t.keyHash} ~ '^[0-9a-f]{64}$'`),
+    index('ads_result_denied_origin_idx').on(t.tenantId, t.originId),
+  ],
+);
+
+/**
+ * What the tenant's scan of the sales knows (4160); one row.
+ */
+export const adsResultSettings = tenantSchema.table(
+  'ads_result_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    binding: jsonb('binding'),
+    setBy: uuid('set_by'),
+    roleId: uuid('role_id'),
+    startedAt: at('started_at'),
+    feedCursor: text('feed_cursor'),
+    feedEpoch: integer('feed_epoch'),
+    checkedAt: at('checked_at'),
+    peopleCursor: jsonb('people_cursor'),
+    peopleDone: boolean('people_done').notNull().default(false),
+    peopleShape: jsonb('people_shape'),
+    passCursor: jsonb('pass_cursor'),
+    scanWaitS: integer('scan_wait_s'),
+    dailyAt: at('daily_at'),
+    dailyCursor: jsonb('daily_cursor'),
+    unmatched: jsonb('unmatched').notNull().default(sql`'{}'`),
+    alarmed: jsonb('alarmed').notNull().default(sql`'{}'`),
+    version: integer('version').notNull().default(1),
+    updatedBy: uuid('updated_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check(
+      'ads_result_settings_binding_check',
+      sql`jsonb_typeof(${t.binding}) = 'object' and octet_length(${t.binding}::text) <= 65536`,
+    ),
+    check(
+      'ads_result_settings_feed_cursor_len',
+      sql`char_length(${t.feedCursor}) between 1 and 100`,
+    ),
+    check(
+      'ads_result_settings_people_cursor_check',
+      sql`jsonb_typeof(${t.peopleCursor}) = 'object' and octet_length(${t.peopleCursor}::text) <= 4096`,
+    ),
+    check(
+      'ads_result_settings_people_shape_check',
+      sql`jsonb_typeof(${t.peopleShape}) = 'object' and octet_length(${t.peopleShape}::text) <= 4096`,
+    ),
+    check(
+      'ads_result_settings_pass_cursor_check',
+      sql`jsonb_typeof(${t.passCursor}) = 'object' and octet_length(${t.passCursor}::text) <= 4096`,
+    ),
+    check(
+      'ads_result_settings_daily_cursor_check',
+      sql`jsonb_typeof(${t.dailyCursor}) = 'object' and octet_length(${t.dailyCursor}::text) <= 4096`,
+    ),
+    check(
+      'ads_result_settings_unmatched_check',
+      sql`jsonb_typeof(${t.unmatched}) = 'object' and octet_length(${t.unmatched}::text) <= 65536`,
+    ),
+    check(
+      'ads_result_settings_alarmed_check',
+      sql`jsonb_typeof(${t.alarmed}) = 'object' and octet_length(${t.alarmed}::text) <= 65536`,
+    ),
+  ],
+);
+
+/**
+ * The place at the platform that takes the results of one account and kind (4160).
+ */
+export const adsResultTargets = tenantSchema.table(
+  'ads_result_targets',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    kind: text('kind').notNull(),
+    number: smallint('number').notNull(),
+    platformId: text('platform_id'),
+    name: text('name').notNull(),
+    state: text('state').notNull(),
+    ours: boolean('ours').notNull(),
+    choices: jsonb('choices'),
+    madeAt: at('made_at'),
+    missingSince: at('missing_since'),
+    chosenAt: at('chosen_at'),
+    attempt: smallint('attempt').notNull().default(0),
+    nextAt: at('next_at'),
+    error: jsonb('error'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ads_result_targets_number_key').on(t.tenantId, t.accountId, t.kind, t.number),
+    check('ads_result_targets_kind_check', sql`${t.kind} in ('qualified', 'won', 'both')`),
+    check('ads_result_targets_number_check', sql`${t.number} >= 0`),
+    check(
+      'ads_result_targets_platform_id_len',
+      sql`char_length(${t.platformId}) between 1 and 500`,
+    ),
+    check('ads_result_targets_name_len', sql`char_length(${t.name}) between 1 and 200`),
+    check(
+      'ads_result_targets_state_check',
+      sql`${t.state} in ('making', 'ready', 'choose', 'gone')`,
+    ),
+    check(
+      'ads_result_targets_choices_check',
+      sql`jsonb_typeof(${t.choices}) = 'array' and octet_length(${t.choices}::text) <= 65536`,
+    ),
+    check('ads_result_targets_attempt_check', sql`${t.attempt} >= 0`),
+    check(
+      'ads_result_targets_error_check',
+      sql`jsonb_typeof(${t.error}) = 'object' and octet_length(${t.error}::text) <= 4096`,
+    ),
+  ],
+);
+
+/**
+ * LinkedIn only: the tie between a target and an ad group of ours (4160).
+ */
+export const adsResultTies = tenantSchema.table(
+  'ads_result_ties',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    targetId: uuid('target_id').notNull(),
+    adGroupId: uuid('ad_group_id').notNull(),
+    state: text('state').notNull(),
+    attempt: smallint('attempt').notNull().default(0),
+    sentAt: at('sent_at'),
+    tiedAt: at('tied_at'),
+    nextAt: at('next_at'),
+    error: jsonb('error'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.targetId, t.adGroupId] }),
+    check('ads_result_ties_state_check', sql`${t.state} in ('tying', 'tied', 'refused')`),
+    check('ads_result_ties_attempt_check', sql`${t.attempt} >= 0`),
+    check(
+      'ads_result_ties_error_check',
+      sql`jsonb_typeof(${t.error}) = 'object' and octet_length(${t.error}::text) <= 4096`,
+    ),
+    check('ads_result_ties_tied_at_check', sql`${t.state} <> 'tied' or ${t.tiedAt} is not null`),
+    index('ads_result_ties_due_idx').on(t.tenantId, t.state, t.nextAt),
+  ],
+);
+
+/**
+ * When each file import of the sale type ran (4160); kept longer than the row of the import itself.
+ */
+export const adsResultImports = tenantSchema.table(
+  'ads_result_imports',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    importId: uuid('import_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    importedBy: uuid('imported_by').notNull(),
+    beganAt: at('began_at').notNull(),
+    endedAt: at('ended_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.importId] }),
+    index('ads_result_imports_type_idx').on(t.tenantId, t.typeId, t.beganAt),
+  ],
+);

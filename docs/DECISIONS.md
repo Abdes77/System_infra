@@ -6128,3 +6128,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADCS02b: when two waits hold, the oracle names `account`, then `order`, then `target`; when several things forbid a second send, erased, then never allowed or eighth attempt, then what changed, then the 40 hours.
 - TADCS02b: in `doubt.json` an account connected again is decided by the claim (TADCS12a) where a second send is allowed, because only the claim sees that two rows are one account.
 - TADCS02b (review): `place.json` marks P07, P31 and P32 as unreachable: they complete the table, and TADCS16b may leave them at 0 hits.
+- TADCS03: defaults 1, 4, 5, 6, 25, 26 and 28 of the plan (`autobuild/steps/TADC-common.md` section 4) are built as columns, keys and two more tables (`ads_result_ties`, `ads_result_imports`) in `tenant/4160_ads_results.sql`; all nine tables are `keep`, because a restore must not send a result again nor undo a "no".
+- TADCS03: `ads_result_settings.set_by` and `updated_by` are staff ids (uuid): `set_by` is who named the binding and null when the rule found it, `updated_by` is null for a job; the spec gives no type.
+- TADCS03: the code inside `error` is not checked by the database, because the platforms' own codes (`5615`, `100/33`, `DATE_TOO_EARLY`) are kept as they come and a refused row would lose a result; only `reason` has the pattern of our own codes.
+- TADCS03: `ads_result_targets.ours` has no default, so no writer can call a foreign target ours by leaving it out.

@@ -147,6 +147,17 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TADC: what was told to an advertising platform, and who said no. A rewind would send a result
+  // a second time, or bring an erased person or a consent that was taken back to life.
+  ads_results: { restore: 'keep' },
+  ads_result_links: { restore: 'keep' },
+  ads_result_people: { restore: 'keep' },
+  ads_result_looks: { restore: 'keep' },
+  ads_result_denied: { restore: 'keep' },
+  ads_result_settings: { restore: 'keep' },
+  ads_result_targets: { restore: 'keep' },
+  ads_result_ties: { restore: 'keep' },
+  ads_result_imports: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

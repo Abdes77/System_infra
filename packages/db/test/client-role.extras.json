@@ -140,5 +140,14 @@
   "EXECUTE on feed.expire",
   "SELECT, INSERT, UPDATE on tenant.legal_entities",
   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_results",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_result_links",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_result_people",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_result_looks",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_result_denied",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_result_settings",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_result_targets",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_result_ties",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_result_imports"
 ]

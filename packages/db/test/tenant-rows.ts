@@ -688,4 +688,86 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // Advertising results (TADC, migration 4160). No row names another: there is no foreign key.
+  ads_results: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      event_key: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      origin_id: newId(),
+      origin_at: '2030-01-02T09:00:00Z',
+      platform: 'google',
+      account_id: newId(),
+      kind: 'won',
+      won_at: '2030-01-07T09:00:00Z',
+      state: 'ready',
+      ready_at: '2030-01-07T11:00:00Z',
+      counts: true,
+    },
+  }),
+  ads_result_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      result_id: newId(),
+      role: 'lead',
+      type_id: newId(),
+      record_id: newId(),
+    },
+  }),
+  ads_result_people: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      key_hash: createHash('sha256').update(newId()).digest('hex'),
+      type_id: newId(),
+      record_id: newId(),
+      seen_at: '2030-01-07T09:00:00Z',
+    },
+  }),
+  ads_result_looks: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      record_id: newId(),
+      kind: 'won',
+      won_at: '2030-01-07T09:00:00Z',
+      why: 'no_origin',
+      next_at: '2030-01-08T09:00:00Z',
+      until: '2030-01-21T09:00:00Z',
+    },
+  }),
+  ads_result_denied: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      key_hash: createHash('sha256').update(newId()).digest('hex'),
+      origin_id: newId(),
+      said_at: '2030-01-07T09:00:00Z',
+    },
+  }),
+  ads_result_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  ads_result_targets: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      account_id: newId(),
+      kind: 'won',
+      number: 1,
+      name: 'Customers won a1b2c3d4e5f6',
+      state: 'making',
+      ours: true,
+    },
+  }),
+  ads_result_ties: (tenantId) => ({
+    row: { tenant_id: tenantId, target_id: newId(), ad_group_id: newId(), state: 'tying' },
+  }),
+  ads_result_imports: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      import_id: newId(),
+      type_id: newId(),
+      imported_by: newId(),
+      began_at: '2030-01-07T09:00:00Z',
+    },
+  }),
 };
