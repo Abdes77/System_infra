@@ -11,6 +11,7 @@ import { withConn } from '../../src/testing.ts';
 import {
   asMovedTenant,
   ensureMoved,
+  movedMove,
   movedPlatformRow,
   movedTenant,
   SCRATCH_PARITY_PREFIX,
@@ -115,6 +116,42 @@ describe('system-column parity', () => {
     expect(await columnOf(table, 'probe_t10a_b')).toBeUndefined();
     expect(await ledger(b)).toEqual([]);
     expect(await ledger(a)).toHaveLength(2);
+  });
+
+  it('leaves the tables of a tenant that is being moved alone, says so once, and adds the column when the move is closed', async () => {
+    const [moving, other] = [await movedTenant(scratch().id), await movedTenant(scratch().id)];
+    const seed = (tenantId: string) =>
+      seedPlanned(
+        tenantId,
+        { v: 1, typeId: newId(), columns: [] },
+        scratch().target,
+        scratch().env,
+      );
+    const [first, second, others] = [await seed(moving), await seed(moving), await seed(other)];
+    expect((await run([moving, other])).failed).toEqual([]);
+    await onScratch('alter table tenant.records_v2 add column probe_ts6d integer');
+    const move = await movedMove(moving, scratch().id, 'main');
+    const log: string[] = [];
+    try {
+      const result = await applyGeneratedMigrations({
+        env: scratch().env,
+        tenantIds: [moving, other],
+        log: (line) => log.push(line),
+        retryPauseMs: 50,
+      });
+      expect(result).toEqual({ applied: [`g_${others}_parity_2`], failed: [] });
+    } finally {
+      await move.close();
+    }
+    expect(log.filter((line) => line.includes(moving))).toEqual([
+      `migrate: generated work of ${moving} waits: its move ${move.id} is in state copying; run this again when the move has ended`,
+    ]);
+    for (const table of [first, second]) {
+      expect(await columnOf(table, 'probe_ts6d')).toBeUndefined();
+    }
+    const after = await run([moving]);
+    expect(after.failed).toEqual([]);
+    expect(after.applied.sort()).toEqual([`g_${first}_parity_2`, `g_${second}_parity_2`].sort());
   });
 
   it('adds a boolean column with a default of false or true, and a text column with an empty default', async () => {

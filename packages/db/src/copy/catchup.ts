@@ -13,7 +13,6 @@ import {
   laneOf,
   type Pace,
   paceOf,
-  policyOf,
   readTable,
   type TextRow,
   type Throttle,
@@ -22,7 +21,13 @@ import {
   typedRows,
   writeRows,
 } from './bulk.ts';
-import type { AppendPolicy, CatalogTable, RecordPolicy, TableName } from './policies.ts';
+import {
+  type AppendPolicy,
+  type CatalogTable,
+  policyOf,
+  type RecordPolicy,
+  type TableName,
+} from './policies.ts';
 import { type CopySide, readTenant, writeTenant } from './session.ts';
 
 /**

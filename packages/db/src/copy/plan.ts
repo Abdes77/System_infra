@@ -5,8 +5,8 @@ import type { SqlRunner } from '../contract.ts';
 import { copiedTables, laneOf, tableSql } from './bulk.ts';
 import {
   type CatalogTable,
-  MOVE_POLICIES,
   type MovePolicy,
+  policyOf,
   type TableName,
   WHOLE_MAX_ROWS,
 } from './policies.ts';
@@ -88,7 +88,7 @@ async function sizeOf(lane: SqlRunner, tenantId: string, table: CatalogTable): P
     const some = Number(weighed?.rows);
     return [all, some === 0 ? 0 : Math.round((Number(weighed?.bytes) * all) / some)];
   });
-  const policy = (MOVE_POLICIES[table.name] as MovePolicy).policy;
+  const { policy } = policyOf(table.name) as MovePolicy;
   return { table: table.name, policy, rows, bytes };
 }
 

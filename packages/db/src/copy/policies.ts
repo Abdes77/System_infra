@@ -5,6 +5,7 @@
 // makes the catch-up rounds short; the verification in the window finds and repairs what a policy
 // misses (a deleted `append` row, a change its columns do not show).
 import type { SqlRunner } from '../contract.ts';
+import { GENERATED_TABLE_PATTERN, generatedTableName } from '../generated/plan.ts';
 
 /** `<schema>.<table>`. */
 export type TableName = `${string}.${string}`;
@@ -309,6 +310,23 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   },
 };
 
+// The table of its own of a very large record type (docs/design/part-33.md 2.3): made in one
+// tenant's database by a generated migration, so no entry can name it.
+const GENERATED: MovePolicy = { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] };
+
+/** True for the name of a generated table, of any tenant. */
+export const isGenerated = (name: TableName): boolean =>
+  name.startsWith('tenant.') && GENERATED_TABLE_PATTERN.test(name.slice('tenant.'.length));
+
+/** The policy of a table: its entry, or for a generated table the one they all have. */
+export function policyOf(
+  name: TableName,
+  policies: Record<TableName, MovePolicy> = MOVE_POLICIES,
+): MovePolicy | undefined {
+  if (Object.hasOwn(policies, name)) return policies[name];
+  return isGenerated(name) ? GENERATED : undefined;
+}
+
 export interface CatalogColumn {
   name: string;
   /** As `format_type` prints it. */
@@ -384,6 +402,33 @@ export function catalogTables(sql: SqlRunner): Promise<CatalogTable[]> {
   return sql.query<CatalogTable & Record<string, unknown>>(CATALOG);
 }
 
+/**
+ * The catalog as one tenant's move sees it. A generated table belongs to one tenant and its name is
+ * made of the tenant and the type; the tenant's own are those of the types in its rows of the
+ * ledger `meta.generated_migrations` of this database. Every other one is in `others`: no move of
+ * this tenant reads or writes it.
+ */
+export async function tenantTables(
+  sql: SqlRunner,
+  tenantId: string,
+): Promise<{ tables: CatalogTable[]; others: TableName[] }> {
+  const catalog = await catalogTables(sql);
+  if (!catalog.some((table) => isGenerated(table.name))) return { tables: catalog, others: [] };
+  const types = await sql.query<{ id: string }>(
+    `select distinct type_id::text as id from meta.generated_migrations
+      where tenant_id = $1::uuid and type_id is not null`,
+    [tenantId],
+  );
+  const own = new Set<TableName>(
+    types.map(({ id }): TableName => `tenant.${generatedTableName(tenantId.toLowerCase(), id)}`),
+  );
+  const isOther = ({ name }: CatalogTable): boolean => isGenerated(name) && !own.has(name);
+  return {
+    tables: catalog.filter((table) => !isOther(table)),
+    others: catalog.filter(isOther).map((table) => table.name),
+  };
+}
+
 /** The columns a policy names, but its sequence column; those inside `open` are not known here. */
 function namedColumns(policy: MovePolicy): string[] {
   if (policy.policy === 'record') {
@@ -396,7 +441,7 @@ function namedColumns(policy: MovePolicy): string[] {
 /**
  * One message per table without an entry, entry without a table, column an entry names and the
  * table lacks, sequence or identity column its entry does not declare, and table without a
- * primary key. Empty when the policies match the catalog.
+ * primary key. A generated table needs no entry. Empty when the policies match the catalog.
  */
 export function comparePolicies(
   catalog: readonly CatalogTable[],
@@ -405,7 +450,7 @@ export function comparePolicies(
   const issues: string[] = [];
   for (const table of catalog) {
     if (table.primaryKey.length === 0) issues.push(`${table.name}: no primary key`);
-    const policy = Object.hasOwn(policies, table.name) ? policies[table.name] : undefined;
+    const policy = policyOf(table.name, policies);
     if (!policy) {
       issues.push(`${table.name}: no entry in MOVE_POLICIES (give it a move policy)`);
       continue;

@@ -1,7 +1,7 @@
 // The copy engine of a tenant move (docs/design/part-30.md 2.18 to 2.21, 4.4), exported as
-// `@erp/db/copy`. It works on connections of the migrator that its caller opened, so only `tools/`
-// and tests import it (rule `db-copy-only-tools` of `.dependency-cruiser.cjs`); no app holds such a
-// connection.
+// `@erp/db/copy`. It works on connections of the migrator that its caller opened (`replayGenerated`
+// opens its own by the migrator's URLs), so only `tools/` and tests import it (rule
+// `db-copy-only-tools` of `.dependency-cruiser.cjs`); no app holds such a connection.
 export {
   type CopyProgress,
   type CopyTenantOptions,
@@ -15,6 +15,11 @@ export {
   type RoundResult,
   readHorizon,
 } from './catchup.ts';
+export {
+  GeneratedFailedError,
+  type ReplayGeneratedCopyOptions,
+  replayGenerated,
+} from './generated.ts';
 export {
   type EstimateWindowOptions,
   estimateWindow,
@@ -30,6 +35,7 @@ export {
   comparePolicies,
   MOVE_POLICIES,
   type MovePolicy,
+  policyOf,
   type TableName,
   WHOLE_MAX_ROWS,
 } from './policies.ts';

@@ -9,9 +9,9 @@ import {
   type CatalogTable,
   type CatalogUniqueIndex,
   catalogTables,
-  MOVE_POLICIES,
-  type MovePolicy,
+  policyOf,
   type TableName,
+  tenantTables,
 } from './policies.ts';
 import { type CopySide, readTenant, writeTenant } from './session.ts';
 
@@ -102,22 +102,21 @@ export const laneOf = (side: CopySide): SqlRunner => {
 export const tableSql = (table: CatalogTable): string =>
   table.name.split('.').map(quoteIdent).join('.');
 
-export const policyOf = (name: TableName): MovePolicy | undefined =>
-  Object.hasOwn(MOVE_POLICIES, name) ? MOVE_POLICIES[name] : undefined;
-
 // ---------- the tables ----------
 
 /**
  * Every table a move copies, in name order, as the target has it; its `columns` are the ones the
- * copy reads and writes: those of both sides that are not generated. Throws for a table that
- * could not be copied.
+ * copy reads and writes: those of both sides that are not generated. The table of a placed record
+ * type is among them for its own tenant only. Throws for a table that could not be copied.
  */
 export async function copiedTables({
   source,
   target,
   tenantId,
 }: Pick<CopyOptions, 'source' | 'target' | 'tenantId'>): Promise<CatalogTable[]> {
-  const from = await readTenant(laneOf(source), tenantId, catalogTables);
+  const { tables: from } = await readTenant(laneOf(source), tenantId, (tx) =>
+    tenantTables(tx, tenantId),
+  );
   const to = await readTenant(laneOf(target), tenantId, catalogTables);
   const targets = new Map(to.map((table) => [table.name, table]));
   const tables = from.flatMap((table) => {

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmjsVmsr71SQ5n9LZEM",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6DS01c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "56480822698208ac4e342671d06e7e2b563c919c",
+    "issued": false,
+    "issued_at": "2026-12-23T19:12:04Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -155,7 +164,7 @@
     },
     "TS6DS01c": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6DS06b": {
       "status": "todo",
@@ -174,6 +183,10 @@
       "attempts": 0
     },
     "TS6DS10d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS6DS06d": {
       "status": "todo",
       "attempts": 0
     }
@@ -216,6 +229,5 @@
   ],
   "watchdog": "trig_01HTR5JaW3JU9pAEcdXsVohY",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-23T13:46:30Z",
-  "reason": "amend TS6DS07a and TS6DS10b with the open points of TS6DS01b"
+  "taken_over_at": "2026-12-23T13:46:30Z"
 }

@@ -374,6 +374,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
         // any transaction on the client pool of one tenant database (`tenantStatement`).
         'change-feed.ts',
+        // TS6DS01c: one read per side of a tenant's names in the ledger of generated migrations,
+        // as the migrator, before the replay below (only `./copy`, not exported from the entry).
+        'copy/generated.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',

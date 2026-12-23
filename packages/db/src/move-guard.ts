@@ -60,8 +60,8 @@ export async function movesInProgress(
   }));
 }
 
-/** A `postgres` connection as the `SqlRunner` that `movesInProgress` takes. */
-export function platformRunner(sql: postgres.Sql): SqlRunner {
+/** A `postgres` connection, or a transaction on one, as the `SqlRunner` that `movesInProgress` takes. */
+export function platformRunner(sql: Pick<postgres.Sql, 'unsafe'>): SqlRunner {
   return {
     async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
       const rows = await sql.unsafe(text, params as never[]);

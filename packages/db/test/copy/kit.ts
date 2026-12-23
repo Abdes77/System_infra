@@ -97,6 +97,23 @@ export function registerTenant(side: TestSide, tenantId: string): void {
   );
 }
 
+/** The migrator's URL of a side, as the replay of generated migrations takes it. */
+export const migratorUrl = (side: TestSide): string =>
+  side.db.env.MIGRATOR_TENANT_DATABASE_URL as string;
+
+/** The side, with the text of every statement its lanes run added to `texts`. */
+export const recording = (side: CopySide, texts: string[]): CopySide => ({
+  ...side,
+  lanes: side.lanes.map(
+    (lane): SqlRunner => ({
+      query(text, params) {
+        texts.push(text);
+        return lane.query(text, params);
+      },
+    }),
+  ),
+});
+
 /**
  * Resolves once every transaction that has a number now has ended, so a round names all that was
  * committed before the call. The horizon belongs to the whole cluster: another test file's open
