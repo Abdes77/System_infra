@@ -12,7 +12,7 @@ A payment moves only along the table of Q45.905: it can wait for a slow method, 
 
 ## Owns
 
-- the files of tenant-payments/ above and their tests; new notices.ts; 4531, 4533 (only what follows from the state) with their places in packages/db; packages/api-contract/src/contract/payments.ts and procedures/payments.ts (the state and new fields); routes/payments-pay.ts and its catalog (two sentences); notifications: new kinds, their texts, the placeholder `{day}`; a mail emails/payment-notice.tsx with its texts and export; tools/stripe-mock (`charge.refunded`, `due_by`); isolation entries; in tools/kpi/payments* only what these changes break; docs/DECISIONS.md
+- the files of tenant-payments/ above and their tests; new notices.ts; 4531, 4533 (only what follows from the state) with their places in packages/db; packages/api-contract/src/contract/payments.ts and procedures/payments.ts (the state and new fields); routes/payments-pay.ts and its catalog (two sentences); apps/client/vercel.json (one header rule) with the check or test that reads it; notifications: new kinds, their texts, the placeholder `{day}`; a mail emails/payment-notice.tsx with its texts and export; tools/stripe-mock (`charge.refunded`, `due_by`); isolation entries; in tools/kpi/payments* only what these changes break; docs/DECISIONS.md
 
 ## Rules of this track
 
@@ -66,7 +66,11 @@ A session that is not paid and not our sum is still not taken over by a row with
 
 **The spy in hook.test.ts** ("is refused before anything is read") sees nothing, because `platformApi()` is a new object at each call. Replace it by something that fails when the account is looked up before the signature is checked; try it by moving the check, and say so.
 
+**The referrer rule on the hosted app.** apps/client/vercel.json sends `Referrer-Policy: strict-origin-when-cross-origin` for `/(.*)`, the API included, and may override the `no-referrer` the pay route sets (Q45.908; found by the reviewer of TWS9S12). Add a rule of its own after it, source `/api/pay/(.*)`, with `Referrer-Policy: no-referrer`; leave the `/(.*)` rule as it is (packages/server/test/security/F-07-headers.test.ts checks its exact values). First check in Vercel's documentation which value wins when two rules name the same header, and write the answer with its address in the report; if the later rule does not win, use the form that does.
+
 ## Done when
+
+- a test reads apps/client/vercel.json and finds `no-referrer` as the value that holds for `/api/pay/<token>`, and the old value for every other path; F-07-headers.test.ts and `node tools/verify.mjs --only check` pass unchanged
 
 - facts.test.ts: each line of both tables, in every order of two and three looks the same end; a look that began earlier changes neither dispute nor anything back; money after `expired`
 - apply.test.ts, hook.test.ts: each line of the table in the spec from the signed event to state, handler, event row and notice, once with repeats and swapped; other event types; two tenants; ids and codes only in audit and outbox

@@ -144,3 +144,5 @@ One critic, reading only: 4 MUST, 7 SHOULD. Each finding was checked against the
 | 9 | SHOULD | The sentence left out what was kept | Applied, S09 |
 | 10 | SHOULD | No `protect` in S15; ab.mjs guards it for the builder only | Applied: `protect`, and a gate command that also holds for the reviewer |
 | 11 | SHOULD | `settleRefused` writes `amountMinor` twice | Applied, S14 |
+
+Track session, after TWS9S12: `acceptPayment` refuses money in another currency (board order 50) in TWS9S14 and TWS9S15; the header rule for `/api/pay/` in apps/client/vercel.json in TWS9S13 (note of the reviewer of TWS9S12).
