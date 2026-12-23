@@ -28,7 +28,9 @@ import {
   pinItem,
   updateItem,
 } from '../knowledge/items.ts';
-import { retrieveKnowledge } from '../knowledge/retrieve.ts';
+import { readKnowledge } from '../knowledge/read.ts';
+import { searchReader } from '../knowledge/readers.ts';
+import type { KnowledgeFact } from '../knowledge/retrieve.ts';
 import { siteOf, sitePolicy } from '../knowledge/site.ts';
 import {
   addSource,
@@ -226,11 +228,14 @@ export const knowledge = {
 
   search: impl.knowledge.search.handler(async ({ context, input }) => {
     const t = tenantContext(context);
-    const facts = await retrieveKnowledge(t.db.tenantId, input.query, { limit: input.limit });
+    const { facts } = await readKnowledge(t.db, searchReader, {
+      query: input.query,
+      limit: input.limit,
+    });
     return {
       facts: facts.map((f) => ({
         id: f.id,
-        category: f.category,
+        category: f.category as KnowledgeFact['category'],
         title: f.title,
         content: f.content,
       })),
