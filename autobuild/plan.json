@@ -1285,6 +1285,10 @@
           "timeout_s": 1000
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'vacuumdb --full --analyze --quiet -d erp_test'",
+          "timeout_s": 900
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:ai,ai:conversations,ai:actions,blocks:chat --strict",
           "timeout_s": 7200
         },
