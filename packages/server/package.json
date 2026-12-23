@@ -65,6 +65,7 @@
   "devDependencies": {
     "@better-auth/utils": "catalog:",
     "@erp/inbox-widget-client": "workspace:*",
+    "@hono/node-server": "catalog:",
     "@simplewebauthn/server": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

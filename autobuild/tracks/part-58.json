@@ -1,0 +1,92 @@
+{
+ "about": "The tracks of part 58, posting on a company's channels (docs/REQUIREMENTS.md section 25; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain A. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-58.md) corrects them in the pull request of its design. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TPO1",
+   "part": 58,
+   "name": "Connecting a company's channels for posting (Facebook Page, Instagram, LinkedIn page, Google Business Profile) with one sign-in each, reusing the sign-ins of advertising and the inbox; one adapter per channel with a stand-in",
+   "needs": [],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tpo1",
+   "priority": 2
+  },
+  {
+   "id": "TPO2",
+   "part": 58,
+   "name": "A post: written once, fitted to each selected channel (length, format, picture sizes), published on all of them, never twice, with the result per channel; kinds of post are data that an industry pack can add to",
+   "needs": [
+    "TPO1"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tpo2",
+   "priority": 2
+  },
+  {
+   "id": "TPO3",
+   "part": 58,
+   "name": "The AI writes the post from the kind the user ticked and the company's knowledge base; pictures from the company's own files and units or made new by the AI and marked as such; every post checked against each channel's rules before it is sent",
+   "needs": [
+    "TPO2"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tpo3",
+   "priority": 2
+  },
+  {
+   "id": "TPO4",
+   "part": 58,
+   "name": "Planning a post for a later time on a calendar, as an option; posting at once stays the simple way",
+   "needs": [
+    "TPO2"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tpo4",
+   "priority": 2
+  },
+  {
+   "id": "TPO5",
+   "part": 58,
+   "name": "Automatic mode: the company sets how often and which kinds, the AI writes and publishes by itself as a versioned automation with the hard limits, a stop switch and the record of every post",
+   "needs": [
+    "TPO3",
+    "TSI1"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tpo5",
+   "priority": 2
+  },
+  {
+   "id": "TPO6",
+   "part": 58,
+   "name": "Comments and replies on a post arrive in the inbox under the person, and the answer goes back to the channel",
+   "needs": [
+    "TPO2"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tpo6",
+   "priority": 2
+  },
+  {
+   "id": "TPO7",
+   "part": 58,
+   "name": "Results per post and channel (reach, clicks, leads it brought), which feed the tests of texts",
+   "needs": [
+    "TPO2"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tpo7",
+   "priority": 2
+  },
+  {
+   "id": "TPO8",
+   "part": 58,
+   "name": "More channels: TikTok, X and YouTube",
+   "needs": [
+    "TPO2"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tpo8",
+   "priority": 2
+  }
+ ]
+}

@@ -3517,15 +3517,22 @@ The browser suite runs in the Chromium that `tools/e2e/browser.mjs` chooses for
 `playwright.config.ts`: with `E2E_BROWSER` unset (or `preinstalled`) the pre-installed
 `/opt/pw-browsers/chromium` of the build machine, where nothing is installed; with
 `E2E_BROWSER=bundled` the Chromium that `pnpm exec playwright install --with-deps chromium`
-installed. The workflow `.github/workflows/ci.yml` has three jobs: `verify` (whole history,
-`pnpm db:setup`, `pnpm db:migrate`, `pnpm verify`, and on pull requests into `main`
-`node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`),
+installed. The workflow `.github/workflows/ci.yml` splits `pnpm verify` over machines, each with
+the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
+(`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
+`node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
+`tests`, a matrix of three shards (`node tools/verify.mjs --only test --shard <n>/3`; Vitest's own
+`--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
+that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
+`deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
 `migrate` (pushes to `main` only, when the migrator secret is set) and `e2e` (PostgreSQL 16,
 `E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per pull request, and one on `main`, at a time).
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
-starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` refuses
-a `push` trigger that is not limited to `main` alone (`docs/DECISIONS.md`, "Final build, track
-TCI").
+starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds
+every workflow file to its reviewed copy in `tools/checks/ci-workflow/`, byte for byte, and refuses
+any other; its tests hold the copies to a literal of every key (steps, actions and versions,
+conditions, environments) and to the rules that say why, the `push` trigger limited to `main`
+alone (`docs/DECISIONS.md`, "Final build, track TCI") among them.
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
 skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
 `testIgnore`, no retry or filter flag in a script, no axe scan that leaves something out. An
@@ -3533,7 +3540,7 @@ exception is an entry of `tools/e2e-gate-allow.json` (file, test, form, reason, 
 empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks at acceptance
 (suite `e2e-gate:reviewed`) and on pull requests into `main`.
 
-Since track T01A (T01AS14, design part 1 section 2.11) the workflow has a fourth job, `deploy`
+Since track T01A (T01AS14, design part 1 section 2.11) the workflow has the job `deploy`
 (pushes to `main` only): it needs `verify`, `e2e` and `migrate`, shares the concurrency group
 `release-<ref>` with `migrate` (no cancelling, so two pushes never interleave a migration and a
 deployment), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
@@ -3541,7 +3548,7 @@ commit to both Vercel projects with the Vercel command line (`vercel@68.9.0`: `p
 `deploy --prebuilt`). It skips itself while the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
 `VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` are missing. Vercel's own Git deployment of
 `main` is off (`git.deploymentEnabled.main` false in both `vercel.json` files); checks
-`ci-workflow` and `deploy-config` hold both rules. The job runs no online step.
+`ci-workflow` (with the tests of its copies) and `deploy-config` hold both rules. The job runs no online step.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
