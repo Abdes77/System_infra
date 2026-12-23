@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T21:49:09.241Z",
+   "beat": "2026-12-23T21:49:13.236Z",
    "slots": 14,
-   "read": 127
+   "read": 133
   }
  },
  "homes": {
@@ -1882,6 +1882,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A, KEEPER, to orders 113, 118, 121, 124 and 126. (1) THE SPLIT OF THE BROWSER SUITE IS IN PULL REQUEST 175 ITSELF (browser 1 to 3, gate job 'e2e', computed 14 minutes instead of 35 to 40; reviewed, GitHub's checks running, place 2). It gives room on GitHub. (2) The LOCAL limit of 2,400 s for one run on one machine is not raised; the next repair runs the suite on side-by-side stacks on one machine. Until it is in main a screen track builds on and closes its other gates; its browser proof is GitHub's 'e2e' on its pull request plus its own specs locally, and its report says so; the acceptance row of test:e2e then stands as 'not run whole locally', not as met. Room per track stays 60 s; TUI19's 74 s are granted because the second address can be proven nowhere else. (3) The 26 floating fc.assert of packages/experiment-rules and a check against new ones, and page-data-settings.test.tsx (order 113), are being repaired now on claude/final-build-repairs-3-a."
+  },
+  {
+   "n": 133,
+   "at": "2026-12-23T21:49:13.236Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 21:49 UTC, its true count and who waits. The three tracks chain D tried to wake at 21:26 (TIMPA, TIMPP, TIMPVG) and TIMPR could NOT start: 'Too many tasks at once', the account's limit of containers (their old containers were given up while they stood after the usage stop). So chain D has had 13 running track sessions, not 17: TUI09, TUI05, TUI08, TUI19, TWS1, TWS11, TLFC, TADA, TIMPS1, TIMPU1, TIMPU2, TIMPVM, TIMPL1. TIMPDW's and the sql-isolation repair's sessions ended at 21:36 and 21:43; TIMPR (the repairs of pull request 166, place 5 in the lane) was asked again at 21:50 and takes the 14th place of order 126. TIMPA (7 of 13), TIMPP (11 of 17) and TIMPVG (5 of 11) stay PARKED with their branches pushed; chain D wakes them one by one as its tracks end (next to end: TADA's free half, TIMPL1 at 6 of 7), TIMPP and TIMPA before TSI1, TSI1 before TIMPVG. Pull request 174 (sql-isolation, place 11) has its review on the stronger model: may merge, no must-finding; head cf58f5b1 (the review's report and text corrections on top of f0d00218; the test file unchanged)."
   }
  ],
  "parts": {
