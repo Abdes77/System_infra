@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T17:45:55.213Z",
+   "beat": "2026-12-23T18:05:03.691Z",
    "slots": 26,
    "read": 75
   },
@@ -741,6 +741,14 @@
    "chain": "d",
    "deploy": "nothing (no migration, variable, start-up check or feature key)",
    "at": "2026-12-23T17:57:27.299Z"
+  },
+  {
+   "pr": 164,
+   "what": "part 58 design: posting on a company's channels (documents only), after 159",
+   "branch": "claude/part-58-design",
+   "chain": "a",
+   "deploy": "nothing",
+   "at": "2026-12-23T18:05:03.691Z"
   }
  ],
  "laneHeadSince": "2026-12-23T16:20:03.949Z",
