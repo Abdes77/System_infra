@@ -905,10 +905,6 @@
      "timeout_s": 300
     },
     {
-     "cmd": "pnpm test packages/db packages/server-admin/test/export-delete",
-     "timeout_s": 1800
-    },
-    {
      "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS05c",
      "timeout_s": 120
     },
@@ -929,8 +925,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/db packages/server-admin/test/export-delete",
+     "timeout_s": 1800
     }
    ],
    "review": {
@@ -1219,10 +1215,6 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "pnpm test packages/api-contract packages/api-contract-admin",
-     "timeout_s": 900
-    },
-    {
      "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS25b",
      "timeout_s": 120
     },
@@ -1239,7 +1231,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/phases.mjs",
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/api-contract packages/api-contract-admin",
      "timeout_s": 900
     }
    ],
@@ -1284,10 +1276,6 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "pnpm test packages/db packages/jobs",
-     "timeout_s": 1800
-    },
-    {
      "cmd": "pnpm kpi:k1 --gate",
      "timeout_s": 900
     },
@@ -1328,8 +1316,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/db packages/jobs",
+     "timeout_s": 1800
     }
    ],
    "review": {
@@ -1364,10 +1352,6 @@
      "timeout_s": 120
     },
     {
-     "cmd": "pnpm test packages/db packages/api-contract-admin packages/server-admin/test/staff-roles",
-     "timeout_s": 1800
-    },
-    {
      "cmd": "node autobuild/steps/tads-checks.mjs scope",
      "timeout_s": 120
     },
@@ -1384,8 +1368,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/db packages/api-contract-admin packages/server-admin/test/staff-roles",
+     "timeout_s": 1800
     }
    ],
    "review": {
@@ -1479,10 +1463,6 @@
      "timeout_s": 300
     },
     {
-     "cmd": "pnpm test packages/db",
-     "timeout_s": 1800
-    },
-    {
      "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS05d",
      "timeout_s": 120
     },
@@ -1503,8 +1483,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/db",
+     "timeout_s": 1800
     }
    ],
    "review": {
@@ -3697,10 +3677,6 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "pnpm test packages/server-admin/test/fleet",
-     "timeout_s": 900
-    },
-    {
      "cmd": "pnpm kpi:k1 --gate",
      "timeout_s": 900
     },
@@ -3725,7 +3701,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/phases.mjs",
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/server-admin/test/fleet",
      "timeout_s": 900
     }
    ],
@@ -3765,10 +3741,6 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "pnpm test packages/server-admin",
-     "timeout_s": 1800
-    },
-    {
      "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS24b",
      "timeout_s": 120
     },
@@ -3789,8 +3761,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/server-admin",
+     "timeout_s": 1800
     }
    ],
    "review": {
@@ -3907,10 +3879,6 @@
      "timeout_s": 300
     },
     {
-     "cmd": "pnpm test packages/server-admin packages/api-contract-admin packages/db/test/platform",
-     "timeout_s": 1800
-    },
-    {
      "cmd": "pnpm kpi:k2 --gate",
      "timeout_s": 600
     },
@@ -3935,8 +3903,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/server-admin packages/api-contract-admin packages/db/test/platform",
+     "timeout_s": 1800
     }
    ],
    "review": {
@@ -3975,10 +3943,6 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "pnpm test packages/server-admin packages/api-contract-admin",
-     "timeout_s": 1800
-    },
-    {
      "cmd": "pnpm kpi:k2 --gate",
      "timeout_s": 600
     },
@@ -4003,8 +3967,8 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/phases.mjs pnpm test packages/server-admin packages/api-contract-admin",
+     "timeout_s": 1800
     }
    ],
    "review": {

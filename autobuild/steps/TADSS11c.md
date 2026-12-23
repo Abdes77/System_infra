@@ -36,6 +36,10 @@ An account speaks in the name of a Page, organisation or TikTok identity that it
 - The identity stored in the account's row is a source for `sourcesOf`, one that was only listed is not.
 - For a managed account TADM asks TikTok's `listIdentities` without `managerId` (TADHS16); nothing here does it.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Every `commit` passed to `withRoute` takes `lockSettings` first (TADSS11a, attack case A1-25).
+
 ## Done when
 
 - per platform: one that is listed, one that is not, one of another tenant in two spellings, changed to another and back, two

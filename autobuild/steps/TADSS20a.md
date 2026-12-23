@@ -44,6 +44,10 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
   table (`autobuild/steps/TADS-part-a.md`, C, Q41.1590, 4).
 - A lowering that is answered or held back for `feature_off`, or for the stage, becomes a pause, at once (contract section 8).
 
+**From the finished steps (23 December 2026, chain C):**
+
+- When `ads_exposure_put` with `exact` answers `false` (the exact number does not fit under the ceiling), the lower old number stays: `dailyUpkeep` raises the alarm `exposure` then, else a number that is too low stays unseen (review of TADSS05b). `true` from an `exact` call is no leave to spend. Test both.
+
 ## Done when
 
 - a lower budget without the feature: a pause leaves instead

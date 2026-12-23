@@ -44,6 +44,10 @@ A tenant can find and connect an advertising account it can prove it may use, an
   (`autobuild/steps/TADS-part-a.md`, A, points 3 and 7), and the giving back of the identity's route covers Meta, TikTok and
   LinkedIn (point 10; `releaseRoutes` does it).
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Every `commit` passed to `withRoute` takes `lockSettings` first (TADSS11a): the clean-up after a lost answer reads under the tenant's lock and waits for that commit, so without it the protection of attack case A1-25 does not hold. Test it here too.
+
 ## Done when
 
 - connecting makes both kinds due at once

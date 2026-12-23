@@ -229,3 +229,8 @@ Where the code shows the list was not right:
 - Gate: `phases.mjs` runs the unchanged typecheck, lint and check side by side. Order of the free steps: what is prepared and what TADI waits for first. No check, need or review changed.
 - Review of TADSS05a (no overlap of runs): 14, 20b, 22b, 23. Reports of 15a: 10c, 15c, 16, 17, 18b, 19c. Of 12a: 11a, 12b.
 - Screens: contract section 9. Screen steps are added to the plan with the merge of `main` (TADSS01).
+
+## Chain C, 23 December 2026: after TADSS05b
+
+- Gate: the step's own test command runs beside typecheck, lint and check (the layout of `pnpm verify`), inside `phases.mjs`. Every command and its failure count as before; no check, need or review changed.
+- Review of TADSS05b: notes in 05d, 19b, 20a. Report of 11a (prepared): 11b, 11c.

@@ -52,6 +52,10 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
   before and after). Repeating a command changes no stored value, `updated_at` and the time of the first stop included, and says so;
   **a repeated stop still wakes the tenants again**. Exit 0, 1 with a code, 2 for bad arguments. It prints no tenant's name.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Show in the state command how much of the exposure belongs to closed tenants (review of TADSS05b): their rows stay in the sum until the tenant is deleted and take room from the others.
+
 ## Done when
 
 - the wake: 300 tenants with different exposure are handed out largest first by `ads_due_tenants`, one with connected accounts only

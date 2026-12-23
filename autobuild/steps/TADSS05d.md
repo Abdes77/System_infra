@@ -50,6 +50,10 @@ listener TADM will set.
 - How often is the caller's: `exposure` is raised only when no other row of the tenant has waited for it since the UTC day began
   (Q41.1136, TADSS15c asks the journal).
 
+**From the finished steps (23 December 2026, chain C):**
+
+- `packages/server/test/isolation/definer-temp-types.test.ts` runs before the full verify too, and `pnpm kpi:k1 --gate` once at the end (docs/HOWTO.md, a new definer function): in TADSS05b a missing argument type showed only there. A new argument type gets its line in every type table of the isolation tests; typecheck does not cover test files.
+
 ## Done when
 
 - `ads-alarm-codes.test.ts`: every code of the spec and `all` accepted, another refused, twice in a day counts 2; both `db:migrate`
