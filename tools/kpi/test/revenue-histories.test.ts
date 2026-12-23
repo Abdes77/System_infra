@@ -622,7 +622,7 @@ describe('one history', () => {
       expect([0, 6]).not.toContain(new Date(day).getUTCDay());
       if (rates.SEK === undefined) missing.push(day);
       const others = Object.keys(rates).filter((c) => c !== 'SEK');
-      expect(others).toEqual(['USD', 'JPY', 'KWD']);
+      expect(others).toEqual(['USD', 'JPY', 'KWD', 'HUF']);
       for (const rate of Object.values(rates)) expect(rate).toMatch(/^\d{1,12}\.\d{1,12}$/);
     }
     expect([missing[0], missing.at(-1), missing.length]).toEqual(['2025-11-03', '2025-11-14', 10]);

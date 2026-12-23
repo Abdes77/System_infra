@@ -2498,6 +2498,13 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
   `revenue_put` writes each row once, so a repeat, another order or a killed process changes
   nothing. The calls to Stripe of one event have 5 seconds together; a failure is reported (event
   type and code only) and the event is applied as before.
+- The unit of what a company paid (money review of TAB2S10b): a row of `platform.revenue_entries`
+  holds Stripe's number, in Stripe's smallest unit of the currency (`stripeDigits` of
+  `billing/revenue-window.ts`: no decimals for Stripe's zero-decimal list, three for BHD, JOD, KWD,
+  OMR and TND, else two). For HUF, ISK, COP, IDR and some others that is not the platform's minor
+  unit (`currencyDigits` gives them no decimals). `countedMinor` turns every row, also one in the
+  goal's own currency, so the value of a unit is the platform's money: minor units by
+  `currencyDigits` of the goal's currency. Whoever shows or adds up stored rows turns them the same way.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.

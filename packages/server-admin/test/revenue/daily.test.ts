@@ -247,6 +247,19 @@ describe('events that stay open', () => {
     expect(await amounts(back)).toEqual([-1000]);
   });
 
+  it('a refund that was canceled is not kept open, nor reported 30 days later', async () => {
+    const { subscription } = await company();
+    const invoice = await paid(subscription, on(-2));
+    const back = await refund(invoice.charge.id, 'pending');
+    await happened('charge.refunded', invoice.charge, on(-1));
+    expect((await pass(on(0))).detail).toMatchObject({ open: 1 });
+    await refund(invoice.charge.id, 'canceled', back);
+    expect((await pass(on(1))).detail).toMatchObject({ added: 0, open: 0, givenUp: 0 });
+    expect((await pass(on(31))).detail).toMatchObject({ open: 0, givenUp: 0 });
+    expect(await amounts(back)).toEqual([]);
+    expect(reported).not.toHaveBeenCalled();
+  });
+
   it('an event that fails for 30 days is reported once and given up', async () => {
     const { subscription } = await company();
     const bad = await paid(subscription, on(-0.5));

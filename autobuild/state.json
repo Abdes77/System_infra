@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
-  "current": {
-    "id": "TAB2S10b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "80405752b09dfa09ce44fe205faaf96a80d08049",
-    "issued": false,
-    "issued_at": "2026-12-23T11:25:21Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "43d53743c00f3ce47a74e170499e18914d40620b"
-  },
+  "current": null,
   "steps": {
     "TAB2S01a": {
       "status": "done",
@@ -81,8 +71,12 @@
       "review": "none"
     },
     "TAB2S10b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:54:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB2S01b": {
       "status": "todo",
@@ -183,5 +177,5 @@
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
   "runner_started_at": "2026-12-23T07:34:35Z",
-  "reason": "Review F of TAB2S10b"
+  "reason": "after Review F of TAB2S10b"
 }

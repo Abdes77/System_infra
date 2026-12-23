@@ -92,6 +92,7 @@ const RATED = [
   { currency: 'SEK', first: 109_365, digits: 4 },
   { currency: 'JPY', first: 16_423, digits: 2 },
   { currency: 'KWD', first: 3493, digits: 4 },
+  { currency: 'HUF', first: 39_512, digits: 2 },
 ];
 /** Twelve days, Monday to Friday of the next week, on which the other rates are stored and this is not. */
 const MISSING = { currency: 'SEK', from: '2025-11-03', to: '2025-11-14' };
@@ -174,6 +175,7 @@ export const FAULTS: readonly string[] = [
   'the day the period begins for the rate',
   'a company older than the unit counted',
   'every row rounded by itself',
+  "the platform's decimals for what Stripe holds",
 ];
 
 /**
@@ -341,20 +343,48 @@ function rowsFor(
   return rows;
 }
 
-const DIGITS: Readonly<Record<string, number>> = { EUR: 2, USD: 2, SEK: 2, JPY: 0, KWD: 3 };
+/** The decimals of the platform's minor unit: forints and Icelandic krónur have none. */
+const DIGITS: Readonly<Record<string, number>> = {
+  EUR: 2,
+  USD: 2,
+  SEK: 2,
+  JPY: 0,
+  KWD: 3,
+  HUF: 0,
+  ISK: 0,
+};
+/** Where Stripe counts in another unit than the platform: forints and krónur in hundredths. */
+const STRIPE_DIGITS: Readonly<Record<string, number>> = { HUF: 2, ISK: 2 };
+const WRONG_DIGITS = "the platform's decimals for what Stripe holds";
 
-/** One major unit of the currency in minor units. */
+/** One major unit of the currency in minor units of the platform. */
 function minorUnits(currency: string): Fraction {
   const digits = DIGITS[currency];
   if (digits === undefined) throw new Error(`the digits of ${currency} are not listed`);
   return { n: 10n ** BigInt(digits), d: 1n };
 }
 
+/** One major unit of the currency in the units Stripe counts it in, and so a row is written in. */
+function stripeUnits(currency: string): Fraction {
+  const digits = STRIPE_DIGITS[currency];
+  return digits === undefined ? minorUnits(currency) : { n: 10n ** BigInt(digits), d: 1n };
+}
+
 const dayOf = (time: string): number => Math.floor(Date.parse(time) / DAY);
 
-/** M11: what one minor unit of `from`, paid at `paidAt`, is in minor units of `to`; null without a rate. */
-function rateOf(from: string, to: string, paidAt: string, rates: Rates): Fraction | null {
-  if (from === to) return { n: 1n, d: 1n };
+/**
+ * M11: what one unit of a row in `from`, paid at `paidAt`, is in minor units of `to`; null without a rate.
+ * The row is in Stripe's unit and the value in the platform's, so a row in the goal's currency is turned too.
+ */
+function rateOf(
+  from: string,
+  to: string,
+  paidAt: string,
+  rates: Rates,
+  fault = '',
+): Fraction | null {
+  const units = over(minorUnits(to), fault === WRONG_DIGITS ? minorUnits(from) : stripeUnits(from));
+  if (from === to) return units;
   for (let back = 0; back <= 7; back += 1) {
     const stored = rates[iso((dayOf(paidAt) - back) * DAY).slice(0, 10)];
     if (stored === undefined) continue;
@@ -362,7 +392,7 @@ function rateOf(from: string, to: string, paidAt: string, rates: Rates): Fractio
     const ofTo = to === 'EUR' ? '1' : stored[to];
     if (ofFrom === undefined || ofTo === undefined) return null;
     const major = over(decimal(ofTo), decimal(ofFrom));
-    return times(major, over(minorUnits(to), minorUnits(from)));
+    return times(major, units);
   }
   return null;
 }
@@ -389,7 +419,7 @@ export function worthOf(
     const to = Math.max(dayOf(row.periodTo), from + 1);
     const common = Math.max(0, Math.min(end, to) - Math.max(first, from));
     if (common === 0 && fault !== OPEN_QUESTION) continue;
-    const rate = rateOf(row.currency, unit.currency, row.paidAt, rates);
+    const rate = rateOf(row.currency, unit.currency, row.paidAt, rates, fault);
     if (rate === null) return null;
     const isMonth = to - from >= 28 && to - from <= 31;
     const days =
@@ -665,14 +695,15 @@ export function disputeOf(
 
 // ---------- the histories ----------
 
-const CURRENCIES = ['EUR', 'USD', 'SEK', 'JPY', 'KWD'];
-/** The least and the most a seat costs a month, in minor units. */
+const CURRENCIES = ['EUR', 'USD', 'SEK', 'JPY', 'KWD', 'HUF'];
+/** The least and the most a seat costs a month, in the units Stripe counts in (forints in hundredths). */
 const PRICES: Readonly<Record<string, readonly [number, number]>> = {
   EUR: [890, 9900],
   USD: [990, 11_900],
   SEK: [8900, 99_000],
   JPY: [980, 14_800],
   KWD: [2750, 31_500],
+  HUF: [350_000, 3_900_000],
 };
 const ADDONS = ['Reports', 'Portal', 'Extra storage', 'Own domain', 'API', 'Assistant', 'Print'];
 const GOAL_HOURS = [336, 350, 720, 1000, 1440, 1776, 2160, 4320];

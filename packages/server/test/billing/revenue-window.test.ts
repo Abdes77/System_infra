@@ -1,4 +1,4 @@
-// From revenue rows to the value of a unit: the 12 window stories worked out by hand, the 2,000
+// From revenue rows to the value of a unit: the 14 window stories worked out by hand, the 2,000
 // histories of tools/kpi/revenue-histories.ts (rows and values must equal those of its own
 // arithmetic), and the reference rate of a day that the values are turned with.
 import type { RevenueEntry, RevenueRowInput } from '@erp/db';
@@ -12,7 +12,7 @@ import {
   RATES,
 } from '../../../../tools/kpi/revenue-histories.ts';
 import { invoiceRows, returnRows } from '../../src/billing/revenue-amounts.ts';
-import { countedMinor, entriesOfUnit } from '../../src/billing/revenue-window.ts';
+import { countedMinor, entriesOfUnit, stripeDigits } from '../../src/billing/revenue-window.ts';
 import { referenceRateOn } from '../../src/money/rates.ts';
 import { type FakePlatform, fakePlatform } from '../money/fakes.ts';
 import { WINDOW_STORIES } from './revenue-stories/windows.ts';
@@ -165,6 +165,28 @@ describe('countedMinor', () => {
     const before = { ...entry, currency: 'USD' };
     const later = { ...window, seenAt: '2025-07-01T00:00:00.000Z' };
     expect(countedMinor([before], later, () => null)).toBe(0);
+  });
+
+  it('reads a row in the unit Stripe counts its currency in (M11)', () => {
+    // No decimals, three, and two for all others: also for those the platform gives none.
+    expect(['JPY', 'KRW', 'XOF'].map(stripeDigits)).toEqual([0, 0, 0]);
+    expect(['KWD', 'BHD', 'TND'].map(stripeDigits)).toEqual([3, 3, 3]);
+    expect(['EUR', 'HUF', 'ISK', 'UGX', 'COP', 'IDR'].map(stripeDigits)).toEqual([
+      2, 2, 2, 2, 2, 2,
+    ]);
+
+    const paid = (amountMinor: number, currency: string) => ({ ...entry, amountMinor, currency });
+    const goal = (currency: string) => ({ ...window, currency });
+    // 5 000.00 Ft at 400 Ft for a euro are 12.50 EUR, not 1 250.00.
+    expect(countedMinor([paid(500_000, 'HUF')], goal('EUR'), () => '0.0025')).toBe(1250);
+    // 12.50 EUR are 5 000 Ft: the platform has no smaller unit of it.
+    expect(countedMinor([paid(1250, 'EUR')], goal('HUF'), () => '400')).toBe(5000);
+    // In the goal's own currency no rate is asked, and the unit is still turned: 5 000.49 Ft.
+    expect(countedMinor([paid(500_049, 'HUF')], goal('HUF'), () => null)).toBe(5000);
+    expect(countedMinor([paid(500_050, 'HUF')], goal('HUF'), () => null)).toBe(5001);
+    // Where both count alike nothing changes: yen and Kuwaiti dinars.
+    expect(countedMinor([paid(1000, 'JPY')], goal('JPY'), () => null)).toBe(1000);
+    expect(countedMinor([paid(1000, 'JPY')], goal('KWD'), () => '0.002')).toBe(2000);
   });
 });
 

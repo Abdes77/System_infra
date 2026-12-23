@@ -1,6 +1,8 @@
 // From Stripe's objects to revenue rows: what a paid invoice gives and what a refund or dispute
 // takes back (rules M1 to M9 of "what a company paid"). Pure: no clock, no database, no network.
 // All sums are `BigInt`; a row leaves with a safe integer or a `RangeError` is thrown.
+// Amounts stay Stripe's numbers, in Stripe's smallest unit of the currency, which for some (HUF,
+// ISK) is not the platform's minor unit: revenue-window.ts turns them when a value is counted.
 // Whether the subscription is a company's (M1) is the database's to decide (`revenue_put`).
 import type { RevenueRowInput, RevenueSource } from '@erp/db';
 import { roundHalfAway } from '@erp/money';

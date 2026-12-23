@@ -276,6 +276,24 @@ describe('what each event brings', () => {
     });
   });
 
+  it('a refund that was canceled is not waited for; beside one under way it is', async () => {
+    const renewal = await quietRenewal();
+    const { id } = await refundOf(renewal.id, { amount: 1200, status: 'pending' });
+    const canceled = await moveRefund(id, 'canceled');
+    expect(await revenueOfEvent(deps(), buildEvent('refund.updated', canceled))).toEqual({
+      added: 0,
+      skipped: 'canceled',
+    });
+    const second = await refundOf(renewal.id, { amount: 300, status: 'pending' });
+    expect(await revenueOfEvent(deps(), chargeEvent(canceled))).toEqual({
+      added: 0,
+      skipped: 'not_final',
+    });
+    expect(await stored(id, second.id)).toEqual([]);
+    await deliver(buildEvent('refund.updated', await moveRefund(second.id, 'succeeded')));
+    expect(await sums(renewal.id, id, second.id)).toEqual({ invoice: 3000, refund: -300 });
+  });
+
   it('a refund that failed, its events in every order', async () => {
     for (const order of permutations([0, 1, 2, 3])) {
       const renewal = await quietRenewal();

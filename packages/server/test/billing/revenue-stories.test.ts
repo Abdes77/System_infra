@@ -166,10 +166,10 @@ describe('the 28 money stories', () => {
   });
 });
 
-describe('the 12 window stories', () => {
+describe('the 14 window stories', () => {
   it('are complete, and hold values, zeros and nulls', () => {
-    expect(WINDOW_STORIES.map((s) => s.id)).toEqual(numbered('WS', 12));
-    expect(new Set(WINDOW_STORIES.map((s) => s.title)).size).toBe(12);
+    expect(WINDOW_STORIES.map((s) => s.id)).toEqual(numbered('WS', 14));
+    expect(new Set(WINDOW_STORIES.map((s) => s.title)).size).toBe(14);
     const values = WINDOW_STORIES.map((s) => s.value);
     expect(values.filter((v) => v === null)).toHaveLength(2);
     expect(values.filter((v) => v === 0)).toHaveLength(3);

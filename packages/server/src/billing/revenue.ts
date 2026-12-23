@@ -28,8 +28,16 @@ export interface RevenueResult {
    * Why there is nothing to store, or null. `not_paid`: the invoice gives no row (open, 0, paid by
    * a balance or outside Stripe). `no_invoice`: the charge paid no invoice, or Stripe does not have
    * the object. `not_final`: no refund succeeded or failed yet, or no funds of the dispute moved.
+   * `canceled`: every refund of the charge was canceled, so there is nothing to wait for (M7).
    */
-  skipped: null | 'not_paid' | 'no_subscription' | 'unknown_company' | 'no_invoice' | 'not_final';
+  skipped:
+    | null
+    | 'not_paid'
+    | 'no_subscription'
+    | 'unknown_company'
+    | 'no_invoice'
+    | 'not_final'
+    | 'canceled';
 }
 
 /**
@@ -232,6 +240,9 @@ export function putChargeRefunds(deps: RevenueDeps, chargeId: string): Promise<R
       const refund: Return = { source: 'refund', id, amount };
       return status === 'failed' ? [refund, { ...refund, source: 'refund_failed' }] : [refund];
     });
+    // A canceled refund never gives a row: asked again for 30 days it would be reported as lost.
+    const isOver = refunds.length > 0 && refunds.every(({ status }) => status === 'canceled');
+    if (isOver) return skip('canceled');
     return putReturns(deps, ask, chargeId, returns);
   });
 }

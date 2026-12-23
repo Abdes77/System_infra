@@ -1,6 +1,7 @@
-// 12 stories of what counts for one unit of a test: rows as they are stored, the unit, the goal's hours
+// 14 stories of what counts for one unit of a test: rows as they are stored, the unit, the goal's hours
 // and currency, the stored ECB rates, and the value worked out on paper from the rules M10 to M13
-// (autobuild/steps/TAB2-money.md).
+// (autobuild/steps/TAB2-money.md). WS13 and WS14 came with the money review of TAB2S10b, which changed
+// M11: a row is in Stripe's smallest unit of its currency, a value in the platform's minor unit.
 //   H       floor(afterHours / 24); the goal's days are D0 … D0 + H − 1, D0 the UTC day of `seenAt`
 //   part    amount × (days in both) / (days of the period); the period's last day is not in it
 //   rates   units per EUR of the latest stored day not after the day of `paidAt`
@@ -393,6 +394,55 @@ const WS12: WindowStory = {
   value: 0,
 };
 
+// WS13 (money review of TAB2S10b; M11 as changed there). Stripe counts forints and Icelandic krónur in
+// hundredths, the platform in whole ones: 1250000 is 12 500.00 Ft and 490000 is 4 900.00 kr.
+// Goal days 2 February to 3 March 2026 (H = 30: 27 days of February and 3 of March).
+//   forints  3 February to 3 March, 28 days, all inside: 12 500 Ft / 384.25 = 32.530904 EUR = 3253.0904 cents
+//   krónur   10 February to 10 March, 28 days, 22 of them up to 3 March: 4 900 × 22 / 28 = 3 850 kr;
+//            3 850 / 146.2 = 26.333789 EUR = 2633.3789 cents
+// Together 5886.4693 → 5886. (With no decimals for both, as the platform counts them, it would be 588647.)
+const P13A: Period = { from: '2026-02-03T09:00:00.000Z', to: '2026-03-03T09:00:00.000Z' };
+const P13B: Period = { from: '2026-02-10T09:00:00.000Z', to: '2026-03-10T09:00:00.000Z' };
+const O13: Owner = { tenantId: NORTH, userId: ANNA, signedUpAt: '2026-02-02T08:30:00.000Z' };
+const WS13: WindowStory = {
+  id: 'WS13',
+  title: 'forints and krónur, which Stripe counts in hundredths, in a goal in euros',
+  unit: { unit: `user:${ANNA}`, seenAt: '2026-02-02T08:00:00.000Z' },
+  afterHours: 720,
+  currency: 'EUR',
+  rows: [
+    ...paid(O13, 'ws13a', 'HUF', '2026-02-03T09:10:00.000Z', [['il_ws13a', 1250000, P13A]]),
+    ...paid(O13, 'ws13b', 'ISK', '2026-02-10T09:10:00.000Z', [['il_ws13b', 490000, P13B]]),
+  ],
+  rates: { '2026-02-03': { HUF: '384.25' }, '2026-02-10': { ISK: '146.2' } },
+  value: 5886,
+};
+
+// WS14 (money review of TAB2S10b; M11 as changed there). A goal in forints is counted in whole forints,
+// as the platform counts them; what was paid in forints is still Stripe's: 1250050 is 12 500.50 Ft.
+// Goal days 2 to 15 February 2026 (H = 14).
+//   forints  3 February to 3 March, 28 days, 13 of them up to 15 February:
+//            12 500.50 × 13 / 28 = 162 506.5 / 28 = 5803.8036 Ft; no rate is needed
+//   euros    5 February to 5 March, 28 days, 11 of them: 49.00 × 11 / 28 = 19.25 EUR;
+//            19.25 × 385.4 = 7418.95 Ft
+// Together 13222.7536 → 13223. (Without turning the forints it would be 580380.36 + 7418.95 → 587799.)
+const P14A: Period = { from: '2026-02-03T09:00:00.000Z', to: '2026-03-03T09:00:00.000Z' };
+const P14B: Period = { from: '2026-02-05T11:00:00.000Z', to: '2026-03-05T11:00:00.000Z' };
+const O14: Owner = { tenantId: SOUTH, userId: BO, signedUpAt: '2026-02-01T12:00:00.000Z' };
+const WS14: WindowStory = {
+  id: 'WS14',
+  title: 'a goal in forints: what was paid in forints and in euros',
+  unit: { unit: SOUTH, seenAt: '2026-02-02T08:00:00.000Z' },
+  afterHours: 336,
+  currency: 'HUF',
+  rows: [
+    ...paid(O14, 'ws14a', 'HUF', '2026-02-03T09:10:00.000Z', [['il_ws14a', 1250050, P14A]]),
+    ...paid(O14, 'ws14b', 'EUR', '2026-02-05T11:20:00.000Z', [['il_ws14b', 4900, P14B]]),
+  ],
+  rates: { '2026-02-05': { HUF: '385.4' } },
+  value: 13223,
+};
+
 export const WINDOW_STORIES: readonly WindowStory[] = [
   WS01,
   WS02,
@@ -406,4 +456,6 @@ export const WINDOW_STORIES: readonly WindowStory[] = [
   WS10,
   WS11,
   WS12,
+  WS13,
+  WS14,
 ];
