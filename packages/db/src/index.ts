@@ -119,6 +119,7 @@ export {
   tenantWorkSettingsOf,
 } from './tenant-work.ts';
 export {
+  type AuditEntry,
   commitChange,
   type EventDoneOptions,
   failEvent,
@@ -126,6 +127,7 @@ export {
   recordEventDone,
   registerPreCommitCheck,
   settleEvents,
+  writeAuditEntry,
   writeEvent,
   writePointer,
 } from './write-path.ts';

@@ -411,6 +411,33 @@ describe('what access.rules governs (accessRuleUnits, design 4.1)', () => {
     expect(accessRuleUnits('page', { root: {} })).toEqual({});
     expect(accessRuleUnits('role', undefined)).toEqual({ rules: [] });
   });
+
+  // T12DS03a (design part 12, 2.14): a named action is governed as the four, as `actions.<key>`.
+  it('lists a named action with a role variable or via as actions.<key>, a plain one not', () => {
+    const body = {
+      name: { en: 'r' },
+      grants: {},
+      rules: {
+        [DEAL]: {
+          read: { allow: true },
+          actions: {
+            export: { allow: false },
+            approve: { allow: true, when: conditionWith('user.orgUnits') },
+            linked: { allow: true, via: [{ field: LINK }] },
+          },
+        },
+      },
+    };
+    expect(accessRuleUnits('role', body)).toEqual({
+      rules: [
+        [DEAL, 'actions.approve', { allow: true, when: conditionWith('user.orgUnits') }],
+        [DEAL, 'actions.linked', { allow: true, via: [{ field: LINK }] }],
+      ],
+    });
+    // Without the personal part the body needs no key; with it, the unit is what a gate compares.
+    const plain = { ...body, rules: { [DEAL]: { actions: { export: { allow: false } } } } };
+    expect(accessRuleUnits('role', plain)).toEqual({ rules: [] });
+  });
 });
 
 // ---------- every fixture and the CRM template resolve exactly as before ----------

@@ -1666,6 +1666,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S066 | K5 | signup 6.36 s; provisioning 1.35 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 78.6 ms; shell 318.65 kB gzip | target met; visited p95 78.6 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | manual | K3 | list p95 34.1 ms; total 495.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T12DS11 | KS2 | split of 2000000 records in 4.2 min; longest lock 13 ms | target met; 1001 tenants moved |
+| 2026-12-22 | T12DS11 | K3 | list p95 65.3 ms; total 812.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T12DS11 | K3 vs base | branch median total 758.2 ms, base 806.7 ms (ratio 0.94); list p95 median 68 ms | not worse than ce9e5f39; 3 rounds each; absolute 1000 ms met |
+| 2026-12-22 | T12DS11 | K3 | list p95 67.8 ms; total 786.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T12DS11 | K3 vs base | branch median total 824.8 ms, base 860 ms (ratio 0.959); list p95 median 68.7 ms | not worse than ce9e5f39; 3 rounds each; absolute 1000 ms met |
 | 2026-12-21 | T13ES06 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-21 | T13ES06 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-21 | T13ES06 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
@@ -1732,3 +1737,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
 | 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T11BS05 | KF1 | max p95 18.8 ms at 5,000 tenants | target met; p95 at 5,000: first page 4.6 ms, search 18.8 ms, filtered next page 4.7 ms, health next page 6.2 ms; at 50,000 (no target): first page 6.3 ms, search 108.3 ms, filtered next page 9.3 ms, health next page 15.3 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
+| 2026-12-22 | T11DS05b | KF2 | 2 ticks of one minute at 5,000 tenants | target met; 4500 of 4500 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6060.4 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 215 ms (part 238.2 ms, 1 database(s)); pages per tick 40/5, rows per tick 4000/500; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 4500 snapshots carry its version |
+| 2026-12-22 | T11ES05b | KF3 | 0 conditions broken at 1,000 tenants | target met; 1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 4.3 s (1 tick), run 0.7 s (1 tick), resume 4.8 s (1 tick); rollout total 10.1 s; slowest tick 3 (resume) 4700.5 ms; command wall 26.3 s |
+| 2026-12-22 | S081 | K6 | navigation p95 87.7 ms; shell 320 kB gzip | target met; visited p95 87.7 ms, hovered p95 68.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | S081 | K6 | navigation p95 81.3 ms; shell 320.01 kB gzip | target met; visited p95 81.3 ms, hovered p95 50.7 ms; browser test e2e/perf/navigation.spec.ts |

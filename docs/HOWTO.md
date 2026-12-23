@@ -32,9 +32,10 @@ Where the definitions live now (track T10A): the pure halves are in `packages/pr
 Use this when a background job or a part of the server needs a PDF or an e-mail made from a template, as the person it is for (part 15's invoices and e-mails).
 
 1. Import from `@erp/server/print`. Call `renderDocumentPdf(db, { tenantId, userId, pageId, recordId, lang?, timeZone?, strict? })` outside any transaction: it reads as the person (`printAccess`, never as the system), builds the document and calls the renderer, and it takes seconds. It returns the PDF bytes with the notices and the `permVersion` of the access it used.
+   A file is an export: a record whose type the person may read but not export (`exportAccess`, `docs/contracts/permissions.md` §3.11) is not in it.
 2. It throws `PrintRenderError` (`print_member_missing`, `print_template_missing`, `print_record_missing`) and `PdfRendererError` (`renderer_missing`, `renderer_refused`, `renderer_failed`, `renderer_timeout`). Let `renderer_failed` and `renderer_timeout` reach the queue so it tries again.
 3. Pass `strict: true` for a document that must be whole (an invoice): a field the person may not see (`print_hidden_field`) or an image that could not be inlined (`print_image_missing`) throws `PrintStrictError` with the field ids instead of printing blank.
-4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient.
+4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient under the same `export` rules as a file.
 5. To keep the file for a person, call `createOutput` inside your change and queue the job `print.render` with the output id (see `procedures/print.ts` for how `print.render` does it); the job writes the file, the audit row and the event, and the person finds it under `print.outputList`. Do not write to `tenant.print_outputs` any other way.
 
 ## How to build a report page
@@ -561,6 +562,33 @@ one at `/opt/pw-browsers/chromium` (never run `playwright install` on the build 
 `E2E_BROWSER=bundled`, as in job `e2e` of `.github/workflows/ci.yml`, the one that
 `pnpm exec playwright install --with-deps chromium` installed.
 
+## Add a named action
+
+A named action is a right finer than `read`, `create`, `update` and `delete`, such as `export` or
+`approve`, kept per record type in a role (`docs/ARCHITECTURE.md` section 7, "Tags, named actions and
+the delegation rule (track T12D)").
+
+1. **The key.** `^[a-z][a-z0-9_]{0,39}$`, not one of the four actions, at most 20 per type rule
+   (`NAMED_ACTION_PATTERN`, `NAMED_ACTIONS_MAX` in `packages/permissions/src/contract.ts`). It is
+   a plain verb the module adds, such as `approve` or `post` (design part 12, 2.14), and counts only
+   for the record types whose rules name it.
+2. **Check it in the module.** Before the module acts on a record, ask the request's own store:
+   `await ctx.store.allows(typeId, key, recordId)`, and throw `ForbiddenError` when it answers `false`.
+   To act on many records, list them with `action: key` (the store's `list`), which keeps only those on
+   which `read` and the action both hold. Without `recordId`, `allows` only says that the type's rule
+   can allow: a conditional rule still needs the check per record. Never filter fetched rows yourself.
+3. **It needs `read`.** A named action on a record the member may not read is refused.
+4. **A role without the key is refused**, unless the key is `export`, which then equals the role's
+   `read`. So a new key gives nothing to anybody until a role names it: add the rule under
+   `actions.<key>` in the templates that should have it (or through `builder.draftApply`). A rule
+   with `via`, or with a `when` that names a role variable, needs the feature `access.rules`.
+5. `covers` (nobody hands out or publishes an action they do not hold) and `access.explain` pick the
+   key up from the roles; nothing to register.
+6. **Tests.** Add the key to the named-action matrix (`KEYS` and the role sets of
+   `packages/permissions/test/matrix/actions-oracle.ts`, run by `actions.test.ts`), and in the module a
+   test of a refused member and of a condition that admits one record and not another. Run
+   `pnpm kpi:k2 --gate` and `pnpm verify`.
+
 ## After merging main
 
 `autobuild/CHAIN.md`, rules 6 and 8, as steps. Do them after every merge of `main` into a
@@ -813,6 +841,8 @@ and so on.
   `offDeviceFields` (`packages/server/src/device/digest.ts`), which `device.open` returns in
   `types`. `persistQueries` removes those values before sealing and keeps no labels of such a type.
   The tag itself is set by the part that tags fields; there is none yet on this branch.
+  Since track T12D it is the field's `tags` in the configuration (`docs/contracts/configuration.md`
+  §2.3); a computed field carries the tags of the fields its formula reads (§3.6).
 - To store a new kind: add its key to `shapeOf`, give its entries a version the server can
   confirm (an id and a version listed in the sealed index and re-checked through `getMany`, which
   is the rule of `docs/contracts/permissions.md` §5.3), keep it within 1 MB, and add a case to

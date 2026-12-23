@@ -208,9 +208,19 @@ it. Checked, on the server, whatever the browser sends:
 
 - `members.setRoles` and invitations: each role added or removed must be covered
   (`exceeds_own_rights`). Removing counts too, so a lesser admin cannot strip a greater one.
-- Publishing a configuration (tenant owner) in which a role object is new or changed: the
-  publisher must cover the new role body (`exceeds_own_rights` at `objects.<id>`). Staff
-  publishing a template and staff upgrades are not tenant principals and are not checked.
+- An invitation is judged again when it is accepted: whoever made it must still be a member and
+  cover its roles as published then, else it is cancelled and the acceptance answers as for any
+  invitation that is not open. When a member loses a role or is removed, the open invitations they
+  made whose roles they no longer cover are cancelled.
+- Publishing a configuration (tenant owner), a rollback included, in which a role object is new,
+  changed or removed: the publisher must cover the new role body and the published one
+  (`exceeds_own_rights` at `objects.<id>`), so a lesser publisher cannot strip a greater role
+  either. Staff publishing a template and staff upgrades are not tenant principals and are not
+  checked.
+- The same publish when a role stays as written and a field its conditions depend on changes its
+  value (the formula of the field, or anything that formula reads; for a link rule, a field in a
+  read condition of the linked type): the publisher must hold the action on the type without a
+  condition. Holding the role itself does not count here.
 - A tenant whose only members with `manageMembers` hold the role being changed cannot lock
   itself out: removing the last `manageMembers` holder is refused (`last_admin`).
 

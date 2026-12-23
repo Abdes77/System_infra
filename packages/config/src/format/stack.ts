@@ -2,7 +2,14 @@
 // §4.2, §4.4). Pure and browser-safe. A patch entry (format 2) is applied to the body live below
 // it; when it does not apply cleanly the body below stays live, unpatched (`stale_patch`).
 import { FORMULA_ISSUE_CODES } from '@erp/formula';
-import { parseRoleCondition, type RoleDef, RoleVarsError, RULE_ACTIONS } from '@erp/permissions';
+import {
+  expandTagRules,
+  hasUnexpandedTags,
+  parseRoleCondition,
+  type RoleDef,
+  RoleVarsError,
+  RULE_ACTIONS,
+} from '@erp/permissions';
 import { type Expr, ExprError, evaluate, parseExpr, type Scope } from '@erp/records/expr';
 import {
   FIELD_TYPES,
@@ -13,6 +20,7 @@ import {
   type SchemaView,
   SYSTEM_FIELDS,
   schemaIssues,
+  withComputedTags,
 } from '@erp/records/model';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -151,6 +159,9 @@ function fieldDef(object: Extract<LiveObject, { kind: 'field' }>): FieldDef {
     ...(b.defaultValue === undefined ? {} : { defaultValue: { ...b.defaultValue } }),
     ...(b.showWhen === undefined ? {} : { showWhen: { ...b.showWhen } }),
     ...(b.orgUnitDefault === undefined ? {} : { orgUnitDefault: b.orgUnitDefault }),
+    // A plain field's effective tags are its own, sorted; `withComputedTags` adds the union of
+    // what a computed field reads (docs/design/part-12.md 2.12).
+    ...(b.tags === undefined || b.tags.length === 0 ? {} : { tags: [...new Set(b.tags)].sort() }),
   };
 }
 
@@ -168,7 +179,9 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
   const types = ofKind(effective, 'record_type').sort(
     (a, b) => byCodeUnit(a.key, b.key) || byCodeUnit(a.id, b.id),
   );
-  return {
+  // A computed field carries the tags of what its formula reads; a schema without any tag (or
+  // without a computed field) is not planned for it (K3).
+  return withComputedTags({
     types: types.map((t): RecordTypeDef => {
       const b: RecordTypeBody = t.body;
       return {
@@ -181,19 +194,46 @@ export function toSchemaView(effective: EffectiveConfig): SchemaView {
         ...(b.rules === undefined ? {} : { rules: b.rules.map(ruleDef) }),
       };
     }),
-  };
+  });
 }
 
-/** configuration.md §3.6: the roles with these ids as `buildAccessPolicy` takes them. */
-export function rolesOf(effective: EffectiveConfig, roleIds: readonly string[]): RoleDef[] {
+/**
+ * The definition of a live role as stored: `{ id, grants, rules }`, with `tagRules` when the body
+ * has them. Not for a policy: `expandRoles` (as `rolesOf` does) expands the tag rules first.
+ */
+export const storedRoleDef = (id: string, body: RoleBody): RoleDef => ({
+  id,
+  grants: body.grants,
+  rules: body.rules,
+  ...(body.tagRules === undefined ? {} : { tagRules: body.tagRules }),
+});
+
+/**
+ * Roles with their tag rules expanded (permissions.md §1.4; design part 12, 2.12). `schemaOf`
+ * gives the schema of the stack the roles are live in; it is asked only when a role carries a
+ * tag rule. A role without one is returned as stored.
+ */
+export function expandRoles(stored: RoleDef[], schemaOf: () => SchemaView): RoleDef[] {
+  return stored.some(hasUnexpandedTags) ? expandTagRules(stored, schemaOf()) : stored;
+}
+
+/**
+ * configuration.md §3.6: the roles with these ids as `buildAccessPolicy` takes them, their tag
+ * rules (`tagRules`, a type rule's `tags`) expanded with `toSchemaView(effective)`, the schema of
+ * the same stack (design part 12, 2.12). A caller that has that schema already may hand it over
+ * as `schemaOf`, which must give `toSchemaView` of this same `effective`.
+ */
+export function rolesOf(
+  effective: EffectiveConfig,
+  roleIds: readonly string[],
+  schemaOf: () => SchemaView = () => toSchemaView(effective),
+): RoleDef[] {
   const wanted = new Set(roleIds);
-  return ofKind(effective, 'role')
+  const stored = ofKind(effective, 'role')
     .filter((r) => wanted.has(r.id))
     .sort((a, b) => byCodeUnit(a.id, b.id))
-    .map((r) => {
-      const body: RoleBody = r.body;
-      return { id: r.id, grants: body.grants, rules: body.rules };
-    });
+    .map((r) => storedRoleDef(r.id, r.body));
+  return expandRoles(stored, schemaOf);
 }
 
 // ---------- permanence (§4.4) ----------
@@ -387,12 +427,17 @@ function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueLis
     for (const [typeId, rule] of Object.entries(o.body.rules)) {
       const type = types.get(typeId);
       if (!type) continue;
-      for (const action of RULE_ACTIONS) {
-        const when = rule[action]?.when;
+      // The four actions and the named actions (design part 12, 2.14) are rules alike.
+      const rules = [
+        ...RULE_ACTIONS.map((action) => rule[action]),
+        ...Object.values(rule.actions ?? {}),
+      ];
+      for (const r of rules) {
+        const when = r?.when;
         if (when && conditionRefused(() => parseRoleCondition(when), type)) {
           issues.add(`objects.${o.id}`, 'invalid_condition');
         }
-        for (const { field } of rule[action]?.via ?? []) {
+        for (const { field } of r?.via ?? []) {
           const def = type.fields.find((f) => f.id === field);
           if (!def) continue;
           const target = def.targetTypeId;
