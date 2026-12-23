@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T22:10:42.567Z",
+   "beat": "2026-12-23T22:15:07.011Z",
    "slots": 26,
    "read": 139
   },
@@ -822,6 +822,14 @@
    "chain": "c",
    "deploy": "nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms",
    "at": "2026-12-23T21:58:01.651Z"
+  },
+  {
+   "pr": 179,
+   "track": "T09E",
+   "branch": "claude/final-build-t09e-a",
+   "chain": "a",
+   "deploy": "tenant migrations 0930_webhooks.sql (two tables) and 0931_webhook_deliveries_due.sql (one index, built concurrently), both additive; no variable, start-up check, online step or cron route; queue webhooks creates itself; feature webhooks.core is off",
+   "at": "2026-12-23T22:15:07.011Z"
   }
  ],
  "laneHeadSince": "2026-12-23T21:19:45.207Z",

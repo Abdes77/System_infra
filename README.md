@@ -162,6 +162,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 14. Pull request 176, TSCH2, chain a. Deploy: tenant migrations 3730 to 3733, additive, before the new code serves; no required variable (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check
 15. Pull request 177, T12E, chain a. Deploy: platform migration 1206_signin_company.sql and tenant migration 1210_signin_company.sql, both additive, before the new code serves; no new required variable (a warning without TENANT_SECRETS_KEYS), no start-up check; keys signin.sso and signin.scim stay off
 16. Pull request 178, repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4), chain c. Deploy: nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms
+17. Pull request 179, T09E, chain a. Deploy: tenant migrations 0930_webhooks.sql (two tables) and 0931_webhook_deliveries_due.sql (one index, built concurrently), both additive; no variable, start-up check, online step or cron route; queue webhooks creates itself; feature webhooks.core is off
 
 ## Who builds what
 
@@ -260,7 +261,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T22:10Z, orders read 139 of 139; 26 places
+- a: last heard from 2026-12-23T22:15Z, orders read 139 of 139; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 139; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T22:09Z, orders read 139 of 139; 12 places
 - d: last heard from 2026-12-23T22:02Z, orders read 138 of 139; 14 places
