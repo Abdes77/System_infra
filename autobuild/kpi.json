@@ -12,10 +12,10 @@
     "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
   },
   "K3": {
-    "value": 59.9,
+    "value": 52.6,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231)"
+    "detail": "list p95 52.6 ms, grouped total 679.4 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 52.6 ms; page 21 p95 50.2 ms; count and money sum by status 679.4 ms; count by month 491.9 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -24,19 +24,19 @@
     "detail": "0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c)"
   },
   "K5": {
-    "value": 6.11,
+    "value": 6.02,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 6.02 s end to end, provisioning 1.25 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 95.7,
-      "shellKb": 329.13
+      "navP95Ms": 76.5,
+      "shellKb": 329.25
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 95.7 ms (visited 95.7 ms over 60, hovered 52.4 ms over 20, 7 pages); shell 329.13 kB gzip (production build)"
+    "detail": "navigation p95 76.5 ms (visited 76.5 ms over 60, hovered 43.2 ms over 20, 7 pages); shell 329.25 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -205,25 +205,31 @@
       "lost": 0,
       "twice": 0,
       "conflicts": 10,
-      "sentMs": 16483
+      "sentMs": 16023
     },
     "target": "300 offline changes against 30 of a colleague: 0 lost, 0 applied twice, exactly 10 conflicts, all sent <= 60 s after the reconnect",
     "pass": true,
-    "detail": "100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.48 s after the reconnect (packages/server/test/offline/replay-kv2.ts)"
+    "detail": "100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.02 s after the reconnect (packages/server/test/offline/replay-kv2.ts)"
   },
   "KOF4": {
-    "value": 53.7,
+    "value": 60.4,
     "target": "p95 <= 300 ms for 500 items over 10 types (50 calls)",
     "pass": true,
-    "detail": "p95 53.7 ms, median 48 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts)"
+    "detail": "p95 60.4 ms, median 50.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts)"
   },
   "KOF5": {
     "value": {
-      "downloadMs": 399,
-      "changeMs": 15248
+      "downloadMs": 329,
+      "changeMs": 15207
     },
     "target": "2,000 rows downloaded and sealed <= 15 s; a colleague’s change stored <= 20 s with the feed on",
     "pass": true,
-    "detail": "2000 rows downloaded and sealed in 0.4 s; a change stored after 15.25 s: the feed's poll period 15 s and 248 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
+    "detail": "2000 rows downloaded and sealed in 0.33 s; a change stored after 15.21 s: the feed's poll period 15 s and 207 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
+  },
+  "KOF3": {
+    "value": 10,
+    "target": "0 marker strings; 100 % of the cases T21C 5 to 13 and work",
+    "pass": true,
+    "detail": "10 of 10 cases pass (T21C 5 to 13 and work), 0 marker strings (T21C 9, packages/runtime/test/offline-app/at-rest.test.ts); unit and API-level tests, no browser (reports T21CS12a and T21CS13a)"
   }
 }

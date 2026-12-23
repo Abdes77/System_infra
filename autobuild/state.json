@@ -226,8 +226,17 @@
       "review": "applied"
     },
     "T21CS15a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "flaky_checks": [
+        "pnpm kpi:k6"
+      ],
+      "done_at": "2026-12-23T12:39:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T21CS16a": {
       "status": "todo",

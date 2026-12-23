@@ -1750,3 +1750,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 16.48 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.48 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
 | 2026-12-23 | T21CS14a | KOF4 | p95 53.7 ms | target met; p95 53.7 ms, median 48 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
 | 2026-12-23 | T21CS14a | KOF5 | download 0.4 s; change stored 15.25 s | target met; 2000 rows downloaded and sealed in 0.4 s; a change stored after 15.25 s: the feed's poll period 15 s and 248 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 16.02 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.02 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 60.4 ms | target met; p95 60.4 ms, median 50.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.33 s; change stored 15.21 s | target met; 2000 rows downloaded and sealed in 0.33 s; a change stored after 15.21 s: the feed's poll period 15 s and 207 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS15a | KS2 | split of 2000000 records in 4.5 min; longest lock 8 ms | target met; 1001 tenants moved |
+| 2026-12-23 | T21CS15a | K3 | list p95 52.6 ms; total 679.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | S066 | K5 | signup 6.02 s; provisioning 1.25 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 76.5 ms; shell 329.25 kB gzip | target met; visited p95 76.5 ms, hovered p95 43.2 ms; browser test e2e/perf/navigation.spec.ts |
