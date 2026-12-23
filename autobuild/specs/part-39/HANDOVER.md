@@ -24,6 +24,11 @@ export interface BudgetSharePort {
    * transaction and can be repeated: after a commit it finds nothing more to book. 'open': something is still under way.
    */
   settle(tx: TenantWriteTx): Promise<'settled' | 'open'>;
+  /**
+   * The same two sums for a staff page, read without any lock. For display only: nothing may decide on it; the guard uses
+   * `view` under the lock. Optional, so that stand-ins need not have it; without it the page says "not known".
+   */
+  look?(db: TenantDb, months: string[]): Promise<{ claimedMinor: number; openMinor: number }>;
 }
 export function registerBudgetShare(port: BudgetSharePort): void;
 export function budgetShare(): BudgetSharePort | null;
@@ -31,6 +36,7 @@ export function budgetShare(): BudgetSharePort | null;
 
 - `view` and `settle` lock nothing but `finder_shares` and finder tables after it, and call nothing that locks. (`budgetShareChanged` and the watchdog run later, in a
   transaction of their own.) `view` reads only; only `settle` writes, and its caller holds `ads_funding` for update.
+- `look` reads only and takes no lock; the staff overview (TADO) is its one caller.
 - The two amounts: **`claimedMinor`** is what lead finding takes from the month's budget; **`openMinor`** is money kept free for it that the ledger does not show yet.
 - TLFM registers it with `startBudgetShare()` in `createApp`, `createAdminApp` and `registerServerJobs`; a test starts the staff app and finds the port.
 - **None registered**: `claimedMinor` and `openMinor` are 0, and everything is as without part 39; for refund and deletion see TADY 5.
@@ -45,7 +51,7 @@ export function budgetShare(): BudgetSharePort | null;
    `corrected`; a `shared` row lowers it." Q41.503's own wording is corrected the same way. Test: book a `shared` row; `view` falls by the same amount. (A `view` that leaves `shared` out would let the same money be spent twice.)
 3. (TADYS09d) **One reader**, inside a transaction: `paidDays(tx, month: string): Promise<{ days: number; of: number }>`. `of` is the number of days of that UTC month. `days` is how many of them the money covers, counted from the day it was there to the end of the month, both included:
    - paid before the month began: `days = of`; the first charge of an order: from its paid day; a renewal that is paid late: from the day it is paid;
-   - not paid: 0. **0 for every month while `stopped_at` is set**, whoever stopped it: the tenant, a dispute, a first charge that stayed unpaid (`windDown`). After a new start only the newest `first` charge and later ones count, not a renewal paid before the stop;
+   - not paid: 0. **0 for every month while `stopped_at` is set**, whoever stopped it: the tenant, a dispute, a first charge that stayed unpaid (`windDown`). After a new start only the newest `first` charge and later ones count, not a renewal paid before the stop. A charge also counts when its money came after the newest `first` was made: a `first` that was replaced because the tenant changed the budget before paying, and whose money arrives afterwards, does pay the month. A raise never counts;
    - otherwise it does not change as the month goes on, also not with a raise or a lowering of the budget, and it is not an amount.
    - It does not matter what paid: a charge, money carried over, `adjusted`. A renewal whose charge is 0 is paid. A tenant that has no charge at all and got its money from staff: the present month from the day the money was put in.
    Part 39 multiplies: share = percentage × TADS's budget in force × `days` ÷ `of`. So the share does not depend on what was collected, which depends on the share. (It replaces `monthMedia` and `paidThrough` of the earlier text.)
@@ -56,7 +62,7 @@ export function budgetShare(): BudgetSharePort | null;
 5. **Before money goes back.** `settle(tx)` is called, before `left` is read, in the first transaction of every refund (the planned one, and `funds.refund` by staff) and in `settleFundsForDeletion`. While it says `open`, no refund is made (`spend_open`) and a deletion is refused with
    `advertising_not_settled`. Else money for letters already sent is paid back, and their later booking becomes our loss.
    - **No port registered, but `shared` rows exist or the tenant has the key `finder.core`**: the answer is taken as `open`. A tenant without any row in `ads_funds` and `ads_charges` still passes: there is no money to give back.
-   - **Still `open` after a stop**: the job (also the one that closes a tenant) asks `settle` from the first time it looks after a stop, which for a tenant that paid is day 7, because late advertising spending is waited for first; then once a day. It alarms staff at the first `open`. 35 days after `stopped_at` refund and deletion go on as if it were settled, and a letter booked later is our loss. That is bounded: after a stop no hold is taken, so only what was held at the stop can still be charged,
+   - **Still `open` after a stop**: the job (also the one that closes a tenant) asks `settle` from the first time it looks after a stop, which for a tenant that paid is day 7, because late advertising spending is waited for first; then once a day. The alarm `share_open` is raised once for each stop, the first time a due refund meets `open`, not every day. 35 days after `stopped_at` refund and deletion go on as if it were settled, and a letter booked later is our loss. That is bounded: after a stop no hold is taken, so only what was held at the stop can still be charged,
      one letter for each mailbox and one call entry for each hand-over under way.
 6. After `funds.adjust` puts money in, an unpaid renewal is made anew: with enough money at hand its charge is 0 and it counts as paid. Else a tenant whose money comes only from staff (the owner's own company) stands still after its first unpaid renewal. Test it over two turns
    of the month.
@@ -101,14 +107,15 @@ The step ids are those of TADS's plan (58 steps), as the chain session gave them
 
 ## TADA (Q41.1405, Q41.1409, Q41.1410, Q41.1424)
 
-1. `choosePlatforms` and `limits.ts` work with min(budget, ceiling) less `claimedMinor` (months from TADS's `shareMonths`). Else the first run asks for more than `setAccountLimits` allows
+1. (TADAS02b, 06, 07b, 07c, 10d, 11b, 12a) `choosePlatforms` and `limits.ts` work with min(budget, ceiling) less `claimedMinor` (months from TADS's `shareMonths`). Else the first run asks for more than `setAccountLimits` allows
    and ends `failed`. The port answers also before a share is decided (it then claims 10 %, or the share staff confirmed), so nobody has to wait.
-2. A changed share is a cause `budget`: TADS's `budgetShareChanged` calls `addCause(tx, 'budget')`.
-3. Exported from the planner's `index.ts`: `gatherBrief(db)` and `readBusiness(db, …)`.
+2. (TADAS10c) A changed share is a cause `budget`. TADA adds the call itself, `addCause(tx, { cause: 'budget', now })` after a changed share, once TADS is in `main`. TADS's `budgetShareChanged` splits again and runs the watchdog and calls nothing of the planner: that does not exist yet when TADS is built,
+   and TADS must not import it.
+3. (TADAS04d; `readBusiness` itself in TADAS04a) Exported from the planner's `index.ts`: `gatherBrief(db)` and `readBusiness(db, …)`.
 
 ## TADP (Q41.1320)
 
-`split_accounts` divides min(budget, ceiling) less `claimedMinor` among the accounts (months from `shareMonths`). Part 39 decides the split between advertising and lead finding one level above,
+(TADPS11c) `split_accounts` divides min(budget, ceiling) less `claimedMinor` among the accounts (months from `shareMonths`). Part 39 decides the split between advertising and lead finding one level above,
 under a switch of its own and only when `meta_data_rule` is set too. At a turn of the month the share can rise: TADP then makes the day's budgets smaller; a
 test for that is welcome in your track and is repeated in TLFM.
 
@@ -117,6 +124,6 @@ test for that is welcome in your track and is repeated in TLFM.
 - **TADI, TADC, TADV**: nothing. Part 39 calls `recordOrigin` with the source `lead_finding` (Q41.1605, Q41.1608). It holds no click id, so TADC sends nothing for it,
   and the public report stays advertising only.
 - **TADX**: its step 7 (hand-over to part 39, `recordOutcome`) falls away.
-- **TADO**: the overview shows a tenant's share of the month.
+- **TADO**: the overview shows a tenant's share of the month through `look`; no port or no `look`: "not known".
 
 If you are past one of these steps, say so to the chain session: TLFM or TLFN then makes the change.

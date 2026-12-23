@@ -854,6 +854,8 @@ export interface BudgetSharePort {
   view(tx: TenantWriteTx, months: string[]): Promise<{ claimedMinor: number; openMinor: number }>;
   /** Books and closes; the caller holds ads_funding for update; can be repeated. 'open': a hold is still under way. */
   settle(tx: TenantWriteTx): Promise<'settled' | 'open'>;
+  /** The same sums without a lock, for a staff page only. */
+  look?(db: TenantDb, months: string[]): Promise<{ claimedMinor: number; openMinor: number }>;
 }
 ```
 
