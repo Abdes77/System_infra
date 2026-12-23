@@ -18,6 +18,8 @@ Needs: nothing; it can start now.
 - An answer that cannot be read after something was sent is `unclear`, never "refused": the caller must not send again.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
 - No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
+- Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
 - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
 - Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command.
@@ -25,13 +27,13 @@ Needs: nothing; it can start now.
 ## Requirements
 
 - **Q58.901 Types.** `packages/posts/src/types.ts`: `Network`, `ChannelRules`, `PostKind`, `PostDoc`, `PostIssue`, `PostWire`, `CommentWire`, `SendPlan`, `Prepared`, `LookAnswer`, `TargetState`, `TargetMove`, `PostState`, `PlanDoc`, as design 7.1 and 7.2. A later change of a type is an additive one.
-- **Q58.902 Rules as data.** One JSON file per network in `src/rules/`, all seven, each number with `page`, `read` and `confirmed`. A schema refuses a file with a number that has no source. `rulesOf` answers them frozen.
-- **Q58.903 Kinds.** Built in, neutral, off or on by the company: `arrival` (about a unit), `offer`, `news`, `tip`, `review`, `event`, `hours`, `team`. `checkPostKind` checks foreign ones (an industry pack): size, languages, keys that begin `pack.<pack>.`, no pictures by the AI for a kind about a unit, `team` never automatic. A guide is text for the writer; it can switch nothing off.
-- **Q58.904 Counting and fitting.** `count` for the three ways (`x_weighted`: 1 for Latin and similar, 2 for other scripts and emoji, 23 for an address). `fitText` puts link, hashtags and the line for AI pictures in; it never cuts a text. `shapesFor` says which sizes are needed: at most 15 % cut off, else a plain ground.
+- **Q58.902 Rules as data.** One JSON file per network in `src/rules/`, all seven, each number with `page`, `read` and `confirmed`, also the price per post and read (X). A schema refuses a file with a number that has no source. `rulesOf` answers them frozen.
+- **Q58.903 Kinds.** Built in, neutral, off or on by the company: `arrival` (about a unit), `offer`, `news`, `tip`, `review`, `event`, `hours`, `team`. `checkPostKind` checks foreign ones (an industry pack): size, languages, keys that begin `pack.<pack>.`, no pictures by the AI for a kind about a unit, `team` never automatic. A required amount, percentage or date without `from` makes a kind automatic only through an entry of a plan (`ask_without_source`, design 7.7). A guide is text for the writer; it can switch nothing off.
+- **Q58.904 Counting and fitting.** `count` for the three ways (`x_weighted`: 1 for Latin and similar, 2 for other scripts and emoji, 23 for an address). `fitText` puts link, hashtags and, where one is due, the line for AI pictures in; it never cuts a text. `shapesFor` says which sizes are needed: at most 15 % cut off, else a plain ground.
 - **Q58.905 The check.** `checkPost(doc, ctx)` answers every issue at once with channel, code, severity and place; all codes of design 7.1. It throws for no input. `ctx` brings what only the caller knows: the claims already proven, unit and offer now, earlier texts on the channel, own hosts, phone numbers and names.
-- **Q58.906 States.** `nextTarget`, `postState`, the table of design section 5. Every move not in the table is `null`.
+- **Q58.906 States.** `nextTarget`, `postState`, the table of design section 5, with `sending` to `waiting` for `not_sent` and 429, and the two marks of `needs_yes` (24 and 72 hours). Every move not in the table is `null`.
 - **Q58.907 Slots.** `slotsBetween(plan, from, to)`: same answer for the same input, right when the clocks change, 1 to 14 a week, never two within 3 hours on one channel, spread by a number made from the plan id.
-- **Q58.908 Pretended networks.** `src/stand-in/`: `createPretendedNetwork(rules, options)` keeps accounts, drafts, posts, comments and figures; refuses what the rules refuse; loses an answer before or after the act, answers late, twice, 429, 401; deletes; and tells a test what stands on it. A wire for each (`pretendedWire(network)`) speaks a simple form of its own, not the real one.
+- **Q58.908 Pretended networks.** `src/stand-in/`: `createPretendedNetwork(rules, options)` keeps accounts, drafts, posts, comments and figures; refuses what the rules refuse; loses an answer before or after the act, answers late, twice, 429, 401, 5xx before and **after the act**; deletes; and tells a test what stands on it. A wire for each (`pretendedWire(network)`) speaks a simple form of its own, not the real one.
 
 ## KPIs of this track
 

@@ -51,7 +51,7 @@ As `docs/plan/OWNER_PLAN_2026-12-22.md`, "How a new part starts": each part is h
 
 ## Added the same day: part 58, posting on a company's channels
 
-`docs/REQUIREMENTS.md` section 25. Home: chain A. First cut: 8 tracks, 80 steps; as designed (`docs/design/part-58.md`): 16 tracks, 159 steps, about 0.48 weeks of one account (`autobuild/tracks/part-58.json`). It stands on what exists: the sign-ins and adapters of advertising (part 41) for Meta, LinkedIn, TikTok and Google, the inbox channels (part 36) for comments, the knowledge base (part 45), the versions and guards of parts 43 and 44 for the automatic mode, and the kinds of post as data that an industry pack (part 48) can add to. It is used by the company itself, unlike advertising. It starts as the other parts do: held until its design is in the lane.
+`docs/REQUIREMENTS.md` section 25. Home: chain A. First cut: 8 tracks, 80 steps; as designed (`docs/design/part-58.md`): 17 tracks, 170 steps, about 0.52 weeks of one account (`autobuild/tracks/part-58.json`). It stands on what exists: the sign-ins and adapters of advertising (part 41) for Meta, LinkedIn, TikTok and Google, the inbox channels (part 36) for comments, the knowledge base (part 45), the versions and guards of parts 43 and 44 for the automatic mode, and the kinds of post as data that an industry pack (part 48) can add to. It is used by the company itself, unlike advertising. It starts as the other parts do: held until its design is in the lane.
 
 ## Changed on 23 December 2026: the order of starting
 

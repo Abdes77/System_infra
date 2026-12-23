@@ -18,6 +18,8 @@ Needs: TPO2, TADI.
 - What strangers and networks send never appears in an event, audit row, notice, error or log: only our own ids and codes.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
 - No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
+- Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
 - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
 - Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command.
@@ -25,7 +27,7 @@ Needs: TPO2, TADI.
 ## Requirements
 
 - **Q58.701 Figures.** 5860; job `posts.figures`: hourly on the first day, daily to day 30, many posts in one request where the network allows; the last value counts; null is "not given".
-- **Q58.702 Kept as allowed.** `keep_until` from the rules (LinkedIn 365 days, YouTube 30 unless renewed, Meta as long as the post, Google none); a job deletes. No total over tenants, none to staff, none to a model.
+- **Q58.702 Kept as allowed.** `keep_until` from the rules (LinkedIn 365 days, YouTube 30 unless renewed, Meta as long as the post, Google none) **is in every query**; the function `figures` of TPO1's sweep deletes, with the feature off or the tenant closed too, and switching off or removing a channel empties at once. No total over tenants, none to staff, none to a model.
 - **Q58.703 Leads.** 5861; job `posts.leads`: new origins with a known code of this tenant; the first post of a lead counts; a deleted lead is taken out.
 - **Q58.704 Reading.** `posts.results({ from, to, by })` per post, channel, kind: leads and their amounts only those the caller may read; each figure with its time and source; what cannot be known is named.
 - **Q58.705 For the calendar and the plan.** `resultsOfKinds(db)` for a screen and for the choice of kinds by code (TPO5 may use it when merged): shares, not a model's opinion.

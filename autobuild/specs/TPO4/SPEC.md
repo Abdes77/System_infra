@@ -18,6 +18,8 @@ Needs: TPO2.
 - What strangers and networks send never appears in an event, audit row, notice, error or log: only our own ids and codes.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
 - No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
+- Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
 - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
 - Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command.
@@ -26,10 +28,10 @@ Needs: TPO2.
 
 - **Q58.401 Planning.** `posts.plan({ postId, at, sha256 })`, `unplan`, `move({ postId, at, rev })`; between 5 minutes and 90 days ahead; action `publish`.
 - **Q58.402 Zones.** The company's zone; a time that does not exist or exists twice is asked back with the two meanings; stored in UTC.
-- **Q58.403 Starting on time.** `posts.send` with `runAt`; a moved or taken-back plan makes the old job do nothing (compared by `rev`). The sweep finds a lost job.
+- **Q58.403 Starting on time.** `posts.send` with `runAt`; a moved or taken-back plan makes the old job do nothing (compared by `rev`); at its time the target passes the gate of TPO2 like any other. The sweep finds a lost job.
 - **Q58.404 Channels that cannot wait.** LinkedIn until 12.TPO-3: the target becomes `needs_yes` at the time, with a notice 30 minutes before; never published by itself.
 - **Q58.405 Calendar.** `posts.calendar({ from, to })`: what the caller may read, with state per channel, at most 500 posts; warnings for two posts on a channel within 30 minutes.
-- **Q58.406 Late.** 6 hours after the time: `held`, `too_late`.
+- **Q58.406 Late.** What goes out by itself: 6 hours after its time `held`, `too_late`. What waits for a press: after 24 hours the press must confirm that it is late, after 72 hours `lapsed`.
 
 ## KPIs of this track
 

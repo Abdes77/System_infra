@@ -3,7 +3,7 @@
 Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 3.1 to 3.5, 6, 7.2 of it.** A video on the company's own TikTok account, with the choices TikTok demands.
 
 Step ids are `TPO8S01` and so on; requirement ids `Q58.801` to `Q58.807`. Migrations: 5875 to 5879 (none expected). Feature keys: `posts.tiktok`. Branch `claude/final-build-tpo8`.
-Needs: TPO1.
+Needs: TPO2.
 
 ## Where the track starts
 
@@ -21,6 +21,8 @@ Needs: TPO1.
 - An answer that cannot be read after something was sent is `unclear`, never "refused": the caller must not send again.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
 - No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
+- Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
 - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
 - Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command.
@@ -29,9 +31,9 @@ Needs: TPO1.
 
 - **Q58.801 Facts first.** `docs/research/posting-tiktok.md`, both interfaces side by side; which one is built is decided there by which grants access. Default: the Content Posting API.
 - **Q58.802 Sign-in.** `tiktok_social`, dialect, `video.publish`, `user.info.basic`.
-- **Q58.803 Posting.** What the account may do is asked before each post; video by upload in parts; `is_aigc`; title 2,200; state by `publish_id`. Pictures only when a domain of ours is proven.
+- **Q58.803 Posting.** What the account may do is asked before each post; video by upload in parts of 5,000,000 to 6,291,456 bytes with the rest in the last one (T4; the egress gate lets no more out), a size that cannot be divided so is refused before the release; `is_aigc`; title 2,200; state by `publish_id`. Pictures only when a domain of ours is proven.
 - **Q58.804 Choices.** `choices` in the rules: who sees it (no default), comment, duet, stitch (off), advertising content; the declaration on music. Without them `choice_missing`.
-- **Q58.805 A person each time.** `automatic: needs_yes`, `planAhead: false`. The text can be changed until the press. No mark or logo on the video.
+- **Q58.805 A person each time.** `automatic: needs_yes`, `planAhead: false`. The press is a signed-in member's; an API key, workflow or script is refused. The text can be changed until then. No mark or logo on the video.
 - **Q58.806 Once.** `look` by `publish_id`; no id: `unsure`, a person decides. No delete: `by_hand`.
 - **Q58.807 Before the audit.** Only private posts: the channel says `not_approved` and stays off.
 

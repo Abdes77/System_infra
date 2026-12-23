@@ -17,6 +17,8 @@ Needs: TPO9.
 - An answer that cannot be read after something was sent is `unclear`, never "refused": the caller must not send again.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
 - No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
+- Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
 - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
 - Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command.
@@ -29,7 +31,7 @@ Needs: TPO9.
 - **Q58.1204 States and look.** `PROCESSING` is `not_yet`, `LIVE` published, `REJECTED` refused; look by the list of the place.
 - **Q58.1205 Change and delete.** `PATCH` with `updateMask=summary`; `DELETE`.
 - **Q58.1206 No figures, no comments.** The wire has neither member; the rules say so.
-- **Q58.1207 Whose account and errors.** `accountOf` from `accounts/…/locations/…`; 403 with a quota of 0 is `not_approved`.
+- **Q58.1207 Whose account and errors.** `accountOf` from `accounts/…/locations/…`; 403 with a quota of 0 is `not_approved`; every 5xx is `unclear`.
 
 ## KPIs of this track
 

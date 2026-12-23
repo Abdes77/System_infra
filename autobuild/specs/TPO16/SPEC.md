@@ -22,6 +22,8 @@ Needs: TPO1.
 - An answer that cannot be read after something was sent is `unclear`, never "refused": the caller must not send again.
 - No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
 - No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- Data with a legal life span: the hour is in every query, not only in the clean-up (design D24). Limits are those of `posts/limits.ts` and hold without a value (design section 8), never `checkQuota`.
+- Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
 - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
 - Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command.
@@ -30,7 +32,7 @@ Needs: TPO1.
 
 - **Q58.1601 Facts first.** `docs/research/posting-youtube.md`.
 - **Q58.1602 Sign-in.** `youtube`: `youtube.upload`, `youtube.force-ssl`; the channels of the person.
-- **Q58.1603 Posting.** Title 100, description 5,000, no `<` or `>`; upload in parts that can go on; `containsSyntheticMedia`; made for children: asked, no default.
+- **Q58.1603 Posting.** Title 100, description 5,000, no `<` or `>`; upload in parts of at most 5,000,000 bytes that can go on; `containsSyntheticMedia`; made for children: asked, no default.
 - **Q58.1604 Once.** `two_step`: uploaded private, id stored, then public. A lost upload leaves a private video, found by the link code in its description and used again.
 - **Q58.1605 Quota.** 100 uploads a day for the whole project: a share per tenant (3 a day), kept in the pacing tables; over it `paced`, said to the person.
 - **Q58.1606 Figures.** Kept 30 days, renewed while the sign-in lives; no numbers of our own from them.
