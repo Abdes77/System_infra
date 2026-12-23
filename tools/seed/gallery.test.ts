@@ -1,8 +1,15 @@
 // The gallery layer: all seventeen field types, the role `member`, one page and one navigation
 // item per page file, and the files named `admin-*` in the group "Admin area".
 import { describe, expect, it } from 'vitest';
+import { isFeatureKey } from '../../packages/config/src/features.ts';
 import { FIELD_TYPE_KEYS } from '../../packages/records/src/contract.ts';
-import { ADMIN_GROUP, galleryOps, readPageFiles, resolveRefs } from './gallery.mjs';
+import {
+  ADMIN_GROUP,
+  GALLERY_FEATURES,
+  galleryOps,
+  readPageFiles,
+  resolveRefs,
+} from './gallery.mjs';
 import { valueFor } from './index.mjs';
 
 const admin = {
@@ -47,6 +54,23 @@ describe('seed gallery', () => {
     };
     existing.push({ id: override.id, kind: 'role', key: 'admin', rev: 1, body: override.body });
     expect(run(existing).ops).toEqual([]);
+  });
+});
+
+describe('seed gallery features', () => {
+  it('switches on exactly these features, each one a key of the registry', () => {
+    expect([...GALLERY_FEATURES].sort()).toEqual([
+      'calendar.view',
+      'connectors.core',
+      'connectors.http',
+      'datasources.core',
+      'imports.scheduled',
+      'money.currencies',
+      'money.entities',
+      'money.packs',
+      'records.csv',
+    ]);
+    expect(GALLERY_FEATURES.filter((key) => !isFeatureKey(key))).toEqual([]);
   });
 });
 

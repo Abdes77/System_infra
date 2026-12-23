@@ -490,6 +490,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../../packages/money
       '@erp/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions

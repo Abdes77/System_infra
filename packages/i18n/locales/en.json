@@ -3162,6 +3162,9 @@
       "ai": {
         "tokens_month": "This workspace has used its AI allowance for this month."
       },
+      "datasources": {
+        "calls_month": "This month's calls to outside systems are used up. Try again next month, or ask your administrator for a higher limit."
+      },
       "other": "This workspace has reached a usage limit."
     }
   },

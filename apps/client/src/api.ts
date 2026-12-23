@@ -92,8 +92,14 @@ function retryAfter(_failureCount: number, error: unknown): number {
     : 1000;
 }
 
+/**
+ * The calls whose QUOTA_EXCEEDED raises no event: they change nothing (they count a call to an
+ * outside system), and the block or the editor that asked shows the refusal itself.
+ */
+const QUOTA_SHOWN_BY_CALLER: readonly string[] = ['dataSources.rows', 'importSchedules.preview'];
+
 const interceptors = [
-  async ({ next }: { next: () => Promise<unknown> }) => {
+  async ({ path, next }: { path?: readonly string[]; next: () => Promise<unknown> }) => {
     try {
       return await next();
     } catch (error) {
@@ -104,9 +110,12 @@ const interceptors = [
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
       // The database refused the connection for a moment (design part 31, 2.10): one toast.
       if (code === 'SERVICE_UNAVAILABLE') emitAppEvent('service-unavailable');
-      // Only a change carries a quota, so a QUOTA_EXCEEDED is always a refused write: raised here,
-      // where every write passes, also those of the page runtime (its own QueryClient).
-      if (code === 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', limitsRefusalOf(error));
+      // A QUOTA_EXCEEDED is a refused write, but for the calls named above: raised here, where
+      // every write passes, also those of the page runtime (its own QueryClient). A call without
+      // a path is unknown and raises it.
+      if (code === 'QUOTA_EXCEEDED' && !QUOTA_SHOWN_BY_CALLER.includes(path?.join('.') ?? '')) {
+        emitAppEvent('limits-refused', limitsRefusalOf(error));
+      }
       throw error;
     }
   },
@@ -168,7 +177,7 @@ export const previewApi: ContractRouterClient<TenantContract> = previewApiFor({}
 
 export const queryClient = new QueryClient({
   // A write refused by a rate limit shows one toast (see Root); a write is never tried again by
-  // itself. QUOTA_EXCEEDED is raised by the interceptor above, for every client.
+  // itself. QUOTA_EXCEEDED belongs to the interceptor above, for every client.
   mutationCache: new MutationCache({
     onError: (error) => {
       const refusal = limitsRefusalOf(error);

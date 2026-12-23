@@ -459,7 +459,7 @@ function useMoneyImpl(opts?: { rates?: boolean }): MoneyState {
             rates: Object.fromEntries(
               Object.entries(table.rates).map(([code, r]) => [
                 code,
-                { rate: r.rate, stale: r.stale },
+                { rate: r.rate, stale: r.stale, day: r.day },
               ]),
             ),
           }
@@ -1085,6 +1085,7 @@ function MeGate({
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
+            hasMoneyRates: features.includes(CURRENCIES_FEATURE),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(hasChat
               ? {

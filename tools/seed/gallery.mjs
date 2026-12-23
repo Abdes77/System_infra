@@ -16,6 +16,22 @@ export const galleryDir = join(
   'gallery',
 );
 
+/**
+ * The features the tenant `gallery` has by override, whatever its plan holds (`standard` has only
+ * `records.csv` of them). `connectors.oauth` is left out: no connector uses it yet.
+ */
+export const GALLERY_FEATURES = [
+  'calendar.view',
+  'money.entities',
+  'money.currencies',
+  'money.packs',
+  'datasources.core',
+  'imports.scheduled',
+  'connectors.core',
+  'connectors.http',
+  'records.csv',
+];
+
 export const ADMIN_GROUP = { key: 'x_nav_admin_area', label: 'Admin area' };
 
 const canonical = (v) =>
