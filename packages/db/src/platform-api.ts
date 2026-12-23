@@ -884,7 +884,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const r = await first('select * from platform_api.payment_account_find($1::text)', [
         accountId,
       ]);
-      return r ? (r.tenant_id as string) : null;
+      if (!r) return null;
+      return {
+        tenantId: r.tenant_id as string,
+        state: r.state as PaymentAccountRow['state'],
+        updatedAt: r.updated_at as Date,
+      };
     },
     async payment_account_put(tenantId, provider, accountId) {
       const r = await first(

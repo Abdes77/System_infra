@@ -1154,16 +1154,17 @@ export const functions: PlatformInputs = {
     trusted: ['tenantId'],
   },
   // Payment accounts (TWS9S02). The world plants for each tenant the account `paymentAccountId`,
-  // `ready`, in both tables. B's own id answers B's row (`payment_account_get`, tenancy.md §3), an
-  // id of B that names no tenant answers nothing.
+  // `ready`. B's own id answers B's row (`payment_account_get`, tenancy.md §3), an id of B that
+  // names no tenant answers nothing.
   payment_account_get: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
     trusted: ['tenantId'],
   },
-  // The signed event of the provider names the account alone, so B's account answers B's tenant id
-  // and nothing else, like `inbox_route_find`; an id that is no account answers nothing.
+  // The signed event of the provider names the account alone, so B's account answers B's tenant id,
+  // the account's state and its time, like `inbox_route_find`; an id that is no account answers
+  // nothing.
   payment_account_find: {
     args: [
       {

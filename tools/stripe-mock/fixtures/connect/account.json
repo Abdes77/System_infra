@@ -19,6 +19,17 @@
                 "resolution": "provide_info"
               }
             ]
+          },
+          "stripe_balance": {
+            "payouts": {
+              "status": "restricted",
+              "status_details": [
+                {
+                  "code": "requirements_past_due",
+                  "resolution": "provide_info"
+                }
+              ]
+            }
           }
         }
       },
@@ -58,6 +69,13 @@
             "restricts_capabilities": [
               {
                 "capability": "card_payments",
+                "configuration": "merchant",
+                "deadline": {
+                  "status": "past_due"
+                }
+              },
+              {
+                "capability": "stripe_balance.payouts",
                 "configuration": "merchant",
                 "deadline": {
                   "status": "past_due"

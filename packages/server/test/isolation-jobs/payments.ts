@@ -154,6 +154,7 @@ function entryOf(topic: string): JobEntry {
         closed: false,
         revoked: false,
         cardPayments: true,
+        payouts: true,
         stripeCarriesLosses: true,
       };
     },

@@ -96,8 +96,9 @@ async function workOff(
   const { accountId, about, type } = event;
   // A live endpoint also gets the test events of connected accounts: a test card pays nothing.
   if (event.livemode !== provider.livemode || accountId === null) return 'ignored';
-  const tenantId = await platformApi().payment_account_find(accountId);
-  if (tenantId === null) return 'ignored';
+  const owner = await platformApi().payment_account_find(accountId);
+  if (owner === null) return 'ignored';
+  const { tenantId } = owner;
   trace.tenantId = tenantId;
 
   const deauthorized = type === 'account.application.deauthorized';

@@ -112,8 +112,9 @@ function checkoutParams(i: CheckoutInput): Stripe.Checkout.SessionCreateParams {
         currency: i.currency.toLowerCase(),
         unit_amount: line.unitMinor,
         product_data: { name: line.name },
-        // Inside the price, so that Stripe's total is ours.
-        ...(i.automaticTax ? { tax_behavior: 'inclusive' as const } : {}),
+        // Inside the price in every country, so that Stripe's total is ours. Sent without
+        // Stripe Tax too: left out, the setting of the account's own dashboard decides.
+        tax_behavior: 'inclusive' as const,
       },
     })),
     ...(i.automaticTax ? { automatic_tax: { enabled: true } } : {}),
@@ -141,11 +142,14 @@ const idOf = (value: string | { id: string } | null | undefined): string | null 
 
 function accountOf(account: Stripe.V2.Core.Account, operation: string): ProviderAccount {
   if (!account.id) throw badAnswer(operation);
+  const capabilities = account.configuration?.merchant?.capabilities;
   return {
     accountId: account.id,
     closed: account.closed === true,
     revoked: false,
-    cardPayments: account.configuration?.merchant?.capabilities?.card_payments?.status === 'active',
+    cardPayments: capabilities?.card_payments?.status === 'active',
+    // Stripe has no parameter that asks for it; it comes with the configuration `merchant`.
+    payouts: capabilities?.stripe_balance?.payouts?.status === 'active',
     stripeCarriesLosses: account.defaults?.responsibilities?.losses_collector === 'stripe',
   };
 }
@@ -297,6 +301,7 @@ export function stripeProvider(options: StripeProviderOptions): PaymentProvider 
             closed: false,
             revoked: true,
             cardPayments: false,
+            payouts: false,
             stripeCarriesLosses: false,
           };
         }

@@ -73,7 +73,7 @@ const accountParams = (extra: object = {}): Stripe.V2.Core.AccountCreateParams =
 
 async function readyAccount(target = mock, client = stripe): Promise<string> {
   const { id } = await client.v2.core.accounts.create(accountParams());
-  await target.connect.setAccount(id, { cardPayments: true });
+  await target.connect.setAccount(id, { cardPayments: true, payouts: true });
   return id;
 }
 
@@ -189,9 +189,13 @@ describe('accounts', () => {
         },
       },
     });
-    expect(account.configuration?.merchant?.capabilities?.card_payments).toEqual({
+    const missing = {
       status: 'restricted',
       status_details: [{ code: 'requirements_past_due', resolution: 'provide_info' }],
+    };
+    expect(account.configuration?.merchant?.capabilities).toEqual({
+      card_payments: missing,
+      stripe_balance: { payouts: missing },
     });
     // Not asked for with `include`.
     expect(account.identity).toBeNull();
@@ -319,6 +323,48 @@ describe('accounts', () => {
     await expect(mock.connect.setAccount(id, { cardPayments: 'maybe' })).rejects.toThrow();
   });
 
+  it('setAccount changes payouts apart from cards; each shows what is missing for it', async () => {
+    const { id } = await stripe.v2.core.accounts.create(accountParams());
+    const read = async () => {
+      const { configuration, requirements } = await stripe.v2.core.accounts.retrieve(id, {
+        include: ['configuration.merchant', 'requirements'],
+      });
+      const capabilities = configuration?.merchant?.capabilities;
+      return {
+        cards: capabilities?.card_payments?.status,
+        payouts: capabilities?.stripe_balance?.payouts?.status,
+        held: requirements?.entries?.flatMap((e) =>
+          e.impact.restricts_capabilities?.map((r) => r.capability),
+        ),
+      };
+    };
+    const [cards, payouts] = ['card_payments', 'stripe_balance.payouts'];
+    expect(await read()).toEqual({
+      cards: 'restricted',
+      payouts: 'restricted',
+      held: [cards, payouts],
+    });
+    await mock.connect.setAccount(id, { cardPayments: true });
+    expect(await read()).toEqual({ cards: 'active', payouts: 'restricted', held: [payouts] });
+    await mock.connect.setAccount(id, { payouts: true });
+    expect(await read()).toEqual({ cards: 'active', payouts: 'active', held: [] });
+    await mock.connect.setAccount(id, { payouts: 'pending' });
+    expect(await read()).toEqual({ cards: 'active', payouts: 'pending', held: [] });
+    const shown = sent.map((s) => {
+      const { charges_enabled, payouts_enabled } = objectOf(s);
+      return [charges_enabled, payouts_enabled, s.event.data.previous_attributes];
+    });
+    expect(shown).toEqual([
+      [true, false, { charges_enabled: false }],
+      [true, true, { payouts_enabled: false }],
+      [true, false, { payouts_enabled: true }],
+    ]);
+    // Cards are taken all the same, as far as the stand-in goes.
+    const open = stripe.checkout.sessions.create(sessionParams(), { stripeAccount: id });
+    expect((await open).status).toBe('open');
+    await expect(mock.connect.setAccount(id, { payouts: 'maybe' })).rejects.toThrow();
+  });
+
   it('revokeAccess: every call answers 403 account_invalid, and nothing but that event comes', async () => {
     const id = await readyAccount();
     const open = await stripe.checkout.sessions.create(sessionParams(), { stripeAccount: id });
@@ -393,12 +439,18 @@ describe('account links and the onboarding page', () => {
     expect(finish.status).toBe(303);
     expect(finish.headers.get('location')).toBe('https://app.example.test/back');
     expect(types()).toEqual(['account.updated']);
-    expect(objectOf(sent[0])).toMatchObject({ charges_enabled: true, details_submitted: true });
+    expect(objectOf(sent[0])).toMatchObject({
+      charges_enabled: true,
+      payouts_enabled: true,
+      details_submitted: true,
+    });
     const again = await visit(`${local(made.url)}/finish`, 'POST');
     expect(again.headers.get('location')).toBe('https://app.example.test/again');
     expect(sent).toHaveLength(1);
     const now = await stripe.v2.core.accounts.retrieve(id, { include: ['configuration.merchant'] });
-    expect(now.configuration?.merchant?.capabilities?.card_payments?.status).toBe('active');
+    const capabilities = now.configuration?.merchant?.capabilities;
+    expect(capabilities?.card_payments?.status).toBe('active');
+    expect(capabilities?.stripe_balance?.payouts?.status).toBe('active');
     expect((await visit(`${mock.url}/connect/onboarding/none`)).status).toBe(404);
   });
 
@@ -676,12 +728,18 @@ describe('Checkout sessions', () => {
     expect(types()).toEqual(['checkout.session.expired']);
   });
 
-  it('tax inside the price leaves the total, tax on top raises it', async () => {
+  it('tax inside the price leaves the total in every country, tax on top raises it', async () => {
     const id = await readyAccount();
     const as = { stripeAccount: id };
-    for (const [behavior, total] of [
-      ['inclusive', 10_000],
-      ['exclusive', 12_500],
+    // The sum we ask for is 10,000: a line sent `exclusive` never comes to it.
+    for (const [country, behavior, total, tax] of [
+      [undefined, 'inclusive', 10_000, 2_000],
+      ['SE', 'inclusive', 10_000, 2_000],
+      ['DE', 'inclusive', 10_000, 1_597],
+      ['FR', 'inclusive', 10_000, 1_667],
+      ['SE', 'exclusive', 12_500, 2_500],
+      ['DE', 'exclusive', 11_900, 1_900],
+      ['FR', 'exclusive', 12_000, 2_000],
     ] as const) {
       const params = sessionParams({
         automatic_tax: { enabled: true },
@@ -690,11 +748,25 @@ describe('Checkout sessions', () => {
       const session = await stripe.checkout.sessions.create(params, as);
       expect(session.automatic_tax.status).toBe('requires_location_inputs');
       expect(session.amount_total).toBe(10_000);
-      const paid = await mock.connect.paySession(session.id);
+      const how = country === undefined ? {} : { country };
+      const paid = await mock.connect.paySession(session.id, how);
       expect(paid.amount_total).toBe(total);
-      expect(paid.total_details.amount_tax).toBe(behavior === 'inclusive' ? 2000 : 2500);
+      expect(paid.total_details.amount_tax).toBe(tax);
       expect(paid.automatic_tax.status).toBe('complete');
+      expect(paid.customer_details.address.country).toBe(country ?? 'SE');
     }
+  });
+
+  it('paySession refuses a country whose rate it does not know, and the page stays open', async () => {
+    const id = await readyAccount();
+    const as = { stripeAccount: id };
+    const session = await stripe.checkout.sessions.create(sessionParams(), as);
+    for (const country of ['NO', 'se', '', 'toString']) {
+      await expect(mock.connect.paySession(session.id, { country })).rejects.toThrow(/country/);
+    }
+    expect((await stripe.checkout.sessions.retrieve(session.id, undefined, as)).status).toBe(
+      'open',
+    );
   });
 
   it('the page has "Pay" and "Back"', async () => {

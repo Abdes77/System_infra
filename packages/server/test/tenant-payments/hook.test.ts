@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { platformApi, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_WEBHOOK_SECRET, signature } from '../../../../tools/stripe-mock/server.mjs';
 import { receivePaymentEvent } from '../../src/tenant-payments/events.ts';
@@ -475,6 +476,19 @@ describe('an event about the account', () => {
       accountId: next,
       state: 'ready',
     });
+  });
+
+  it('of a tenant that was deleted: ignored, and Stripe is not asked', async () => {
+    const t = await payingTenant(rig);
+    const [event] = await rig.during(() => rig.connect.setAccount(t.accountId, { payouts: false }));
+    // As the deletion does it.
+    await withConn('admin', 'platform', (c) =>
+      c.query('delete from platform.payment_accounts where tenant_id = $1::uuid', [t.tenantId]),
+    );
+    rig.sent.length = 0;
+    expect(await sent(event as Delivered)).toEqual(IGNORED);
+    expect(rig.sent).toEqual([]);
+    expect(await platformApi().payment_account_find(t.accountId)).toBeNull();
   });
 
   it('that Stripe does not explain: 500, and the state stays', async () => {

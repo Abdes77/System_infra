@@ -881,13 +881,10 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
-    // The payment account of the tenant (TWS9S02), in both tables, named after the tenant id.
+    // The payment account of the tenant (TWS9S02), named after the tenant id.
     await c.query(
-      `with owned as (
-         insert into platform.payment_account_owners (account_id, tenant_id)
-         values ($1, $2::uuid) returning account_id, tenant_id)
-       insert into platform.payment_accounts (tenant_id, provider, account_id, state, checked_at)
-       select tenant_id, 'stripe', account_id, 'ready', now() from owned`,
+      `insert into platform.payment_accounts (account_id, tenant_id, provider, state, checked_at)
+       values ($1, $2::uuid, 'stripe', 'ready', now())`,
       [paymentAccountIdOf(seeded.tenantId), seeded.tenantId],
     );
     return String(row?.id);
@@ -1796,10 +1793,6 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.payment_accounts': [
       'x::text',
       'platform.payment_accounts x where x.tenant_id = $1::uuid',
-    ],
-    'platform.payment_account_owners': [
-      'x::text',
-      'platform.payment_account_owners x where x.tenant_id = $1::uuid',
     ],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are

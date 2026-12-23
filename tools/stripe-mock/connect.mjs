@@ -82,7 +82,8 @@ export const MINIMUM_AMOUNT = {
   usd: 50,
 };
 const MAXIMUM_AMOUNT = 99_999_999;
-const TAX_RATE = 0.25;
+/** The rate of the payer's country. Another country is refused. */
+const TAX_RATES = { DE: 0.19, FR: 0.2, SE: 0.25 };
 const MINUTE = 60;
 const DAY = 24 * 60 * MINUTE;
 const LINK_MINUTES = 5;
@@ -377,25 +378,42 @@ export function createConnect(options, kit) {
 
   // ---- accounts ----
 
-  const cardStatus = (account) =>
-    account.configuration.merchant?.capabilities.card_payments?.status ?? null;
-  const canCharge = (record) =>
-    !record.revoked && !record.object.closed && cardStatus(record.object) === 'active';
+  /** The capabilities the stand-in knows, by their names in `requirements`. */
+  const capabilitiesOf = (account) => {
+    const all = account.configuration.merchant?.capabilities;
+    return {
+      card_payments: all?.card_payments,
+      'stripe_balance.payouts': all?.stripe_balance?.payouts,
+    };
+  };
+  const cardStatus = (account) => capabilitiesOf(account).card_payments?.status ?? null;
+  const isOpen = (record) => !record.revoked && !record.object.closed;
+  const canCharge = (record) => isOpen(record) && cardStatus(record.object) === 'active';
+  const canPayOut = (record) =>
+    isOpen(record) && capabilitiesOf(record.object)['stripe_balance.payouts']?.status === 'active';
 
-  function setCardPayments(account, status) {
-    const card = account.configuration.merchant?.capabilities.card_payments;
-    if (!card) throw badParam('The account did not ask for card payments');
+  function setCapability(account, name, status) {
+    const capability = capabilitiesOf(account)[name];
+    if (!capability) throw badParam('The account did not ask for card payments');
     const blank = connectFixture('account');
-    const open = status === 'restricted';
-    card.status = status;
-    card.status_details = {
+    capability.status = status;
+    capability.status_details = {
       active: [],
       pending: [{ code: 'determining_status', resolution: 'no_resolution' }],
-      restricted: blank.configuration.merchant.capabilities.card_payments.status_details,
+      restricted: capabilitiesOf(blank)[name].status_details,
       rejected: [{ code: 'rejected_other', resolution: 'contact_stripe' }],
       unsupported: [{ code: 'unsupported_country', resolution: 'no_resolution' }],
     }[status];
-    account.requirements = open ? blank.requirements : { entries: [], summary: null };
+    // What is missing holds back the capabilities that are restricted now.
+    const held = Object.entries(capabilitiesOf(account))
+      .filter(([, c]) => c?.status === 'restricted')
+      .map(([restricted]) => restricted);
+    account.requirements = held.length > 0 ? blank.requirements : { entries: [], summary: null };
+    for (const { impact } of account.requirements.entries) {
+      impact.restricts_capabilities = impact.restricts_capabilities.filter((r) =>
+        held.includes(r.capability),
+      );
+    }
   }
 
   /** What the answer shows: the members not asked for with `include` are null. */
@@ -416,7 +434,8 @@ export function createConnect(options, kit) {
   function accountV1(record) {
     const { object } = record;
     const { responsibilities } = object.defaults;
-    const active = canCharge(record);
+    const charges = canCharge(record);
+    const payouts = canPayOut(record);
     const v1 = connectFixture('account_v1');
     const card = cardStatus(object);
     v1.id = object.id;
@@ -424,8 +443,8 @@ export function createConnect(options, kit) {
       card === null
         ? {}
         : { card_payments: card === 'active' || card === 'pending' ? card : 'inactive' };
-    v1.charges_enabled = active;
-    v1.payouts_enabled = active;
+    v1.charges_enabled = charges;
+    v1.payouts_enabled = payouts;
     v1.details_submitted = record.submitted;
     v1.controller.fees.payer =
       responsibilities.fees_collector === 'stripe' ? 'account' : responsibilities.fees_collector;
@@ -437,7 +456,7 @@ export function createConnect(options, kit) {
     v1.default_currency = undefined;
     v1.email = object.contact_email;
     v1.metadata = clone(object.metadata);
-    if (!active) {
+    if (!charges || !payouts) {
       const due = object.requirements.entries.map((e) => e.description);
       v1.requirements.currently_due = due;
       v1.requirements.past_due = due;
@@ -447,10 +466,14 @@ export function createConnect(options, kit) {
   }
 
   async function changeAccount(record, change) {
-    const before = accountV1(record).charges_enabled;
+    const before = accountV1(record);
     change();
     const after = accountV1(record);
-    const previous = before === after.charges_enabled ? {} : { charges_enabled: before };
+    const previous = Object.fromEntries(
+      ['charges_enabled', 'payouts_enabled']
+        .filter((name) => before[name] !== after[name])
+        .map((name) => [name, before[name]]),
+    );
     await emit('account.updated', after.id, after, { previous });
   }
 
@@ -591,11 +614,11 @@ export function createConnect(options, kit) {
     return { currency, lines };
   }
 
-  /** The tax of a line once the payer's address is known: contained in the price, or on top. */
-  const taxOf = (line) =>
+  /** The tax of a line at the rate of the payer's country: contained in the price, or on top. */
+  const taxOf = (line, rate) =>
     line.tax === 'inclusive'
-      ? line.amount - Math.round(line.amount / (1 + TAX_RATE))
-      : Math.round(line.amount * TAX_RATE);
+      ? line.amount - Math.round(line.amount / (1 + rate))
+      : Math.round(line.amount * rate);
 
   // ---- the operations ----
 
@@ -1005,28 +1028,28 @@ export function createConnect(options, kit) {
 
   const controls = {
     /**
-     * Changes what an account may do and sends `account.updated`. `cardPayments`: true (`active`),
-     * false (`restricted`) or a capability status.
+     * Changes what an account may do and sends `account.updated`. `cardPayments`, `payouts`: true
+     * (`active`), false (`restricted`) or a capability status; each changes its own alone.
      *
      * @param {string} id
-     * @param {{ cardPayments?: boolean | string, closed?: boolean,
+     * @param {{ cardPayments?: boolean | string, payouts?: boolean | string, closed?: boolean,
      *   lossesCollector?: 'stripe' | 'application' }} change
      */
     async setAccount(id, change = {}) {
       const record = accountRecord(id);
-      const { cardPayments, closed, lossesCollector } = change;
-      const status =
-        typeof cardPayments === 'boolean' ? (cardPayments ? 'active' : 'restricted') : cardPayments;
-      if (status !== undefined) {
-        oneOf(
-          status,
-          ['active', 'pending', 'rejected', 'restricted', 'unsupported'],
-          'cardPayments',
-        );
-      }
+      const { closed, lossesCollector } = change;
+      const statusOf = (param) => {
+        const asked = change[param];
+        if (asked === undefined) return undefined;
+        const status = typeof asked === 'boolean' ? (asked ? 'active' : 'restricted') : asked;
+        return oneOf(status, ['active', 'pending', 'rejected', 'restricted', 'unsupported'], param);
+      };
+      const cards = statusOf('cardPayments');
+      const payouts = statusOf('payouts');
       await changeAccount(record, () => {
-        if (status !== undefined) setCardPayments(record.object, status);
-        if (status === 'active') record.submitted = true;
+        if (cards !== undefined) setCapability(record.object, 'card_payments', cards);
+        if (payouts !== undefined) setCapability(record.object, 'stripe_balance.payouts', payouts);
+        if (cards === 'active') record.submitted = true;
         if (closed !== undefined) record.object.closed = closed;
         if (lossesCollector) {
           record.object.defaults.responsibilities.losses_collector = lossesCollector;
@@ -1045,25 +1068,27 @@ export function createConnect(options, kit) {
 
     /**
      * A person pays on Stripe's page. `amount` and `currency` differ from the session's to show a
-     * payment that is not ours; `async`: a method whose money comes later (`settleAsync`).
+     * payment that is not ours; `async`: a method whose money comes later (`settleAsync`);
+     * `country`: of the payer's address (`SE`, `DE` or `FR`), whose rate Stripe Tax takes.
      *
      * @param {string} id
-     * @param {{ amount?: number, currency?: string, async?: boolean }} how
+     * @param {{ amount?: number, currency?: string, async?: boolean, country?: string }} how
      */
     async paySession(id, how = {}) {
       const record = find(state.sessions, 'checkout.session', id);
       const { object: session, account } = record;
       expireIfDue(record);
       if (session.status !== 'open') throw badParam(`Session ${id} is ${session.status}`);
-      const { amount, currency } = how;
+      const { amount, currency, country = 'SE' } = how;
+      const rate = TAX_RATES[oneOf(country, Object.keys(TAX_RATES), 'country')];
       if (amount !== undefined && !(Number.isInteger(amount) && amount > 0)) {
         throw badParam('amount must be a whole number above 0', 'amount');
       }
       if (session.automatic_tax.enabled) {
         const onTop = record.lines.filter((l) => l.tax === 'exclusive');
         session.automatic_tax.status = 'complete';
-        session.total_details.amount_tax = record.lines.reduce((sum, l) => sum + taxOf(l), 0);
-        session.amount_total += onTop.reduce((sum, l) => sum + taxOf(l), 0);
+        session.total_details.amount_tax = record.lines.reduce((sum, l) => sum + taxOf(l, rate), 0);
+        session.amount_total += onTop.reduce((sum, l) => sum + taxOf(l, rate), 0);
       }
       if (amount !== undefined) {
         session.amount_subtotal = amount;
@@ -1085,7 +1110,7 @@ export function createConnect(options, kit) {
       session.customer_details = {
         address: {
           city: null,
-          country: 'SE',
+          country,
           line1: null,
           line2: null,
           postal_code: null,
@@ -1333,7 +1358,10 @@ export function createConnect(options, kit) {
       link.finished = true;
       await changeAccount(record, () => {
         record.submitted = true;
-        if (cardStatus(record.object) !== null) setCardPayments(record.object, 'active');
+        if (cardStatus(record.object) === null) return;
+        for (const name of Object.keys(capabilitiesOf(record.object))) {
+          setCapability(record.object, name, 'active');
+        }
       });
       return redirect(res, link.returnUrl ?? link.refreshUrl);
     }

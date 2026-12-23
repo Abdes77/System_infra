@@ -190,8 +190,8 @@ export interface TenantIds {
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
   /**
-   * The payment account of the tenant (`platform.payment_accounts` and `payment_account_owners`,
-   * TWS9S02), state `ready`: `k1acct_<the tenant id without dashes>`.
+   * The payment account of the tenant (`platform.payment_accounts`, TWS9S02), state `ready`:
+   * `k1acct_<the tenant id without dashes>`.
    */
   paymentAccountId: string;
   /**

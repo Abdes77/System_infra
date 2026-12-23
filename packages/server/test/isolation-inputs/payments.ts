@@ -69,7 +69,7 @@ async function payAtStandin(tenantId: string, paymentId: string): Promise<void> 
     country: 'SE',
     key: `k1_${newId()}`,
   });
-  await control('set-account', { id: accountId, cardPayments: true });
+  await control('set-account', { id: accountId, cardPayments: true, payouts: true });
   const { sessionId } = await provider.openCheckout({
     paymentId,
     accountId,

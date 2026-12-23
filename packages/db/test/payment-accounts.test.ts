@@ -1,9 +1,9 @@
 // The payment account of a tenant (TWS9S02, autobuild/SPEC.md Q45.901 and Q45.902):
-// `platform.payment_accounts` and `platform.payment_account_owners` with the four functions of
-// platform migration 4530, called as erp_client. An account once bound to a tenant never belongs to
-// another one, also after a disconnect, a replacement or the closing of the tenant, and is still
-// found; of two calls at once one wins; an old look never overwrites a newer one. Built on
-// `schedule-routes.test.ts`.
+// `platform.payment_accounts` with the four functions of platform migration 4530, called as
+// erp_client. An account once bound to a tenant never belongs to another one, also after a
+// disconnect, a replacement or the closing of the tenant, and is still found; a closed one never
+// changes or opens again; of two calls at once one wins; an old look never overwrites a newer one.
+// Built on `schedule-routes.test.ts`.
 import { describe, expect, it } from 'vitest';
 import { type DbRole, PlatformApiError, type SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
@@ -12,6 +12,8 @@ import { createTestTenant, newTenantId, withConn } from '../src/testing.ts';
 
 const CHECK = '23514';
 const NOT_NULL = '23502';
+const UNIQUE = '23505';
+const REFUSED = '42501';
 const HOUR = 3_600_000;
 const NAMES = [
   'payment_account_find',
@@ -32,24 +34,27 @@ const failure = (p: Promise<unknown>): Promise<string> =>
 /** A new account id, as the provider would make one. */
 const acct = (): string => `acct_${newId().replaceAll('-', '')}`;
 const tenant = async (): Promise<string> => (await createTestTenant()).tenantId;
-/** Every row of a tenant in both tables, as text, to prove nothing changed. */
+/** Every row of a tenant, as text, to prove nothing changed. */
 const rowsOf = async (tenantId: string): Promise<string[]> =>
   (
     await sql(
-      `select 'account ' || x::text as r from platform.payment_accounts x
-        where x.tenant_id = $1::uuid
-       union all
-       select 'owner ' || x::text from platform.payment_account_owners x
+      `select x::text as r from platform.payment_accounts x
         where x.tenant_id = $1::uuid order by 1`,
       [tenantId],
     )
   ).map((r) => String(r.r));
-const ownedBy = async (tenantId: string): Promise<string[]> =>
-  (
-    await sql(`select account_id from platform.payment_account_owners where tenant_id = $1::uuid`, [
-      tenantId,
-    ])
-  ).map((r) => String(r.account_id));
+/** The state of every account of a tenant, by account id. */
+const statesOf = async (tenantId: string): Promise<Record<string, unknown>> =>
+  Object.fromEntries(
+    (
+      await sql(
+        `select account_id, state from platform.payment_accounts where tenant_id = $1::uuid`,
+        [tenantId],
+      )
+    ).map((r) => [r.account_id, r.state]),
+  );
+const ownerOf = async (accountId: string): Promise<string | undefined> =>
+  (await pa().payment_account_find(accountId))?.tenantId;
 /** The row of the tenant, which must be there. */
 const get = async (tenantId: string) => {
   const row = await pa().payment_account_get(tenantId);
@@ -121,7 +126,7 @@ describe('the payment account functions, as erp_client', () => {
     );
   });
 
-  it('erp_client gets 42501 on both tables for every verb', async () => {
+  it('erp_client gets 42501 on the table for every verb', async () => {
     const t = await tenant();
     for (const text of [
       'select 1 from platform.payment_accounts',
@@ -130,14 +135,54 @@ describe('the payment account functions, as erp_client', () => {
       'update platform.payment_accounts set state = state',
       'delete from platform.payment_accounts',
       'truncate platform.payment_accounts',
-      'select 1 from platform.payment_account_owners',
-      `insert into platform.payment_account_owners (account_id, tenant_id) values ('x', '${t}')`,
-      'update platform.payment_account_owners set tenant_id = tenant_id',
-      'delete from platform.payment_account_owners',
-      'truncate platform.payment_account_owners',
     ]) {
-      expect(await failure(sql(text, [], 'client')), text).toBe('42501');
+      expect(await failure(sql(text, [], 'client')), text).toBe(REFUSED);
     }
+  });
+
+  it('erp_admin reads and deletes; insert, update of any column and truncate are 42501', async () => {
+    const [t, other] = [await tenant(), await tenant()];
+    const id = acct();
+    await pa().payment_account_put(t, 'stripe', id);
+    const before = await rowsOf(t);
+    for (const text of [
+      `insert into platform.payment_accounts (tenant_id, provider, account_id, state, checked_at)
+       values ('${other}', 'stripe', '${acct()}', 'open', now())`,
+      ...['tenant_id', 'account_id', 'state', 'provider', 'updated_at'].map(
+        (column) => `update platform.payment_accounts set ${column} = ${column}`,
+      ),
+      `update platform.payment_accounts set tenant_id = '${other}' where account_id = '${id}'`,
+      'truncate platform.payment_accounts',
+    ]) {
+      expect(await failure(sql(text, [], 'admin')), text).toBe(REFUSED);
+    }
+    expect(await failure(pa('admin').payment_account_put(other, 'stripe', id))).toBe(
+      'ACCOUNT_TAKEN',
+    );
+    expect(await rowsOf(t)).toEqual(before);
+
+    // The deletion of a tenant: its accounts are gone, and a late event finds nobody.
+    const mine = 'from platform.payment_accounts where tenant_id = $1::uuid';
+    expect(await sql(`select account_id ${mine}`, [t], 'admin')).toEqual([{ account_id: id }]);
+    await sql(`delete ${mine}`, [t], 'admin');
+    expect(await pa().payment_account_find(id)).toBeNull();
+    expect(await pa().payment_account_get(t)).toBeNull();
+  });
+
+  it('the table itself holds no second account of a tenant that is not closed', async () => {
+    const t = await tenant();
+    await pa().payment_account_put(t, 'stripe', acct());
+    const plant = (state: string) =>
+      failure(
+        sql(
+          `insert into platform.payment_accounts (account_id, tenant_id, provider, state, checked_at)
+           values ($1, $2::uuid, 'stripe', $3, now())`,
+          [acct(), t, state],
+        ),
+      );
+    for (const state of ['open', 'ready', 'limited']) expect(await plant(state)).toBe(UNIQUE);
+    for (const _n of [1, 2]) expect(await plant('closed')).toBe('resolved');
+    expect((await get(t)).accounts).toBe(3);
   });
 
   it('put binds an account in state open; get and find answer it and no more than they must', async () => {
@@ -156,13 +201,17 @@ describe('the payment account functions, as erp_client', () => {
     const row = await get(t);
     expect(row).toEqual({ ...put, accounts: 1, askedAt: expect.any(Date) });
     expect(row.askedAt.getTime()).toBeGreaterThanOrEqual(put.checkedAt.getTime());
-    expect(await pa().payment_account_find(id)).toBe(t);
+    expect(await pa().payment_account_find(id)).toEqual({
+      tenantId: t,
+      state: 'open',
+      updatedAt: put.updatedAt,
+    });
     expect(await pa().payment_account_get(other)).toBeNull();
     expect(await pa().payment_account_get(newTenantId())).toBeNull();
 
     // The columns of the raw answers.
     const [found] = await sql('select * from platform_api.payment_account_find($1)', [id]);
-    expect(found).toEqual({ tenant_id: t });
+    expect(found).toEqual({ tenant_id: t, state: 'open', updated_at: expect.any(Date) });
     const [got] = await sql('select * from platform_api.payment_account_get($1)', [t]);
     expect(Object.keys(got ?? {}).sort()).toEqual([
       'account_id',
@@ -177,40 +226,69 @@ describe('the payment account functions, as erp_client', () => {
 
   it('put leaves an account that is not closed as it is, in each state', async () => {
     const t = await tenant();
-    const [id, second] = [acct(), acct()];
+    const id = acct();
     const first = await pa().payment_account_put(t, 'stripe', id);
     expect(await pa().payment_account_put(t, 'stripe', id)).toEqual(first);
+    expect((await get(t)).accounts).toBe(1);
+    let count = 1;
     for (const state of ['open', 'ready', 'limited'] as const) {
       expect(await look(t, id, state)).toBe(true);
       const { accounts: _n, askedAt: _at, ...before } = await get(t);
-      expect(await pa().payment_account_put(t, 'stripe', second), state).toEqual(before);
       expect(before).toMatchObject({ accountId: id, state });
+      const another = acct();
+      expect(await pa().payment_account_put(t, 'stripe', another), state).toEqual(before);
+      // The account that did not win is stored as closed: it was made for this tenant.
+      expect(await pa().payment_account_find(another)).toMatchObject({
+        tenantId: t,
+        state: 'closed',
+      });
+      count += 1;
+      expect(await get(t)).toMatchObject({ ...before, accounts: count });
+      const rows = await rowsOf(t);
+      expect(await failure(pa().payment_account_put(t, 'stripe', another))).toBe('ACCOUNT_TAKEN');
+      expect(await rowsOf(t)).toEqual(rows);
     }
-    // The account that did not win stays this tenant's: it was made for it.
-    expect((await get(t)).accounts).toBe(2);
-    expect(await pa().payment_account_find(second)).toBe(t);
   });
 
-  it('a closed account can be bound again or replaced by the same tenant, and stays its own', async () => {
+  it('a closed account is replaced by another one of the tenant, never opened again, and stays its own', async () => {
     const t = await tenant();
     const [one, two] = [acct(), acct()];
     await pa().payment_account_put(t, 'stripe', one);
     await look(t, one, 'closed');
-    expect(await pa().payment_account_find(one)).toBe(t);
-    expect(await pa().payment_account_put(t, 'stripe', one)).toMatchObject({
-      accountId: one,
-      state: 'open',
-    });
-    expect((await get(t)).accounts).toBe(1);
+    const before = await rowsOf(t);
+    expect(await failure(pa().payment_account_put(t, 'stripe', one))).toBe('ACCOUNT_TAKEN');
+    expect(await rowsOf(t)).toEqual(before);
+    expect(await get(t)).toMatchObject({ accountId: one, state: 'closed', accounts: 1 });
 
-    await look(t, one, 'closed');
     expect(await pa().payment_account_put(t, 'stripe', two)).toMatchObject({
       accountId: two,
       state: 'open',
     });
-    expect((await get(t)).accounts).toBe(2);
-    expect(await pa().payment_account_find(one)).toBe(t);
-    expect(await pa().payment_account_find(two)).toBe(t);
+    expect(await get(t)).toMatchObject({ accountId: two, state: 'open', accounts: 2 });
+    expect(await pa().payment_account_find(one)).toMatchObject({ tenantId: t, state: 'closed' });
+    expect(await pa().payment_account_find(two)).toMatchObject({ tenantId: t, state: 'open' });
+    expect(await rowsOf(t)).toEqual(expect.arrayContaining(before));
+  });
+
+  it('get without an open account answers the one that was closed last', async () => {
+    const t = await tenant();
+    const [first, lost, last] = [acct(), acct(), acct()];
+    await pa().payment_account_put(t, 'stripe', first);
+    // Stored as closed while `first` was open, so it is younger but was closed earlier.
+    await pa().payment_account_put(t, 'stripe', lost);
+    await tick();
+    await look(t, first, 'closed');
+    expect(await get(t)).toMatchObject({ accountId: first, state: 'closed', accounts: 2 });
+    await tick();
+    await pa().payment_account_put(t, 'stripe', last);
+    await look(t, last, 'closed');
+    const row = await get(t);
+    expect(row).toMatchObject({ accountId: last, state: 'closed', accounts: 3 });
+    expect(await pa().payment_account_find(last)).toEqual({
+      tenantId: t,
+      state: 'closed',
+      updatedAt: row.updatedAt,
+    });
   });
 
   it('ACCOUNT_TAKEN for another tenant: a live account, a closed one, a replaced one, one of a closed tenant', async () => {
@@ -227,7 +305,7 @@ describe('the payment account functions, as erp_client', () => {
     await taken(one, 'closed');
     await pa().payment_account_put(a, 'stripe', two);
     await taken(one, 'replaced');
-    expect(await pa().payment_account_find(one)).toBe(a);
+    expect(await ownerOf(one)).toBe(a);
 
     await pa().payment_account_put(c, 'stripe', ofC);
     await sql(
@@ -235,7 +313,7 @@ describe('the payment account functions, as erp_client', () => {
       [c],
     );
     await taken(ofC, 'of a closed tenant');
-    expect(await pa().payment_account_find(ofC)).toBe(c);
+    expect(await ownerOf(ofC)).toBe(c);
 
     // B's own account closed: still none of A's.
     await pa().payment_account_put(b, 'stripe', ofB);
@@ -256,8 +334,8 @@ describe('the payment account functions, as erp_client', () => {
     expect(await rowsOf(closed.tenantId)).toEqual([]);
     expect(await pa().payment_account_find(id)).toBeNull();
 
-    // A tenant closed after it had an account: `put` changes nothing, not even on a `closed`
-    // account of its own, while a late look or disconnect is still stored.
+    // A tenant closed after it had an account: `put` changes nothing, while a late look or
+    // disconnect is still stored.
     const t = await tenant();
     await pa().payment_account_put(t, 'stripe', id);
     await sql(
@@ -274,10 +352,10 @@ describe('the payment account functions, as erp_client', () => {
       }
       expect(await rowsOf(t)).toEqual(before);
     }
-    expect(await pa().payment_account_find(id)).toBe(t);
+    expect(await ownerOf(id)).toBe(t);
   });
 
-  it('the tables refuse a bad provider, account id or state, and nothing is claimed', async () => {
+  it('the table refuses a bad provider, account id or state, and nothing is claimed', async () => {
     const t = await tenant();
     for (const id of ['', 'a'.repeat(101), 'acct-1', 'acct 1', 'acct_1\n', 'acct_é', '%']) {
       expect(await failure(pa().payment_account_put(t, 'stripe', id)), JSON.stringify(id)).toBe(
@@ -296,7 +374,7 @@ describe('the payment account functions, as erp_client', () => {
     expect(await rowsOf(t)).toEqual(before);
   });
 
-  it("set stores a state for the tenant's current account only", async () => {
+  it("set stores a state for the tenant's open account only", async () => {
     const [a, b] = [await tenant(), await tenant()];
     const [old, ofA, ofB] = [acct(), acct(), acct()];
     await pa().payment_account_put(a, 'stripe', old);
@@ -306,11 +384,11 @@ describe('the payment account functions, as erp_client', () => {
     const before = [await rowsOf(a), await rowsOf(b)];
     const { askedAt } = await get(a);
     for (const state of ['ready', 'closed'] as const) {
-      // Another tenant's account, another tenant's id, a replaced account, unknown ids.
+      // Another tenant's account, open or closed, another tenant's id, unknown ids.
       for (const [t, id] of [
         [a, ofB],
         [b, ofA],
-        [a, old],
+        [b, old],
         [a, acct()],
         [newTenantId(), ofA],
         [a, null as never],
@@ -318,6 +396,9 @@ describe('the payment account functions, as erp_client', () => {
         expect(await pa().payment_account_set(t, id, state, askedAt)).toBe(false);
       }
     }
+    // The replaced account is closed for good: it is told so, and nothing changes.
+    expect(await pa().payment_account_set(a, old, 'ready', askedAt)).toBe(false);
+    expect(await pa().payment_account_set(a, old, 'closed', askedAt)).toBe(true);
     expect([await rowsOf(a), await rowsOf(b)]).toEqual(before);
 
     expect(await pa().payment_account_set(a, ofA, 'ready', askedAt)).toBe(true);
@@ -359,37 +440,38 @@ describe('the payment account functions, as erp_client', () => {
     expect(raw?.n).toBe(made.length);
   });
 
-  it('closed wins whatever the time, and only put opens again', async () => {
+  it('closed wins whatever the time, and the row never changes again', async () => {
     const t = await tenant();
-    const id = acct();
-    await pa().payment_account_put(t, 'stripe', id);
-    await tick();
-    const { askedAt } = await get(t);
-    expect(await pa().payment_account_set(t, id, 'ready', askedAt)).toBe(true);
-
     // An old time, a time to come and no time at all.
-    for (const at of [
-      new Date(askedAt.getTime() - HOUR),
-      new Date(Date.now() + HOUR),
-      null as never,
-    ]) {
+    for (const shift of [-HOUR, HOUR, null]) {
+      const id = acct();
+      await pa().payment_account_put(t, 'stripe', id);
+      await tick();
+      const { askedAt } = await get(t);
+      expect(await pa().payment_account_set(t, id, 'ready', askedAt)).toBe(true);
+      const at = shift === null ? (null as never) : new Date(Date.now() + shift);
       expect(await pa().payment_account_set(t, id, 'closed', at)).toBe(true);
       const row = await get(t);
       expect(row.state).toBe('closed');
       expect(row.checkedAt.getTime()).toBeGreaterThanOrEqual(askedAt.getTime());
       expect(row.checkedAt.getTime()).toBeLessThanOrEqual(row.askedAt.getTime());
+      const closed = await rowsOf(t);
       await tick();
       for (const state of ['open', 'ready', 'limited'] as const) {
         expect(await look(t, id, state), state).toBe(false);
       }
-      expect((await get(t)).state).toBe('closed');
-      await pa().payment_account_put(t, 'stripe', id);
-      expect((await get(t)).state).toBe('open');
-    }
+      // Closed again, by a second event: true, and `updated_at` still says when it was closed.
+      expect(await look(t, id, 'closed')).toBe(true);
+      expect(await rowsOf(t)).toEqual(closed);
 
-    // A look begun before the disconnect does not reach the account that was opened again.
-    expect(await pa().payment_account_set(t, id, 'ready', askedAt)).toBe(false);
-    expect(await look(t, id, 'ready')).toBe(true);
+      // A look begun before the disconnect does not reach the account that comes after it.
+      const next = acct();
+      await pa().payment_account_put(t, 'stripe', next);
+      expect(await pa().payment_account_set(t, id, 'ready', askedAt)).toBe(false);
+      expect(await pa().payment_account_set(t, next, 'ready', askedAt)).toBe(false);
+      expect(await look(t, next, 'ready')).toBe(true);
+      expect(await look(t, next, 'closed')).toBe(true);
+    }
   });
 
   it('a time still to come, or none, is not stored with another state', async () => {
@@ -411,7 +493,7 @@ describe('the payment account functions, as erp_client', () => {
       () => failure(pa().payment_account_put(b, 'stripe', id)),
     );
     expect(second).toBe('ACCOUNT_TAKEN');
-    expect(await pa().payment_account_find(id)).toBe(a);
+    expect(await ownerOf(id)).toBe(a);
     expect((await get(a)).accountId).toBe(id);
     expect(await rowsOf(b)).toEqual([]);
 
@@ -423,12 +505,12 @@ describe('the payment account functions, as erp_client', () => {
       );
       expect(outcomes.slice().sort()).toEqual(['ACCOUNT_TAKEN', 'resolved']);
       const [winner, loser] = outcomes[0] === 'resolved' ? [c, d] : [d, c];
-      expect(await pa().payment_account_find(one)).toBe(winner);
+      expect(await ownerOf(one)).toBe(winner);
       expect(await rowsOf(loser)).toEqual([]);
     }
   });
 
-  it('one tenant putting two accounts at once: one account in the row, both answers equal', async () => {
+  it('one tenant putting two accounts at once: one is open, the other closed, both answers equal', async () => {
     const t = await tenant();
     const [one, two] = [acct(), acct()];
     const [first, second] = await meet(
@@ -442,9 +524,9 @@ describe('the payment account functions, as erp_client', () => {
       checkedAt: first[0]?.checked_at,
       updatedAt: first[0]?.updated_at,
     });
-    expect((await ownedBy(t)).sort()).toEqual([one, two].sort());
+    expect(await statesOf(t)).toEqual({ [one]: 'open', [two]: 'closed' });
 
-    // From a closed row, and without a hand on the order.
+    // After a closed account, and without a hand on the order.
     for (let i = 0; i < 10; i += 1) {
       const current = await get(t);
       await pa().payment_account_set(t, current.accountId, 'closed', current.askedAt);
@@ -452,8 +534,22 @@ describe('the payment account functions, as erp_client', () => {
       const [x, y] = await Promise.all(ids.map((id) => pa().payment_account_put(t, 'stripe', id)));
       expect(x).toEqual(y);
       expect(ids).toContain(x?.accountId);
-      expect((await get(t)).accountId).toBe(x?.accountId);
+      expect(await get(t)).toMatchObject({ accountId: x?.accountId, accounts: 2 + 2 * (i + 1) });
+      const states = await statesOf(t);
+      expect(ids.map((id) => states[id]).sort()).toEqual(['closed', 'open']);
+      expect(states[current.accountId]).toBe('closed');
     }
+  });
+
+  it('one tenant putting one account twice at once: one row, open, and both get it', async () => {
+    const t = await tenant();
+    const id = acct();
+    const [, second] = await meet(
+      (c) => c.query(PUT, [t, 'stripe', id]),
+      () => pa().payment_account_put(t, 'stripe', id),
+    );
+    expect(second).toMatchObject({ accountId: id, state: 'open' });
+    expect(await statesOf(t)).toEqual({ [id]: 'open' });
   });
 
   it('a disconnect that meets a put: the put waits, then binds the new account', async () => {
@@ -473,8 +569,28 @@ describe('the payment account functions, as erp_client', () => {
     );
     expect(put).toMatchObject({ accountId: two, state: 'open' });
     // The disconnect of the account that was replaced does not close the new one.
-    expect(await pa().payment_account_set(t, one, 'closed', askedAt)).toBe(false);
+    expect(await pa().payment_account_set(t, one, 'closed', askedAt)).toBe(true);
     expect(await get(t)).toMatchObject({ accountId: two, state: 'open' });
+  });
+
+  it('a disconnect that meets a put of the same account: it stays closed', async () => {
+    const [t, other] = [await tenant(), await tenant()];
+    const one = acct();
+    await pa().payment_account_put(t, 'stripe', one);
+    const { askedAt } = await get(t);
+    const [, put] = await meet(
+      (c) =>
+        c.query('select platform_api.payment_account_set($1::uuid, $2, $3, $4::timestamptz)', [
+          t,
+          one,
+          'closed',
+          askedAt,
+        ]),
+      () => failure(pa().payment_account_put(t, 'stripe', one)),
+    );
+    expect(put).toBe('ACCOUNT_TAKEN');
+    expect(await failure(pa().payment_account_put(other, 'stripe', one))).toBe('ACCOUNT_TAKEN');
+    expect(await statesOf(t)).toEqual({ [one]: 'closed' });
   });
 
   it('a look that meets a disconnect: closed stays, whichever of the two comes first', async () => {

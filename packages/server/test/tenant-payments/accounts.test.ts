@@ -93,7 +93,7 @@ async function connected(state: 'open' | 'ready' | 'limited' = 'open') {
   await connect(db);
   const accountId = madeFor(db)[0] as string;
   if (state !== 'open') {
-    await rig.mock.connect.setAccount(accountId, { cardPayments: true });
+    await rig.mock.connect.setAccount(accountId, { cardPayments: true, payouts: true });
     expect(await refreshAccount(db.tenantId, accountId)).toMatchObject({ state: 'ready' });
   }
   if (state === 'limited') {
@@ -153,7 +153,10 @@ describe('connecting', () => {
     expect(answer).toEqual({ state: 'open', url: expect.stringMatching(/^https:\/\/pages\./) });
     expect(accountOf(answer.url)).toBe(accountId);
     expect(await rowOf(db)).toMatchObject({ accountId, state: 'open', accounts: 1 });
-    expect(await platformApi().payment_account_find(accountId as string)).toBe(db.tenantId);
+    expect(await platformApi().payment_account_find(accountId as string)).toMatchObject({
+      tenantId: db.tenantId,
+      state: 'open',
+    });
 
     const origin = await tenantOrigin(db.tenantId);
     const link = rig.mock.connect.state.links.get(answer.url.split('/').at(-1) as string);
@@ -203,9 +206,60 @@ describe('connecting', () => {
   it('binds one account when two administrators connect at once, and both get its page', async () => {
     const db = await tenant();
     const answers = await Promise.all([connect(db), connect(db, OTHER_ADMIN)]);
-    const bound = (await rowOf(db))?.accountId;
-    expect(madeFor(db)).toContain(bound);
+    const row = await rowOf(db);
+    const bound = row?.accountId;
+    const made = madeFor(db);
+    expect(made).toContain(bound);
     expect(answers.map((a) => accountOf(a.url))).toEqual([bound, bound]);
+    // Every account that was made is known, and one alone is not closed.
+    expect(row?.accounts).toBe(made.length);
+    for (const id of made) {
+      expect(await platformApi().payment_account_find(id)).toMatchObject({
+        tenantId: db.tenantId,
+        state: id === bound ? 'open' : 'closed',
+      });
+    }
+  });
+
+  it('goes on with the open account when a call at the same time stored this one as closed', async () => {
+    const db = await tenant();
+    const api = platformApi();
+    const { report } = alarms();
+    let first = '';
+    const provider = providerWith((real) => ({
+      createAccount: async (i) => {
+        const made = await real.createAccount(i);
+        first = (await real.createAccount({ ...i, key: newId() })).accountId;
+        await api.payment_account_put(db.tenantId, 'stripe', first);
+        await api.payment_account_put(db.tenantId, 'stripe', made.accountId);
+        return made;
+      },
+    }));
+    const answer = await connect(db, ADMIN, { ...at(0), provider, report });
+    expect([answer.state, accountOf(answer.url)]).toEqual(['open', first]);
+    expect(await rowOf(db)).toMatchObject({ accountId: first, state: 'open', accounts: 2 });
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('never opens the account again that was disconnected while Stripe answered', async () => {
+    const db = await tenant();
+    const { report } = alarms();
+    const provider = providerWith((real) => ({
+      createAccount: async (i) => {
+        const made = await real.createAccount(i);
+        await connect(db);
+        await disconnectAccount(db, actor);
+        return made;
+      },
+    }));
+    expect(await refusal(connect(db, ADMIN, { ...at(0), provider, report }))).toBe(
+      'payments_account_changed',
+    );
+    expect(await rowOf(db)).toMatchObject({ accountId: madeFor(db)[0], state: 'closed' });
+    expect(report).not.toHaveBeenCalled();
+    // The next call makes a new one.
+    expect(accountOf((await connect(db)).url)).toBe(madeFor(db)[1]);
+    expect(madeFor(db)).toHaveLength(2);
   });
 
   it('gives the same account after a stop between the answer of Stripe and our commit', async () => {
@@ -275,7 +329,7 @@ describe('connecting', () => {
 
   it('finds an account that was finished at Stripe without any event: ready', async () => {
     const { db, accountId } = await connected();
-    await rig.mock.connect.setAccount(accountId, { cardPayments: true });
+    await rig.mock.connect.setAccount(accountId, { cardPayments: true, payouts: true });
     expect(await stateOf(db)).toBe('open');
     expect(await refusal(connect(db))).toBe('payments_connected');
     expect(await stateOf(db)).toBe('ready');
@@ -375,7 +429,10 @@ describe('access revoked at Stripe', () => {
     expect(madeFor(db)).toHaveLength(2);
     expect(accountOf(answer.url)).toBe(madeFor(db)[1]);
     // The first account stays this tenant's, for its late refunds.
-    expect(await platformApi().payment_account_find(accountId)).toBe(db.tenantId);
+    expect(await platformApi().payment_account_find(accountId)).toMatchObject({
+      tenantId: db.tenantId,
+      state: 'closed',
+    });
   });
 
   it('with the signed event: closed, without an alarm', async () => {
@@ -417,7 +474,7 @@ describe('looking at the account', () => {
   it('onboarding finished: ready', async () => {
     const { db, accountId } = await connected();
     expect(await refreshAccount(db.tenantId, accountId)).toEqual({ state: 'open', revoked: false });
-    await rig.mock.connect.setAccount(accountId, { cardPayments: true });
+    await rig.mock.connect.setAccount(accountId, { cardPayments: true, payouts: true });
     expect(await refreshAccount(db.tenantId, accountId)).toEqual({
       state: 'ready',
       revoked: false,
@@ -431,7 +488,36 @@ describe('looking at the account', () => {
     const answer = await connect(db);
     expect(answer.state).toBe('limited');
     expect(accountOf(answer.url)).toBe(accountId);
+    await rig.mock.connect.setAccount(accountId, { cardPayments: true, payouts: true });
+    expect(await refreshAccount(db.tenantId, accountId)).toMatchObject({ state: 'ready' });
+  });
+
+  it('cards without payouts, or payouts without cards: open, never ready', async () => {
+    const { db, accountId } = await connected();
+    for (const change of [
+      { cardPayments: true, payouts: false },
+      { cardPayments: true, payouts: 'pending' },
+      { cardPayments: false, payouts: true },
+    ]) {
+      await rig.mock.connect.setAccount(accountId, change);
+      expect(await refreshAccount(db.tenantId, accountId)).toMatchObject({ state: 'open' });
+      expect(accountOf((await connect(db)).url)).toBe(accountId);
+      expect(await stateOf(db)).toBe('open');
+    }
     await rig.mock.connect.setAccount(accountId, { cardPayments: true });
+    expect(await refreshAccount(db.tenantId, accountId)).toMatchObject({ state: 'ready' });
+  });
+
+  it('losing payouts turns ready into limited, until Stripe pays out again', async () => {
+    const { db, accountId } = await connected('ready');
+    for (const payouts of [false, 'pending', 'rejected']) {
+      await rig.mock.connect.setAccount(accountId, { payouts });
+      expect(await refreshAccount(db.tenantId, accountId)).toMatchObject({ state: 'limited' });
+      expect(await stateOf(db)).toBe('limited');
+    }
+    const answer = await connect(db);
+    expect([answer.state, accountOf(answer.url)]).toEqual(['limited', accountId]);
+    await rig.mock.connect.setAccount(accountId, { payouts: true });
     expect(await refreshAccount(db.tenantId, accountId)).toMatchObject({ state: 'ready' });
   });
 
@@ -442,6 +528,7 @@ describe('looking at the account', () => {
     const { db, accountId } = await connected(before);
     await rig.mock.connect.setAccount(accountId, {
       cardPayments: true,
+      payouts: true,
       lossesCollector: 'application',
     });
     expect(await refreshAccount(db.tenantId, accountId)).toMatchObject({ state });
@@ -467,7 +554,7 @@ describe('looking at the account', () => {
     });
     const older = refreshAccount(db.tenantId, accountId);
     await holding;
-    await rig.mock.connect.setAccount(accountId, { cardPayments: true });
+    await rig.mock.connect.setAccount(accountId, { cardPayments: true, payouts: true });
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect(await refreshAccount(db.tenantId, accountId)).toMatchObject({ state: 'ready' });
     release();
@@ -523,6 +610,24 @@ describe('disconnecting', () => {
       topic: 'payments.account_disconnected',
       payload: { state: 'closed' },
     });
+  });
+
+  it('is followed by a new account, and the old one still finds its tenant', async () => {
+    const { db, accountId } = await connected('ready');
+    await disconnectAccount(db, actor);
+    const answer = await connect(db);
+    const [, next] = madeFor(db);
+    expect([answer.state, accountOf(answer.url)]).toEqual(['open', next]);
+    expect(await rowOf(db)).toMatchObject({ accountId: next, state: 'open', accounts: 2 });
+    expect(await platformApi().payment_account_find(accountId)).toMatchObject({
+      tenantId: db.tenantId,
+      state: 'closed',
+    });
+    // A late event of the old one asks nobody and touches neither account.
+    rig.sent.length = 0;
+    expect(await refreshAccount(db.tenantId, accountId, { deauthorized: true })).toBeNull();
+    expect(rig.sent).toEqual([]);
+    expect(await rowOf(db)).toMatchObject({ accountId: next, state: 'open' });
   });
 
   it('changes nothing for a tenant without an account', async () => {

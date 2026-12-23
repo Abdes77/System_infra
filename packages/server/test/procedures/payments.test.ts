@@ -251,7 +251,7 @@ describe('connect and disconnect', () => {
     expect(again.data.state).toBe('open');
     expect(again.data.url).not.toBe(first.data.url);
 
-    await rig.mock.connect.setAccount(accountId, { cardPayments: true });
+    await rig.mock.connect.setAccount(accountId, { cardPayments: true, payouts: true });
     const ready = await call(CONNECT, { country: 'SE' }, w);
     expect([ready.status, ready.data.code]).toEqual([409, 'CONFLICT']);
     expect(ready.data.data?.reason).toBe('payments_connected');

@@ -95,7 +95,8 @@ function stateOf(a: ProviderAccount, stored: AccountState, deauthorized: boolean
   // Without the signed event this is never `closed`: with a wrong or changed key of the platform
   // Stripe answers the same for every tenant, and all of them would lose their accounts at once.
   if (a.revoked) return 'limited';
-  if (a.stripeCarriesLosses && a.cardPayments) return 'ready';
+  // Money that is taken but never paid out helps no tenant: both, or it is not ready.
+  if (a.stripeCarriesLosses && a.cardPayments && a.payouts) return 'ready';
   return stored === 'ready' || stored === 'limited' ? 'limited' : 'open';
 }
 
@@ -167,6 +168,24 @@ function accountKey(tenantId: string, accounts: number, now: Date, i: ConnectAcc
   return `acct_${tenantId}_${accounts}_${hour}_${input}`;
 }
 
+/**
+ * What `connect` goes on with when the account Stripe made is stored already as a closed one of
+ * this tenant: a call at the same time got the same account from Stripe (one idempotency key) and
+ * stored it first. Null when it is another tenant's.
+ */
+async function ownClosed(
+  tenantId: string,
+  accountId: string,
+): Promise<{ accountId: string; state: AccountState } | null> {
+  const owner = await platformApi().payment_account_find(accountId);
+  if (owner?.tenantId !== tenantId) return null;
+  const current = await platformApi().payment_account_get(tenantId);
+  if (current === null || current.state === 'closed') {
+    throw new PaymentAccountConflictError('payments_account_changed');
+  }
+  return current;
+}
+
 /** Binds the new account to the tenant and answers the tenant's account as it is afterwards. */
 async function bindAccount(
   db: TenantDb,
@@ -187,6 +206,8 @@ async function bindAccount(
     });
   } catch (error) {
     if (!(error instanceof PlatformApiError && error.code === 'ACCOUNT_TAKEN')) throw error;
+    const own = await ownClosed(db.tenantId, accountId);
+    if (own !== null) return own;
     await alarm('account_taken', report);
     throw refused('payments_provider_refused');
   }
@@ -258,13 +279,17 @@ export async function disconnectAccount(db: TenantDb, actor: Actor): Promise<voi
     validate: async () => {},
     apply: async () => {
       const { accountId, askedAt } = row;
+      // Another account took this one's place meanwhile, and that one is still connected.
+      const now = await platformApi().payment_account_get(tenantId);
+      if (now !== null && now.state !== 'closed' && now.accountId !== accountId) {
+        throw new PaymentAccountConflictError('payments_account_changed');
+      }
       const stored = await platformApi().payment_account_set(
         tenantId,
         accountId,
         'closed',
         askedAt,
       );
-      // Another account took this one's place meanwhile, and that one is still connected.
       if (!stored) throw new PaymentAccountConflictError('payments_account_changed');
     },
     audit: () => ({ state: 'closed' }),

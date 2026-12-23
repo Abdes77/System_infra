@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS9S11",
+    "phase": "review",
+    "attempt": 2,
+    "base": "edde555720e87ef9eb62be4c442bc05f8c440bbe",
+    "issued": false,
+    "issued_at": "2026-12-23T14:13:33Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -110,6 +119,26 @@
     "TWS9S10b": {
       "status": "todo",
       "attempts": 0
+    },
+    "TWS9S11": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "TWS9S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS9S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS9S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS9S15": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -135,5 +164,12 @@
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
   "runner_started_at": "2026-12-23T04:38:35Z",
-  "reason": "the repaired design of part 45 (board order 41, PR 150) needs a new plan before the next step"
+  "last_failure": {
+    "id": "TWS9S11",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"for w in 'Tests changed:' 'Not confirmed:'; do grep -q \"^$w\" autobuild/reports/TWS9S11.md || { echo \"the report lacks the line $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nthe report lacks the line Tests changed:",
+    "log": "autobuild/logs/TWS9S11.build.1.log",
+    "at": "2026-12-23T14:13:33Z"
+  }
 }

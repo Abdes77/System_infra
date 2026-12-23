@@ -157,7 +157,7 @@ export function clearPaymentsEnv(): void {
   setEgressForTests(null);
 }
 
-/** An account that takes cards. */
+/** An account that takes cards and is paid out. */
 export async function readyAccount(rig: PaymentsRig, provider: PaymentProvider): Promise<string> {
   const tenantId = newId();
   const { accountId } = await provider.createAccount({
@@ -167,7 +167,7 @@ export async function readyAccount(rig: PaymentsRig, provider: PaymentProvider):
     country: 'SE',
     key: `acct_${tenantId}`,
   });
-  await rig.mock.connect.setAccount(accountId, { cardPayments: true });
+  await rig.mock.connect.setAccount(accountId, { cardPayments: true, payouts: true });
   return accountId;
 }
 
@@ -216,7 +216,7 @@ export interface PayingTenant {
   accountId: string;
 }
 
-/** Gives the tenant a new account that takes cards, in the place of a closed one or of none. */
+/** Gives the tenant a new account that is ready, in the place of a closed one or of none. */
 export async function giveAccount(rig: PaymentsRig, tenantId: string): Promise<string> {
   const accountId = await readyAccount(rig, paymentProvider() as PaymentProvider);
   const api = platformApi();

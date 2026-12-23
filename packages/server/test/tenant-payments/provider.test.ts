@@ -80,6 +80,7 @@ describe.each(['gate', 'standin'] as const)('the provider through the client %s'
       closed: false,
       revoked: false,
       cardPayments: false,
+      payouts: false,
       stripeCarriesLosses: true,
     });
     expect(await provider().createAccount(input)).toEqual(made);
@@ -94,6 +95,15 @@ describe.each(['gate', 'standin'] as const)('the provider through the client %s'
     });
     await rig.mock.connect.setAccount(made.accountId, { cardPayments: true });
     expect(await provider().readAccount(made.accountId)).toEqual({ ...made, cardPayments: true });
+    // Only `active` counts, for each of the two.
+    for (const payouts of ['pending', 'rejected', 'unsupported', true]) {
+      await rig.mock.connect.setAccount(made.accountId, { payouts });
+      expect(await provider().readAccount(made.accountId)).toEqual({
+        ...made,
+        cardPayments: true,
+        payouts: payouts === true,
+      });
+    }
     // What Stripe says counts, not what was asked for.
     await rig.mock.connect.setAccount(made.accountId, {
       lossesCollector: 'application',
@@ -146,19 +156,41 @@ describe.each(['gate', 'standin'] as const)('the provider through the client %s'
     });
   });
 
-  it('keeps Stripe’s total equal to ours with automatic tax, and leaves out no e-mail as null', async () => {
-    const { input, sessionId } = await paid({ automaticTax: true, email: null });
-    expect(book(sessionId)).toMatchObject({
-      automatic_tax: { enabled: true },
-      customer_email: null,
-    });
-    expect(book(sessionId)?.total_details.amount_tax).toBeGreaterThan(0);
-    expect(await provider().readPayment({ accountId: account, sessionId })).toMatchObject({
-      paymentRef: input.paymentId,
-      amountMinor: 24_950,
-      paid: true,
-    });
-  });
+  it.each([
+    ['SE', true],
+    ['DE', true],
+    ['FR', true],
+    ['SE', false],
+  ] as const)(
+    'Stripe’s total is ours, tax inside every price: %s, Stripe Tax %s',
+    async (country, automaticTax) => {
+      const lines = [
+        { name: 'Chair & table', quantity: 3, unitMinor: 3_333 },
+        { name: 'Lamp', quantity: 1, unitMinor: 1_999 },
+        { name: 'Delivery', quantity: 1, unitMinor: 4_950 },
+      ];
+      const ours = 3 * 3_333 + 1_999 + 4_950;
+      const input = checkoutInput(account, { automaticTax, lines, email: null });
+      const { sessionId } = await provider().openCheckout(input);
+      await rig.mock.connect.paySession(sessionId, { country });
+      const sentLines = rig.mock.connect.state.sessions.get(sessionId).lines as { tax: string }[];
+      expect(sentLines.map((l) => l.tax)).toEqual(['inclusive', 'inclusive', 'inclusive']);
+      expect(book(sessionId)).toMatchObject({
+        automatic_tax: { enabled: automaticTax },
+        customer_details: { address: { country } },
+        // Left out, not sent as an empty text.
+        customer_email: null,
+      });
+      const tax = Number(book(sessionId)?.total_details.amount_tax);
+      if (automaticTax) expect(tax).toBeGreaterThan(0);
+      else expect(tax).toBe(0);
+      expect(await provider().readPayment({ accountId: account, sessionId })).toMatchObject({
+        paymentRef: input.paymentId,
+        amountMinor: ours,
+        paid: true,
+      });
+    },
+  );
 
   it('reads a payment from open to paid', async () => {
     const input = checkoutInput(account);
@@ -359,6 +391,7 @@ describe.each(['gate', 'standin'] as const)('the provider through the client %s'
       closed: false,
       revoked: true,
       cardPayments: false,
+      payouts: false,
       stripeCarriesLosses: false,
     });
     const revoked = { kind: 'refused', code: 'account_revoked' };
@@ -624,6 +657,13 @@ describe('the bytes that are sent', () => {
       cancel_url: input.cancelUrl,
       expires_at: String(Math.floor(input.expiresAt.getTime() / 1000)),
     });
+    // Without Stripe Tax the same is sent, but for the switch.
+    const plain = { ...input, paymentId: newId(), automaticTax: false };
+    await provider().openCheckout(plain);
+    const off = (rig.sent.pop()?.body ?? '').replaceAll(plain.paymentId, paymentId);
+    const on = new URLSearchParams(first?.body);
+    on.delete('automatic_tax[enabled]');
+    expect(Object.fromEntries(new URLSearchParams(off))).toEqual(Object.fromEntries(on));
     const refund = rig.sent.find((r) => r.method === 'POST' && r.url === '/v1/refunds');
     expect(refund?.headers['idempotency-key']).toBe(refundId);
 

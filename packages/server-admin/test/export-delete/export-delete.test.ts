@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import type { DbTarget } from '@erp/db';
+import { type DbTarget, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -880,34 +880,26 @@ describe('tenant export and deletion', () => {
       users: [`${unique('a')}@example.test`],
     });
     const account = (owner: string, label: string) => `${label}_${owner.replaceAll('-', '')}`;
-    const own = (owner: string, label: string) =>
-      withConn('migrator', 'platform', (c) =>
-        c.query(
-          `insert into platform.payment_account_owners (account_id, tenant_id)
-           values ($1, $2::uuid)`,
-          [account(owner, label), owner],
-        ),
-      );
-    const current = (owner: string, label: string) =>
+    const plant = (owner: string, label: string, state: string) =>
       withConn('migrator', 'platform', (c) =>
         c.query(
           `insert into platform.payment_accounts
              (tenant_id, provider, account_id, state, checked_at)
-           values ($1::uuid, 'stripe', $2, 'ready', now())`,
-          [owner, account(owner, label)],
+           values ($1::uuid, 'stripe', $2, $3, now())`,
+          [owner, account(owner, label), state],
         ),
       );
-    await own(tenantId, 'old');
-    await own(tenantId, 'new');
-    await current(tenantId, 'new');
-    await own(b.tenantId, 'b');
-    await current(b.tenantId, 'b');
+    const ownerOf = async (owner: string, label: string) =>
+      (await platformApi().payment_account_find(account(owner, label)))?.tenantId ?? null;
+    await plant(tenantId, 'old', 'closed');
+    await plant(tenantId, 'new', 'ready');
+    await plant(b.tenantId, 'old', 'closed');
+    await plant(b.tenantId, 'new', 'ready');
+    for (const label of ['old', 'new']) expect(await ownerOf(tenantId, label)).toBe(tenantId);
     const accountsOfB = () =>
       withConn('migrator', 'platform', (c) =>
         c.query(
           `select x::text as r from platform.payment_accounts x where x.tenant_id = $1::uuid
-           union all
-           select x::text from platform.payment_account_owners x where x.tenant_id = $1::uuid
            order by 1`,
           [b.tenantId],
         ),
@@ -915,13 +907,15 @@ describe('tenant export and deletion', () => {
     const before = await accountsOfB();
     expect(before).toHaveLength(2);
     await deleteTenant(tenantId);
-    for (const table of ['payment_accounts', 'payment_account_owners']) {
-      expect(
-        await platformCount(`platform.${table} where tenant_id = $1::uuid`, tenantId),
-        table,
-      ).toBe(0);
-    }
+    expect(
+      await platformCount('platform.payment_accounts where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    // The ids are free, so the events route ignores a late event of either account.
+    for (const label of ['old', 'new']) {
+      expect(await ownerOf(tenantId, label)).toBeNull();
+      expect(await ownerOf(b.tenantId, label)).toBe(b.tenantId);
+    }
     expect(await accountsOfB()).toEqual(before);
   });
 });

@@ -80,7 +80,10 @@ export interface ProviderAccount {
   closed: boolean;
   /** Stripe no longer lets the platform act on the account. */
   revoked: boolean;
+  /** Stripe lets it take cards. */
   cardPayments: boolean;
+  /** Stripe pays its balance out to the tenant's bank. */
+  payouts: boolean;
   stripeCarriesLosses: boolean;
 }
 
