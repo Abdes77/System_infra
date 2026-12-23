@@ -94,6 +94,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   exchange_rates: { restore: 'restore' },
   // T14K: the country pack applied to each entity goes back with the entities it describes.
   country_pack_entities: { restore: 'restore' },
+  // T18L: the chart of accounts and the ledger settings of each entity are the tenant's data and
+  // configuration; the monthly balances go back with the lines they sum.
+  rt_ledger_account: { restore: 'restore' },
+  ledger_balances: { restore: 'restore' },
+  ledger_settings: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },

@@ -2146,3 +2146,98 @@ export const countryPackEntities = tenantSchema.table(
     check('country_pack_entities_parts_check', sql`jsonb_typeof(${t.parts}) = 'object'`),
   ],
 );
+
+// The ledger of part 18: the chart of accounts, the monthly balances and the settings per legal
+// entity (migrations 1800_ledger_accounts, 1801_ledger_balances, 1803_ledger_settings).
+export const rtLedgerAccount = tenantSchema.table(
+  'rt_ledger_account',
+  {
+    ...systemColumns,
+    number: text('number').notNull(),
+    name: text('name').notNull(),
+    kind: text('kind').notNull(),
+    reportLine: text('report_line').notNull(),
+    sruCode: text('sru_code').notNull().default(''),
+    taxCode: text('tax_code'),
+    active: boolean('active').notNull().default(true),
+    note: text('note'),
+    packId: text('pack_id').notNull(),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_ledger_account_version_min', sql`${t.version} >= 1`),
+    check('rt_ledger_account_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check(
+      'rt_ledger_account_number_check',
+      sql`${t.number} ~ '^[0-9A-Za-z][0-9A-Za-z.\\-]{0,19}$'`,
+    ),
+    check(
+      'rt_ledger_account_kind_check',
+      sql`${t.kind} in ('asset', 'liability', 'equity', 'income', 'expense')`,
+    ),
+    check(
+      'rt_ledger_account_report_line_check',
+      sql`${t.reportLine} ~ '^(bs|pl)\\.[a-z_]+(\\.[a-z_]+)?$'`,
+    ),
+    check(
+      'rt_ledger_account_kind_report_line',
+      sql`not (${t.reportLine} like 'bs.%' and ${t.kind} in ('income', 'expense'))
+        and not (${t.reportLine} like 'pl.%' and ${t.kind} in ('asset', 'liability', 'equity'))`,
+    ),
+    check('rt_ledger_account_sru_code_check', sql`${t.sruCode} ~ '^[0-9]{0,4}$'`),
+    check('rt_ledger_account_pack_id_check', sql`${t.packId} ~ '^[a-z]{2}(-[a-z0-9]{1,8})?$'`),
+    index('rt_ledger_account_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_ledger_account_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    uniqueIndex('rt_ledger_account_number_key')
+      .on(t.tenantId, t.packId, t.number)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
+/** Written only by the posting trigger; `tenant_fn.ledger_balances_guard` refuses the app roles. */
+export const ledgerBalances = tenantSchema.table(
+  'ledger_balances',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    month: date('month').notNull(),
+    debit: bigint('debit', { mode: 'number' }).notNull().default(0),
+    credit: bigint('credit', { mode: 'number' }).notNull().default(0),
+    lines: integer('lines').notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId, t.accountId, t.month] }),
+    check('ledger_balances_month_check', sql`extract(day from ${t.month}) = 1`),
+    check('ledger_balances_debit_check', sql`${t.debit} >= 0`),
+    check('ledger_balances_credit_check', sql`${t.credit} >= 0`),
+    check('ledger_balances_lines_check', sql`${t.lines} >= 0`),
+  ],
+);
+
+export const ledgerSettings = tenantSchema.table(
+  'ledger_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    chart: text('chart').notNull().default(''),
+    accounts: jsonb('accounts').notNull().default(sql`'{}'::jsonb`),
+    autoPost: boolean('auto_post').notNull().default(true),
+    autopostFrom: date('autopost_from'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('ledger_settings_chart_check', sql`${t.chart} ~ '^[a-z0-9_-]{0,20}$'`),
+    check('ledger_settings_accounts_check', sql`jsonb_typeof(${t.accounts}) = 'object'`),
+  ],
+);

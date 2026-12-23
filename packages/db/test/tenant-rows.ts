@@ -319,6 +319,31 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       pack_version: '2026-01-01',
     },
   }),
+  // T18L: the ledger tables (1800, 1801, 1803). Only the owner inserts a balance directly; the app
+  // roles are refused by `tenant_fn.ledger_balances_guard` with 42501.
+  rt_ledger_account: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      number: newId().replace(/-/g, '').slice(-20),
+      name: 'Test account',
+      kind: 'asset',
+      report_line: 'bs.assets.cash',
+      pack_id: 'se',
+    },
+  }),
+  ledger_balances: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      legal_entity_id: newId(),
+      account_id: newId(),
+      month: '2026-01-01',
+      debit: 100,
+      lines: 1,
+    },
+  }),
+  ledger_settings: (tenantId) => ({ row: { tenant_id: tenantId, legal_entity_id: newId() } }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
