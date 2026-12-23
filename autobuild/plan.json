@@ -1,0 +1,2941 @@
+{
+  "version": 1,
+  "project": "erp-final-TUI02",
+  "branch": "claude/final-build-tui02",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "notes": [
+    "FABLE, the one moment: TUI02S16 is of kind integrate, so its last gate answers \"milestone_closed\" and issues nothing. Then, before \"next\": add \"fable\" to models, set the review of TUI02S17 to { \"model\": \"fable\", \"effort\": \"high\" }, run \"node autobuild/ab.mjs replan\". With the account's Fable usage of the week at 70 % or more: leave both as they are and add the line \"| TUI02 | TUI02S17 | independent review of the whole track, done on Opus | <commits> |\" to autobuild/FABLE_OWED.md. The gate of TUI02S18 (tui02-checks fable) refuses a track in which neither happened.",
+    "Until then fable is not in models, so no retry, no third review and no rescue climbs to it. After it a third attempt of TUI02S17 to S19 could; that is accepted.",
+    "Agents that refresh or replan run on opus at high (COORDINATION.md section 13).",
+    "SHELL: before TUI02S15a is issued look whether main has packages/server/src/shell/registry.ts (TUI01 part A). If it has: \"node autobuild/ab.mjs pause\" while TUI02S15 is built, after its gate merge main (CHAIN.md 6b allows another moment when the chain session gave one), pnpm install, commit, \"resume\". If not, or if the chain session said no: go on; the step then writes autobuild/reports/TUI02-shell-moves.md, and the builder of the closing merge makes those moves (its alarm is apps/client/test/access-pages-open.test.tsx).",
+    "GATES: no build step's gate runs the full pnpm verify (CHAIN_C.md, difference 8); tui02-checks report reads the log of the builder's run. The gate of TUI02S18 runs it, with 3,600 s for the gate; the suite's limit of 1,000 s in tools/accept/suites.json stays."
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmjwb5eqU5U5nGdAkVa",
+  "requirements": {
+    "QU02.1": "Organisation-unit field: chosen from the tree and shown by name in lists, records, forms and filters",
+    "QU02.2": "Role editor: which records a role reaches (own, unit, branch, colleagues, linked, condition), in words an admin understands",
+    "QU02.3": "One condition editor with the role variables, usable by TUI04 and TUI05; rules it cannot show are kept unchanged; unfinished ones are never stored wider; the unit default in the field editor",
+    "QU02.4": "Browser test of a branch manager's view; the staff plan tab shows and raises the number of roles per user",
+    "QU02.5": "Field tags in the field editor and tag rules in the role editor, with the key access.tags",
+    "QU02.6": "Named actions per record type (the export switch); a refusal is shown at the role it comes from",
+    "QU02.7": "\"Check access\" of a member: what they may see and do, and which role gives it",
+    "QU02.8": "\"Who can see this?\" on a record, for admins only, with the condition in words",
+    "QU02.9": "Settings, Network: allowed addresses, the warning before locking oneself out, the server's guard as the one that counts",
+    "QU02.10": "Settings, Audit log: filters, pages, export; masked values stay masked in the export",
+    "QU02.11": "Every screen: states, phone, keyboard, screen reader, catalog texts, tokens, refusal by address, nothing given away, browser test, a11y in English and ar-XB, pictures",
+    "QU02.12": "Closing: one independent review of the whole track on Fable, acceptance run, documents"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks, access.viewers covered (a time over 240 s alone is reported, not a stop)",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TUI02S18"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TUI02S18"
+    },
+    {
+      "id": "K6",
+      "name": "First load and navigation",
+      "target": "shell <= 350 kB and at most 3 kB over the reading of main at the merge base of the track (319.73 kB today); navigation p95 <= 150 ms",
+      "how": "pnpm kpi:k6 --gate; pnpm bundle:report with tui02-checks shell in each step that changes what the app loads first",
+      "step": "TUI02S18"
+    },
+    {
+      "id": "KU2a",
+      "name": "Stored rules kept",
+      "target": "100 % of at least 40 stored conditions and 12 whole rules unchanged after opening and saving something else",
+      "how": "cases.ts replayed by packages/builder/test/condition/kept.test.tsx and test/roles-editor/kept-rules.test.tsx, in pnpm test packages/builder",
+      "step": "TUI02S16"
+    },
+    {
+      "id": "KU2b",
+      "name": "Nothing widens while typing",
+      "target": "0 of at least 25 unfinished edits reach the draft",
+      "how": "packages/builder/test/condition/incomplete.test.tsx and test/roles-editor/unfinished.test.tsx, in pnpm test packages/builder",
+      "step": "TUI02S16"
+    },
+    {
+      "id": "KU2c",
+      "name": "Nothing given away",
+      "target": "0 names, counts or hints for a member without the right, on five screens, by address and by call",
+      "how": "e2e/access-closed.spec.ts in the whole pnpm test:e2e",
+      "step": "TUI02S16"
+    },
+    {
+      "id": "KU2d",
+      "name": "Browser time of the track",
+      "target": "the nine spec files of the track and the moved ones together at most 220 s (the moved ones took 182 s before); test:e2e <= 2,400 s, test:a11y <= 600 s",
+      "how": "tui02-checks budget on the JSON report of the gate's own run in S01 (44 s), S09 (140 s), S16 (220 s); tui02-checks seconds in S18",
+      "step": "TUI02S16"
+    },
+    {
+      "id": "KU2e",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings on every new screen in English and ar-XB",
+      "how": "e2e/a11y/access.spec.ts in the whole pnpm test:e2e and in test:a11y",
+      "step": "TUI02S18"
+    },
+    {
+      "id": "KU2f",
+      "name": "A branch rule in few acts",
+      "target": "at most 3 acts from an open role to \"my units and the units below\"",
+      "how": "asserted in e2e/access-scopes.spec.ts",
+      "step": "TUI02S09"
+    },
+    {
+      "id": "KU2g",
+      "name": "Time of \"Who can see this?\"",
+      "target": "p95 of 20 calls <= 2 s for 20 members with 5 roles, reported",
+      "how": "tools/perf/access-viewers.ts in the gate of S10, again by the builder of S18; rows in docs/KPI_LOG.md",
+      "step": "TUI02S10"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Ground: room in the browser suite, the condition editor"
+    },
+    {
+      "id": "M2",
+      "title": "In the builder and in records: units, reaches, tags, named actions"
+    },
+    {
+      "id": "M3",
+      "title": "Asking and settings: check access, who can see this, network, audit log, staff plan tab"
+    },
+    {
+      "id": "M4",
+      "title": "Independent review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TUI02S01",
+      "title": "Room in the browser suite: a workspace that has the keys, moved tests, pictures",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Seed, moved tests and one helper follow exemplars in the same files, so sonnet at medium; the gate compares titles and assertions with main and adds up the seconds, and an opus review reads the rest.",
+      "depends_on": [],
+      "covers": [
+        "QU02.4",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S01 'Browser seconds:'",
+        "node autobuild/steps/tui02-checks.mjs moved",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm seed && pnpm seed",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/seed",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; rm -f .tmp/TUI02S01-e2e.json; PICTURES_DIR=.tmp/gate-pictures PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/TUI02S01-e2e.json pnpm test:e2e --reporter=list,json e2e/org-units.spec.ts e2e/a11y/org-units.spec.ts e2e/members.spec.ts e2e/skeleton.spec.ts",
+          "timeout_s": 1200
+        },
+        "node autobuild/steps/tui02-checks.mjs budget .tmp/TUI02S01-e2e.json 44 e2e/org-units.spec.ts e2e/a11y/org-units.spec.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages"
+      ]
+    },
+    {
+      "id": "TUI02S02a",
+      "title": "Conditions: types, stored and unfinished cases, and the tests (tests only)",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The judgment is in the cases: what a stored rule means on screen and which edit is unfinished; opus at high writes them once (PLANNING.md 5.2), sonnet then builds against them, and an opus review checks each expectation against the engine.",
+      "depends_on": [
+        "TUI02S01"
+      ],
+      "covers": [
+        "QU02.3"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs lines TUI02S02a 'Settled:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder/test/condition/cases.test.ts packages/config/test/access-rules.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "test \"$(pnpm exec vitest list packages/builder/test/condition | grep -c ' > ')\" -ge 150",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages/server",
+        "packages/runtime",
+        "packages/blocks"
+      ]
+    },
+    {
+      "id": "TUI02S02b",
+      "title": "Conditions: lines, words and the safety rule, as pure functions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions in one package against a written interface and protected tests, so sonnet at medium; the opus review stays because three tracks stand on them.",
+      "depends_on": [
+        "TUI02S02a"
+      ],
+      "covers": [
+        "QU02.3"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S02b",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder/test/condition packages/builder/test/forms packages/builder/test/roles-editor",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages/server",
+        "packages/runtime",
+        "packages/blocks",
+        "packages/config",
+        "packages/builder/src/condition/types.ts",
+        "packages/builder/test/condition/cases.ts",
+        "packages/builder/test/condition/cases.test.ts",
+        "packages/builder/test/condition/model.test.ts",
+        "packages/builder/test/condition/words.test.ts",
+        "packages/builder/test/condition/entries.test.ts"
+      ]
+    },
+    {
+      "id": "TUI02S03",
+      "title": "The condition editor: one component for roles, workflows and rules",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package against a written interface with its cases finished, so sonnet at medium; the replay of every stored and unfinished condition and an opus review catch a wrong hand-over.",
+      "depends_on": [
+        "TUI02S02b"
+      ],
+      "covers": [
+        "QU02.3",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S03",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages/server",
+        "packages/runtime",
+        "packages/blocks/src",
+        "packages/builder/test/forms/expr-editor.test.tsx",
+        "packages/builder/test/forms/settings-form.test.tsx",
+        "packages/builder/src/condition/types.ts",
+        "packages/builder/test/condition/cases.ts",
+        "packages/builder/test/condition/cases.test.ts",
+        "packages/builder/test/condition/model.test.ts",
+        "packages/builder/test/condition/words.test.ts",
+        "packages/builder/test/condition/entries.test.ts"
+      ]
+    },
+    {
+      "id": "TUI02S04a",
+      "title": "The unit lookup: one request for every unit field on screen",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new lookup through blocks and runtime with caching, tenant keys and the device copy in play, so opus at high across packages; its tests prove it without a widget.",
+      "depends_on": [
+        "TUI02S01"
+      ],
+      "covers": [
+        "QU02.1"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S04a",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/blocks/test/units.test.ts packages/blocks/test/contract packages/runtime/test/data packages/runtime/test/device",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 0.5",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages/server",
+        "packages/api-contract",
+        "packages/builder"
+      ]
+    },
+    {
+      "id": "TUI02S04b",
+      "title": "The unit field in the app: choose a unit, show its name, filter by it",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Three widgets in one package after the exemplar UserPicker, every state named, so sonnet at medium; opus reviews.",
+      "depends_on": [
+        "TUI02S04a"
+      ],
+      "covers": [
+        "QU02.1",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S04b 'Browser seconds:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/blocks",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/blocks-form.spec.ts e2e/blocks-list.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures unit-field unit-filter",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 1",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages/server",
+        "packages/api-contract",
+        "packages/builder",
+        "packages/runtime/src"
+      ]
+    },
+    {
+      "id": "TUI02S05",
+      "title": "Feature key access.tags: tags and tag rules change only where the plan has them",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Server gate of a permission feature in config, server and a frozen contract clause, so opus at high; an independent opus review reads the contract change, and the fable review of TUI02S17 names this step first.",
+      "depends_on": [
+        "TUI02S01"
+      ],
+      "covers": [
+        "QU02.5"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S05",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config packages/api-contract packages/server/test/procedures/builder-access-tags.test.ts packages/server/test/procedures/builder-access-rules.test.ts packages/server/test/procedures/access-t12d-flow.test.ts packages/server/test/procedures/access-explain.test.ts packages/server/test/permissions packages/server/test/isolation/access-explain.test.ts packages/server/test/ai/builder-help.test.ts packages/server/test/billing tools/seed",
+          "timeout_s": 1800
+        },
+        "node tools/checks/frozen.mjs",
+        "grep -q 'access.tags' docs/contracts/configuration.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages/builder",
+        "packages/blocks",
+        "packages/runtime"
+      ]
+    },
+    {
+      "id": "TUI02S06",
+      "title": "Field editor: the unit field with its default, and tags",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One form in one package against its own exemplar with the cases named, so sonnet at medium; opus reviews the round trip and the sentences.",
+      "depends_on": [
+        "TUI02S04b",
+        "TUI02S05"
+      ],
+      "covers": [
+        "QU02.3",
+        "QU02.5",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S06 'Browser seconds:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder/test/schema-editor",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/builder-schema.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures field-editor-unit field-editor-tags",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "apps",
+        "packages/blocks",
+        "packages/runtime"
+      ]
+    },
+    {
+      "id": "TUI02S07a",
+      "title": "Role editor: a rule goes in and out unchanged, and an unfinished condition holds publishing",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The exact round trip of rights and a defect repaired by cause in state shared between editor, draft and publishing: judgment that tests only prove afterwards, so opus at high; opus reviews and the fable review covers it.",
+      "depends_on": [
+        "TUI02S03"
+      ],
+      "covers": [
+        "QU02.2",
+        "QU02.3"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S07a 'Changed tests:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/builder-roles.spec.ts e2e/builder-many-roles.spec.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/blocks",
+        "packages/runtime",
+        "apps",
+        "packages/builder/src/condition/types.ts",
+        "packages/builder/test/condition/cases.ts",
+        "packages/builder/test/condition/cases.test.ts",
+        "packages/builder/test/condition/model.test.ts",
+        "packages/builder/test/condition/words.test.ts",
+        "packages/builder/test/condition/entries.test.ts"
+      ]
+    },
+    {
+      "id": "TUI02S07b",
+      "title": "Role editor: which records a role reaches, in words",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Choices, words and layout in one package over finished functions whose tests are protected, so sonnet at medium; opus reviews.",
+      "depends_on": [
+        "TUI02S04b",
+        "TUI02S07a"
+      ],
+      "covers": [
+        "QU02.2",
+        "QU02.3",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S07b 'Browser seconds:' 'Changed tests:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/builder-roles.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures role-reach role-condition role-condition-kept",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/blocks",
+        "packages/runtime",
+        "apps",
+        "packages/builder/src/condition/types.ts",
+        "packages/builder/test/condition/cases.ts",
+        "packages/builder/test/condition/cases.test.ts",
+        "packages/builder/test/condition/model.test.ts",
+        "packages/builder/test/condition/words.test.ts",
+        "packages/builder/test/condition/entries.test.ts",
+        "packages/builder/src/roles-editor/reach.ts",
+        "packages/builder/test/roles-editor/reach.test.ts",
+        "packages/builder/test/roles-editor/unfinished.test.tsx",
+        "packages/builder/test/roles-editor/kept-rules.test.tsx"
+      ]
+    },
+    {
+      "id": "TUI02S08a",
+      "title": "Role editor: tag rules and named actions, the export switch first",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two panels in one package, compared case by case with the functions of the engine and with the round trip protected, so sonnet at medium; opus reviews.",
+      "depends_on": [
+        "TUI02S05",
+        "TUI02S06",
+        "TUI02S07b"
+      ],
+      "covers": [
+        "QU02.5",
+        "QU02.6",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S08a 'Browser seconds:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/builder-many-roles.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures role-tags role-export",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/blocks",
+        "packages/runtime",
+        "apps",
+        "packages/builder/src/condition/types.ts",
+        "packages/builder/test/condition/cases.ts",
+        "packages/builder/test/condition/cases.test.ts",
+        "packages/builder/test/condition/model.test.ts",
+        "packages/builder/test/condition/words.test.ts",
+        "packages/builder/test/condition/entries.test.ts",
+        "packages/builder/src/roles-editor/reach.ts",
+        "packages/builder/test/roles-editor/reach.test.ts",
+        "packages/builder/test/roles-editor/unfinished.test.tsx",
+        "packages/builder/test/roles-editor/kept-rules.test.tsx"
+      ]
+    },
+    {
+      "id": "TUI02S08b",
+      "title": "A refusal is said where it comes from: roles, versions, members, export and PDF",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One rule, a refusal is said where it comes from, in the builder store, the version history, the members page, the list and the runtime, so opus at high across packages; opus reviews.",
+      "depends_on": [
+        "TUI02S08a"
+      ],
+      "covers": [
+        "QU02.6",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S08b 'Browser seconds:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder packages/blocks/test/list packages/runtime apps/client/test/members-refusals.test.tsx apps/client/test/page-data-chunks.test.tsx",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/members.spec.ts e2e/builder-roles.spec.ts e2e/extras/pdf.spec.ts e2e/extras/csv.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures role-refusal member-roles-refusal",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 1.5",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "apps/client/src/router.tsx",
+        "apps/admin",
+        "packages/blocks/src/blocks/detail",
+        "packages/blocks/src/blocks/calendar",
+        "packages/builder/src/condition/types.ts",
+        "packages/builder/test/condition/cases.ts",
+        "packages/builder/test/condition/cases.test.ts",
+        "packages/builder/test/condition/model.test.ts",
+        "packages/builder/test/condition/words.test.ts",
+        "packages/builder/test/condition/entries.test.ts",
+        "packages/builder/src/roles-editor/reach.ts",
+        "packages/builder/test/roles-editor/reach.test.ts",
+        "packages/builder/test/roles-editor/unfinished.test.tsx",
+        "packages/builder/test/roles-editor/kept-rules.test.tsx"
+      ]
+    },
+    {
+      "id": "TUI02S09",
+      "title": "A branch manager sees their branch: the browser test, and the seams of the builder part",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins the builder part across three packages and proves the branch manager's view end to end; needs judgment over the combined diff, so opus at high with an opus review.",
+      "depends_on": [
+        "TUI02S08b"
+      ],
+      "covers": [
+        "QU02.1",
+        "QU02.2",
+        "QU02.3",
+        "QU02.4",
+        "QU02.5",
+        "QU02.6",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S09 'Acts:' 'Browser seconds:' 'Seams repaired:' 'Review items:' 'Plan changes needed:'",
+        "grep -q 'toBeLessThanOrEqual(3)' e2e/access-scopes.spec.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder packages/blocks packages/runtime",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; rm -f .tmp/TUI02S09-e2e.json; PICTURES_DIR=.tmp/gate-pictures PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/TUI02S09-e2e.json pnpm test:e2e --reporter=list,json e2e/access-scopes.spec.ts e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/org-units.spec.ts e2e/a11y/org-units.spec.ts",
+          "timeout_s": 1800
+        },
+        "node autobuild/steps/tui02-checks.mjs budget .tmp/TUI02S09-e2e.json 140 e2e/access-scopes.spec.ts e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/org-units.spec.ts e2e/a11y/org-units.spec.ts",
+        "node autobuild/steps/tui02-checks.mjs pictures unit-field unit-filter field-editor-unit field-editor-tags role-reach role-condition role-condition-kept role-tags role-export role-refusal member-roles-refusal",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 2",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src"
+      ]
+    },
+    {
+      "id": "TUI02S10",
+      "title": "Server: who can see a record, and which role gives a right in the workspace",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new tenant procedure that answers who may see a record, on the permission engine, so opus at high; an opus review now, and the one fable review of the track (TUI02S17) reads these files first, before the merge (COORDINATION.md section 13, item 1).",
+      "depends_on": [
+        "TUI02S01"
+      ],
+      "covers": [
+        "QU02.7",
+        "QU02.8"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S10 'Viewers page:' 'Engine changed:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract packages/server/test/procedures/access-viewers.test.ts packages/server/test/procedures/access-explain.test.ts packages/server/test/isolation/access-viewers.test.ts packages/server/test/isolation/access-explain.test.ts packages/server/test/procedures/access-t12d-flow.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage packages/permissions",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KPI_STEP=TUI02S10 pnpm exec tsx --tsconfig tsconfig.base.json tools/perf/access-viewers.ts",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/tui02-checks.mjs kpi TUI02S10 KU2g",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages/builder",
+        "packages/blocks",
+        "packages/runtime"
+      ]
+    },
+    {
+      "id": "TUI02S11",
+      "title": "Page \"Check access\": what a member may see and do, and which role gives it",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page in one app against exemplar pages, every answer and its words listed in the brief, so sonnet at medium; opus reviews what the page says about null and hidden things.",
+      "depends_on": [
+        "TUI02S03",
+        "TUI02S08b",
+        "TUI02S10"
+      ],
+      "covers": [
+        "QU02.7",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S11 'Browser seconds:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/access-explain.spec.ts e2e/a11y/access.spec.ts e2e/members.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures check-access check-access-record",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 2.5",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/blocks",
+        "packages/runtime",
+        "apps/admin"
+      ]
+    },
+    {
+      "id": "TUI02S12a",
+      "title": "\"Who can see this?\": the list of people for one record",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A list on an existing page of one app after the exemplar \"Load more\", so sonnet at medium; opus reviews what it says of people.",
+      "depends_on": [
+        "TUI02S11"
+      ],
+      "covers": [
+        "QU02.8",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S12a 'Browser seconds:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/access-explain.spec.ts e2e/a11y/access.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures who-can-see",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 2.5",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/builder",
+        "apps/admin"
+      ]
+    },
+    {
+      "id": "TUI02S12b",
+      "title": "The button \"Who can see this?\" on a record",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An optional way from a block through the runtime to a page of the app that must stay absent for everyone else, so opus at high across packages; opus reviews.",
+      "depends_on": [
+        "TUI02S12a"
+      ],
+      "covers": [
+        "QU02.8",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S12b 'Browser seconds:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/blocks packages/runtime apps/client/test packages/builder/test/preview",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures record-button",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 2.7",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "apps/admin",
+        "packages/builder/src"
+      ]
+    },
+    {
+      "id": "TUI02S13",
+      "title": "Settings, Network: allowed addresses and the warning before locking oneself out",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One settings page against an exemplar with every refusal of the untouched server listed, so sonnet at medium; opus reviews.",
+      "depends_on": [
+        "TUI02S04b"
+      ],
+      "covers": [
+        "QU02.9",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S13 'Browser seconds:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/network.spec.ts e2e/a11y/access.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures network network-warning network-refused",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 3",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/builder",
+        "apps/admin"
+      ]
+    },
+    {
+      "id": "TUI02S14",
+      "title": "Settings, Audit log: filters, pages, export",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One list page against an exemplar, the server unchanged and every state named, so sonnet at medium; opus reviews what the details show.",
+      "depends_on": [
+        "TUI02S04b"
+      ],
+      "covers": [
+        "QU02.10",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S14 'Browser seconds:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/audit-log.spec.ts e2e/a11y/access.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures audit-log audit-log-export audit-log-empty",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 3",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/builder",
+        "apps/admin"
+      ]
+    },
+    {
+      "id": "TUI02S15",
+      "title": "Staff app: the number of roles per user on the plan tab",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One row on one staff page with component, browser and a11y checks of its own, so sonnet at medium without a review; TUI02S16 (opus) reads its diff in full (PLANNING.md 7, one review for small steps).",
+      "depends_on": [
+        "TUI02S01"
+      ],
+      "covers": [
+        "QU02.4",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S15",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/admin/test packages/config",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/admin/overrides.spec.ts e2e/a11y/admin.spec.ts",
+          "timeout_s": 1500
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures plan-roles-per-user",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/builder",
+        "apps/client"
+      ]
+    },
+    {
+      "id": "TUI02S15a",
+      "title": "The pages in the shell: joined to TUI01's registry, or ready to be",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins three pages to a shell that another track is changing, on server and client, and must leave no page that opens for nobody in either case, so opus at high across packages; opus reviews.",
+      "depends_on": [
+        "TUI02S12b",
+        "TUI02S13",
+        "TUI02S14"
+      ],
+      "covers": [
+        "QU02.7",
+        "QU02.9",
+        "QU02.10",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S15a 'Case:' 'Moves:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test/access-pages-open.test.tsx apps/client/test/page-data-chunks.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "if [ -f packages/server/src/shell/registry.ts ]; then pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/shell && ! grep -rnE 'TUI01:' apps/client/src/router.tsx apps/client/src/views/shell.tsx && grep -q \"'network'\" packages/server/src/procedures/signin.ts && grep -q \"'audit-log'\" packages/server/src/procedures/audit.ts; else test -s autobuild/reports/TUI02-shell-moves.md; fi",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=.tmp/gate-pictures pnpm test:e2e e2e/access-explain.spec.ts e2e/network.spec.ts e2e/audit-log.spec.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src/access-explain.ts",
+        "packages/server/src/activity",
+        "packages/server/src/adapters",
+        "packages/server/src/ai",
+        "packages/server/src/ai-limit.ts",
+        "packages/server/src/app.ts",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/binding",
+        "packages/server/src/branding.ts",
+        "packages/server/src/comments",
+        "packages/server/src/config-edit-rules.ts",
+        "packages/server/src/connectors",
+        "packages/server/src/context.ts",
+        "packages/server/src/cron.ts",
+        "packages/server/src/custom-domains.ts",
+        "packages/server/src/datasources",
+        "packages/server/src/delegation.ts",
+        "packages/server/src/design.ts",
+        "packages/server/src/device",
+        "packages/server/src/domain-events.ts",
+        "packages/server/src/domain-rules.ts",
+        "packages/server/src/domain.ts",
+        "packages/server/src/email",
+        "packages/server/src/emails",
+        "packages/server/src/feed",
+        "packages/server/src/files",
+        "packages/server/src/health",
+        "packages/server/src/import-schedules",
+        "packages/server/src/imports",
+        "packages/server/src/inbox",
+        "packages/server/src/index.ts",
+        "packages/server/src/jobs",
+        "packages/server/src/knowledge",
+        "packages/server/src/limits",
+        "packages/server/src/middleware",
+        "packages/server/src/money",
+        "packages/server/src/network-policy.ts",
+        "packages/server/src/network.ts",
+        "packages/server/src/notifications",
+        "packages/server/src/offline",
+        "packages/server/src/packs",
+        "packages/server/src/portal",
+        "packages/server/src/print",
+        "packages/server/src/procedures/access.ts",
+        "packages/server/src/procedures/ai-builder.ts",
+        "packages/server/src/procedures/ai.ts",
+        "packages/server/src/procedures/approvals.ts",
+        "packages/server/src/procedures/base.ts",
+        "packages/server/src/procedures/billing.ts",
+        "packages/server/src/procedures/branding.ts",
+        "packages/server/src/procedures/builder.ts",
+        "packages/server/src/procedures/changes.ts",
+        "packages/server/src/procedures/comments.ts",
+        "packages/server/src/procedures/config.ts",
+        "packages/server/src/procedures/connections.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/data-sources.ts",
+        "packages/server/src/procedures/design.ts",
+        "packages/server/src/procedures/device.ts",
+        "packages/server/src/procedures/domains.ts",
+        "packages/server/src/procedures/email.ts",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/formulas.ts",
+        "packages/server/src/procedures/import-schedules.ts",
+        "packages/server/src/procedures/inbox.ts",
+        "packages/server/src/procedures/index.ts",
+        "packages/server/src/procedures/knowledge.ts",
+        "packages/server/src/procedures/limits.ts",
+        "packages/server/src/procedures/me.ts",
+        "packages/server/src/procedures/members.ts",
+        "packages/server/src/procedures/money.ts",
+        "packages/server/src/procedures/notifications.ts",
+        "packages/server/src/procedures/offline.ts",
+        "packages/server/src/procedures/org.ts",
+        "packages/server/src/procedures/people.ts",
+        "packages/server/src/procedures/portal-domains.ts",
+        "packages/server/src/procedures/portal-settings.ts",
+        "packages/server/src/procedures/portal-users.ts",
+        "packages/server/src/procedures/preview-guard.ts",
+        "packages/server/src/procedures/print.ts",
+        "packages/server/src/procedures/push.ts",
+        "packages/server/src/procedures/records-unique.ts",
+        "packages/server/src/procedures/records.ts",
+        "packages/server/src/procedures/reports.ts",
+        "packages/server/src/procedures/schedule.ts",
+        "packages/server/src/procedures/search.ts",
+        "packages/server/src/procedures/settings.ts",
+        "packages/server/src/procedures/signin-network.ts",
+        "packages/server/src/procedures/signin-shared.ts",
+        "packages/server/src/procedures/signup.ts",
+        "packages/server/src/procedures/staff-access.ts",
+        "packages/server/src/procedures/tenants.ts",
+        "packages/server/src/procedures/workflow-hooks.ts",
+        "packages/server/src/procedures/workflows.ts",
+        "packages/server/src/provision.ts",
+        "packages/server/src/reports",
+        "packages/server/src/routes",
+        "packages/server/src/schedule",
+        "packages/server/src/settings-module",
+        "packages/server/src/shell",
+        "packages/server/src/shutdown.ts",
+        "packages/server/src/sql-like.ts",
+        "packages/server/src/staff-access.ts",
+        "packages/server/src/tenant-admins.ts",
+        "packages/server/src/testing.ts",
+        "packages/server/src/totals",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/src/usage.ts",
+        "packages/server/src/workflows",
+        "packages/api-contract/src",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/builder",
+        "apps/admin"
+      ]
+    },
+    {
+      "id": "TUI02S16",
+      "title": "All pages together: nothing given away, and the seams of the second half",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Proves across five screens that nothing is given away, reviews TUI02S15 and repairs the seams of seven steps under the whole browser suite, so opus at high with an opus review.",
+      "depends_on": [
+        "TUI02S09",
+        "TUI02S15",
+        "TUI02S15a"
+      ],
+      "covers": [
+        "QU02.4",
+        "QU02.7",
+        "QU02.8",
+        "QU02.9",
+        "QU02.10",
+        "QU02.11"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S16 'Browser seconds:' 'Seams repaired:' 'Review items:' 'Plan changes needed: fable for TUI02S17'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder packages/blocks packages/runtime apps/client/test apps/admin/test packages/server/test/procedures/access-viewers.test.ts packages/server/test/procedures/access-explain.test.ts packages/server/test/isolation/access-viewers.test.ts packages/server/test/isolation/access-explain.test.ts packages/server/test/procedures/builder-access-tags.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; rm -f .tmp/TUI02S16-e2e.json; PICTURES_DIR=autobuild/reports/TUI02-screens PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/TUI02S16-e2e.json pnpm test:e2e --reporter=list,json",
+          "timeout_s": 3600
+        },
+        "node autobuild/steps/tui02-checks.mjs budget .tmp/TUI02S16-e2e.json 220 e2e/access-rules.spec.ts e2e/access-scopes.spec.ts e2e/access-explain.spec.ts e2e/access-closed.spec.ts e2e/network.spec.ts e2e/audit-log.spec.ts e2e/a11y/access.spec.ts e2e/org-units.spec.ts e2e/a11y/org-units.spec.ts",
+        "node autobuild/steps/tui02-checks.mjs pictures all --stored",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 3",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "packages/server/src/activity",
+        "packages/server/src/adapters",
+        "packages/server/src/ai",
+        "packages/server/src/ai-limit.ts",
+        "packages/server/src/app.ts",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/binding",
+        "packages/server/src/branding.ts",
+        "packages/server/src/comments",
+        "packages/server/src/connectors",
+        "packages/server/src/context.ts",
+        "packages/server/src/cron.ts",
+        "packages/server/src/custom-domains.ts",
+        "packages/server/src/datasources",
+        "packages/server/src/delegation.ts",
+        "packages/server/src/design.ts",
+        "packages/server/src/device",
+        "packages/server/src/domain-events.ts",
+        "packages/server/src/domain-rules.ts",
+        "packages/server/src/domain.ts",
+        "packages/server/src/email",
+        "packages/server/src/emails",
+        "packages/server/src/feed",
+        "packages/server/src/files",
+        "packages/server/src/health",
+        "packages/server/src/import-schedules",
+        "packages/server/src/imports",
+        "packages/server/src/inbox",
+        "packages/server/src/index.ts",
+        "packages/server/src/jobs",
+        "packages/server/src/knowledge",
+        "packages/server/src/limits",
+        "packages/server/src/middleware",
+        "packages/server/src/money",
+        "packages/server/src/network-policy.ts",
+        "packages/server/src/network.ts",
+        "packages/server/src/notifications",
+        "packages/server/src/offline",
+        "packages/server/src/packs",
+        "packages/server/src/portal",
+        "packages/server/src/print",
+        "packages/server/src/procedures/ai-builder.ts",
+        "packages/server/src/procedures/ai.ts",
+        "packages/server/src/procedures/approvals.ts",
+        "packages/server/src/procedures/base.ts",
+        "packages/server/src/procedures/billing.ts",
+        "packages/server/src/procedures/branding.ts",
+        "packages/server/src/procedures/builder.ts",
+        "packages/server/src/procedures/changes.ts",
+        "packages/server/src/procedures/comments.ts",
+        "packages/server/src/procedures/config.ts",
+        "packages/server/src/procedures/connections.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/data-sources.ts",
+        "packages/server/src/procedures/design.ts",
+        "packages/server/src/procedures/device.ts",
+        "packages/server/src/procedures/domains.ts",
+        "packages/server/src/procedures/email.ts",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/formulas.ts",
+        "packages/server/src/procedures/import-schedules.ts",
+        "packages/server/src/procedures/inbox.ts",
+        "packages/server/src/procedures/index.ts",
+        "packages/server/src/procedures/knowledge.ts",
+        "packages/server/src/procedures/limits.ts",
+        "packages/server/src/procedures/me.ts",
+        "packages/server/src/procedures/members.ts",
+        "packages/server/src/procedures/money.ts",
+        "packages/server/src/procedures/notifications.ts",
+        "packages/server/src/procedures/offline.ts",
+        "packages/server/src/procedures/org.ts",
+        "packages/server/src/procedures/people.ts",
+        "packages/server/src/procedures/portal-domains.ts",
+        "packages/server/src/procedures/portal-settings.ts",
+        "packages/server/src/procedures/portal-users.ts",
+        "packages/server/src/procedures/preview-guard.ts",
+        "packages/server/src/procedures/print.ts",
+        "packages/server/src/procedures/push.ts",
+        "packages/server/src/procedures/records-unique.ts",
+        "packages/server/src/procedures/records.ts",
+        "packages/server/src/procedures/reports.ts",
+        "packages/server/src/procedures/schedule.ts",
+        "packages/server/src/procedures/search.ts",
+        "packages/server/src/procedures/settings.ts",
+        "packages/server/src/procedures/signin-network.ts",
+        "packages/server/src/procedures/signin-shared.ts",
+        "packages/server/src/procedures/signup.ts",
+        "packages/server/src/procedures/staff-access.ts",
+        "packages/server/src/procedures/tenants.ts",
+        "packages/server/src/procedures/workflow-hooks.ts",
+        "packages/server/src/procedures/workflows.ts",
+        "packages/server/src/provision.ts",
+        "packages/server/src/reports",
+        "packages/server/src/routes",
+        "packages/server/src/schedule",
+        "packages/server/src/settings-module",
+        "packages/server/src/shell",
+        "packages/server/src/shutdown.ts",
+        "packages/server/src/sql-like.ts",
+        "packages/server/src/staff-access.ts",
+        "packages/server/src/tenant-admins.ts",
+        "packages/server/src/testing.ts",
+        "packages/server/src/totals",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/src/usage.ts",
+        "packages/server/src/workflows",
+        "packages/api-contract/src/contract/ai-builder.ts",
+        "packages/api-contract/src/contract/ai.ts",
+        "packages/api-contract/src/contract/approvals.ts",
+        "packages/api-contract/src/contract/audit.ts",
+        "packages/api-contract/src/contract/billing.ts",
+        "packages/api-contract/src/contract/branding.ts",
+        "packages/api-contract/src/contract/builder.ts",
+        "packages/api-contract/src/contract/changes.ts",
+        "packages/api-contract/src/contract/comments.ts",
+        "packages/api-contract/src/contract/config.ts",
+        "packages/api-contract/src/contract/connections.ts",
+        "packages/api-contract/src/contract/data-sources.ts",
+        "packages/api-contract/src/contract/design.ts",
+        "packages/api-contract/src/contract/device.ts",
+        "packages/api-contract/src/contract/domains.ts",
+        "packages/api-contract/src/contract/email.ts",
+        "packages/api-contract/src/contract/files.ts",
+        "packages/api-contract/src/contract/formulas.ts",
+        "packages/api-contract/src/contract/import-schedules.ts",
+        "packages/api-contract/src/contract/inbox.ts",
+        "packages/api-contract/src/contract/index.ts",
+        "packages/api-contract/src/contract/knowledge.ts",
+        "packages/api-contract/src/contract/limits.ts",
+        "packages/api-contract/src/contract/me.ts",
+        "packages/api-contract/src/contract/members.ts",
+        "packages/api-contract/src/contract/money.ts",
+        "packages/api-contract/src/contract/notifications.ts",
+        "packages/api-contract/src/contract/offline.ts",
+        "packages/api-contract/src/contract/org.ts",
+        "packages/api-contract/src/contract/people.ts",
+        "packages/api-contract/src/contract/portal-domains.ts",
+        "packages/api-contract/src/contract/portal-users.ts",
+        "packages/api-contract/src/contract/print.ts",
+        "packages/api-contract/src/contract/push.ts",
+        "packages/api-contract/src/contract/records.ts",
+        "packages/api-contract/src/contract/reports.ts",
+        "packages/api-contract/src/contract/schedule.ts",
+        "packages/api-contract/src/contract/settings.ts",
+        "packages/api-contract/src/contract/signin.ts",
+        "packages/api-contract/src/contract/signup.ts",
+        "packages/api-contract/src/contract/staff-access.ts",
+        "packages/api-contract/src/contract/tenants.ts",
+        "packages/api-contract/src/contract/workflow-hooks.ts",
+        "packages/api-contract/src/contract/workflows.ts",
+        "packages/api-contract/src/errors.ts",
+        "packages/api-contract/src/index.ts",
+        "packages/api-contract/src/json.ts",
+        "packages/api-contract/src/meta.ts",
+        "packages/api-contract/src/portal",
+        "packages/api-contract/src/public.ts",
+        "packages/api-contract/src/quota.ts",
+        "packages/api-contract/src/schemas",
+        "packages/api-contract/src/signin-methods.ts"
+      ]
+    },
+    {
+      "id": "TUI02S17",
+      "title": "Independent review of the whole track: does any screen give access away?",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Opus at high answers nine questions, breaks tests on purpose and repairs. The review is the one the spec and REQUIREMENTS section 12 ask for: fable at high over the whole track, repairs included; it is set by the replan after TUI02S16 (plan notes), until then it stands on opus so that no other step climbs to fable. With the week's Fable usage at 70 % or more it stays on opus and gets its line in autobuild/FABLE_OWED.md.",
+      "depends_on": [
+        "TUI02S16"
+      ],
+      "covers": [
+        "QU02.2",
+        "QU02.3",
+        "QU02.5",
+        "QU02.6",
+        "QU02.8",
+        "QU02.9",
+        "QU02.10",
+        "QU02.12"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs report TUI02S17 'Repaired:' 'Left open:' 'Broken on purpose:' 'Engine changed:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/builder packages/blocks apps/client/test packages/server/test/procedures packages/permissions packages/server/test/procedures/access-viewers.test.ts packages/server/test/procedures/access-explain.test.ts packages/server/test/isolation/access-viewers.test.ts packages/server/test/isolation/access-explain.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node autobuild/steps/tui02-checks.mjs changed-since TUI02S16; r=$?; if [ $r = 0 ]; then pg_ctlcluster 16 main start >/dev/null 2>&1; PICTURES_DIR=autobuild/reports/TUI02-screens pnpm test:e2e; elif [ $r = 1 ]; then echo 'no change of code: TUI02S16 ran the whole suite'; else exit 1; fi",
+          "timeout_s": 3600
+        },
+        "node autobuild/steps/tui02-checks.mjs pictures all --stored",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 3",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/plan.ts",
+        ".github"
+      ]
+    },
+    {
+      "id": "TUI02S18",
+      "title": "Acceptance of track TUI02: every suite, K1, K2, K6 and the track's own KPIs",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands and writes their readings with all code protected, so sonnet at medium; the gate itself runs the full verify, both browser suites and K1, K2, K6, and an opus review checks what is claimed about requirements and unmet targets.",
+      "depends_on": [
+        "TUI02S17"
+      ],
+      "covers": [
+        "QU02.1",
+        "QU02.2",
+        "QU02.3",
+        "QU02.4",
+        "QU02.5",
+        "QU02.6",
+        "QU02.7",
+        "QU02.8",
+        "QU02.9",
+        "QU02.10",
+        "QU02.11",
+        "QU02.12"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs lines TUI02S18 'Verify seconds:' 'Requirements:' 'Pictures:' 'Room:' 'Not met:' 'Deploy:' 'For the chain session:'",
+        "node autobuild/steps/tui02-checks.mjs requirements TUI02S18",
+        "node autobuild/steps/tui02-checks.mjs fable",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm verify",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e,test:a11y --strict",
+          "timeout_s": 7200
+        },
+        "node autobuild/steps/tui02-checks.mjs seconds test:e2e 2400",
+        "node autobuild/steps/tui02-checks.mjs seconds test:a11y 600",
+        "node tools/accept/run.mjs --floor",
+        "test -z \"$(git diff -U0 HEAD -- tools/accept | grep -E '^[-+] ' | grep -v minPassed)\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K6_STEP=TUI02S18 pnpm kpi:k6 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:pwa",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/tui02-checks.mjs kpi TUI02S18 K1 K2 K6 KU2a KU2b KU2c KU2d KU2e KU2f KU2g",
+        "node autobuild/steps/tui02-checks.mjs pictures all --stored",
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui02-checks.mjs shell 3",
+          "timeout_s": 600
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages",
+        "e2e"
+      ]
+    },
+    {
+      "id": "TUI02S19",
+      "title": "Documents: what the track built, how to use and extend it",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections drawn from finished reports, so sonnet at medium; an opus review checks each name and claim against the code, since no command can.",
+      "depends_on": [
+        "TUI02S18"
+      ],
+      "covers": [
+        "QU02.12"
+      ],
+      "checks": [
+        "node autobuild/steps/tui02-checks.mjs lines TUI02S19 'Checked:' 'Deploy:' 'For the chain session:'",
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TUI02'",
+        "grep -q '^### Who may see and do what, on screen (track TUI02)$' docs/ARCHITECTURE.md && grep -q '^## Use the condition editor$' docs/HOWTO.md && grep -q 'TUI02' docs/RUNBOOK.md && grep -q 'access.tags' docs/HUMAN_TODO.md",
+        "node tools/checks/findings.mjs --report",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db",
+        "packages/ui",
+        "packages/permissions/src",
+        "packages/records/src",
+        "templates",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "biome.json",
+        "turbo.json",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "e2e/plan.ts",
+        ".github",
+        "apps",
+        "packages",
+        "e2e"
+      ]
+    }
+  ]
+}
