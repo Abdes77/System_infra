@@ -10,7 +10,7 @@
 import { basename } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import type { TestSpecification } from 'vitest/node';
-import base, { SlowFirstSequencer } from '../../vitest.config.ts';
+import base, { ALONE_FILES, literalGlob, SlowFirstSequencer } from '../../vitest.config.ts';
 
 const SUITE = 'packages/server/test/isolation';
 
@@ -42,6 +42,15 @@ class LongFilesFirst extends SlowFirstSequencer {
   }
 }
 
+/**
+ * The files of K1: every test file whose path has the suite's, those of its input and job folders
+ * (`isolation-inputs`, `isolation-jobs`) too, as `vitest run <suite>` takes them; a file that
+ * vitest.config.ts runs alone at the end is still a file of the suite. tools/kpi/test/k1-faults.test.ts
+ * compares the two lists.
+ */
+export const K1_INCLUDE = [`${SUITE}*/**/*.test.{ts,tsx}`];
+const alone = Object.keys(ALONE_FILES).map(literalGlob);
+
 const projects = (base.test?.projects ?? []) as { test?: Record<string, unknown> }[];
 const isolated = projects.find((p) => p.test?.name === 'node-isolated')?.test;
 if (!isolated) throw new Error('k1.vitest.config: vitest.config.ts has no project node-isolated');
@@ -55,7 +64,8 @@ export default defineConfig({
         test: {
           ...isolated,
           name: 'k1',
-          include: [`${SUITE}/**/*.test.ts`],
+          include: K1_INCLUDE,
+          exclude: (isolated.exclude as string[]).filter((glob) => !alone.includes(glob)),
           isolate: false,
           setupFiles: [`${SUITE}/fresh.ts`],
         },

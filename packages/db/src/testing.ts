@@ -1,9 +1,7 @@
 // @erp/db/testing: what tests may use to reach the local databases (docs/contracts/tenancy.md
 // §9). Nothing outside tests imports this file.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { readdirSync, readFileSync } from 'node:fs';
-import type { Socket } from 'node:net';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getConstructionPlans } from 'pg-boss';
@@ -351,55 +349,6 @@ export async function poolProbe<R extends Row = Row>(
           text,
         );
   return rows.map((row) => ({ ...row })) as unknown as R[];
-}
-
-/** The client sockets this process opened since this module was loaded, while they are open. */
-const openSockets = new Set<Socket>();
-const noteSocket = (message: unknown): void => {
-  const { socket } = message as { socket: Socket };
-  openSockets.add(socket);
-  socket.once('close', () => openSockets.delete(socket));
-};
-subscribe('net.client.socket', noteSocket);
-
-/**
- * Closes every connection to PostgreSQL opened since this module was loaded, whichever pool holds
- * it. For the last hook of a test file that ends with `vi.resetModules()` (vitest.config.ts): the
- * pools go with their modules, and their idle connections would stay for the 20 seconds of the
- * pools' own timeout, beside those of the next files, until the server refuses more.
- */
-export async function closeConnections(): Promise<void> {
-  unsubscribe('net.client.socket', noteSocket);
-  const ports = new Set(
-    Object.entries(process.env)
-      .filter(([name, value]) => name.includes('DATABASE_URL') && value)
-      .map(([, value]) => Number(new URL(value as string).port || 5432)),
-  );
-  await Promise.all(
-    [...openSockets]
-      .filter((socket) => socket.remotePort !== undefined && ports.has(socket.remotePort))
-      .map(
-        (socket) =>
-          new Promise<void>((resolve) => {
-            socket.once('close', () => resolve());
-            socket.destroy();
-          }),
-      ),
-  );
-}
-
-/**
- * Puts `process.env` back to `before`, a copy a test file took before it changed anything: a
- * variable added since is removed, one changed or removed since has its old value again. For the
- * top-level `afterAll` of a file that shares its worker with other files (vitest.config.ts).
- */
-export function restoreProcessEnv(before: Readonly<NodeJS.ProcessEnv>): void {
-  for (const name of Object.keys(process.env)) {
-    if (!Object.hasOwn(before, name)) delete process.env[name];
-  }
-  for (const [name, value] of Object.entries(before)) {
-    if (value !== undefined && process.env[name] !== value) process.env[name] = value;
-  }
 }
 
 /**

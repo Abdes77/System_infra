@@ -10,7 +10,8 @@
 //   handoff     a hand-off redeemed on the wrong host (module mock in the same file)
 //   workspace-host  a session of another host taken on the workspace's host (the same file)
 // The run without a fault and the one with `policy` are whole; each other leak runs the files of its
-// list (FAULT_CASES). A last proof runs nothing again: the reading of the green run, recomputed with one more
+// list (FAULT_CASES); with `--whole` every leak runs the whole suite: before a release, and when a
+// file of the suite is added. A last proof runs nothing again: the reading of the green run, recomputed with one more
 // expected job that has no case, must fail (K1 requires a case `tenant job <name>:` per job).
 // Faults are planted only by this harness: it fails when a product file under apps/ or
 // packages/*/src names the variable that selects them.
@@ -61,82 +62,123 @@ export function policyFaultProblems(run, env = process.env) {
 }
 
 /**
- * The files each leak of the request path is caught in, and in each the cases that must go red. A
- * run with such a leak runs these files only: in a whole run of the suite (23 December 2026, 2,915
- * cases) they were every file that named the leak, and every case that did, but for the generated
- * cases of the procedures (346 and 189), of which some stand for all. `faultCaseProblems` turns
- * red when a file or a case of the list is gone or no longer names the leak, so the list cannot
- * go stale unseen. `policy` has no list: nearly every file names it, and its run stays whole.
+ * The cases that are there for each leak, bound to their files: with the leak planted, each must
+ * fail in one of its `files` (the generated cases of the procedures change between two files when a
+ * procedure is added). Only cases that fail because of the leak itself, whatever ran before them:
+ *   membership  a user who is no member of B gets B's identity, configuration, units and groups; a
+ *               removed importer's import goes on
+ *   handoff     A's token on B's host is redeemed (the leak then ends in an error of the session's
+ *               creation, 500, where the refusal is asked for; it is the one case of this leak)
+ *   workspace-host  a session of A's own host is taken on the workspace's
+ *   policy      a sum of A holds an amount of B; its own table's case is in `policyFaultProblems`
+ * A leak runs the files of its list only, but `policy`, which nearly every file names: the whole
+ * suite. `--whole` runs every leak whole and turns red when a file names a leak and is neither in
+ * its list nor in `LEFT_OUT`.
  */
+const PROCEDURES = ['procedures.test.ts', 'procedures-2.test.ts'];
+const NO_MEMBER = "a user signed in on B's host who is no member of B";
 export const FAULT_CASES = {
+  policy: [
+    {
+      files: ['changes.test.ts'],
+      cases: [
+        'tenant procedure records.totals: two users of one tenant with the same read rule but different hidden fields never receive each other’s total',
+      ],
+    },
+  ],
+  membership: [
+    {
+      files: PROCEDURES,
+      cases: ['me.get', 'config.resolved', 'org.unitsList', 'org.groupsList'].map(
+        (path) => `tenant procedure ${path}: ${NO_MEMBER}`,
+      ),
+    },
+    {
+      files: ['limits.test.ts'],
+      cases: [
+        'T06C attack 4: an importer removed during the import stops it (failed), no row after; a tenant in the stage restricted or shut gets no row from a running import',
+      ],
+    },
+  ],
+  handoff: [
+    {
+      files: ['cross-cutting.test.ts'],
+      cases: [
+        "cross-cutting: A's hand-off token on B's host is refused, sets no cookie and is spent",
+      ],
+    },
+  ],
+  'workspace-host': [
+    {
+      files: ['workspace.test.ts'],
+      cases: [
+        "part 19 case 11: a session issued on A's own host is refused with 401 on me.get and records.list",
+      ],
+    },
+  ],
+};
+
+/** Files that go red with a leak planted but not because of it, and why they are not in its list. */
+export const LEFT_OUT = {
   membership: {
-    'cross-cutting.test.ts': [
-      'signin: 12. an enrolment-only session: SIGNIN_REQUIRED on every tenant procedure; refused on /organization/accept-invitation',
-      "network: 1. A's list never blocks B, not even for a member of both from one address",
-      "network: 2. B's session on A's host from outside A's list: 401, not 403",
-      "network: 3. signin.networkSet on A leaves B's row and B's cached policy as they were",
-      "network: 4. a B session or a member of both cannot read or set A's list from B's host",
-      "network: 6. a portal user of A works from outside A's list",
-    ],
-    'limits.test.ts': [
-      'T06C attack 4: an importer removed during the import stops it (failed), no row after; a tenant in the stage restricted or shut gets no row from a running import',
-    ],
-    'procedures-2.test.ts': [
-      "tenant procedure records.get: A's member with B's recordId in place of A's recordId",
-      "tenant procedure records.get: A's member with B's typeId in place of A's sharedTypeId",
-      "tenant procedure records.get: A's session on B's host, with B's ids",
-      "tenant procedure records.get: a user signed in on B's host who is no member of B",
-    ],
-    'procedures.test.ts': [
-      "tenant procedure me.get: A's member, with no id to swap, makes the valid call (200) and gets nothing of B",
-      "tenant procedure me.get: A's session on B's host, with B's ids",
-      "tenant procedure me.get: a user signed in on B's host who is no member of B",
-    ],
+    'cross-cutting.test.ts':
+      'the mock takes the whole session check away: the enrolment and the network list are not asked either',
   },
   handoff: {
-    'cross-cutting.test.ts': [
-      "cross-cutting: A's hand-off token on B's host is refused, sets no cookie and is spent",
-      "signin: 6. a hand-off whose carried methods or sign-in time A's policy refuses: 4xx, no cookie, no session, token spent",
-      'signin: 9. a next of //evil.example, https://evil.example, /\\evil.example or 600 characters redirects to /',
-      "network: 5. A's list does not change a sign-in or a hand-off redemption on B",
-    ],
-    'offline.test.ts': [
-      'T21B 4: enroll in a support session, in a preview, with offline use off, or with a role outside roleIds is FORBIDDEN with its reason and writes nothing; the same member enrols once eligible',
-      'T21B 8: the settings procedures without customize, and the settings writes in a support session, are FORBIDDEN and write nothing',
-    ],
-  },
-  'workspace-host': {
-    'workspace.test.ts': [
-      "part 19 case 11: a session issued on A's own host is refused with 401 on me.get and records.list",
-    ],
+    'offline.test.ts':
+      "the mock redeems no hand-off of a support session, so the case's own setup fails",
   },
 };
 
-/** The paths of the files of a fault's list, or the whole suite for a fault without one. */
-export const faultPaths = (name) =>
-  FAULT_CASES[name]
-    ? Object.keys(FAULT_CASES[name]).map((file) => `${K1_SUITE}/${file}`)
-    : [K1_SUITE];
+/** The leaks whose run is the whole suite. */
+const WHOLE = ['policy'];
+
+const listedFiles = (name) => [...new Set((FAULT_CASES[name] ?? []).flatMap((e) => e.files))];
+
+/** The paths a fault's run takes: the files of its list, or the whole suite. */
+export const faultPaths = (name, whole = false) =>
+  whole || WHOLE.includes(name)
+    ? [K1_SUITE]
+    : listedFiles(name).map((file) => `${K1_SUITE}/${file}`);
+
+/** Whether `failures` (`failuresOf`: `<file>: <title>` and the error) has a case of `file`. */
+const failedIn = (failures, file, title = null) =>
+  failures.some((f) => {
+    const line = f.split('\n')[0];
+    return title === null
+      ? line.includes(`${K1_SUITE}/${file}: `)
+      : line.endsWith(`${K1_SUITE}/${file}: ${title}`);
+  });
 
 /**
- * What is wrong with the run of a fault that has a list: a file of the list that is gone or named
- * nothing, a case of the list that did not fail. `[]` for a fault without a list.
+ * What is wrong with the run of a fault against its list: a file that is gone or named nothing, a
+ * case that did not fail in its file. With `whole`, also a file that named the leak without being
+ * listed or left out for a reason.
  */
-export function faultCaseProblems(name, run, root = repoRoot) {
+export function faultCaseProblems(name, run, { root = repoRoot, whole = false } = {}) {
   const problems = [];
-  for (const [file, titles] of Object.entries(FAULT_CASES[name] ?? {})) {
+  for (const file of listedFiles(name)) {
     const path = `${K1_SUITE}/${file}`;
     if (!existsSync(join(root, path))) {
       problems.push(`the fault "${name}" lists ${path}, which does not exist`);
-      continue;
-    }
-    if (!run.failures.some((f) => f.includes(`${path}: `))) {
+    } else if (!failedIn(run.failures, file)) {
       problems.push(`no case of ${path} named the fault "${name}"`);
     }
-    for (const title of titles) {
-      if (!run.failedTitles.includes(title)) {
-        problems.push(`the fault "${name}" was not named by "${title}" of ${path}`);
-      }
+  }
+  for (const { files, cases } of FAULT_CASES[name] ?? []) {
+    for (const title of cases) {
+      if (files.some((file) => failedIn(run.failures, file, title))) continue;
+      problems.push(`the fault "${name}" was not named by "${title}" of ${files.join(' or ')}`);
+    }
+  }
+  if (whole && !WHOLE.includes(name)) {
+    const known = [...listedFiles(name), ...Object.keys(LEFT_OUT[name] ?? {})];
+    const named = new Set(
+      run.failures.map((f) => f.split('\n')[0].split(`${K1_SUITE}/`)[1]?.split(': ')[0]),
+    );
+    for (const file of named) {
+      if (file === undefined || known.includes(file)) continue;
+      problems.push(`${file} names the fault "${name}": list it or say in LEFT_OUT why not`);
     }
   }
   return problems;
@@ -236,7 +278,8 @@ function withScratchCopy(fn) {
   }
 }
 
-export async function selftest() {
+/** `whole`: every leak runs the whole suite (`--whole`; far over the time limit of the suite). */
+export async function selftest({ whole = false } = {}) {
   const problems = [];
   const switches = productSwitches();
   for (const file of switches) problems.push(`${file} names ${FAULT_VARIABLE}`);
@@ -257,11 +300,14 @@ export async function selftest() {
           runOnce({ [FAULT_VARIABLE]: 'policy', K1_SCRATCH_DATABASE: SCRATCH_DATABASE }),
         ),
     ],
-    ['membership', () => runOnce({ [FAULT_VARIABLE]: 'membership' }, faultPaths('membership'))],
-    ['handoff', () => runOnce({ [FAULT_VARIABLE]: 'handoff' }, faultPaths('handoff'))],
+    [
+      'membership',
+      () => runOnce({ [FAULT_VARIABLE]: 'membership' }, faultPaths('membership', whole)),
+    ],
+    ['handoff', () => runOnce({ [FAULT_VARIABLE]: 'handoff' }, faultPaths('handoff', whole))],
     [
       'workspace-host',
-      () => runOnce({ [FAULT_VARIABLE]: 'workspace-host' }, faultPaths('workspace-host')),
+      () => runOnce({ [FAULT_VARIABLE]: 'workspace-host' }, faultPaths('workspace-host', whole)),
     ],
   ];
   for (const [name, plant] of faults) {
@@ -269,7 +315,7 @@ export async function selftest() {
     results.push([name, result]);
     if (!result.red) problems.push(`the suite stayed green with the fault "${name}"`);
     if (name === 'policy') problems.push(...policyFaultProblems(result));
-    problems.push(...faultCaseProblems(name, result));
+    problems.push(...faultCaseProblems(name, result, { whole }));
   }
 
   for (const [name, r] of results) {
@@ -287,7 +333,7 @@ export async function selftest() {
 if (isMain(import.meta.url)) {
   let problems;
   try {
-    problems = await selftest();
+    problems = await selftest({ whole: process.argv.includes('--whole') });
   } catch (e) {
     problems = [String(e?.message ?? e)];
   }

@@ -108,11 +108,12 @@ const ENTRY_MISSING = /\bhas an entry in\b/;
 const RAN = new Set(['passed', 'failed']);
 
 /**
- * Which of the expected tables, procedures and jobs have at least one case; for a job, one that
- * ran (a failed one makes the reading red by itself).
+ * Which of the expected tables, procedures and jobs have at least one case that ran (a failed one
+ * makes the reading red by itself; a skipped one covers nothing).
  */
 export function coverageOf(cases, { tables, procedures, jobs = [] }) {
-  const has = (prefix, name) => cases.some((c) => c.title.startsWith(`${prefix} ${name}:`));
+  const has = (prefix, name) =>
+    cases.some((c) => c.title.startsWith(`${prefix} ${name}:`) && RAN.has(c.status));
   const hasJob = (name) =>
     cases.some(
       (c) =>

@@ -1,61 +1,113 @@
 // The lists of the K1 self-test (FAULT_CASES): a file or a case that is gone, or that no longer
-// names its leak, is a problem; and K1's own configuration still holds the whole suite.
-import { existsSync, readdirSync } from 'node:fs';
+// names its leak, is a problem; and K1's own configuration takes the files of the suite.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { K1_CONFIG, K1_SUITE } from '../k1.mjs';
+import { coverageOf, K1_CONFIG, K1_SUITE } from '../k1.mjs';
 import { LONG_FILES } from '../k1.vitest.config.ts';
-import { FAULT_CASES, faultCaseProblems, faultPaths } from '../k1-selftest.mjs';
+import { FAULT_CASES, faultCaseProblems, faultPaths, LEFT_OUT } from '../k1-selftest.mjs';
 import { repoRoot } from '../lib.mjs';
 
-const lists = FAULT_CASES as Record<string, Record<string, string[]>>;
-/** A run in which every case of the fault's list failed, but the ones `without` names. */
-const runOf = (name: string, without: { file?: string; title?: string } = {}) => {
-  const failures: string[] = [];
-  const failedTitles: string[] = [];
-  for (const [file, titles] of Object.entries(lists[name] ?? {})) {
-    if (file === without.file) continue;
-    for (const title of titles) {
-      if (title === without.title) continue;
-      failedTitles.push(title);
-      failures.push(`${join(repoRoot, K1_SUITE, file)}: ${title}\nAssertionError`);
-    }
+const lists = FAULT_CASES as Record<string, { files: string[]; cases: string[] }[]>;
+const failure = (file: string, title: string) =>
+  `${join(repoRoot, K1_SUITE, file)}: ${title}\nAssertionError: x`;
+/** The failures of a run in which every case of the fault's list failed in the first of its files. */
+const failuresOf = (name: string): string[] =>
+  (lists[name] ?? []).flatMap(({ files, cases }) => [
+    ...cases.map((title) => failure(files[0] as string, title)),
+    ...files.slice(1).map((file) => failure(file, 'another case')),
+  ]);
+
+/** The files Vitest would run for the suite with the arguments, relative to the repository. */
+function listed(...args: string[]): string[] {
+  const dir = mkdtempSync(join(tmpdir(), 'k1-files-'));
+  const out = join(dir, 'files.json');
+  try {
+    const run = spawnSync(
+      'pnpm',
+      ['exec', 'vitest', 'list', K1_SUITE, '--filesOnly', `--json=${out}`, ...args],
+      { cwd: repoRoot, env: { ...process.env, ERP_CONTRACT: '1' }, encoding: 'utf8' },
+    );
+    if (!existsSync(out)) throw new Error(run.stderr);
+    const files = JSON.parse(readFileSync(out, 'utf8')) as { file: string }[];
+    return files.map((f) => f.file.slice(repoRoot.length + 1)).sort();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  return { failures, failedTitles };
-};
+}
 
 describe('the lists of the K1 self-test', () => {
   it('holds files of the suite and at least one case for each', () => {
-    expect(Object.keys(lists)).toEqual(['membership', 'handoff', 'workspace-host']);
-    for (const [name, files] of Object.entries(lists)) {
-      expect(Object.keys(files).length, name).toBeGreaterThan(0);
-      for (const [file, titles] of Object.entries(files)) {
+    expect(Object.keys(lists)).toEqual(['policy', 'membership', 'handoff', 'workspace-host']);
+    for (const [name, entries] of Object.entries(lists)) {
+      const files = entries.flatMap((e) => e.files);
+      for (const { cases } of entries) expect(cases.length, name).toBeGreaterThan(0);
+      for (const file of [...files, ...Object.keys((LEFT_OUT as never)[name] ?? {})]) {
         expect(existsSync(join(repoRoot, K1_SUITE, file)), file).toBe(true);
-        expect(titles.length, file).toBeGreaterThan(0);
       }
-      expect(faultPaths(name)).toEqual(Object.keys(files).map((file) => `${K1_SUITE}/${file}`));
+      const paths = name === 'policy' ? [K1_SUITE] : files.map((file) => `${K1_SUITE}/${file}`);
+      expect(faultPaths(name)).toEqual(paths);
+      expect(faultPaths(name, true)).toEqual([K1_SUITE]);
     }
-    // The leak nearly every file names has no list: the whole suite.
-    expect(faultPaths('policy')).toEqual([K1_SUITE]);
-    expect(faultCaseProblems('policy', { failures: [], failedTitles: [] })).toEqual([]);
   });
 
-  it('turns red when a file or a case of a list no longer names the leak, or a file is gone', () => {
-    for (const [name, files] of Object.entries(lists)) {
-      expect(faultCaseProblems(name, runOf(name)), name).toEqual([]);
-      const [file, titles] = Object.entries(files)[0] as [string, string[]];
-      const title = titles[0] as string;
-      expect(faultCaseProblems(name, runOf(name, { title })).join('\n')).toContain(title);
-      expect(faultCaseProblems(name, runOf(name, { file }))[0]).toContain(
-        `no case of ${K1_SUITE}/${file} named the fault "${name}"`,
+  it('turns red when a case or a file no longer names the leak, a case fails in another file only, or a file is gone', () => {
+    for (const [name, entries] of Object.entries(lists)) {
+      const failures = failuresOf(name);
+      expect(faultCaseProblems(name, { failures }), name).toEqual([]);
+      const { files, cases } = entries[0] as { files: string[]; cases: string[] };
+      const title = cases[0] as string;
+      const silent = failures.filter((f) => !f.includes(`: ${title}\n`));
+      expect(faultCaseProblems(name, { failures: silent }).join('\n')).toContain(title);
+      const elsewhere = [...silent, failure('org-units.test.ts', title)];
+      expect(faultCaseProblems(name, { failures: elsewhere }).join('\n')).toContain(title);
+      const gone = failures.filter((f) => !f.includes(`/${files[0]}: `));
+      expect(faultCaseProblems(name, { failures: gone }).join('\n')).toContain(
+        `no case of ${K1_SUITE}/${files[0]} named the fault "${name}"`,
       );
-      expect(faultCaseProblems(name, runOf(name), '/nowhere')[0]).toContain('does not exist');
+      expect(faultCaseProblems(name, { failures }, { root: '/nowhere' })[0]).toContain(
+        'does not exist',
+      );
     }
   });
 
-  it("runs K1 with its own configuration, whose long files are the suite's", () => {
-    expect(existsSync(join(repoRoot, K1_CONFIG))).toBe(true);
+  it('with --whole, turns red on a file that names a leak and is neither listed nor left out', () => {
+    const failures = [...failuresOf('handoff'), failure('offline.test.ts', 'x')];
+    expect(faultCaseProblems('handoff', { failures }, { whole: true })).toEqual([]);
+    const more = [...failures, failure('org-units.test.ts', 'x')];
+    expect(faultCaseProblems('handoff', { failures: more })).toEqual([]);
+    expect(faultCaseProblems('handoff', { failures: more }, { whole: true })).toEqual([
+      'org-units.test.ts names the fault "handoff": list it or say in LEFT_OUT why not',
+    ]);
+  });
+});
+
+describe('the files and the coverage of K1', () => {
+  it('takes exactly the files `vitest run` takes for the suite with the ordinary configuration', () => {
+    const files = listed(`--config=${K1_CONFIG}`);
+    expect(files.length).toBeGreaterThan(50);
+    expect(files).toEqual(listed());
+  }, 120_000);
+
+  it('starts long files first that are files of the suite', () => {
     const files = readdirSync(join(repoRoot, K1_SUITE));
     expect(LONG_FILES.filter((file) => !files.includes(file))).toEqual([]);
+  });
+
+  it('counts a table or a procedure covered only by a case that ran', () => {
+    const expected = { tables: ['records'], procedures: ['me.get'], jobs: [] };
+    const cases = (status: string) =>
+      ['tenant table records: x', 'tenant procedure me.get: x'].map((title) => ({ title, status }));
+    for (const status of ['skipped', 'todo', 'pending']) {
+      expect(coverageOf(cases(status), expected).missing, status).toEqual([
+        'table records',
+        'procedure me.get',
+      ]);
+    }
+    for (const status of ['passed', 'failed']) {
+      expect(coverageOf(cases(status), expected).missing, status).toEqual([]);
+    }
   });
 });

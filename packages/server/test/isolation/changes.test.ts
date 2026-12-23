@@ -804,6 +804,8 @@ describe('records.totals on tenants with changes.feed', () => {
     const admin = A.members.admin;
     const viewer = A.members.viewer;
     const filter = fresh('hidden');
+    // B's own amount in the same field: without the tenant's policy it is in A's sum below.
+    await createDeal(app, B, B.members.admin, 'k1 b amount', { amount: 900, currency: 'EUR' });
     const adminCount = await totalsOf(A, admin, { ...COUNT, filter });
     const viewerCount = await totalsOf(A, viewer, { ...COUNT, filter });
     expect(expectRun(viewerCount, true, 'viewer')).not.toBe(expectRun(adminCount, true, 'admin'));
