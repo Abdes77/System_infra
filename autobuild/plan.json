@@ -712,7 +712,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One package, following the exemplar parts-tick.ts against a written spec with twelve named tests; the packages/db part is in TS6CS07; Opus review checks the locks.",
+      "why": "One package, following the exemplars parts-tick.ts and the rules of alert-rules.ts against a written spec with thirteen named tests; the packages/db part is in TS6CS07; Opus review checks the locks.",
       "depends_on": [
         "TS6CS07"
       ],
@@ -820,7 +820,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Attack cases must really attack, and one reading of the seams of eight steps needs judgment; independent Opus review.",
+      "why": "Attack cases must really attack, and one reading of the seams of eight steps needs judgment; the review is the track's independent isolation review, which COORDINATION section 13 requires on Fable.",
       "depends_on": [
         "TS6CS09b",
         "TS6CS11"

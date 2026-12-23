@@ -48,4 +48,8 @@ The gate also runs `pnpm kpi:k2 --gate`.
 
 ## For the reviewer
 
+- You are the track's independent review of tenant isolation (docs/REQUIREMENTS.md section 12). Beside this step's diff, read as an attacker: the
+  functions `database_tenants` (3022), `database_touch` (3020) and `dispatch_endpoint` (3023) with their grants; the path of the sealed
+  `dispatch` credential in packages/db/src/registry.ts and queue.ts; the filter that keeps restored copies away from every queue. Repair faults with a
+  test (a function through a new migration), and give the review report a line `Independent review:` naming the model and each of these with its verdict.
 - Break each of the two rules in the code by hand (one line) and see its case go red; put the code back.

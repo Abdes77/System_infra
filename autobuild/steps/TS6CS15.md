@@ -17,7 +17,7 @@ to the code: check each statement against the file it describes.
   `worker_down`, also for a database without a usable credential), "Switch sleeping on or off" (`pnpm db:databases sleep on|off [--id <id>]`, within
   10 s, no deployment; off for everybody until switched on), "Open a closed shared database to new tenants again"
   (`db.capacity_full`, raise the limit or `pnpm db:databases set --id <id> --accepts-new true`, and that the next look closes it again
-  while it is over 90 %; the last open one of a region is never closed, `lastOpen`, and needs a new database), and the registry mode of the copies with `pnpm backup:verify --registry` and the names of the copies.
+  while it is over 90 %; the last open one of a region is never closed, `lastOpen` and the alert `database_last_open`, and needs a new database), and the registry mode of the copies with `pnpm backup:verify --registry` and the names of the copies.
 - `docs/HOWTO.md`: where TS6A says how to register a database, one line each for the roles `dispatch` and `backup`; the two
   sentences on `mayWait` are there since TS6CS03.
 - `docs/HUMAN_TODO.md`: once databases are registered: `BACKUP_DATABASES=registry`, `BACKUP_PLATFORM_URL`, `DATABASE_SECRET_KEYS` in
@@ -48,7 +48,7 @@ to the code: check each statement against the file it describes.
 
 - `node autobuild/steps/ts6c-checks.mjs docs` and `node tools/checks/report.mjs` pass; `node tools/verify.mjs --only check` exits 0
 - the report has `Shared documents:` (each file and section) and `For the chain session:` (the `Deploy:` line; screens for
-  `autobuild/UI_DEFERRED.md` or `none`; and one line for the whole track in the form of `autobuild/FABLE_OWED.md`: `| TS6C | TS6CS01, TS6CS06, TS6CS07 |
+  `autobuild/UI_DEFERRED.md` or `none`; and, only when `Independent review:` in autobuild/reports/TS6CS13.review.md does not name Fable, one line for the whole track in the form of `autobuild/FABLE_OWED.md`, else `Fable owed: none`: `| TS6C | TS6CS01, TS6CS06, TS6CS07 |
   independent review (section 12) of the functions database_tenants, database_touch and dispatch_endpoint, of the path of the sealed dispatch
   credential in registry.ts, and of the filter that keeps restored copies away from the queue; done on Opus at high | <commits of the three steps> |`)
 - no `Verify:` line is needed: this step changes documents only

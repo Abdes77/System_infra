@@ -66,6 +66,14 @@ passes, so the orchestrator stops it in this order; nobody waits for TS6CS05 to 
 4. `node autobuild/steps/ts6c-checks.mjs merged` and `node tools/checks/frozen.mjs --reviewed` must pass (the history rule above).
 5. `node autobuild/ab.mjs resume`, then `next`.
 
+**The Fable review** (COORDINATION section 13, kind 1; the chain session said yes on 23 December 2026). The review of TS6CS13 is the track's
+independent review and runs on `fable` at `high`. `plan.json` names `opus` for it until then, because a plan that lists `fable` also lets a
+failed build step climb to it. While the last step before TS6CS13 is in progress (before its last gate) the orchestrator pauses the run, lets
+the gate pass, and reads the account's weekly Fable usage from the session's own rate-limit events. Under 70 %: `fable` is added to `models`, the
+review of TS6CS13 is set to it, `validate`, commit, `resume`. In the pause before TS6CS14 `fable` leaves `models` again and the review of
+TS6CS13 stands as `opus` in the file, with its real model in the review report. At 70 % or more, or when the usage cannot be read, the
+review stays on Opus and the track owes the line of TS6CS15 in `autobuild/FABLE_OWED.md`.
+
 **Before the acceptance step** (TS6CS14) the orchestrator pauses in the same way during TS6CS13, merges `origin/main` once more, runs
 typecheck, lint, check and the tests of the packages this track changed, commits and resumes. If `main` has not moved since, the closing
 only needs `pnpm test:e2e`; the other readings of TS6CS14 already hold on the current `main`.
@@ -145,7 +153,7 @@ only needs `pnpm test:e2e`; the other readings of TS6CS14 already hold on the cu
   **Deviation from design 2.12** (which closes at 90 % without exception): the last active, accepting, shared database of a
   region is never closed. TS6A's placement trigger raises `NO_DATABASE` when nothing accepts, so with `main` alone every sign-up would fail from
   1,800 tenants on, while the limit is a planning figure and the database still has room. It logs `db.capacity_full` with
-  `lastOpen: true` and reports it once an hour. TS6CS11 writes the line in `docs/DECISIONS.md`.
+  `lastOpen: true` and reports it once an hour, and the staff alert `database_last_open` stays open as long as it lasts (chain session, 23 December 2026). TS6CS11 writes the line in `docs/DECISIONS.md`.
 - **Q30.44 Nightly copies of every database.** `BACKUP_DATABASES=registry` with
   `BACKUP_PLATFORM_URL` makes `pnpm backup:run` copy the platform database and every registry
   database of kind `shared` or `dedicated` in state `active` or `draining`, with the `backup`
@@ -228,7 +236,7 @@ Each with a `- CONTRACT` line and the review report of the step.
 the steps that need nothing of TS6A first). Kept as the first outline:
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that
-did not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
+did not see the work. No step builds on Fable; the review of TS6CS13 runs on it ("The Fable review"). Each step leaves `pnpm verify` green.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
