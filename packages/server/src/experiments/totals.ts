@@ -14,6 +14,8 @@ const ACTION = 'experiments.totals';
 const MOST_ROWS = 500;
 /** The longest source, in characters, as the column holds it. */
 const SOURCE_MOST = 60;
+/** How far the squares may lie outside their bounds, as a part of them: more is no rounding. */
+const ROUNDING = 1e-9;
 
 /**
  * All the totals of one source of a test. A row that is left out is gone, so a caller sends every stage and
@@ -27,7 +29,8 @@ export interface PutTotals {
   seq: number;
   /**
    * `goal` is a key of the test, or `<key>:uncut` for one of measure `amount`, which always has both.
-   * `hits` are the values that are not zero.
+   * `hits` are the values that are not zero. A `share` has 0 or 1 per unit, so its `sum` and `squares` are its
+   * `hits`; the `sum` of an `amount` is in whole minor units. Of a `rate` only `n` and `hits` are ever read.
    */
   rows: readonly {
     goal: string;
@@ -62,6 +65,33 @@ function figureFaults(row: HandedRow, goal: Goal | undefined): [field: string, c
   if (goal?.measure === 'share' && row.sum > row.n) faults.push(['sum', 'above_n']);
   // Money above it has lost cents already.
   if (goal?.measure === 'amount' && row.sum > Number.MAX_SAFE_INTEGER) faults.push(['sum', 'max']);
+  return faults.length > 0 ? faults : impossibleFigures(row, goal);
+}
+
+/**
+ * Figures that no units could have added up to. They would be taken without a word: once the sources are added
+ * up, the rules of the verdict cannot see any more that one of them was wrong.
+ */
+function impossibleFigures(
+  { n, sum, squares, hits }: HandedRow,
+  goal: Goal | undefined,
+): [field: string, code: string][] {
+  const faults: [string, string][] = [];
+  if (goal?.measure === 'share') {
+    if (sum !== hits) faults.push(['sum', 'not_hits']);
+    if (squares !== hits) faults.push(['squares', 'not_hits']);
+  }
+  if (goal?.measure === 'amount') {
+    // A part of a cent: most likely the caller counts in whole euros.
+    if (!Number.isInteger(sum)) return [['sum', 'whole']];
+    // Each value that is not zero is at least 1.
+    if (sum < hits || (hits === 0 && sum > 0)) return [['hits', 'impossible']];
+    // The least when all units have the same value, the most when one unit has it all.
+    const square = sum * sum;
+    if (n * squares < square * (1 - ROUNDING) || squares > square * (1 + ROUNDING)) {
+      faults.push(['squares', 'impossible']);
+    }
+  }
   return faults;
 }
 
@@ -110,6 +140,8 @@ export function checkTotals(test: TestRow, input: PutTotals): void {
     // Both totals of an amount hold the same units, or no winner could ever be named (F7).
     const twin = byPlace.get(placeOf(name.twin, row));
     if (!twin || twin.n !== row.n || twin.hits !== row.hits) report(path, 'uncut');
+    // `uncutCapMinor` is never below `capMinor`, so neither is its total: the two were mixed up.
+    else if (row.goal === name.goal.key && row.sum > twin.sum) report(`${path}.sum`, 'above_uncut');
   });
   if (issues.length > 0) throw new ExperimentError('invalid', { issues });
 }

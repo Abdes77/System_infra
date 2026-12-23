@@ -73,6 +73,12 @@ const uncutOnly = (what: string, over: Partial<Row>): Refused => ({
   over: { rows: [...GOOD, cut, { ...uncut, ...over }] },
   issues: [3, 4].map((i) => ({ path: `rows[${i}]`, code: 'uncut' })),
 });
+/** Both totals of an amount with the same wrong figure. */
+const amounts = (what: string, over: Partial<Row>, field: string, code: string): Refused => ({
+  what,
+  over: { rows: [...GOOD, { ...cut, ...over }, { ...uncut, ...over }] },
+  issues: [3, 4].map((i) => ({ path: `rows[${i}].${field}`, code })),
+});
 const call = (what: string, over: Refused['over'], path: string, code: string): Refused => ({
   what,
   over,
@@ -114,6 +120,19 @@ export const REFUSED: readonly Refused[] = [
     what: 'an amount above the largest safe integer',
     over: { rows: [...GOOD, cut, { ...uncut, sum: 2 ** 53 }] },
     issues: [{ path: 'rows[4].sum', code: 'max' }],
+  },
+  figure('a share whose sum is not its hits', { sum: 2 }, 'sum', 'not_hits'),
+  figure('a share without its squares', { squares: 0 }, 'squares', 'not_hits'),
+  amounts('an amount with a part of a cent', { sum: 2000.5 }, 'sum', 'whole'),
+  amounts('an amount without hits', { hits: 0 }, 'hits', 'impossible'),
+  amounts('hits that paid less than 1 each', { sum: 3, squares: 9 }, 'hits', 'impossible'),
+  amounts('squares too small for the sum', { squares: 999_000 }, 'squares', 'impossible'),
+  amounts('squares too large for the sum', { squares: 4_001_000 }, 'squares', 'impossible'),
+  amounts('money of no units', { n: 0, hits: 0 }, 'hits', 'impossible'),
+  {
+    what: 'the two totals of an amount mixed up',
+    over: { rows: [...GOOD, { ...cut, sum: 2400, squares: 1_440_000 }, uncut] },
+    issues: [{ path: 'rows[3].sum', code: 'above_uncut' }],
   },
   wrong('a row twice', clicked('a', 100, 10), '', 'duplicate'),
   call(

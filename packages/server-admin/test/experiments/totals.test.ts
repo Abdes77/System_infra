@@ -184,7 +184,9 @@ it('stores every digit, and leaves what the engine counted itself', async () => 
   const most = Number.MAX_SAFE_INTEGER;
   const rows = paid('b', most, 1).map((row) => ({ ...row, squares: 2 ** 80 }));
   const source = '\u{1F600}'.repeat(60);
-  await put(id, { source, seq: most, rows: [...rows, clicked('b', 1, 1, { sum: 0.1 })] });
+  // Of tries only `n` and `hits` are read, so their squares may be left at 0 (design part 43, 10.3).
+  const tried = clicked('b', 1, 1, { goal: 'tried', sum: 0.1, squares: 0 });
+  await put(id, { source, seq: most, rows: [...rows, tried] });
   const text = await asOwner(
     `select source = 'units' as own, goal, n::text, sum::text, squares::text, hits::text, seq::text
        from platform.experiment_totals where test_id = $1::uuid order by own desc, goal`,
@@ -200,8 +202,8 @@ it('stores every digit, and leaves what the engine counted itself', async () => 
   };
   expect(text).toEqual([
     { own: true, goal: 'clicked', n: '3', sum: '2', squares: '2', hits: '2', seq: '0' },
-    { ...amount, goal: 'clicked', n: '1', sum: '0.1', squares: '1', hits: '1' },
     { ...amount, goal: 'paid' },
     { ...amount, goal: 'paid:uncut' },
+    { ...amount, goal: 'tried', n: '1', sum: '0.1', squares: '0', hits: '1' },
   ]);
 });
