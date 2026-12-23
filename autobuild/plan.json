@@ -1,7 +1,7 @@
 {
  "version": 1,
  "project": "erp-final-TADS",
- "branch": "claude/final-build-tads",
+ "branch": "claude/final-build-tads-c",
  "verify": "pnpm verify",
  "verify_timeout_s": 1000,
  "max_attempts": 4,
@@ -10,7 +10,7 @@
   "sonnet",
   "opus"
  ],
- "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex4BZM8BniiXoWmLa6s",
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro987WDV1boznWRSLJqE",
  "requirements": {
   "Q41.1101": "One contract file. `wire.ts` is `autobuild/specs/part-41/wire.ts.txt` byte for byte (SHA-256 `c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`)",
   "Q41.1102": "The funds port. `funds-port.ts` holds, word for word, the text of TADY's Q41.523 (`FundsPort`, `registerFundsPort`, `fundsPort`)",
