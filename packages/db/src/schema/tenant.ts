@@ -2127,3 +2127,310 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+// Leads of the advertising platforms, where records came from and the lead count per day (track
+// TADI, migrations 4150_ads_leads and 4151_record_origins).
+const LEAD_PLATFORMS = sql`('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')`;
+
+// char(2) as PostgreSQL prints it; drizzle's own `char` spells it `char(2)`.
+const char2 = customType<{ data: string; driverData: string }>({
+  dataType: () => 'character(2)',
+});
+
+export const adsLeadReceipts = tenantSchema.table(
+  'ads_lead_receipts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    platform: text('platform').notNull(),
+    scopeId: text('scope_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    formId: text('form_id').notNull(),
+    externalLeadId: text('external_lead_id').notNull(),
+    submissionKey: text('submission_key').notNull(),
+    platformAt: at('platform_at').notNull(),
+    seenAt: at('seen_at').notNull(),
+    externalIds: jsonb('external_ids').notNull().default(sql`'{}'::jsonb`),
+    clickId: text('click_id'),
+    state: text('state').notNull().default('new'),
+    waitReason: text('wait_reason'),
+    fieldsBox: jsonb('fields_box'),
+    leftBox: jsonb('left_box'),
+    personKeys: text('person_keys').array(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    commandId: uuid('command_id'),
+    matched: boolean('matched'),
+    attempts: smallint('attempts').notNull().default(0),
+    errorCode: text('error_code'),
+    doneAt: at('done_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('ads_lead_receipts_platform_check', sql`${t.platform} in ${LEAD_PLATFORMS}`),
+    check('ads_lead_receipts_scope_id_len', sql`char_length(${t.scopeId}) between 1 and 500`),
+    check('ads_lead_receipts_form_id_len', sql`char_length(${t.formId}) <= 500`),
+    check(
+      'ads_lead_receipts_external_lead_id_len',
+      sql`char_length(${t.externalLeadId}) between 1 and 200`,
+    ),
+    check('ads_lead_receipts_submission_key_len', sql`char_length(${t.submissionKey}) <= 40`),
+    check(
+      'ads_lead_receipts_external_ids_check',
+      sql`jsonb_typeof(${t.externalIds}) = 'object' and octet_length(${t.externalIds}::text) <= 65536`,
+    ),
+    check('ads_lead_receipts_click_id_len', sql`char_length(${t.clickId}) <= 1000`),
+    check(
+      'ads_lead_receipts_state_check',
+      sql`${t.state} in ('new', 'writing', 'done', 'waiting', 'test', 'refused', 'expired')`,
+    ),
+    check('ads_lead_receipts_wait_reason_check', sql`${t.waitReason} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check(
+      'ads_lead_receipts_fields_box_check',
+      sql`jsonb_typeof(${t.fieldsBox}) = 'object' and octet_length(${t.fieldsBox}::text) <= 1048576`,
+    ),
+    check(
+      'ads_lead_receipts_left_box_check',
+      sql`jsonb_typeof(${t.leftBox}) = 'object' and octet_length(${t.leftBox}::text) <= 1048576`,
+    ),
+    check(
+      'ads_lead_receipts_person_keys_check',
+      sql`cardinality(${t.personKeys}) <= 10 and octet_length(${t.personKeys}::text) <= 4096`,
+    ),
+    check('ads_lead_receipts_attempts_check', sql`${t.attempts} >= 0`),
+    check('ads_lead_receipts_error_code_check', sql`${t.errorCode} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    uniqueIndex('ads_lead_receipts_lead_idx').on(
+      t.tenantId,
+      t.platform,
+      t.scopeId,
+      t.externalLeadId,
+      t.submissionKey,
+    ),
+    index('ads_lead_receipts_state_idx').on(t.tenantId, t.state, t.seenAt),
+    index('ads_lead_receipts_record_idx').on(t.tenantId, t.typeId, t.recordId),
+  ],
+);
+
+export const adsLeadScopes = tenantSchema.table(
+  'ads_lead_scopes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    platform: text('platform').notNull(),
+    scopeId: text('scope_id').notNull(),
+    accountId: uuid('account_id'),
+    heldFrom: at('held_from'),
+    chainFrom: at('chain_from'),
+    chainUntil: at('chain_until'),
+    missingSince: at('missing_since'),
+    subscribedAt: at('subscribed_at'),
+    formsListedAt: at('forms_listed_at'),
+    belledAt: at('belled_at'),
+    missedBellAt: at('missed_bell_at'),
+    expected: jsonb('expected').notNull().default(sql`'[]'::jsonb`),
+    structureAskedAt: at('structure_asked_at'),
+    alarmed: jsonb('alarmed').notNull().default(sql`'{}'::jsonb`),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.platform, t.scopeId] }),
+    check('ads_lead_scopes_platform_check', sql`${t.platform} in ${LEAD_PLATFORMS}`),
+    check('ads_lead_scopes_scope_id_len', sql`char_length(${t.scopeId}) between 1 and 500`),
+    check(
+      'ads_lead_scopes_expected_check',
+      sql`jsonb_typeof(${t.expected}) = 'array' and octet_length(${t.expected}::text) <= 131072`,
+    ),
+    check(
+      'ads_lead_scopes_alarmed_check',
+      sql`jsonb_typeof(${t.alarmed}) = 'object' and octet_length(${t.alarmed}::text) <= 4096`,
+    ),
+  ],
+);
+
+export const adsLeadForms = tenantSchema.table(
+  'ads_lead_forms',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    platform: text('platform').notNull(),
+    scopeId: text('scope_id').notNull(),
+    accountId: uuid('account_id').notNull(),
+    externalId: text('external_id'),
+    name: text('name').notNull().default(''),
+    marker: text('marker'),
+    planKey: text('plan_key'),
+    ours: boolean('ours').notNull().default(false),
+    active: boolean('active').notNull().default(true),
+    reading: boolean('reading').notNull().default(false),
+    confirmedBy: uuid('confirmed_by'),
+    confirmedAt: at('confirmed_at'),
+    notTaken: integer('not_taken').notNull().default(0),
+    hookHash: text('hook_hash'),
+    hookBox: jsonb('hook_box'),
+    belledAt: at('belled_at'),
+    seenAt: at('seen_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('ads_lead_forms_platform_check', sql`${t.platform} in ${LEAD_PLATFORMS}`),
+    check('ads_lead_forms_scope_id_len', sql`char_length(${t.scopeId}) between 1 and 500`),
+    check('ads_lead_forms_external_id_len', sql`char_length(${t.externalId}) between 1 and 500`),
+    check('ads_lead_forms_name_len', sql`char_length(${t.name}) <= 200`),
+    check('ads_lead_forms_marker_len', sql`char_length(${t.marker}) between 1 and 200`),
+    check('ads_lead_forms_plan_key_len', sql`char_length(${t.planKey}) between 1 and 200`),
+    check('ads_lead_forms_not_taken_check', sql`${t.notTaken} >= 0`),
+    check('ads_lead_forms_hook_hash_check', sql`${t.hookHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'ads_lead_forms_hook_box_check',
+      sql`jsonb_typeof(${t.hookBox}) = 'object' and octet_length(${t.hookBox}::text) <= 65536`,
+    ),
+    uniqueIndex('ads_lead_forms_external_idx')
+      .on(t.tenantId, t.platform, t.externalId)
+      .where(sql`${t.externalId} is not null`),
+    uniqueIndex('ads_lead_forms_marker_idx')
+      .on(t.tenantId, t.accountId, t.marker)
+      .where(sql`${t.marker} is not null`),
+  ],
+);
+
+export const adsLeadReads = tenantSchema.table(
+  'ads_lead_reads',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    platform: text('platform').notNull(),
+    scopeId: text('scope_id').notNull(),
+    formId: text('form_id').notNull(),
+    fromAt: at('from_at'),
+    toAt: at('to_at'),
+    askedAt: at('asked_at'),
+    cursor: text('cursor'),
+    holdSince: at('hold_since'),
+    leaseUntil: at('lease_until'),
+    waitUntil: at('wait_until'),
+    nextAt: at('next_at'),
+    lastCompleteAt: at('last_complete_at'),
+    lastFullAt: at('last_full_at'),
+    deepAt: at('deep_at'),
+    heldBackAt: at('held_back_at'),
+    skipped: jsonb('skipped').notNull().default(sql`'[]'::jsonb`),
+    narrow: jsonb('narrow'),
+    failures: integer('failures').notNull().default(0),
+    lastError: text('last_error'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.platform, t.scopeId, t.formId] }),
+    check('ads_lead_reads_platform_check', sql`${t.platform} in ${LEAD_PLATFORMS}`),
+    check('ads_lead_reads_scope_id_len', sql`char_length(${t.scopeId}) between 1 and 500`),
+    check('ads_lead_reads_form_id_len', sql`char_length(${t.formId}) <= 500`),
+    check('ads_lead_reads_cursor_len', sql`char_length(${t.cursor}) <= 16384`),
+    check(
+      'ads_lead_reads_skipped_check',
+      sql`jsonb_typeof(${t.skipped}) = 'array' and octet_length(${t.skipped}::text) <= 131072`,
+    ),
+    check(
+      'ads_lead_reads_narrow_check',
+      sql`jsonb_typeof(${t.narrow}) = 'object' and octet_length(${t.narrow}::text) <= 4096`,
+    ),
+    check('ads_lead_reads_failures_check', sql`${t.failures} >= 0`),
+    check('ads_lead_reads_last_error_check', sql`${t.lastError} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+  ],
+);
+
+export const recordOrigins = tenantSchema.table(
+  'record_origins',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    source: text('source').notNull(),
+    sourceKey: text('source_key').notNull(),
+    isFirst: boolean('is_first').notNull().default(false),
+    at: at('at').notNull(),
+    landedAt: at('landed_at'),
+    platform: text('platform'),
+    accountId: uuid('account_id'),
+    campaignId: uuid('campaign_id'),
+    adGroupId: uuid('ad_group_id'),
+    adId: uuid('ad_id'),
+    externalIds: jsonb('external_ids').notNull().default(sql`'{}'::jsonb`),
+    platformLeadId: text('platform_lead_id'),
+    clickIds: jsonb('click_ids').notNull().default(sql`'{}'::jsonb`),
+    utm: jsonb('utm').notNull().default(sql`'{}'::jsonb`),
+    landing: text('landing'),
+    referrerHost: text('referrer_host'),
+    country: char2('country'),
+    consent: text('consent').notNull(),
+    countedDay: date('counted_day'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('record_origins_source_check', sql`${t.source} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('record_origins_source_key_len', sql`char_length(${t.sourceKey}) between 1 and 200`),
+    check('record_origins_platform_check', sql`${t.platform} in ${LEAD_PLATFORMS}`),
+    check(
+      'record_origins_external_ids_check',
+      sql`jsonb_typeof(${t.externalIds}) = 'object' and octet_length(${t.externalIds}::text) <= 65536`,
+    ),
+    check('record_origins_platform_lead_id_len', sql`char_length(${t.platformLeadId}) <= 200`),
+    check(
+      'record_origins_click_ids_check',
+      sql`jsonb_typeof(${t.clickIds}) = 'object' and octet_length(${t.clickIds}::text) <= 65536`,
+    ),
+    check(
+      'record_origins_utm_check',
+      sql`jsonb_typeof(${t.utm}) = 'object' and octet_length(${t.utm}::text) <= 65536`,
+    ),
+    check('record_origins_landing_len', sql`char_length(${t.landing}) <= 500`),
+    check('record_origins_referrer_host_len', sql`char_length(${t.referrerHost}) <= 255`),
+    check('record_origins_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
+    check('record_origins_consent_check', sql`${t.consent} in ('granted', 'denied', 'unknown')`),
+    uniqueIndex('record_origins_source_idx').on(
+      t.tenantId,
+      t.typeId,
+      t.recordId,
+      t.source,
+      t.sourceKey,
+    ),
+    uniqueIndex('record_origins_first_idx')
+      .on(t.tenantId, t.typeId, t.recordId)
+      .where(sql`${t.isFirst}`),
+    index('record_origins_ad_idx').on(t.tenantId, t.adId),
+    index('record_origins_platform_idx').on(t.tenantId, t.platform, t.at),
+  ],
+);
+
+export const adsLeadDays = tenantSchema.table(
+  'ads_lead_days',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    day: date('day').notNull(),
+    platform: text('platform').notNull(),
+    accountKey: text('account_key').notNull(),
+    campaignKey: text('campaign_key').notNull(),
+    adGroupKey: text('ad_group_key').notNull(),
+    adKey: text('ad_key').notNull(),
+    leads: integer('leads').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.tenantId, t.day, t.platform, t.accountKey, t.campaignKey, t.adGroupKey, t.adKey],
+    }),
+    check('ads_lead_days_platform_check', sql`${t.platform} in ${LEAD_PLATFORMS}`),
+    check(
+      'ads_lead_days_keys_len',
+      sql`char_length(${t.accountKey}) <= 100 and char_length(${t.campaignKey}) <= 100 and char_length(${t.adGroupKey}) <= 100 and char_length(${t.adKey}) <= 100`,
+    ),
+    check('ads_lead_days_leads_check', sql`${t.leads} >= 0`),
+  ],
+);

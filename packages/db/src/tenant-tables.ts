@@ -149,6 +149,14 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   schedule_calendly: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
+  // TADI: a restore must not read a lead twice, bring back a deleted person (answers, click ids,
+  // origins), move a proof or a read back in time, or undo which forms a person confirmed.
+  ads_lead_receipts: { restore: 'keep' },
+  ads_lead_scopes: { restore: 'keep' },
+  ads_lead_forms: { restore: 'keep' },
+  ads_lead_reads: { restore: 'keep' },
+  record_origins: { restore: 'keep' },
+  ads_lead_days: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).

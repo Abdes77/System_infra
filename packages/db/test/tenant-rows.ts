@@ -688,4 +688,61 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // Leads of the advertising platforms (track TADI, migrations 4150 and 4151). The ids of a
+  // platform are digits as text; boxes are sealed elsewhere and null here.
+  ads_lead_receipts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      platform: 'meta',
+      scope_id: '1001',
+      account_id: newId(),
+      form_id: '2001',
+      external_lead_id: newId(),
+      submission_key: '',
+      platform_at: '2030-01-07T09:00:00Z',
+      seen_at: '2030-01-07T09:01:00Z',
+    },
+  }),
+  ads_lead_scopes: (tenantId) => ({
+    row: { tenant_id: tenantId, platform: 'meta', scope_id: newId() },
+  }),
+  ads_lead_forms: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      platform: 'meta',
+      scope_id: '1001',
+      account_id: newId(),
+      external_id: newId(),
+      marker: newId(),
+    },
+  }),
+  ads_lead_reads: (tenantId) => ({
+    row: { tenant_id: tenantId, platform: 'meta', scope_id: '1001', form_id: newId() },
+  }),
+  record_origins: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      source: 'ad_form',
+      source_key: newId(),
+      at: '2030-01-07T09:00:00Z',
+      consent: 'unknown',
+    },
+  }),
+  ads_lead_days: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      day: '2030-01-07',
+      platform: 'meta',
+      account_key: newId(),
+      campaign_key: '',
+      ad_group_key: '',
+      ad_key: '',
+      leads: 1,
+    },
+  }),
 };
