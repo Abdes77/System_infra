@@ -32,6 +32,9 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
+  // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
+  'appRegion',
+  'appRegionProblem',
   'assertSafeDbRole',
   'authDb',
   // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
@@ -58,6 +61,8 @@ const ENTRY_FUNCTIONS = [
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
   'hostChanges',
+  // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
+  'isRegionalDeployment',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
   // T11AS03 (part 11, 4.1): the tables of the flag, read with one fixed select inside the given
@@ -80,6 +85,8 @@ const ENTRY_FUNCTIONS = [
   'readChanges',
   'readFeedHeads',
   'recordEventDone',
+  // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
+  'regionCursor',
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
   'registerSnapshotHostSuffix',
@@ -93,6 +100,9 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
+  'servedDatabaseRegions',
+  'servingRegion',
   'setDbRole',
   // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
   // the two readers of its counters change numbers in memory only; the pure helper reads limits.

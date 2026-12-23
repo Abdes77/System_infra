@@ -62,6 +62,36 @@ const ENVS: Env[] = [
     DISPATCH_TENANT_DATABASE_URL_MAIN: u('dmain'),
   },
   { DISPATCH_TENANT_DATABASE_URL: '', TENANT_DATABASE_URL: u('t'), PLATFORM_DATABASE_URL: u('p') },
+  // TS7BS02: a regional deployment names no main tenant database; `eu` and an empty value are the
+  // control plane's, an unfit value is regional.
+  { APP_REGION: 'na' },
+  { APP_REGION: 'na', PLATFORM_DATABASE_URL: u('p') },
+  { APP_REGION: 'na', TENANT_DATABASE_URL_NA1: u('na1') },
+  {
+    APP_REGION: ' NA ',
+    CLIENT_PLATFORM_DATABASE_URL: u('cp'),
+    PLATFORM_DATABASE_URL: u('p'),
+    TENANT_DATABASE_URL_B: u('tb'),
+    CLIENT_TENANT_DATABASE_URL_B: u('ctb'),
+    TENANT_DATABASE_URL: '',
+    DISPATCH_TENANT_DATABASE_URL: '',
+    DISPATCH_TENANT_DATABASE_URL_B: u('dtb'),
+  },
+  {
+    APP_REGION: 'na',
+    PLATFORM_DATABASE_URL: u('p'),
+    TENANT_DATABASE_URL_MAIN: u('tmain'),
+    DISPATCH_TENANT_DATABASE_URL_MAIN: u('dmain'),
+  },
+  {
+    APP_REGION: 'na',
+    PLATFORM_DATABASE_URL: u('p'),
+    TENANT_DATABASE_URL: u('t'),
+    DISPATCH_TENANT_DATABASE_URL: u('dt'),
+  },
+  { APP_REGION: 'xx', PLATFORM_DATABASE_URL: u('p'), DISPATCH_TENANT_DATABASE_URL_B: u('dtb') },
+  { APP_REGION: '', PLATFORM_DATABASE_URL: u('p'), DISPATCH_TENANT_DATABASE_URL_B: u('dtb') },
+  { APP_REGION: 'eu', PLATFORM_DATABASE_URL: u('p'), TENANT_DATABASE_URL_B: u('tb') },
 ];
 
 describe('database URLs read by name', () => {

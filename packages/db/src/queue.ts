@@ -112,6 +112,7 @@
 import type { JobWithMetadata, WorkOptions } from 'pg-boss';
 import { PgBoss } from 'pg-boss';
 import { commandEnv, DbEnvError, type Env, loadDbEnv } from './env.ts';
+import { isRegionalDeployment } from './regions.ts';
 
 export { DbEnvError } from './env.ts';
 
@@ -598,9 +599,17 @@ export function isQueueJobName(name: unknown): name is string {
 const FAILURE_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
-/** True when the dispatch URL is set (an environment without any database URL is `dev`). */
+/**
+ * True when the dispatch URL is set (an environment without any database URL is `dev`), or, in a
+ * regional deployment, any `DISPATCH_TENANT_DATABASE_URL_<ID>`: it has no main tenant database.
+ */
 export function dispatchConfigured(env: Env = process.env): boolean {
-  return Boolean(commandEnv(undefined, env)[DISPATCH_URL]);
+  const vars = commandEnv(undefined, env);
+  if (vars[DISPATCH_URL]) return true;
+  return (
+    isRegionalDeployment(vars) &&
+    Object.keys(loadDbEnv('dispatch', vars).tenantUrls)[0] !== undefined
+  );
 }
 
 /** Throws `DbEnvError` naming `DISPATCH_TENANT_DATABASE_URL` when it is not set. */
@@ -608,7 +617,10 @@ export function assertDispatchConfigured(env: Env = process.env): void {
   if (!dispatchConfigured(env)) throw new DbEnvError(`${DISPATCH_URL} is not set`);
 }
 
-/** The tenant database ids the dispatcher reaches (`main` first); [] when not configured. */
+/**
+ * The tenant database ids the dispatcher reaches (`main` first, when there is one); [] when not
+ * configured.
+ */
 export function dispatchDatabaseIds(env: Env = process.env): string[] {
   if (!dispatchConfigured(env)) return [];
   return Object.keys(loadDbEnv('dispatch', commandEnv(undefined, env)).tenantUrls);
@@ -906,7 +918,9 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
   assertDispatchConfigured(env);
   const url = loadDbEnv('dispatch', env).tenantUrls[databaseId];
   if (!url) {
-    throw new DbEnvError(`${DISPATCH_URL}_${databaseId.toUpperCase()} is not set`);
+    // `main` is missing in a regional deployment only; its variable has no `_<ID>`.
+    const name = databaseId === 'main' ? '' : `_${databaseId.toUpperCase()}`;
+    throw new DbEnvError(`${DISPATCH_URL}${name} is not set`);
   }
   const onError = options.onError ?? defaultOnError;
 

@@ -1,6 +1,6 @@
 // `GET /api/health`: answers on every hostname, before any tenant is resolved. It checks the
 // settings (`settingsRefusal`: 503 `deploy-mode-invalid`, `tenant-domain-invalid`,
-// `hosting-cname-missing` or `ai-task-overrides-invalid`) and that the process connects with a safe database role
+// `hosting-cname-missing`, `ai-task-overrides-invalid` or `app-region-invalid`) and that the process connects with a safe database role
 // (assertSafeDbRole), cached for 60 s, and asks the database (`select 1`, `pingDb`) on every call, so an outage shows at once.
 //
 // `GET /api/health/ready`: answers on every hostname without a session, `200 {"status":"ready"}`
