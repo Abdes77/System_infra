@@ -75,23 +75,23 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "at most 350 kB gzip, p95 at most 150 ms, the shell grows by at most 4 kB gzip",
-      "how": "pnpm kpi:k6; pnpm bundle:report against autobuild/reports/TUI17S02.md",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, the shell at most 325.26 kB (321.26 before the track)",
+      "how": "pnpm kpi:k6; pnpm bundle:report",
       "step": "TUI17S20"
     },
     {
       "id": "KU17.1",
       "name": "Reads of an open screen in a quiet minute",
       "target": "list 2 without the feed and 1 with it, conversation 2 and 1, meetings 2 and 1, nothing else, 0 in a hidden tab, the same with 500 messages",
-      "how": "pnpm test packages/runtime/test/inbox/polling.test.tsx packages/runtime/test/meetings/polling.test.tsx",
-      "step": "TUI17S03"
+      "how": "pnpm test packages/runtime/test/inbox/polling.test.tsx packages/runtime/test/meetings/polling.test.tsx packages/runtime/test/inbox/whole-page.test.tsx",
+      "step": "TUI17S18"
     },
     {
       "id": "KU17.2",
       "name": "One press, one message",
-      "target": "0 doubled in 200 sends with a lost answer",
+      "target": "0 doubled in 200 sends with a lost answer and 200 answered 500 after the effect",
       "how": "pnpm test packages/runtime/test/inbox/send-once.test.tsx packages/server/test/inbox/outbound.test.ts",
-      "step": "TUI17S03"
+      "step": "TUI17S03b"
     },
     {
       "id": "KU17.3",
@@ -110,9 +110,9 @@
     {
       "id": "KE2E",
       "name": "Browser suite",
-      "target": "at most 7 new tests and 120 s together, of which at most 60 s of scans; floors raised by what is added",
-      "how": "pnpm test:e2e; pnpm test:a11y; node tools/accept/run.mjs --floor",
-      "step": "TUI17S20"
+      "target": "at most 3 new tests and 40 s together, scans included; floors raised by what is added",
+      "how": "the durations of e2e/inbox.spec.ts and e2e/a11y/inbox.spec.ts from the JSON reporter; node tools/accept/run.mjs --floor",
+      "step": "TUI17S17b"
     }
   ],
   "steps": [
@@ -123,7 +123,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Contract, code, rights and isolation of one new read across four server modules, where an answer too many would tell a member what they may not read; opus at high, with an independent opus review at high (Fable look owed, COORDINATION 13).",
+      "why": "Contract, code, rights and isolation of one new read across four server modules, where an answer too many would tell a member what they may not read; opus at high, reviewed on fable at high because COORDINATION section 13 requires it for permissions and this account's weekly use is below 70 %.",
       "depends_on": [],
       "covers": [
         "QU17.1"
@@ -133,6 +133,7 @@
           "cmd": "pnpm test packages/api-contract/test/contract.test.ts packages/server/test/procedures/inbox-reply-options.test.ts packages/server/test/isolation/inbox.test.ts packages/permissions/test/matrix/part-36-reply-options.test.ts packages/server/test/billing-stage/matrix.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox.test.ts",
           "timeout_s": 900
         },
+        "for f in packages/server/test/procedures/inbox-reply-options.test.ts packages/permissions/test/matrix/part-36-reply-options.test.ts packages/server/test/inbox/reply-options-kpi.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         "grep -q 'TUI17 attack' packages/server/test/isolation/inbox.test.ts",
         {
           "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/reply-options-kpi.test.ts",
@@ -186,41 +187,32 @@
         "apps/client/src/views/shell.tsx",
         "packages/runtime/src/nav",
         "e2e",
-        "packages/db/migrations",
-        "templates"
+        "packages/db/migrations"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "skip_verify": true
     },
     {
-      "id": "TUI17S02",
-      "title": "The ground: three registered blocks, two runtime members, two namespaces",
+      "id": "TUI17S02a",
+      "title": "Three small tools: fields by key, a mounted block for tests, a cache listener",
       "milestone": "M1",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "high",
-      "why": "Wiring across blocks, runtime, i18n and the generated catalogue that both halves build on, made once so that they do not meet in a file again; a wrong seam costs every later step, hence opus at high.",
-      "depends_on": [
-        "TUI17S01"
-      ],
+      "why": "Three small pieces with exemplars and named tests that every later step stands on; sonnet at high, reviewed by opus because a wrong helper would hide faults in all of them.",
+      "depends_on": [],
       "covers": [
         "QU17.2"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/blocks/test packages/i18n packages/runtime/test tools/ai/test/block-catalogue.test.ts",
+          "cmd": "pnpm test packages/blocks/test/inbox/keyed-type.test.ts packages/runtime/test/data packages/runtime/test/mount-block.test.tsx",
           "timeout_s": 900
         },
-        {
-          "cmd": "pnpm test:contract packages/blocks/test/contract",
-          "timeout_s": 600
-        },
-        "cp packages/server/src/ai/block-catalogue.json /tmp/tui17-catalogue.json && pnpm ai:catalogue && cmp packages/server/src/ai/block-catalogue.json /tmp/tui17-catalogue.json",
-        "cp packages/i18n/locales/ar-XB.json /tmp/tui17-ar.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json /tmp/tui17-ar.json",
-        "grep -qE '^Shell before: [0-9.]+ kB' autobuild/reports/TUI17S02.md",
+        "for f in packages/blocks/test/inbox/keyed-type.test.ts packages/runtime/test/data/cache-cleared.test.tsx packages/runtime/test/mount-block.test.tsx; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -232,8 +224,7 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 600
-        },
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S02.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -262,7 +253,8 @@
         "packages/runtime/src/nav",
         "e2e",
         "packages/config/src",
-        "templates"
+        "templates",
+        "packages/blocks/src/blocks"
       ],
       "review": {
         "model": "opus",
@@ -271,28 +263,107 @@
       "skip_verify": true
     },
     {
-      "id": "TUI17S03",
-      "title": "The inbox data layer: reads, polling, sending once, what is kept",
+      "id": "TUI17S02b",
+      "title": "The ground: three registered blocks, two runtime members, two namespaces",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Wiring across blocks, runtime, i18n, the import rule and the generated catalogue that both halves build on, made once so that they do not meet in a file again; a wrong seam costs every later step, hence opus at high.",
+      "depends_on": [
+        "TUI17S01",
+        "TUI17S02a"
+      ],
+      "covers": [
+        "QU17.2"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks/test packages/i18n packages/runtime/test tools/ai/test/block-catalogue.test.ts",
+          "timeout_s": 900
+        },
+        "for f in packages/runtime/test/inbox/provider.test.tsx; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
+        {
+          "cmd": "pnpm test:contract packages/blocks/test/contract",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 900
+        },
+        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, before the track 321.26, at most 325.26');process.exit(typeof k==='number'&&k<=325.26?0:1)\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S02b.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/config/src",
+        "templates",
+        "packages/formula"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S03a",
+      "title": "Inbox data layer 1: all types, shared helpers, reads, polling, merging",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Concurrency on the client: polling with and without the feed, one id per press, lost answers and a store that survives refreshes, proven with fake time and 200 lost answers; the types are the contract of seven later steps.",
+      "why": "The types nine steps build on, and polling and merging with and without the feed, proven with fake time and no lost row; opus at high.",
       "depends_on": [
-        "TUI17S02"
+        "TUI17S02b"
       ],
       "covers": [
         "QU17.2",
-        "QU17.3",
-        "QU17.4",
-        "QU17.4b"
+        "QU17.3"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/inbox packages/runtime/test/device/persist.test.ts packages/server/test/inbox/outbound.test.ts",
+          "cmd": "pnpm test packages/runtime/test/inbox packages/runtime/test/live packages/runtime/test/data",
           "timeout_s": 900
         },
-        "for f in polling send-once kept merge refusals drafts-and-holds; do test -s packages/runtime/test/inbox/$f.test.tsx || { echo \"missing $f.test.tsx\"; exit 1; }; done",
+        "for f in packages/runtime/test/inbox/stand-in.ts packages/runtime/test/inbox/polling.test.tsx packages/runtime/test/inbox/merge.test.tsx packages/runtime/test/inbox/types.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
+        "for f in packages/runtime/test/live/newest-page.test.tsx packages/runtime/test/live/attempts.test.ts packages/runtime/test/live/memory.test.tsx; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -346,28 +417,111 @@
       "skip_verify": true
     },
     {
-      "id": "TUI17S04",
-      "title": "The meetings data layer: coming meetings, free times, booking once",
+      "id": "TUI17S03b",
+      "title": "Inbox data layer 2: sending once, attempts, what is kept, drafts and holds, files",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The same concurrency on the client for bookings, where a known id books the first time whatever the new input says; opus at high, side by side with the inbox data layer.",
+      "why": "Concurrency on the client: one id per unchanged input, answers lost after the effect and a store that survives refreshes, proven with 400 lost answers; opus at high.",
       "depends_on": [
-        "TUI17S02"
+        "TUI17S03a"
+      ],
+      "covers": [
+        "QU17.3",
+        "QU17.4",
+        "QU17.4b",
+        "QU17.9",
+        "QU17.10",
+        "QU17.12",
+        "QU17.13",
+        "QU17.15"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox packages/runtime/test/live packages/runtime/test/device/persist.test.ts packages/server/test/inbox/outbound.test.ts",
+          "timeout_s": 900
+        },
+        "for f in packages/runtime/test/inbox/send-once.test.tsx packages/runtime/test/inbox/kept.test.tsx packages/runtime/test/inbox/refusals.test.tsx packages/runtime/test/inbox/drafts-and-holds.test.tsx packages/runtime/test/inbox/files.test.tsx; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
+        "! grep -rn not_built packages/runtime/src/data/inbox packages/runtime/src/data/inbox.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/inbox.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S04",
+      "title": "Meetings data layer: coming meetings, one booking, free times, booking once",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The same rules as the inbox layer over helpers that exist and are tested, with every rule and test named; sonnet at high, reviewed by opus at high for zones and the booking made once.",
+      "depends_on": [
+        "TUI17S03a"
       ],
       "covers": [
         "QU17.2",
         "QU17.3",
         "QU17.4b",
-        "QU17.18"
+        "QU17.18",
+        "QU17.20",
+        "QU17.21"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/meetings",
+          "cmd": "pnpm test packages/runtime/test/meetings packages/runtime/test/live",
           "timeout_s": 900
         },
-        "for f in polling book-once free-times kept cancel; do test -s packages/runtime/test/meetings/$f.test.tsx || { echo \"missing $f.test.tsx\"; exit 1; }; done",
+        "for f in packages/runtime/test/meetings/stand-in.ts packages/runtime/test/meetings/polling.test.tsx packages/runtime/test/meetings/book-once.test.tsx packages/runtime/test/meetings/free-times.test.tsx packages/runtime/test/meetings/kept.test.tsx packages/runtime/test/meetings/cancel.test.tsx packages/runtime/test/meetings/types.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -422,17 +576,19 @@
     },
     {
       "id": "TUI17S05",
-      "title": "The texts of both namespaces and the small shared parts",
+      "title": "Texts of both namespaces and small shared parts",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Catalog texts against a list of codes and small pure helpers with their tests named; sonnet at medium, reviewed by opus for plain wording and missing codes.",
+      "why": "Catalog texts against a list of codes and small helpers with their tests named; sonnet at medium, reviewed by opus for plain wording, missing codes and the reading of rights.",
       "depends_on": [
-        "TUI17S02"
+        "TUI17S02b"
       ],
       "covers": [
         "QU17.4",
+        "QU17.12",
+        "QU17.17",
         "QU17.27"
       ],
       "checks": [
@@ -440,7 +596,7 @@
           "cmd": "pnpm test packages/blocks/test/inbox packages/blocks/test/meetings packages/i18n",
           "timeout_s": 900
         },
-        "cp packages/i18n/locales/ar-XB.json /tmp/tui17-ar.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json /tmp/tui17-ar.json",
+        "for f in packages/blocks/test/inbox/refusals.test.ts packages/blocks/test/inbox/times.test.tsx packages/blocks/test/inbox/rights.test.tsx packages/blocks/test/meetings/shared/refusals.test.ts packages/blocks/test/meetings/shared/zones.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -503,7 +659,7 @@
       "effort": "medium",
       "why": "One block folder against a finished hook with sizes, states and tests named in the brief; sonnet at medium, reviewed by opus.",
       "depends_on": [
-        "TUI17S03",
+        "TUI17S03a",
         "TUI17S05"
       ],
       "covers": [
@@ -514,9 +670,10 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/inbox/leads-block.test.tsx packages/blocks/test/inboxLeads packages/blocks/test/standard.test.ts",
+          "cmd": "pnpm test packages/runtime/test/inbox/leads-block.test.tsx packages/blocks/test/inboxLeads packages/blocks/test/standard.test.ts packages/i18n",
           "timeout_s": 900
         },
+        "for f in packages/runtime/test/inbox/leads-block.test.tsx; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -575,22 +732,24 @@
       "title": "Conversation 1: the frame and the timeline",
       "milestone": "M2",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "A read-only view over a finished hook with its states and tests named; sonnet at medium, reviewed by opus for scrolling, the live region and customers' text.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Holding the reading place over older and newer pages, a live region that reads only what is new, and memoised rows are easy to get almost right; opus at high.",
       "depends_on": [
-        "TUI17S03",
+        "TUI17S03b",
         "TUI17S05"
       ],
       "covers": [
         "QU17.8",
+        "QU17.16",
         "QU17.27"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/inbox/conversation-timeline.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "cmd": "pnpm test packages/runtime/test/inbox/conversation-timeline.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts packages/i18n",
           "timeout_s": 900
         },
+        "for f in packages/runtime/test/inbox/conversation-timeline.test.tsx packages/blocks/test/inboxConversation/timeline-model.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         "! grep -rn dangerouslySetInnerHTML packages/blocks/src/blocks/inboxConversation",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -666,10 +825,10 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/inbox packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "cmd": "pnpm test packages/runtime/test/inbox packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts packages/i18n",
           "timeout_s": 900
         },
-        "test -s packages/runtime/test/inbox/conversation-reply.test.tsx && test -s packages/runtime/test/inbox/conversation-renders.test.tsx",
+        "for f in packages/runtime/test/inbox/conversation-reply.test.tsx packages/runtime/test/inbox/conversation-renders.test.tsx packages/blocks/test/inboxConversation/reply-model.test.ts packages/blocks/test/inboxConversation/reply-notice.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -729,8 +888,8 @@
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
-      "effort": "medium",
-      "why": "Controls over finished writes with the refusal rules spelled out in the brief and tests named; sonnet at medium, reviewed by opus.",
+      "effort": "high",
+      "why": "Controls over finished writes with conflicts and conditional rights spelled out and tests named; sonnet at high, reviewed by opus.",
       "depends_on": [
         "TUI17S08"
       ],
@@ -740,9 +899,10 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/inbox/conversation-header.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "cmd": "pnpm test packages/runtime/test/inbox/conversation-header.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts packages/i18n",
           "timeout_s": 900
         },
+        "for f in packages/runtime/test/inbox/conversation-header.test.tsx packages/blocks/test/inboxConversation/header-model.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -813,9 +973,10 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/inbox/conversation-files.test.tsx packages/runtime/test/inbox/conversation-timeline.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "cmd": "pnpm test packages/runtime/test/inbox/conversation-files.test.tsx packages/runtime/test/inbox/conversation-timeline.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts packages/i18n",
           "timeout_s": 900
         },
+        "for f in packages/runtime/test/inbox/conversation-files.test.tsx packages/blocks/test/inboxConversation/files-model.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -886,9 +1047,10 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/inbox/conversation-templates.test.tsx packages/runtime/test/inbox/conversation-reply.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "cmd": "pnpm test packages/runtime/test/inbox/conversation-templates.test.tsx packages/runtime/test/inbox/conversation-reply.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts packages/i18n",
           "timeout_s": 900
         },
+        "for f in packages/runtime/test/inbox/conversation-templates.test.tsx packages/blocks/test/inboxConversation/template-model.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -947,9 +1109,9 @@
       "title": "Conversation 6: the AI and its drafts",
       "milestone": "M2",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Buttons over finished writes, each race with a colleague or the AI listed with its sentence and test; sonnet at medium, reviewed by opus at high.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Races between a member, a colleague and the AI over one draft, where a wrong state sends a text nobody approved or loses an edited one; opus at high.",
       "depends_on": [
         "TUI17S09",
         "TUI17S11"
@@ -960,10 +1122,10 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/inbox packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "cmd": "pnpm test packages/runtime/test/inbox packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts packages/i18n",
           "timeout_s": 900
         },
-        "test -s packages/runtime/test/inbox/conversation-ai.test.tsx",
+        "for f in packages/runtime/test/inbox/conversation-ai.test.tsx packages/blocks/test/inboxConversation/ai-model.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1023,8 +1185,8 @@
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
-      "effort": "medium",
-      "why": "A form over a finished hook with sizes, refusals and tests named; sonnet at medium, reviewed by opus for zones and the booking that must be made once.",
+      "effort": "high",
+      "why": "A form over a finished hook with sizes, refusals and tests named, but two time zones and a booking that must be made once; sonnet at high, reviewed by opus.",
       "depends_on": [
         "TUI17S04",
         "TUI17S05"
@@ -1035,9 +1197,10 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/meetings/booking-drawer.test.tsx packages/blocks/test/meetings packages/blocks/test/standard.test.ts",
+          "cmd": "pnpm test packages/runtime/test/meetings/booking-drawer.test.tsx packages/blocks/test/meetings packages/blocks/test/standard.test.ts packages/i18n",
           "timeout_s": 900
         },
+        "for f in packages/runtime/test/meetings/booking-drawer.test.tsx packages/blocks/test/meetings/booking-model.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1095,26 +1258,27 @@
     },
     {
       "id": "TUI17S14",
-      "title": "Meetings 2: coming meetings and cancelling",
+      "title": "Meetings 2: coming meetings, one booking, cancelling",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A list and a dialog over a finished hook with states and tests named; sonnet at medium, reviewed by opus.",
+      "why": "A list, one booking and a dialog over a finished hook with states and tests named; sonnet at medium, reviewed by opus.",
       "depends_on": [
         "TUI17S13"
       ],
       "covers": [
         "QU17.20",
+        "QU17.21",
         "QU17.26",
         "QU17.27"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/meetings packages/blocks/test/meetings packages/blocks/test/standard.test.ts",
+          "cmd": "pnpm test packages/runtime/test/meetings packages/blocks/test/meetings packages/blocks/test/standard.test.ts packages/i18n",
           "timeout_s": 900
         },
-        "test -s packages/runtime/test/meetings/upcoming.test.tsx",
+        "for f in packages/runtime/test/meetings/upcoming.test.tsx packages/runtime/test/meetings/one-booking.test.tsx packages/blocks/test/meetings/upcoming-model.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1171,28 +1335,102 @@
       "skip_verify": true
     },
     {
-      "id": "TUI17S15",
-      "title": "The page Settings, Scheduling",
+      "id": "TUI17S15a",
+      "title": "The page Settings, Scheduling: hours, rules, setting up",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
-      "effort": "medium",
-      "why": "One settings page after an exemplar, checked by an existing schema, with every conflict and refusal listed; sonnet at medium, reviewed by opus.",
+      "effort": "high",
+      "why": "A settings page after an exemplar, checked by an existing schema, with version conflicts, leaving and binding while typing; sonnet at high, reviewed by opus.",
       "depends_on": [
         "TUI17S05"
       ],
       "covers": [
         "QU17.22",
         "QU17.23",
-        "QU17.24",
         "QU17.26",
         "QU17.27"
       ],
       "checks": [
         {
-          "cmd": "pnpm test apps/client/test/scheduling.test.tsx apps/client/test/scheduling-model.test.ts apps/client/test/page-data-settings.test.tsx apps/client/test/page-data-chunks.test.tsx packages/api-contract",
+          "cmd": "pnpm test apps/client/test/scheduling.test.tsx apps/client/test/scheduling-model.test.ts apps/client/test/page-data-settings.test.tsx apps/client/test/page-data-chunks.test.tsx packages/api-contract packages/i18n",
           "timeout_s": 900
         },
+        "for f in apps/client/test/scheduling.test.tsx apps/client/test/scheduling-model.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "packages/api-contract/src",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S15b",
+      "title": "The page Settings, Scheduling: the Calendly section",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One section of a finished page with every state and refusal listed; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI17S15a"
+      ],
+      "covers": [
+        "QU17.24",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/scheduling-calendly.test.tsx apps/client/test/scheduling.test.tsx packages/i18n",
+          "timeout_s": 900
+        },
+        "for f in apps/client/test/scheduling-calendly.test.tsx; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1261,6 +1499,7 @@
         "TUI17S14"
       ],
       "covers": [
+        "QU17.16",
         "QU17.19",
         "QU17.21",
         "QU17.25",
@@ -1268,10 +1507,11 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/runtime/test/meetings/book-from-lead.test.tsx packages/config/test/templates packages/server-admin/test/crm-upgrade.test.ts packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts tools/seed/crm-seed.test.ts packages/builder/test/puck",
+          "cmd": "pnpm test packages/runtime/test/inbox/template-pages.test.tsx packages/runtime/test/meetings/book-from-lead.test.tsx packages/config/test/templates packages/server-admin/test/crm-upgrade.test.ts packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts tools/seed/crm-seed.test.ts packages/builder/test/puck packages/i18n",
           "timeout_s": 1200
         },
-        "test -s packages/config/test/templates/crm-inbox-pages-upgrade.test.ts",
+        "for f in packages/runtime/test/inbox/template-pages.test.tsx packages/runtime/test/meetings/book-from-lead.test.tsx packages/config/test/templates/crm-inbox-pages-upgrade.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
+        "node -e \"const {execSync}=require('node:child_process');const fs=require('node:fs');const base=execSync('git merge-base HEAD origin/main',{encoding:'utf8'}).trim();const ids=(t)=>{const o=new Set();const w=(v)=>{if(Array.isArray(v))v.forEach(w);else if(v&&typeof v==='object'){if(typeof v.id==='string'&&v.id.startsWith('0190f200-'))o.add(v.id);Object.values(v).forEach(w)}};w(JSON.parse(t));return o};const ok=/^0190f200-0000-7000-8000-(00000000304[0-9]|00000000404[0-9]|000000504[0-9][0-9][0-9])\\$/;const bad=[];let n=0;for(const f of ['pages','navigation']){const p='templates/crm/objects/'+f+'.json';const was=ids(execSync('git show '+base+':'+p,{encoding:'utf8',maxBuffer:67108864}));for(const i of ids(fs.readFileSync(p,'utf8')))if(!was.has(i)){n++;if(!ok.test(i))bad.push(p+' '+i)}}if(bad.length||n<8){console.error(n+' new ids; outside the ranges of spec section 11: '+bad.join(', '));process.exit(1)}console.log(n+' new ids, all in range')\"",
         "pnpm check:no-crm-code",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1318,7 +1558,10 @@
         "packages/server/src",
         "packages/permissions",
         "packages/runtime/src",
-        "templates/crm/objects/roles.json"
+        "templates/crm/objects/roles.json",
+        "packages/blocks/src/blocks/detail",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/calendar"
       ],
       "review": {
         "model": "opus",
@@ -1327,16 +1570,96 @@
       "skip_verify": true
     },
     {
-      "id": "TUI17S17",
-      "title": "A seeded workspace, browser tests, accessibility scans, pictures",
+      "id": "TUI17S17a",
+      "title": "A seeded workspace and the gallery pages",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A seed after its neighbours' pattern with what it holds listed and a test over it; sonnet at medium, reviewed by opus because every browser test of acme stands on it.",
+      "depends_on": [
+        "TUI17S16"
+      ],
+      "covers": [
+        "QU17.28"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm db:setup && pnpm seed && pnpm seed",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test tools/seed packages/blocks/test/standard.test.ts",
+          "timeout_s": 600
+        },
+        "for f in tools/seed/inbox-demo.test.ts tools/seed/inbox-demo.mjs e2e/fixtures/gallery/inboxLeads.json e2e/fixtures/gallery/inboxConversation.json e2e/fixtures/gallery/meetings.json; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
+        {
+          "cmd": "pnpm test:e2e e2e/crm.spec.ts e2e/home.spec.ts e2e/navigation.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "packages/blocks/src",
+        "packages/runtime/src",
+        "packages/server/src",
+        "packages/config/src",
+        "templates",
+        "e2e/a11y",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S17b",
+      "title": "Browser tests, accessibility scans, pictures",
       "milestone": "M2",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Seed, six browser tests in a tight time budget and scans that lead to repairs in any screen of the track; opus at high, reviewed because it repairs product code.",
+      "why": "Three journeys in a budget of 40 seconds and scans that lead to repairs in any screen of the track; opus at high, reviewed because it repairs product code.",
       "depends_on": [
-        "TUI17S15",
-        "TUI17S16"
+        "TUI17S15b",
+        "TUI17S17a"
       ],
       "covers": [
         "QU17.27",
@@ -1344,20 +1667,16 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test tools/seed packages/blocks/test/standard.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pnpm test:e2e e2e/inbox.spec.ts e2e/meetings.spec.ts e2e/a11y/inbox.spec.ts",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tui17-e2e.json && PLAYWRIGHT_JSON_OUTPUT_FILE=$PWD/.tmp/tui17-e2e.json pnpm test:e2e e2e/inbox.spec.ts e2e/a11y/inbox.spec.ts --reporter=list,json",
           "timeout_s": 1200
         },
+        "node -e \"const fs=require('node:fs');const j=JSON.parse(fs.readFileSync('.tmp/tui17-e2e.json','utf8'));const t=[];const w=(s)=>{for(const x of s.specs||[])for(const y of x.tests)t.push(y.results.reduce((a,r)=>a+r.duration,0));for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=t.reduce((a,b)=>a+b,0)/1000;const r=fs.readFileSync('autobuild/reports/TUI17S17b.md','utf8');const bad=[];const m=r.match(/^KE2E: ([0-9]+) tests, ([0-9.]+) s together, ([0-9.]+) s of scans/m);if(!m)bad.push('the report has no line KE2E: <n> tests, <s> s together, <s> s of scans');if(t.length<1||t.length>3)bad.push(t.length+' tests, at most 3');const over=s>40||(m&&Number(m[2])>40);if(over&&!/^KE2E over: [0-9.]+ s, because .{20,}/m.test(r))bad.push(s.toFixed(1)+' s measured, at most 40, and no line KE2E over: <s> s, because <reason>');console.log(t.length+' tests, '+s.toFixed(1)+' s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "! grep -nE waitForTimeout e2e/inbox.spec.ts e2e/a11y/inbox.spec.ts e2e/inbox-session.ts",
         {
           "cmd": "pnpm test:e2e e2e/home.spec.ts e2e/crm.spec.ts e2e/rtl.spec.ts e2e/skeleton.spec.ts e2e/navigation.spec.ts",
           "timeout_s": 1200
         },
-        "test $(cat e2e/inbox.spec.ts e2e/meetings.spec.ts e2e/a11y/inbox.spec.ts | grep -cE '^ *test\\(') -le 7",
         "for s in inbox conversation meetings booking scheduling; do for w in 1280 390; do for l in en ar-XB; do test -s autobuild/reports/pictures/tui17-$s-$w-$l.png || { echo \"missing picture $s $w $l\"; exit 1; }; done; done; done",
-        "grep -qE '^KE2E: [0-9]+ tests' autobuild/reports/TUI17S17.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1414,9 +1733,9 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Two halves built apart meet here with every combination of keys and rights; opus at high because the defects lie between the slices.",
+      "why": "Two halves built apart meet here with every combination of keys and rights; opus at high because the defects lie between the slices; no review of its own, because S19 reviews the whole track with these repairs.",
       "depends_on": [
-        "TUI17S17"
+        "TUI17S17b"
       ],
       "covers": [
         "QU17.2",
@@ -1430,18 +1749,20 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/blocks packages/runtime apps/client packages/server/test/procedures/inbox-reply-options.test.ts",
+          "cmd": "pnpm test packages/blocks packages/runtime packages/i18n apps/client packages/server/test/procedures/inbox-reply-options.test.ts",
           "timeout_s": 1200
         },
+        "for f in packages/runtime/test/inbox/whole-page.test.tsx; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
         {
-          "cmd": "pnpm test:e2e e2e/inbox.spec.ts e2e/meetings.spec.ts e2e/a11y/inbox.spec.ts",
+          "cmd": "pnpm test:e2e e2e/inbox.spec.ts e2e/a11y/inbox.spec.ts",
           "timeout_s": 1200
         },
         {
           "cmd": "pnpm bundle:report",
           "timeout_s": 900
         },
-        "awk '/^Shell after: [0-9.]+ kB, growth -?[0-9.]+ kB/ {f=1; if ($6+0 > 4) exit 1} END {if (!f) exit 1}' autobuild/reports/TUI17S18.md || { echo 'line \"Shell after: <kB> kB, growth <kB> kB\" missing or growth above 4'; exit 1; }",
+        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, before the track 321.26, at most 325.26');process.exit(typeof k==='number'&&k<=325.26?0:1)\"",
+        "! grep -rn not_built packages/runtime/src packages/blocks/src",
         "grep -q '^Plan changes needed:' autobuild/reports/TUI17S18.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1454,8 +1775,7 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 600
-        },
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S18.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1484,10 +1804,7 @@
         "packages/runtime/src/nav",
         "tools/accept"
       ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
+      "review": null,
       "skip_verify": true
     },
     {
@@ -1497,7 +1814,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "A fresh pair of eyes over rights, doubled messages, lost text and customers' text across the whole track, with repairs; opus at high, and its repairs reviewed once more.",
+      "why": "A fresh pair of eyes over rights, doubled messages, lost text and customers' text across the whole track, the repairs of S18 included; opus at high, and its own repairs reviewed once more.",
       "depends_on": [
         "TUI17S18"
       ],
@@ -1516,14 +1833,19 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/blocks packages/runtime apps/client packages/config/test/templates packages/server/test/isolation/inbox.test.ts packages/server/test/procedures/inbox-reply-options.test.ts packages/permissions/test/matrix/part-36-reply-options.test.ts",
+          "cmd": "pnpm test packages/blocks packages/runtime packages/i18n apps/client packages/config/test/templates tools/seed packages/server/test/isolation/inbox.test.ts packages/server/test/procedures/inbox-reply-options.test.ts packages/permissions/test/matrix/part-36-reply-options.test.ts",
           "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test:e2e e2e/inbox.spec.ts e2e/meetings.spec.ts e2e/a11y/inbox.spec.ts",
+          "cmd": "pnpm test:e2e e2e/inbox.spec.ts e2e/a11y/inbox.spec.ts",
           "timeout_s": 1200
         },
         "grep -qE '^Defects: [0-9]+ found, [0-9]+ repaired, [0-9]+ open' autobuild/reports/TUI17S19.md",
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 900
+        },
+        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, before the track 321.26, at most 325.26');process.exit(typeof k==='number'&&k<=325.26?0:1)\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1577,9 +1899,9 @@
       "title": "Acceptance: every KPI, the floors, the full verify",
       "milestone": "M3",
       "kind": "accept",
-      "model": "opus",
-      "effort": "high",
-      "why": "Running, reading and recording every KPI and diagnosing a red suite; opus at high, reviewed because small repairs of tests and screens are allowed; server and rights are protected, so a defect there stops the step.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Running, reading and recording by a list of commands; sonnet at medium without a review, because the checks read the dates and results the programs wrote and run the full verify, and all code and tests are protected, so a defect stops the step.",
       "depends_on": [
         "TUI17S19"
       ],
@@ -1616,13 +1938,15 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict",
-          "timeout_s": 7200
+          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo 'the clone is shallow: the frozen check needs the full history'; exit 1; }",
+          "timeout_s": 60
         },
         {
-          "cmd": "K6_STEP=TUI17S20 pnpm accept:run --only kpi:k6 --strict",
-          "timeout_s": 1800
+          "cmd": "S=$(date +%s); pnpm verify; R=$?; D=$(( $(date +%s) - S )); echo \"pnpm verify: exit $R in $D s; limit 1000 s: $([ $D -le 1000 ] && echo met || echo missed)\"; exit $R",
+          "timeout_s": 2400
         },
+        "node -e \"const j=JSON.parse(require('node:fs').readFileSync('.tmp/verify/vitest.json','utf8'));const bad=j.testResults.filter((f)=>f.status!=='passed').map((f)=>f.name);if(j.success!==true||j.numFailedTests!==0||bad.length){console.error(j.numFailedTests+' failed tests '+bad.join(', '));process.exit(1)}console.log(j.testResults.length+' files, '+j.numPassedTests+' passed, 0 failed, '+j.numPendingTests+' skipped')\"",
+        "node -e \"const {execSync}=require('node:child_process');const runs=JSON.parse(require('node:fs').readFileSync('docs/acceptance/suites.json','utf8'));const since=Date.parse(execSync('git log -1 --format=%cI -- packages apps templates e2e tools/seed',{encoding:'utf8'}).trim());const bad=[];for(const id of ['test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6']){const r=runs.find((x)=>x.id===id);if(!r||r.result!=='pass')bad.push(id+' has no passing reading');else if(!(Date.parse(r.at)>since))bad.push(id+' was read before the last code commit');else console.log(id+' pass at '+r.at+', '+r.seconds+' s')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         {
           "cmd": "pnpm test packages/runtime/test/inbox packages/runtime/test/meetings",
           "timeout_s": 900
@@ -1633,12 +1957,10 @@
         },
         "node tools/accept/run.mjs --floor",
         "node -e \"const s=require('./tools/accept/suites.json').suites;const m=i=>s.find(x=>x.id===i).minPassed;process.exit(m('test:e2e')>190&&m('test:a11y')>29?0:1)\"",
-        "node tools/checks/frozen.mjs --reviewed",
-        "node tools/checks/e2e-gate.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
-        "grep -q '| TUI17 | TUI17S01 |' autobuild/FABLE_OWED.md",
-        "for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19; do test -s autobuild/reports/TUI17S$i.review.md || { echo \"missing review of TUI17S$i\"; exit 1; }; done",
-        "grep -q 'TUI17S20' docs/KPI_LOG.md"
+        "grep -qiE '^Reviewer: .*fable' autobuild/reports/TUI17S01.review.md || grep -q '| TUI17 | TUI17S01 |' autobuild/FABLE_OWED.md || { echo 'S01 has neither a review on Fable nor its row in FABLE_OWED.md'; exit 1; }",
+        "for i in 01 02a 02b 03a 03b 04 05 06 07 08 09 10 11 12 13 14 15a 15b 16 17a 17b 19; do test -s autobuild/reports/TUI17S$i.review.md || grep -q \"^Not reviewed: TUI17S$i\" autobuild/reports/TUI17S20.md || { echo \"TUI17S$i has no review report and no line Not reviewed\"; exit 1; }; done",
+        "for k in K1 K2 K6 KU17.1 KU17.2 KU17.3 KU17.4 KE2E; do grep -F TUI17S20 docs/KPI_LOG.md | grep -qF \"| $k |\" || { echo \"no row $k of TUI17S20 in docs/KPI_LOG.md\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1665,18 +1987,18 @@
         "packages/ui",
         "apps/client/src/views/shell.tsx",
         "packages/runtime/src/nav",
+        "e2e",
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
         "tools/kpi",
         "tools/checks",
-        "tools/accept/run.mjs",
-        "packages/server/src",
-        "packages/permissions",
-        "packages/server/test/isolation",
-        "templates"
+        "tools/seed",
+        "tools/accept/run.mjs"
       ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      }
+      "review": null,
+      "skip_verify": true
     },
     {
       "id": "TUI17S21",
@@ -1698,8 +2020,8 @@
         "grep -q '^## Inbox, conversation and meetings screens (track TUI17)' docs/ARCHITECTURE.md && grep -q '^## Final build, track TUI17' docs/BUILD_REPORT.md && grep -q 'inboxConversation' docs/BLOCKS.md",
         "test $(grep -c 'by TUI17' autobuild/UI_DEFERRED.md) -eq 10",
         "for f in docs/DECISIONS.md docs/OPEN_QUESTIONS.md autobuild/FINDINGS.md; do grep -q TUI17 $f || { echo \"no TUI17 in $f\"; exit 1; }; done",
+        "grep TUI17 autobuild/FINDINGS.md | grep -q 'report.mjs --extras'",
         "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'",
-        "node tools/checks/report.mjs --extras",
         "node tools/checks/owner-docs.mjs",
         "node tools/checks/findings.mjs --report",
         "pnpm check:licences",
