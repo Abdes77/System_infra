@@ -17,6 +17,15 @@ You did not write the code and do not judge the review in your own favour: a fin
 ## Owns
 
 - the files the findings name among those this track made or changed, and their tests; a SQL repair is a new additive platform migration 3113 to 3119; what the merge of `main` joined to them (autobuild/reports/TS7B-merge-main-1.md), when the finding is about that joint; docs/DECISIONS.md
+- by the decisions below also: .github/workflows/ci.yml (job `deploy`), tools/checks/ci-workflow.mjs with its fixtures, tools/standby/hosting.mjs, packages/server/src/routes/{health,cron}.ts, tools/regions/set.mjs; in packages/server-admin/src/procedures/{delete,export}.ts the refusal of F3 only; autobuild/FINDINGS.md (one entry)
+
+## Decided for this review's findings (orchestrator, 23 December 2026)
+
+No finding is critical or high. Repair F1, F2 and F5 to F9 as the review proposes; F11 is tests only. Where the code shows a better way, take it and say why. Beyond that:
+- **F1.** The EU's deploy must not become more fragile: its check refuses only what is certainly wrong (`APP_REGION` set to something but `eu`), never a missing or unreadable value, and names variables, never values. The North American step stays skipped while its project is not set. `/api/health` gains the region as an added field; nothing that reads it today changes its answer.
+- **F2, F6.** One additive migration, 3113. For F6 take the DELETE away from the staff's role only if nothing in packages, tools or tests needs it there (`git grep`); tests that delete as the migrator keep working, no trigger is needed for that role.
+- **F3 and F4 are one gap: staff deletion and export know one region.** Do not build object stores per region here. `tenants.delete` and `tenants.export` refuse a tenant whose serving region is not the control plane's, before anything is written, with an error code the staff contract has already (docs/contracts say which; a new code would need a clause: then `left`), and a test for each; an `eu` tenant is unchanged. The rest is `left`: write it as finding `TS7B-F4` into autobuild/FINDINGS.md (files in the region's bucket, the address on the region's hosting project, a name reused in `eu`), add `'TS7B-F4'` to `OPENING_WAITS_FOR` in tools/regions/set.mjs as its last name, with its test (autobuild/specs/TS7B-JOIN.md section 8 names it already). The automatic deletion after a closed trial or contract, if it runs through other code, gets the same look: name it.
+- **F10.** Repair it if `pnpm dev:stack --regions`, `tools/db/regions-target.mjs` and the tests keep working without a change of theirs; otherwise `left`, with the sentence for docs/RUNBOOK.md under `For docs:`.
 
 ## Do not change
 

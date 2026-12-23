@@ -1380,6 +1380,16 @@
           "cmd": "node tools/checks/frozen.mjs --reviewed",
           "timeout_s": 300
         },
+        {
+          "cmd": "pnpm test tools/standby/test/regions.test.ts tools/standby/test/hosting.test.ts tools/checks/test/ci-workflow",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:selftest",
+          "timeout_s": 600
+        },
+        "grep -q \"OPENING_WAITS_FOR = .*TS6B.*TS6C.*TS7B-F2.*TS7B-F3.*TS7B-F4\" tools/regions/set.mjs && grep -q \"TS7B-F4\" autobuild/FINDINGS.md",
+        "ls packages/db/migrations/platform/3113_*.sql",
         "grep -q \"^Verify: exit 0\" autobuild/reports/TS7BS17.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
