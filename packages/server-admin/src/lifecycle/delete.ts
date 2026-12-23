@@ -55,6 +55,7 @@ import { cancelSubscription, createStripeClient } from '@erp/server';
 import { objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
+import { switchSettlesAt, WAITING_FOR_MOVE } from './move-settle.ts';
 import {
   type ClaimedOperation,
   LifecycleError,
@@ -257,6 +258,8 @@ export async function hasOpenMove(
 
 // ---------- the runner ----------
 
+export { MOVE_SETTLE_MS, WAITING_FOR_MOVE } from './move-settle.ts';
+
 export type DeletePhase = 'check' | 'retain' | 'objects' | 'purge' | 'platform';
 
 /** The rows a page of the retain phase reads, and a purge call deletes, at most. */
@@ -270,14 +273,6 @@ export const RETAIN_LAG_MS = 60_000;
 export const DELETE_EXPORT_WAIT_MS = 60_000;
 /** How long a deletion waits for an open move of its tenant before it looks again. */
 export const DELETE_MOVE_WAIT_MS = 3_600_000;
-/**
- * No deletion works on a tenant this soon after its switch to another database: a process may keep
- * the old route for a minute (`DATABASE_CACHE_MS` of `@erp/db`), and its purge would then empty the
- * old database and leave the live rows.
- */
-export const MOVE_SETTLE_MS = 120_000;
-/** `progress.waiting` of a deletion that waits for a move of its tenant. */
-export const WAITING_FOR_MOVE = 'move_open';
 /** The years the audit log is kept when the tenant has no retention row (owner B4). */
 export const DEFAULT_AUDIT_KEEP_YEARS = 7;
 /** The least time between the notice of an automatic deletion and the deletion (T11FS06). */
@@ -433,14 +428,7 @@ async function exportRunning(tenantId: string): Promise<boolean> {
 /** When a deletion may look again because of a move of its tenant; null when none is in its way. */
 async function moveWait(tenantId: string, now: Date): Promise<Date | null> {
   if (await hasOpenMove(tenantId)) return new Date(now.getTime() + DELETE_MOVE_WAIT_MS);
-  const [last] = await authDb('admin').query<{ switched: string | null }>(
-    `select to_char(max(switched_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as switched
-       from platform.tenant_moves where tenant_id = $1::uuid`,
-    [tenantId],
-  );
-  if (!last?.switched) return null;
-  const settled = Date.parse(last.switched) + MOVE_SETTLE_MS;
-  return settled > now.getTime() ? new Date(settled) : null;
+  return switchSettlesAt(tenantId, now);
 }
 
 /** The database the tenant lives in now, read from the platform; null when the tenant is gone. */

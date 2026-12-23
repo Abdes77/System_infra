@@ -22,7 +22,10 @@
 //                     the database id too: `export.ts` begins it again when the tenant moved
 //                     (TS6DS06c). A branch counts only when the tenant still lives in its database
 //                     once it is ready: one made after a switch, or found by its name after a holder
-//                     died, may lack rows, so it is deleted and the phase begins again. `close` (at `finish`, and the kind's `cleanup` when
+//                     died, may lack rows, so it is deleted and the phase begins again. A live
+//                     export answers `wait` while its tenant's last switch has not settled
+//                     (`move-settle.ts`, TS6DS06e); a branch does not, because it is read by the
+//                     kept database id and never by a route a process keeps. `close` (at `finish`, and the kind's `cleanup` when
 //                     the export failed or was cancelled) ends the snapshot pools and deletes the
 //                     branch: by the ref of a finished source phase, else by the branch's name
 //                     (a process that ended inside `open` left no ref, or not every id).
@@ -53,6 +56,7 @@ import {
   type RestoreSourceRef,
 } from '../restore/source.ts';
 import type { ExportSource } from './export.ts';
+import { switchSettlesAt } from './move-settle.ts';
 import type { LifecyclePartContext, LifecyclePartReport } from './operations.ts';
 
 type Env = Record<string, string | undefined>;
@@ -196,6 +200,9 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
         }
         const found = await databaseIdOfTenant(operation.tenantId);
         if (!found || !DATABASE_ID.test(found) || exportSourceFor(found, envOf()) === 'live') {
+          // The id first (`switchSettlesAt`). A branch needs no wait: no kept route leads to it.
+          const wait = await switchSettlesAt(operation.tenantId, ctx.now);
+          if (wait) return { wait };
           return { ready: { kind: 'live', databaseId: found }, snapshot: 'live' };
         }
         databaseId = found;

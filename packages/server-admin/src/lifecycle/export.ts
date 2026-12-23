@@ -38,7 +38,10 @@
 // moment and is read to the end. An export of the live database would hold pages of two databases,
 // so its state's database id is compared with the tenant's at the start of every slice and again
 // before the manifest; when it differs, the partial file is removed and the export begins again
-// from `source` (`progress.restarted` says `moved`).
+// from `source` (`progress.restarted` says `moved`). For MOVE_SETTLE_MS after a switch a process may
+// read the old database by the route it keeps, which no comparison of ids shows: until then an
+// export of the live database opens nothing and waits, `queued` again with `progress.waiting`
+// `move_open`, also one that begins again (TS6DS06e). A move that has not switched holds up nothing.
 //
 // Whether a unit is written is decided by the data only, never by the time left (that is only
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
@@ -48,6 +51,7 @@ import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import { exportSource } from './branch.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
+import { switchSettlesAt, WAITING_FOR_MOVE } from './move-settle.ts';
 import {
   type ClaimedOperation,
   DELETION_BEGUN_SQL,
@@ -169,7 +173,8 @@ export interface ExportSource {
    * Makes the source ready, from the state it kept (`{}` at first): `ready` with the state the
    * other calls get (and the manifest's `snapshot` when the source chose it per operation, else
    * `snapshot` of the source), or `more` with the state to keep when it is not ready yet (the
-   * tick asks again at its next slice).
+   * tick asks again at its next slice), or `wait` with the time before which nothing may be read,
+   * when nothing was opened (the operation goes back to the queue until then).
    */
   open(
     operation: ClaimedOperation,
@@ -178,6 +183,7 @@ export interface ExportSource {
   ): Promise<
     | { ready: Record<string, unknown>; snapshot?: ExportSnapshot }
     | { more: Record<string, unknown> }
+    | { wait: Date }
   >;
   /** The tenant database the rows are read from (read only). */
   tenantDb(tenantId: string, state: Record<string, unknown>): Pick<TenantDb, 'read'>;
@@ -192,8 +198,11 @@ export interface ExportSource {
 /** The live tenant database: pages of the tables phase, each its own read transaction. */
 export const liveSource: ExportSource = {
   snapshot: 'live',
-  async open(operation) {
+  async open(operation, ctx) {
+    // The id first (`switchSettlesAt`).
     const tenant = await tenantOf(operation.tenantId);
+    const wait = await switchSettlesAt(operation.tenantId, ctx.now);
+    if (wait) return { wait };
     return { ready: { kind: 'live', databaseId: tenant?.databaseId ?? null } };
   },
   tenantDb: (tenantId) => getTenantDb(tenantId, 'admin'),
@@ -470,6 +479,13 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             c.source = opened.more;
             await save();
             return { more: true };
+          }
+          if ('wait' in opened) {
+            await ctx.checkpoint(c as unknown as Record<string, unknown>, {
+              ...progressOf(c),
+              waiting: WAITING_FOR_MOVE,
+            });
+            return { wait: opened.wait };
           }
           c.source = opened.ready;
           c.snapshot = opened.snapshot ?? source.snapshot;

@@ -6,12 +6,14 @@
 // again on the new one, also when the switch comes after the last table; a deletion that meets an
 // open move, or one switched less than 2 minutes ago, waits without touching a row or a file, and
 // what refuses a running deletion refuses one that waits halfway.
+// TS6DS06e: an export from the live database opens nothing until 2 minutes after its tenant's last
+// switch, because a process may read the old database by the route it keeps for a minute.
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type NeonMock, startNeonMock } from '../../../../tools/neon-mock/server.mjs';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../../../db/test/multi.ts';
 import { createExportSource, EXPORT_BRANCH_PREFIX } from '../../src/lifecycle/branch.ts';
@@ -31,9 +33,12 @@ import {
   cancelOperation,
   createOperation,
   type LifecycleRunner,
+  readOperationRow,
 } from '../../src/lifecycle/operations.ts';
 import { type OpsStore, opsStore, PENDING_SUFFIX } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
+import { tableRolePermissions } from '../../src/staff-roles.ts';
+import { adminTestApp } from '../../src/testing.ts';
 import {
   auditCounts,
   auditLog,
@@ -47,6 +52,27 @@ import {
   stubStores,
 } from './delete-support.ts';
 import { type Archive, exportedFile, lines, readArchive } from './export-support.ts';
+
+/** Called with the text of each platform statement of the code under test, once it was answered. */
+const platform = vi.hoisted(() => ({
+  answered: null as ((text: string) => Promise<void>) | null,
+}));
+
+vi.mock('@erp/db', async (original) => {
+  const real = await original<typeof import('@erp/db')>();
+  const authDb: typeof real.authDb = (...args) => {
+    const db = real.authDb(...args);
+    return {
+      ...db,
+      async query<R extends Record<string, unknown>>(text: string, params?: readonly unknown[]) {
+        const rows = await db.query<R>(text, params);
+        await platform.answered?.(text);
+        return rows;
+      },
+    };
+  };
+  return { ...real, authDb };
+});
 
 type DatabaseId = 'main' | 'b';
 type Cursor = Record<string, unknown>;
@@ -144,6 +170,24 @@ function filesOf(archive: Archive): { ids: string[]; count: number | undefined; 
       .filter((n) => n.startsWith('files/'))
       .map((n) => archive.entries.get(n)?.toString('utf8') ?? ''),
   };
+}
+
+/** A row of `platform.tenant_moves` of the tenant. */
+async function plantMove(
+  tenantId: string,
+  state: string,
+  switchedAt: Date | null = null,
+): Promise<string> {
+  const id = newId();
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_moves
+         (id, tenant_id, from_database_id, to_database_id, state, window_at, reason, switched_at)
+       values ($1::uuid, $2::uuid, 'b', 'main', $3, now(), 'a test', $4::timestamptz)`,
+      [id, tenantId, state, switchedAt?.toISOString() ?? null],
+    ),
+  );
+  return id;
 }
 
 /** Rows written of `tenant.files` as a cursor has them. */
@@ -396,6 +440,237 @@ describe('an export whose tenant moves (TS6DS06c)', () => {
   );
 });
 
+describe('an export from the live database soon after a switch (TS6DS06e)', () => {
+  const later = (ms: number) => new Date(START.getTime() + ms);
+
+  beforeEach(() => {
+    vi.stubEnv('NEON_API_KEY', '');
+  });
+
+  afterEach(() => {
+    platform.answered = null;
+    vi.restoreAllMocks();
+  });
+
+  /** A tenant on `main` whose 3 files both databases hold; this process keeps its route. */
+  async function settledTenant(): Promise<{ tenantId: string; ids: string[] }> {
+    const { tenantId } = await createMultiTenant(await multiEnv(), 'main');
+    const ids = newIds(3);
+    await plantFiles('main', tenantId, ids);
+    await plantFiles('b', tenantId, ids);
+    expect(await readsFrom(tenantId)).toBe('erp_multi_a');
+    return { tenantId, ids };
+  }
+
+  /** The database this process reads the tenant from. */
+  const readsFrom = async (tenantId: string): Promise<unknown> => {
+    const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>
+      tx.query<{ name: string }>('select current_database()::text as name'),
+    );
+    return row?.name;
+  };
+
+  /**
+   * The platform's transaction of a switch (design 2.21 step 4) and nothing after it: the source
+   * does not refuse the tenant yet, so a kept route still reads it.
+   */
+  const switchRoute = (tenantId: string, to: DatabaseId, at: Date) =>
+    withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query(`update platform.tenant_moves set state = 'done' where tenant_id = $1::uuid`, [
+        tenantId,
+      ]);
+      await c.query('update platform.tenants set database_id = $2 where id = $1::uuid', [
+        tenantId,
+        to,
+      ]);
+      await c.query(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, state, window_at, reason, switched_at)
+         values ($1::uuid, $2::uuid, $3, $4, 'switched', now(), 'a test', $5::timestamptz)`,
+        [newId(), tenantId, to === 'b' ? 'main' : 'b', to, at.toISOString()],
+      );
+      await c.query('commit');
+    });
+
+  /** Runs the export with the tick's time and the time of the kept routes `ms` after START. */
+  async function runAt(
+    id: string,
+    ms: number,
+    before: (cursor: Cursor) => Promise<void> = async () => {},
+  ) {
+    const real = Date.now.bind(Date);
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => real() + ms);
+    try {
+      return await runOperationInline(id, BUDGET_MS, {
+        now: later(ms),
+        clock: () => 0,
+        seams: {
+          runners: {
+            export: oneByOne(
+              createExportRunner({ pageRows: 2, entryRows: 3, source: createExportSource() }),
+              before,
+            ),
+          },
+        },
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  /** The attempts an operation used and the lease on it. */
+  const holdOf = async (id: string) => {
+    const row = await readOperationRow(id);
+    return { attempts: row?.attempts, lease: row?.lease_until };
+  };
+
+  const archivedFiles = async (id: string) => filesOf(readArchive(await exportedFile(id, store())));
+
+  it('waits while a process may keep the old route, and then has the rows of the target', async () => {
+    const { tenantId, ids } = await settledTenant();
+    await switchRoute(tenantId, 'b', START);
+    const late = newIds(1);
+    await plantFiles('b', tenantId, late);
+    expect(await readsFrom(tenantId)).toBe('erp_multi_a');
+    const op = await createOperation(tenantId, 'export', { notBefore: START });
+
+    const first = await runAt(op.id, 0);
+    const waiting = await operationRow(op.id);
+    const held = await holdOf(op.id);
+    const early = await runAt(op.id, MOVE_SETTLE_MS - 1);
+    const last = await runAt(op.id, MOVE_SETTLE_MS);
+
+    expect(last).toBe('done');
+    const files = await archivedFiles(op.id);
+    expect(files.ids).toEqual([...ids, ...late].sort());
+    expect(files.bytes).toEqual([...ids, ...late].map(() => 'in b'));
+    expect([first, early]).toEqual(['queued', 'queued']);
+    // Back in the queue as a deletion is: no attempt used, no table listed, the reason in sight.
+    expect(waiting).toMatchObject({
+      state: 'queued',
+      not_before: later(MOVE_SETTLE_MS),
+      cursor: { phase: 'source', tables: [], key: null, writer: null },
+      progress: { phase: 'source', waiting: 'move_open' },
+    });
+    expect(held).toEqual({ attempts: 0, lease: null });
+    expect((await operationRow(op.id))?.progress).not.toHaveProperty('waiting');
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
+    'misses no row when the switch comes right after platform read %i of the export',
+    async (n) => {
+      const { tenantId, ids } = await settledTenant();
+      const late = newIds(1);
+      const op = await createOperation(tenantId, 'export', { notBefore: START });
+      let reads = 0;
+      platform.answered = async (text) => {
+        if (!/^\s*select\b/.test(text)) return;
+        reads += 1;
+        if (reads !== n) return;
+        await switchRoute(tenantId, 'b', START);
+        await plantFiles('b', tenantId, late);
+      };
+      const first = await runAt(op.id, 0);
+      expect(reads).toBeGreaterThanOrEqual(n);
+      expect(await runAt(op.id, MOVE_SETTLE_MS)).toBe('done');
+      expect((await archivedFiles(op.id)).ids).toEqual([...ids, ...late].sort());
+      expect(first).toBe('queued');
+    },
+  );
+
+  it('waits as well when it begins again after a switch', async () => {
+    const { tenantId, ids } = await settledTenant();
+    const late = newIds(1);
+    const op = await createOperation(tenantId, 'export', { notBefore: START });
+    let moved = false;
+    const state = await runAt(op.id, 0, async (cursor) => {
+      if (moved || filesWritten(cursor) !== 3) return;
+      moved = true;
+      await switchRoute(tenantId, 'b', START);
+      await plantFiles('b', tenantId, late);
+    });
+    expect(moved).toBe(true);
+    expect(state).toBe('queued');
+    expect(await holdOf(op.id)).toEqual({ attempts: 0, lease: null });
+    expect(await operationRow(op.id)).toMatchObject({
+      not_before: later(MOVE_SETTLE_MS),
+      cursor: { phase: 'source', tables: [], restarted: 'moved' },
+      progress: { phase: 'source', restarted: 'moved', waiting: 'move_open' },
+    });
+    expect(await store().stat(`${exportKeyOf(op)}${PENDING_SUFFIX}`)).toBeNull();
+    expect(await runAt(op.id, MOVE_SETTLE_MS)).toBe('done');
+    expect((await archivedFiles(op.id)).ids).toEqual([...ids, ...late].sort());
+  });
+
+  it('waits 2 minutes from the second switch when the tenant is switched again meanwhile', async () => {
+    const { tenantId, ids } = await settledTenant();
+    await switchRoute(tenantId, 'b', START);
+    const op = await createOperation(tenantId, 'export', { notBefore: START });
+    expect(await runAt(op.id, 0)).toBe('queued');
+    await switchRoute(tenantId, 'main', later(60_000));
+    expect(await runAt(op.id, MOVE_SETTLE_MS)).toBe('queued');
+    expect(await holdOf(op.id)).toEqual({ attempts: 0, lease: null });
+    expect(await operationRow(op.id)).toMatchObject({
+      not_before: later(60_000 + MOVE_SETTLE_MS),
+      progress: { waiting: 'move_open' },
+    });
+    expect(await runAt(op.id, 60_000 + MOVE_SETTLE_MS)).toBe('done');
+    const files = await archivedFiles(op.id);
+    expect(files.ids).toEqual([...ids].sort());
+    expect(files.bytes).toEqual(ids.map(() => 'in main'));
+  });
+
+  it.each([
+    ['whose tenant never moved', null],
+    ['beside a move that has not switched', 'copying'],
+  ])('does not wait %s', async (_, move) => {
+    const { tenantId, ids } = await settledTenant();
+    if (move) await plantMove(tenantId, move);
+    expect(await hasOpenMove(tenantId)).toBe(move !== null);
+    const op = await createOperation(tenantId, 'export', { notBefore: START });
+    expect(await runAt(op.id, 0)).toBe('done');
+    expect((await archivedFiles(op.id)).ids).toEqual([...ids].sort());
+  });
+
+  it('does not wait when it reads a branch, which no kept route leads to', async () => {
+    vi.stubEnv('NEON_API_KEY', 'move-test-key');
+    const { tenantId, ids } = await settledTenant();
+    await switchRoute(tenantId, 'b', START);
+    const late = newIds(1);
+    await plantFiles('b', tenantId, late);
+    expect(await readsFrom(tenantId)).toBe('erp_multi_a');
+    const op = await createOperation(tenantId, 'export', { notBefore: START });
+    expect(await runAt(op.id, 0)).toBe('done');
+    expect((await operationRow(op.id))?.cursor.source).toMatchObject({
+      kind: 'branch',
+      databaseId: 'b',
+    });
+    const files = await archivedFiles(op.id);
+    expect(files.ids).toEqual([...ids, ...late].sort());
+    expect(files.bytes).toEqual([...ids, ...late].map(() => 'in b'));
+  });
+
+  it('leaves a waiting export to the tick when a request starts it', async () => {
+    const { tenantId } = await settledTenant();
+    const switchedAt = new Date();
+    await switchRoute(tenantId, 'b', switchedAt);
+    const owner = adminTestApp({
+      session: { staffId: newId(), roleKey: 'owner', secondFactor: true },
+      rolePermissions: tableRolePermissions(),
+    });
+    const res = await owner.call('tenants.export', { tenantId });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const { operationId } = res.data as { operationId: string };
+    expect(res.data).toEqual({ operationId: expect.any(String) });
+    expect(await operationRow(operationId)).toMatchObject({
+      state: 'queued',
+      not_before: new Date(switchedAt.getTime() + MOVE_SETTLE_MS),
+      progress: { phase: 'source', waiting: 'move_open' },
+    });
+  });
+});
+
 /** The database id in the archive's row of the tenant. */
 const platformRow = async (archive: Archive): Promise<unknown> =>
   lines(archive.entries.get('platform/tenants.jsonl'))[0]?.database_id;
@@ -415,23 +690,6 @@ describe('a deletion whose tenant moves (TS6DS06c)', () => {
     await plantAudit(tenantId, planted());
     await setStatus(tenantId, 'closed');
     return tenantId;
-  }
-
-  async function plantMove(
-    tenantId: string,
-    state: string,
-    switchedAt: Date | null = null,
-  ): Promise<string> {
-    const id = newId();
-    await withConn('migrator', 'platform', (c) =>
-      c.query(
-        `insert into platform.tenant_moves
-           (id, tenant_id, from_database_id, to_database_id, state, window_at, reason, switched_at)
-         values ($1::uuid, $2::uuid, 'b', 'main', $3, now(), 'a test', $4::timestamptz)`,
-        [id, tenantId, state, switchedAt?.toISOString() ?? null],
-      ),
-    );
-    return id;
   }
 
   const endMove = (id: string, state: string) =>
