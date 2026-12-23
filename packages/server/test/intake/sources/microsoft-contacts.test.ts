@@ -1,6 +1,6 @@
 // The source `microsoft_contacts` against the made-up Outlook address book of fakes/microsoft.ts:
-// the cases of the kit that need no read of changes, then the folders, pages, groups and answers the
-// kit does not know.
+// the cases of the kit, then the folders, pages, groups and answers the kit does not know, and the
+// read of changes.
 
 import type { Json, JsonObject } from '@erp/config';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -14,26 +14,37 @@ import {
 } from '../../../src/intake/sources/index.ts';
 import { PEOPLE_MEMBERS } from '../../../src/intake/sources/microsoft-contacts-parts.ts';
 import { askSource, type OpenSource } from '../../../src/intake/sources/run.ts';
-import { SOURCE_CASES } from './cases.ts';
-import { EXTRA_CASES } from './cases-extra.ts';
 import {
   ALDRE_ID,
+  CHANGE_DELETED,
   DEFAULT_ID,
   GROUP_IDS,
+  HAND_IDS,
   HOME_ID,
   KUNDER_ID,
   KUNDER_PERSON_ID,
+  LEVERANTOR_PERSON_ID,
   LEVERANTORER_ID,
   type MicrosoftWorld,
   type MicrosoftWorldOptions,
   microsoftFake,
   microsoftWorld,
+  NEW_IDS,
   NORR_ID,
   NORR_PERSON_ID,
   PRIVAT_ID,
+  PRIVAT_PERSON_ID,
   ROOT_ID,
 } from './fakes/microsoft.ts';
-import { type Fault, faults, prepareKit, runCase, type StartedSource, startSource } from './kit.ts';
+import {
+  type FakeWorld,
+  type Fault,
+  faults,
+  prepareKit,
+  type StartedSource,
+  sourceCases,
+  startSource,
+} from './kit.ts';
 
 const found = getIntakeSource('microsoft_contacts');
 if (found === undefined) throw new Error('the source microsoft_contacts is not registered');
@@ -41,17 +52,7 @@ const microsoftContacts = found;
 
 beforeAll(prepareKit, 60_000);
 
-/** The cases that read changes come with the read of changes. */
-const LATER = ['mark', 'expired-mark', 'deleted'];
-
-describe('kit cases', () => {
-  for (const { id, expects } of [...SOURCE_CASES, ...EXTRA_CASES]) {
-    if (LATER.includes(id)) continue;
-    it(`[${id}] ${expects}`, async () => {
-      await runCase(id, microsoftContacts, microsoftFake);
-    });
-  }
-});
+sourceCases(microsoftContacts, microsoftFake);
 
 describe('members', () => {
   it('asked for are the members the cells read', () => {
@@ -78,6 +79,8 @@ type Started = Awaited<ReturnType<typeof start>>;
 interface Read {
   /** Every row handed on, a row twice twice. */
   rows: { id: string; cells: Record<string, string | null> }[];
+  /** Every id named as gone. */
+  deleted: string[];
   notices: SourceNotice[];
   mark: string | null;
   /** `null`: read to the end. */
@@ -88,19 +91,28 @@ interface Read {
 interface Options {
   object?: string;
   size?: number | ((page: number) => number);
+  /** Reads the changes from this mark. */
+  mark?: string | null;
+  /** The caller's table, id to folder cell, kept page by page: the later word wins. */
+  table?: Map<string, string>;
   /** Runs after each page, with its number from 1. */
   after?: (page: number, read: ReadPage) => void;
 }
 
 /** Page by page to the end, or to the first failure. */
 async function read({ s, open }: Started, options: Options = {}): Promise<Read> {
-  const { object = 'contacts', size = 100, after } = options;
+  const { object = 'contacts', size = 100, after, table } = options;
+  const since =
+    typeof options.mark === 'string'
+      ? { at: '2026-01-01T00:00:00.000Z', mark: options.mark }
+      : null;
   const fields: SourceField[] = await s.fields(object);
-  const out: Read = { rows: [], notices: [], mark: null, code: null, pages: 0 };
+  const out: Read = { rows: [], deleted: [], notices: [], mark: null, code: null, pages: 0 };
   let cursor: string | null = null;
   do {
     const asked: number = s.handed.length;
-    const q = { object, fields, cursor, size: typeof size === 'number' ? size : size(out.pages) };
+    const rows = typeof size === 'number' ? size : size(out.pages);
+    const q = { object, fields, cursor, since, size: rows };
     const answer = await s.page(open, q);
     expect(s.handed.length - asked).toBeLessThanOrEqual(2);
     if (!answer.ok) return { ...out, code: answer.code };
@@ -109,7 +121,10 @@ async function read({ s, open }: Started, options: Options = {}): Promise<Read> 
     page.table.rows.forEach((row, i) => {
       const cells = Object.fromEntries(page.table.columns.map((c, at) => [c, row[at] ?? null]));
       out.rows.push({ id: page.ids[i] as string, cells });
+      table?.set(page.ids[i] as string, cells.folder ?? '');
     });
+    for (const id of page.deleted ?? []) table?.delete(id);
+    out.deleted.push(...(page.deleted ?? []));
     out.notices.push(...(page.notices ?? []).filter((n) => n.code !== 'internal_address'));
     out.mark = page.mark ?? null;
     cursor = page.cursor;
@@ -377,7 +392,109 @@ describe('folder tree', () => {
   });
 });
 
+/** A few people in each folder, so that a read has many stages and stays short. */
+function trim(world: FakeWorld): void {
+  const drop = (id: string) => world.deleteRow('contacts', id);
+  const folders: [(n: number) => string, number][] = [
+    [DEFAULT_ID, 302],
+    [KUNDER_PERSON_ID, 45],
+    [NORR_PERSON_ID, 11],
+    [LEVERANTOR_PERSON_ID, 30],
+    [PRIVAT_PERSON_ID, 17],
+  ];
+  for (const [id, n] of folders) for (let i = 4; i <= n; i += 1) drop(id(i));
+  for (const id of Object.values(HAND_IDS)) drop(id);
+}
+
+/** What `trim` leaves: the folder cell of each person. */
+const trimmed = (): Map<string, string> => {
+  const out = new Map<string, string>();
+  for (const n of [1, 2, 3]) {
+    out.set(DEFAULT_ID(n), '');
+    out.set(KUNDER_PERSON_ID(n), 'Kunder');
+    out.set(NORR_PERSON_ID(n), 'Norr');
+    out.set(LEVERANTOR_PERSON_ID(n), 'Leverantörer');
+    out.set(PRIVAT_PERSON_ID(n), 'Privat');
+  }
+  return out;
+};
+
+/** A change of the mailbox, and what it does to the caller's table. */
+type Move = [name: string, (world: MicrosoftWorld, mailbox: Map<string, string>) => void];
+
+const move =
+  (id: string, to: string, name: string) =>
+  (world: MicrosoftWorld, mailbox: Map<string, string>) => {
+    world.movePerson(id, to);
+    mailbox.set(id, name);
+  };
+
+const MOVES: Move[] = [
+  ['from the default folder into another', move(DEFAULT_ID(1), KUNDER_ID, 'Kunder')],
+  ['from a folder into the default one', move(KUNDER_PERSON_ID(1), HOME_ID, '')],
+  ['between two others', move(NORR_PERSON_ID(1), LEVERANTORER_ID, 'Leverantörer')],
+  ['between two others, the other way', move(LEVERANTOR_PERSON_ID(1), NORR_ID, 'Norr')],
+  [
+    'into a new folder',
+    (world, mailbox) => {
+      const [folder = ''] = world.addFolders(1);
+      world.movePerson(DEFAULT_ID(2), folder);
+      mailbox.set(DEFAULT_ID(2), 'Mapp 1');
+    },
+  ],
+  [
+    'into Deleted Items',
+    (world, mailbox) => {
+      world.binPerson(KUNDER_PERSON_ID(2));
+      mailbox.delete(KUNDER_PERSON_ID(2));
+    },
+  ],
+];
+
 describe('moved', () => {
+  it.each(MOVES)(
+    '%s, at every stage of a whole read and of a read of changes',
+    async (_name, change) => {
+      const t = await start();
+      for (const during of ['whole', 'changes'] as const) {
+        // `stage` 0: before the read, which for the changes is between two reads.
+        let pages = 1;
+        for (let stage = 0; stage <= pages; stage += 1) {
+          const world = microsoftWorld();
+          (t.s as { world: FakeWorld }).world = world;
+          trim(world);
+          const table = new Map<string, string>();
+          const mailbox = trimmed();
+          const moveAt = (n: number) => {
+            if (n === stage) change(world, mailbox);
+          };
+          const options = { size: 2, table };
+          if (during === 'whole') {
+            moveAt(0);
+            const whole = await read(t, { ...options, after: moveAt });
+            pages = whole.pages;
+            const next = await read(t, { ...options, mark: whole.mark });
+            expect([whole.code, next.code]).toEqual([null, null]);
+          } else {
+            const whole = await read(t, options);
+            moveAt(0);
+            const first = await read(t, { ...options, mark: whole.mark, after: moveAt });
+            pages = first.pages;
+            const next = await read(t, { ...options, mark: first.mark });
+            expect([whole.code, first.code, next.code]).toEqual([null, null, null]);
+          }
+          expect({ during, stage, table: [...table].sort() }).toEqual({
+            during,
+            stage,
+            table: [...mailbox].sort(),
+          });
+        }
+        expect(pages).toBeGreaterThan(10);
+      }
+    },
+    600_000,
+  );
+
   const person = async (from: string, to: string, when: string) => {
     const t = await start();
     const r = await read(t, {
@@ -610,6 +727,409 @@ describe('empty answers', () => {
   );
 });
 
+// ---------- the read of changes ----------
+
+const rowsOfRead = (r: Read) =>
+  Object.fromEntries(r.rows.map(({ id, cells }) => [id, cells.folder]));
+const sorted = (all: Iterable<string>) => [...all].sort();
+const markOfRead = (r: Read) => JSON.parse(r.mark as string);
+const tokenFor = (r: Read, folder: string) =>
+  markOfRead(r).folders.find(([id]: [string]) => id === folder)?.[1];
+const pageSizes = (requests: StartedSource['requests']) =>
+  requests.flatMap((q) => {
+    const size = /maxpagesize=(\d+)/.exec(String(q.headers.prefer))?.[1];
+    return size === undefined ? [] : [Number(size)];
+  });
+
+describe('changes', () => {
+  it('of every kind: changed, new, in a new folder, deleted; then nothing', async () => {
+    const t = await start();
+    const whole = await read(t);
+    t.world.change('contacts');
+    const before = t.s.requests.length;
+    const r = await read(t, { mark: whole.mark });
+    expect(r.code).toBeNull();
+    expect(rowsOfRead(r)).toEqual({
+      [HAND_IDS[3] as string]: null,
+      [NEW_IDS.home]: null,
+      [NEW_IDS.norr]: 'Norr',
+      [NEW_IDS.nytt1]: 'Nytt',
+      [NEW_IDS.nytt2]: 'Nytt',
+    });
+    expect(r.rows).toHaveLength(5);
+    expect(sorted(r.deleted)).toEqual(sorted(CHANGE_DELETED));
+    expect(r.notices).toEqual([]);
+    expect(Math.max(...pageSizes(t.s.requests.slice(before)))).toBe(25);
+    const none = await read(t, { mark: r.mark });
+    expect(none).toMatchObject({ code: null, rows: [], deleted: [], notices: [] });
+    expect(markOfRead(none).folders).toHaveLength(6);
+  });
+
+  it('a new folder, and a renamed one with its new name for those who changed', async () => {
+    const t = await start();
+    const whole = await read(t);
+    t.world.renameFolder(KUNDER_ID, 'Gamla kunder');
+    const [added = ''] = t.world.addFolders(1);
+    t.world.movePerson(DEFAULT_ID(1), added);
+    t.world.movePerson(DEFAULT_ID(2), KUNDER_ID);
+    const r = await read(t, { mark: whole.mark });
+    expect(r.code).toBeNull();
+    expect(rowsOfRead(r)).toEqual({ [DEFAULT_ID(1)]: 'Mapp 1', [DEFAULT_ID(2)]: 'Gamla kunder' });
+    expect(r.deleted).toEqual([]);
+    expect(markOfRead(r).folders.map(([id]: [string]) => id)).toContain(added);
+  });
+
+  it('an empty round, and a delta link that is the token just sent', async () => {
+    const t = await start();
+    const whole = await read(t);
+    t.world.sameDeltaLink();
+    const r = await read(t, { mark: whole.mark });
+    expect(r).toMatchObject({ code: null, rows: [], deleted: [], notices: [] });
+    expect(markOfRead(r)).toEqual(markOfRead(whole));
+  });
+
+  it('an empty answer to a token means nothing changed, and keeps the token', async () => {
+    const t = await start();
+    const whole = await read(t);
+    t.world.change('contacts');
+    t.world.emptyChanges(HOME_ID);
+    const first = await read(t, { mark: whole.mark });
+    expect(first.code).toBeNull();
+    expect(sorted(first.deleted)).toEqual([KUNDER_PERSON_ID(10)]);
+    expect(rowsOfRead(first)).not.toHaveProperty(NEW_IDS.home);
+    expect(markOfRead(first).token).toBe(markOfRead(whole).token);
+    const second = await read(t, { mark: first.mark });
+    expect(rowsOfRead(second)).toEqual({ [HAND_IDS[3] as string]: null, [NEW_IDS.home]: null });
+    expect(second.deleted).toEqual([DEFAULT_ID(50)]);
+    for (const status of [204, 304]) {
+      t.s.fault = at((_path, url) => url.includes('deltatoken'), faults.empty(status));
+      const none = await read(t, { mark: second.mark });
+      expect(none).toMatchObject({ code: null, rows: [], notices: [] });
+      expect(markOfRead(none)).toEqual(markOfRead(second));
+      expect(tokenFor(none, KUNDER_ID)).toBe(tokenFor(second, KUNDER_ID));
+    }
+  });
+
+  it('rows that are not whole are looked up and come whole', async () => {
+    const t = await start();
+    const whole = await read(t);
+    t.world.partRows();
+    t.world.change('contacts');
+    const r = await read(t, { mark: whole.mark });
+    expect(r.code).toBeNull();
+    const changed = r.rows.filter((row) => row.id === HAND_IDS[3]);
+    expect(changed.map((row) => row.cells)).toEqual([
+      expect.objectContaining({ displayName: 'Linus Forsby', mobilePhone: '+46 70 174 06 33' }),
+    ]);
+    expect(
+      t.s.requests.some((q) => q.path.endsWith(encodeURIComponent(HAND_IDS[3] as string))),
+    ).toBe(true);
+  });
+
+  it.each([true, false])(
+    'a default folder empty at first and filled later (listed: %s)',
+    async (defaultListed) => {
+      const t = await start({ defaultListed });
+      t.world.emptyDefault();
+      const table = new Map<string, string>();
+      const whole = await read(t, { table });
+      expect(markOfRead(whole)).toMatchObject({ home: null, me: true });
+      const still = await read(t, { table, mark: whole.mark });
+      expect(codes(still)).toEqual([['default_folder_unknown', 1]]);
+      t.world.movePerson(KUNDER_PERSON_ID(1), HOME_ID);
+      t.world.change('contacts');
+      const r = await read(t, { table, mark: still.mark });
+      expect(r.code).toBeNull();
+      expect(r.notices).toEqual([]);
+      expect(table.get(KUNDER_PERSON_ID(1))).toBe('');
+      expect(table.get(NEW_IDS.home)).toBe('');
+      expect(markOfRead(r)).toMatchObject({ home: HOME_ID, me: true });
+      // The token taken at `/me` goes back there, also now that the folder's id is known.
+      t.world.movePerson(KUNDER_PERSON_ID(2), HOME_ID);
+      const before = t.s.requests.length;
+      const next = await read(t, { table, mark: r.mark });
+      expect(rowsOfRead(next)).toEqual({ [KUNDER_PERSON_ID(2)]: null });
+      const later = t.s.requests.slice(before);
+      expect(later.filter((q) => q.path === '/v1.0/me/contacts/delta')).toHaveLength(1);
+      expect(later.filter((q) => q.path === '/v1.0/me/contacts')).toHaveLength(0);
+    },
+  );
+
+  it('says too_many_folders', async () => {
+    const t = await start();
+    t.world.longTokens(40);
+    const whole = await read(t);
+    // Below the folder walked last, so that every folder of the mark is found first.
+    t.world.addFolders(201, ALDRE_ID);
+    const r = await read(t, { mark: whole.mark });
+    expect(r.code).toBeNull();
+    expect(codes(r).map(([code]) => code)).toContain('too_many_folders');
+  }, 120_000);
+});
+
+// ---------- looking people up ----------
+
+describe('lookups', () => {
+  const HOME_DELTA = `/me/contactFolders/${HOME_ID}/contacts/delta`;
+  const personPath = (id: string) => `/me/contacts/${id}`;
+  const removed = (id: string): JsonObject => ({ id, '@removed': { reason: 'deleted' } });
+  const link = {
+    '@odata.deltaLink': `https://graph.microsoft.com/v1.0${HOME_DELTA}?$deltatoken=d`,
+  };
+  /** The default folder says of these that they were removed. */
+  const reports = (...all: string[]) => only(HOME_DELTA, value(all.map(removed), link));
+  const both = (...all: Fault[]): Fault =>
+    all.reduce((first, second) => (req, real) => first(req, async () => second(req, real)));
+
+  it('404 is deleted, and a person still there is a row', async () => {
+    const t = await start();
+    t.s.fault = reports('unknown', DEFAULT_ID(1), KUNDER_PERSON_ID(1), DEFAULT_ID(2), 'gone');
+    const table = new Map<string, string>();
+    const r = await read(t, { table });
+    expect(r.code).toBeNull();
+    // Kunder is not found yet: its person is named as gone first and comes as a row later.
+    expect(sorted(r.deleted)).toEqual(sorted(['gone', 'unknown', KUNDER_PERSON_ID(1)]));
+    expect(rowsOfRead(r)).toMatchObject({ [DEFAULT_ID(1)]: null, [DEFAULT_ID(2)]: null });
+    expect(table.get(KUNDER_PERSON_ID(1))).toBe('Kunder');
+  });
+
+  it('a person in a folder of the list is a row with the name of that folder', async () => {
+    const t = await start();
+    const whole = await read(t);
+    t.s.fault = reports(KUNDER_PERSON_ID(1), NORR_PERSON_ID(1));
+    const calls: number[] = [];
+    let asked = t.s.handed.length;
+    const r = await read(t, {
+      mark: whole.mark,
+      after: (_n, { page }) => {
+        const made = t.s.handed.length - asked;
+        asked = t.s.handed.length;
+        if (page.ids.length > 0) calls.push(made);
+      },
+    });
+    expect(r.code).toBeNull();
+    expect(r.deleted).toEqual([]);
+    expect(rowsOfRead(r)).toEqual({ [KUNDER_PERSON_ID(1)]: 'Kunder', [NORR_PERSON_ID(1)]: 'Norr' });
+    expect(calls).toEqual([2, 2]);
+  });
+
+  it('an answer that is not whole, or has another id, is bad_answer', async () => {
+    const t = await start();
+    const row = Object.fromEntries(PEOPLE_MEMBERS.map((name) => [name, null]));
+    const bodies: JsonObject[] = [{ id: 'p1' }, { ...row, id: 'p2' }, { ...row, id: 7 }, {}];
+    for (const body of bodies) {
+      t.s.fault = both(
+        reports('p1'),
+        only(personPath('p1'), () => json(body)),
+      );
+      expect((await read(t)).code).toBe('bad_answer');
+    }
+    t.s.fault = both(reports('p1'), only(personPath('p1'), faults.status(403)));
+    expect((await read(t)).code).toBe('not_allowed');
+  });
+
+  it('a person outside the folders is deleted, unless the default folder is unknown', async () => {
+    const row = Object.fromEntries(PEOPLE_MEMBERS.map((name) => [name, null]));
+    const elsewhere = only(personPath('p1'), () =>
+      json({ ...row, id: 'p1', parentFolderId: 'elsewhere' }),
+    );
+    const t = await start();
+    t.s.fault = both(reports('p1'), elsewhere);
+    expect((await read(t)).deleted).toEqual(['p1']);
+    await started?.close();
+    const u = await start({ defaultListed: false, root: 'gone' });
+    u.world.emptyDefault();
+    u.s.fault = both(only('/me/contacts/delta', value([removed('p1')], link)), elsewhere);
+    const r = await read(u);
+    expect(r.deleted).toEqual([]);
+    expect(rowsOfRead(r)).toMatchObject({ p1: null });
+  });
+
+  it('a name that is gone: folder_gone for a new folder, and the person is deleted', async () => {
+    const t = await start();
+    const whole = await read(t);
+    const [added = ''] = t.world.addFolders(1);
+    t.world.movePerson(DEFAULT_ID(1), added);
+    t.s.fault = only(`/me/contactFolders/${added}`, faults.status(404));
+    const r = await read(t, { mark: whole.mark });
+    expect(r.code).toBeNull();
+    expect(r.deleted).toEqual([DEFAULT_ID(1)]);
+    expect(codes(r).map(([code]) => code)).toContain('folder_gone');
+  });
+
+  it('a row and a removal of one id on one page, and a row twice: looked up once', async () => {
+    const t = await start();
+    const whole = await read(t);
+    t.world.rowAndRemoved(HAND_IDS[3] as string);
+    t.world.repeatRow(HAND_IDS[3] as string);
+    t.world.repeatRow(NEW_IDS.home);
+    t.world.change('contacts');
+    const before = t.s.requests.length;
+    const r = await read(t, { mark: whole.mark });
+    expect(r.code).toBeNull();
+    expect(r.rows.filter((row) => row.id === HAND_IDS[3])).toHaveLength(1);
+    expect(r.rows.filter((row) => row.id === NEW_IDS.home)).toHaveLength(1);
+    const asked = t.s.requests
+      .slice(before)
+      .filter((q) => q.path.endsWith(encodeURIComponent(HAND_IDS[3] as string)));
+    expect(asked).toHaveLength(1);
+  });
+
+  it('60 removed at once, some of them moved: two at a time, then the mark', async () => {
+    const t = await start();
+    const whole = await read(t);
+    const gone = Array.from({ length: 40 }, (_, i) => DEFAULT_ID(i + 1));
+    const movedTo = Array.from({ length: 20 }, (_, i) => DEFAULT_ID(i + 41));
+    for (const id of gone) t.world.deleteRow('contacts', id);
+    for (const id of movedTo) t.world.movePerson(id, KUNDER_ID);
+    const perPage: number[] = [];
+    let marks = 0;
+    const r = await read(t, {
+      mark: whole.mark,
+      after: (_n, { page }) => {
+        perPage.push(page.deleted?.length ?? 0);
+        if (page.mark !== undefined) marks += 1;
+      },
+    });
+    expect(r.code).toBeNull();
+    expect(sorted(r.deleted)).toEqual(sorted(gone));
+    expect(new Set(ids(r))).toEqual(new Set(movedTo));
+    expect(marks).toBe(1);
+    expect(r.mark).not.toBeNull();
+    expect(Math.max(...perPage)).toBeLessThanOrEqual(2);
+  });
+
+  it('a queue over its limit is too_large, and smaller pages read on', async () => {
+    const t = await start();
+    const long = (i: number) => `q${i}`.padEnd(152, 'a');
+    let asked: number[] = [];
+    t.s.fault = only(HOME_DELTA, (req) => {
+      const size = Number(/maxpagesize=(\d+)/.exec(String(req.headers.prefer))?.[1]);
+      asked.push(size);
+      return value(
+        Array.from({ length: size }, (_, i) => removed(long(i))),
+        link,
+      )(req, async () => ({ status: 500, body: '' }));
+    });
+    const fields = await t.s.fields('contacts');
+    expect(await t.s.page(t.open, { object: 'contacts', fields })).toEqual({
+      ok: false,
+      code: 'too_large',
+    });
+    asked = [];
+    const d = await t.s.drive('contacts', { fields });
+    expect(d.end.state).toBe('done');
+    expect(asked).toEqual([100, 50]);
+    expect(d.deleted).toEqual(Array.from({ length: 50 }, (_, i) => long(i)));
+  }, 120_000);
+
+  it('a 429 in the middle of the lookups loses nobody', async () => {
+    const t = await start();
+    const mark = (await read(t)).mark as string;
+    const gone = [1, 2, 3, 4, 5].map(DEFAULT_ID);
+    for (const id of gone) t.world.deleteRow('contacts', id);
+    let refused = 0;
+    t.s.fault = at(
+      (path) => path === `/v1.0${personPath(gone[3] as string)}`,
+      (_req, real) => {
+        refused += 1;
+        return refused === 1 ? faults.status(429)(_req, real) : real();
+      },
+    );
+    const d = await t.s.drive('contacts', { since: { at: '2026-01-01T00:00:00.000Z', mark } });
+    expect(d.end.state).toBe('done');
+    expect(d.refusals.map((r) => r.code)).toEqual(['rate_limited']);
+    expect(sorted(d.deleted)).toEqual(sorted(gone));
+  });
+});
+
+// ---------- a state that is lost ----------
+
+describe('lost state', () => {
+  const nothingHanded = (r: Read) => {
+    expect(r.code).toBe('cursor_expired');
+    expect([r.rows, r.deleted]).toEqual([[], []]);
+  };
+
+  it('410 and 400 syncStateNotFound to a token are cursor_expired', async () => {
+    const t = await start();
+    const whole = await read(t);
+    for (const status of [400, 404, 410]) {
+      t.s.fault = at((_path, url) => url.includes('deltatoken'), faults.status(status));
+      nothingHanded(await read(t, { mark: whole.mark }));
+    }
+    t.s.fault = null;
+    t.world.expireMarks();
+    nothingHanded(await read(t, { mark: whole.mark }));
+  });
+
+  it.each([true, false])('a folder gone before the walk (still listed: %s)', async (listed) => {
+    const t = await start();
+    const whole = await read(t);
+    t.world.removeFolder(LEVERANTORER_ID, { listed });
+    nothingHanded(await read(t, { mark: whole.mark }));
+  });
+
+  it.each([true, false])(
+    'a folder gone at any stage after that (still listed: %s)',
+    async (listed) => {
+      const t = await start();
+      for (const folder of [KUNDER_ID, NORR_ID, LEVERANTORER_ID]) {
+        let pages = 1;
+        for (let stage = 1; stage <= pages; stage += 1) {
+          const world = microsoftWorld();
+          (t.s as { world: FakeWorld }).world = world;
+          trim(world);
+          const whole = await read(t, { size: 2 });
+          const r = await read(t, {
+            size: 2,
+            mark: whole.mark,
+            after: (n) => {
+              if (n === stage) world.removeFolder(folder, { listed });
+            },
+          });
+          pages = r.pages + (r.code === null ? 0 : 1);
+          expect(codes(r).map(([code]) => code)).not.toContain('folder_gone');
+          const code = r.code ?? (await read(t, { mark: r.mark })).code;
+          expect({ folder, stage, code }).toEqual({ folder, stage, code: 'cursor_expired' });
+          if (r.code !== null) break;
+        }
+      }
+    },
+    600_000,
+  );
+
+  it('a 404 for the name, the children or the people of a folder of the mark', async () => {
+    const t = await start();
+    const whole = await read(t);
+    t.world.movePerson(DEFAULT_ID(1), KUNDER_ID);
+    for (const path of [
+      `/me/contactFolders/${KUNDER_ID}`,
+      `/me/contactFolders/${KUNDER_ID}/childFolders`,
+      `/me/contactFolders/${KUNDER_ID}/contacts/delta`,
+    ]) {
+      t.s.fault = only(path, faults.status(404));
+      expect((await read(t, { mark: whole.mark })).code).toBe('cursor_expired');
+    }
+  });
+
+  it('a mark of another version, no start for changes, or no mark at all', async () => {
+    const t = await start();
+    const whole = await read(t);
+    const fields = await t.s.fields('contacts');
+    const before = t.s.handed.length;
+    const other = JSON.stringify({ ...markOfRead(whole), v: 2 });
+    for (const mark of [other, '{"v":1,"none":true}', 'x', '{}']) {
+      const since = { at: '2026-01-01T00:00:00.000Z', mark };
+      expect(await t.s.page(t.open, { object: 'contacts', fields, since })).toEqual({
+        ok: false,
+        code: 'cursor_expired',
+      });
+    }
+    expect(t.s.handed).toHaveLength(before);
+  });
+});
+
 // ---------- the groups ----------
 
 describe('groups', () => {
@@ -731,15 +1251,17 @@ describe('hostile answers', () => {
     }
   });
 
-  it('a removed person and a person without a member are bad_answer until lookups exist', async () => {
+  it('a person to look up whose id is no id is bad_answer', async () => {
     const t = await start();
-    const row = Object.fromEntries(PEOPLE_MEMBERS.map((name) => [name, null]));
     const delta = {
       '@odata.deltaLink': `https://graph.microsoft.com/v1.0${HOME_DELTA}?$deltatoken=d`,
     };
-    for (const bad of [{ ...row, id: 'p1', '@removed': { reason: 'changed' } }, { id: 'p1' }]) {
-      t.s.fault = only(HOME_DELTA, value([bad], delta));
-      expect((await read(t)).code).toBe('bad_answer');
+    for (const id of ['a/../b', '', 7, null]) {
+      const bads: JsonObject[] = [{ id, '@removed': { reason: 'changed' } }, { id }];
+      for (const bad of bads) {
+        t.s.fault = only(HOME_DELTA, value([bad], delta));
+        expect((await read(t)).code).toBe('bad_answer');
+      }
     }
   });
 

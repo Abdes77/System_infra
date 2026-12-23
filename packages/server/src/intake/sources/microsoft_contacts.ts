@@ -5,9 +5,26 @@
 // most two calls, one after the other, since Microsoft allows 4 at once in a mailbox and other
 // programs use it too.
 //
+// Changes: the mark holds one token of Microsoft for each folder. A read from it walks the folders
+// anew (a new one has no other sign), then reads each with its token. It is read from `q.since` on
+// every page and never copied into the cursor.
+//
+// Microsoft says of a person moved to another folder the same as of a deleted one, and the folders'
+// tokens are taken at different moments. So no removal is believed before the person was asked for:
+// the ids wait in the place's `q`, and while it is not empty a page looks people up and does nothing
+// else. The same goes for a row that lacks a member.
+//
+// So `deleted` may name an id that an earlier page gave as a row, and a later page may give a row for
+// an id named as deleted: THE LATER WORD WINS, and the caller must keep it so. "The row wins"
+// (Q40.340) would keep a person who was deleted during a read.
+//
 // A contact that moves during a whole read: from a folder already read into one still to come, it is
 // a row twice, the later one right; from one still to come into one already read, it is missing now
 // and comes with the next read of changes, whose token is older than the move.
+//
+// Known limits: people who did not change keep the old name of a renamed folder until the next whole
+// read; a person moved during a read into a folder made after its walk is `deleted` until the next
+// read of changes; while the default folder is unknown, a person moved to Deleted Items stays.
 //
 // No `waitMs`: no header of Microsoft is known that says how much of a limit is left. A 429 is left
 // to the runner.
@@ -35,12 +52,15 @@ import {
   isId,
   isWhole,
   learnHome,
+  type Mark,
   markOf,
   next,
   PEOPLE_FIELDS,
   type Place,
   personCells,
+  queue,
   readGroupPlace,
+  readMark,
   readPlace,
   writeGroupPlace,
   writePlace,
@@ -51,6 +71,8 @@ const CONTACTS = 'contacts';
 const GROUPS = 'contact_groups';
 /** The characters of all cells of one page. */
 const PAGE_CHARS = 64_000_000;
+/** The rows of a page in a read of changes, so that the ids to look up fit into the cursor. */
+const CHANGE_ROWS = 25;
 
 // ---------- answers and calls ----------
 
@@ -163,6 +185,7 @@ const made = (row: JsonObject, id: string, cells: Cell[]): Made => ({
 interface Rest {
   cursor: string | null;
   mark?: string;
+  deleted?: readonly string[];
   notices: SourceNotice[];
 }
 
@@ -171,7 +194,7 @@ function pageOf(
   q: ReadQuery,
   known: readonly SourceField[],
   rows: readonly Made[],
-  { cursor, mark, notices }: Rest,
+  { cursor, mark, deleted = [], notices }: Rest,
 ): Result<SourcePage> {
   const at = new Map(known.map((field, i) => [field.key, i]));
   const picks = q.fields.map((field) => at.get(field.key));
@@ -188,6 +211,7 @@ function pageOf(
     table: { name: q.object, columns: q.fields.map((field) => field.column), rows: cells },
     ids: rows.map((row) => row.id),
     changedAt: rows.map((row) => row.changedAt),
+    ...(deleted.length > 0 && { deleted: [...deleted] }),
     cursor,
     ...(mark !== undefined && { mark }),
     ...(notices.length > 0 && { notices }),
@@ -198,24 +222,46 @@ function pageOf(
 
 const notice = (code: string, count = 1): SourceNotice => ({ code, object: CONTACTS, count });
 
+/** The mark a read of changes starts from; `null`: a whole read. */
+type Since = Extract<Mark, { token: string }> | null;
+
+const inMark = (since: Since, folder: string): boolean =>
+  since?.folders.some(([id]) => id === folder) ?? false;
+
+/** The folder's token in the mark. */
+const tokenIn = (since: Since, folder: string): string | undefined =>
+  since?.folders.find(([id]) => id === folder)?.[1];
+
+/** Whether a folder of the mark is neither in the list of the walk nor the default one. */
+function lostFolder(since: Since, { folders, home }: Place): boolean {
+  const known = new Set([...folders.map(([id]) => id), home]);
+  return since?.folders.some(([id]) => !known.has(id)) ?? false;
+}
+
 /** The page that ends a step: `to` is where the next one goes on. */
 function contactsPage(
   q: ReadQuery,
+  since: Since,
   from: Place,
   to: Place,
   rows: readonly Made[],
   notices: SourceNotice[],
+  deleted: readonly string[] = [],
 ): Result<SourcePage> {
-  const walking = (s: Place['s']) => s === 'top' || s === 'sub';
-  if (walking(from.s) && (to.s === 'rest' || to.s === 'end') && to.home === null) {
+  const walked = from.s === 'top' || from.s === 'sub';
+  // The walk of a read of changes ends before the default folder. Nobody says which people were in
+  // a folder that is gone, so everything has to be read anew.
+  if (walked && to.s === 'first' && lostFolder(since, to)) return failed('cursor_expired');
+  if ((walked || from.s === 'first') && (to.s === 'rest' || to.s === 'end') && to.home === null) {
     notices.push(notice('default_folder_unknown'));
   }
-  if (to.s !== 'end') {
-    return pageOf(q, PEOPLE_FIELDS, rows, { cursor: writePlace(to).text, notices });
+  if (to.s !== 'end' || to.q !== undefined) {
+    return pageOf(q, PEOPLE_FIELDS, rows, { cursor: writePlace(to).text, deleted, notices });
   }
   const mark = markOf(to);
   if ('none' in mark) notices.push(notice('changes_not_kept'));
-  return pageOf(q, PEOPLE_FIELDS, rows, { cursor: null, mark: JSON.stringify(mark), notices });
+  const text = JSON.stringify(mark);
+  return pageOf(q, PEOPLE_FIELDS, rows, { cursor: null, mark: text, deleted, notices });
 }
 
 /** The step on a list that is not at its end. */
@@ -231,15 +277,15 @@ function withToken(place: Place, n: number, token: string | null | false): Place
   return { ...place, folders };
 }
 
-/** Microsoft no longer knows folder `n`: the read goes on without the rows of this page. */
-const folderGone = (q: ReadQuery, place: Place, n: number): Result<SourcePage> =>
-  contactsPage(
-    q,
-    place,
-    next(withToken(place, n, false), false, false),
-    [],
-    [notice('folder_gone')],
-  );
+/**
+ * Microsoft no longer knows folder `n`: the read goes on without the rows of this page. Not for a
+ * folder of the mark, whose people would be lost without a word.
+ */
+function folderGone(q: ReadQuery, since: Since, place: Place, n: number): Result<SourcePage> {
+  if (inMark(since, place.folders[n - 1]?.[0] ?? '')) return failed('cursor_expired');
+  const to = next(withToken(place, n, false), since !== null, false);
+  return contactsPage(q, since, place, to, [], [notice('folder_gone')]);
+}
 
 interface People {
   rows: JsonObject[];
@@ -249,23 +295,31 @@ interface People {
   delta: string | null;
 }
 
+/** A page of one folder: from the start, from the token of changes `since`, or going on at `p`. */
 async function peoplePage(
   ctx: SourceContext,
   size: number,
   folder: string | null,
   p: Place['p'],
+  since: string | undefined,
 ): Promise<Result<People>> {
+  const token = p === undefined ? since : undefined;
   const input = {
     size,
     ...(folder !== null && { folder }),
     ...(p !== undefined && { skip_token: p }),
+    ...(token !== undefined && { delta_token: token }),
   };
-  const answer = await call(ctx, 'import_page', input, p !== undefined);
+  const placed = p !== undefined || token !== undefined;
+  const answer = await call(ctx, 'import_page', input, placed);
   if (!answer.ok) return answer;
   const read = rowsIn(answer.value);
   if (!read.ok) return read;
   const { rows, empty } = read.value;
-  if (empty) return p === undefined ? good({ rows, delta: null }) : failed('bad_answer');
+  if (empty) {
+    // After a token of changes: nothing changed. The token is kept, in case that is a mistake.
+    return p === undefined ? good({ rows, delta: token ?? null }) : failed('bad_answer');
+  }
   const { next: skip, delta } = answer.value;
   if (typeof skip === 'string') {
     return skip === p ? failed('bad_answer') : good({ rows, skip, delta: null });
@@ -273,14 +327,37 @@ async function peoplePage(
   return typeof delta === 'string' ? good({ rows, delta }) : failed('bad_answer');
 }
 
+interface Settled {
+  /** The rows to hand on. */
+  rows: JsonObject[];
+  /** The people to look up. */
+  look: string[];
+}
+
 /**
- * The rows to hand on. A row Microsoft reports as removed, or one that lacks a member, says nothing
- * by itself: the person has to be looked up. Looking up comes with the read of changes; until then
- * such a row is an answer that cannot be read.
+ * A row Microsoft reports as removed, or one that lacks a member, says nothing by itself: the person
+ * has to be looked up, and no other row of the same id on this page is handed on.
  */
-function settle(rows: JsonObject[]): Result<JsonObject[]> {
-  const unsettled = rows.some((row) => isObject(own(row, '@removed')) || !isWhole(row));
-  return unsettled ? failed('bad_answer') : good(rows);
+function settle(rows: JsonObject[]): Result<Settled> {
+  const look = new Set<string>();
+  for (const row of rows) {
+    if (!Object.hasOwn(row, '@removed') && isWhole(row)) continue;
+    const id = own(row, 'id');
+    if (!isId(id)) return failed('bad_answer');
+    look.add(id);
+  }
+  const whole = rows.filter((row) => {
+    const id = own(row, 'id');
+    return typeof id !== 'string' || !look.has(id);
+  });
+  return good({ rows: whole, look: [...look] });
+}
+
+/** The next place with the people still to be looked up. */
+function toLookUp(to: Place, ids: readonly string[]): Result<Place> {
+  if (ids.length === 0) return good(to);
+  const queued = queue(to, ids);
+  return queued === null ? failed('too_large') : good(queued);
 }
 
 interface PeopleMade {
@@ -306,43 +383,58 @@ function peopleMade(rows: readonly JsonObject[], name: unknown): Result<PeopleMa
   });
 }
 
-/** A page of the default folder. The first one finds that folder's id on the way. */
+/** A page of the default folder. The first one of a whole read finds that folder's id on the way. */
 async function defaultPage(
   ctx: SourceContext,
   q: ReadQuery,
+  since: Since,
   start: Place,
 ): Promise<Result<SourcePage>> {
   let place = start;
   if (place.p === undefined && place.home === null && place.me !== true) {
-    const answer = await call(ctx, 'import_home', {});
-    if (!answer.ok) return answer;
-    const home = rowsIn(answer.value);
-    if (!home.ok) return home;
-    place = learnHome(place, home.value.rows);
+    const found = await findHome(ctx, place);
+    if (!found.ok) return found;
+    place = found.value;
     // Without its id the folder is read at the address Microsoft's guide does not name.
     if (place.home === null) place = { ...place, me: true };
   }
   const folder = place.me === true ? null : place.home;
-  const page = await peoplePage(ctx, q.size, folder, place.p);
+  const size = since === null ? q.size : Math.min(q.size, CHANGE_ROWS);
+  const page = await peoplePage(ctx, size, folder, place.p, since?.token);
   if (!page.ok) return page;
   const settled = settle(page.value.rows);
   if (!settled.ok) return settled;
-  const people = peopleMade(settled.value, null);
+  const people = peopleMade(settled.value.rows, null);
   if (!people.ok) return people;
-  place = learnHome(place, settled.value);
+  place = learnHome(place, page.value.rows);
   const { skip, delta } = page.value;
-  const to =
-    skip === undefined ? next({ ...place, token: delta }, false, false) : stay(place, { p: skip });
-  return contactsPage(q, place, to, people.value.rows, people.value.notices);
+  const step =
+    skip === undefined
+      ? next({ ...place, token: delta }, since !== null, false)
+      : stay(place, { p: skip });
+  const to = toLookUp(step, settled.value.look);
+  if (!to.ok) return to;
+  const { rows, notices } = people.value;
+  return contactsPage(q, since, place, to.value, rows, notices);
+}
+
+/** The place with the default folder's id, when one of its people can be asked for it. */
+async function findHome(ctx: SourceContext, place: Place): Promise<Result<Place>> {
+  const answer = await call(ctx, 'import_home', {});
+  if (!answer.ok) return answer;
+  const home = rowsIn(answer.value);
+  return home.ok ? good(learnHome(place, home.value.rows)) : home;
 }
 
 /** A page of a list of folders: the top one, or the children of one. */
 async function folderList(
   ctx: SourceContext,
   q: ReadQuery,
+  since: Since,
   place: Place,
 ): Promise<Result<SourcePage>> {
   const n = place.s === 'sub' ? (place.n ?? 0) : null;
+  const changes = since !== null;
   // `readPlace` took the cursor, so the folder of `n` is there.
   const folder =
     n === null
@@ -356,63 +448,178 @@ async function folderList(
   if (!page.ok) {
     if (place.p !== undefined || n === null) return page;
     const { status } = page;
+    if (status === 404 && inMark(since, folder ?? '')) return failed('cursor_expired');
     // A folder of `up` is our guess: one that cannot be asked is passed over.
     if (n < 0 && (status === 400 || status === 403 || status === 404)) {
-      return contactsPage(q, place, next(place, false, false), [], []);
+      return contactsPage(q, since, place, next(place, changes, false), [], []);
     }
-    return n > 0 && status === 404 ? folderGone(q, place, n) : page;
+    return n > 0 && status === 404 ? folderGone(q, since, place, n) : page;
   }
   const added = addFolders(place, page.value.rows);
   if (added === null) return failed('bad_answer');
   const { on } = page.value;
   if (added.cut > 0) {
-    const to = next(added.place, false, true);
-    return contactsPage(q, place, to, [], [notice('too_many_folders', added.cut)]);
+    const to = next(added.place, changes, true);
+    const cut = notice('too_many_folders', added.cut);
+    return contactsPage(q, since, place, to, [], [cut]);
   }
-  const to = on === null ? next(added.place, false, false) : stay(added.place, on);
-  return contactsPage(q, place, to, [], []);
+  const to = on === null ? next(added.place, changes, false) : stay(added.place, on);
+  return contactsPage(q, since, place, to, [], []);
 }
 
 /** A page of the people of one folder; its name is asked only when the page has rows. */
 async function folderPeople(
   ctx: SourceContext,
   q: ReadQuery,
+  since: Since,
   place: Place,
 ): Promise<Result<SourcePage>> {
   const n = place.n ?? 0;
   const folder = place.folders[n - 1]?.[0];
   if (folder === undefined) return failed('cursor_expired');
-  const page = await peoplePage(ctx, q.size, folder, place.p);
+  const size = since === null ? q.size : Math.min(q.size, CHANGE_ROWS);
+  const page = await peoplePage(ctx, size, folder, place.p, tokenIn(since, folder));
   if (!page.ok) {
-    return place.p === undefined && page.status === 404 ? folderGone(q, place, n) : page;
+    return place.p === undefined && page.status === 404 ? folderGone(q, since, place, n) : page;
   }
   const settled = settle(page.value.rows);
   if (!settled.ok) return settled;
   let name: unknown = null;
-  if (settled.value.length > 0) {
+  if (settled.value.rows.length > 0) {
     const answer = await call(ctx, 'import_folder', { folder });
-    if (!answer.ok) return answer.status === 404 ? folderGone(q, place, n) : answer;
+    if (!answer.ok) return answer.status === 404 ? folderGone(q, since, place, n) : answer;
     const { folder: found } = answer.value;
     if (!isObject(found)) return failed('bad_answer');
     name = own(found, 'displayName');
   }
-  const people = peopleMade(settled.value, name);
+  const people = peopleMade(settled.value.rows, name);
   if (!people.ok) return people;
   const { skip, delta } = page.value;
-  const to =
-    skip === undefined ? next(withToken(place, n, delta), false, false) : stay(place, { p: skip });
-  return contactsPage(q, place, to, people.value.rows, people.value.notices);
+  const step =
+    skip === undefined
+      ? next(withToken(place, n, delta), since !== null, false)
+      : stay(place, { p: skip });
+  const to = toLookUp(step, settled.value.look);
+  if (!to.ok) return to;
+  const { rows, notices } = people.value;
+  return contactsPage(q, since, place, to.value, rows, notices);
+}
+
+// ---------- lookups ----------
+
+interface Found {
+  row: JsonObject;
+  /** The folder whose name the row takes; `null`: the default folder. */
+  folder: string | null;
+}
+
+/** Where one person is now; `null`: deleted, as far as the address book goes. */
+async function lookedUp(
+  ctx: SourceContext,
+  { home, folders }: Place,
+  id: string,
+): Promise<Result<Found | null>> {
+  const answer = await ctx.call('import_person', { person: id });
+  if (!answer.ok) return answer.status === 404 ? good(null) : answer;
+  const { person } = answer.value;
+  if (!isObject(person) || own(person, 'id') !== id || !isWhole(person)) {
+    return failed('bad_answer');
+  }
+  const parent = own(person, 'parentFolderId');
+  if (home !== null && parent === home) return good({ row: person, folder: null });
+  const listed = folders.find(([known]) => known === parent);
+  if (listed !== undefined) return good({ row: person, folder: listed[0] });
+  // Any other folder is outside the address book: one in Deleted Items may still answer. While the
+  // default folder is unknown it may be that one.
+  return good(home === null ? { row: person, folder: null } : null);
+}
+
+/** One page of lookups, at most two calls: the first ids of `q`. */
+async function lookUp(
+  ctx: SourceContext,
+  q: ReadQuery,
+  since: Since,
+  place: Place,
+  [first = '', ...rest]: readonly string[],
+): Promise<Result<SourcePage>> {
+  const found = await lookedUp(ctx, place, first);
+  if (!found.ok) return found;
+  const rows: JsonObject[] = [];
+  const deleted: string[] = [];
+  const notices: SourceNotice[] = [];
+  let name: unknown = null;
+  let left = rest;
+  const one = found.value;
+  if (one !== null && one.folder !== null) {
+    const answer = await call(ctx, 'import_folder', { folder: one.folder });
+    if (answer.ok) {
+      const { folder } = answer.value;
+      if (!isObject(folder)) return failed('bad_answer');
+      name = own(folder, 'displayName');
+      rows.push(one.row);
+    } else {
+      if (answer.status !== 404) return answer;
+      if (inMark(since, one.folder)) return failed('cursor_expired');
+      notices.push(notice('folder_gone'));
+      deleted.push(first);
+    }
+  } else {
+    if (one === null) deleted.push(first);
+    else rows.push(one.row);
+    const [second, ...after] = rest;
+    if (second !== undefined) {
+      const other = await lookedUp(ctx, place, second);
+      if (!other.ok) return other;
+      // One that needs the name of its folder stays first in `q`: no call is left for it.
+      if (other.value === null || other.value.folder === null) {
+        if (other.value === null) deleted.push(second);
+        else rows.push(other.value.row);
+        left = after;
+      }
+    }
+  }
+  const people = peopleMade(rows, name);
+  if (!people.ok) return people;
+  const { q: _q, ...without } = place;
+  const to: Place = left.length > 0 ? { ...without, q: left } : without;
+  notices.push(...people.value.notices);
+  return contactsPage(q, since, place, to, people.value.rows, notices, deleted);
 }
 
 const START: Place = { v: 1, s: 'first', home: null, token: null, folders: [] };
 
+/** The first page of a read of changes: the walk of folders, before any of them is read. */
+async function changesStart(
+  ctx: SourceContext,
+  q: ReadQuery,
+  since: NonNullable<Since>,
+): Promise<Result<SourcePage>> {
+  const { home, me } = since;
+  let place: Place = { ...START, s: 'top', home, ...(me && { me }) };
+  if (home === null) {
+    const found = await findHome(ctx, place);
+    if (!found.ok) return found;
+    place = found.value;
+  }
+  return folderList(ctx, q, since, place);
+}
+
 async function readContacts(ctx: SourceContext, q: ReadQuery): Promise<Result<SourcePage>> {
-  // Reading from a mark is not built yet: whoever holds one reads everything again.
-  if (q.since?.mark !== undefined) return failed('cursor_expired');
-  const place = q.cursor === null ? START : readPlace(q.cursor);
-  if (place === null || place.s === 'end') return failed('cursor_expired');
-  if (place.s === 'first') return defaultPage(ctx, q, place);
-  return place.s === 'rest' ? folderPeople(ctx, q, place) : folderList(ctx, q, place);
+  let since: Since = null;
+  if (q.since?.mark !== undefined) {
+    const mark = readMark(q.since.mark);
+    if (mark === null || 'none' in mark) return failed('cursor_expired');
+    since = mark;
+  }
+  if (q.cursor === null) {
+    return since === null ? defaultPage(ctx, q, since, START) : changesStart(ctx, q, since);
+  }
+  const place = readPlace(q.cursor);
+  if (place === null) return failed('cursor_expired');
+  if (place.q !== undefined && place.q.length > 0) return lookUp(ctx, q, since, place, place.q);
+  if (place.s === 'end') return failed('cursor_expired');
+  if (place.s === 'first') return defaultPage(ctx, q, since, place);
+  return place.s === 'rest' ? folderPeople(ctx, q, since, place) : folderList(ctx, q, since, place);
 }
 
 // ---------- contact groups ----------

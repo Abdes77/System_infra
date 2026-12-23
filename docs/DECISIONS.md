@@ -7940,3 +7940,9 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TIMPVMS05: a known limit: the lists other than rows (`objects`) have no way to hand on a wait, since `Paged` has no `waitMs`.
 - TIMPVMS05: every notice of the source names its object (`contacts` or `contact_groups`), also `groups_not_given`; the brief names codes and counts only.
 - TIMPVMS05: `isId` of microsoft-contacts-parts.ts is exported, so that the source judges the ids of groups and of the early row by the same pattern as the places.
+- TIMPVMS06: for TIMPVW: a `deleted` of `microsoft_contacts` may name an id that an earlier page gave as a row, and a later page may give a row for an id named as deleted: the later word wins. "The row wins" (Q40.340) would keep a person who was deleted during a read.
+- TIMPVMS06: a lookup whose folder name is 404, for a folder the mark does not have, gives the notice `folder_gone` and names the person as deleted: the folder is gone, and what was in it is at most in Deleted Items. The same for a folder of the mark is `cursor_expired`.
+- TIMPVMS06: a lookup page whose second call is refused fails whole and is read again from the same cursor; the first answer is not handed on by itself, so that the runner sees the refusal.
+- TIMPVMS06: known limit: people who did not change keep the old name of a renamed folder in `folder` until the next whole read.
+- TIMPVMS06: known limit: a person moved during a read into a folder made after its walk is `deleted` until the next read of changes.
+- TIMPVMS06: known limit: while the default folder is unknown, a person moved to Deleted Items stays.
