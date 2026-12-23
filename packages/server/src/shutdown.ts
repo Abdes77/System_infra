@@ -72,8 +72,9 @@ export function trackAnswers(server: Server): Answers {
  * the listener closes, and idle connections are closed by `closeIdle` alone.
  *
  * What remains is HTTP's own race (RFC 9112 section 9.3.1): a client may send on an idle
- * connection in the moment the server closes it. That request was never read, so the client or
- * the proxy may send it again.
+ * connection in the moment the server closes it, or send one more request on a connection whose
+ * answer already said `connection: close`. Neither is read, so the client or the proxy may send
+ * it again.
  *
  * Without `trackAnswers` from the start (`stopOnSignals` calls it) the answers begun before this
  * call are not known: a finished one that a slow client is still reading can then be cut.
@@ -88,9 +89,9 @@ export function shutdown(server: Server, graceMs = SHUTDOWN_GRACE_MS): Promise<v
    * Closes the idle connections right after the event loop has read all that had arrived. Between
    * two `setImmediate` callbacks the loop polls exactly once and reads every readable connection;
    * a request read there makes its connection busy. Only what arrives after that look can be
-   * missed, so a turn that took long is not used, unless there was no other for a while. While an answer is open the process cannot end
-   * and nothing is closed: Node also calls a connection idle whose finished answer is still being
-   * sent to a slow client, and would cut it.
+   * missed, so a turn that took long is not used, unless there was no other for a while. While an
+   * answer is open the process cannot end and nothing is closed: Node also calls a connection
+   * idle whose finished answer is still being sent to a slow client, and would cut it.
    */
   const closeIdle = async () => {
     await afterPoll();
