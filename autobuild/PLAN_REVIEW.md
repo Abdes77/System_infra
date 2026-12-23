@@ -100,3 +100,54 @@ File ownership (all under `packages/knowledge/`):
 ## Added after the review of TWS11S01a
 
 `stdnum` credits python-stdnum (LGPL) with "many of the checksum algorithm sources". The orchestrator replaced it before anything imported it: step TWS11S01c (`jsvat`, MIT, and `personal-number.ts`), on which S01, S01b, S02, S03, S04 and S04z now depend. The worktrees start from its commit.
+
+## After the merge of TWS5 and TWS18
+
+23 December 2026, head f1731637e, run paused after S04z. The briefs S05a to S11b, `TWS11-common.md` and `plan.json` were compared with the merged code. No requirement was dropped. Where this section and an older one differ, this one holds; the arrangement of S01 to S04 above is history.
+
+**Changed because the code is otherwise than the brief thought**
+
+| Step | What | Why |
+| --- | --- | --- |
+| S05a | A page marked `internal` is held back inside `runKnowledgeExtract` with `readAiSends`; the code is a constant of `extract.ts`, tested equal to `AI_OFF` | `extract-gate.ts` lets every page through at `public` and `all`, and it imports `extract.ts`, so `AI_OFF` cannot come back |
+| S05a | A finding for TWS5: facts of origin `public` stand before website facts in `read.ts` and `rank.ts` | both sort only `website` to the end; not our files |
+| S05b | The crawl's gate wrapper takes time and bytes from the policy of each call | it takes them once from the slice's policy, so no budget for style sheets or the sitemap would hold |
+| S05b | The binding test uses the page of `together.test.ts` and one page for each shape; the exports are listed by name; every merged field is checked again before `saveProfile` | only `brand` has a fixture folder; the index exports nothing of the readers; one wrong field refuses all |
+| S05c | `readSource`, `requestCrawl` and `removeSource` take the kind too; the robots text is kept beside the rules | none looks at the kind; the cache holds only rules |
+| S06 | The calls of `safePicture` and the object store as they are; a picture hidden by removing the website is visible again when it is found again | the unique hash would have kept it hidden for good |
+| S07 | The limit is a member of `FAIR_USE`; readings through `requestCrawl` with the kind | the house's way for a limit |
+| S08 | The stored value joins the choices of a question; a field without a question key is dropped | `MergeQuestion.values` holds only what pages say (S04 review) |
+| S09 | The sentence "a value that contradicts it raises a question" is gone: a new website value replaces an old one of the web, a person's or an answer stays, neither asks | `mergeProfile` asks only when pages of one reading differ, which is what Q45.1104 says |
+| S09b | Writes its own `isOwnSite` | TWS1's does not exist, nor does any reader of `SITES_DOMAIN` |
+| S09c | Five lists of hook names, not three; a path of its own in the `exports` of `@erp/server` | also `knowledge-replay.test.ts` and `tools/tenant-restore/test/cli.test.ts`; the command line must not load the server |
+| S10a | How `measure()` answers, and that `measureSuite` does not fit KWS16 | the runner refuses a value that is no number, `measureSuite` counts failed cases only |
+| S10b | The open readings of S01, S01b, S02, S04 and S04z with a default for each decision; KWS19 in a test file of its own | findings TWS11-S01-1, S04z-1, S04z-2 and the reviews |
+
+**Changed by the owner's board and by what a verify costs**
+
+- `TWS11-common.md`: `fc.assert` awaited, and the reviewer's grep; no screens and no `UI_DEFERRED` row, but `Screens owed:` in the reports, collected by S11b; nothing claimed from GitHub's migrate and deploy jobs; the list of unsteady tests; `jsvat` and `personalNumber`; the rules of the door check (an unused row fails).
+- One full verify for each builder, about 2,400 s; none for a reviewer. A second full run only after a repair, or once for an unknown red outside the track.
+- **The `Verify:` check of S05a to S11a accepts a second line**: `Verify: exit 1 in <n> s, only known unsteady tests: <files>; each passed alone`. The order says "run alone, note it, go on", and a builder may not write `exit 0` for a red run. The gate still runs the step's own wide tests, `typecheck`, `lint` and `check`. S11b must show `exit 0`. Who does not want the second form takes it out of the ten checks; then a builder repeats the run until it is green.
+- Timeouts of the checks fit: the wide test runs 3,000 to 3,600 s, K1 and K2 1,500 s. No check runs the full verify. `verify_timeout_s` is 3,600 for the case that somebody takes `skip_verify` away.
+- `protect` holds TWS5's newer files too (`restore.ts`, `old-names-readers.test.ts`, KWS14, KWS15).
+- Migrations 4545 to 4549 are free in this tree, in `main` and on the branches of TWS5, TWS7, TWS9 and TWS18.
+
+**Side by side**
+
+Every test run applies the migrations of its own tree to the one database `erp_test`, drops the scratch template of any other set of migrations, and closes test tenants older than five minutes. So S05a and S08 (migrations) stand alone. Three pairs share no file:
+
+| In the main checkout | In a worktree | Made from the commit that closes | Files of the second |
+| --- | --- | --- | --- |
+| S06 | S07b | S05c | `packages/knowledge/src/profile/people.ts`, `src/index.ts`, `packages/server/src/knowledge/extract.ts`, two tests |
+| S07 | S10a | S07b | `packages/server/test/knowledge/kws16/`, `kws16.test.ts`, `tools/kpi/knowledge/kws16.mjs` |
+| S09b | S09c | S09 | `public-pages-restore.ts`, `packages/server/package.json`, `packages/server-admin/src/restore/`, five lists of tests, one row of the allow list |
+
+S07b stands before S07 in the list now, so that it can close right after S06.
+
+1. `git worktree add --detach <wt>/<step> <commit>` outside the repository, `pnpm install --frozen-lockfile --offline` in it; the prompt names the worktree as root.
+2. The second builder writes and runs its own small tests while the first one writes. While a full verify, a gate or a KPI runs, the other starts no test, typecheck or KPI.
+3. The first step closes. `next` issues the second; only then copy its files and report into the main checkout and paste its lines for the shared documents. There its builder runs the three `--only` checks and its full verify; then gate, review, gate.
+
+What this saves is the writing time of three steps, not a verify: each still has its own, one after the other.
+
+Not taken from this round: a second form of the `Verify:` line for a red run with only known unsteady tests. The gate keeps asking for exit 0 (`CLAUDE.md`); a red run is noted and run again.

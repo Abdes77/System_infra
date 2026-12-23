@@ -4,7 +4,7 @@
 
 The measure of "reading a business" (KWS16) exists, made by somebody who has not seen the readers, and its first reading is written down before anything is tuned on it.
 
-**You may not have seen the readers, and you do not open them**: nothing under `packages/knowledge/src/profile/` but `found.ts` and `fields.ts`, nothing under `packages/knowledge/test/profile/`, no report or brief of TWS11S01, S01b to S04z, S05b, S05c. You may be building beside another step, in a worktree of your own (common file); its full verify and yours do not run at the same time: the session tells you when. Do not change product code: a wrong reading is a result, not your task.
+**You may not have seen the readers, and you do not open them**: nothing under `packages/knowledge/src/profile/` but `found.ts` and `fields.ts`, nothing under `packages/knowledge/test/profile/`, no report, review or brief of TWS11S01 to S04z, S05b, S05c, S06 (whose job `knowledge.pictures` you only start), and no `TWS11-S0*` row of `autobuild/FINDINGS.md`. You may be building beside TWS11S07, in a worktree of your own (common file): its full verify and your readings do not run at the same time, the session tells you when. Do not change product code: a wrong reading is a result, not your task.
 
 1. **Twenty websites** under `packages/server/test/knowledge/kws16/<nn>-<name>/`, written by hand as such sites are made in practice, none a copy of a real one: 9 Swedish, 10 English (4 United States, 3 United Kingdom, 1 each Canada, Ireland, Australia), 1 Arabic with `dir="rtl"`. Different trades (roofer, restaurant, dentist, hairdresser, law firm, garage, hotel, plumber, shop, gym, …) and different builds: a page builder with deep `div`s and
    lazy pictures; plain old HTML with tables; a theme with a large framework sheet; a shop; a one-page site; a site whose details are only in the footer, only on the contact page, only in JSON-LD, only in a picture (then nothing is expected). Each has 3 to 8 pages, one or two style sheets, pictures made by the test (each picture of a site has proportions of its own, so a stored one can be told apart), a robots.txt, some a sitemap. Pages and sheets are files `<name>.html.txt` and `<name>.css.txt` (common file): untidy as real ones are, with tags left open and `float: left`; the test server gives the type.
@@ -16,12 +16,13 @@ The measure of "reading a business" (KWS16) exists, made by somebody who has not
    - asked = the expected values that are not null; **right** = given and equal (name by `comparable` to one accepted form; address: street, postal code, city; phone: digits in international form; mail: lower case; hours: seven days; colour in its range; logo: its proportions);
    - **missing** = nothing given; **wrong** = a value given that is not the expected one, also where null was expected. A wrong value is not also missing.
    - right share = right / asked, target at least 90 %. Wrong share = wrong / all values given, target at most 2 %. Both are printed, with each miss and each wrong value by site and field. The counting is by group: `kws16/<nn>-…` is the measure; folders `kws16/holdout-<nn>-…` (none yet; TWS11S11a makes them) are counted by themselves and stand beside it in `detail`.
-5. **`tools/kpi/knowledge/kws16.mjs`** exporting `{ id: 'KWS16', target, measure }` as TWS5S11's runner loads it (`tools/kpi/knowledge.mjs`), over `runSuite`. The test itself fails only when the measuring breaks, not for a missed target: that is the command's `--gate`.
-6. **The first reading**: `KWS_STEP=TWS11S10a node tools/kpi/knowledge.mjs --only KWS16` once, into `autobuild/kpi.json` and `docs/KPI_LOG.md`, and as a table in your report. It stands there whatever it is.
+5. **`tools/kpi/knowledge/kws16.mjs`** exporting `id = 'KWS16'`, `target` and `measure`, as `tools/kpi/knowledge.mjs` finds it by the file's name. `measure()` answers `{ value, pass, detail }`: `value` is a number (the right share in per cent; anything else counts as no reading, exit 1), `pass` whether both targets are met, `detail` one line with both shares and the holdout's.
+   `measureSuite` only counts failed cases, which KWS16 does not have: run the test file through `runSuite` of `tools/kpi/suite.mjs` and let the test write its counts as JSON to a file whose path the measure gives it (an environment variable); no such file, or fewer sites than there are folders: throw. The test itself fails only when the measuring breaks, not for a missed target: that is the command's `--gate`.
+6. **The first reading**: `KWS_STEP=TWS11S10a node tools/kpi/knowledge.mjs --only KWS16` once, which writes `autobuild/kpi.json` and a row of `docs/KPI_LOG.md` (without `KWS_STEP` it would stand under TWS5S11), and as a table in your report. It stands there whatever it is.
 
 ## Read
 
-- `autobuild/steps/TWS11-common.md`; `tools/kpi/knowledge.mjs`, `tools/kpi/knowledge/kws14.mjs`; `packages/server/test/knowledge/{site,support}.ts`; `packages/server/src/knowledge/profile.ts` (`readProfile`, `readImages`); `packages/knowledge/src/profile/fields.ts`
+- `autobuild/steps/TWS11-common.md`; `tools/kpi/knowledge.mjs`, `tools/kpi/suite.mjs`, `tools/kpi/knowledge/kws14.mjs`; `packages/server/test/knowledge/{site,support}.ts`; `packages/server/src/knowledge/profile.ts` (`readProfile`, `readImages`); `packages/knowledge/src/profile/fields.ts`
 
 ## Owns
 
@@ -33,7 +34,7 @@ The measure of "reading a business" (KWS16) exists, made by somebody who has not
 
 ## Done when
 
-- `Verify: exit 0` (common file) is in the report
+- the `Verify:` line of the common file stands in the report, alone at the start of its line
 - `node tools/kpi/knowledge.mjs --only KWS16` prints a value that is not null, and `autobuild/kpi.json` holds it
 - 20 folders, each with `expected.json`; a case of the counting for right, missing, wrong, wrong where null was expected
 - a case in `kws16.test.ts` reads every address and mail host of the folder: each is under `example.com`, `example.net`, `example.org` or `.example`, or one of the networks of `sameAs` links or `schema.org`

@@ -2,7 +2,7 @@
 
 ## Before you start
 
-TWS5 (S01 to S16) and TWS18 (S12 to S16) are done and merged into `main`, and `main` is on this branch. Otherwise write which steps are missing into the report and go on; the acceptance (S11b) waits for them.
+The session has merged `main` with TWS5 (S12 to S16) and TWS18 (S14 to S16) into this branch, or says what is missing: `git log origin/main --oneline | grep -E 'TWS5S16|TWS18S16'`. Something missing: name it in the report and go on; the acceptance (S11b) waits for it.
 
 ## Outcome
 
@@ -20,7 +20,7 @@ You have not seen the work. You own a website that a tenant of this platform wil
    - **What stays behind**: no value of a profile, a question or a page in audit rows, events (but `knowledge.page.changed`), logs or error texts; pictures' originals nowhere; people's data as Q45.1110 says.
    - **Switches**: every way in with the feature `knowledge.profile` off, `ai.sends` at `off` (nothing of a page reaches a model, profile and pictures still come: they need none), billing stage `shut`.
 2. **Repair** each finding with a case that fails without the repair. A weakness of the crawl from before this track counts too when this track makes it reachable. One that belongs to another track is a row in `autobuild/FINDINGS.md`.
-3. Regular expressions: every one the track added is listed with its input's bound; run each at its bound with the worst input you can build.
+3. Tests: no floating `fc.assert` (the command of the common file). Regular expressions: every one the track added is listed with its input's bound; run each at its bound with the worst input you can build.
 4. K1 and K2: `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`: the table `knowledge_questions`, the six new procedures, the jobs `knowledge.pictures` and `knowledge.refresh` covered.
 
 ## Read
@@ -37,7 +37,7 @@ You have not seen the work. You own a website that a tenant of this platform wil
 
 ## Done when
 
-- `Verify: exit 0` (common file) is in the report
+- the `Verify:` line of the common file stands in the report, alone at the start of its line
 - `test $(grep -cE "TWS11 attack [0-9]+:" packages/server/test/isolation/knowledge-ways-in.test.ts) -ge 24`
 - `pnpm test packages/knowledge packages/egress packages/server/test/knowledge packages/server/test/procedures` and `pnpm kpi:k1 --gate` pass (K1 runs the isolation folder, so it is not run twice)
 - `node tools/kpi/knowledge.mjs --only KWS14,KWS15,KWS19 --gate` exits 0; the first reading of the holdout stands in the report and in `docs/KPI_LOG.md`
@@ -46,7 +46,7 @@ You have not seen the work. You own a website that a tenant of this platform wil
 
 ## For the reviewer
 
-A second pair of eyes, also without knowledge of the work: remove the guarding line of five cases of your choice, one at a time, see each fail, put it back. Then attack for yourself where the list is thin. The row for `autobuild/FABLE_OWED.md` (new permissions and tenant data of S05a to S09c, reviewed on Opus at high) is kept by the session (plan note 6).
+A second pair of eyes, also without knowledge of the work: remove the guarding line of five cases of your choice, one at a time, see each fail, put it back. Then attack for yourself where the list is thin. You run no full verify. The row for `autobuild/FABLE_OWED.md` (new permissions and tenant data of S05a to S09c, reviewed on Opus at high) is kept by the session (plan note 6).
 
 ## Out of scope
 

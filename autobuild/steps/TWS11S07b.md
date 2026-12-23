@@ -9,7 +9,7 @@ A fact about a person that nobody needs for the business is not kept (Q45.1110).
    export type PersonalReason = 'personal_number' | 'team_elsewhere' | 'private_details' | 'sensitive';
    export function personalFact(fact: { category: string; title: string; content: string; quote: string }, from: 'website' | 'public' | 'file'): PersonalReason | null;
    ```
-   - `personal_number`: a personal number whose check digit is right (`personalNumber` of `./personal-number.ts`: Sweden, Denmark, Norway, Finland; the United States by form, only with its label). A company's number is none.
+   - `personal_number`: a personal number whose check digit is right (`personalNumber(text, country)` of `./personal-number.ts` for `SE`, `DK`, `NO`, `FI`; it takes the number alone, so cut the candidates out of the text first; the United States by form, only with its label). A company's number is none.
    - `team_elsewhere`: category `team` and `from` is `public`: people come from the own website only.
    - `private_details`: category `team` with a mail address outside a role, a phone number, or a street with a postal code. A name with a role stays.
    - `sensitive`: one sentence names a person (category `team`, or a title of address such as `Dr`, `Mr`, `Mrs`, `Ms`, `Herr`, `Fru`) and holds a word of the closed Swedish and English list for health, faith, politics, union, sexual life or crime, whole words only. What a clinic, a church or a lawyer offers names no person and stays.
@@ -19,7 +19,7 @@ A fact about a person that nobody needs for the business is not kept (Q45.1110).
 
 ## Read
 
-- `autobuild/steps/TWS11-common.md` (the four refused words); `packages/knowledge/src/{extract,categories,text}.ts`; `packages/server/src/knowledge/extract.ts` from `runKnowledgeExtract`; `packages/server/test/knowledge/extract.test.ts` lines 60 to 200
+- `autobuild/steps/TWS11-common.md` (the four refused words); `packages/knowledge/src/profile/personal-number.ts` (header); `packages/knowledge/src/{extract,categories,text}.ts`; `packages/server/src/knowledge/extract.ts` from `runKnowledgeExtract`; `packages/server/test/knowledge/extract.test.ts` lines 60 to 200
 
 ## Owns
 
@@ -27,18 +27,18 @@ A fact about a person that nobody needs for the business is not kept (Q45.1110).
 
 ## Do not change
 
-- `verifyFacts`, `storeWebsiteFacts`, `model.ts`; files of S07 (`public-pages*.ts`, contract, handlers, `crawl-job.ts`)
+- `verifyFacts`, `storeWebsiteFacts`, `model.ts`; `crawl-job.ts`, `sources.ts`, `jobs.ts`, `knowledge-door-allow.json` (S06 may be built beside you, see the common file), contract, handlers
 
 ## Done when
 
-- `Verify: exit 0` (common file) is in the report
+- the `Verify:` line of the common file stands in the report, alone at the start of its line
 - `pnpm test packages/knowledge packages/server/test/knowledge` passes; `people.test.ts` has at least 30 cases, Swedish and English, half of them facts that must stay (a clinic's services, a church's opening hours, "certified by the union" about the business, a founder's name and role, the business's own number)
 - `extract-people.test.ts`, through the job with the scripted model: each reason once, 0 facts stored, the counts in the audit row and no text; a good fact of the same answer is stored; an existing fact stays
 - `git diff --numstat` shows at most 12 added lines in `extract.ts`
 
 ## For the reviewer
 
-Look for a personal number in another writing (`19811228-9874`, blanks, a longer number around it), and for a rule that throws away what a business of these trades must be able to say.
+Look for a personal number in another writing (with the century, blanks, a longer number around it), and for a rule that throws away what a business of these trades must be able to say.
 
 ## Out of scope
 
