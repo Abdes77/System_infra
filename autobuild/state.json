@@ -119,8 +119,12 @@
       "review": "applied"
     },
     "TWS7S13a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:32:02Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TWS7S13b": {
       "status": "todo",
