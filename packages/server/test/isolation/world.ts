@@ -76,6 +76,7 @@ import {
 } from '../../src/testing.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { plantPaidPayment } from '../isolation-inputs/payments.ts';
 import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
@@ -792,6 +793,11 @@ async function buildTenant(
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
+  const paymentId = await plantPaidPayment(
+    seeded.tenantId,
+    paymentAccountIdOf(seeded.tenantId),
+    sentinel,
+  );
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -1268,6 +1274,7 @@ async function buildTenant(
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
     paymentAccountId: paymentAccountIdOf(seeded.tenantId),
+    paymentId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1339,6 +1346,7 @@ async function buildTenant(
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
       ids.paymentAccountId,
+      ids.paymentId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.

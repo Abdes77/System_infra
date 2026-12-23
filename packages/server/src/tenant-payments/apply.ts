@@ -6,8 +6,9 @@
 // Whether the tenant still has the feature is not asked: a running payment is worked off
 // (Q45.909).
 import type { Actor, Change, Json, Row, TenantWriteTx } from '@erp/db';
+import { newId } from '@erp/db/id';
 import type { ErrorReporter } from '../middleware/report.ts';
-import { mergeFacts, type PaymentFacts, stateOf } from './facts.ts';
+import { mergeFacts, type PaymentFacts, type RefundFacts, stateOf } from './facts.ts';
 import { paymentPurpose } from './purposes.ts';
 import {
   lockPayment,
@@ -46,7 +47,30 @@ class AlreadyDone extends Error {
   }
 }
 
-const factsOf = (row: Row): PaymentFacts => ({
+/** What can read: a transaction of either kind. */
+export type Reads = Pick<TenantWriteTx, 'tenantId' | 'query'>;
+
+/** The refunds of a payment, the oldest first. */
+async function refundsOf(tx: Reads, paymentId: string): Promise<RefundFacts[]> {
+  const rows = await tx.query<Row>(
+    `select id, source, provider_refund_id, amount_minor, state, told_at is not null as told
+       from tenant.payment_refunds
+      where tenant_id = $1::uuid and payment_id = $2::uuid
+      order by created_at, id`,
+    [tx.tenantId, paymentId],
+  );
+  return rows.map((row) => ({
+    id: row.id as string,
+    source: row.source as RefundFacts['source'],
+    providerRefundId: row.provider_refund_id as string | null,
+    amountMinor: Number(row.amount_minor),
+    state: row.state as RefundFacts['state'],
+    told: row.told as boolean,
+  }));
+}
+
+/** The facts of a payment as they are stored; `row` is its row, locked when they are to change. */
+export const factsOf = async (tx: Reads, row: Row): Promise<PaymentFacts> => ({
   id: row.id as string,
   amountMinor: Number(row.amount_minor),
   currency: row.currency as string,
@@ -55,6 +79,7 @@ const factsOf = (row: Row): PaymentFacts => ({
   paid: row.paid_at !== null,
   expired: row.expired_at !== null,
   refundedMinor: Number(row.refunded_minor),
+  refunds: await refundsOf(tx, row.id as string),
   disputeCount: row.dispute_count as number,
   disputeState: row.dispute_state as PaymentFacts['disputeState'],
 });
@@ -84,6 +109,7 @@ async function storeFacts(tx: TenantWriteTx, f: PaymentFacts): Promise<PaymentRo
             paid_at = case when $5::boolean then coalesce(paid_at, now()) end,
             expired_at = case when $6::boolean then coalesce(expired_at, now()) end,
             dispute_count = $7::int, dispute_state = $8, state = $9::text,
+            refunded_minor = $10::bigint,
             email = case when $9::text = 'started' then email end,
             looked_at = now(), updated_at = now()
       where tenant_id = $1::uuid and id = $2::uuid
@@ -98,10 +124,46 @@ async function storeFacts(tx: TenantWriteTx, f: PaymentFacts): Promise<PaymentRo
       f.disputeCount,
       f.disputeState,
       stateOf(f),
+      f.refundedMinor,
     ],
   );
   if (row === undefined) throw new Error('payments: the payment was not stored');
   return paymentRow(row);
+}
+
+type StoredRefund = RefundFacts & { id: string };
+
+/** Stores the refunds that are new or changed; answers these, each with its id. */
+async function storeRefunds(
+  tx: TenantWriteTx,
+  before: PaymentFacts,
+  after: PaymentFacts,
+): Promise<StoredRefund[]> {
+  const stored: StoredRefund[] = [];
+  for (const refund of after.refunds) {
+    if (before.refunds.includes(refund)) continue;
+    const { source, providerRefundId, amountMinor, state, told } = refund;
+    const id = refund.id ?? newId();
+    if (refund.id === null) {
+      await tx.query(
+        `insert into tenant.payment_refunds
+           (tenant_id, id, payment_id, source, amount_minor, state, provider_refund_id, told_at)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, $5::bigint, $6, $7,
+                 case when $8::boolean then now() end)`,
+        [tx.tenantId, id, after.id, source, amountMinor, state, providerRefundId, told],
+      );
+    } else {
+      await tx.query(
+        `update tenant.payment_refunds
+            set state = $3, provider_refund_id = $4, updated_at = now(),
+                told_at = case when $5::boolean then coalesce(told_at, now()) end
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id, state, providerRefundId, told],
+      );
+    }
+    stored.push({ ...refund, id });
+  }
+  return stored;
 }
 
 /** The purpose of a payment whose handler has to run; without it nothing may be stored. */
@@ -118,9 +180,13 @@ interface Applied {
   payment: PaymentRow;
   from: PaymentState;
   outcome: 'changed' | 'no_change' | 'mismatch';
-  /** Set when it is new. */
-  alarm: PaymentAlarmCode | null;
+  /** Those that are new. */
+  alarms: PaymentAlarmCode[];
   topics: string[];
+  /** The refunds that are new or changed. */
+  refunds: StoredRefund[];
+  /** Those of them that succeeded just now. */
+  refunded: StoredRefund[];
 }
 
 /**
@@ -134,15 +200,27 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
 
   const apply = async (tx: TenantWriteTx): Promise<Applied> => {
     const row = await lockPayment(tx, paymentId);
-    const before = factsOf(row);
-    const { facts, outcome, alarm, became } = mergeFacts(before, snapshot);
+    const before = await factsOf(tx, row);
+    const { facts, outcome, alarms, became } = mergeFacts(before, snapshot);
     if (event !== null && !(await insertEvent(tx, paymentId, event, outcome))) {
       throw new AlreadyDone(paymentRow(row));
     }
     const payment = await storeFacts(tx, facts);
-    const alarmed = alarm !== null && (await paymentAlarm(tx, paymentId, alarm));
+    const refunds = await storeRefunds(tx, before, facts);
+    const refunded = refunds.filter((r) =>
+      became.refunded.some((told) => told.providerRefundId === r.providerRefundId),
+    );
+    const newAlarms: PaymentAlarmCode[] = [];
+    for (const code of alarms) {
+      const isNew = await paymentAlarm(tx, paymentId, code);
+      // A mismatch is found again by every look; what is wrong with a refund happens once each time.
+      if (isNew || outcome !== 'mismatch') newAlarms.push(code);
+    }
     if (became.paid) await purposeOf(payment).paid(tx, payment);
     if (became.expired) await purposeOf(payment).expired(tx, payment);
+    for (const refund of refunded) {
+      await purposeOf(payment).refunded(tx, payment, refund.amountMinor);
+    }
     await after?.(tx, payment);
     const topics = (['paid', 'expired', 'disputed'] as const)
       .filter((fact) => became[fact])
@@ -152,8 +230,10 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
       payment,
       from: stateOf(before),
       outcome,
-      alarm: alarmed ? alarm : null,
-      topics: topics.length > 0 ? topics : ['payments.checked'],
+      alarms: newAlarms,
+      topics: topics.length + refunded.length > 0 ? topics : ['payments.checked'],
+      refunds,
+      refunded,
     };
   };
 
@@ -168,27 +248,42 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
       authorize: async () => {},
       validate: async () => {},
       apply,
-      audit: ({ payment, from, outcome }): Json => ({
+      audit: ({ payment, from, outcome, refunds }): Json => ({
         eventId: event?.id ?? null,
         referenceId: payment.referenceId,
         from,
         to: payment.state,
         outcome,
+        ...(refunds.length === 0
+          ? {}
+          : {
+              refunds: refunds.map(({ id, amountMinor, state }) => ({
+                refundId: id,
+                amountMinor,
+                state,
+              })),
+            }),
       }),
-      events: ({ payment, topics }) => {
+      events: ({ payment, topics, refunded }) => {
         const { purpose, referenceId, amountMinor, currency } = payment;
         const payload = { paymentId, purpose, referenceId, amountMinor, currency };
-        return topics.map((topic) => ({ topic, payload }));
+        return [
+          ...topics.map((topic) => ({ topic, payload })),
+          ...refunded.map((r) => ({
+            topic: 'payments.refunded',
+            payload: { ...payload, refundId: r.id, refundMinor: r.amountMinor },
+          })),
+        ];
       },
     });
   } catch (error) {
     if (error instanceof AlreadyDone) return { result: 'already_done', payment: error.payment };
     throw error;
   }
-  const { tenantId, payment, outcome, alarm } = applied;
-  if (alarm !== null) {
+  const { tenantId, payment, outcome, alarms } = applied;
+  for (const code of alarms) {
     const { requestId } = actor;
-    await reportPaymentAlarm({ tenantId, paymentId, code: alarm, requestId }, input.report);
+    await reportPaymentAlarm({ tenantId, paymentId, code, requestId }, input.report);
   }
   return { result: outcome, payment };
 }

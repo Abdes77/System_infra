@@ -286,7 +286,8 @@ describe('an event that is not about a payment of ours: 200, and Stripe is not a
       { account: undefined },
       { account: 'acct_unknown1' },
       { type: 'payment_intent.succeeded' },
-      { type: 'refund.created' },
+      { type: 'refund.other' },
+      { type: 'charge.refunded' },
       { type: 'checkout.sessions.completed' },
     ]) {
       expect(await sent(rig.forged(event, change)), JSON.stringify(change)).toEqual(IGNORED);

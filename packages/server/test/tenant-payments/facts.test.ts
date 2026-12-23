@@ -1,17 +1,20 @@
 // What is true of a payment (step TWS9S05; autobuild/SPEC.md Q45.905): looks at Stripe in every
 // order and with repeats end in the state of the furthest one, and `paid` and `expired` become true
-// at most once. No database.
+// at most once; its refunds (TWS9S07) count once each. No database.
 import { describe, expect, it } from 'vitest';
 import {
   type MergedFacts,
   mergeFacts,
   type PaymentFacts,
+  type RefundFacts,
   stateOf,
 } from '../../src/tenant-payments/facts.ts';
+import type { PaymentAlarmCode } from '../../src/tenant-payments/rows.ts';
 import type {
   PaymentSnapshot,
   PaymentState,
   ProviderDispute,
+  ProviderRefund,
 } from '../../src/tenant-payments/types.ts';
 
 const ID = '0190f200-0000-7000-8000-00000000a001';
@@ -25,6 +28,7 @@ const row = (extra: Partial<PaymentFacts> = {}): PaymentFacts => ({
   paid: false,
   expired: false,
   refundedMinor: 0,
+  refunds: [],
   disputeCount: 0,
   disputeState: null,
   ...extra,
@@ -108,16 +112,16 @@ describe('every sequence of up to five looks', () => {
   }
 });
 
-const NOTHING = { paid: false, expired: false, disputed: false };
-const refusedWith = (facts: PaymentFacts, alarm: MergedFacts['alarm']): MergedFacts => ({
+const NOTHING = { paid: false, expired: false, disputed: false, refunded: [] };
+const refusedWith = (facts: PaymentFacts, alarm: PaymentAlarmCode): MergedFacts => ({
   facts,
   outcome: 'mismatch',
-  alarm,
+  alarms: [alarm],
   became: NOTHING,
 });
 
 describe('a look that is not about this payment', () => {
-  it.each<[string, Partial<PaymentFacts>, Partial<PaymentSnapshot>, MergedFacts['alarm']]>([
+  it.each<[string, Partial<PaymentFacts>, Partial<PaymentSnapshot>, PaymentAlarmCode]>([
     ['another payment', {}, { ...PAID, paymentRef: OTHER }, 'session_mismatch'],
     ['no payment', {}, { ...PAID, paymentRef: null }, 'session_mismatch'],
     ['no payment, none here', { sessionId: null }, { paymentRef: null }, 'session_mismatch'],
@@ -168,26 +172,158 @@ describe('one look', () => {
     expect(mergeFacts(merged.facts, look({ session: 'complete', intentId: 'pi_1' }))).toEqual({
       facts: merged.facts,
       outcome: 'no_change',
-      alarm: null,
+      alarms: [],
       became: NOTHING,
     });
   });
 
   it('reports paid and disputed together when both are new', () => {
     const merged = mergeFacts(row(), disputed('open'));
-    expect(merged.became).toEqual({ paid: true, expired: false, disputed: true });
+    expect(merged.became).toEqual({ ...NOTHING, paid: true, disputed: true });
     expect(stateOf(merged.facts)).toBe('disputed');
   });
+});
 
-  it('leaves the refunds alone', () => {
-    const before = row({ paid: true, intentId: 'pi_1', refundedMinor: 100 });
-    const refunds = [
-      { id: 're_1', refundRef: null, amountMinor: 24_950, state: 'succeeded' as const },
-    ];
-    expect(mergeFacts(before, look({ ...PAID, refunds }))).toMatchObject({
-      facts: before,
-      outcome: 'no_change',
+describe('the refunds of a look', () => {
+  const paidRow = (...refunds: RefundFacts[]) =>
+    row({ paid: true, intentId: 'pi_1', refunds, refundedMinor: sumOf(refunds) });
+  const sumOf = (refunds: readonly RefundFacts[]) =>
+    refunds.reduce((sum, r) => sum + (r.state === 'succeeded' ? r.amountMinor : 0), 0);
+  const own = (extra: Partial<RefundFacts> = {}): RefundFacts => ({
+    id: 'r1',
+    source: 'own',
+    providerRefundId: null,
+    amountMinor: 1_000,
+    state: 'requested',
+    told: false,
+    ...extra,
+  });
+  const seen = (extra: Partial<ProviderRefund> = {}): ProviderRefund => ({
+    id: 're_1',
+    refundRef: 'r1',
+    amountMinor: 1_000,
+    state: 'succeeded',
+    ...extra,
+  });
+  const merge = (before: PaymentFacts, ...refunds: ProviderRefund[]) =>
+    mergeFacts(before, look({ ...PAID, refunds }));
+  const byHand = own({ id: null, source: 'provider', providerRefundId: 're_1' });
+
+  it('settles the one its reference names, once', () => {
+    const first = merge(paidRow(own()), seen());
+    const settled = own({ providerRefundId: 're_1', state: 'succeeded', told: true });
+    expect(first).toMatchObject({
+      outcome: 'changed',
+      alarms: [],
+      became: { refunded: [settled] },
     });
+    expect(first.facts).toMatchObject({ refunds: [settled], refundedMinor: 1_000 });
+    expect(stateOf(first.facts)).toBe('partly_refunded');
+    expect(merge(first.facts, seen())).toEqual({
+      facts: first.facts,
+      outcome: 'no_change',
+      alarms: [],
+      became: NOTHING,
+    });
+  });
+
+  it('goes only forward, in any order of the looks, and tells once', () => {
+    const steps = ['pending', 'succeeded', 'failed'] as const;
+    for (const one of steps) {
+      for (const two of steps) {
+        for (const three of steps) {
+          let facts = paidRow(own());
+          let told = 0;
+          for (const state of [one, two, three]) {
+            const merged = merge(facts, seen({ state }));
+            facts = merged.facts;
+            told += merged.became.refunded.length;
+          }
+          const path = [one, two, three];
+          const furthest = steps[Math.max(...path.map((s) => steps.indexOf(s)))];
+          expect(
+            facts.refunds.map((r) => r.state),
+            path.join(),
+          ).toEqual([furthest]);
+          expect(facts.refundedMinor).toBe(furthest === 'succeeded' ? 1_000 : 0);
+          const [ok, bad] = [path.indexOf('succeeded'), path.indexOf('failed')];
+          expect(told, path.join()).toBe(ok >= 0 && (bad < 0 || ok < bad) ? 1 : 0);
+        }
+      }
+    }
+  });
+
+  it('one the look does not show stays', () => {
+    const before = paidRow(own(), own({ id: 'r2', providerRefundId: 're_2', state: 'pending' }));
+    expect(merge(before)).toMatchObject({ facts: before, outcome: 'no_change' });
+  });
+
+  it('one made by hand is a refund like any other', () => {
+    const merged = merge(paidRow(), seen({ refundRef: null, amountMinor: 24_950 }));
+    const row1 = { ...byHand, amountMinor: 24_950, state: 'succeeded', told: true };
+    expect(merged).toMatchObject({ alarms: [], became: { refunded: [row1] } });
+    expect(merged.facts.refunds).toEqual([row1]);
+    expect(stateOf(merged.facts)).toBe('refunded');
+  });
+
+  it.each<[string, RefundFacts, Partial<ProviderRefund>, boolean]>([
+    ['another amount', own(), { amountMinor: 999 }, false],
+    ['no refund of this payment', own({ id: 'r2' }), {}, false],
+    ['a refund by hand', own({ source: 'provider', providerRefundId: 're_9' }), {}, false],
+    ['one that has its refund', own({ providerRefundId: 're_9', state: 'pending' }), {}, true],
+    ['one that was given', own({ providerRefundId: 're_9', state: 'succeeded' }), {}, true],
+    ['one that was refused', own({ state: 'failed' }), {}, true],
+    [
+      'one that has its refund; this failed',
+      own({ providerRefundId: 're_9' }),
+      { state: 'failed' },
+      false,
+    ],
+  ])('a reference that names %s: a refund of its own', (_name, known, extra, double) => {
+    const before = paidRow({ ...known, told: known.state === 'succeeded' });
+    const merged = merge(before, seen(extra));
+    expect(merged.facts.refunds[0]).toBe(before.refunds[0]);
+    expect(merged.facts.refunds[1]).toMatchObject({
+      id: null,
+      source: 'provider',
+      providerRefundId: 're_1',
+    });
+    expect(merged.alarms).toEqual(double ? ['refund_double'] : []);
+  });
+
+  it('two with one reference in one look: the second is a double', () => {
+    const merged = merge(paidRow(own()), seen(), seen({ id: 're_2' }));
+    expect(merged.facts.refunds).toHaveLength(2);
+    expect(merged).toMatchObject({ alarms: ['refund_double'], facts: { refundedMinor: 2_000 } });
+    expect(merge(merged.facts, seen({ id: 're_2' }), seen())).toMatchObject({ alarms: [] });
+  });
+
+  it('returned by the bank: the sum falls, with an alarm, and nothing is told', () => {
+    const given = merge(paidRow(own()), seen()).facts;
+    const merged = merge(given, seen({ state: 'failed' }));
+    expect(merged).toMatchObject({ alarms: ['refund_returned'], became: NOTHING });
+    expect(merged.facts.refundedMinor).toBe(0);
+    expect(stateOf(merged.facts)).toBe('paid');
+  });
+
+  it('more than was paid: at most the amount, and an alarm when it becomes more', () => {
+    const all = seen({ refundRef: null, amountMinor: 24_950 });
+    const more = seen({ id: 're_2', refundRef: null });
+    const merged = merge(paidRow(), all, more);
+    expect(merged).toMatchObject({ alarms: ['refund_excess'], facts: { refundedMinor: 24_950 } });
+    expect(merge(merged.facts, all, more).alarms).toEqual([]);
+  });
+
+  it('are not read while nobody paid, nor from a look that is not about this payment', () => {
+    const refunds = [seen({ refundRef: null })];
+    expect(mergeFacts(row(), look({ refunds })).facts.refunds).toEqual([]);
+    const other = mergeFacts(paidRow(), look({ ...PAID, refunds, paymentRef: OTHER }));
+    expect(other).toMatchObject({ outcome: 'mismatch', facts: { refunds: [] } });
+  });
+
+  it('are told after a payment that is new', () => {
+    const merged = mergeFacts(row(), look({ ...PAID, refunds: [seen({ refundRef: null })] }));
+    expect(merged.became).toMatchObject({ paid: true, refunded: [{ providerRefundId: 're_1' }] });
   });
 });
 

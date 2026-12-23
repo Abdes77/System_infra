@@ -1,6 +1,7 @@
 // The procedures of the tenant's payment account (step TWS9S03; autobuild/SPEC.md Q45.902): who
 // may see, connect and disconnect it, and what they answer. What a connect does at Stripe is
-// proven in ../tenant-payments/accounts.test.ts.
+// proven in ../tenant-payments/accounts.test.ts. And `payments.refund` (step TWS9S07; Q45.907): who
+// may give money back; how it is done is proven in ../tenant-payments/refunds.test.ts.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -10,7 +11,13 @@ import type { AccountState } from '../../src/tenant-payments/types.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import { grantFeatures } from '../inbox/support.ts';
-import { type PaymentsRig, startRig } from '../tenant-payments/support.ts';
+import {
+  type AppRig,
+  type Paid,
+  refundRowsOf,
+  startPaymentsRig,
+} from '../tenant-payments/payments-rig.ts';
+import { giveAccount } from '../tenant-payments/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
 
 const GET = 'payments.account.get';
@@ -34,7 +41,7 @@ interface ErrorBody {
 }
 
 const app = testApp();
-let rig: PaymentsRig;
+let rig: AppRig;
 /** Tenant payments on. */
 let ws: Workspace;
 /** Tenant payments on too: another tenant. */
@@ -83,7 +90,7 @@ async function signedInAgo(session: { cookie: string }, minutes: number): Promis
 }
 
 beforeAll(async () => {
-  rig = await startRig('gate');
+  rig = await startPaymentsRig();
   ws = await crmWorkspace();
   other = await crmWorkspace();
   plain = await crmWorkspace();
@@ -269,5 +276,147 @@ describe('connect and disconnect', () => {
       { path: 'account', code: 'payments_provider_refused', message: 'not_found' },
     ]);
     expect(JSON.stringify(res.data)).not.toMatch(/acct_/);
+  });
+});
+
+describe('payments.refund', () => {
+  const REFUND = 'payments.refund';
+  const ALL = 24_950;
+  /** A payment of the workspace that was paid, on an account of its own. */
+  async function paidOf(w: Workspace): Promise<Paid> {
+    const row = await rowOf(w);
+    if (row && row.state !== 'closed') {
+      await platformApi().payment_account_set(w.tenantId, row.accountId, 'closed', row.askedAt);
+    }
+    const accountId = await giveAccount(rig, w.tenantId);
+    return rig.paid({ tenantId: w.tenantId, host: w.host, db: w.db, accountId });
+  }
+  const input = (p: Paid, amountMinor = 1_000) => ({
+    paymentId: p.paymentId,
+    amountMinor,
+    commandId: newId(),
+  });
+  /** Nothing was given back, here or there. */
+  async function untouched(p: Paid) {
+    expect(await refundRowsOf(p)).toEqual([]);
+    expect(rig.refundsAt(p.intentId)).toEqual([]);
+  }
+
+  it('gives money back and answers the payment, nothing more; the repeat is the same refund', async () => {
+    const p = await paidOf(ws);
+    const part = input(p);
+    for (let n = 0; n < 2; n += 1) {
+      const res = await call(REFUND, part);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data).toEqual({
+        paymentId: p.paymentId,
+        state: 'partly_refunded',
+        amountMinor: ALL,
+        refundedMinor: 1_000,
+        currency: 'SEK',
+      });
+    }
+    expect(await refundRowsOf(p)).toMatchObject([{ created_by: ws.members.admin.userId }]);
+    expect(rig.refundsAt(p.intentId)).toHaveLength(1);
+    const more = await call(REFUND, input(p, ALL));
+    expect([more.status, more.data.code]).toEqual([422, 'VALIDATION']);
+    expect(more.data.data?.issues).toEqual([{ path: 'amountMinor', code: 'refund_too_large' }]);
+    const taken = await call(REFUND, { ...part, amountMinor: 1 });
+    expect(taken.data.data?.issues).toEqual([{ path: 'commandId', code: 'key_reused' }]);
+  });
+
+  it('while payments are switched off for the tenant', async () => {
+    const w = await freshWorkspace();
+    const p = await paidOf(w);
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenant_overrides set features = features || '{"payments.tenant": false}'
+          where tenant_id = $1::uuid`,
+        [w.tenantId],
+      ),
+    );
+    const off = testApp();
+    const as = off.as(w.members.admin.session, w.host);
+    expect((await answer<ErrorBody>(as.call(GET))).status).toBe(404);
+    const res = await answer<{ state: string }>(as.call(REFUND, input(p, ALL)));
+    expect([res.status, res.data.state]).toEqual([200, 'refunded']);
+  });
+
+  it('NOT_FOUND for any id where there never was a payment, and for a payment of another tenant', async () => {
+    const p = await paidOf(ws);
+    for (const w of [plain, other]) {
+      for (const paymentId of [p.paymentId, newId()]) {
+        const res = await call(REFUND, { ...input(p), paymentId }, w);
+        expect([res.status, res.data.code]).toEqual([404, 'NOT_FOUND']);
+        expect(JSON.stringify(res.data)).not.toContain(p.input.referenceId);
+      }
+    }
+    // Nor with their session on the host of this one.
+    const theirs = await call(REFUND, input(p), ws, other.members.admin.session);
+    expect([401, 403]).toContain(theirs.status);
+    await untouched(p);
+  });
+
+  it('FORBIDDEN without the grant and in a support session, SIGNIN_REQUIRED for an old sign-in', async () => {
+    const p = await paidOf(ws);
+    for (const role of ['sales', 'viewer', 'limited'] as const) {
+      const res = await call(REFUND, input(p), ws, ws.members[role].session);
+      expect([res.status, res.data.code], role).toEqual([403, 'FORBIDDEN']);
+    }
+    const support = await supportSession(app, ws.members.admin.userId, ws);
+    const staff = await call(REFUND, input(p), ws, support);
+    expect([staff.status, staff.data.code]).toEqual([403, 'FORBIDDEN']);
+    const { session } = ws.members.admin;
+    await signedInAgo(session, 16);
+    try {
+      const old = await call(REFUND, input(p));
+      expect(old.data).toMatchObject({ code: 'SIGNIN_REQUIRED', data: { reason: 'fresh' } });
+    } finally {
+      await signedInAgo(session, 0);
+    }
+    await untouched(p);
+  });
+
+  it('refuses a malformed input before anything is asked', async () => {
+    const p = await paidOf(ws);
+    rig.sent.length = 0;
+    for (const change of [
+      { paymentId: 'x' },
+      { commandId: '1' },
+      { amountMinor: '1000' },
+      { amountMinor: null },
+    ]) {
+      const res = await call(REFUND, { ...input(p), ...change });
+      expect([res.status, res.data.code], JSON.stringify(change)).toEqual([400, 'BAD_REQUEST']);
+    }
+    expect(rig.sent).toEqual([]);
+    const half = await call(REFUND, input(p, 0.5));
+    expect(half.data.data?.issues).toEqual([{ path: 'amountMinor', code: 'invalid_amount' }]);
+    await untouched(p);
+  });
+
+  it("a refusal of Stripe is VALIDATION with Stripe's code and nothing else", async () => {
+    const p = await paidOf(ws);
+    rig.connect.fail('refunds.create', 400);
+    const res = await call(REFUND, input(p));
+    expect([res.status, res.data.code]).toEqual([422, 'VALIDATION']);
+    expect(res.data.data?.issues).toMatchObject([{ path: 'payment', code: 'refund_refused' }]);
+    expect(JSON.stringify(res.data)).not.toMatch(/acct_|pi_mock|cs_test/);
+  });
+
+  it('is refused like every change while the workspace is read-only for not paying us', async () => {
+    const w = await freshWorkspace();
+    const p = await paidOf(w);
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.tenant_billing (tenant_id, past_due_since)
+         values ($1::uuid, now() - interval '15 days')
+         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+        [w.tenantId],
+      ),
+    );
+    const res = await call(REFUND, input(p), w);
+    expect([res.status, res.data.code]).toEqual([402, 'TENANT_READ_ONLY']);
+    await untouched(p);
   });
 });

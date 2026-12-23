@@ -8,7 +8,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { applySnapshot } from '../../src/tenant-payments/apply.ts';
 import { stateOf } from '../../src/tenant-payments/facts.ts';
 import { preparePayment } from '../../src/tenant-payments/prepare.ts';
-import type { PaymentRow, PaymentSnapshot } from '../../src/tenant-payments/types.ts';
+import type {
+  PaymentRow,
+  PaymentSnapshot,
+  ProviderRefund,
+} from '../../src/tenant-payments/types.ts';
 import { inChange } from '../inbox/support.ts';
 import { asMigrator } from '../schedule/support.ts';
 import {
@@ -18,6 +22,8 @@ import {
   eventsOf,
   onEffect,
   outboxOf,
+  refundEffectsOf,
+  refundRowsOf,
   type Started,
   setStored,
   startPaymentsRig,
@@ -287,6 +293,77 @@ describe('at once', () => {
     await apply(p, paid(p));
     expect(payUrl).toContain('/api/pay/');
     expect(await storedPayment(p)).toMatchObject({ state: 'paid' });
+  });
+});
+
+describe('refunds of a look (step TWS9S07)', () => {
+  const byHand = (extra: Partial<ProviderRefund> = {}): ProviderRefund => ({
+    id: `re_${newId().replaceAll('-', '')}`,
+    refundRef: null,
+    amountMinor: 1_000,
+    state: 'succeeded',
+    ...extra,
+  });
+
+  it('paid and given back at the first look: the handlers in this order, rows, events, audit', async () => {
+    const p = await rig.start(shop);
+    const refunds = [byHand(), byHand({ amountMinor: 500 }), byHand({ state: 'pending' })];
+    expect((await apply(p, paid(p, { refunds }))).payment).toMatchObject({
+      state: 'partly_refunded',
+      refundedMinor: 1_500,
+    });
+    expect((await effectsOf(p)).map(([kind]) => kind)).toEqual(['paid', 'refunded', 'refunded']);
+    expect(await refundEffectsOf(p)).toEqual([1_000, 500]);
+    const rows = await refundRowsOf(p);
+    expect(rows.map((r) => [r.source, r.provider_refund_id, r.state, r.told_at !== null])).toEqual([
+      ['provider', refunds[0]?.id, 'succeeded', true],
+      ['provider', refunds[1]?.id, 'succeeded', true],
+      ['provider', refunds[2]?.id, 'pending', false],
+    ]);
+    expect((await outboxOf(p)).slice(-3)).toEqual([
+      { topic: 'payments.paid', payload: payload(p) },
+      ...rows.slice(0, 2).map((r) => ({
+        topic: 'payments.refunded',
+        payload: { ...payload(p), refundId: r.id, refundMinor: r.amount_minor },
+      })),
+    ]);
+    const [audit] = await auditOf(p);
+    expect(audit?.refunds).toEqual(
+      rows.map((r) => ({ refundId: r.id, amountMinor: r.amount_minor, state: r.state })),
+    );
+    // The same look again.
+    expect((await apply(p, paid(p, { refunds }))).result).toBe('no_change');
+    expect(await refundRowsOf(p)).toEqual(rows);
+    expect(await refundEffectsOf(p)).toEqual([1_000, 500]);
+  });
+
+  it('a handler that throws leaves no refund; ten looks at once tell once', async () => {
+    const p = await rig.start(shop);
+    await apply(p, paid(p));
+    const refunds = [byHand()];
+    onEffect(() => {
+      throw new Error('no stock');
+    });
+    await expect(apply(p, paid(p, { refunds }))).rejects.toThrow('no stock');
+    expect(await refundRowsOf(p)).toEqual([]);
+    onEffect(null);
+    await Promise.all(Array.from({ length: 10 }, () => apply(p, paid(p, { refunds }))));
+    expect(await refundRowsOf(p)).toHaveLength(1);
+    expect(await refundEffectsOf(p)).toEqual([1_000]);
+  });
+
+  it('more than was paid: the alarm, once', async () => {
+    const p = await rig.start(shop);
+    const report = vi.fn();
+    const refunds = [byHand({ amountMinor: 24_950 }), byHand()];
+    for (let n = 0; n < 2; n += 1) await apply(p, paid(p, { refunds }), { report });
+    expect(await storedPayment(p)).toMatchObject({
+      state: 'refunded',
+      alarm_code: 'refund_excess',
+    });
+    expect(report.mock.calls.map(([e]) => (e as Error).message)).toEqual([
+      'payments: refund_excess',
+    ]);
   });
 });
 

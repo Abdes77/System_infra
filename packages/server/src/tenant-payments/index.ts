@@ -12,9 +12,15 @@ export {
 export { type AppliedSnapshot, type ApplySnapshotInput, applySnapshot } from './apply.ts';
 export { PaymentProviderError, type PaymentProviderErrorKind } from './errors.ts';
 export { type PaymentEventResult, receivePaymentEvent } from './events.ts';
-export { PAYMENTS_DAILY_JOB, PAYMENTS_LOOK_JOB, registerPaymentJobs } from './jobs.ts';
-export { lookAgain, lookDaily } from './look.ts';
+export {
+  PAYMENTS_DAILY_JOB,
+  PAYMENTS_LOOK_JOB,
+  PAYMENTS_REFUND_JOB,
+  registerPaymentJobs,
+} from './jobs.ts';
+export { lookAgain, lookDaily, sendRefund } from './look.ts';
 export { type OpenedPayment, openPayment } from './open.ts';
 export { preparePayment } from './prepare.ts';
 export { definePaymentPurpose, paymentPurpose } from './purposes.ts';
+export { refundPayment } from './refunds.ts';
 export type * from './types.ts';

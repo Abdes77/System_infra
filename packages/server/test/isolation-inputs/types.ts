@@ -194,6 +194,11 @@ export interface TenantIds {
    * TWS9S02), state `ready`: `k1acct_<the tenant id without dashes>`.
    */
   paymentAccountId: string;
+  /**
+   * A payment of the tenant that was paid ten days ago (`tenant.payments`, TWS9S07), on
+   * `paymentAccountId`, its reference holding the sentinel; the stand-in for Stripe does not know it.
+   */
+  paymentId: string;
   /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
   entityId: string;
   /** Read again before every call: the `version` of `entityId`. */

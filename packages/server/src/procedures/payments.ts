@@ -1,5 +1,5 @@
-// `payments`: the tenant's own Stripe account (autobuild/SPEC.md Q45.902; step TWS9S03). Thin
-// handlers over `../tenant-payments`. The request path has checked the feature `payments.tenant`
+// `payments`: the tenant's own Stripe account and refunds (autobuild/SPEC.md Q45.902, Q45.907).
+// Thin handlers over `../tenant-payments`. The request path has checked the feature of the procedure
 // and the grant `customize` before a handler runs. The account is always the one stored for the
 // tenant of the host. A support session may see the state and change nothing.
 import { tenantContext } from '../middleware/context.ts';
@@ -10,6 +10,7 @@ import {
   connectAccount,
   disconnectAccount,
   PaymentAccountConflictError,
+  refundPayment,
 } from '../tenant-payments/index.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
@@ -55,4 +56,14 @@ export const payments = {
       });
     }),
   },
+
+  refund: impl.payments.refund.handler(({ context, input, errors }) => {
+    const t = tenantContext(context);
+    return guarded(errors, async () => {
+      assertMoneyActor(t);
+      const p = await refundPayment(t.db, t.actor, input);
+      const { id: paymentId, state, amountMinor, refundedMinor, currency } = p;
+      return { paymentId, state, amountMinor, refundedMinor, currency };
+    });
+  }),
 };

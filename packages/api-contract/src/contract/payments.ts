@@ -1,6 +1,8 @@
 // `payments`: a tenant takes money from its own customers through its own Stripe account
 // (docs/ARCHITECTURE.md, "Tenant payments (track TWS9)"; autobuild/SPEC.md Q45.902; step
-// TWS9S03). Feature `payments.tenant`, grant `customize`. No answer holds an account id.
+// TWS9S03). Feature `payments.tenant`, grant `customize`; `refund` (Q45.907; step TWS9S07) has the
+// feature `core`, because switching payments off stops new ones only, and customers who paid
+// before may still be owed money. No answer holds an account id.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -21,6 +23,26 @@ export const paymentAccountSchema = z.object({
   state: paymentAccountStateSchema,
   /** When the state was last stored (ISO 8601 UTC); null for `none`. */
   updatedAt: z.string().nullable(),
+});
+
+export const paymentStateSchema = z.enum([
+  'started',
+  'paid',
+  'expired',
+  'refunded',
+  'partly_refunded',
+  'disputed',
+]);
+
+/** Amounts are whole minor units of `currency`. */
+export const refundedPaymentSchema = z.object({
+  paymentId: z.string(),
+  state: paymentStateSchema,
+  /** What was paid. */
+  amountMinor: z.number(),
+  /** What was given back so far; a refund the bank still works on is not in it. */
+  refundedMinor: z.number(),
+  currency: z.string(),
 });
 
 export const payments = {
@@ -49,4 +71,24 @@ export const payments = {
      */
     disconnect: procedure({ ...admin, effect: 'change' }).output(paymentAccountSchema),
   },
+  /**
+   * Gives a payment back, wholly or in part. `commandId` is one refund, whenever and however often
+   * it is sent. The answer is the payment as it is now: when Stripe's answer is late, the refund
+   * is made or refused later by a job and `refundedMinor` does not count it yet. `NOT_FOUND` for a
+   * payment that is not the tenant's; `SIGNIN_REQUIRED` reason `fresh` for a sign-in older than 15
+   * minutes; `FORBIDDEN` for a support session. `VALIDATION`: path `payment`: `payment_not_paid`,
+   * `payment_disputed` (the bank decides), `payments_not_configured`,
+   * `payments_provider_unavailable` (nothing happened; ask again), `refund_refused` (no money
+   * left), the last two with Stripe's code in `message` when there is one; path `amountMinor`:
+   * `invalid_amount`, `refund_too_large`; path `commandId`: `key_reused`.
+   */
+  refund: procedure({ feature: 'core', scope: 'tenant', grant: 'customize', effect: 'change' })
+    .input(
+      z.object({
+        paymentId: z.string().uuid(),
+        amountMinor: z.number(),
+        commandId: z.string().uuid(),
+      }),
+    )
+    .output(refundedPaymentSchema),
 };

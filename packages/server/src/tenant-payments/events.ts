@@ -37,7 +37,7 @@ interface Trace {
   paymentId?: string;
 }
 
-const PAYMENT_EVENT = /^(checkout\.session|charge\.dispute)\./;
+const PAYMENT_EVENT = /^((checkout\.session|charge\.dispute)\.|refund\.(created|updated|failed)$)/;
 
 /**
  * An id and a type as the provider writes them. The type goes into a log line, and both into the
@@ -110,7 +110,7 @@ async function workOff(
   if (!PAYMENT_EVENT.test(type) || about.id === null) return 'ignored';
 
   const db = getTenantDb(tenantId);
-  // First of all, because finding the payment of a dispute may need a call to the provider.
+  // First of all, because finding the payment of a dispute or refund may need a call to the provider.
   if (await workedOff(db, event.id)) return 'done';
   let claim: Claim;
   let payment: FoundPayment | null = null;

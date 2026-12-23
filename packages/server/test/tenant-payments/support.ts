@@ -106,10 +106,16 @@ export const gateTo = (port: number) =>
     connect: { [STRIPE_HOST]: { address: '127.0.0.1', port } },
   });
 
-/** Starts a stand-in and what leads to it. `publicUrl`: the address of its pages. */
+/**
+ * Starts a stand-in and what leads to it. `publicUrl`: the address of its pages.
+ * `enforceRefundLimit`: false for one that gives back more than was paid when it is asked to.
+ */
 export async function startRig(
   client: 'gate' | 'standin',
-  { publicUrl }: { publicUrl?: string } = {},
+  {
+    publicUrl,
+    enforceRefundLimit = true,
+  }: { publicUrl?: string; enforceRefundLimit?: boolean } = {},
 ): Promise<PaymentsRig> {
   const sent: SentRequest[] = [];
   const delivered: Delivered[] = [];
@@ -119,7 +125,7 @@ export async function startRig(
   };
   const mock = await startStripeMock({
     port: 0,
-    connect: { deliver },
+    connect: { deliver, enforceRefundLimit },
     publicUrl: publicUrl ?? (client === 'gate' ? 'https://pages.stripe.example' : undefined),
   });
   const bridge = client === 'gate' ? await startBridge(mock.url, sent) : null;

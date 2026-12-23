@@ -5,6 +5,9 @@
 // state, so what is counted is what was committed.
 import { commitChange, type Json, type TenantWriteTx, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
+import type { Queue, QueueJob } from '@erp/db/queue';
+import { withConn } from '@erp/db/testing';
+import { type RunOutcome, runJob } from '@erp/jobs';
 import { signature } from '../../../../tools/stripe-mock/server.mjs';
 import type { AppDeps } from '../../src/app.ts';
 import { PAYMENTS_HOOK_PATH } from '../../src/routes/payments-hook.ts';
@@ -13,7 +16,14 @@ import { definePaymentPurpose } from '../../src/tenant-payments/purposes.ts';
 import type { PaymentRow, PreparePaymentInput } from '../../src/tenant-payments/types.ts';
 import { testApp } from '../../src/testing.ts';
 import { asMigrator } from '../schedule/support.ts';
-import { type Delivered, type PayingTenant, paymentInput, startRig } from './support.ts';
+import {
+  type Delivered,
+  type PayingTenant,
+  type PaymentsRig,
+  payingTenant,
+  paymentInput,
+  startRig,
+} from './support.ts';
 
 // ---- the purpose ----
 
@@ -118,6 +128,34 @@ export const effectsOf = async (p: Started) =>
     .filter((e) => e.topic === 'test.effect')
     .map((e) => [e.payload.kind, e.payload.state]);
 
+/** The amounts the purpose was told were given back, in order. */
+export const refundEffectsOf = async (p: Started) =>
+  (await outboxOf(p))
+    .filter((e) => e.topic === 'test.effect' && e.payload.kind === 'refunded')
+    .map((e) => (e.payload.extra as { amountMinor: number }).amountMinor);
+
+export interface StoredRefundRow {
+  id: string;
+  source: string;
+  command_id: string | null;
+  amount_minor: number;
+  state: string;
+  provider_refund_id: string | null;
+  error_code: string | null;
+  created_by: string | null;
+  told_at: Date | null;
+}
+/** The refunds of a payment as they are stored, the oldest first. */
+export const refundRowsOf = (p: Started) =>
+  asMigrator<StoredRefundRow>(
+    p.t.tenantId,
+    `select id, source, command_id, amount_minor::int, state, provider_refund_id, error_code,
+            created_by, told_at
+       from tenant.payment_refunds where tenant_id = $1::uuid and payment_id = $2::uuid
+      order by created_at, id`,
+    [p.t.tenantId, p.paymentId],
+  );
+
 /** The audit details of the events of a payment, in order. */
 export const auditOf = async (p: Started) => {
   const rows = await asMigrator<{ detail: Record<string, unknown> }>(
@@ -133,11 +171,87 @@ export const auditOf = async (p: Started) => {
   return rows.map((row) => row.detail);
 };
 
+// ---- jobs ----
+
+/** A tenant that takes payments, of a plan: with the feature `core`, as every plan has it. */
+export async function plannedTenant(rig: PaymentsRig): Promise<PayingTenant> {
+  const t = await payingTenant(rig);
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);
+    await c.query(
+      `update platform.tenant_overrides set features = features || '{"core": true}'
+        where tenant_id = $1::uuid`,
+      [t.tenantId],
+    );
+  });
+  return t;
+}
+
+/** One run by the real runner; the queue under it only takes the answer. */
+export async function runOnce(
+  t: PayingTenant,
+  job: string,
+  ref: string | null,
+  lastAttempt = false,
+): Promise<RunOutcome> {
+  const fetched: QueueJob = {
+    id: newId(),
+    queue: 'automation',
+    data: { v: 1, job, tenantId: t.tenantId, ref, n: 0 },
+    attempt: lastAttempt ? 5 : 1,
+    lastAttempt,
+    createdOn: new Date(),
+  };
+  const queue = { send: async () => newId(), complete: async () => {}, fail: async () => {} };
+  return runJob(fetched, { queue: queue as unknown as Queue });
+}
+
+/** The tries to come of a refund: what the dispatcher will make a run of, and when. */
+export async function triesOf(
+  t: PayingTenant,
+  refundId: string,
+): Promise<{ outboxId: string; at: Date }[]> {
+  const queued = await asMigrator<{ id: string }>(
+    t.tenantId,
+    `select id from (
+       select id, topic, payload from tenant.outbox where tenant_id = $1::uuid
+       union all
+       select id, topic, payload from tenant.outbox_v2 where tenant_id = $1::uuid) o
+      where topic = 'job.payments.refund.send' and payload->>'refundId' = $2`,
+    [t.tenantId, refundId],
+  );
+  return withConn('dispatch', 'tenant', async (c) => {
+    const rows = await c.query<{ outbox_id: string; run_at: Date }>(
+      'select outbox_id, run_at from jobs.due where outbox_id = any($1::uuid[]) order by run_at',
+      [queued.map((row) => row.id)],
+    );
+    return rows.map((row) => ({ outboxId: row.outbox_id, at: row.run_at }));
+  });
+}
+
+/** The try to come of a refund, now; its pointer goes, as the dispatcher takes it. */
+export async function runRefundJob(
+  t: PayingTenant,
+  refundId: string,
+  lastAttempt = false,
+): Promise<RunOutcome> {
+  const [next, ...more] = await triesOf(t, refundId);
+  if (next === undefined || more.length > 0) throw new Error(`${more.length} tries more, or none`);
+  await withConn('dispatch', 'tenant', (c) =>
+    c.query('delete from jobs.due where outbox_id = $1::uuid', [next.outboxId]),
+  );
+  return runOnce(t, 'payments.refund.send', next.outboxId, lastAttempt);
+}
+
 // ---- the rig ----
 
-/** Starts the stand-in and the app; `deps`: those of the app. */
-export async function startPaymentsRig(client: 'gate' | 'standin' = 'gate', deps: AppDeps = {}) {
-  const rig = await startRig(client);
+/** Starts the stand-in and the app; `deps`: those of the app, `options`: those of the stand-in. */
+export async function startPaymentsRig(
+  client: 'gate' | 'standin' = 'gate',
+  deps: AppDeps = {},
+  options: Parameters<typeof startRig>[1] = {},
+) {
+  const rig = await startRig(client, options);
   const app = testApp(deps);
   const { connect } = rig.mock;
 
@@ -223,8 +337,26 @@ export async function startPaymentsRig(client: 'gate' | 'standin' = 'gate', deps
     return { payload, headers, type: changed.type };
   }
 
-  return { ...rig, app, connect, taken, during, start, open, opened, intentOf, post, send, forged };
+  /** A payment that was paid, there and here. */
+  async function paid(t: PayingTenant, extra: Partial<PreparePaymentInput> = {}) {
+    const p = await opened(t, extra);
+    for (const event of await during(() => connect.paySession(p.sessionId))) await send(event);
+    return { ...p, intentId: intentOf(p.sessionId) };
+  }
+
+  /** The refunds of an intent at the stand-in, the oldest first. */
+  const refundsAt = (intentId: string) =>
+    connect
+      .books()
+      .refunds.map((r) => r.object)
+      .filter((r) => r.payment_intent === intentId);
+
+  return {
+    ...{ ...rig, app, connect, taken, during, start, open, opened, intentOf, post, send, forged },
+    ...{ paid, refundsAt },
+  };
 }
 export type AppRig = Awaited<ReturnType<typeof startPaymentsRig>>;
+export type Paid = Awaited<ReturnType<AppRig['paid']>>;
 
 export const idOf = (event: Delivered): string => JSON.parse(event.payload).id;

@@ -43,7 +43,15 @@ export type PaymentAlarmCode =
   | 'session_mismatch'
   | 'session_refused'
   | 'amount_mismatch'
-  | 'payment_stuck';
+  | 'payment_stuck'
+  /** The provider holds two refunds for one of ours: money left twice. */
+  | 'refund_double'
+  /** More was given back than was paid. */
+  | 'refund_excess'
+  /** A bank returned a refund that had succeeded. */
+  | 'refund_returned'
+  /** For 7 days nobody could find out whether a refund was made; it is not tried any more. */
+  | 'refund_stuck';
 
 /**
  * Sets the alarm of a payment in the transaction; false when it has this one already. After the
