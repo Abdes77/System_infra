@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-23T03:12:54.614Z",
+   "beat": "2026-12-23T03:14:35.493Z",
    "slots": 20,
    "read": 29
   },
@@ -636,6 +636,14 @@
    "chain": "a",
    "deploy": "tenant migrations 3610 to 3617 and platform migration 3610, all additive; new variables META_APP_ID, META_APP_SECRET, META_WEBHOOK_VERIFY_TOKEN: the app starts without them and refuses Meta's webhooks; no start-up check; CORS of the file bucket for uploads (HUMAN_TODO 2.11)",
    "at": "2026-12-23T02:45:04.838Z"
+  },
+  {
+   "pr": 128,
+   "what": "chain E: records of 23 December (accepted specs of part 41, tracks TADR and TADQ in the catalog; documents only)",
+   "branch": "claude/friendly-knuth-ssi1kl",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-23T03:14:35.493Z"
   }
  ],
  "laneHeadSince": "2026-12-23T02:45:36.917Z",
