@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:14:30Z",
   "runner": "01Mqro992Mfr7fzaaZ3ARCmh",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADIS01",
+    "phase": "build",
+    "attempt": 1,
+    "base": "26542a847e0fa6a9c5091c96555eea9b1fcacaf3",
+    "issued": true,
+    "issued_at": "2026-12-23T18:29:16Z"
+  },
   "steps": {
     "TADIS02a": {
       "status": "done",
@@ -104,7 +111,7 @@
     },
     "TADIS01": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADIS04a": {
       "status": "todo",
@@ -263,5 +270,6 @@
   ],
   "watchdog": "trig_01NJSYwqU6UdoR4Z9VAFqTK9",
   "runner_started_at": "2026-12-22T23:14:35Z",
-  "taken_over_at": "2026-12-23T15:54:03Z"
+  "taken_over_at": "2026-12-23T15:54:03Z",
+  "reason": "waits for TADS (with TADK and TADH); the chain session wakes it"
 }

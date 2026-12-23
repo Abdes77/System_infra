@@ -168,3 +168,20 @@ Each has its DECISIONS line in the step; `autobuild/SPEC.md` is not changed.
 - TADS plans most of Q41.1604 itself in `4119`, with claim ids; `4152` adds only what is missing.
 - Up to six Fable reviews, one of them only with TADM, and at most one more over later changes.
 - If TADM or TADV is not in `main` at closing, that track connects the proof (its Q41.1234) or adds the meter.
+
+## Where the track is parked (chain C, 23 December 2026)
+
+13 of 40 steps are done and reviewed: the whole free half, TADIS00 and TADIS06b. `main` 7e4746361 and TADG's held head 497b3b327 are
+merged here. The later briefs are corrected after TADIS00. The run is paused; the chain session wakes it.
+
+**To go on:** `git fetch origin`; merge what holds TADK, TADH and TADS (`main`, or the head the chain session names); for a held
+branch add its head and our merge to `HELD` in `autobuild/steps/tadi-checks.mjs`; `node autobuild/ab.mjs resume`; build TADIS01.
+The full verify of TADIS01's successor covers the one test file TADIS06b's review changed (`fixtures/wires.test.ts`).
+
+**What of TADS comes first** (read from the titles in its plan, not from code). Batches 8 and 9 (04a, 02c, 04b, 05c, 07b) stand on TADSS03a, 04, 05a to 05d, 06, 07b, 08a to 08c, 10a,
+11a and 19b. TADIS09a adds 11b and 11c; TADIS08 adds 09a, 10c, 15b, 15c, 16 and 17; TADIS11b and 12b add 14, 22b and 25c.
+
+**Told by the chain session (23 December, 18:15 UTC).** (1) Keep the call of `subscribeLeads` in one place: TPO6 (part 58) replaces it,
+because one function must write a Page's webhook fields for all its routes (TADIS09b, 11c). (2) The rule against new screens ends
+when pull request 159 is in `main`: from then on a step builds its screen with the feature and adds no row to
+`autobuild/UI_DEFERRED.md`; the shell, navigation and tokens belong to TUI01. TADI has added no row so far.
