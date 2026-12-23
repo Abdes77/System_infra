@@ -49,6 +49,12 @@
       "timeout": 250
     },
     {
+      "id": "test:rollups",
+      "command": "pnpm test:rollups",
+      "step": "TS9BS07",
+      "timeout": 245
+    },
+    {
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
@@ -257,7 +263,7 @@
       "id": "S093:check",
       "command": "pnpm check",
       "step": "S093",
-      "timeout": 200,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -278,7 +284,7 @@
       "id": "S094:check",
       "command": "pnpm check",
       "step": "S094",
-      "timeout": 200,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -299,7 +305,7 @@
       "id": "S095:check",
       "command": "pnpm check",
       "step": "S095",
-      "timeout": 200,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -320,7 +326,7 @@
       "id": "S096:check",
       "command": "pnpm check",
       "step": "S096",
-      "timeout": 200,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -364,7 +370,7 @@
       "id": "S097:check",
       "command": "pnpm check",
       "step": "S097",
-      "timeout": 200,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -385,7 +391,7 @@
       "id": "S098:check",
       "command": "pnpm check",
       "step": "S098",
-      "timeout": 200,
+      "timeout": 165,
       "extras": true
     },
     {
@@ -436,7 +442,7 @@
       "id": "S099:check",
       "command": "pnpm check",
       "step": "S099",
-      "timeout": 200,
+      "timeout": 165,
       "extras": true
     },
     {

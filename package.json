@@ -76,6 +76,7 @@
     "kpi:logs": "node tools/kpi/logs.mjs",
     "kpi:feed": "node tools/kpi/feed.mjs",
     "kpi:rollout": "node tools/kpi/rollout.mjs",
+    "kpi:totals": "node tools/kpi/totals.mjs",
     "kpi:device": "node tools/kpi/device.mjs",
     "kpi:limits": "node tools/kpi/limits.mjs",
     "seed:templates": "tsx tools/seed/templates.mjs",
