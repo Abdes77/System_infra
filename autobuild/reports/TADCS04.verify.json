@@ -1,0 +1,36 @@
+{
+ "step": "TADCS04",
+ "joined": [
+  "TADCS02a",
+  "TADCS02b",
+  "TADCS03",
+  "TADCS04",
+  "TADCS05a",
+  "TADCS06",
+  "TADCS09b",
+  "TADCS10a"
+ ],
+ "at": "2026-12-23T02:06:18.588Z",
+ "head": "136b8ce742d818c2e7ca81874afec2344b5f5bf9",
+ "exit": 0,
+ "seconds": 1229,
+ "files": 1617,
+ "tests": 62972,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "bf86405c4be9f1e06e57936bb223b2e212022d2daf0922e717f6ae4ba4fac1b0",
+ "code": {
+  "packages/server/package.json": "2930e4e216c204ba93ba2f1a2a6fbb61f8ec9d6e0504d6f188b44cab6490ff68",
+  "packages/server/src/advertising/results/consent.ts": "abde7dedefae771461cf7676dc1be3872cea8c0aae40fbc992937697549ad82d",
+  "packages/server/src/advertising/results/countries.ts": "b6c61f3f10dadea3de51158ae5c4e38f750960d916242316d7ea6e2f80f76795",
+  "packages/server/src/advertising/results/payload.ts": "a52515c1ed55fe0a968be2d05393672cc0b58a1289177b7f046db177a1c488df",
+  "packages/server/src/advertising/results/rules.ts": "cec0b688d302cae98317a90f64fdcaf1a1e82e286af15c2ebeb16e448e05b3b8",
+  "packages/server/src/advertising/results/value.ts": "18ff1ecf6c018aebb945789f92044e69f97e2c261a697bf5df238035528ef984",
+  "packages/server/test/advertising/results/consent.test.ts": "f48f617ddbd7d31a62b96154d67c5f34bffac440ff23441279622c0e51d9560b",
+  "packages/server/test/advertising/results/countries.test.ts": "ef258c1586addf6a93d289094dd60baa8acdc50995bc35e00059a33575a296d7",
+  "packages/server/test/advertising/results/payload.test.ts": "12265473de6f70be9ad77a27d63404b201dc55c20ba45de7e3fe62a940a671aa",
+  "packages/server/test/advertising/results/rules.test.ts": "0e7a2094bc6762145ea97acd6417fe3466ab3a32f244bdedc45b686660dd44c4",
+  "packages/server/test/advertising/results/value.test.ts": "915965d3673f7bfd2d49db1db1fa7f3ca8aafe6a7050338ab0be7a02f529e7a6",
+  "pnpm-lock.yaml": "03d79daba7c44029ed538939f7c42cf106012911e0640aed3ca60e110d0bb0ff"
+ }
+}

@@ -6132,3 +6132,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADCS03: `ads_result_settings.set_by` and `updated_by` are staff ids (uuid): `set_by` is who named the binding and null when the rule found it, `updated_by` is null for a job; the spec gives no type.
 - TADCS03: the code inside `error` is not checked by the database, because the platforms' own codes (`5615`, `100/33`, `DATE_TOO_EARLY`) are kept as they come and a refused row would lose a result; only `reason` has the pattern of our own codes.
 - TADCS03: `ads_result_targets.ours` has no default, so no writer can call a foreign target ours by leaving it out.
+- TADCS04: `sentWith.hashes` is true only when an e-mail or a phone really stands in the request, not merely when they were allowed.
+- TADCS04: phone digits shorter than 6 are not searched for in ids.
+- TADCS04: `mayLeave` fails closed on what the types do not promise: an undefined `deniedBy` is a "no", a list that is missing protects, and a campaign place that is no two-letter code means the places are not known.
+- TADCS04: `tooOld` answers true and `mayRepeat` false (inside 40 hours) for an instant that cannot be read.
+- TADCS04: `isProtectedPhone` reads every number in a phone field that begins with `+` or `00`, also in brackets, behind a word or as the second one; it can only protect.
+- TADCS04: an id that holds a character outside printable ASCII (a blank and a control character included) is left out, and the `@` and digit tests are made on the id as it is and after each time percent encoding is taken off.
+- TADCS04: two capital letters that are no country's code (`UK`, `EU`, `XX`) count like no country; among a campaign's places they mean the places are not known.
+- TADCS04: a phone stored without `+` is also read as if it began with a calling code when ids are searched for it.

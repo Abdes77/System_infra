@@ -1266,6 +1266,9 @@ importers:
       '@erp/settings-registry':
         specifier: workspace:*
         version: link:../settings-registry
+      '@erp/tax':
+        specifier: workspace:*
+        version: link:../tax
       '@erp/workflow':
         specifier: workspace:*
         version: link:../workflow
