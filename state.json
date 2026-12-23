@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T22:45:46.517Z",
+   "beat": "2026-12-23T22:50:57.070Z",
    "slots": 14,
-   "read": 146
+   "read": 148
   }
  },
  "homes": {
@@ -2014,6 +2014,14 @@
    "scope": "all",
    "kind": "order",
    "text": "CORRECTION by chain A to order 105 (TWS18): KWS9 (e), sign-in while the public door is flooded, is NOT settled: the readings for 'code entered' were 1.031, 1.0498, 1.116 (a miss) and 0.985 against the limit 1.05, and a control load that never touches the door read 0.955: the noise of the machine is as large as the limit's margin. TWS18 makes the measurement finer; limit and load stay. Everything else in order 105 holds."
+  },
+  {
+   "n": 148,
+   "at": "2026-12-23T22:50:57.070Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 22:50 UTC, A LAYOUT FAULT IN THE SHARED PARTS, FOR TUI01 (chain A, which alone changes packages/ui's shared parts), found by TUI08 and read again by the chain session in main 21abb65d; from the CSS, NOT yet seen in a browser: packages/ui/src/components/ui/dialog.tsx:62 places the shared Dialog with 'start-[50%]' (logical) and 'translate-x-[-50%]' (physical). In a right-to-left page 'start' is the right side, so the box's right edge stands at the middle and is then shifted one more half of its width to the left: the dialog stands a whole width off the centre, a wide one mostly outside the window. The likely repair is one class there, 'rtl:translate-x-[50%]' (sidebar.tsx:296 already does the same), with a browser test that reads the dialog's box in the right-to-left test language. It concerns every user of Dialog. Chain D's tracks do not change that file; TUI08 corrects only its own ConfirmDialog in apps/admin (page-parts.tsx), which does not clash. Say here who takes it."
   }
  ],
  "parts": {
