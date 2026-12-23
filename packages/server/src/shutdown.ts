@@ -1,5 +1,4 @@
 import type { Server, ServerResponse } from 'node:http';
-import { Server as NetServer } from 'node:net';
 import { setImmediate as afterPoll } from 'node:timers/promises';
 
 /** How long a stopping server waits for its open requests before it ends their connections. */
@@ -39,9 +38,9 @@ export function trackAnswers(server: Server): Set<ServerResponse> {
  * `graceMs` the remaining connections are ended.
  *
  * Node calls a connection idle when it has read no request on it: one that waits unread in the
- * kernel does not count, and closing the connection then resets it. `server.close()` of
- * `node:http` closes the idle connections inside the call, so the listener is closed with the
- * `close` of `node:net` it is built on, and idle connections are closed by `closeIdle` alone.
+ * kernel does not count, and closing the connection then resets it. `server.close()` calls
+ * `server.closeIdleConnections()` itself, at once, so that method does nothing during the call:
+ * the listener closes, and idle connections are closed by `closeIdle` alone.
  *
  * What remains is HTTP's own race (RFC 9112 section 9.3.1): a client may send on an idle
  * connection in the moment the server closes it. That request was never read, so the client or
@@ -75,11 +74,14 @@ export function shutdown(server: Server, graceMs = SHUTDOWN_GRACE_MS): Promise<v
     const idle = setInterval(() => void closeIdle(), SWEEP_MS);
     const hard = setTimeout(() => server.closeAllConnections(), graceMs);
     hard.unref();
-    NetServer.prototype.close.call(server, () => {
+    server.closeIdleConnections = () => {};
+    server.close(() => {
       clearInterval(idle);
       clearTimeout(hard);
       resolve();
     });
+    // The method of the class again.
+    delete (server as Partial<Server>).closeIdleConnections;
   });
 }
 
