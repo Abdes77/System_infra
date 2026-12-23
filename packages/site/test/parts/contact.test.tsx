@@ -64,6 +64,16 @@ describe.each(contact.variants)('%s', (variant) => {
     }
   });
 
+  it('takes an address without words for none', () => {
+    for (const address of ['', ' \n ', String.fromCharCode(0x200b)]) {
+      const alone = show('contact', variant, { ...nothing, address }).section;
+      expect(all('dl', alone)).toEqual([]);
+      const { section } = show('contact', variant, { ...nothing, address, map: MAP });
+      expect(all('address', section)).toEqual([]);
+      expect(hrefs(section)).toEqual([MAP]);
+    }
+  });
+
   it('leaves out a map that is no https: address', () => {
     const others = ['about', 'home', 'http://maps.example.com/', 'mailto:a@example.com'];
     for (const map of [...others, 'tel:+46 31 390 06 12', `java${'script:x'}`]) {

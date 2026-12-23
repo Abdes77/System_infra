@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { SiteDoc } from '../doc.ts';
 import type { PartDef, SiteBase } from '../part.ts';
 import { PARTS } from '../parts/index.ts';
-import { listOf, member, sectionsOf, siteOf } from './clean.ts';
+import { listOf, member, type ShownSection, sectionsOf, siteOf } from './clean.ts';
 import { Frame } from './frame.tsx';
 import { type KitInput, shownText } from './kit.tsx';
 
@@ -39,7 +39,6 @@ export function createRenderer(
     const shown = siteOf(doc, known);
     const { site } = shown;
     const sections = sectionsOf(page, known);
-    const pictured = sections.find((section) => section.hasPicture);
     const heroFirst = sections[0]?.part.key === 'hero';
     const input: KitInput = {
       // One that is listed and yet no language code is the document's fault, not the caller's.
@@ -50,6 +49,21 @@ export function createRenderer(
       heading: 2,
       firstPicture: false,
     };
+    const rendered = (section: ShownSection, firstPicture: boolean) =>
+      section.part.render({
+        ...input,
+        content: section.content,
+        variant: section.variant,
+        data: dataOf(data, section.id),
+        sectionId: section.id,
+        heading: heroFirst && section === sections[0] ? 1 : 2,
+        firstPicture,
+      });
+    // A variant may leave out the picture of its content, and only the part knows: so it is asked.
+    const pictured = sections.find(
+      (section) =>
+        section.hasPicture && renderToStaticMarkup(rendered(section, false)).includes('<img'),
+    );
     const description = shownText(
       input,
       member(page, 'description') as SiteDoc['pages'][0]['description'],
@@ -65,8 +79,8 @@ export function createRenderer(
         script={sections.some((section) => section.part.script !== null)}
         title={!heroFirst}
       >
-        {sections.map((section, i) => {
-          const { id, part, variant, content } = section;
+        {sections.map((section) => {
+          const { id, part, variant } = section;
           return (
             <section
               key={id}
@@ -74,15 +88,7 @@ export function createRenderer(
               className={`part part-${part.key} v-${variant}`}
               data-module={part.script ?? undefined}
             >
-              {part.render({
-                ...input,
-                content,
-                variant,
-                data: dataOf(data, id),
-                sectionId: id,
-                heading: heroFirst && i === 0 ? 1 : 2,
-                firstPicture: section === pictured,
-              })}
+              {rendered(section, section === pictured)}
             </section>
           );
         })}

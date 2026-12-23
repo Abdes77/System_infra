@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { readAddress } from '../../address.ts';
 import type { Text } from '../../doc.ts';
 import { addressField, emailField, phoneField, plainField, textField } from '../../fields.ts';
+import { isBlank } from '../../limits.ts';
 import { definePart } from '../../part.ts';
 import { CatalogText, Link, SectionTitle, shownText, T } from '../../render/kit.tsx';
 import type { SiteTextKey } from '../../text.ts';
@@ -41,7 +42,8 @@ export const contact = definePart<ContactContent>({
   script: null,
   css,
   render({ content, variant, ...input }) {
-    const { address, phone, email } = content;
+    const { phone, email } = content;
+    const address = content.address === null || isBlank(content.address) ? null : content.address;
     const map = content.map !== null && isWebLink(content.map) ? content.map : null;
     const way = (name: SiteTextKey, value: ReactNode) => (
       <div className={variant === 'cards' ? 'way on-surface' : 'way'}>

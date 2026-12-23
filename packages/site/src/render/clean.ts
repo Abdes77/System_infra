@@ -67,6 +67,7 @@ export interface ShownSection {
   part: PartDef<unknown>;
   variant: string;
   content: unknown;
+  /** Whether its content has a picture; its variant may show none. */
   hasPicture: boolean;
 }
 
