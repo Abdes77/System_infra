@@ -1,0 +1,11 @@
+{
+  "type": "deal",
+  "field": "stage",
+  "won": "won",
+  "qualified": ["qualified", "proposal", "negotiation"],
+  "value": "amount",
+  "way": "person",
+  "reference": "contact",
+  "person": { "type": "contact", "email": "email", "phone": "phone" },
+  "role": "sales"
+}

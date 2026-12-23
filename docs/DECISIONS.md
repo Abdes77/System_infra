@@ -6149,3 +6149,12 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADCS05a: an `unsure` row keeps the table's reason; where only the doubt ends it, the reason is `lost_answer`, `unknown_answer` or `attempts`, the oracle's causes.
 - TADCS05a: a halving because every open entry is `not_processed`/`batch_rejected` and none is named counts an attempt (default 20, attack case twice-65); every other halving does not.
 - TADCS05a: a wait named by a platform or by our pacing counts from one minute to one day, for the row and for `noteRateMs`, so that a header cannot park a result for years.
+- TADCS06: a sale type that refers to its own type (a renewal, a part) finds no person by that reference: the e-mail there is that of another sale's customer. The next way counts.
+- TADCS06: two references of the way `person` are settled only when there are exactly two and one type refers to the other by a single reference while the other does not refer back, not even by a field of many references. Three references are a tie.
+- TADCS06: two phone fields of the person type are no tie, as Q41.1703 does not list them: the phone stays null and the e-mail finds the person.
+- TADCS06: a type with `won` whose own way or fields are a tie still counts as a sale type, so that it never makes another type the only one.
+- TADCS06: `findSale` answers `lead_type_gone`, and `bindingFits` false, when the lead type or a field of its shape is gone or has another type: the role has to read that type in every run.
+- TADCS06: `bindingFits` is false when a binding of the way `self` or `lead` names other e-mail or phone fields than the lead shape, when one names an id its way has no use for (a person type there would open a further type to the reader), and when `own` or `person` has neither e-mail nor phone.
+- TADCS06: "the order of the published configuration" for roles is the one the configuration lists them in: by `order` (absent counts as 0), then by id.
+- TADCS06: any grant of a role that is not `false` makes it too wide, also a key this version does not know.
+- TADCS06: `roleFits` and `roleFor` judge the role's policy as the record store applies it (`effectivePolicy` over the published record types, permissions.md §3.10), not the role's own list of hidden fields: a role that does not see an input of a computed bound field does not see that field, answers `role_cannot_read`, and the next role is taken.

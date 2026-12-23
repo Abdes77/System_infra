@@ -1,0 +1,30 @@
+{
+ "step": "TADCS06",
+ "joined": [
+  "TADCS02a",
+  "TADCS02b",
+  "TADCS03",
+  "TADCS04",
+  "TADCS05a",
+  "TADCS06",
+  "TADCS09b",
+  "TADCS10a"
+ ],
+ "at": "2026-12-23T02:06:18.588Z",
+ "head": "136b8ce742d818c2e7ca81874afec2344b5f5bf9",
+ "exit": 0,
+ "seconds": 1229,
+ "files": 1617,
+ "tests": 62972,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "e193846a5fa978ea32ddc5f91720bd2084caf1bab0917bcd283439ba5b35b713",
+ "code": {
+  "packages/server/src/advertising/results/binding.ts": "9a25d12f4b95106709ba8a2bfad05e96d7b62877dea77d801351128a1f71c50a",
+  "packages/server/src/advertising/results/role.ts": "2507c794580af5a793e92efee9300c28f25a571714f1376a2dc23ee9f0099166",
+  "packages/server/test/advertising/results/binding.test.ts": "3ac6e07bd3fb851693dada5833da641d210998aea16e4a315ad7235bbc426ab1",
+  "packages/server/test/advertising/results/role.test.ts": "2e02ebb5700e5ebf0ea5a23871beebd199ac0df9555df582c2482439d1ee64fc",
+  "packages/server/test/advertising/results/support.ts": "149e615e2a7503dc19bab08e38f9023bfddb726918f00ec4dbd688f4f9f18f97",
+  "templates/crm/ads/results.json": "86f0e2e9dd522c2707a5d97fb8a8ac6169e43747876782003ad0747e575b7103"
+ }
+}
