@@ -107,6 +107,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the reading of `docs/acceptance/suites.json` of 22 December 2026 (tracks T13C and T13F; row added by TIMPKS11 because the report check reads every entry) |
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
@@ -4543,3 +4544,95 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
+## Final build, track TIMPK
+
+Track TIMPK added `packages/intake` (`@erp/intake`): understanding tables. From the columns of a table it says
+what each holds and how it is written, matches headers to the fields of a type with English and Swedish
+dictionaries, holds the format of an import plan and its checks, applies a plan to a row with fourteen
+transforms, proposes a plan by rules with its open questions, and gives a table a signature. Nothing changes
+for people using the app: no app or package imports it, there is no screen, no variable, no migration and no
+reader of files (that is TIMPR). `docs/ARCHITECTURE.md` section 6j describes the functions.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPKS01 | Package skeleton, the chosen packages, the types and the table shape | done |
+| TIMPKS02 | Fixtures first: targets, scorer and the English tables | done |
+| TIMPKS02B | Fixtures: the Swedish and the mixed tables | done |
+| TIMPKS03 | Column profiles | done |
+| TIMPKS04 | The dictionaries, English and Swedish | done |
+| TIMPKS05 | Headers, types and signatures | done |
+| TIMPKS06 | The plan: format, issues, order | done |
+| TIMPKS07 | The fourteen transforms | done |
+| TIMPKS08 | Applying a plan and 5,000 generated rows | done |
+| TIMPKS09 | The proposal by rules | ended blocked on right types; replaced by TIMPKS09C, TIMPKS09D and TIMPKS09B |
+| TIMPKS09C | A fresh set of tables, made before anything is measured on it | done |
+| TIMPKS09D | The proposal by rules with its limits settled, the fresh tables measured | done |
+| TIMPKS09B | 2,000 generated tables and the readings command | done |
+| TIMPKS09E | The limits of the type rule, the two wrong fields, a type given by the caller | done |
+| TIMPKS10 | Harden | done |
+| TIMPKS11 | Acceptance run and documents | this section |
+
+| Command | Result |
+| --- | --- |
+| `pnpm test packages/intake/ tools/kpi/test/intake.test.ts` | exit 0, 26 test files and 2057 tests passed, 23 December 2026 |
+| `pnpm accept:run --only check:selftest --strict` | exit 0, 203 fixtures of 37 checks |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `pnpm exec tsx tools/kpi/intake.ts --step TIMPKS11 --gate` | exit 0; KIMP2b missed on the fresh tables |
+| `K6_STEP=TIMPKS11 pnpm kpi:k6 --gate` | exit 0, navigation p95 67.8 ms, shell 319.71 kB gzip |
+| `pnpm verify` | run as the last action of TIMPKS11, after this section was written; its result is in `autobuild/archive/TIMPK/reports/TIMPKS11.md` |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP2a column kinds | at least 95 % | all 100 % (606 of 606), held-out 100 % (218 of 218) | met |
+| KIMP2b all tables | right fields >= 60 %, wrong <= 2 %, right types >= 80 % | right 76.4 % (282 of 369), wrong 0 % (0), type 81.9 % (50 of 61) | met |
+| KIMP2b held-out tables | the same | right 75.1 % (103 of 137), wrong 0 % (0), type 80.9 % (17 of 21) | met |
+| KIMP2b fresh tables: right fields | at least 60 % | 45.2 % (57 of 126) | missed |
+| KIMP2b fresh tables: wrong fields | at most 2 % | 0 % (0) | met |
+| KIMP2b fresh tables: right types | at least 80 % | 61.9 % (13 of 21) | missed |
+| KIMP9 never throws | 0 exceptions | 0 exceptions, 0 bad shapes over 5,000 generated rows and 2,000 generated tables | met |
+| K6 bundle | not worse than at the start | start: navigation p95 80.3 ms, shell 319.71 kB gzip; end: navigation p95 67.8 ms, shell 319.71 kB gzip | met |
+
+KIMP2b as a whole is **missed**, because of the fresh tables. The limits of the type rule (O1: score 0.45,
+margin 0.05) were chosen with the held-out figures in view, so only the fresh tables are an independent proof.
+Both pairs of limits were measured on them before TIMPKS10:
+
+| Fresh tables at TIMPKS09E | right fields | wrong fields | right types |
+| --- | --- | --- | --- |
+| limits 0.5 and 0.1 | 33.3 % | 1.6 % | 47.6 % |
+| limits 0.45 and 0.05, kept | 49.2 % | 1.6 % | 66.6 % |
+
+Both pairs of limits were fixed before the fresh tables were measured and the better of the two was kept, so
+their figure is slightly favourable. The two wrong fields (2 of 126, 1.6 %, limit 2 %) were `Direktnummer`,
+given the organisation's `phone`, and `Kontaktens mejl`, given its `email`, both by the rule that filled a
+field by the kind alone (H7); TIMPKS09E judged both ambiguous and repaired nothing. The review of TIMPKS10
+then stopped that rule for named headers: H7 now fills a field by kind alone only for a column without a
+header, because `Revisorns mejl`, `Hyresvärd telefon` or `Contract PDF` filled the organisation's e-mail,
+telephone or web page with nothing open (`autobuild/archive/TIMPK/reports/TIMPKS10.review.md`). That removed the two wrong
+fields and lowered right fields (all tables 78 to 76.4 %, fresh 49.2 to 45.2 %) and types (all 83.6 to
+81.9 %, fresh 66.6 to 61.9 %); held-out tables are unchanged. The figures of this run, in the table of
+measures, are the ones that count. The 49.2, 1.6 and 66.6 written in the detail of KIMP2b in
+`autobuild/kpi.json` are TIMPKS09E's reading of the limits, not this run's. The fresh tables have been looked
+at for wrong fields, and the limits are not tuned again against them.
+
+K1 to K5 and K7: not run: no tenant table, procedure, migration, online step or importer. K6 is the same
+shell size as at the start, since no app imports the package. `pnpm test:e2e` was not run in this step (no
+screen, no importer); the track runs it at closing.
+
+Speed, measured once each in TIMPKS10 with scratch scripts on a cloud container with 4 processors (no test asserts a time): one
+call of `proposePlan` against 50 types of 200 fields with 5 labels took 2.5 s for 200 tables of 20 columns, 0.6 s for one table of
+500 columns, and 62 s for 200 tables of 500 headers nobody knows (0.3 s a table; it grows with the number of tables only).
+`detectColumns` took 0.2 to 2.0 s for 500 columns of 1,000 rows. One call for all tables is not the same as one call for each:
+references between tables, the keys of new fields, repeated table names and the limits of the plan are settled over all tables of
+the call. A job with short slices finds the type of each table first and passes them as `types` to one last call for all; that way
+was read from the code, and neither its time nor its equal answer was tested.
+
+Closing, 23 December 2026, on 52a95779 with main 869ea4c4: `pnpm verify` exit 0 in 980 s (64,309 tests passed, 48 skipped, none of
+the skips from this track); `pnpm test:e2e` exit 0, 190 passed in 32.7 minutes; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed`
+exit 0. After it only this report was changed.
+
+Not verified: no real customer file or connected source was read (the readers are TIMPR's), no server applies
+a plan yet, no person has judged the dictionaries' words beyond the fixtures and reviews, and the GitHub
+checks of the track's pull request and the closing run belong to the track session. A list headed only
+`Name, Status, Amount` is taken for sales with nothing open; the person sees the type before an import.
