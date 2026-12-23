@@ -491,6 +491,80 @@ describe('kept histories', () => {
     });
   }
 
+  // Two things the reviewer's own histories had and the generator did not make: a list of the staff's
+  // limits that is not known, and a mark of the watcher that is no time. Each with a fault of its kind.
+  const setup = {
+    staff: { prices: ['a', 'b'], per_day: 3 },
+    complete: true,
+    unit: 'case',
+    text: false,
+    inUse: 'code',
+    total: 150,
+    places: [1, 2, null],
+  };
+
+  it('an act without a known list of limits is refused, and a fault that lets it pass breaks rule 2', () => {
+    const emptyList = { rev: 0, values: {}, complete: false };
+    const planted = {
+      ...kernel,
+      mayAct: (def: unknown, limits: { values?: unknown } | null | undefined, act: unknown) =>
+        kernel.mayAct(def, limits?.values ? limits : emptyList, act),
+    };
+    const history = (list: string) => ({
+      setup,
+      events: [
+        { do: 'unit', after: 1, tenant: 0, process: 0, roll: 0.5, unread: false },
+        {
+          do: 'act',
+          after: 1,
+          unit: 0,
+          process: 0,
+          name: 'send',
+          facts: { discount: 5, own: true, prices: ['a'], today: 1 },
+          first: false,
+          torn: null,
+          list,
+        },
+      ],
+    });
+    expect(replay(planted, history('known'))).toEqual([]);
+    for (const list of ['known', 'missing', 'null', 'no_values']) {
+      expect(replay(kernel, history(list)), list).toEqual([]);
+      if (list === 'known') continue;
+      expect(replay(planted, history(list)), list).toEqual([
+        { rule: 2, event: 1, what: 'send passes prices, per_day' },
+      ]);
+    }
+  });
+
+  it('a mark of the watcher that is no time is silence, and a fault that hears it breaks rule 5', () => {
+    type State = { trial: { watchedUntil: string } | null } | null;
+    const heard = (state: State) =>
+      state?.trial && Number.isNaN(Date.parse(state.trial.watchedUntil))
+        ? { ...state, trial: { ...state.trial, watchedUntil: '9999-01-01T00:00:00.000Z' } }
+        : state;
+    const planted = {
+      ...kernel,
+      drawOpen: (state: State, input: unknown) => kernel.drawOpen(heard(state), input),
+      choose: (def: unknown, state: State, input: unknown) =>
+        kernel.choose(def, heard(state), input),
+    };
+    const history = (mark?: string) => ({
+      setup,
+      events: [
+        { do: 'write', after: 1, wide: false },
+        { do: 'check', after: 1, pick: 0, result: 'ok' },
+        { do: 'begin', after: 1, pick: 0 },
+        { do: 'silent', after: 1, hours: 2, ...(mark && { mark }) },
+      ],
+    });
+    expect(replay(kernel, history('unreadable'))).toEqual([]);
+    // A watcher that only falls silent is heard for 15 minutes more: the fault changes nothing there.
+    expect(replay(planted, history())).toEqual([]);
+    const rules = replay(planted, history('unreadable')).map((one: { rule: number }) => one.rule);
+    expect(rules).toContain(5);
+  });
+
   it('the second evaluation of the limits refuses what it cannot show to be kept', () => {
     const facts = { discount: 5, own: true, prices: ['a'], today: 1 };
     const send = (over: object) => ({ name: 'send', facts: { ...facts, ...over } });
@@ -501,5 +575,9 @@ describe('kept histories', () => {
     expect(brokenLimits(staff, send({ prices: ['z'], own: false }))).toEqual(['record', 'prices']);
     expect(brokenLimits(staff, send({ discount: null }))).toEqual(['discount']);
     expect(brokenLimits(staff, { name: 'erase', facts: {} })).toEqual(['unknown_act']);
+    // The list is not known: no limit of the staff can be shown to be kept; those of the code can.
+    expect(brokenLimits(null, send({}))).toEqual(['prices', 'per_day']);
+    const book = { name: 'book', facts: { days: 3, calendar: 'own' } };
+    expect(brokenLimits(null, book)).toEqual([]);
   });
 });

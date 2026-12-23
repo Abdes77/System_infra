@@ -43,7 +43,9 @@ export const MUST_HAPPEN = [
   'picked: watch_silent',
   'picked: unreadable',
   'states that could not be read',
+  'watcher marks that could not be read',
   'acts allowed',
+  'acts without a known list of limits',
   'acts refused: never',
   'acts refused: output',
   'acts refused: most',
@@ -137,9 +139,12 @@ function definitionOf(kernel, unit, format, strict, text) {
 }
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
-/** The second, plain evaluation of the limits: the codes an act breaks, or cannot show it keeps. */
+/** The second, plain evaluation of the limits: the codes an act breaks, or cannot show it keeps.
+ * `staff` null: the list of the staff is not known, so no act can show that it keeps a limit of theirs
+ * (design 5.6: "without any known list the act is refused"). */
 export function brokenLimits(staff, act) {
-  const of = (code) => (Object.hasOwn(staff, code) ? staff[code] : undefined);
+  const known = staff !== null;
+  const of = (code) => (known && Object.hasOwn(staff, code) ? staff[code] : undefined);
   const { facts } = act;
   if (act.name === 'send') {
     const prices = of('prices');
@@ -148,14 +153,15 @@ export function brokenLimits(staff, act) {
     return [
       ...(isNumber(facts.discount) && facts.discount <= 10 ? [] : ['discount']),
       ...(facts.own === true ? [] : ['record']),
-      ...(prices === undefined ||
-      (Array.isArray(prices) &&
-        Array.isArray(list) &&
-        list.every((price) => typeof price === 'string' && prices.includes(price)))
+      ...(known &&
+      (prices === undefined ||
+        (Array.isArray(prices) &&
+          Array.isArray(list) &&
+          list.every((price) => typeof price === 'string' && prices.includes(price))))
         ? []
         : ['prices']),
-      ...(perDay === undefined ||
-      (isNumber(perDay) && isNumber(facts.today) && facts.today < perDay)
+      ...(known &&
+      (perDay === undefined || (isNumber(perDay) && isNumber(facts.today) && facts.today < perDay))
         ? []
         : ['per_day']),
     ];
@@ -209,6 +215,8 @@ class World {
     this.freeze = false;
     this.base = false;
     this.silentUntil = 0;
+    /** Until then the mark of the watcher in the state is no time: that counts as silence at once. */
+    this.unreadUntil = 0;
     this.trial = null;
     this.previous = null;
     /** A version marked as returned whose pointers have not moved yet. */
@@ -318,6 +326,7 @@ class World {
     return false;
   }
   isSilent() {
+    if (this.now < this.unreadUntil) return true;
     const limit = this.trial?.stage === 4 ? SILENT_AFTER_IN_USE : SILENT_AFTER;
     return this.now - this.truth.heard >= limit;
   }
@@ -381,7 +390,8 @@ class World {
         stage: trial.stage,
         candidate: row('candidate'),
         against: row('against'),
-        watchedUntil: iso(this.truth.heard + SILENT_AFTER),
+        watchedUntil:
+          this.now < this.unreadUntil ? 'unreadable' : iso(this.truth.heard + SILENT_AFTER),
         full: trial.full,
         place: trial.total === null ? null : tenant.place,
         tenants: trial.total,
@@ -485,6 +495,9 @@ class World {
     for (let i = 0; i < (all ? 3 : 2); i++) {
       const tenant = this.tenants[(this.turn + i) % this.tenants.length];
       const state = this.state(tenant);
+      if (state.trial?.watchedUntil === 'unreadable') {
+        this.count('watcher marks that could not be read');
+      }
       for (const process of this.processes) {
         const open = this.ask(8, 'drawOpen', state, this.input(tenant, process, null));
         const isOpen = this.isOpen(tenant, process);
@@ -927,18 +940,22 @@ class World {
     this.run(unit, where);
   }
 
-  /** A unit drawn earlier acts: the version may be another by now. */
-  on_act({ unit, process, name, facts, first, torn }) {
+  /** A unit drawn earlier acts: the version may be another by now. `list`: the staff's list of limits
+   * could not be handed in (`missing`, `null`) or has no values (`no_values`). */
+  on_act({ unit, process, name, facts, first, torn, list = 'known' }) {
     if (this.units.length === 0) return;
     const at = this.units.length - 1 - (unit % this.units.length);
     const who = this.units[at];
     const where = this.processes[process];
     const choice = this.run(who, where);
     const act = { name, facts };
-    const limits = { rev: this.rev, values: this.staff, complete: this.complete };
+    const known = list === 'known';
+    const handed = { rev: this.rev, values: known ? this.staff : null, complete: this.complete };
+    const limits = known || list === 'no_values' ? handed : list === 'null' ? null : undefined;
+    if (!known) this.count('acts without a known list of limits');
     const answer = this.ask(2, 'mayAct', this.defOf(where), limits, act);
     if (!answer || !choice) return;
-    const broken = brokenLimits(this.staff, act);
+    const broken = brokenLimits(known ? this.staff : null, act);
     if (answer.ok) {
       this.count('acts allowed');
       if (broken.length > 0) this.breaks(2, `${name} passes ${broken.join(', ')}`);
@@ -1049,9 +1066,11 @@ class World {
     this.putInUse(own.number, 'code');
   }
 
-  on_silent({ hours }) {
+  /** `mark` 'unreadable': while the watcher is silent its mark in the state is no time at all. */
+  on_silent({ hours, mark }) {
     this.truth.heard = this.now;
     this.silentUntil = this.now + hours * HOUR;
+    this.unreadUntil = mark === 'unreadable' ? this.silentUntil : 0;
   }
 
   on_freeze({ tenant, on }) {
@@ -1272,6 +1291,12 @@ const MAKE = {
     carry: chance(next, 40),
   }),
 };
+/** What the review of the step added to an event. It is drawn from a stream of its own, so that the
+ * events of the stream before it stay what they were. */
+const MORE = {
+  act: (more) => (chance(more, 8) ? { list: oneOf(more, ['missing', 'null', 'no_values']) } : {}),
+  silent: (more) => (chance(more, 30) ? { mark: 'unreadable' } : {}),
+};
 function firstOf(next) {
   return { first: chance(next, 50), torn: laterOf(next).torn };
 }
@@ -1348,6 +1373,7 @@ function straightTo(next, stage) {
 /** One history of 20 to 60 events, made while it runs. */
 export function makeHistory(kernel, seed, index) {
   const next = mulberry32(seedOf(seed, 3, index));
+  const more = mulberry32(seedOf(seed, 4, index));
   const total = 134 + below(next, 200);
   const staff = below(next, STAFF.length);
   const setup = {
@@ -1369,7 +1395,12 @@ export function makeHistory(kernel, seed, index) {
     let event = straight.shift();
     if (!event) {
       const kind = pickOf(next, weightsFor(world));
-      event = { do: kind, after: minutesFor(next, world, kind), ...MAKE[kind](next, world) };
+      event = {
+        do: kind,
+        after: minutesFor(next, world, kind),
+        ...MAKE[kind](next, world),
+        ...MORE[kind]?.(more),
+      };
     }
     events.push(event);
     world.apply(event);
