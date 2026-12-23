@@ -81,6 +81,8 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
 
 ## Interfaces
 
+**From the review of TINB4S03 (decided by the orchestrator, 23 December):** a pair a member dismissed (`state = 'dismissed'` with `decided_by`), for any reason, is never merged automatically, also not on a later `shared_channel_key` row: that row stays `open` for a member, and the sweeper and `bindLeads` do not queue it. A row dismissed by the merge itself (no `decided_by`) does not count. A member can still merge the pair. When a merge re-points a dismissed pair, the member's dismissal goes with it to the kept lead. One line in `docs/DECISIONS.md`, one test case for each sentence.
+
 **From the review of TINB4S01:** a lead that existed before the upgrade has an empty `status` (a default is given only on create). Read empty as `new`: the filter that leaves out merged leads keeps it, and it can be merged. One test case for each.
 
 - Provides `startMerge`, `mergeLeads`, `registerLeadJobs`, the job names, to TINB4S07a, S07b, S08.

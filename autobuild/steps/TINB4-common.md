@@ -113,3 +113,5 @@ are security rules. Hold them here too; do not copy its code, and do not merge i
 4. **One list, at the closing merge.** `VERIFIED_KEY_KINDS` (S03) and TINB2's `UNPROVEN_KEY_CHANNELS`
    say nearly the same; one is then built from the other. TINB2 also lets a proven identity find its
    lead through proven keys only: that rule wins over this branch's `leadsOfKeys`.
+   From the review of TINB4S03: keep TINB2's `channel_kind` in place of this branch's "removed
+   channel" case, and its order for a visitor (a proven lead before a typed one).

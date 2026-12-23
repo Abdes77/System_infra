@@ -95,9 +95,10 @@ export interface ConversationKeys {
 /**
  * Stores the addresses and numbers found in a conversation as `conversation` keys of its identity,
  * and suggests to merge every other lead that holds one of them (`conversation_key`). A key the
- * identity has already stays as it is, so a channel key stays one. When the identity is not of this
- * lead (any more: a merge moved it) nothing is written. Returns how many keys were new and the ids
- * of the suggestions written.
+ * identity has already stays as it is, so a channel key stays one; only one whose lead was deleted
+ * (`detachGone` of the ingest) gets the identity's new lead. When the identity is not of this
+ * lead (any more: a merge moved it) nothing is written. Returns how many keys were new to
+ * the lead and the ids of the suggestions written.
  *
  * It takes the same advisory locks of the keys as the ingest, before it reads: call it first in the
  * change, so that a message proving the key at the same moment is not missed and nothing deadlocks.
@@ -122,7 +123,9 @@ export async function recordConversationKeys(
     `insert into tenant.inbox_identity_keys (tenant_id, kind, value, identity_id, lead_id, source)
      select $1::uuid, k.kind, k.value, $2::uuid, $3::uuid, 'conversation'
        from unnest($4::text[], $5::text[]) as k (kind, value)
-     on conflict (tenant_id, kind, value, identity_id) do nothing
+     on conflict (tenant_id, kind, value, identity_id)
+       do update set lead_id = excluded.lead_id
+        where tenant.inbox_identity_keys.lead_id is null
      returning kind`,
     [tx.tenantId, identityId, leadId, keys.map((k) => k.kind), keys.map((k) => k.value)],
   );

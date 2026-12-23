@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-18T19:20:46Z",
   "runner": "016VpDmmeQWy74ZJ2Swpfb34",
   "lean": true,
-  "current": {
-    "id": "TINB4S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ab8c3720375e7fd7e6b4517fc9004d5051739b20",
-    "issued": false,
-    "issued_at": "2026-12-23T01:00:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB4S01": {
       "status": "done",
@@ -35,8 +26,12 @@
       "review": "applied"
     },
     "TINB4S03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:46:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINB4S04": {
       "status": "todo",
@@ -90,5 +85,6 @@
     "TINB4S11"
   ],
   "watchdog": "trig_016xENv9938aW6vvDnrNavtM",
-  "runner_started_at": "2026-12-18T19:20:50Z"
+  "runner_started_at": "2026-12-18T19:20:50Z",
+  "reason": "merging TINB2 between S03 and S04"
 }

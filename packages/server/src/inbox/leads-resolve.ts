@@ -51,7 +51,8 @@ export const PROVEN_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind
  * email channel the sender's address, WhatsApp the phone number; the test channel stands in for
  * them, because its sender fields are signed with the tenant's own channel secret. What a visitor
  * types into the widget's start form is verified by nobody: it names the lead of a new visitor
- * (design 13 L2 and L6), and never makes two leads merge without a member.
+ * (design 13 L2 and L6), never that of an identity whose channel verifies the key, and never makes
+ * two leads merge without a member.
  */
 export const VERIFIED_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind[]>> = {
   email: ['email'],
@@ -163,6 +164,17 @@ export interface OtherLead {
   verified: boolean;
 }
 
+/** A lead that holds one of the keys, and whether the key may name the lead of a new identity. */
+export interface LeadHolder extends OtherLead {
+  /**
+   * True when a key a channel gave the lead may join the identity: one this identity's channel does
+   * not verify itself (a website visitor joins the lead of the key they typed), or one that is not
+   * known to be only typed on the other side. So who proves a key never lands on the lead of a
+   * visitor who typed it before.
+   */
+  joins: boolean;
+}
+
 /** The most other leads one call answers (the strongest key first, then the oldest lead). */
 export const OTHER_LEADS_MAX = 20;
 
@@ -195,7 +207,8 @@ export class LeadTypeUnboundError extends Error {
  * Resolves the lead of `identity` in the caller's transaction (design 13 L2): an identity that
  * has a lead keeps it; else the lead its keys name (several: the most recently active); else a
  * new lead id with the command id of its record. Only a key a channel gave (`source = 'channel'`)
- * names a lead; one found in a conversation only puts its lead into `others`. Writes the lead on the identity (`lead_id`,
+ * names a lead, and for a key this channel verifies only one a visitor did not just type
+ * (`LeadHolder.joins`); any other key only puts its lead into `others`. Writes the lead on the identity (`lead_id`,
  * `lead_type_id`, and `lead_command_id` for a new lead) and stores the identity's normalized keys
  * with the lead. `keys` are those the channel proves (`provenKeys`); keys of a kind `channel`
  * does not prove are dropped. Never reads another tenant: every statement is of `db.tenantId`.
@@ -214,7 +227,7 @@ export async function resolveLead(
   let candidates = 0;
   const holders = await leadsHolding(db, normalized, VERIFIED_KEY_KINDS[channel.kind]);
   if (leadId === null) {
-    const found = holders.filter((holder) => holder.source === 'channel');
+    const found = holders.filter((holder) => holder.joins);
     candidates = found.length;
     if (found[0]) {
       leadId = found[0].leadId;
@@ -272,7 +285,7 @@ export async function leadsHolding(
   db: TenantWriteTx,
   keys: readonly LeadKey[],
   verifiedHere: readonly LeadKeyKind[],
-): Promise<OtherLead[]> {
+): Promise<LeadHolder[]> {
   if (keys.length === 0) return [];
   const verifying = Object.entries(VERIFIED_KEY_KINDS).flatMap(([channel, kinds]) =>
     kinds.filter((kind) => verifiedHere.includes(kind)).map((kind) => ({ channel, kind })),
@@ -282,9 +295,15 @@ export async function leadsHolding(
     kind: LeadKeyKind;
     source: OtherLead['source'];
     verified: boolean;
+    joins: boolean;
   }>(
-    `select h.lead_id, h.kind, h.source, h.verified
-       from (select distinct on (k.lead_id) k.lead_id, k.kind, k.source, v.verified
+    // A removed channel has no row: its kind is unknown, so its keys still join (as they did while
+    // it was there) and are not verified, so nothing merges by them without a member.
+    `select h.lead_id, h.kind, h.source, h.verified, h.joins
+       from (select distinct on (k.lead_id) k.lead_id, k.kind, k.source, v.verified,
+                    bool_or(k.source = 'channel'
+                            and (v.verified or c.kind is null or k.kind <> all ($6::text[])))
+                      over (partition by k.lead_id) as joins
                from tenant.inbox_identity_keys k
                left join tenant.inbox_identities i
                  on i.tenant_id = k.tenant_id and i.id = k.identity_id
@@ -306,6 +325,7 @@ export async function leadsHolding(
       keys.map((k) => k.value),
       verifying.map((v) => v.channel),
       verifying.map((v) => v.kind),
+      [...verifiedHere],
     ],
   );
   return rows.map((r) => ({
@@ -313,6 +333,7 @@ export async function leadsHolding(
     keyKind: r.kind,
     source: r.source,
     verified: r.verified,
+    joins: r.joins,
   }));
 }
 
@@ -321,10 +342,11 @@ export async function leadsHolding(
  * time), so a repeat answers the same ones; at most `OTHER_LEADS_MAX`, because any number of
  * website visitors may type one address.
  */
-export function otherLeads(holders: readonly OtherLead[], leadId: string): OtherLead[] {
+export function otherLeads(holders: readonly LeadHolder[], leadId: string): OtherLead[] {
   const rank = (o: OtherLead) => (o.verified ? 0 : o.source === 'channel' ? 1 : 2);
   return holders
     .filter((holder) => holder.leadId !== leadId)
     .sort((a, b) => rank(a) - rank(b) || (a.leadId < b.leadId ? -1 : 1))
-    .slice(0, OTHER_LEADS_MAX);
+    .slice(0, OTHER_LEADS_MAX)
+    .map(({ joins: _joins, ...other }) => other);
 }
