@@ -7,7 +7,7 @@ Attacks on the borders this track touches, as tests that stay: tenant A never re
 ## Read
 
 - autobuild/steps/TSI1-common.md; autobuild/steps/TSI1-contract.md
-- docs/contracts/tenancy.md sections 1 to 4; packages/server/test/isolation/world.ts, knowledge-playbooks.test.ts and rollouts.test.ts (the form), packages/server/test/isolation/client-functions.test.ts (top), packages/server/test/isolation-jobs/automations.ts and knowledge.ts
+- docs/contracts/tenancy.md: only clauses 1.2, 1.5 and 1.7, 2.1 to 2.4, the first paragraph of section 3, and 4.1 (`grep -n '^- \*\*1\.5' docs/contracts/tenancy.md` finds them; the rest is 50 KB you do not need); packages/server/test/isolation/world.ts, knowledge-playbooks.test.ts and rollouts.test.ts (the form), packages/server/test/isolation/client-functions.test.ts (top), packages/server/test/isolation-jobs/automations.ts and knowledge.ts
 - the code under test: packages/server/src/automations/, packages/server/src/knowledge/automation-run.ts, packages/server-admin/src/automations/, packages/server-admin/src/procedures/automations.ts, migrations 4400 to 4402
 
 ## Owns
@@ -31,16 +31,17 @@ Attacks on the borders this track touches, as tests that stay: tenant A never re
 
 ## Done when
 
-- `pnpm exec vitest run packages/server/test/isolation/automations.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/tables.test.ts` passes, with a case for each attack
-- `ERP_TEST_ENV=split pnpm exec vitest run packages/server/test/isolation/automations.test.ts` passes
+- `node autobuild/steps/tsi1-checks.mjs tests packages/server/test/isolation/automations.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/tables.test.ts` passes, with a case for each attack
+- `node autobuild/steps/tsi1-checks.mjs split packages/server/test/isolation/automations.test.ts` passes
+- the report has the line `Repaired: none` or `Repaired:` with every changed file of product code and the attack that found it: the orchestrator chooses the reviewer by it
 - the first case of attacks 2, 3 and 5 fails when its guard is taken out (try, undo, write the failure into the report)
-- `pnpm kpi:k1 --gate` exits 0 and its detail counts every tenant table and every job; `pnpm kpi:k2 --gate` exits 0
+- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0 **(gate)**; you may run K1 once to see that its detail counts every tenant table and every job
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0; the report has the line `Verify: exit 0 in <seconds> s`
 
 ## For the reviewer
 
-Name the attack that is missing, and write it.
+Name the attack that is missing, and write it. If the report names product code under `Repaired:`, judge each repair first: does it close the hole or only the attack?
 
 ## Out of scope
 
-- Performance (S12), the pages.
+- Performance (S12, the next step), the pages.

@@ -30,17 +30,16 @@ A restore leaves the rows alone; another tenant can never see them.
 
 ## Done when
 
-- `pnpm db:migrate` succeeds twice; `pnpm exec vitest run packages/db/test/automation-units-table.test.ts` passes: every check refuses a bad row (unit of 0 and 121 characters, number 0, an arm with the zero trial, a third quiet reason, negative counts), the unique rule for arms, two rows of one unit with different numbers, the row is invisible and unwritable for another tenant and without a tenant set
-- `pnpm test packages/db` passes, with `tenant-tables.test.ts` and the frozen `sql-isolation.test.ts` and `rls-catalog.test.ts` unchanged except for the count named above
-- `pnpm exec vitest run packages/server-admin/test/restore packages/server-admin/test/export-delete` passes
-- `ERP_TEST_ENV=split pnpm exec vitest run packages/db/test/automation-units-table.test.ts` passes
-- `pnpm kpi:k1 --gate` exits 0
+- `pnpm db:migrate` succeeds twice; `pnpm exec vitest run packages/db/test/automation-units-table.test.ts` passes: every check refuses a bad row (unit of 0 and 121 characters, number 0, an arm with the zero trial, a third quiet reason, negative counts), `last_run` may be null, the unique rule for arms, two rows of one unit with different numbers, the row is invisible and unwritable for another tenant and without a tenant set
+- `node autobuild/steps/tsi1-checks.mjs tests packages/db/test/automation-units-table.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/contract/sql-isolation.test.ts packages/db/test/contract/rls-catalog.test.ts` passes, the two frozen files unchanged; the whole of `packages/db`, `packages/server-admin/test/restore` and `packages/server-admin/test/export-delete` **(gate)**
+- `node autobuild/steps/tsi1-checks.mjs split packages/db/test/automation-units-table.test.ts` passes
+- `pnpm kpi:k1 --gate` exits 0 **(gate)**
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0; the report has the line `Verify: exit 0 in <seconds> s`
 
 ## For the reviewer
 
 Judge the primary key and the unique rule against docs/design/part-44.md lines 471 and 678 to 684 ("Which version a unit gets"; a tenant that moves has two rows): can TSI3 work on it without a changed migration? Do the indexes serve a tenant with
-a million rows for: the rows of one UTC day of one key, the newest row of one unit, the rows older than 180 days?
+a million rows for: the rows of one UTC day of one key, the newest row of one unit, the days of the rows written in the last 15 days, the rows older than 180 days? What is missing goes into 4402 itself (common rules, "An applied migration that has to change").
 
 ## Out of scope
 

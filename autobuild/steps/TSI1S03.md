@@ -28,7 +28,7 @@ Every later step stands on these tables, and a migration is not edited afterward
 
 ## Interfaces
 
-- As in the contract. `automation_state` is one SQL statement (`language sql stable`), at most by primary keys and the partial index for `returnedBases` (`(key) where origin = 'code' and (state in ('returned','refused') or set_aside)`).
+- As in the contract. `automation_state` is one SQL statement (`language sql stable`), at most by primary keys and the partial index for `returnedBases` (`(key) where set_aside or state in ('returned', 'refused')`).
 - `automation_totals_put` is one call, one transaction: lock the tenant's row `for key share` where `status = 'active'`, check the version and the day, read `p_totals` with `jsonb_to_record`, then
   `insert ... on conflict (...) do update ... where excluded.seq >= automation_totals.seq`. `INVALID_TOTALS` joins the codes of `PlatformErrorCode`.
 - What `erp_admin` may do is narrowed by `revoke` and column `grant` in 4400 itself, after each table.
@@ -36,18 +36,18 @@ Every later step stands on these tables, and a migration is not edited afterward
 
 ## Done when
 
-- `pnpm db:migrate` succeeds twice, and `pnpm exec vitest run packages/db/test/automation-tables.test.ts` passes: every check of A and B refuses a bad row; `erp_admin` gets 42501 for updating `content`, `number`, `origin` or `created_at` of a version, for deleting a version or an automation, for updating or deleting an event; `erp_client` gets 42501 on all five tables for every verb; the functions have the owner, the `search_path` and the grants of the house
-- the same file proves the functions: state null, in use with and without a previous one, each of the four switch rows alone, `auto_base_for` of this version, of another one and run out, `returnedBases` for `returned`, `refused` and `set_aside` and not for a staff version; totals: set not added, equal `seq` writes, lower changes nothing, closed and unknown tenant, unknown version, day too old and too late, each malformed total; 20 writers at once with different `seq` leave the highest
-- `pnpm test packages/db`, `pnpm exec vitest run packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete/export-delete.test.ts` pass
-- `ERP_TEST_ENV=split pnpm exec vitest run packages/db/test/automation-tables.test.ts` passes
-- `pnpm kpi:k1 --gate` exits 0
+- `pnpm db:migrate` succeeds twice, and `pnpm exec vitest run packages/db/test/automation-tables.test.ts` passes: every check of A and B refuses a bad row; `erp_admin` gets 42501 for updating `content`, `number`, `origin` or `created_at` of a version and may set `last_in_use_at`, for deleting a version or an automation, for updating or deleting an event; `erp_client` gets 42501 on all five tables for every verb; the functions have the owner, the `search_path` and the grants of the house
+- the same file proves the functions: state null, in use with and without a previous one, each of the four switch rows alone, `auto_base_for` of this version, of another one and run out, `returnedBases` for `returned`, `refused` and `set_aside`, for a version of the code, of staff and of the improver alike; totals: set not added, equal `seq` writes, lower changes nothing, closed and unknown tenant, unknown version, day too old and too late, and one case for each rule about `p_totals` in the contract (an unknown member, a name with a space or a capital, a text as a count, a negative, `failures` over `units`, a third reason, a fifth figure, `NaN` as a text, over 4,096 bytes); 20 writers at once with different `seq` leave the highest
+- `node autobuild/steps/tsi1-checks.mjs tests packages/db/test/automation-tables.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete/export-delete.test.ts` passes; the whole of `packages/db` **(gate)**
+- `node autobuild/steps/tsi1-checks.mjs split packages/db/test/automation-tables.test.ts` passes
+- `pnpm kpi:k1 --gate` exits 0 **(gate)**
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0; the report has the line `Verify: exit 0 in <seconds> s`
 
 ## For the reviewer
 
 This is the only chance to change the tables. Read them against docs/design/part-44.md lines 459 to 486 and 670 to 693. Ask of each column whether TSI2 to TSI6 can use it as the design says without a changed migration; of each function
-what a caller with `erp_client` can learn or write with ids that are not its own; of the grants whether a version's content can be changed by any role of the apps. Add what is missing to 4400 or 4401 (not a new file) and run `pnpm db:setup`,
-which makes the local databases anew where an applied file changed (if the migrator refuses the changed file, drop and create the local test databases with the tools of `tools/db`; never touch a hosted one).
+what a caller with `erp_client` can learn or write with ids that are not its own; of the grants whether a version's content can be changed by any role of the apps. Can a text of a tenant get into `automation_totals` by any argument? Add what is missing to 4400 or 4401 (not a new
+file), then `node autobuild/steps/tsi1-checks.mjs remake-dbs` (common rules, "An applied migration that has to change"), then your checks.
 
 ## Out of scope
 

@@ -34,7 +34,8 @@ From the next step on nobody may change them. They prove KSI 9: with the version
 
 ## Done when
 
-- `pnpm exec vitest run packages/server/test/automations/knowledge-extract-requests.test.ts` passes: 200 of 200 hashes are equal, `system`, `tool` and `rest` are equal word for word, the 20 user messages are equal, all ids and all inputs are different
+- `node autobuild/steps/tsi1-checks.mjs fixtures` exits 0: exactly 200 cases, all different, with every kind of input named above
+- `node autobuild/steps/tsi1-checks.mjs tests packages/server/test/automations/knowledge-extract-requests.test.ts` passes: 200 of 200 hashes are equal (the test itself asserts the number 200), `system`, `tool` and `rest` are equal word for word, the 20 user messages are equal, all ids and all inputs are different
 - the same test fails when one character of `EXTRACTION_SYSTEM_PROMPT`, of the tool's description or of the user message's fixed text is changed (try each of the three, undo it, and write the three failures into the report)
 - `git diff --stat HEAD -- packages/server/src` is empty
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0
@@ -44,7 +45,7 @@ The full `pnpm verify` is not run in this step.
 ## For the reviewer
 
 Make 30 further inputs of your own and compare `requestText(extractionInput(x))` with what `generateText` gets in `model.test.ts`: is anything that reaches the provider missing from
-`requestText`? These fixtures can never be made again once S08 has changed the code.
+`requestText`? These fixtures can never be made again once S08 has changed the code, and from your review's commit on the gate of every later step compares the three files with it.
 
 ## Out of scope
 

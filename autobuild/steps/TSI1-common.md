@@ -34,6 +34,8 @@ differently afterwards**: the version in use is the one in the code. Trials, fig
   `defineAutomation` on a definition that a test already loads.
 - Fix the code, never weaken a test, a check or a limit; no skip, retry or raised timeout. A test that asserts a list or a count
   that rightly grows (tick parts, number of `keep` tables, contract groups) gets the new entry; say so in the report.
+- **Rows that every test shares.** `platform.automations`, its versions, and the switches `all` and `automation` belong to no tenant, and all vitest workers use one database. So a test uses **a made-up key of its own** (`t<random letters>.unit`) and removes nothing of others. A test that must write the switch `all`, or that puts a version of the real key `knowledge.extract` in use, uses a platform database of its own
+  (`createScratchPlatform` of packages/server-admin/test/staff-roles/scratch.ts, or `createFromScratchTemplate` of `@erp/db/testing`) or a stand-in in `automationHooks.platform`. The fleet tick of other tests may register `knowledge.extract` in the shared database at any time: no test asserts whether its label ends in `@0` or `@1`.
 - `fast-check` 5.0.1: always `await fc.assert(...)`; it returns a promise, and one that is not awaited proves nothing.
 - Tests that need the state a module keeps use the seams named in the contract; `docs/HOWTO.md`, "Write a test that runs beside the whole suite".
 - Frozen files (`packages/*/test/contract/**`, `docs/contracts/**`): none is expected to change. If one must: change it, run `pnpm contract:record`, fill
@@ -45,17 +47,18 @@ differently afterwards**: the version in use is the one in the code. Trials, fig
 ## Machine and commands
 
 - `pg_ctlcluster 16 main start` before any database command; `pnpm db:setup` and `pnpm db:migrate` are safe to repeat.
-- One vitest file: `pnpm exec vitest run <path>`. The same with platform and tenant in different databases: `ERP_TEST_ENV=split pnpm exec vitest run <path>`.
+- One vitest file: `pnpm exec vitest run <path>`. As the gate runs it (a skipped, todo or missing test fails): `node autobuild/steps/tsi1-checks.mjs tests <path...>`, and `split <path...>` for platform and tenant in different databases.
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (about 90 s). `node autobuild/steps/tsi1-checks.mjs static` runs the three
   as the gate does. `pnpm exec biome check --write <paths>` formats.
-- **The full `pnpm verify`** (15 to 20 minutes): when your brief asks for the line `Verify: exit 0 in <seconds> s`, run it once, at the very end, in
-  the background, with nothing else running: `start=$(date +%s); pnpm verify > /tmp/tsi1-verify.log 2>&1; echo "exit $? in $(( $(date +%s) - start )) s"`.
-  The line stands at the start of a line of your report, with the real seconds, only when it ended with 0. It has no time limit for you. A
-  test outside your step that fails is run again alone, named in the report, and repaired only when your change caused it.
+- **(gate)** behind an item of "Done when": the gate runs it after you; do not run it yourself, neither as builder nor as reviewer. It is slow, and it is run there anyway.
+- **The full `pnpm verify`**, when your brief asks for it: once, as the last thing before your report, when every check of your own is green and nothing else runs: `node autobuild/steps/tsi1-checks.mjs full <step id> > /tmp/tsi1-full.log 2>&1` in the background. It takes **20 to 30 minutes** and has no time limit; it is not hung while the log grows; never start a second one beside it. At its end it prints
+  the line `Verify: exit 0 in <seconds> s`: copy it into your report as a line of its own. It also stamps the run into `autobuild/reports/<step id>.runs.json` with a hash of the code; **a change of code after it makes the stamp worthless**, and the gate says so. Never write that file by hand. A red test outside your step: run it alone, name it with its log in the report, run `full` once more. Red again on tests
+  you did not cause: write `STATUS: DONE`, say it plainly; the orchestrator decides.
+- **An applied migration that has to change** (only a reviewer, only where the brief allows it): `db:setup` alone does not do it, the migrator refuses a changed file. Edit the file, then `node autobuild/steps/tsi1-checks.mjs remake-dbs` (drops the local `erp_*` databases, makes and migrates them anew, 6 seconds; the tests' databases are migrated by the next test run). Do it before your last checks and your report.
 - Stop every server you start. Commit nothing; never run `autobuild/ab.mjs`.
 
 ## Reviewers
 
-You did not see the work. Do not run the full `pnpm verify`, whatever your prompt says: run the commands under "Done when" of the brief, except
-the line `Verify:`. Look first for what the checks cannot see: a tenant's data or an act that passes a border, a race between two
+You did not see the work. Do not run the full `pnpm verify`, whatever your prompt says, and nothing marked (gate): run the step's own tests of "Done when" and `tsi1-checks.mjs static`. Never change
+`autobuild/steps/**` or the recorded requests of TSI1S02 (packages/server/test/automations/`knowledge-extract-requests.*`, `request-text.ts`): the gate compares both. Look first for what the checks cannot see: a tenant's data or an act that passes a border, a race between two
 processes, a run that can stop because this part is broken, a test that proves nothing, and a second copy of something that exists.

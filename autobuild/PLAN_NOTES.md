@@ -1,45 +1,35 @@
 # Plan notes, track TSI1
 
-For the orchestrator, the reviewers and TSI1S14. Design: `docs/design/part-44.md`. No builder edits this file.
+For the orchestrator. Design: `docs/design/part-44.md`. The decisions P1 to P26 are in `autobuild/steps/TSI1-decisions.md`. No builder or reviewer needs this file.
+
+## Actions you must take
+
+1. **Reviews on Fable** are S08's and S10's, and S11's when it repaired product code (action 3); nothing else. Before each: the account's Fable usage of the week. Under 70 % (13 % on 23 December 2026): start it as printed. At 70 % or more: start it on `opus`, `high`, with a line in `autobuild/FABLE_OWED.md` (track, step, commits).
+2. **Models that `ab.mjs` prints wrongly.** It raises tiers by its own ladder; section 13 of COORDINATION wins. Change only `model` and `effort` of the printed agent:
+   - A **build** never runs on `fable`: the third attempt of an Opus step, the fourth of any step and every `retry` print it. Start them on `opus`, `high`.
+   - The **second attempt** of a Sonnet step (S02, S09, S10a, S10b, S10c, S13, S14) is printed on `sonnet`. Start it on `opus`, `high` ("one that failed once"). Exception: the first attempt failed only on time or on the environment (a check that timed out, a server that did not start), not on the work: then as printed.
+   - The **third review try** of any step is printed on `fable`. Start it on a fresh agent on `opus`, `high`. Exception: S08 and S10 (and S11 under action 3), whose review is Fable's anyway.
+3. **S11.** When its build gate has passed, read the line `Repaired:` of `autobuild/reports/TSI1S11.md`. It names product code (anything under `packages/*/src` or a migration): start the printed review on `fable`, `high` (action 1 for the 70 %). `Repaired: none`: as printed, on Opus.
+4. **Merge `main` once, before S13.** The gate of S10c's review would issue S13 at once, and a merge after that is taken for tampering. So: while S10c's reviewer works, or before you run its last gate, `node autobuild/ab.mjs pause "merge main before the acceptance"`. Run the gate. Then `git fetch origin main && git merge --no-edit origin/main` by the rules of CHAIN.md (`pnpm install`, `pnpm contract:record` when a contract changed, count
+   `packages/db/test/tenant-tables.test.ts` again, a TWS5 that came first: keep both sides in `knowledge/extract.ts`), push, `node autobuild/ab.mjs resume`, `node autobuild/ab.mjs next`. A conflict that is more than text: one builder on Opus, high, before `resume`.
+5. **Closing without running everything twice.** S13's readings are those of the closing (CHAIN.md, step 6 c) when `main` has not moved since action 4 and only documents changed after S13. If `main` moved, step 6 b and c apply as written.
+6. **A gate that says "made with other code than this"** (`verified`): the builder changed code after its full run. If its report shows that all its own checks were green, run `node autobuild/steps/tsi1-checks.mjs full <step>` yourself in the background, put the printed line into the report and run the gate again; else it is an ordinary failed attempt. The same when a full run was red twice only on tests outside the track: look into the two logs, write the tests into
+   `autobuild/FINDINGS.md`, run `full` once yourself with nothing else on the machine. Never write a stamp by hand.
+7. **A step that is not met.** S13 ends with `Not met: <ids>`: the track is not finished. Plan one repair of the measured part (S12 stands early so that this is rare); if it is still missed, say so plainly in the pull request (CHAIN.md, step 7).
+8. **When you change `autobuild/steps/tsi1-checks.mjs`** (a replan), the hash in the first check of every step in `plan.json` has to change with it: `sha256sum autobuild/steps/tsi1-checks.mjs`.
 
 ## How the run goes
 
-- **Before `init`** (or at the latest before TSI1S10a is issued): `git fetch origin claude/final-build-tui08 && git merge --no-edit 442d25f13`. It is one commit, "Staff page parts and the page scan helper", that TUI08 and TUI19 merged in the same way; tried with `git merge-tree`: no conflict. The brief of S10a has a way round it if
-  it was not done.
-- **S01 is done**: `autobuild/steps/FACTS.md`. The shared texts `TSI1-common.md` and `TSI1-contract.md` belong to every brief.
-- **Order**: S02, S03, S04, S05, S06, **S08, S07**, S09, S10, S11, S10a, S10b, S10c, S12, S13, S14. S08 stands before S07 so that the Review F of S03, S06 and S08 comes while nothing else rests on S06, and because S07 needs a real `results`. S11 stands before the pages, so that a hole is found early. S12 has the machine to itself.
-- **Gates** (`autobuild/CHAIN_C.md`, difference 8): every step has `skip_verify`; its gate runs the step's own checks and `tsi1-checks.mjs static`, which runs `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`, the last beside the first two (93 s together). `tsi1-checks.mjs verified <step>` asks for the builder's line `Verify: exit 0 in <s> s`
-  from one full run, in S03 to S08, S10 to S10b and S11. Not asked in S02 (tests only), S09 (`pnpm check` is its proof), S10c (unless product code changed), S12 (tools only), S14. The full run of the acceptance is S13's; its gate does not repeat it: on this machine `pnpm verify` can pass its 1,000 s with every test green (`docs/acceptance/suites.json`, 21 December).
-- **Reviews**: Review F runs twice, on Fable at high: S08 (with S03 and S06) and S10 (permission). The account's meter stood at 13 % on 23 December 2026. At 70 % or more: Opus, high, and a line in `autobuild/FABLE_OWED.md`. S03 has a review on Opus at once as well, because every later step rests on its tables. S06 has none of its own: S08's reads its files. S10b's page is read by S10c's review.
-- **A build never runs on Fable.** The third attempt of an Opus step, the fourth of any step and every `retry` name `fable`, because it is the top of `models`. Start such a **build** action on `opus` at `high`, everything else as printed; no line in FABLE_OWED is needed for it.
-- **A migration that a review changes**: the local databases know the old file. After the review's gate run `pnpm db:setup && pnpm db:migrate`; if the migrator refuses, the local test databases are dropped and made anew (never a hosted one).
-- **At closing** (`autobuild/CHAIN.md`, step 6): this file, `steps/` with FACTS.md and the two TSI1 texts go into the archive with the rest. TWS5 changes `knowledge/extract.ts` on its branch: whoever comes second keeps both (S08 changes only the body of `runKnowledgeExtract`). `packages/db/test/tenant-tables.test.ts` counts tables: count again after a merge.
+- S01 is done: `autobuild/steps/FACTS.md`. The page parts of TUI08 and TUI19 (442d25f13) are merged.
+- **Order**: S02, S03, S04, S05, S06, S08, S07, S09, S10, S11, S12, S10a, S10b, S10c, S13, S14. S08 before S07: Review F of the engine comes while little rests on it, and S07 needs a real `results`. S11 and S12 before the pages: a hole or a number that misses its target is found while S03 and S06 can still be repaired.
+- **Gates** (`autobuild/CHAIN_C.md`, difference 8): every step has `skip_verify`. The first check pins `tsi1-checks.mjs` by its hash, because `protect` holds for builders only; `fixtures` compares the recorded requests with the last commit of S02, also after reviews. `static` runs `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`, the last beside the first two (93 s). `verified` asks for the stamp of one full `pnpm verify`
+  on exactly this code: in S03 to S08, S10, S11, S10a, S10b, S13, and in S10c when product code changed. After a review the builder's stamp stands for the commit it built; what the reviewer changed is covered by the step's checks (S08's gate runs the tests of S03 to S05 as well) and by S13's full run.
+- **Deviations from the house rules, on purpose**: no full run in S02 (tests only), S09 (the check, its list and its test run in its own gate; S10 follows with a full run), S12 (tools only) and S14 (documents). S13's gate does not run `pnpm verify` again, because `ab.mjs` would stop it at 1,000 s; it asks for S13's own direct run of the same code. K1 likewise (240 s).
+- Slow suites (K1, K2, whole packages, the accessibility suite) are run by the gates and marked **(gate)** in the briefs; builder and reviewer do not run them.
 - `Deploy:` migrations 4400 to 4402 run; no variable, no start-up check; nothing behaves differently.
-
-## Decisions of the plan
-
-Each is a gap of the spec or of the design, settled by the default the documents give, else by the safer reading. TSI1S14 copies them to `docs/DECISIONS.md`.
-
-- P1. The three functions go where the newest tracks put theirs (`client-role.extras.json`, `SURFACE`, the isolation inputs, THREAT_MODEL CF-8), not into the frozen list the spec names: that list holds the functions of tenancy.md section 3 only. No frozen file changes.
-- P2. A content's hash is `sha256Hex(canonicalJson(content))` with the `node:crypto` helper `packages/server` has; no new dependency on `@noble/hashes`.
-- P3. Nothing is recorded for a run on the process's own base (number 0), for whatever reason it runs: there is no version it could be recorded for.
-- P4. `platform.automation_switches` gets a column `rev`: the spec wants every change to be compare-and-set on `rev`, and the design's table has none for the switches of all and of one tenant.
-- P5. An event never names a tenant. Events are insert only, and "a deleted tenant leaves nothing in the platform tables that name one"; the staff audit row names the tenant of a switch, as it does everywhere.
-- P6. "The version in use came from code" means: its origin is `code`, or its number is `automations.base`. A text that staff wrote and that a later deployment brings as its base is one row (unique hash) with the origin of the first writer; without this the pointer would stop following the code.
-- P7. `automations.read` and `automations.manage` belong to the owner role alone. The design names no role; giving `support` the reading later is one migration.
-- P8. `freeze` does not stop the pointer from following the code: it stops trials, and every process runs its own new base at once anyway.
-- P9. A failure of a version is only what the design lists: an answer that cannot be read, more than half of the acts refused by an `output` limit, a missing fact, an unknown act. A model that does not answer, a database that is away or a run that was cut off is not recorded, else an outage would look like a bad version.
-- P10. A touch is counted also when the run ends quietly: "counts the run and nothing else" is read as no failure and no reason, because a touch must never be lost.
-- P11. The tenant's own mean behind a ratio: the mean of the raw number of the 200 newest units that began before the unit, of any version; under 5 units, or with a mean of 0, the unit is finished without a value.
-- P12. Grades are not asked for and do not count for `due_at` in this track: their values come with TSI3, and a date in the past that nobody can work off would queue the job for ever.
-- P13. The unit of `knowledge.extract` is named by the final address (hash of `pageKey(page_url)`), not by the crawl's `url_hash`: facts carry only the final address, and two addresses that lead to one page are one page.
-- P14. A higher `format` is carried over after the same five minutes as a new base, not at once: until then the old build could not read the new version. A process of the new build runs its own base meanwhile.
-- P15. A failed run, the results job and the retention write through `commitChange` with an audit entry of counts: there is no other way to write in a tenant. "Without an audit row of its own" holds for the row inside an automation's own change.
-- P16. `stillInForce` is left to TSI3, whose spec builds it; nothing in this track waits in a queue.
-- P17. The staff's playbook research (`packages/server-admin/src/playbooks/generate.ts`, TKNW2) is an exception of Q44.211, not an automation: no tenant's data, and a person publishes each draft.
-- P18. The measurements of `automations-server.mjs` are no suite of `pnpm accept:run`: its time budget is full. The tracks of part 44 run them by name.
+- At closing, `steps/` goes into the archive with FACTS.md, the three TSI1 texts and the checks.
 
 ## Warnings of `ab.mjs validate`
 
 - "the last step should be kind accept": the spec's outline puts the documents last; S14 changes only documents and runs `check` itself.
-- "milestone M3 has 4 steps but no integrate step": S11 attacks the parts of M1 to M3 together through the real job, procedures and databases, S12 runs them together under kills, and S13 runs everything.
+- "milestone M3 has 5 steps but no integrate step": S11 attacks the parts of M1 to M3 together through the real job, procedures and databases, S12 runs them together under kills, S13 runs everything.

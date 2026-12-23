@@ -36,11 +36,11 @@
 
 - `node tools/checks/automations-registered.mjs` exits 0 on the repository and names how many callers and schedules it accounted for (9 files, 23 schedules)
 - at least one fixture folder each for: an unlisted caller, a caller under an alias, an unlisted schedule, a schedule whose name cannot be read, a stale entry, a missing reason, a registered key that nothing registers; and one in which the names stand only in comments and strings, which must not be reported (put it into the vitest file, since fixtures must fail)
-- `pnpm exec vitest run tools/checks/test/automations-registered.test.ts` passes
-- `pnpm check` and `pnpm check:selftest` exit 0
-- `node tools/verify.mjs --only typecheck` and `--only lint` exit 0
+- `node autobuild/steps/tsi1-checks.mjs tests tools/checks/test/automations-registered.test.ts` passes
+- `pnpm check:selftest` exits 0
+- `node autobuild/steps/tsi1-checks.mjs static` exits 0
 
-The full `pnpm verify` is not run in this step: it adds a check and a list, and `pnpm check` runs both.
+The full `pnpm verify` is not run in this step: it adds a check, a list and one test file, and all three are run here; S10 follows with a full run.
 
 ## For the reviewer
 

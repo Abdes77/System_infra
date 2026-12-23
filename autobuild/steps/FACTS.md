@@ -45,6 +45,5 @@ merged in). A fact of `autobuild/SPEC.md`, "Where the track starts", that is not
 ## `apps/admin` on other branches
 
 - `claude/final-build-tui08` and `tui19` share commit `442d25f13` ("Staff page parts and the page scan helper"): `apps/admin/src/views/page-parts.tsx`, its tests,
-  `apps/admin/test/staff-page.tsx`, `e2e/plan-pages.ts`, texts `admin.pageParts`. It sits on an ancestor of this branch and merges without a
-  conflict (tried with `git merge-tree`). The orchestrator merges it before step TSI1S10a (`autobuild/PLAN_NOTES.md`).
+  `apps/admin/test/staff-page.tsx`, `e2e/plan-pages.ts`, texts `admin.pageParts`. It is merged into this branch (f4f6bc15d).
 - `claude/final-build-tui01` changes no file of `apps/admin` yet.
