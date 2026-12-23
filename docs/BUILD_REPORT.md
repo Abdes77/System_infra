@@ -4605,3 +4605,53 @@ recorded run here, and none on `main` either.
 passed, 48 skipped); `pnpm test:e2e` exit 0 in 2063 s (190 passed). K1 0 leaks over 2,516 cases in 205 s; K2 13,014 of 13,014;
 K3 list p95 57.2 ms, grouped total 906.5 ms; K6 navigation p95 70.3 ms, shell 319.91 kB. K5, K7 and `test:a11y` were not
 repeated after this merge.
+
+## Final build, track T14N
+
+Track T14N built numbering per company and fiscal year: the tokens `{ENTITY}`, `{FY}` and `{FYY}` in number patterns counted
+per `legalEntity` field, the procedures `money.numbering.list` and `money.numbering.setNext` behind the key `money.numbering`
+(off, in no plan), and a lock on a company's fiscal year start once it has a fiscal counter (section "Numbering per entity and
+fiscal year (track T14N)" of `docs/ARCHITECTURE.md`). It adds no table, migration, online step or job. Nothing changes for
+people using the app until a published configuration uses the new tokens or counts a pattern per company; existing numbers and
+patterns behave as before.
+
+| Step | What | State |
+| --- | --- | --- |
+| T14NS01 | The tokens, the fiscal scope, the fill, the frozen clause | done |
+| T14NS02 | Counters, their two procedures, the fiscal-year lock, K1 cases 12 and 13, K2 cases 1 and 7 | done |
+| T14NS03 | Harden: K2 case 6, attacks on counters and scopes, cheaper K1 cases, threat model | done |
+| T14NS04 | Acceptance run | done |
+| T14NS05 | Documents | done |
+
+**Acceptance.** Full `pnpm verify` by the T14NS04 builder, outside `accept:run`: exit 0 in 1577 s (62,606 tests passed, 48
+skipped, 0 failed). `node tools/accept/run.mjs --check` exits 1 on four suites of other tracks, as it did at the start; this
+track adds no name. The start is commit 5e8f64f4d. The end readings are the T14NS04 rows of `docs/KPI_LOG.md`,
+`autobuild/kpi.json`, `docs/acceptance/suites.json` and the T14NS04 report. K3 and K6 are compared with the `T14N-start` rows
+and the room of `autobuild/steps/t14n-checks.mjs` (K3 20 ms and 100 ms, K6 40 ms and 1 kB).
+
+| KPI | Start | End (T14NS04) | Verdict |
+| --- | --- | --- | --- |
+| KN1 numbers per entity | no reading (the test is new) | 68 of 68 tests passed, 0 failed, 0 skipped | 100 %; no start reading to compare with |
+| K1 isolation | 0 leaks, 2,510 cases | 0 leaks, 2528 cases, 0 failed; 225 s of 240 s | not worse |
+| K2 permissions | 13,003 of 13,003 | 13024 of 13024 | not worse |
+| K3 speed | list p95 68.2 ms, grouped total 711.4 ms | list p95 52.3 ms; total 630.6 ms | not worse |
+| K5 signup | 6.11 s, provisioning 1.3 s | signup 7.38 s; provisioning 1.34 s | target met; higher than at the start and no room is set for K5, so "not worse" is not claimed |
+| K6 feel | navigation p95 106.3 ms, shell 319.91 kB | navigation p95 73 ms; shell 319.96 kB gzip | not worse |
+| K7 saved configuration | 69 of 69 | 69 of 69 | not worse |
+| KA browser suites | no reading at the start | `test:e2e` 190 passed, 0 failed, 0 skipped (2053.9 s); `test:a11y` 29 passed, 0 failed, 0 skipped (368.3 s) | all passed; no start reading to compare with |
+
+**Frozen clauses changed** (record line in `docs/DECISIONS.md`): `docs/contracts/records.md` §3.1, §3.2 and the §6.8 bullet
+"Automatic numbers" (review `autobuild/reports/T14NS01.review.md`). `tools/contract-frozen.json` is recorded again with it. No
+frozen test changed.
+
+**Reviews on Opus instead of Fable** (`autobuild/FABLE_OWED.md`): the critic of the plan and the independent review of T14NS02,
+each on Opus at high.
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, two T14N rows, named there by the plan's old step numbers): the page
+`/settings/numbering` with the three tokens in the pattern editor; the browser test `e2e/money-numbering.spec.ts` with its
+accessibility scans.
+
+Deploy: nothing
+
+Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
+recorded run here, and none on `main` either.

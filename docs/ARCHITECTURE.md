@@ -4362,6 +4362,10 @@ saves never share one. `assignNumbers` and the fill use it for a field with a pa
 without one keeps `record_counters`. Tests: `packages/records/test/store/numbers.test.ts`,
 `packages/db/test/formula-tables.test.ts`.
 
+Since track T14N `perFieldId` may also be a `legalEntity` field; then the day of a number without a
+`dateFieldId` value is the entity's local day, not the UTC day; see "Numbering per entity and fiscal
+year (track T14N)".
+
 ### 24.8 The field types and options
 
 `FIELD_TYPES` (`packages/records/src/contract.ts`) has two more types, `multiReference` (an array of
@@ -7566,6 +7570,33 @@ Track T14F (design `docs/design/part-14.md` 4.5) lets a record point at one of t
 **For later parts.** A record type belongs to an entity through a `required` field of this type; a typed table of a later part keeps it as the column `legal_entity_id`. Number patterns per entity are T14N: `perFieldId` naming the type is still refused. A role rule by company (`entity in [...]`) filters rows but is not served by the record index, whose candidates from a read condition come only from `orgUnit` fields (`store/index-plan.ts`).
 
 **Screens are deferred.** The input and value widgets, the filter editor and group labels, the money currency of the chosen entity, the schema editor's option and the browser test are not built (`autobuild/UI_DEFERRED.md`, the T14F rows); screens that show the value show the id.
+
+### Numbering per entity and fiscal year (track T14N)
+
+Track T14N (design `docs/design/part-14.md` 4.6) lets each company number its documents in its own series per fiscal year. It builds on the number patterns of 24.7a and adds no table, migration, online step or job. A pattern that T14F refused, one counted per `legalEntity` field, is now accepted.
+
+**Tokens.** A pattern may hold `{ENTITY}` (the company's code at the time the number is taken), `{FY}` (the label of its fiscal year, four digits) and `{FYY}` (the last two). The label is the calendar year in which the fiscal year ends. Each of the three needs `perFieldId` to name a `required` field of type `legalEntity`. `{FY}` or `{FYY}` never stands with `{YYYY}`, `{YY}` or `{MM}`. A pattern that breaks either rule is `invalid_setting` at `types.<type id>.fields.<field id>.autoNumber`. A counter restarts per fiscal year with the scope `FY<label>|<entity id>`; a pattern without a fiscal token keeps the scope `<period>|<per>` of 24.7a.
+
+**The day.** A number is dated by the value of `dateFieldId`, else by the creation time. With a company (a `legalEntity` `perFieldId` that has a value) that time is turned into a day by `localDay` in the company's `timeZone`; without one it is the UTC day. `fiscalYearOf` of `@erp/money` gives the fiscal year from the day and the company's `fiscalYearStartMonth`. For a fiscal pattern a day before 0002-01-01 or after 9998-12-31 is refused with `out_of_range` and an empty path. Stored numbers stay as they are: a later change of a code does not rewrite them.
+
+**The lock.** A fiscal pattern reads its company row `for key share` (`lockEntitiesIn`), so a change of `fiscalYearStartMonth` (`money.entities.update` takes the row `for update`) waits for the open save, and a save that waited reads the new month. Once a company has a counter in a fiscal year, changing its `fiscalYearStartMonth` answers `locked`.
+
+**The fill.** The job `records.number.fill` leaves a record without a number when its pattern needs a company and it has none, or, for a fiscal pattern, when its day is at the edge. The last page counts such records in `unnumbered` and the job writes one line with the field id and the count. A later fill (every publish starts one) numbers a record once it has a company.
+
+**Known limit: tenant restore.** A restore brings `tenant.legal_entities` back as they were and keeps the higher counters, so a company can get an old fiscal year start beside its `FY` counters, and that month is then `locked`. Remedy: restore to a moment after the month was set, or create a company with the right month and archive the old one.
+
+**Tables and code.** The counters are in two tenant tables that existed before: `tenant.record_counters` (a numbered field without a pattern, one counter) and `tenant.record_counter_scopes` (a pattern, one counter per scope). `packages/server/src/money/numbering.ts` has `listCounters` and `raiseCounter`. `listCounters` answers each counter with a sample of its next number, and lists with next value 1 a current scope that has no row yet. It leaves out types and fields the caller may not see (also a number dated by or counted per a hidden field), a field whose pattern does not parse, rows the present pattern cannot produce and rows of records the caller may not read. It holds at most 200 counters of a field and 1,000 in all, reads at most 2,000 counter rows of a field, and answers `more` as true when one of the first two bounds left out a counter the caller may see. `raiseCounter` moves one counter forward, never back, to a `next` of at most 999,999,999,999.
+
+| Procedure | Feature | Grant | Effect |
+| --- | --- | --- | --- |
+| `money.numbering.list` | `money.numbering` | `customize` | read: the counters of one record type or of all, with `more` |
+| `money.numbering.setNext` | `money.numbering` | `customize` | change: set the next number of one counter, above the stored one |
+
+**Audit, event, refusals.** A raise writes the audit action `money.counter.raise` (object `number_counter`) and the outbox event `money.counter.raised` in one transaction. A `next` that is not above the stored value is `not_higher`; a scope the field's pattern cannot produce for something the caller may read is `invalid_scope`; a field that is unknown, hidden or not numbered is `NOT_FOUND`.
+
+**Key.** The feature key `money.numbering` is off and in no plan. It gates the two procedures only: `builder.draftApply` does not gate the tokens (design D14).
+
+**Screens are deferred.** The Numbering page and its browser test are not built (`autobuild/UI_DEFERRED.md`, the T14N rows).
 
 ## LinkedIn ads wire (track TADL)
 
