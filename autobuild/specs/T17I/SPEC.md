@@ -268,9 +268,15 @@ transaction as their own rows: a part payment set off against a sale (TBUY3), a 
     (kinds and `onCredit` as in TFIN13; until TFIN13 is merged every kind counts as `refuse`).
   - The answer of `purchasing.payments.list` carries the origin's kind, so that a screen can say why a
     payment cannot be voided there.
-  - The period guard stays: a payment in a locked month is not voided. How the owner of the origin undoes it
-    then is the rule of `docs/design/part-53.md` 4.0 (a counter-payment with the same origin on the first
-    open day), the same on both sides.
+  - The period guard stays: a payment in a locked month is not voided. The owner of the origin undoes it
+    with `reverseLinkedSupplierPayment(c, { paymentId, reason, origin, on?, way?: 'void' | 'counter' })` →
+    `{ way, paymentId, day, openAmount, events }`: a void in an open month; in a locked one, or on request, a
+    counter-payment of the opposite amount with the same method, currency and origin and `reverses_id`
+    (column in `1711`, unique), on `on` or the first open day after it. `undoDayOfSupplier(db, paymentIds)`
+    tells way and day beforehand. The rules are those of `docs/design/part-53.md` 4.0 on the invoice side:
+    once per payment, neither of the two is voided or countered again, both count together (0) for the
+    credit note, and KP5 counts both. T17L books the counter-payment as the mirror of the first entry, with
+    its base amounts.
   - Without an origin nothing differs from Q17.46.
 
 **This changes who may undo a payment. It is a change of permissions and ships only after its independent
@@ -278,6 +284,6 @@ review** (`CLAUDE.md`; `docs/REQUIREMENTS.md` section 12).
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| T17IS25 | Payments inside another change | build | The two functions, the wrappers, the refusals, `payment-origin.test.ts` (both writes in one change or none; void by the procedure, by another origin and by the owner; a credit note under a linked payment; a locked month; the client role cannot change an origin); K2 case 6 extended. The columns come with T17IS01. Proven by the test, by `payments.test.ts` unchanged and `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.57 |
+| T17IS25 | Payments inside another change | build | The functions, the wrappers, the refusals, `payment-origin.test.ts` (both writes in one change or none; void by the procedure, by another origin and by the owner; a credit note under a linked payment; a locked month by counter-payment, once; the client role cannot change an origin); K2 case 6 extended. The columns come with T17IS01. Proven by the test, by `payments.test.ts` unchanged and `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.57 |
 
 Order: T17IS25 after T17IS11 and T17IS13, before T17IS14. The track has 25 steps.
