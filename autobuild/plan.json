@@ -1513,13 +1513,13 @@
       "skip_verify": true
     },
     {
-      "id": "T11FS15b",
-      "title": "The suites kpi:lifecycle and lifecycle:slow, and room for them in the acceptance time budget",
+      "id": "T11FS15ba",
+      "title": "The suites kpi:lifecycle:kl3, kpi:lifecycle:kl4 and lifecycle:slow, within the acceptance time budget (takes over T11FS15b)",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Measured timeouts and the arithmetic of the two caps, with a fallback that changes the gate data set only by a recorded rule, are mostly mechanical but must be judged against the CHAIN rule, so opus at medium; the cap, minPassed and sum checks prove it, so no review. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
+      "why": "Takes over the parked work of T11FS15b and changes one suite into two: mostly mechanical, but the budget and the honest record of KL5 must be judged against the CHAIN rule, so opus at medium; the cap, command, timeout, minPassed and sum checks prove it, so no review. KL3 and KL4 are gated at their unchanged targets; KL5 is an open miss after its one repair plan and gets no suite, because a suite would pass or fail by luck: T11FS16 measures it and reports it as missed. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS15ac"
       ],
@@ -1536,14 +1536,15 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pnpm accept:run --only kpi:lifecycle,lifecycle:slow --strict",
+          "cmd": "pnpm accept:run --only kpi:lifecycle:kl3,kpi:lifecycle:kl4,lifecycle:slow --strict",
           "timeout_s": 7200
         },
-        "node -e \"import('./tools/accept/run.mjs').then((m)=>{const l=JSON.parse(require('fs').readFileSync('tools/accept/suites.json','utf8'));const c=m.totalSeconds(l,false),a=m.totalSeconds(l,true);console.log('core '+c+' of '+m.MAX_TOTAL_SECONDS+', with extras '+a+' of '+m.MAX_EXTRAS_TOTAL_SECONDS);const ids=l.suites.map((s)=>s.id);for(const id of ['kpi:lifecycle','lifecycle:slow'])if(!ids.includes(id)){console.error('no suite '+id);process.exit(1)}if(c>m.MAX_TOTAL_SECONDS||a>m.MAX_EXTRAS_TOTAL_SECONDS)process.exit(1)})\"",
+        "node -e \"import('./tools/accept/run.mjs').then((m)=>{const l=JSON.parse(require('fs').readFileSync('tools/accept/suites.json','utf8'));const c=m.totalSeconds(l,false),a=m.totalSeconds(l,true);console.log('core '+c+' of '+m.MAX_TOTAL_SECONDS+', with extras '+a+' of '+m.MAX_EXTRAS_TOTAL_SECONDS);const ids=l.suites.map((s)=>s.id);for(const id of ['kpi:lifecycle:kl3','kpi:lifecycle:kl4','lifecycle:slow'])if(!ids.includes(id)){console.error('no suite '+id);process.exit(1)}if(c>m.MAX_TOTAL_SECONDS||a>m.MAX_EXTRAS_TOTAL_SECONDS)process.exit(1)})\"",
         "bash -c '! git diff -U0 HEAD -- tools/accept/suites.json | grep -E \"^[-+].*minPassed\"' && git diff --quiet HEAD -- tools/accept/run.mjs",
-        "node -e \"const l=JSON.parse(require('fs').readFileSync('tools/accept/suites.json','utf8'));const ids=['test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4','kpi:lifecycle','lifecycle:slow','staff-roles','rehearse:restore'];let t=0;for(const id of ids){const s=l.suites.find((x)=>x.id===id);if(!s){console.error('no suite '+id);process.exit(1)}t+=s.timeout}console.log('acceptance list sums to '+t+' s');if(t>9800){console.error('over 9,800 s: the acceptance check allows 10,800 s');process.exit(1)}\"",
+        "node -e \"const l=JSON.parse(require('fs').readFileSync('tools/accept/suites.json','utf8'));const ids=['test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4','kpi:lifecycle:kl3','kpi:lifecycle:kl4','lifecycle:slow','staff-roles','rehearse:restore'];let t=0;for(const id of ids){const s=l.suites.find((x)=>x.id===id);if(!s){console.error('no suite '+id);process.exit(1)}t+=s.timeout}console.log('acceptance list sums to '+t+' s');if(t>9800){console.error('over 9,800 s: the acceptance check allows 10,800 s');process.exit(1)}\"",
+        "node -e \"const fs=require('fs');const sh=(c)=>require('child_process').execSync(c,{maxBuffer:1e8}).toString();const bad=(m)=>{console.error(m);process.exit(1)};const read=(f)=>JSON.parse(fs.readFileSync(f,'utf8'));import('./tools/rehearse/lib.mjs').then((m)=>{const l=read('tools/accept/suites.json').suites;for(const k of ['KL3','KL4']){const s=l.find((x)=>x.id==='kpi:lifecycle:'+k.toLowerCase());if(!s||s.command!=='pnpm kpi:lifecycle --only '+k+' --gate'||s.kpi!=='T11F-'+k)bad('the suite of '+k+' does not gate it at its unchanged target')}const slow=l.find((x)=>x.id==='lifecycle:slow').command;for(const d of ['packages/db/test/lifecycle','packages/server-admin/test/lifecycle'])for(const f of fs.readdirSync(d))if(f.endsWith('.slow.test.ts')&&f!=='stack.slow.test.ts'&&!slow.includes(d+'/'+f))bad('lifecycle:slow misses '+f);for(const s of l)if(s.kpi==='T11F-KL5'||/kl5|rehearse:archive/i.test(s.id+' '+s.command)||(s.command.includes('kpi:lifecycle')&&!/--only KL[34] --gate/.test(s.command)))bad('suite '+s.id+' runs KL5, an open miss that no suite may show as passed');for(const o of JSON.parse(sh('git show HEAD:tools/accept/suites.json')).suites){const s=l.find((x)=>x.id===o.id);if(!s||s.command!==o.command||s.minPassed!==o.minPassed||s.timeout>o.timeout)bad('suite '+o.id+' was dropped, changed or got more time')}const e=read('docs/acceptance/suites.json');if(e.some((x)=>x.id==='kpi:lifecycle'))bad('docs/acceptance/suites.json still has the suite kpi:lifecycle');if((e.find((x)=>x.id==='kpi:k1:selftest')||{}).result!=='fail')bad('the fail of kpi:k1:selftest is gone from docs/acceptance/suites.json');const d=sh('git diff -U0 HEAD -- docs/KPI_LOG.md').split(/\\n/);if(d.some((x)=>x.startsWith('-')&&!x.startsWith('---')))bad('a row of docs/KPI_LOG.md was removed or changed');for(const x of ['743','768'])if(!d.some((y)=>y.startsWith('+|')&&y.includes('| T11FS15b | T11F-KL5 |')&&y.includes('longest save during the drop '+x+' ms')))bad('docs/KPI_LOG.md lacks the KL5 reading of '+x+' ms');if(d.filter((y)=>y.startsWith('+|')&&/\\| T11FS15b \\| K3 \\|.*(1295[.]6|1201[.]2) ms/.test(y)).length<2)bad('docs/KPI_LOG.md lacks the two K3 readings of T11FS15b');const k=read('autobuild/kpi.json')['T11F-KL5'];if(!k||k.pass!==false||k.target!==m.KL5_TARGET||k.value!==882)bad('autobuild/kpi.json must hold T11F-KL5 as missed: pass false, the target unchanged, value 882');for(const x of ['9 of 18','3 of 10','580','882','627','528','813','282','367','376','743','768'])if(!k.detail.startsWith('MISSED:')||!k.detail.includes(x))bad('the detail of T11F-KL5 must begin with MISSED: and say '+x);console.log('KL3 and KL4 gated; KL5 stays recorded as missed')}).catch((e)=>bad(e.message))\"",
         "node tools/kpi/k3-ready.mjs",
-        "grep -q '^- T11FS15b:' docs/DECISIONS.md && grep -q 'Suites:' autobuild/reports/T11FS15b.md && grep -q 'Accept sum:' autobuild/reports/T11FS15b.md"
+        "grep -q '^- T11FS15ba:' docs/DECISIONS.md && grep -q 'Suites:' autobuild/reports/T11FS15ba.md && grep -q 'Accept sum:' autobuild/reports/T11FS15ba.md && grep -qi '^KL5:.*missed' autobuild/reports/T11FS15ba.md"
       ],
       "protect": [
         ".github",
@@ -1576,7 +1577,9 @@
         "templates",
         "tools/accept/run.mjs",
         "tools/accept/test",
-        "tools/perf"
+        "tools/perf",
+        "tools/kpi",
+        "tools/rehearse"
       ],
       "review": null,
       "skip_verify": true
@@ -1588,11 +1591,11 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs fixed commands (K3 with its comparison, K5 to K7, the lifecycle KPIs) and the gate runs the strict acceptance list; code, tests and tools are protected, so sonnet at medium with no review; skip_verify because pnpm verify passes 1,000 s on this machine only on time: the builder runs it and the gate checks .tmp/verify/vitest.json, typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
+      "why": "Runs fixed commands (K3 with its comparison, K5 to K7, one reading of KL5, an open miss that is recorded and reported as missed whatever the reading says) and the gate runs the strict acceptance list, with KL3 and KL4 at their unchanged targets, and checks that KL5 stands as missed and that K3 is not worse than the base commit on this machine; code, tests and tools are protected, so sonnet at medium with no review; skip_verify because pnpm verify passes 1,000 s on this machine only on time: the builder runs it and the gate checks .tmp/verify/vitest.json, typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS12",
         "T11FS13",
-        "T11FS15b"
+        "T11FS15ba"
       ],
       "covers": [
         "Q11.87",
@@ -1610,7 +1613,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:lifecycle,lifecycle:slow,staff-roles,rehearse:restore --strict",
+          "cmd": "pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:lifecycle:kl3,kpi:lifecycle:kl4,lifecycle:slow,staff-roles,rehearse:restore --strict",
           "timeout_s": 10800
         },
         "node tools/kpi/k3-ready.mjs",
@@ -1621,6 +1624,8 @@
         },
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/accept/run.mjs --floor",
         "bash -c 'for l in Suites: K1: K3: KL3: KL4: KL5: Browser: \"For the chain session:\"; do grep -q \"$l\" autobuild/reports/T11FS16.md || { echo \"report misses $l\"; exit 1; }; done'",
+        "node -e \"const fs=require('fs');const sh=(c)=>require('child_process').execSync(c,{maxBuffer:1e8}).toString();const bad=(m)=>{console.error(m);process.exit(1)};import('./tools/rehearse/lib.mjs').then((m)=>{const d=sh('git diff -U0 HEAD -- docs/KPI_LOG.md').split(/\\n/);if(d.some((l)=>l.startsWith('-')&&!l.startsWith('---')))bad('a row of docs/KPI_LOG.md was removed or changed');const ms=d.filter((l)=>l.startsWith('+|')&&l.includes('| T11FS16 | T11F-KL5 |')).map((l)=>Number((l.match(/longest save during the drop ([0-9.]+) ms/)||[])[1]));if(!ms.length||ms.some((x)=>!(x>0)))bad('docs/KPI_LOG.md has no T11FS16 reading of KL5');const was=JSON.parse(sh('git show HEAD:autobuild/kpi.json'))['T11F-KL5'];const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8'))['T11F-KL5'];if(!k||k.pass!==false||k.target!==m.KL5_TARGET||k.value!==Math.max(was.value,...ms))bad('autobuild/kpi.json must keep T11F-KL5 as missed: pass false, the target unchanged, the worst reading as value');if(!String(k.detail).startsWith('MISSED:')||!k.detail.includes('T11FS16'))bad('the detail of T11F-KL5 must begin with MISSED: and name the T11FS16 reading');const line=fs.readFileSync('autobuild/reports/T11FS16.md','utf8').split(/\\n/).find((l)=>l.startsWith('KL5: MISSED'));if(!line)bad('the report has no line that begins with KL5: MISSED');for(const x of ms)if(!line.replace(/,(?=[0-9]{3})/g,'').includes(String(x)))bad('the KL5 line of the report leaves out the reading '+x+' ms');console.log('KL5 is recorded and reported as missed; T11FS16 readings: '+ms.join(', ')+' ms')}).catch((e)=>bad(e.message))\"",
+        "node -e \"const fs=require('fs');const sh=(c)=>require('child_process').execSync(c,{maxBuffer:1e8}).toString();const bad=(m)=>{console.error(m);process.exit(1)};const read=(f)=>JSON.parse(fs.readFileSync(f,'utf8'));const r=read('docs/acceptance/k3-vs-base.json');const base=sh('git merge-base HEAD origin/main').trim();if(r.step!=='T11FS16'||r.base.commit!==base||r.maxWorsePct!==5||r.listMaxMs!==null)bad('docs/acceptance/k3-vs-base.json is not the comparison of T11FS16 with '+base);const d=sh('git diff -U0 HEAD -- docs/KPI_LOG.md').split(/\\n/).filter((l)=>l.startsWith('+|'));const c=d.filter((l)=>l.includes('| T11FS16 | K3 vs base | branch median'));if(c.length<1||c.length>2)bad(c.length+' comparisons with the base in docs/KPI_LOG.md, not one or two');if(r.branch.readings.length!==r.base.readings.length||r.branch.readings.length<(c.length===2?6:3))bad('the deciding comparison has too few rounds');if(c.length===2&&!c[0].includes('| worse than '))bad('a second comparison is allowed only after worse');if(r.verdict!=='not worse'||r.branch.medianTotalMs*100>r.base.medianTotalMs*105)bad('K3 is worse than at the base commit: '+r.branch.medianTotalMs+' ms against '+r.base.medianTotalMs+' ms: a regression to repair');if(!d.some((l)=>l.includes('| T11FS16 | K3 | list p95')))bad('docs/KPI_LOG.md has no T11FS16 reading of K3');const k=read('autobuild/kpi.json').K3;if((read('docs/acceptance/suites.json').find((x)=>x.id==='kpi:k3')||{}).result!==(k.pass===true?'pass':'missed'))bad('the entry kpi:k3 of docs/acceptance/suites.json does not say what autobuild/kpi.json says');const line=(fs.readFileSync('autobuild/reports/T11FS16.md','utf8').split(/\\n/).find((l)=>l.startsWith('K3:'))||'').replace(/,(?=[0-9]{3})/g,'');for(const x of ['1295.6','1201.2',r.base.medianTotalMs,r.branch.medianTotalMs])if(!line.includes(String(x)))bad('the K3 line of the report leaves out '+x+' ms');if(k.pass!==true&&!/missed/i.test(line))bad('the K3 line of the report does not say missed');console.log('K3 not worse than the base: '+r.branch.medianTotalMs+' ms against '+r.base.medianTotalMs+' ms; absolute target '+(k.pass===true?'met':'missed'))\"",
         "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_t11f_%'\\\");if(n!=='0'){console.error(n+' scratch databases erp_t11f_* left');process.exit(1)}})\""
       ],
       "protect": [
@@ -1696,6 +1701,7 @@
         "bash -c 'bad=$(git diff -U0 HEAD -- docs \":!docs/contracts\" \":!docs/acceptance\" \":!docs/KPI_LOG.md\" | grep -E \"^-[^-]\" | head -5); [ -z \"$bad\" ] || { echo \"lines removed or changed in docs/:\"; echo \"$bad\"; exit 1; }'",
         "bash -c 'for w in tenant_operations purge_tenant_batch runLifecycleTick opsStore RETAINED_ON_DELETION finishArchiveRuns rehearse:archive; do grep -q \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done'",
         "grep -q 'OPS_S3_BUCKET' docs/HUMAN_TODO.md && grep -q '^## Keep a table after deletion' docs/HOWTO.md && grep -q '^## Final build, track T11F' docs/BUILD_REPORT.md && grep -qi 'archive run' docs/RUNBOOK.md",
+        "node -e \"const fs=require('fs');const bad=(m)=>{console.error(m);process.exit(1)};const t=(fs.readFileSync('docs/BUILD_REPORT.md','utf8').split(/^## Final build, track T11F\\b/m)[1]||'').split(/^## /m)[0];const rows=t.split(/\\n/).filter((l)=>/^\\| *(T11F-)?KL5\\b/.test(l));if(!rows.length||rows.some((l)=>l.replace(/[*\\s|]+\\$/,'').split('|').pop().replace(/[*\\s]/g,'')!=='missed'))bad('the KL5 row of the T11F section must end with the verdict missed');const o=(t.split('### Open: KL5 is missed')[1]||'').split(/^### /m)[0];for(const w of ['500 ms','882','9 of 18','3 of 10','pnpm kpi:lifecycle --only KL5 --gate','T11F-17-1','T11F-17-2','T11F-17-3'])if(!o.includes(w))bad('the subsection Open: KL5 is missed does not say '+w);const f=fs.readFileSync('autobuild/FINDINGS.md','utf8').split(/\\n/);const need={'T11F-17-1':['KL5','missed','pnpm kpi:lifecycle --only KL5 --gate'],'T11F-17-2':['ECONNRESET','keepAliveTimeout','not proven'],'T11F-17-3':['session cache','independent review'],'T11F-17-4':['kpi:k1:selftest','1,189','300 s'],'T11F-17-5':['K3','1,295.6','1,201.2'],'T11F-17-6':['kpi:k3','test:pwa']};for(const id in need){const l=f.find((x)=>x.includes('finding '+id));if(!l)bad('autobuild/FINDINGS.md has no finding '+id);for(const w of [...need[id],'keeper'])if(!l.includes(w))bad('finding '+id+' does not say '+w)}if(!/^- T11FS17:.*KL5.*missed/m.test(fs.readFileSync('docs/DECISIONS.md','utf8')))bad('the T11FS17 line of docs/DECISIONS.md does not say that KL5 is missed');if(require('child_process').execSync('git diff -U0 HEAD -- autobuild/FINDINGS.md').toString().split(/\\n/).some((l)=>l.startsWith('-')&&!l.startsWith('---')))bad('an older line of autobuild/FINDINGS.md was changed');console.log('KL5 stands as missed in the build report, with its findings')\"",
         "bash -c 'for s in T11FS01 T11FS02 T11FS05 T11FS08 T11FS09 T11FS10 T11FS14a; do grep -q \"FABLE_OWED:.*$s\" autobuild/reports/T11FS17.md || { echo \"no FABLE_OWED line for $s\"; exit 1; }; done'",
         "grep -q '^- T11FS17:' docs/DECISIONS.md"
       ],

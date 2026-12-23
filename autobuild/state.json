@@ -119,7 +119,8 @@
     },
     "T11FS15b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T11FS16": {
       "status": "todo",
@@ -174,6 +175,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T11FS15ba": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -194,19 +200,19 @@
     "T11FS15aa",
     "T11FS15ab",
     "T11FS15ac",
-    "T11FS15b",
+    "T11FS15ba",
     "T11FS16",
     "T11FS17"
   ],
   "watchdog": "trig_01Li7vruAUJ4SRwEFW11WFr8",
   "runner_started_at": "2026-12-19T02:23:00Z",
   "last_failure": {
-    "id": "T11FS15a",
+    "id": "T11FS15b",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS15a.md) says:\n`pnpm kpi:lifecycle` and the second perf tenant are built and measure all three KPIs. KL3 is met. **KL4 and KL5\nmissed their targets in both gate runs** (the first and the confirming one), so `--gate` exits 1. Targets and\nproduct code are unchanged.\n\n## Readings\n\n| KPI | Target | Run 1 (22 Dec) | Run 2, confirming | Verdict |\n| --- | --- | --- | --- | --- |\n| KL3 | K3 list p95 at most 300 ms during the deletion | 70.9 ms | 70.5 ms | met |\n| KL3 | no deletion transaction over 2 s | longest 72.4 ms of 926 | longest 50 ms of 926 | met |\n| KL4 | no slice over 15 s | 13.2 s (11 slices) | 13.2 s (11 slices) | met |\n| KL4 | manifest counts equal the database's | 100 tables, 0 differ | 100 tables, 0 differ | met |\n| KL4 | peak memory of a slice at most 256 MB | **448.9 MB** | **461.9 MB** | **missed** |\n| KL5 | 0 failed of at least 5,000 requests | **1 of 5,111** | 0 of 5,109 | missed once |\n| KL5 | longest save during the drop at most 500 ms | **1,950 ms** | **565 ms** | **missed** |\n\nRecorded without a target:\n- KL3: 100,000 records and 300,000 index entries deleted in 4.2 and 3.8 s, 20.9 and 19.2 s scaled linearly to 500,000.\n  The harness alone on a real 500,000-record tenant took 26.6",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS15b.md) says:\n**KL5 is missed in the run and in the confirming run (longest save 743 and 768 ms, target 500), so `kpi:lifecycle`\nfails and the strict acceptance run exits 1.** Everything else of the step is done: both suites are in the list, both\nend within their timeouts, and the totals fit without the KL4 fallback.\n\n## Readings (`pnpm accept:run --only kpi:lifecycle,lifecycle:slow --strict`, 23 December 2026)\n\n| | Run 1 | Run 2 (confirming) | Target |\n|---|---|---|---|\n| KL5 longest save in the drop | **743 ms, missed** | **768 ms, missed** | 500 ms |\n| KL5 failed requests | 0 of 5,117 | 0 of 5,114 | 0 of at least 5,000 |\n| KL3 list p95 / longest transaction | 82.2 / 53.7 ms, met | 76.7 / 104.1 ms, met | 300 / 2,000 ms |\n| KL4 longest slice / memory | 13.3 s / 46.7 MB, met | 13.2 s / 100.7 MB, met | 15 s / 256 MB |\n| `kpi:lifecycle` wall time | 412.4 s, `fail` | 451.2 s, `fail` | 720 s |\n| `lifecycle:slow` wall time | 27.4 s, pass | 24.7 s, pass | 75 s |\n\nI ran it no third time, as the brief says. An earlier attempt measured nothing (exit 1 after 1.2 s): this machine had no\nK3 data set. I built it with `pnpm kpi:k3`. The miss agrees with the review of T11FS15ac (9 of 16 readings met).\nWhat is ",
     "log": null,
-    "at": "2026-12-23T00:47:28Z"
+    "at": "2026-12-23T15:36:10Z"
   },
   "taken_over_at": "2026-12-23T09:39:51Z"
 }
