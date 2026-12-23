@@ -6314,3 +6314,11 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TWS7S01: browser code in `packages/site` may import only relative paths and what `client-packages.json` names for its place, so neither zod nor a workspace entry of the pure part.
 - TWS7S02: the neutral blue without a `main` is `#2f5fb3`, the accent without one is `main` turned by 150 degrees of hue (a grey `main` gives the same grey), and greys take at most 0.16 of the saturation of `main`. The brief names none of the three.
 - TWS7S02: `text`, `muted` and `line` start at a fixed lightness and are moved by the same halving as `link` and `focus`, so no hue can push a grey under its limit. `link` and `focus` are `main` itself when it already holds.
+- TWS7S03: the check names a wrong shape of the document alone; with the right shape it names everything else at once, except that a section with an unknown part or a refused content is judged no further. The rules cannot read a document of an unknown shape.
+- TWS7S03: another `format` is refused alone (`bad_version`), a missing one is `missing`, as any other member.
+- TWS7S03: the accepted copy is also frozen to its depth, because the outcome of the brief says that nobody can change it afterwards.
+- TWS7S03: `contrast_low` stands at the colour in front (`design.colors.text`), once, also when it is weak on both grounds; `weakPairs` gives the pairs. `legal_page_missing`, `privacy_missing` and `front_page_missing` stand at `pages`, a missing language at the text plus the language, a picture without the member `alt` at `alt`.
+- TWS7S03: of the faults of a path one is named: reserved before invalid before duplicate. Every language of the site is reserved, the default one too, which has no prefix: so a change of the default language breaks no path.
+- TWS7S03: "empty" is white space, what Unicode calls default ignorable, the interlinear marks, the empty Braille pattern and the musical null note.
+- TWS7S03: `readAddress` also judges the address `URL` wrote, because `URL` undoes escapes in a host and leaves a quote there (`https://%22.example.com`). It wants both slashes after `https:` and refuses the backtick with the quotes.
+- TWS7S03: a page that only links to itself counts as not linked; the front page never does, because the name of the site leads there.

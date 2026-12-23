@@ -2,6 +2,14 @@
 // network, clock, randomness, `process` or `node:` module. Add each new name here by name, never
 // as a star export. The example sites are at `@erp/site/examples` and never exported here.
 
+export { readAddress, type SiteAddress } from './address.ts';
+export {
+  checkSite,
+  SITE_PROBLEM_CODES,
+  type SiteCheckOptions,
+  type SiteCheckResult,
+  type SiteProblem,
+} from './check/index.ts';
 export { contrast, designFrom, SITE_COLOR_PAIRS, weakPairs } from './colors.ts';
 export type {
   SiteColorRole,
