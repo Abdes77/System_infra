@@ -603,6 +603,35 @@ describe('the access token', () => {
     const box = await boxOf('google');
     expect(vendors.google.live.refresh.has(box.credential ?? '')).toBe(true);
     expect(box.accessToken === second).toBe(true);
+    // The token of before goes on standing behind the access token, for the cleaning of answers.
+    expect(box.madeWith === credential).toBe(true);
+  });
+
+  it('names the refresh token its access token was made with, also much later', async () => {
+    const first = await setCredential('google');
+    const p = newProcess();
+    const behind = async () => {
+      const madeFrom = new Set<string>();
+      tokenOf(await managerAccess('google', { ...p.options, madeFrom }));
+      return madeFrom;
+    };
+    const made = await behind();
+    const { credential: second = '' } = await boxOf('google');
+    expect(second !== first && made.size === 2 && made.has(first) && made.has(second)).toBe(true);
+    // Read from the box, by a process that did not make it.
+    const later = await behind();
+    expect(asked('google')).toBe(1);
+    expect(later.size === 2 && later.has(first) && later.has(second)).toBe(true);
+    // Only the last one: what stands two refreshes back made no token that is still in use.
+    p.clock.ms = T0 + 55 * MINUTE;
+    const third = await behind();
+    expect(asked('google')).toBe(2);
+    expect(third.has(first) || !third.has(second)).toBe(false);
+    // A vendor that keeps the refresh token leaves nothing beside it.
+    vendors.google.mode.rotate = false;
+    p.clock.ms = T0 + 110 * MINUTE;
+    expect((await behind()).size).toBe(1);
+    expect((await boxOf('google')).madeWith).toBeUndefined();
   });
 
   it('after a 401: a newer stored one is used, else one refresh is forced', async () => {

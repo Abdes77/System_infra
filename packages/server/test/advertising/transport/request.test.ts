@@ -125,6 +125,26 @@ describe('the address', () => {
     expect(refusal(download, {}, ['*.fakereports0001.blob.core.windows.net'])).toBe('host');
   });
 
+  it('sends a body as the JSON it was read as, and as nothing else', () => {
+    const { headers } = s.request;
+    const typed = (type?: string) => {
+      const { 'content-type': _, ...rest } = headers;
+      return refusal(s, { headers: type === undefined ? rest : { ...rest, 'Content-Type': type } });
+    };
+    for (const type of ['application/json', 'application/json; charset=utf-8', 'Application/JSON'])
+      expect(typed(type), type).toBe('');
+    for (const type of [
+      undefined,
+      'application/x-www-form-urlencoded',
+      'multipart/form-data; boundary=x',
+      'text/plain',
+      'application/json; charset=utf-16',
+      'application/json, application/x-www-form-urlencoded',
+      'application/jsonp',
+    ])
+      expect(typed(type), type).toBe('content type');
+  });
+
   it('has no query at Google', () => {
     expect(at(`https://googleads.googleapis.com${PATH}?$httpMethod=DELETE`)).toBe('query');
     expect(at(`https://googleads.googleapis.com${PATH}?`)).toBe('query');
@@ -174,7 +194,8 @@ describe('the placeholders', () => {
       for (const name of [...names, 'refreshToken', 'appSecret', 'constructor']) {
         const s = find(platform, 'getAccount');
         const url = s.request.url.split('?')[0];
-        const answer = refusal(s, { url, headers: { x: `{{secret:${name}}}` }, secrets: [name] });
+        const headers = { x: `{{secret:${name}}}`, 'content-type': 'application/json' };
+        const answer = refusal(s, { url, headers, secrets: [name] });
         const known = (has[platform] as string[]).includes(name);
         expect(answer, `${platform} ${name}`).toBe(
           known ? '' : 'a secret the platform does not have',
@@ -212,7 +233,7 @@ describe('the placeholders', () => {
     ])
       expect(to(path), path).toBe('a secret for this path');
     const bare = { url: 'https://www.linkedin.com/feed', headers: {}, secrets: [] };
-    expect(refusal(s, bare)).toBe('');
+    expect(refusal(s, { ...bare, method: 'GET', body: undefined })).toBe('');
   });
 
   it('do not stand in a body, as text or as bytes', () => {

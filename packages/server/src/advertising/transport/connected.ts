@@ -84,10 +84,14 @@ export async function closedFor(
   if (state === null || !needed.every((key) => state.features.includes(key)))
     return notSent('feature_off');
   if (!platformAvailable(platform).ok) return notSent('not_available');
-  if (stopped !== null && (await stopped(platform)) !== false)
-    return notSent('platform_stopped', LATER_MS);
-  return null;
+  return stopOf(platform);
 }
+
+/** The stop as it is now. */
+const stopOf = async (platform: AdsPlatform): Promise<NotSent | null> =>
+  stopped !== null && (await stopped(platform)) !== false
+    ? notSent('platform_stopped', LATER_MS)
+    : null;
 
 /**
  * The alarm of Q41.409 and one line with our own ids; a call of our manager has no account of ours
@@ -290,6 +294,10 @@ async function tryOnce(
     object: repeat ? null : changedObject(platform, request),
   });
   if (!slot.ok) return notSent('paced', slot.retryAfterMs);
+  // Again, right before it leaves: a refresh, a slot and a first try can take most of a minute, and
+  // a seal that staff put on meanwhile (a leaked credential) must hold this request too.
+  const stop = await stopOf(platform);
+  if (stop !== null) return stop;
 
   const policy: EgressPolicy = {
     hosts: call.hosts,

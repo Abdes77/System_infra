@@ -218,6 +218,8 @@ $fn$;
 -- stop), each the longer of the account's stop and the platform-wide one, and both streaks. A streak
 -- is answered after its stop has ended too, so the caller knows that there is one to clear.
 -- `p_platform_account` is the account of the platform-wide row; only tests pass their own.
+-- Each row is found by its whole key: with `account in (...)` and statistics from a time when the table
+-- was nearly empty, the planner used the platform alone and read every stop of it (50,000 of 50,000).
 create function platform_api.ads_hold_get(
   p_platform pg_catalog.text,
   p_account pg_catalog.text,
@@ -235,20 +237,17 @@ security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
   select greatest(0, pg_catalog.ceil(
-           extract(epoch from pg_catalog.max(h.until) - pg_catalog.statement_timestamp()) * 1000
+           extract(epoch from greatest(a.until, w.until) - pg_catalog.statement_timestamp()) * 1000
          ))::pg_catalog.int4,
          greatest(0, pg_catalog.ceil(
-           extract(epoch from pg_catalog.max(h.safety_until) - pg_catalog.statement_timestamp())
-             * 1000
+           extract(epoch from greatest(a.safety_until, w.safety_until)
+             - pg_catalog.statement_timestamp()) * 1000
          ))::pg_catalog.int4,
-         coalesce(
-           pg_catalog.max(h.streak) filter (where h.account = p_account), 0
-         )::pg_catalog.int2,
-         coalesce(
-           pg_catalog.max(h.streak) filter (where h.account = p_platform_account), 0
-         )::pg_catalog.int2
-    from platform.ads_holds h
-   where h.platform = p_platform and h.account in (p_account, p_platform_account)
+         coalesce(a.streak, 0)::pg_catalog.int2,
+         coalesce(w.streak, 0)::pg_catalog.int2
+    from (values (p_account, p_platform_account)) as k (account, platform_account)
+    left join platform.ads_holds a on a.platform = p_platform and a.account = k.account
+    left join platform.ads_holds w on w.platform = p_platform and w.account = k.platform_account
 $fn$;
 
 -- Writes a stop of the account (`*`: of the whole platform), counted from the database's now.

@@ -44,8 +44,12 @@ export const PLATFORMS: BuiltAdsPlatform[] = ['google', 'meta', 'microsoft', 'ti
 
 const tag = () => newId().replaceAll('-', '').slice(-10);
 
+/** A part that every marked value of this test file has: one search finds them all. */
+export const MARKED = randomBytes(6).toString('hex');
+
 /** A credential value with signs that every encoding writes differently. */
-export const mark = (kind: string): string => `${kind}-${randomBytes(9).toString('hex')}+/=~&"é`;
+export const mark = (kind: string): string =>
+  `${kind}-${MARKED}${randomBytes(9).toString('hex')}+/=~&"é`;
 
 export const reply = (status: number, body: unknown = {}, headers = {}): TestReply => ({
   status,

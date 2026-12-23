@@ -106,6 +106,17 @@ const within = (inner: string, outer: string): boolean =>
   inner === outer ||
   (outer.startsWith('*.') && inner.length >= outer.length && inner.endsWith(outer.slice(1)));
 
+/**
+ * The request as it is now, apart from the caller's objects: what was checked is what is sent, also
+ * when the caller's code changes its own object while a slot, a token or `owned` is waited for.
+ */
+export const copyOf = (request: WireRequest): WireRequest => ({
+  ...request,
+  headers: { ...request.headers },
+  secrets: [...request.secrets],
+  ...(request.body instanceof Uint8Array ? { body: request.body.slice() } : {}),
+});
+
 function refuse(text: string): never {
   throw new TypeError(`advertising request: ${text}`);
 }
@@ -137,10 +148,20 @@ export function checkRequest(
   if (!sizeOk(request.maxResponseBytes, MAX_RESPONSE_BYTES)) refuse('maxResponseBytes');
   const { body } = request;
   if (body === undefined) return;
+  if (!isUpload(at)) checkContentType(request);
   if (typeof body !== 'string' && !(body instanceof Uint8Array)) refuse('body');
   if (Buffer.byteLength(body) > (request.maxRequestBytes ?? DEFAULT_REQUEST_BYTES))
     refuse('body too large');
   if (bytesText(body).includes(PLACEHOLDER_START)) refuse('a placeholder in the body');
+}
+
+/**
+ * A body is read here as JSON, so it must go out as JSON: with the type of a form a platform would
+ * look for members inside the texts of the body, where nobody looked for ids.
+ */
+function checkContentType({ headers }: WireRequest): void {
+  const type = Object.entries(headers).find(([name]) => name.toLowerCase() === 'content-type');
+  if (!/^application\/json(?:; ?charset=utf-8)?$/i.test(type?.[1] ?? '')) refuse('content type');
 }
 
 function checkHeaders(platform: BuiltAdsPlatform, request: WireRequest): void {

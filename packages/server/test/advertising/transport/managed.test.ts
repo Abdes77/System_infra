@@ -238,7 +238,10 @@ describe('with a row of our manager', () => {
         const [managed, connected] = answers;
         // Our manager itself, and Google's list of an account without a manager.
         const foreign = platform === 'google' && s.manager !== MANAGERS.google;
-        if (s.account === MANAGERS[platform] || foreign)
+        // The TikTok accounts of our Business Center are those of every tenant.
+        const center =
+          s.request.url.includes('/identity/get/') && s.identities.includes(MANAGERS.tiktok);
+        if (s.account === MANAGERS[platform] || foreign || center)
           expect(managed, s.operation).toEqual(refused('wrong_account'));
         else expect(managed, `${s.operation} ${s.request.url}`).toEqual(connected);
         if (typeof managed === 'object' && managed.kind === 'lost') passed += 1;

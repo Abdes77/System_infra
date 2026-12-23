@@ -43,6 +43,11 @@ export interface Named {
   ids: readonly NamedId[];
   /** Something stands in the request that a platform might read and we cannot. */
   unreadable: boolean;
+  /**
+   * A member that says by its name that it holds an id, and that neither `MEMBERS` nor `PLAIN_IDS`
+   * knows: what it names is not among `ids`. `reach.ts` refuses it with our manager's credential.
+   */
+  strange: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -94,6 +99,19 @@ const MEMBERS: Readonly<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>
   }),
 };
 
+/** How a member says that it holds an id: `campaign_id`, `ids`, `AdGroupIds`, but not `bid` or `valid`. */
+const ID_NAME = /(?:^|_)ids?$|(?<=[a-z])Ids?$|^(?:id|ID)s?$/;
+/** The same at Microsoft, which reads a member in any letter case. */
+const ID_NAME_IN_ANY_CASE = /(?<!b|val|pa)ids?$/i;
+/** Ids that name nothing of anybody: a repeat's key, a click, a place, an interest. */
+const PLAIN_IDS: Readonly<Record<BuiltAdsPlatform, ReadonlySet<string>>> = {
+  google: new Set(['transactionid']),
+  meta: new Set(['event_id', 'interests.id']),
+  microsoft: new Set(['locationid', 'microsoftclickid']),
+  tiktok: new Set(['request_id', 'event_id', 'location_ids', 'interest_category_ids']),
+  linkedin: new Set(['eventid']),
+};
+
 /** The kinds of a LinkedIn URN that are no object of an account. */
 const URN_ROLES: ReadonlyMap<string, NamedRole> = members({
   account: 'sponsoredaccount',
@@ -107,7 +125,7 @@ const URN_CONSTANTS: ReadonlySet<string> = new Set(
 const GOOGLE_CONSTANTS: ReadonlySet<string> = new Set(['userinterests']);
 
 const HEADERS: Readonly<Partial<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>>> = {
-  google: members({ manager: 'login-customer-id' }),
+  google: members({ manager: 'login-customer-id', account: 'linked-customer-id' }),
   microsoft: members({ account: 'customeraccountid', manager: 'customerid' }),
 };
 
@@ -123,6 +141,7 @@ class Unreadable extends Error {}
 /** One look at one request. Any way in which it cannot be read ends it with `Unreadable`. */
 class Look {
   readonly ids: NamedId[] = [];
+  strange = false;
   private readonly platform: BuiltAdsPlatform;
   private place: NamedId['place'] = 'path';
   private path = '';
@@ -161,8 +180,9 @@ class Look {
     let before = '';
     for (const raw of path.split('/')) {
       const segment = decoded(raw);
-      // A second layer of encoding, or a sign that would split or end the segment at the far end.
-      if (/[%/\\\p{Cc}]/u.test(segment)) throw new Unreadable();
+      // A second layer of encoding, or a sign that would split or end the segment at the far end:
+      // Java servers cut a segment at `;`.
+      if (/[%/\\;\p{Cc}]/u.test(segment)) throw new Unreadable();
       this.readSegment(segment, before);
       before = segment.toLowerCase();
     }
@@ -182,11 +202,14 @@ class Look {
   }
 
   private readQuery(query: string | null): void {
+    // Some servers split members at `;` too. Every wire writes one as `%3B`.
+    if (query?.includes(';')) throw new Unreadable();
     for (const [rawName, rawValue] of queryMembers(query)) {
       const name = memberName(rawName);
       // `promoted_object[page_id]=1` hides its member in the brackets; no wire writes one.
       if (name === null || decoded(rawName).includes('[')) throw new Unreadable();
       const value = decoded(rawValue.replaceAll('+', ' '));
+      this.noteName(decoded(rawName).trim(), value, '');
       // A search word may begin like JSON; with a quoted member in it, it is JSON.
       if (/^\s*[[{]/.test(value) && (isJson(value) || value.includes('"')))
         this.walk(parsed(value), name, []);
@@ -247,8 +270,22 @@ class Look {
     const inside = name === '' ? above : [...above, name];
     for (const [member, inner] of entries) {
       if (this.platform === 'linkedin') this.readMemberName(member, name);
+      this.noteName(member, inner, name);
       this.walk(inner, lower(member), inside);
     }
+  }
+
+  private noteName(member: string, value: unknown, parent: string): void {
+    const name = lower(member);
+    const saysId =
+      ID_NAME.test(member) || (this.platform === 'microsoft' && ID_NAME_IN_ANY_CASE.test(member));
+    if (!saysId || MEMBERS[this.platform].has(name)) return;
+    const plain = PLAIN_IDS[this.platform];
+    if (plain.has(name) || plain.has(`${parent}.${name}`)) return;
+    // A URN says itself what it names (`readWhole`), and members of an object have their own names.
+    const holdsId = (one: unknown): boolean =>
+      one !== null && typeof one !== 'object' && !/^\s*urn[:%]/i.test(String(one));
+    if (Array.isArray(value) ? value.some(holdsId) : holdsId(value)) this.strange = true;
   }
 
   /** The members of LinkedIn's `entities` are the ids of a batch; others can be ids too. */
@@ -257,13 +294,18 @@ class Look {
     else if (parent === 'entities' || DIGITS.test(member)) this.add('object', member);
   }
 
-  /** A condition names its member as a value: Microsoft's `Predicates`, Meta's `filtering`. */
+  /**
+   * A condition names its member as a value: Microsoft's `Predicates`, Meta's `filtering`, TikTok's
+   * `filtering` of a report.
+   */
   private readCondition(entries: readonly [string, unknown][]): void {
-    const field = entries.find(([name]) => lower(name) === 'field')?.[1];
+    const field = entries.find(([name]) => /^field(?:_name)?$/.test(lower(name)))?.[1];
     if (typeof field !== 'string') return;
-    const values = entries.filter(([name]) => lower(name) === 'value').map(([, value]) => value);
+    const values = entries
+      .filter(([name]) => /^(?:filter_)?value$/.test(lower(name)))
+      .map(([, value]) => value);
     const name = lower(field);
-    if (this.platform === 'microsoft') {
+    if (this.platform === 'microsoft' || this.platform === 'tiktok') {
       for (const value of values) this.walk(value, name, []);
     } else if (this.platform === 'meta' && /(?:^|[._])ids?$/.test(name)) {
       const word = name.replaceAll('.', '_');
@@ -273,12 +315,25 @@ class Look {
   }
 
   private scalar(name: string, value: unknown, above: readonly string[]): void {
+    if (typeof value === 'string' && this.readInner(value, name, above)) return;
     if (typeof value === 'string' && this.readWhole(value, name)) return;
     const role = this.roleOf(name, value, above);
     if (role === undefined || value === null) return;
     if (typeof value === 'string') this.add(role, value);
     else if (Number.isSafeInteger(value)) this.add(role, String(value));
     else throw new Unreadable();
+  }
+
+  /**
+   * Meta and TikTok take an object also as its JSON text: `"promoted_object":"{\"page_id\":...}"`.
+   * A text of a person may begin like one; only what a parser reads counts.
+   */
+  private readInner(value: string, name: string, above: readonly string[]): boolean {
+    if (this.platform !== 'meta' && this.platform !== 'tiktok') return false;
+    if (!/^\s*[[{]/.test(value) || !isJson(value)) return false;
+    // Written in another way than ours it could hold a member twice.
+    if (value.includes('"')) this.walk(parsed(value), name, above);
+    return value.includes('"');
   }
 
   private roleOf(name: string, value: unknown, above: readonly string[]): NamedRole | undefined {
@@ -367,10 +422,10 @@ export function named(platform: BuiltAdsPlatform, request: WireRequest): Named {
   const look = new Look(platform);
   try {
     look.read(request);
-    return { ids: look.ids, unreadable: false };
+    return { ids: look.ids, unreadable: false, strange: look.strange };
   } catch {
     // `Unreadable`, or a nesting too deep to walk: both are a request nobody can vouch for.
-    return { ids: look.ids, unreadable: true };
+    return { ids: look.ids, unreadable: true, strange: true };
   }
 }
 

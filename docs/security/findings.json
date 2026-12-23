@@ -405,5 +405,16 @@
     "test": "packages/server/test/isolation/billing.test.ts (F-37: a trialing tenant whose plan sets no `email.external` is refused `trial_no_domain` by `emailDomains.add` and its external mail is held)",
     "step": "T06BS11",
     "closedBy": "packages/server/test/isolation/billing.test.ts"
+  },
+  {
+    "id": "F-38",
+    "title": "An answer to a tenant's own advertising connection is not cleaned of a refresh token that an earlier refresh replaced",
+    "severity": "low",
+    "boundary": "Secrets in logs and error reports",
+    "where": "packages/server/src/advertising/transport/connected.ts (readToken), packages/server/src/connectors/oauth/store.ts (storeTokens)",
+    "fix": "Not closed for a tenant's own connection: `storeTokens` seals the new pair of tokens over the old one, so once a platform has replaced a refresh token, later calls of the transport do not know the old one and cannot take it out of an answer that holds it. Within the call that refreshed, both are cleaned. For our manager's credential it is closed by TADHS16 (`madeWith` in the box of `platform.ads_managers`). To close it here too, keep the replaced token under a reserved name of `OAUTH_SECRET_NAMES` (connectors/registry.ts, which that step could not change) and give it to `madeFrom` in `readToken`.",
+    "test": "packages/server/test/advertising/transport/leak.test.ts (every other value of a call, at every door; our manager's replaced refresh token)",
+    "step": "accepted",
+    "reason": "low: a refresh token goes to the platform's token endpoint only, never to the API whose answer would have to hold it; the answer stays in our own code that reads it, in the tenant's own context, and names no other tenant's credential."
   }
 ]

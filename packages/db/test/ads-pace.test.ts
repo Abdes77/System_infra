@@ -769,6 +769,37 @@ describe('ads_hold_get, ads_hold_put and ads_hold_clear', () => {
     });
   });
 
+  it('ads_hold_get and ads_hold_clear find their rows by the whole key, also with old statistics', async () => {
+    const ROWS = 5000;
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        // The planner's figures are from a time when the table was nearly empty. The lock this takes is
+        // held for the few milliseconds until the rollback.
+        await c.query('truncate platform.ads_holds');
+        const mine = own('mine');
+        await c.query(`select platform_api.ads_hold_put('amazon', $1, 60000)`, [mine]);
+        await c.query('analyze platform.ads_holds');
+        await c.query(
+          `insert into platform.ads_holds (platform, account, until, safety_until)
+           select 'amazon', $1 || i, now(), now() from generate_series(1, ${ROWS}) i`,
+          [own('crowd')],
+        );
+        const [before] = await rowsRead(c, ['ads_holds']);
+        const [hold] = await c.query(`select * from platform_api.ads_hold_get('amazon', $1)`, [
+          mine,
+        ]);
+        expect(Number(hold?.normal_ms)).toBeGreaterThan(0);
+        expect([hold?.streak, hold?.platform_streak]).toEqual([1, 0]);
+        await c.query(`select platform_api.ads_hold_clear('amazon', $1)`, [mine]);
+        const [after] = await rowsRead(c, ['ads_holds']);
+        expect(Number(after) - Number(before)).toBeLessThan(10);
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  });
+
   it('refuses an empty account and one of more than 100 characters', async () => {
     expect(await failure(pa().ads_hold_put('meta', '', null))).toBe(CHECK);
     expect(await failure(pa().ads_hold_put('meta', 'a'.repeat(101), null))).toBe(CHECK);

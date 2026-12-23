@@ -4,10 +4,15 @@
 // `business{owned_ad_accounts}` from the tenant's own account up to our business and down to every
 // account below it. A tenant's own connection sees only what its owner may see; ours sees them all.
 //
-// So a managed account has a table per platform. At Meta and LinkedIn, and at Microsoft outside its
-// campaign service, it lists the paths of the wire, and a binding that needs a new one adds it here
-// after a look at what its answer can hold. Google, TikTok and Microsoft's campaign service hold
-// every call to the account it names, so there only the ways out we know are closed.
+// So a managed account has a list per platform of what it may ask, taken from the wires
+// (`packages/ads-wire-*`), their specs and `test/advertising/transport/requests.ts`: method and path,
+// and what of a request opens an answer further. What is not listed is refused. A binding that needs
+// more adds it here after a look at what its answer can hold.
+//
+// Two rules hold at every platform. Whatever the request names beside the account, the caller must
+// have vouched for: our credential may use an audience, a pixel or a video of every tenant, so the
+// platform does not refuse it beside another account. And a member or a header that nobody here
+// knows is refused, for nobody has looked at what it names.
 //
 // Runs after `checkRequest` and `checkAccount`: the ids are the row's, the request can be read, and a
 // JSON body is written as `JSON.stringify` writes it. Pure.
@@ -22,8 +27,6 @@ interface Asked {
   path: string;
   /** The query, names as the platform reads them, values decoded. */
   query: readonly (readonly [name: string, value: string])[];
-  /** Whether the caller gave `objects`; what the request names is then among them and owned. */
-  vouched: boolean;
 }
 
 type Json = Readonly<Record<string, unknown>>;
@@ -33,19 +36,75 @@ const jsonOf = ({ body }: WireRequest): Json => {
   return typeof value === 'object' && value !== null ? (value as Json) : {};
 };
 
+const paths = (text: string): ReadonlySet<string> => new Set(text.trim().split(/\s+/));
+
+/** The headers of the wires. One whose value is a placeholder holds our own credential. */
+const HEADERS: Readonly<Record<BuiltAdsPlatform, ReadonlySet<string>>> = {
+  google: paths('content-type login-customer-id'),
+  meta: paths('content-type x-client-idempotent-key'),
+  microsoft: paths('content-type customerid customeraccountid'),
+  tiktok: paths('content-type x-lead-region'),
+  linkedin: paths('content-type linkedin-version x-restli-protocol-version x-restli-method'),
+};
+const isKnownHeader = (platform: BuiltAdsPlatform, [name, value]: [string, string]): boolean =>
+  HEADERS[platform].has(name.toLowerCase()) || /^(?:Bearer )?\{\{secret:[A-Za-z]+\}\}$/.test(value);
+
+/** What stands behind `/v26/customers/<id>`. */
+const GOOGLE_CHANGES = paths(`/googleAds:mutate /adGroupCriteria:mutate /campaignCriteria:mutate
+  /assets:mutate /conversionActions:mutate /accountBudgetProposals:mutate`);
+const GOOGLE_OPERATIONS =
+  paths(`campaignBudgetOperation campaignOperation campaignCriterionOperation
+  campaignAssetOperation adGroupOperation adGroupCriterionOperation adGroupAdOperation
+  adGroupAssetOperation assetOperation assetGroupOperation assetGroupAssetOperation
+  conversionActionOperation`);
+/** The tables a search may be about. */
+const GOOGLE_TABLES = paths(`customer campaign ad_group ad_group_ad asset_group keyword_view
+  search_term_view geo_target_constant user_interest account_budget asset conversion_action
+  lead_form_submission_data`);
+/** The tables a field may come from: also those that belong to a row of the first. */
+const GOOGLE_FIELDS = new Set([
+  ...GOOGLE_TABLES,
+  ...paths('metrics segments campaign_budget ad_group_criterion'),
+]);
+
 /**
- * Google: changes and searches inside the customer of the address, and the upload of results. The
- * tables of the hierarchy are left out: below a manager account they list its customers. A GET
- * such as `paymentsAccounts` answers for the managers above the customer.
+ * A search in the form the wire writes: names only between `SELECT` and `FROM`, one table, and every
+ * field of a table listed. Left out are the tables of the hierarchy (`customer_client`,
+ * `customer_manager_link`), which list the customers of a manager, those of users and of payments,
+ * and every table nobody has looked at. Texts in quotes are values and are passed over.
+ */
+function isGoogleSearch(query: unknown): boolean {
+  if (typeof query !== 'string') return false;
+  const bare = query.replace(/'(?:[^'\\]|\\.)*'/gs, '?');
+  const [, table = '', rest = ''] =
+    /^SELECT [a-z0-9_., ]+ FROM ([a-z_]+)( (?:WHERE|ORDER BY|LIMIT) [^'"`\\]+)?$/.exec(bare) ?? [];
+  if (!GOOGLE_TABLES.has(table) || /\b(?:SELECT|FROM)\b/i.test(rest)) return false;
+  // `ad.` of `ad_group_ad.ad.id` has a dot before it: a part of a field whose table is checked.
+  const tables = bare.match(/(?<![A-Za-z0-9_.])[A-Za-z0-9_]+(?=\s*\.)/g) ?? [];
+  return tables.every((name) => GOOGLE_FIELDS.has(name));
+}
+
+/**
+ * Google: the changes and searches of the wire inside the customer of the address, and the upload of
+ * results. A GET such as `paymentsAccounts` answers for the managers above the customer.
  */
 function google({ request, host, path }: Asked): boolean {
   if (request.method !== 'POST') return false;
   if (host === 'datamanager.googleapis.com') return path === '/v1/events:ingest';
-  if (!/^\/v26\/customers\/\d+[/:]/.test(path)) return false;
-  const { query } = jsonOf(request);
-  return query === undefined
-    ? !/googleAds:search/i.test(path)
-    : typeof query === 'string' && !/customer_(?:client|manager)/i.test(query);
+  const [, tail = ''] = /^\/v26\/customers\/\d+(\/.+)$/.exec(path) ?? [];
+  const body = jsonOf(request);
+  if (tail === '/googleAds:search')
+    return (
+      isGoogleSearch(body.query) &&
+      Object.keys(body).every((name) => name === 'query' || name === 'pageToken')
+    );
+  if (!GOOGLE_CHANGES.has(tail)) return false;
+  if (tail !== '/googleAds:mutate') return true;
+  const { mutateOperations: operations } = body;
+  return (
+    Array.isArray(operations) &&
+    operations.every((one) => Object.keys(Object(one)).every((name) => GOOGLE_OPERATIONS.has(name)))
+  );
 }
 
 const META_PATH =
@@ -65,6 +124,12 @@ function meta({ request, path, query }: Asked): boolean {
   if (!META_PATH.test(path)) return false;
   // `/?id=<number>` reads another object than the path names; `ids` has been compared.
   if (query.some(([name]) => name === 'id')) return false;
+  // Places and interests: other kinds of search are about people, Pages and accounts.
+  if (path === '/v27.0/search') {
+    const types = query.filter(([name]) => name === 'type');
+    if (types.length !== 1 || !/^ad(?:geolocation|interest)$/.test(types[0]?.[1] ?? ''))
+      return false;
+  }
   const inBody = Object.entries(jsonOf(request)).map(([name, value]) => [memberName(name), value]);
   return [...query, ...inBody].every(([name, value]) => {
     if (name !== 'fields') return true;
@@ -74,14 +139,25 @@ function meta({ request, path, query }: Asked): boolean {
   });
 }
 
+/** The calls of the campaign service, below `/CampaignManagement/v13/`. */
+const MICROSOFT_CALLS: Readonly<Record<string, ReadonlySet<string>>> = {
+  POST: paths(`Campaigns AdGroups Ads Keywords EntityNegativeKeywords CampaignCriterions
+    AdExtensions AdExtensionsAssociations/Set Media ConversionGoals OfflineConversions/Apply
+    Campaigns/QueryByAccountId Campaigns/QueryByIds AdGroups/QueryByCampaignId AdGroups/QueryByIds
+    Ads/QueryByAdGroupId Ads/QueryByIds Keywords/QueryByAdGroupId Keywords/QueryByIds
+    CampaignCriterions/QueryByIds ConversionGoals/QueryByIds GeoLocationsFileUrl/Query`),
+  PUT: paths('Campaigns AdGroups Ads Keywords CampaignCriterions'),
+  DELETE: paths('Campaigns AdGroups Ads Keywords'),
+};
+
 /**
- * Microsoft: Customer Management answers for our user, whatever account the headers name, so only
- * the read of one named account is left there. A report names its account itself: without one it
- * is about whatever the user may see. A finished one is fetched by its id alone, so the caller must
- * have vouched for it.
+ * Microsoft: a call is about the account of its header, so the header must be there. Customer
+ * Management answers for our user, whatever account the headers name, so only the read of one named
+ * account is left there. A report names its account itself: without one it is about whatever the
+ * user may see. A finished one is fetched by its id alone; the caller has vouched for it.
  */
-function microsoft({ request, host, path, vouched }: Asked): boolean {
-  if (host.startsWith('campaign.')) return true;
+function microsoft({ request, host, path, query }: Asked): boolean {
+  if (query.length > 0) return false;
   const body = jsonOf(request);
   const filled = (id: unknown): boolean => typeof id === 'string' || typeof id === 'number';
   if (host.startsWith('clientcenter.'))
@@ -90,23 +166,73 @@ function microsoft({ request, host, path, vouched }: Asked): boolean {
       path === '/CustomerManagement/v13/Account/Query' &&
       filled(body.AccountId)
     );
-  if (path === '/Reporting/v13/GenerateReport/Poll') return vouched;
+  if (!Object.keys(request.headers).some((name) => name.toLowerCase() === 'customeraccountid'))
+    return false;
+  if (host.startsWith('campaign.')) {
+    const [, call = ''] = /^\/CampaignManagement\/v13\/(.+)$/.exec(path) ?? [];
+    return MICROSOFT_CALLS[request.method]?.has(call) === true;
+  }
+  if (request.method !== 'POST') return false;
+  if (path === '/Reporting/v13/GenerateReport/Poll') return true;
   if (path !== '/Reporting/v13/GenerateReport/Submit') return false;
   const { Scope } = Object(body.ReportRequest) as { Scope?: unknown };
   const { AccountIds: ids } = Object(Scope) as { AccountIds?: unknown };
   return Array.isArray(ids) && ids.length > 0 && ids.every(filled);
 }
 
+/** The calls below `/open_api/v1.3/`; none of a Business Center, of our app or of our user. */
+const TIKTOK_CALLS: Readonly<Record<string, ReadonlySet<string>>> = {
+  GET: paths(`advertiser/info/ identity/get/ campaign/get/ adgroup/get/ ad/get/
+    smart_plus/campaign/get/ smart_plus/adgroup/get/ smart_plus/ad/get/ targeting/search/
+    report/integrated/get/ file/video/ad/info/ page/get/ page/lead/task/download/ crm/list/
+    offline/get/`),
+  POST: paths(`tool/targeting/search/ smart_plus/campaign/create/ smart_plus/adgroup/create/
+    smart_plus/ad/create/ smart_plus/campaign/status/update/ smart_plus/adgroup/status/update/
+    smart_plus/ad/status/update/ smart_plus/campaign/update/ smart_plus/adgroup/update/
+    smart_plus/adgroup/budget/update/ file/image/ad/upload/ file/video/ad/upload/ page/lead/task/
+    crm/create/ event/track/`),
+};
+
 /**
- * TikTok: nothing in the name of our Business Center (`report_type=BC` and the catalogs of a center
- * cover every advertiser in it), and no list of who has allowed our app.
+ * TikTok: nothing in the name of our Business Center. `report_type=BC` and the catalogs of a center
+ * cover every advertiser in it, and `/identity/get/` with a center lists the TikTok accounts of that
+ * center, which every tenant may have linked there. An ad may use one of them: it names the identity
+ * beside the center, so the caller has vouched for it.
  */
-const tiktok = ({ request, path }: Asked): boolean =>
-  /^\/open_api\/v1\.3\/(?!(?:bc|oauth2|user)\/)[a-z0-9_]+\//.test(path) &&
-  !named('tiktok', request).ids.some(({ role }) => role === 'manager');
+function tiktok({ request, path, query }: Asked): boolean {
+  const [, call = ''] = /^\/open_api\/v1\.3\/(.+)$/.exec(path) ?? [];
+  if (TIKTOK_CALLS[request.method]?.has(call) !== true) return false;
+  if (named('tiktok', request).ids.some(({ role }) => role === 'manager')) return false;
+  if (request.method === 'POST') return query.length === 0;
+  if (request.body !== undefined) return false;
+  const only = (member: string, values: RegExp): boolean =>
+    query.every(([name, value]) => name !== member || values.test(value));
+  if (call === 'identity/get/')
+    return (
+      query.some(([name]) => name === 'identity_type') &&
+      only('identity_type', /^(?:TT_USER|CUSTOMIZED_USER)$/) &&
+      only('identity_authorized_bc_id', /^$/)
+    );
+  return only('report_type', /^BASIC$/);
+}
 
 const LINKEDIN_PATH =
   /^\/rest\/(?:adAccounts\/\d+(?:\/(?:adCampaignGroups|adCampaigns|creatives)(?:\/[^/]+)?)?|adAnalytics|adTargetingEntities|conversionEvents|conversions|images|leadFormResponses|leadForms)$/;
+
+/** The words of LinkedIn's targeting that are the same for everybody. */
+const LINKEDIN_FACET =
+  /^urn:li:adTargetingFacet:(?:locations|interests|industries|jobFunctions|seniorities|staffCountRanges)$/;
+
+/** One facet of those words: `audienceMatchingSegments` would list the audiences our member sees. */
+function isLinkedinWords(query: Asked['query']): boolean {
+  const of = (member: string) => query.filter(([name]) => name === member).map(([, v]) => v);
+  const [facet = '', ...more] = of('facet');
+  return (
+    more.length === 0 &&
+    LINKEDIN_FACET.test(facet) &&
+    of('q').every((finder) => finder === 'typeahead' || finder === 'adTargetingFacet')
+  );
+}
 
 /**
  * LinkedIn: the paths of its wire, so none that lists by our signed-in member (`adAccountUsers`,
@@ -114,6 +240,7 @@ const LINKEDIN_PATH =
  */
 const linkedin = ({ path, query }: Asked): boolean =>
   LINKEDIN_PATH.test(path) &&
+  (path !== '/rest/adTargetingEntities' || isLinkedinWords(query)) &&
   query.every(
     ([name, value]) =>
       name !== 'projection' &&
@@ -145,11 +272,16 @@ export function staysInAccount(
   // A download goes out without a credential; an upload address is LinkedIn's own, for one picture.
   if (isDownloadHost(platform, host) || host === 'www.linkedin.com') return true;
   try {
+    const { ids, strange } = named(platform, request);
+    if (strange) return false;
+    if (!vouched && ids.some(({ role }) => role === 'object' || role === 'identity')) return false;
+    if (!Object.entries(request.headers).every((header) => isKnownHeader(platform, header)))
+      return false;
     const query = queryMembers(at.query).map(
       ([name, value]) =>
         [memberName(name) ?? '', decodeURIComponent(value.replaceAll('+', ' '))] as const,
     );
-    return TABLE[platform]({ request, host, path, query, vouched });
+    return TABLE[platform]({ request, host, path, query });
   } catch {
     return false;
   }

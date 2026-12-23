@@ -11,7 +11,7 @@ import { checkAccount } from './accounts.ts';
 import { closedFor, connectionSource, sendThrough } from './connected.ts';
 import type { SendAnswer } from './index.ts';
 import { ADS_PLATFORMS, type BuiltAdsPlatform } from './platforms.ts';
-import { checkRequest } from './request.ts';
+import { checkRequest, copyOf } from './request.ts';
 import type { AdsPlatform, WireRequest } from './wire-types.ts';
 
 /**
@@ -27,7 +27,8 @@ export async function sendDiscovery(input: {
   hosts: readonly string[];
   request: WireRequest;
 }): Promise<SendAnswer> {
-  const { db, actor, connectionId, hosts, request } = input;
+  const { db, actor, connectionId, hosts } = input;
+  const request = copyOf(input.request);
   const closed = await closedFor(db.tenantId, input.platform, 'connected');
   if (closed !== null) return closed;
   // `closedFor` lets only a platform that is built pass.

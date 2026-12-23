@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import net from 'node:net';
 import type { AdsPaceTake } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressErrorCode, type EgressPolicy } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
@@ -282,7 +283,8 @@ describe('line 3: the platform', () => {
     expect(await send('meta', { priority: 'safety' })).toEqual(later);
     nothingSent();
     expect((await send('google')).kind).toBe('answered');
-    expect(check.mock.calls).toEqual([['meta'], ['meta'], ['meta'], ['google']]);
+    // Asked again right before a request leaves.
+    expect(check.mock.calls).toEqual([['meta'], ['meta'], ['meta'], ['google'], ['google']]);
     registerPlatformStop(null);
     expect((await send('meta')).kind).toBe('answered');
   });
@@ -293,6 +295,27 @@ describe('line 3: the platform', () => {
     registerPlatformStop(() => Promise.reject(new Error('the register is down')));
     await expect(send('meta')).rejects.toThrow('the register is down');
     nothingSent();
+  });
+});
+
+describe('a workspace that is unpaid or closed', () => {
+  it('is no line of the door: a pause must still leave (TADS stops what spends)', async () => {
+    const states: [string, string][] = [
+      [
+        'unpaid for a year',
+        `insert into platform.tenant_billing (tenant_id, past_due_since)
+         values ($1::uuid, now() - interval '1 year')
+         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+      ],
+      ['closed', `update platform.tenants set status = 'closed' where id = $1::uuid`],
+    ];
+    for (const [what, change] of states) {
+      const own2 = await adsTenant();
+      const { connectionId } = await signIn(own2, 'meta');
+      await withConn('migrator', 'platform', (c) => c.query(change, [own2.tenantId]));
+      const input = inputFor(own2, rowOf('meta', connectionId), { priority: 'safety' });
+      expect((await sendWire(input)).kind, what).toBe('answered');
+    }
   });
 });
 

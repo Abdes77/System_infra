@@ -1,9 +1,11 @@
 // How far a request under our manager may reach (`reach.ts`): everything the wires send for an
 // account stays inside it, and every way from it to our business, our manager or our signed-in
 // user is refused, although the request names no id but the own one.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { fixtureFiles } from '../../../../ads-wire-meta/test/fixture-files.ts';
-import { checkAccount } from '../../../src/advertising/transport/accounts.ts';
+import { checkAccount, named } from '../../../src/advertising/transport/accounts.ts';
 import type { BuiltAdsPlatform } from '../../../src/advertising/transport/platforms.ts';
 import { staysInAccount } from '../../../src/advertising/transport/reach.ts';
 import type { WireRequest } from '../../../src/advertising/transport/wire-types.ts';
@@ -27,6 +29,44 @@ function refusedHere(platform: BuiltAdsPlatform, request: WireRequest): void {
   expect(staysInAccount(platform, request, true)).toBe(false);
 }
 
+const PACKAGES = fileURLToPath(new URL('../../../../', import.meta.url));
+
+/** A tenant's discovery, the calls of our own manager, and notifications: none is for a managed row. */
+const NOT_FOR_A_ROW =
+  /^(?:manager\.|(?:listAccounts|listIdentities|createAccount|findAccounts|requestIdentity|identityState|leadHook)\/)/;
+/**
+ * Two requests of the wires that a managed row may not send. Microsoft's asks for our user, and only
+ * stands for a refusal of the wire itself; LinkedIn's would list the audiences of every tenant.
+ */
+const REFUSED = ['microsoft findTargets/build.json', 'linkedin findTargets/build-audience.json'];
+
+/**
+ * Every request the fixtures of a wire say it builds, by file name. A wire that is not on this
+ * branch yet has none: its fixtures are proven here as soon as it is.
+ */
+function built(platform: BuiltAdsPlatform): [string, WireRequest][] {
+  const root = join(PACKAGES, `ads-wire-${platform}`, 'test', 'fixtures');
+  if (!existsSync(root)) return [];
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' });
+  return files.sort().flatMap((file): [string, WireRequest][] => {
+    if (!/\/build[^/]*\.json$/.test(file) || NOT_FOR_A_ROW.test(file)) return [];
+    const { request } = JSON.parse(readFileSync(join(root, file), 'utf8'));
+    // The wires write a body and a query as JSON values, each in its own way.
+    const { json, body = json, query = {}, ...rest } = request;
+    const members = Object.entries(query).map(
+      ([name, v]) =>
+        `${name}=${encodeURIComponent(typeof v === 'object' ? JSON.stringify(v) : String(v))}`,
+    );
+    const url = members.length === 0 ? request.url : `${request.url}?${members.join('&')}`;
+    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    return [[file, { headers: {}, ...rest, url, ...(body ? { body: text } : {}) }]];
+  });
+}
+
+/** Our Business Center's own list of TikTok accounts: right for a tenant's center only. */
+const listsCenter = ({ url }: WireRequest): boolean =>
+  url.includes('/identity/get/') && url.includes('identity_authorized_bc_id=');
+
 describe('what the wires send stays in the account', () => {
   it.each(PLATFORMS)('%s: every sample the account check takes', (platform) => {
     let taken = 0;
@@ -43,28 +83,69 @@ describe('what the wires send stays in the account', () => {
       if (!answer.ok) continue;
       taken += 1;
       expect(staysInAccount(platform, s.request, true), `${s.operation} ${s.request.url}`).toBe(
-        true,
+        !listsCenter(s.request),
       );
     }
     expect(taken).toBeGreaterThan(20);
   });
 
-  it('Meta: every request the wire really builds for an account', () => {
-    // Discovery with a tenant's own sign-in, and the calls of our own business.
-    const others =
-      /^(?:listAccounts|listIdentities|createAccount|findAccounts|requestIdentity|identityState)\//;
-    const built = fixtureFiles<{ request: WireRequest }>('build').filter(
-      ([file]) => !others.test(file),
-    );
-    expect(built.length).toBeGreaterThan(50);
-    for (const [file, { request }] of built) {
-      const body =
-        request.body === undefined || typeof request.body === 'string'
-          ? request.body
-          : JSON.stringify(request.body);
-      const sent = { ...request, ...(body === undefined ? {} : { body }) };
-      expect(staysInAccount('meta', sent, true), file).toBe(true);
+  it.each(PLATFORMS)('%s: every request its wire really builds for an account', (platform) => {
+    const requests = built(platform);
+    if (platform === 'meta') expect(requests.length).toBeGreaterThan(50);
+    for (const [file, request] of requests) {
+      const known = !REFUSED.includes(`${platform} ${file}`);
+      expect(named(platform, request).strange, file).toBe(false);
+      expect(staysInAccount(platform, request, true), file).toBe(known);
     }
+  });
+});
+
+describe('at every platform', () => {
+  it.each(PLATFORMS)('%s: what stands beside the account must be vouched for', (platform) => {
+    let seen = 0;
+    for (const s of SAMPLES[platform]) {
+      if (s.kind === 'manager' || s.objects.length + s.identities.length === 0) continue;
+      if (listsCenter(s.request) || s.kind === 'upload') continue;
+      seen += 1;
+      expect(staysInAccount(platform, s.request, true), s.request.url).toBe(true);
+      expect(staysInAccount(platform, s.request, false), s.request.url).toBe(false);
+    }
+    expect(seen).toBeGreaterThan(8);
+  });
+
+  it.each(PLATFORMS)('%s: a header that no wire sends', (platform) => {
+    const { request } = READS[platform];
+    expect(staysInAccount(platform, request, true)).toBe(true);
+    for (const name of ['x-goog-user-project', 'cookie', 'X-Forwarded-Host', 'authorization'])
+      refusedHere(platform, { ...request, headers: { ...request.headers, [name]: 'other' } });
+  });
+
+  it.each<[BuiltAdsPlatform, string, object]>([
+    ['google', '/customers/1234567890/assets:mutate', { sharedSetId: '55555' }],
+    ['meta', 'act_2345678901/ads', { product_set_id: '55555' }],
+    ['meta', 'act_2345678901/adsets', { targeting: { custom_audiences: [{ id: '55555' }] } }],
+    ['microsoft', 'Campaigns', { AccountId: '3456789012', SharedListIds: ['55555'] }],
+    ['tiktok', 'smart_plus/ad/create/', { advertiser_id: '4567890123', library_id: '55555' }],
+    ['linkedin', 'adAccounts/567890123/adCampaigns', { audienceId: 55555 }],
+  ])('%s: a member that holds an id nobody here knows, %s %j', (platform, path, body) => {
+    const root = {
+      google: 'https://googleads.googleapis.com/v26',
+      meta: 'https://graph.facebook.com/v27.0/',
+      microsoft: 'https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/',
+      tiktok: 'https://business-api.tiktok.com/open_api/v1.3/',
+      linkedin: 'https://api.linkedin.com/rest/',
+    }[platform];
+    const { headers } = READS[platform].request;
+    const request = (inside: object): WireRequest =>
+      changed(platform, {
+        method: 'POST',
+        url: `${root}${path}`,
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify(inside),
+      });
+    refusedHere(platform, request(body));
+    const { advertiser_id, AccountId } = body as Record<string, unknown>;
+    expect(staysInAccount(platform, request({ advertiser_id, AccountId }), true)).toBe(true);
   });
 });
 
@@ -113,6 +194,21 @@ describe('Meta', () => {
     refusedHere('meta', changed('meta', { url }));
   });
 
+  it.each([
+    'search?type=user&q=Ann',
+    'search?type=adaccount&q=shop',
+    'search?type=adinterest&type=page&q=shop',
+    'search?q=shop',
+  ])('a search for something else than places and interests: %s', (tail) => {
+    const request = changed('meta', at(tail));
+    const row = { externalId: '2345678901', parentExternalId: null };
+    const objects = { ids: [], owned: true };
+    expect(checkAccount({ platform: 'meta', request, row, accountOf: null, objects }).ok).toBe(
+      true,
+    );
+    expect(staysInAccount('meta', request, true)).toBe(false);
+  });
+
   it('fields in the body of a change', () => {
     const post = (body: object) =>
       changed('meta', {
@@ -147,6 +243,21 @@ describe('Google', () => {
     'SELECT customer_client.id, customer.id FROM CUSTOMER_CLIENT',
     'SELECT customer_client_link.client_customer FROM customer_client_link',
     'SELECT customer_manager_link.manager_customer FROM customer_manager_link',
+    // Tables nobody has looked at, also as a field beside a known table.
+    'SELECT customer_user_access.email_address FROM customer_user_access',
+    'SELECT payments_account.name FROM payments_account',
+    'SELECT campaign.id, customer_client.id FROM campaign',
+    'SELECT campaign.id FROM campaign WHERE customer_client.id = 1',
+    'SELECT campaign.id, customer_client .id FROM campaign',
+    "SELECT campaign.id FROM campaign WHERE campaign.name = 'x' AND customer_client.id = 1",
+    "SELECT campaign.id FROM campaign WHERE campaign.name = 'it\\'s' AND customer_client.id = 1",
+    // A text that never ends could hide the rest.
+    "SELECT campaign.id FROM campaign WHERE campaign.name = 'x",
+    'SELECT campaign.id FROM campaign WHERE campaign.name = "x" AND customer_client.id = 1',
+    'SELECT campaign.id FROM campaign FROM customer_client',
+    ' SELECT campaign.id FROM campaign',
+    'select campaign.id from campaign',
+    '',
   ])('%s', (query) => {
     for (const tail of ['search', 'searchStream'])
       refusedHere(
@@ -179,6 +290,36 @@ describe('Google', () => {
     );
   });
 
+  it('a text that holds a table’s name is no table', () => {
+    const query =
+      "SELECT campaign.id FROM campaign WHERE campaign.name = 'customer_client.id, it\\'s' LIMIT 1";
+    const request = changed('google', { body: JSON.stringify({ query }) });
+    expect(staysInAccount('google', request, true)).toBe(true);
+  });
+
+  it.each([
+    ['the links to managers', `${customer}/customerManagerLinks:mutate`, { operations: [] }],
+    ['the link moved', `${customer}/customerManagerLinks:moveManagerLink`, {}],
+    ['the people of the account', `${customer}/customerUserAccessInvitations:mutate`, {}],
+    ['a payment of our manager', `${customer}/billingSetups:mutate`, {}],
+    ['the customer itself', customer, {}],
+    ['an unknown call', `${customer}/googleAds:somethingNew`, {}],
+    ['a known call further down', `${customer}/x/googleAds:mutate`, {}],
+    [
+      'an unknown change',
+      `${customer}/googleAds:mutate`,
+      { mutateOperations: [{ newOperation: {} }] },
+    ],
+    ['changes that are no list', `${customer}/googleAds:mutate`, { mutateOperations: {} }],
+    [
+      'a further member of a search',
+      `${customer}/googleAds:search`,
+      { query: 'SELECT campaign.id FROM campaign', searchSettings: {} },
+    ],
+  ])('%s', (_, url, body) =>
+    refusedHere('google', changed('google', { url, body: JSON.stringify(body) })),
+  );
+
   it('a name that holds the word is no table', () => {
     const body = JSON.stringify({ operations: [{ create: { name: 'customer_client' } }] });
     const request = changed('google', { url: `${customer}/assets:mutate`, body });
@@ -188,6 +329,7 @@ describe('Google', () => {
 
 describe('Microsoft', () => {
   const client = 'https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13';
+  const campaign = 'https://campaign.api.bingads.microsoft.com/CampaignManagement/v13';
   const report = 'https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport';
   const own = { AccountId: '3456789012' };
   it.each([
@@ -206,9 +348,21 @@ describe('Microsoft', () => {
     ['an empty scope', `${report}/Submit`, { ReportRequest: { Scope: { AccountIds: [] } } }],
     ['no scope', `${report}/Submit`, {}],
     ['another call of reports', `${report}/List`, {}],
+    ['the accounts of a shared list', `${campaign}/SharedEntities/Query`, {}],
+    ['an unknown call of campaigns', `${campaign}/AccountProperties/Query`, own],
+    ['another version', campaign.replace('v13', 'v14').concat('/Campaigns/QueryByIds'), own],
+    ['a query beside the body', `${campaign}/Campaigns/QueryByAccountId?x=1`, own],
   ])('%s', (_, url, body) =>
     refusedHere('microsoft', changed('microsoft', { url, body: JSON.stringify(body) })),
   );
+
+  it('a call without the account in its header, or with a method nobody sends', () => {
+    const { headers, ...rest } = READS.microsoft.request;
+    const { customeraccountid: _, ...others } = headers;
+    refusedHere('microsoft', { ...rest, headers: others });
+    refusedHere('microsoft', changed('microsoft', { method: 'PATCH' }));
+    refusedHere('microsoft', changed('microsoft', { method: 'DELETE' }));
+  });
 
   it('a report by its id needs the caller’s word that it is the account’s', () => {
     const body = '{"ReportRequestId":"of-another-tenant"}';
@@ -232,7 +386,38 @@ describe('TikTok', () => {
     ['who allowed our app', `/v1.3/oauth2/advertiser/get/?${own}`],
     ['our user', `/v1.3/user/info/?${own}`],
     ['another version', `/v1.2/campaign/get/?${own}`],
+    ['an unknown list', `/v1.3/pixel/list/?${own}`],
+    ['the audiences', `/v1.3/dmp/custom_audience/list/?${own}`],
+    ['a known path without its slash', `/v1.3/campaign/get?${own}`],
+    ['a known path in capitals', `/v1.3/Campaign/get/?${own}`],
+    [
+      'the report of our center, without its id',
+      `/v1.3/report/integrated/get/?${own}&report_type=BC`,
+    ],
+    [
+      'the report type twice',
+      `/v1.3/report/integrated/get/?${own}&report_type=BASIC&report_type=BC`,
+    ],
+    ['identities without a type', `/v1.3/identity/get/?${own}`],
+    ['identities of single posts', `/v1.3/identity/get/?${own}&identity_type=AUTH_CODE`],
+    ['identities of centers', `/v1.3/identity/get/?${own}&identity_type=BC_AUTH_TT`],
+    ['a change by GET', `/v1.3/smart_plus/campaign/update/?${own}`],
   ])('%s', (_, tail) => refusedHere('tiktok', changed('tiktok', { url: `${api}${tail}` })));
+
+  it('the TikTok accounts of our center, for whoever asks: they are those of every tenant', () => {
+    const center = '99999';
+    const row = { externalId: '4567890123', parentExternalId: center };
+    const objects = { ids: [center], owned: true };
+    for (const type of ['BC_AUTH_TT', 'TT_USER']) {
+      const url = `${api}/v1.3/identity/get/?${own}&identity_type=${type}&identity_authorized_bc_id=${center}`;
+      const request = changed('tiktok', { url });
+      const check = { platform: 'tiktok', request, row, accountOf: null, objects } as const;
+      expect(checkAccount(check).ok).toBe(true);
+      expect(staysInAccount('tiktok', request, true)).toBe(false);
+    }
+    const url = `${api}/v1.3/identity/get/?${own}&identity_type=CUSTOMIZED_USER`;
+    expect(staysInAccount('tiktok', changed('tiktok', { url }), true)).toBe(true);
+  });
 });
 
 describe('LinkedIn', () => {
@@ -245,5 +430,14 @@ describe('LinkedIn', () => {
     ['a projection', '/rest/adAccounts/567890123?projection=(id,reference~(name))'],
     ['a decoration', '/rest/adAccounts/567890123?decoration=(reference~)'],
     ['a decorated field', '/rest/adAccounts/567890123?fields=id,reference~(name)'],
+    [
+      'the audiences our member sees',
+      `/rest/adTargetingEntities?q=typeahead&facet=urn%3Ali%3AadTargetingFacet%3AaudienceMatchingSegments&query=x&account=${own}`,
+    ],
+    ['words of no facet', `/rest/adTargetingEntities?q=typeahead&query=x&account=${own}`],
+    [
+      'words of two facets',
+      `/rest/adTargetingEntities?q=typeahead&facet=urn%3Ali%3AadTargetingFacet%3Alocations&facet=urn%3Ali%3AadTargetingFacet%3AdynamicSegments&account=${own}`,
+    ],
   ])('%s', (_, tail) => refusedHere('linkedin', changed('linkedin', { url: `${api}${tail}` })));
 });

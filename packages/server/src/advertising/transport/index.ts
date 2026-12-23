@@ -25,7 +25,7 @@ import { managedSource } from './managed.ts';
 import { isPageId, sendAsPage } from './page.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import { staysInAccount } from './reach.ts';
-import { checkRequest } from './request.ts';
+import { checkRequest, copyOf } from './request.ts';
 import type { AdsPlatform, WireRequest, WireResponse } from './wire-types.ts';
 
 export { registerPlatformStop } from './connected.ts';
@@ -97,7 +97,14 @@ export function sendWireAsPage(input: SendInput & { pageId: string }): Promise<S
   return sendForAccount(input, { pageId: input.pageId });
 }
 
-async function sendForAccount(input: SendInput, as?: { pageId: string }): Promise<SendAnswer> {
+/**
+ * An account's id at any platform. `*` is the key of a whole platform in pacing: a row with it would
+ * let one tenant's `429` stop everybody.
+ */
+const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,100}$/;
+
+async function sendForAccount(given: SendInput, as?: { pageId: string }): Promise<SendAnswer> {
+  const input = { ...given, request: copyOf(given.request) };
   const { db, account } = input;
   const row = await account.load(db, account.id);
   if (row === null || row.id !== account.id) return notSent('no_account');
@@ -119,6 +126,7 @@ async function sendForRow(
   if (closed !== null) return closed;
   // `closedFor` lets only a platform that is built pass.
   const platform = row.platform as BuiltAdsPlatform;
+  if (!ACCOUNT_ID.test(row.externalId)) return notSent('wrong_account');
 
   try {
     checkRequest(platform, hosts, request);

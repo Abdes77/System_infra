@@ -129,6 +129,28 @@ describe('secretForms', () => {
     expect(new Set(forms).size).toBe(forms.length);
   });
 
+  it('has what the JSON of Google and Microsoft makes of a value, and its base64 in a longer text', () => {
+    const forms = secretForms('a/b+c="ü"&<x>');
+    for (const form of [
+      // Gson; System.Text.Json; an encoder that keeps to ASCII, with and without `\/`.
+      'a/b+c\\u003d\\"ü\\"\\u0026\\u003cx\\u003e',
+      'a/b\\u002Bc=\\u0022\\u00FC\\u0022\\u0026\\u003Cx\\u003E',
+      'a/b+c=\\"\\u00fc\\"&<x>',
+      'a\\/b+c=\\"\\u00fc\\"&<x>',
+    ])
+      expect(forms, form).toContain(form);
+    const token = 'ya29.marked-token_1';
+    const all = secretForms(token);
+    for (const before of ['', 'B', 'Bearer ', 'id:'])
+      for (const after of ['', '\n', ':x', '"}']) {
+        const text = Buffer.from(`${before}${token}${after}`).toString('base64');
+        expect(
+          all.some((form) => text.includes(form)),
+          text,
+        ).toBe(true);
+      }
+  });
+
   it('has none for nothing, and does not stumble over half a character', () => {
     expect(secretForms('')).toEqual([]);
     expect(secretForms('x\ud800')).toContain('x\ud800');

@@ -81,17 +81,65 @@ function appOf(platform: BuiltAdsPlatform): { id: string; secret: string } {
   return client;
 }
 
+const unicodeEscape = (char: string): string =>
+  `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`;
+
 /**
- * Every form in which `value` counts as leaked: plain, base64 (with and without its `=`) and
- * base64url, each also percent-encoded (`encodeURI`, `encodeURIComponent`, hex digits of either
- * case) and escaped as JSON (also with `\/`), each also as its UTF-8 bytes read one by one, which
- * is how headers and bodies are searched.
+ * A text inside a JSON string as the usual encoders write it: as `JSON.stringify` does; with `\/`
+ * (PHP); with the signs of HTML as `\u003d` (Google's Gson); the same in capitals, quotation mark
+ * and `+` too (.NET, so Microsoft); with every other script escaped (PHP, Python).
+ */
+function jsonForms(text: string): string[] {
+  const json = JSON.stringify(text).slice(1, -1);
+  const ascii = json.replace(/[^\x20-\x7e]/g, unicodeEscape);
+  const net = json
+    .replaceAll('\\"', '"')
+    .replace(/["&'+<>`]|[^\x20-\x7e]/g, (char) =>
+      unicodeEscape(char).toUpperCase().replace('\\U', '\\u'),
+    );
+  return [
+    json,
+    json.replaceAll('/', '\\/'),
+    json.replace(/[<>&='\u2028\u2029]/g, unicodeEscape),
+    ascii,
+    ascii.replaceAll('/', '\\/'),
+    net,
+  ];
+}
+
+/** Shorter than this, a piece of base64 stands in any answer by chance. */
+const LEAST_INSIDE = 8;
+
+/**
+ * What the base64 of a longer text (`Bearer <token>`, `<id>:<secret>`) always shows of `value`, for
+ * each of the three places it can start at in a group of three bytes: the signs that depend on the
+ * value alone.
+ */
+function insideBase64(value: string): string[] {
+  const bytes = Buffer.from(value, 'utf8');
+  return [0, 1, 2]
+    .map((before) => {
+      const text = Buffer.concat([Buffer.alloc(before), bytes]).toString('base64');
+      const size = before + bytes.length;
+      const end = Math.floor(size / 3) * 4 + (size % 3);
+      return text.slice(before === 0 ? 0 : before + 1, end);
+    })
+    .filter((piece) => piece.length >= LEAST_INSIDE);
+}
+
+/**
+ * Every form in which `value` counts as leaked: plain, base64 (with and without its `=`, also inside
+ * the base64 of a longer text) and base64url, each also percent-encoded (`encodeURI`,
+ * `encodeURIComponent`, hex digits of either case) and escaped as JSON (`jsonForms`), each also as
+ * its UTF-8 bytes read one by one, which is how headers and bodies are searched.
  */
 export function secretForms(value: string): string[] {
   if (typeof value !== 'string' || value === '') return [];
   const base64 = Buffer.from(value, 'utf8').toString('base64');
   const forms = new Set<string>();
-  for (const text of [value, base64, base64.replace(/=+$/, ''), base64url(base64)]) {
+  const inside = insideBase64(value);
+  const texts = [value, base64, base64.replace(/=+$/, ''), base64url(base64)];
+  for (const text of [...texts, ...inside, ...inside.map(base64url)]) {
     forms.add(text);
     try {
       for (const encoded of [encodeURI(text), encodeURIComponent(text)]) {
@@ -101,9 +149,7 @@ export function secretForms(value: string): string[] {
     } catch {
       // A lone surrogate has no percent-encoded form; the other forms still count.
     }
-    const json = JSON.stringify(text).slice(1, -1);
-    forms.add(json);
-    forms.add(json.replaceAll('/', '\\/'));
+    for (const form of jsonForms(text)) forms.add(form);
   }
   for (const form of [...forms]) forms.add(Buffer.from(form, 'utf8').toString('latin1'));
   return [...forms];

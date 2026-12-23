@@ -23,7 +23,7 @@ import { fakeManager, managerOf } from './fake.ts';
 import type { AccountRef, SendAnswer } from './index.ts';
 import { managerAccess, managerContext, managerKeys, noteManagerVerified } from './managers.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
-import { checkRequest } from './request.ts';
+import { checkRequest, copyOf } from './request.ts';
 import type { AdsPlatform, WireRequest, WireResponse } from './wire-types.ts';
 
 /** The wait when staff replaced our manager account between the check and the credential. */
@@ -142,7 +142,7 @@ export interface ManagerInput {
  */
 export async function sendManager(input: ManagerInput): Promise<SendAnswer> {
   const { platform, tenantId } = input;
-  const answer = await sendForManager(input);
+  const answer = await sendForManager({ ...input, request: copyOf(input.request) });
   if (answer.kind === 'not_sent' && answer.reason === 'wrong_account')
     await noteWrongAccount(tenantId, null, platform);
   return answer;

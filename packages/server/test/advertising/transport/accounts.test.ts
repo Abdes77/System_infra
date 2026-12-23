@@ -700,6 +700,62 @@ describe('what a request can hide', () => {
     expect(atManager(find1, by('AccountId', '3999999999')).ok).toBe(false);
   });
 
+  it('reads JSON that stands as a text in the body, at Meta and TikTok', () => {
+    const meta = find('meta', 'createAdGroup');
+    const inside = (value: unknown) => ({
+      body: String(meta.request.body).replace(
+        /"promoted_object":\{[^}]*\}/,
+        `"promoted_object":${JSON.stringify(value)}`,
+      ),
+    });
+    const [page = ''] = meta.identities;
+    const own = JSON.stringify({ page_id: page });
+    expect(atTenant(meta, { ...meta.request, ...inside(own) }).ok).toBe(true);
+    refused(inside(JSON.stringify({ page_id: '4999999999999999' })), meta);
+    refused(inside(own.replace(':', ': ')), meta);
+    refused(inside(`{"page_id":"4999999999999999",${own.slice(1)}`), meta);
+    // What a person writes may begin like JSON.
+    for (const text of ['[mk1] New', '[1, 2]', '{ "a": }', '[]'])
+      expect(
+        atTenant(meta, {
+          ...meta.request,
+          body: String(meta.request.body).replace('"Invented [mk1]"', JSON.stringify(text)),
+        }).ok,
+        text,
+      ).toBe(true);
+    const report = find('tiktok', 'readFigures');
+    const by = (ids: string[]) =>
+      encodeURIComponent(
+        JSON.stringify([{ field_name: 'campaign_ids', filter_value: JSON.stringify(ids) }]),
+      );
+    refused({ url: `${report.request.url}&filtering=${by(['7999999999999999999'])}` }, report);
+  });
+
+  it('refuses a semicolon that some servers take for the end of a member or a segment', () => {
+    const list = find('tiktok', 'videoState');
+    refused({ url: `${list.request.url}&x=1;advertiser_id=${other}` }, list);
+    refused({ url: list.request.url.replace('/info/', '/info;x/') }, list);
+    refused({ url: list.request.url.replace('/info/', '/info%3Bx/') }, list);
+    expect(atTenant(list, { ...list.request, url: `${list.request.url}&x=1%3B2` }).ok).toBe(true);
+  });
+
+  it('says when a member holds an id that it does not know', () => {
+    const strange = (platform: 'tiktok' | 'microsoft' | 'meta', inside: object) =>
+      named(platform, {
+        ...find(platform, platform === 'microsoft' ? 'setBudget' : 'createAdGroup').request,
+        body: JSON.stringify(inside),
+      }).strange;
+    for (const inside of [{ library_id: '1' }, { a: [{ music_ids: [1] }] }, { id: '5' }])
+      expect(strange('tiktok', inside), JSON.stringify(inside)).toBe(true);
+    for (const inside of [{ bid: 5, valid: '1', paid: 1 }, { request_id: '1' }, { x_id: null }])
+      expect(strange('tiktok', inside), JSON.stringify(inside)).toBe(false);
+    for (const name of ['SharedListId', 'sharedlistids', 'TAGID', 'WebId'])
+      expect(strange('microsoft', { [name]: '1' }), name).toBe(true);
+    expect(strange('microsoft', { CpcBid: '1', UserIds: [{ x: 1 }] })).toBe(false);
+    expect(strange('meta', { custom_audiences: [{ id: '1' }] })).toBe(true);
+    expect(strange('meta', { flexible_spec: [{ interests: [{ id: '1' }] }] })).toBe(false);
+  });
+
   it('does not take the words of an advertisement for ids', () => {
     const ad = find('google', 'createAd');
     const words = (text: string) => ({

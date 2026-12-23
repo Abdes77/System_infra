@@ -218,7 +218,22 @@ export async function managerKeys(ctx: ManagerContext): Promise<ManagerKeys | nu
 interface Values {
   credential: string;
   accessToken?: string;
+  /**
+   * The refresh token the access token was made with, when the platform replaced it in that answer
+   * and it can live on (Microsoft). Kept for the cleaning of answers only, and never sent.
+   */
+  madeWith?: string;
 }
+
+/** A longer one is not kept: the row's box takes 65,536 bytes for all three. */
+const MAX_MADE_WITH_BYTES = 8_192;
+
+const replacedBy = (next: string | undefined, credential: string): Pick<Values, 'madeWith'> =>
+  next === undefined ||
+  next === credential ||
+  Buffer.byteLength(credential, 'utf8') > MAX_MADE_WITH_BYTES
+    ? {}
+    : { madeWith: credential };
 
 const boxOwnerOf = (platform: AdsPlatform) => `ads_manager:${platform}`;
 
@@ -279,9 +294,16 @@ async function openCredential(row: AdsManager, keys: ManagerKeys): Promise<Opene
   if (row.box === null) return { ok: false, error: row.lastError ?? 'bad_shape' };
   const values = openBox(row);
   if (values === null) return { ok: false, error: 'secrets_unavailable' };
-  const { credential, accessToken } = values;
+  const { credential, accessToken, madeWith } = values;
   if (!shapeOk(row.platform, credential)) return { ok: false, error: 'bad_shape' };
-  return { ok: true, values: { credential, ...(accessToken ? { accessToken } : {}) } };
+  return {
+    ok: true,
+    values: {
+      credential,
+      ...(accessToken ? { accessToken } : {}),
+      ...(madeWith ? { madeWith } : {}),
+    },
+  };
 }
 
 /** The token a `ready` row can give now: not the one refused (`not`), nor one about to end. */
@@ -303,7 +325,7 @@ function heldAccess(
   const { accessToken } = values;
   if (accessToken === undefined || accessToken === not || row.expiresAt === null) return null;
   if (row.expiresAt.getTime() - now <= MANAGER_REFRESH_WITHIN_MS) return null;
-  madeFrom?.add(values.credential);
+  for (const value of [values.credential, values.madeWith]) if (value) madeFrom?.add(value);
   return { ok: true, externalId, accessToken, expiresAt: row.expiresAt };
 }
 
@@ -521,7 +543,11 @@ async function renew(work: Work, credential: string): Promise<Outcome> {
     return await store(
       work,
       {
-        box: seal(platform, { credential: refreshToken ?? credential, accessToken }),
+        box: seal(platform, {
+          credential: refreshToken ?? credential,
+          accessToken,
+          ...replacedBy(refreshToken, credential),
+        }),
         expiresAt,
         state: 'ready',
         lastError: null,
