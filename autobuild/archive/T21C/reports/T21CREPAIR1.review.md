@@ -1,4 +1,4 @@
-VERDICT: open findings
+VERDICT: pass
 
 # Independent review of the repair `wipeOnRefusal` (T21CSECURITY F1), commit 8064f3f49
 
@@ -242,3 +242,77 @@ row.
   suites pass is the repair report's and the running verify's.
 - The runtime's handling of offline use taken away under a page that stays mounted (`useOfflineApp` answering
   `undefined` for the same `me`) was read only as far as the shell; the support-session case already takes this path.
+
+## Third look
+
+Reviewed: commit d6064908b, `git show HEAD -- packages apps docs`, with section `## S1` of `T21CREPAIR1.md`. Read
+only again: nothing run, no file changed but this one. The first line now reads `VERDICT: pass`: S1 is closed and
+nothing that exposes data or loses work is open. The earlier sections keep their findings as they were written.
+
+### S1, closed
+
+`followRefusals` (`apps/client/src/device.ts`) is subscribed in `startDevice` before its first wait, so the first
+`me.get` of a start is heard, also on a device with no profile row. An error of the app's `me` query with
+`refusesUser(error)` calls `stopCopy(true, true)`: the binding ends, the working sets and every `wrap` go, then the
+copies; the queue and the grant stay. The page left open hears it at the shell's poll (`ME_POLL_MS` 30 seconds,
+`FEED_ME_POLL_MS` 5 minutes with the feed; the interval goes on after an error). Followed through the sequence of
+S1: step 3 now wipes at the first load. The open page of step 1 that received `REFRESH_REQUIRED` keeps receiving it
+on every call until it is reloaded (the build check comes before the session), so it is wiped at the reload; until
+then its window is not renewed and ends by itself. That is the device that hears no answer about its user, which
+the threat model already has.
+
+The tests prove it by reading: sets, a `wrap`, an unsent change and no profile row, refused through the real router
+with each of the three codes (no `device.open` is asked; sets and `wrap` gone; grant and the queued change still
+there); the drawn shell after a `REFRESH_REQUIRED` re-check, refused 30 seconds later; wiped once and anew only
+after a `me` that answered (counted by writing transactions); a failed wipe tried again. On 3fda8f8c4 there is no
+subscription, so the four fail there, as the repair report says. The guards (network error, `REFRESH_REQUIRED`, a
+403 page without `defined`, 503, `TENANT_LOCKED`) keep everything.
+
+### What the coordinator asked
+
+- **No wipe for a member in good standing.** Only an error of the query `['me']` of the app's own client counts,
+  with `defined` and one of three codes. `me.get` is `core`, `lockExempt`, without a grant, and its handler raises
+  none of them, so the three can come only from the session stage (`FORBIDDEN` no member, `SIGNIN_REQUIRED` a
+  session that still lacks its second factor) and from the host and tenant state (`NOT_FOUND` closed or unknown).
+  `UNAUTHENTICATED`, `TENANT_LOCKED`, `REFRESH_REQUIRED`, 429, 5xx, network errors and pages without `defined` do
+  nothing here. On `app.<domain>` nothing is subscribed. The binding's own `me.get` calls do not pass the query
+  cache. A session waiting for its second factor loses working sets that a sign-in would have had to fetch again in
+  any case (the sign-out or `UNAUTHENTICATED` before it took them).
+- **A new sign-in still gets a copy.** `stopCopy(true, true)` goes through `releaseBoot(true, …)`, which arms
+  `followWithoutCopy` before the wipe; `stopped` rose before, so the next background open is used; `done` falls at
+  the next `me` that answers. The test "whoever signs in next in this page gets a copy as before" shows it. When
+  the wipe fails the page is armed all the same and the wipe is tried at the next refusal.
+- **A start without a connection.** While the boot is `offline` the refusal of `me.get` is skipped, and `openAgain`
+  is always pending for such a boot (it ends only by replacing the boot or letting it go), so `device.open` decides
+  and also clears the screen; the test holds `device.open` open, refuses `me.get`, and sees the boot stay until
+  `device.open` is refused. Before the boot is current no `me.get` is asked (the router loads after `startDevice`);
+  past the deadline a late boot is not used and `me.get` without a connection is a network error.
+- **No unsent change lost.** The path is the one of the second look: `leave()`, then `wipeOnRefusal()`, which
+  touches neither `queue` nor a grant; the new tests assert the queued change after every refusal.
+- Two refusals at once (a re-check and `me.get`) run the same wipe twice; it is idempotent.
+
+### The documents
+
+`docs/DECISIONS.md`: one new line at the end, and it says what the code does. `docs/THREAT_MODEL.md`: the sentence
+about how an open page hears the refusal is right now, with both intervals, and the address that no longer reaches
+our server is among the residuals.
+
+### Residual, not blocking (no data exposed, no work lost)
+
+- A re-check still under way when `me.get` is refused, and refused itself afterwards, calls `stopCopy(true)` and
+  takes away the wait that `me.get`'s path had just set up. That page then opens no copy for a sign-in that reaches
+  it without a sign-out or `UNAUTHENTICATED` (both arm it again) until it is reloaded. Passing `true` for `again`
+  in the re-check as well would remove it.
+- A start without a connection whose `offline.ts` chunk cannot be loaded has nobody asking `device.open` again, and
+  the refusal of `me.get` is skipped for it. Nothing else of offline use works in that page either; the window
+  bounds what it shows.
+- An old-build page that is never reloaded hears only `REFRESH_REQUIRED`; see S1 above.
+- The address that no longer reaches our server, and another tab that has not heard the refusal yet: both are in
+  the threat model's row.
+- The notes of the second look that were not taken up stay as they are: the `DECISIONS.md` line of 8064f3f49 that
+  was rewritten in place, and `leave()` skipped in `openAgain` for a start that is no longer the page's own.
+
+### Not checked
+
+Nothing was run: that the new tests fail on 3fda8f8c4 and pass now is the repair report's statement and my reading,
+and the full `pnpm verify` and the browser suites are the running session's.
