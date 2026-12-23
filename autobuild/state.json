@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:36:42Z",
   "runner": "016VpDmmWtaaiGDgoP9vfcCs",
   "lean": true,
-  "current": {
-    "id": "TAB1S08b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "715c57ccfaee1db5066d2940da1634bafe3f8a3c",
-    "issued": false,
-    "issued_at": "2026-12-23T10:27:43Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB1S01": {
       "status": "done",
@@ -88,8 +79,12 @@
       "review": "none"
     },
     "TAB1S08b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:14:57Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAB1S09a": {
       "status": "todo",
@@ -135,6 +130,5 @@
     "TAB1S13"
   ],
   "watchdog": "trig_012kL3smjorSjQSGsTPjNvrW",
-  "runner_started_at": "2026-12-23T02:36:44Z",
-  "reason": "sonnet gate; early review repairs"
+  "runner_started_at": "2026-12-23T02:36:44Z"
 }
