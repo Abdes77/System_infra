@@ -6497,3 +6497,16 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPAS05: a plan that does not pass `planSchema` fails with that one message and is not judged further, for the other checks rely on its shape.
 - TIMPAS05 (review): a plan in which one column fills two fields of the workspace fails in every kind of case, but for a full name split into its parts: `mappedOf` has one field a column, so a wrong field could hide behind the right one.
 - TIMPAS05 (review): the stand-in's right answer keeps to new fields for the columns of a new type that a later call asks about, as in the first call; before, it was unsure of them.
+- TIMPAS04: beyond Q40.64 the call takes `dictionary` and `counters`: the caller loads the dictionaries once, and in a request the usage is written with the request's own counters. Without them the call writes its own and notes them for the credit of this process.
+- TIMPAS04: beyond Q40.64 `goOn` also takes `open` and `source`, for a caller that has them (a profile, the evaluation); both are derived when absent, and entries of `open` that are not in the file are left out.
+- TIMPAS04: beyond Q40.64 `dropped` also holds `not_finished` (asked, no usable answer) and `not_asked` (nobody could be asked), one a table: the core can say which tables the AI did not do.
+- TIMPAS04: beyond Q40.64 `ai-map-open.ts` reads what is open off a plan (`openOf`) and checks the stored list (`readToAsk`); a list that is no list is an empty one, so nonsense from a store ends the asking instead of starting it again.
+- TIMPAS04: the first entry of `stillToAsk` carries `done`: that an item of the AI was taken, and up to 500 date questions answered with the pattern that stood, as table name and column positions. The notes are read by themselves and stay when the first entry does not fit; one bad member drops them all.
+- TIMPAS04: a table name that the file has twice is left out of the checked list, for no request can ask about it.
+- TIMPAS04: a tenant that is unknown or not `active` is not asked, like one without `intake.ai`: the request path answers NOT_FOUND for it, and this call reads the state itself.
+- TIMPAS04: a caller may put a tenant on the `eu` route, never take one off it.
+- TIMPAS04: `timeLimitMs` covers the reads of the tenant's state, credit and allowance and the usage write too, but each has at least 1 s (`DATABASE_GRACE_MS`): after a turn that ran to its limit the usage is still to write. With the 20 s limit that stays below the 30 s of a hosted function.
+- TIMPAS04: a reader that does not end in time gives `not_asked` like one that throws, for the model was not asked; a signal aborted before the turn gives `not_finished` like one during it, and then nothing is counted.
+- TIMPAS04: an answer with the stop `max_tokens` is not taken even when it has the schema's shape: a cut answer may lack what came next.
+- TIMPAS04: the estimate of a turn without output is capped at 16,000 output tokens, the most the adapter asks for whatever `AI_TASK_OVERRIDES` says.
+- TIMPAS04: a table whose type was asked and that becomes a new type leaves the list without a code: the rules made a new field of each of its columns.
