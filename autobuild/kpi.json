@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
+    "detail": "2516 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
@@ -198,6 +198,6 @@
     "value": "(a) 0 stored; (b) 94 stored and not suspect; people refused 0, suspect 1, same words twice 0",
     "target": "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported",
     "pass": true,
-    "detail": "200 people (20 without script): refused 0 (target 0), suspect 1 (at most 2), same words twice 0 (0); (a) 0 of 10000 stored (0); answers: bad_request 1818, confirm 3188, refused 4994; (b) from 50 addresses 94 of 10000 stored and not suspect (at most 100), 774 stored as suspect; answers: confirm 5066, proof_needed 8457, repeated 115, stored 868, too_many 5444; (c) real Chromium from 25 addresses: 500 of 1000 stored (at most 500), held: too_many 500; 475 sums, middle 158 ms, 95th percentile 232 ms; a program that solves from 10 addresses: 200 of 500 stored (at most 200), held: too_many 300; 190 sums, middle 184 ms, 95th percentile 338 ms; office of 10 behind a robot's address: refused 1, suspect 0; met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites; 50 s"
+    "detail": "200 people (20 without script): refused 0 (target 0), suspect 1 (at most 2), same words twice 0 (0); (a) 0 of 10000 stored (0); answers: bad_request 1818, confirm 3188, refused 4994; (b) from 50 addresses 94 of 10000 stored and not suspect (at most 100), 773 stored as suspect; answers: confirm 5066, proof_needed 8454, repeated 116, stored 867, too_many 5442; (c) real Chromium from 25 addresses: 500 of 1000 stored (at most 500), held: too_many 500; 475 sums, middle 160 ms, 95th percentile 249 ms; a program that solves from 10 addresses: 200 of 500 stored (at most 200), held: too_many 300; 190 sums, middle 194 ms, 95th percentile 332 ms; office of 10 behind a robot's address: refused 1, suspect 0; met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites; 53 s"
   }
 }
