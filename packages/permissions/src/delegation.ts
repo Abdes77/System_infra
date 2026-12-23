@@ -21,6 +21,7 @@ import {
 } from './rule-compare.ts';
 import { buildServicePolicy, coverIssues } from './service.ts';
 import { hasUnexpandedTags } from './tags.ts';
+import { PORTAL_RECORD_VARIABLE } from './vars.ts';
 
 /** One part of a role the actor does not cover; `path` names it in the role's body. */
 export type DelegationReason = { path: string; code: 'exceeds_own_rights' };
@@ -30,11 +31,12 @@ export type DelegationResult = { ok: true } | { ok: false; reasons: DelegationRe
 const EXCEEDS = 'exceeds_own_rights' as const;
 
 /**
- * The raw JSON holds a `{ var }` operand (`user.id`, a role variable, or any other): what the
- * rule allows then depends on who holds it, and only a rule of one actor role equal as written
- * (or an unconditional one) covers it. Fail closed: any object with an own `var` counts.
+ * The raw JSON holds a `{ var }` operand (`user.id`, a role variable, or any other; with `name`,
+ * that variable): what the rule allows then depends on who holds it, and only a rule of one actor
+ * role equal as written (or an unconditional one) covers it. Fail closed: any object with an own
+ * `var` counts.
  */
-function namesVar(x: unknown): boolean {
+function namesVar(x: unknown, name?: string): boolean {
   const stack: unknown[] = [x];
   const seen = new Set<object>();
   while (stack.length > 0) {
@@ -45,7 +47,7 @@ function namesVar(x: unknown): boolean {
       for (let i = 0; i < y.length; i++) stack.push(y[i]);
       continue;
     }
-    if (Object.hasOwn(y, 'var')) return true;
+    if (Object.hasOwn(y, 'var') && (name === undefined || y.var === name)) return true;
     for (const key of Object.keys(y)) stack.push(y[key]);
   }
   return false;
@@ -80,6 +82,19 @@ function heldByOne(
     const mine = pick(rule);
     return unconditional(mine) || (want !== null && written(mine) === want);
   });
+}
+
+/**
+ * Which rules of `target` are strict (§2.14): only an unconditional actor rule holds them. One is
+ * a rule that names `user.portalRecord`, which is null for the member who hands the role out and
+ * a record for the portal user who gets it, so an equal rule of the member's gives them nothing.
+ * The other, when any rule of the target names it or the caller says `linked`, is a rule with
+ * `via`: without a schema nobody can tell whether the link leads to a type such a rule opens.
+ */
+function onlyUnconditional(target: RoleDef, linked: boolean): (rule: unknown) => boolean {
+  const links = linked || namesVar(target.rules, PORTAL_RECORD_VARIABLE);
+  return (rule) =>
+    namesVar(rule, PORTAL_RECORD_VARIABLE) || (links && isObject(rule) && has(rule, 'via'));
 }
 
 /** A role's own rule for one action, own members only. */
@@ -152,8 +167,15 @@ function fieldProbe(target: RoleDef): RoleDef {
  * is refused at `tagRules`. Holding a role with the target's id and a body equal in canonical JSON
  * covers it. Otherwise every grant, every allowing action and named action, and every visible or
  * writable field of the target must be held by the actor; the reasons name each part that is not.
+ * A rule that names `user.portalRecord` is held only by an unconditional one, and so is a rule with
+ * `via` beside it; with `linked` every rule with `via` is judged so (for a portal role: another
+ * portal role of the same user may open the linked type through that variable).
  */
-export function covers(actorRoles: readonly RoleDef[], target: RoleDef): DelegationResult {
+export function covers(
+  actorRoles: readonly RoleDef[],
+  target: RoleDef,
+  options?: { linked?: boolean },
+): DelegationResult {
   if (hasUnexpandedTags(target)) {
     return { ok: false, reasons: [{ path: 'tagRules', code: EXCEEDS }] };
   }
@@ -181,6 +203,13 @@ export function covers(actorRoles: readonly RoleDef[], target: RoleDef): Delegat
   );
 
   const R = buildAccessPolicy([target], { id: FIXED_USER_ID });
+  const strict = onlyUnconditional(target, options?.linked === true);
+  const held = (
+    mine: readonly TypeRule[],
+    pick: (rule: TypeRule) => unknown,
+    wanted: unknown,
+  ): boolean =>
+    strict(wanted) ? mine.some((r) => unconditional(pick(r))) : heldByOne(mine, pick, wanted);
   const targetRules: Record<string, unknown> = isObject(target.rules) ? target.rules : {};
   for (const typeId of Object.keys(targetRules)) {
     const rule = targetRules[typeId];
@@ -191,8 +220,8 @@ export function covers(actorRoles: readonly RoleDef[], target: RoleDef): Delegat
       const wanted = ownAction(rule as TypeRule, action);
       if (!allowsRaw(wanted)) continue;
       const path = `rules.${typeId}.${action}`;
-      const byPolicy = !namesVar(wanted) && !refused.has(path);
-      if (!byPolicy && !heldByOne(mine, (r) => ownAction(r, action), wanted)) paths.add(path);
+      const byPolicy = !namesVar(wanted) && !strict(wanted) && !refused.has(path);
+      if (!byPolicy && !held(mine, (r) => ownAction(r, action), wanted)) paths.add(path);
     }
 
     // Named actions (§2.2): each key of a well-formed map, and `export` (its `read` without one).
@@ -207,12 +236,12 @@ export function covers(actorRoles: readonly RoleDef[], target: RoleDef): Delegat
       if (!allowsRaw(wanted)) continue;
       const path = `rules.${typeId}.actions.${key}`;
       let byPolicy = false;
-      if (!namesVar(wanted) && R_t !== undefined) {
+      if (!namesVar(wanted) && !strict(wanted) && R_t !== undefined) {
         const role: AccessRule = namedRule(R_t, key);
         byPolicy =
           role.allow !== true || (H_t !== undefined && ruleCovers(namedRule(H_t, key), role));
       }
-      if (!byPolicy && !heldByOne(mine, (r) => namedOf(r, key), wanted)) paths.add(path);
+      if (!byPolicy && !held(mine, (r) => namedOf(r, key), wanted)) paths.add(path);
     }
   }
 

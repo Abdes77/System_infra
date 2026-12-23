@@ -38,6 +38,11 @@ const ownerIn = (name: string): ExprNode => ({
   left: { field: 'ownerId' },
   right: [{ var: name }],
 });
+const COMPANY: ExprNode = {
+  op: 'eq',
+  left: { field: 'id' },
+  right: { var: 'user.portalRecord' },
+};
 const via = (rule: AccessRule, ...fields: string[]): AccessRule => ({
   ...rule,
   via: fields.map((field) => ({ field })),
@@ -112,6 +117,22 @@ const OWN_ROLES: Record<string, Partial<RoleDef>> = {
   'reads what groups own': { rules: { [T]: { read: when(ownerIn('user.groups')) } } },
   'reads what colleagues own, or todo': {
     rules: { [T]: { read: when(or(ownerIn('user.colleagues'), TODO)) } },
+  },
+  // the record a portal user stands for (design part 20, 2.11): null for every actor
+  'reads the own company': { rules: { [T]: { read: when(COMPANY) } } },
+  'reads the own company, the sides swapped': {
+    rules: {
+      [T]: { read: when({ op: 'eq', left: { var: 'user.portalRecord' }, right: { field: 'id' } }) },
+    },
+  },
+  'reads all but the own company, or todo': {
+    rules: { [T]: { read: when(or({ op: 'not', arg: COMPANY }, TODO)) } },
+  },
+  'reads by a link to the own company': {
+    rules: { [T]: { read: via(ALLOW, LINK) }, [U]: { read: when(COMPANY) } },
+  },
+  'reads and approves the own company': {
+    rules: { [T]: { read: ALLOW, actions: { approve: when(COMPANY) } } },
   },
   'updates own records': { rules: { [T]: { read: ALLOW, update: OWN } } },
   'updates the records of one user': {
@@ -220,8 +241,8 @@ const answer = (paths: string[]) =>
   paths.length === 0
     ? { ok: true }
     : { ok: false, reasons: paths.map((path) => ({ path, code: 'exceeds_own_rights' })) };
-const oracle = (actor: readonly string[], target: string) =>
-  delegationOracle(actor.map(roleNamed), roleNamed(target));
+const oracle = (actor: readonly string[], target: string, linked = false) =>
+  delegationOracle(actor.map(roleNamed), roleNamed(target), linked);
 
 // ---------- the matrix ----------
 
@@ -234,6 +255,44 @@ describe('delegation matrix: one role held', () => {
       );
     },
   );
+});
+
+describe('delegation matrix: one role held, the target one of several portal roles', () => {
+  it.each(NAMES)('[%s] hands out every role of the catalogue with `linked`', (actor) => {
+    const seen = NAMES.map((target) => [
+      target,
+      covers([roleNamed(actor)], roleNamed(target), { linked: true }),
+    ]);
+    expect(seen).toEqual(
+      NAMES.map((target) => [target, answer(oracle([actor], target, true).paths)]),
+    );
+  });
+
+  it('refuses every link rule equal as written, and changes no other answer', () => {
+    // The actor holds the target's rules under another id, so nothing is held "as this very role".
+    const twin = (target: string): RoleDef => ({
+      ...roleNamed(target),
+      id: '0190d700-0000-7000-8000-0000000fffff',
+    });
+    const changed: string[] = [];
+    for (const target of NAMES) {
+      const plain = covers([twin(target)], roleNamed(target));
+      const linked = covers([twin(target)], roleNamed(target), { linked: true });
+      expect(plain).toEqual(answer(delegationOracle([twin(target)], roleNamed(target)).paths));
+      expect(linked).toEqual(
+        answer(delegationOracle([twin(target)], roleNamed(target), true).paths),
+      );
+      if (JSON.stringify(plain) !== JSON.stringify(linked)) changed.push(target);
+    }
+    // 'reads by a link to the own company' is refused without it too: it names the variable.
+    expect(changed).toEqual([
+      'reads by a link to todo',
+      'reads by the second link to todo',
+      'reads by both links to todo',
+      'reads by both links to todo, the second first',
+      'reads by a link',
+    ]);
+  });
 });
 
 describe('delegation matrix: two roles held', () => {
@@ -277,6 +336,33 @@ const BY_HAND: [actor: string[], target: string, paths: string[]][] = [
   [['reads todo or done, written as a list'], 'reads todo', NOT_READ],
   [['reads todo'], 'reads by a link to todo', NOT_READ],
   [['reads what colleagues own'], 'reads what groups own', NOT_READ],
+  // §2.14: the variable of a portal user is held only without a condition, a link beside it too.
+  [['admin'], 'reads the own company', []],
+  [['reads the own company'], 'reads the own company', []],
+  [['reads the own company'], 'reads the own company, the sides swapped', NOT_READ],
+  [['reads the own company, the sides swapped'], 'reads the own company', NOT_READ],
+  [['reads what colleagues own'], 'reads the own company', NOT_READ],
+  [
+    ['reads and approves todo', 'reads by a link', 'reads the other type'],
+    'reads by a link to the own company',
+    [`rules.${T}.actions.export`, `rules.${U}.fields.${U_MONEY}`],
+  ],
+  [
+    ['reads by a link', 'reads both types, deletes in the other'],
+    'reads by a link to the own company',
+    [],
+  ],
+  [
+    ['reads by a link'],
+    'reads by a link to the own company',
+    [...NOT_READ, `rules.${U}.actions.export`, `rules.${U}.read`],
+  ],
+  [
+    ['reads and approves own'],
+    'reads and approves the own company',
+    [`rules.${T}.actions.approve`],
+  ],
+  [['reads and approves'], 'reads and approves the own company', []],
   [['updates the records of one user'], 'updates own records', [`rules.${T}.update`]],
   [['customizer'], 'builder without customize', []],
   [['builder without customize'], 'customizer', ['grants.customize']],

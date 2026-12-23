@@ -64,6 +64,7 @@ const VARIABLES = [
   'user.groups',
   'user.colleagues',
   'user.primaryOrgUnit',
+  'user.portalRecord',
 ] as const;
 
 type Obj = Record<string, unknown>;
@@ -129,6 +130,9 @@ const inVar = (left: Obj, name: string) => expr({ op: 'in', left, right: [{ var:
 function conditionWith(name: (typeof VARIABLES)[number]): Obj {
   if (name === 'user.primaryOrgUnit') {
     return expr({ op: 'eq', left: { field: UNIT }, right: { var: name } });
+  }
+  if (name === 'user.portalRecord') {
+    return expr({ op: 'eq', left: { field: 'id' }, right: { var: name } });
   }
   if (name === 'user.colleagues') return inVar({ field: 'ownerId' }, name);
   return inVar({ field: UNIT }, name);
