@@ -192,9 +192,9 @@ describe('shared: the ledger', () => {
     expect(book(ledger, rows, shared(1, -900))).toEqual([]);
   });
 
-  it('put between the histories of TADYS02: the rules hold, and all is as in the reference', () => {
+  it('put between the histories of TADYS02: the rules hold, and all is as in the reference', async () => {
     const met = { holes: 0, paidBack: 0, refused: 0 };
-    fc.assert(
+    await fc.assert(
       fc.property(mixed, (entries) => {
         let rows: LedgerEntry[] = [];
         for (const one of entries) {

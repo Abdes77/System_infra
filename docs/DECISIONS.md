@@ -5702,6 +5702,15 @@ Choices of the steps:
 - TADYS10: unfinished charges and open refunds are found by one query on `ads_charges.synced_at`, since one `syncInvoice` reads all of an invoice; two refunds of one charge cost one reading.
 - TADYS10: before an abandoned `first` is given up its invoice is read once more, whenever it was read last: money that came in the last minutes keeps collection going. Without an answer it is not given up in that run.
 - TADYS10: when Stripe refuses or is silent in one item, the run goes on with the others and then fails (`advertising.funds: an item failed (<class>)`), so the queue tries again and staff see it. A try that is declined is no error.
+- TADYS11a: what is left of an invoice is first what failed before, then what a credit note can still take. So with 100 paid, 40 spent and a failed refund of 60, a second try sends the 60 by `refunds.create` and no credit note is made over the 40 that were spent; without `retry` nothing goes out, by this invoice or an older one. The credit note is still made before the refund when both are due.
+- TADYS11a: all refunds of one call are written in one transaction, with `refund_after` null in the same one, so a crash cannot make the job plan them a second time. When the plan or a rest is another one than Stripe was asked about, nothing is written and Stripe is asked again, at most five times.
+- TADYS11a: 401 and 403 are no refusal of a refund, as in `invoice.ts`: with a wrong key every refund would end as failed. The refund stays `sending`, and the run of the job that meets it fails, which staff see.
+- TADYS11a: a credit note whose tax would be more than the ledger still has of it is not made: it ends as `failed` with the code `tax_above_rest`, as a refusal at the preview, since its booking would be refused (`over_rest`).
+- TADYS11a: `beginRefunds` does not throw when Stripe is silent after the ledger fell: the refund stays `sending` and the next sync makes it. It answers the media that is off the ledger at the end of the call, so 0 for a refund that was refused.
+- TADYS11a: `syncInvoice` also makes a `sending` refund that Stripe does not have, after its own change is committed; while the credit note of a charge is `sending`, a refund by `refunds.create` of the same charge waits for it.
+- TADYS11a: credit notes and refunds are read at Stripe only for a charge that has a refund row; every other paid charge is read once a day and needs no two calls more.
+- TADYS11a: the card gets back first what it paid, less what went back and what a failed refund still owes it; the credit balance gets the rest.
+- TADYS11a: `splitLoss` rounds the fee up too, after the media, so that what remains for the tax is never above its rest.
 
 ## Preview repair for main
 

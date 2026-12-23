@@ -23,6 +23,7 @@ export const FUNDS_FEATURE = 'advertising.funds';
  * The moments at which a process can die or another one can come in between: after Stripe answered
  * (`draft`, `line_*`, `finalized`, `paid`, `voided`, `credit_restored`, `credit_note`) or after a
  * commit (`claimed`, `stored`, `opened`, `void_marked`, `refund_booked`), before the next step.
+ * `credit_note` is also the moment after `refunds.create`, by which a failed refund is tried again.
  */
 export type FundsPoint =
   | 'claimed'

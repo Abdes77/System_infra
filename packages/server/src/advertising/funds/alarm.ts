@@ -7,7 +7,8 @@ export type FundsAlarmCode =
   | 'paid_without_money'
   | 'refund_failed'
   | 'dispute'
-  | 'fee_missing';
+  | 'fee_missing'
+  | 'share_open';
 
 export interface FundsAlarm {
   code: FundsAlarmCode;

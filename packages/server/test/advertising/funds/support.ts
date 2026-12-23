@@ -40,7 +40,12 @@ import {
   fundsActor,
 } from '../../../src/advertising/funds/deps.ts';
 import { setFeeOverride } from '../../../src/advertising/funds/fee.ts';
+import { ensureInvoice } from '../../../src/advertising/funds/invoice.ts';
 import { FUNDS_JOB, type JobDeps, runFunds } from '../../../src/advertising/funds/job.ts';
+import type { RefundRow } from '../../../src/advertising/funds/refund-rows.ts';
+import { refundsOf } from '../../../src/advertising/funds/refund-rows.ts';
+import { bookSpend } from '../../../src/advertising/funds/spend.ts';
+import { syncInvoice } from '../../../src/advertising/funds/sync.ts';
 import { createAuth, findOrCreateUser, provisionOrganization } from '../../../src/auth/index.ts';
 import { createStripeClient, subscriptionFields } from '../../../src/billing/index.ts';
 import { saveSubscription } from '../../../src/billing/store.ts';
@@ -533,4 +538,107 @@ export async function finishCharges(db: TenantDb, deps: JobDeps): Promise<void> 
 export function payableNow({ mock }: FundsRig, customer: string): number {
   const invoices = [...mock.state.invoices.values()] as { customer: string; status: string }[];
   return invoices.filter((one) => one.customer === customer && one.status === 'open').length;
+}
+
+// ---- Refunds ----
+
+/** The day before `START`, for what is spent before a stop. */
+const SPENT_DAY = '2026-12-09';
+
+/** Books `spendMinor` as the whole spending of one account on one day. */
+export const spend = (db: TenantDb, spendMinor: number, accountId = 'act_1'): Promise<void> =>
+  change(db, (tx) => bookSpend(tx, { accountId, day: SPENT_DAY, spendMinor, currency: 'EUR' }));
+
+export interface PaidCharge {
+  chargeId: string;
+  invoiceId: string;
+}
+
+/** Charges the tenant this media with 15% and has it paid on Stripe's page and booked. */
+export async function payCharge(
+  rig: FundsRig,
+  tenant: FundsTenant,
+  mediaMinor: number,
+  more: Partial<NewCharge> = {},
+): Promise<PaidCharge> {
+  const { db } = tenant;
+  const charge = await claimedCharge(tenant, rig.now(), { mediaMinor, ...more });
+  const invoice = (await ensureInvoice(db, charge, rig.deps())) as Stripe.Invoice;
+  if (invoice.status === 'open') await rig.control(`/mock/invoices/${invoice.id}/pay`);
+  await syncInvoice(invoice.id, rig.deps());
+  return { chargeId: charge.id, invoiceId: invoice.id };
+}
+
+/** Collection has ended now, and what is left is due back. */
+export const stop = (rig: FundsRig, db: TenantDb): Promise<void> =>
+  fund(db, { renew: false, stoppedAt: rig.now(), refundAfter: rig.now() });
+
+/**
+ * A stopped tenant that paid one invoice for each media, oldest first, an hour apart, and spent
+ * some of it. `credit`: customer credit it had before the first one.
+ */
+export async function stoppedTenant(
+  rig: FundsRig,
+  medias: number[],
+  { spent = 0, credit = 0 }: { spent?: number; credit?: number } = {},
+) {
+  const tenant = await rig.tenant();
+  const { db, customer } = tenant;
+  if (credit > 0) {
+    await rig.stripe.customers.createBalanceTransaction(customer, {
+      amount: -credit,
+      currency: 'eur',
+    });
+  }
+  await fund(db, { renew: true, agreedBudgetMinor: 100_000, wantedMinor: 100_000 });
+  const paid: PaidCharge[] = [];
+  for (const mediaMinor of medias) {
+    paid.push(await payCharge(rig, tenant, mediaMinor));
+    await rig.advance(3_600);
+  }
+  if (spent > 0) await spend(db, spent);
+  await stop(rig, db);
+  return { ...tenant, paid };
+}
+
+/** Every refund row of the tenant, oldest first. */
+export async function refundRows(db: TenantDb): Promise<RefundRow[]> {
+  const charges = await chargesOf(db);
+  const rows = await db.read((tx) => Promise.all(charges.map(({ id }) => refundsOf(tx, id))));
+  return rows.flat().sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+/** What is left, by the tenant's ledger. */
+export const leftOf = async (db: TenantDb): Promise<number> => (await db.read(ledgerOf)).leftMinor;
+
+/** By invoice, what went back or is on its way: by our ledger, and by the stand-in's own. */
+export async function wentBack(rig: FundsRig, { db, customer }: FundsTenant) {
+  const rows = await db.read((tx) =>
+    tx.query<{ id: string; minor: string }>(
+      `select c.stripe_invoice_id as id,
+          -coalesce(sum(f.media_minor + f.fee_minor + f.tax_minor), 0)::bigint as minor
+        from tenant.ads_charges c left join tenant.ads_funds f
+          on f.tenant_id = c.tenant_id and f.charge_id = c.id and f.kind = 'refunded'
+        where c.tenant_id = $1::uuid and c.stripe_invoice_id is not null group by c.id, 1 order by c.id`,
+      [db.tenantId],
+    ),
+  );
+  const answer = await fetch(`${rig.mock.url}/mock/ledger?customer=${customer}`);
+  const { invoices } = (await answer.json()) as {
+    invoices: { id: string; refundedMinor: number }[];
+  };
+  return {
+    ours: rows.map(({ id, minor }) => [id, Number(minor)]),
+    stripes: invoices.map(({ id, refundedMinor }) => [id, refundedMinor]),
+  };
+}
+
+/** The refunds and credit notes the stand-in has for a customer, oldest first. */
+export function moneyBackAt({ mock }: FundsRig, customer: string) {
+  const mine = <T>(all: Map<string, unknown>): T[] =>
+    ([...all.values()] as (T & { customer: string })[]).filter((one) => one.customer === customer);
+  return {
+    refunds: mine<Stripe.Refund>(mock.state.refunds),
+    notes: mine<Stripe.CreditNote>(mock.state.creditNotes),
+  };
 }

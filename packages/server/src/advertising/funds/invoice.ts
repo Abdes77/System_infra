@@ -61,7 +61,7 @@ const isMissing = (stripe: Stripe, error: unknown): boolean =>
  * and saved nothing under the key, so the same call may succeed later. Any other error is saved and
  * would be answered again for a day.
  */
-const mayPass = (stripe: Stripe, error: unknown): boolean =>
+export const mayPass = (stripe: Stripe, error: unknown): boolean =>
   !(error instanceof stripe.errors.StripeError) ||
   error.statusCode === undefined ||
   [401, 403, 409, 429].includes(error.statusCode);
@@ -89,7 +89,7 @@ async function deleteDraft(stripe: Stripe, id: string): Promise<void> {
 export const customerIdOf = (invoice: Stripe.Invoice): string | null =>
   typeof invoice.customer === 'string' ? invoice.customer : (invoice.customer?.id ?? null);
 
-const lineOf = (invoice: Stripe.Invoice, part: string) =>
+export const lineOf = (invoice: Stripe.Invoice, part: string) =>
   invoice.lines.data.find((line) => line.metadata.part === part);
 
 /** Whether the invoice asks for exactly what the charge says, from whom it says, without a discount. */

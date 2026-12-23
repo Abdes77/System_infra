@@ -12,6 +12,14 @@ export { type FundsDeps, FundsError, type FundsErrorCode } from './deps.ts';
 export { type FeeSource, feeOf, feeOfTenant, resolveFee, setFeeOverride } from './fee.ts';
 export { INVOICE_KIND as FUNDS_INVOICE_KIND } from './invoice.ts';
 export { registerFundsJobs } from './job.ts';
+export { splitLoss } from './loss.ts';
 export { budgetInForce, createFundsPort, fundsSummary, startFundsPort } from './port.ts';
+export {
+  beginRefunds,
+  continueRefund,
+  type RefundAnswer,
+  refundableMinor,
+} from './refund.ts';
+export { openRefunds, type RefundCause, type RefundRow } from './refund-rows.ts';
 export { type BudgetInput, type SetBudgetResult, setBudget } from './set-budget.ts';
 export { type LedgerEntry, LedgerError } from './types.ts';

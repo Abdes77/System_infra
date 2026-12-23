@@ -5,8 +5,9 @@
  *
  * Stripe is read first. Then one change under the lock on `ads_funding` books all that was found,
  * decided by the rows as they stand there, so that a repeat, a late call or a second process
- * changes nothing. Alarms are raised after the commit. The one thing it writes at Stripe, before that
- * change, is customer credit given back for an invoice that no money came for.
+ * changes nothing. Alarms are raised after the commit. It writes two things at Stripe: before that
+ * change, customer credit given back for an invoice that no money came for; after it, the refunds of
+ * ours that Stripe does not have yet (`continueRefund`).
  */
 import { getTenantDb, type OutboxEvent, type TenantWriteTx } from '@erp/db';
 import type Stripe from 'stripe';
@@ -28,9 +29,20 @@ import {
 } from './charges.ts';
 import { changeFunds, type FundsDeps, fundsActor, fundsOn } from './deps.ts';
 import { customerIdOf, INVOICE_KIND, invoiceAt, isRefusal, isRight, markVoid } from './invoice.ts';
+import { splitLoss } from './loss.ts';
+import { continueRefund } from './refund.ts';
+import {
+  findRefund,
+  type PaymentSource,
+  type RefundFacts,
+  type RefundRow,
+  readRefundFacts,
+  refundsOf,
+  saveRefund,
+} from './refund-rows.ts';
 import { inDays, windDown } from './stop.ts';
 import { fundsRecipients, tellFundsIn } from './tell.ts';
-import type { LedgerEntry } from './types.ts';
+import type { LedgerEntry, Parts } from './types.ts';
 
 export interface SyncResult {
   /** Null when the invoice leads to no single tenant. */
@@ -42,12 +54,23 @@ export interface SyncResult {
   state: ChargeState | null;
 }
 
+export interface SyncOptions {
+  /** A refund of ours that Stripe refused: if Stripe does not have it all the same, it has failed. */
+  refused?: string;
+  /** Stripe's code of that refusal. */
+  refusedCode?: string;
+  /** False: a refund Stripe does not have yet stays so, for the caller is making it. */
+  sends?: boolean;
+}
+
 /** What Stripe says about an invoice, read once and before the transaction. */
-interface InvoiceFacts {
+export interface InvoiceFacts {
   invoice: Stripe.Invoice;
   customer: string | null;
   /** What was paid through Stripe; money that somebody only noted there is not in it. */
   paidMinor: number;
+  /** The payments that make up `paidMinor`. */
+  payments: PaymentSource[];
 }
 
 /** What a stage found and did; the caller writes the events and raises the alarm. */
@@ -65,21 +88,27 @@ const isSettled = ({ state, nextAt, stripeInvoiceId }: ChargeRow, invoiceId: str
 // ---- Stripe's answers ----
 
 /** Null when the invoice does not exist (any more). */
-async function readInvoiceFacts(stripe: Stripe, invoiceId: string): Promise<InvoiceFacts | null> {
+export async function readInvoiceFacts(
+  stripe: Stripe,
+  invoiceId: string,
+): Promise<InvoiceFacts | null> {
   const invoice = await invoiceAt(stripe, invoiceId);
   if (!invoice) return null;
   let paidMinor = 0;
+  const payments: PaymentSource[] = [];
   for await (const { payment, amount_paid } of stripe.invoicePayments.list({
     invoice: invoiceId,
     status: 'paid',
     limit: 100,
   })) {
     // The third type, `payment_record`, is money that did not go through Stripe.
-    if (payment.type === 'payment_intent' || payment.type === 'charge') {
-      paidMinor += amount_paid ?? 0;
-    }
+    if (payment.type !== 'payment_intent' && payment.type !== 'charge') continue;
+    paidMinor += amount_paid ?? 0;
+    const { payment_intent: intent, charge } = payment;
+    if (intent) payments.push({ payment_intent: typeof intent === 'string' ? intent : intent.id });
+    else if (charge) payments.push({ charge: typeof charge === 'string' ? charge : charge.id });
   }
-  return { invoice, customer: customerIdOf(invoice), paidMinor };
+  return { invoice, customer: customerIdOf(invoice), paidMinor, payments };
 }
 
 /**
@@ -317,15 +346,95 @@ async function syncReceived(
   return { booked: booked.length, events, alarm: null };
 }
 
+// ---- Stage 2: our own refunds ----
+
+interface RefundStage {
+  booked: number;
+  /** The refunds that failed now. */
+  failed: string[];
+  /** The refunds Stripe has to be asked for, in the order to ask. */
+  sending: string[];
+}
+
+/** Books back what did not reach the customer; the key keeps it to once for each refund. */
+async function bookBack(tx: TenantWriteTx, row: RefundRow, parts: Parts): Promise<number> {
+  const rows = await bookEntry(tx, {
+    ...parts,
+    sourceKey: `refund_failed:${row.id}`,
+    kind: 'refunded',
+    currency: row.currency,
+    accountId: null,
+    day: null,
+    chargeId: row.chargeId,
+    note: null,
+  });
+  return rows.length;
+}
+
+/**
+ * Brings each refund of ours to what Stripe made of it. A failed one is over: nothing takes it up
+ * again. When the card refund of a credit note fails, the part that went to the balance did reach
+ * the customer, so only the other one comes back. A refund that Stripe refused and does not have
+ * comes back whole; that is decided here, so that a loss from outside that was the reason can be
+ * booked in the same change.
+ *
+ * Only what carries the id of a row is looked at: a credit note that gave customer credit back
+ * (`metadata.restores`) is no refund, and whatever was made outside is not ours.
+ */
+async function syncRefunds(
+  tx: TenantWriteTx,
+  facts: RefundFacts | null,
+  chargeId: string,
+  { refused, refusedCode }: SyncOptions,
+  now: Date,
+): Promise<RefundStage> {
+  const stage: RefundStage = { booked: 0, failed: [], sending: [] };
+  for (const row of await refundsOf(tx, chargeId)) {
+    if (row.state === 'failed') continue;
+    const found = facts && findRefund(row, facts);
+    if (found) {
+      if (found.state === 'failed') {
+        stage.booked += await bookBack(tx, row, splitLoss(row, row.refundMinor));
+        stage.failed.push(row.id);
+      }
+      await saveRefund(tx, row.id, {
+        // An answer read before one that is booked already never takes it back.
+        state: row.state === 'done' && found.state === 'waiting' ? 'done' : found.state,
+        stripeCreditNoteId: found.creditNoteId,
+        stripeRefundId: found.refundId,
+        errorCode: found.reason,
+        syncedAt: now,
+      });
+    } else if (row.state === 'sending' && row.id === refused) {
+      const { mediaMinor, feeMinor, taxMinor } = row;
+      stage.booked += await bookBack(tx, row, { mediaMinor, feeMinor, taxMinor });
+      stage.failed.push(row.id);
+      await saveRefund(tx, row.id, {
+        state: 'failed',
+        errorCode: refusedCode ?? 'refused',
+        syncedAt: now,
+      });
+    } else if (row.state === 'sending') stage.sending.push(row.id);
+  }
+  return stage;
+}
+
 // ---- The sync ----
 
 /**
  * Brings the ledger up to what Stripe says of the invoice. Safe to call at any time and any number
  * of times, for a closed tenant and without the feature key too. An invoice that is right but not
  * paid yet books nothing; one that does not match, or was paid without money, raises an alarm too.
+ * Last it goes on with the refunds that Stripe does not have yet; when Stripe is silent there, this
+ * throws, and all that was found before is booked.
  */
-export async function syncInvoice(invoiceId: string, deps: FundsDeps = {}): Promise<SyncResult> {
-  const facts = await readInvoiceFacts(deps.stripe ?? stripeClient(), invoiceId);
+export async function syncInvoice(
+  invoiceId: string,
+  deps: FundsDeps = {},
+  opts: SyncOptions = {},
+): Promise<SyncResult> {
+  const stripe = deps.stripe ?? stripeClient();
+  const facts = await readInvoiceFacts(stripe, invoiceId);
   if (!facts) return { tenantId: null, chargeId: null, booked: 0, state: null };
   const { customer, invoice } = facts;
   const tenantId = customer === null ? null : await tenantOfCustomer(customer, deps.db);
@@ -349,24 +458,41 @@ export async function syncInvoice(invoiceId: string, deps: FundsDeps = {}): Prom
   }
 
   const chargeId = found.id;
+  // Most charges have no refund, and are read again every day.
+  const hasRefunds = (await db.read((tx) => refundsOf(tx, chargeId))).length > 0;
+  const refundFacts = hasRefunds ? await readRefundFacts(stripe, invoiceId, facts.payments) : null;
   // Only the payment of a renewal is told: at every other one the person is in front of the page.
   const mayRenew = found.purpose === 'renewal' && isUnpaid(found) && invoice.status === 'paid';
   const userIds =
     mayRenew && (await fundsOn(db.tenantId, deps)) ? await fundsRecipients(db.tenantId, deps) : [];
   const now = deps.now?.() ?? new Date();
-  const { stage, state } = await changeFunds(db, fundsActor(), {
+  const { stage, refunds, state } = await changeFunds(db, fundsActor(), {
     action: 'advertising.funds.synced',
     apply: async (tx) => {
       const funding = await lockFunding(tx);
       const stage = await syncReceived(tx, facts, await chargeOf(tx, chargeId), funding, now);
+      const refunds = await syncRefunds(tx, refundFacts, chargeId, opts, now);
       await saveCharge(tx, chargeId, { syncedAt: now });
       const after = await chargeOf(tx, chargeId);
       if (mayRenew && after.state === 'paid') await tellFundsIn(tx, 'renewed', after, userIds);
-      return { stage, state: after.state };
+      return { stage, refunds, state: after.state };
     },
-    audit: ({ stage: { booked, alarm }, state }) => ({ chargeId, invoiceId, booked, alarm, state }),
+    audit: ({ stage: { booked, alarm }, refunds, state }) => ({
+      chargeId,
+      invoiceId,
+      booked: booked + refunds.booked,
+      alarm,
+      state,
+      ...(refunds.failed.length > 0 && { failedRefunds: refunds.failed }),
+    }),
     events: ({ stage }) => stage.events,
   });
   if (stage.alarm) await fundsAlarm({ code: stage.alarm, tenantId, chargeId, invoiceId });
-  return { tenantId, chargeId, booked: stage.booked, state };
+  for (const refundId of refunds.failed) {
+    await fundsAlarm({ code: 'refund_failed', tenantId, chargeId, invoiceId, refundId });
+  }
+  if (opts.sends !== false) {
+    for (const id of refunds.sending) await continueRefund(db, id, deps);
+  }
+  return { tenantId, chargeId, booked: stage.booked + refunds.booked, state };
 }

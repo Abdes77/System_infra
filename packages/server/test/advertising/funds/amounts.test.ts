@@ -104,7 +104,7 @@ describe('amounts: calendar', () => {
     expect(raiseCost(1, { presentMinor: 0, nextMinor: null }, at('2026-12-31')).mediaMinor).toBe(1);
   });
 
-  it('never below the exact share, never a whole unit per part above it', () => {
+  it('never below the exact share, never a whole unit per part above it', async () => {
     const minor = fc.integer({ min: 0, max: 1_000_000_000_000 });
     const day = fc.date({
       min: new Date('2026-01-01T00:00:00Z'),
@@ -116,7 +116,7 @@ describe('amounts: calendar', () => {
       const above = BigInt(amount) * BigInt(days) - exactTimesDays;
       expect(above >= 0n && above < BigInt(parts * days)).toBe(true);
     };
-    fc.assert(
+    await fc.assert(
       fc.property(minor, minor, minor, day, (budget, present, next, now) => {
         const days = new Date(
           Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0),
