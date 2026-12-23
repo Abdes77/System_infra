@@ -2,7 +2,11 @@
 // the questions are data (`field-names.json`). Pure: no clock, no database. Nothing a person wrote
 // is dropped: an answer that fills no member stands in `left` under its question. Values are kept
 // as written, but for a phone number that could be read.
-import { isSupportedCountry, parsePhoneNumberFromString } from 'libphonenumber-js';
+import {
+  isSupportedCountry,
+  type PhoneNumber,
+  parsePhoneNumberFromString,
+} from 'libphonenumber-js';
 import { normalizeEmailKey } from '../../inbox/leads-resolve.ts';
 import FIELD_NAMES from './field-names.json' with { type: 'json' };
 
@@ -46,16 +50,55 @@ const MEANINGS: ReadonlyMap<string, Meaning> = new Map(
 /** Only digits and the signs a number is written with: no number is taken out of a sentence. */
 const PHONE_SIGNS = /^\+?[\d\s().\-/]+$/;
 
-/** `+<digits>` when the whole value is one phone number, else null. */
-function readPhone(value: string, country: string | null): string | null {
+/** The number when the whole value is one phone number, else null. */
+function parsePhone(value: string, country: string | null): PhoneNumber | null {
   const written = value.trim();
   if (!PHONE_SIGNS.test(written)) return null;
   const known = country?.toUpperCase();
-  const parsed = parsePhoneNumberFromString(written.replace(/^00/, '+'), {
-    defaultCountry: known && isSupportedCountry(known) ? known : undefined,
-    extract: false,
-  });
-  return parsed?.isValid() ? parsed.number : null;
+  const valid = (text: string): PhoneNumber | null => {
+    const parsed = parsePhoneNumberFromString(text.replace(/^00/, '+'), {
+      defaultCountry: known && isSupportedCountry(known) ? known : undefined,
+      extract: false,
+    });
+    return parsed?.isValid() ? parsed : null;
+  };
+  // `030/123456` is one number; where a whole number stands before the `/`, a second one or
+  // another ending follows, and the two are never joined.
+  const slash = written.indexOf('/');
+  if (slash > 0 && valid(written.slice(0, slash).trim())) return null;
+  return valid(written);
+}
+
+/** `+<digits>` when the whole value is one phone number, else null. */
+const readPhone = (value: string, country: string | null): string | null =>
+  parsePhone(value, country)?.number ?? null;
+
+/**
+ * What is written with a number's signs and is none: a date (`2026-12-20`, `20.12.2026`, with or
+ * without a time), hours (`08.00-17.00`), a range of amounts (`10.000 - 20.000`).
+ */
+const NO_NUMBER = [
+  /^(?:19|20)\d\d[-./]\d{1,2}[-./]\d{1,2}(?:\s|$)/,
+  /^\d{1,2}[-./]\d{1,2}[-./](?:19|20)\d\d(?:\s|$)/,
+  /^\d{1,2}\.\d\d\s?-\s?\d{1,2}\.\d\d$/,
+  /^[1-9]\d{0,2}(?:[. ]\d{3})+\s?-\s?[1-9]\d{0,2}(?:[. ]\d{3})+$/,
+];
+
+/**
+ * A phone number under a question nobody can name. The library takes a date or an amount for a
+ * national number written without its leading 0 (`2026-12-20` in Sweden), so here a number has to
+ * be written as one: with `+` or `00`, or with all digits of its national or international form.
+ */
+function guessPhone(value: string, country: string | null): string | null {
+  const written = value.trim();
+  if (NO_NUMBER.some((pattern) => pattern.test(written))) return null;
+  const phone = parsePhone(written, country);
+  if (!phone) return null;
+  const digits = (text: string) => text.replace(/\D/g, '');
+  const whole =
+    /^(?:\+|00)/.test(written) ||
+    [phone.number, phone.formatNational()].some((form) => digits(form) === digits(written));
+  return whole ? phone.number : null;
 }
 
 const readEmail = (value: string): string | null =>
@@ -87,7 +130,6 @@ export function mapLead(
     }
     return null;
   };
-  const phoneOf = (value: string) => readPhone(value, country);
 
   let name = first('fullName', readText);
   if (name === null) {
@@ -95,7 +137,7 @@ export function mapLead(
     name = parts.filter((part) => part !== null).join(' ') || null;
   }
   let email = first('email', readEmail);
-  let phone = first('phone', phoneOf);
+  let phone = first('phone', (value) => readPhone(value, country));
   const postalCode = first('postalCode', readText);
   const city = first('city', readText);
   const message = first('message', readText);
@@ -114,7 +156,7 @@ export function mapLead(
       return one.value;
     };
     email = only(readEmail);
-    phone = only(phoneOf);
+    phone = only((value) => guessPhone(value, country));
   }
 
   return {
