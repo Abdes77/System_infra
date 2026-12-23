@@ -1,12 +1,61 @@
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index dbaed48fc..44e01a20b 100644
+index dbaed48fc..4b8a93306 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -6385,3 +6385,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
+@@ -6385,3 +6385,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
  - TADGS16b: no language is sent for a search campaign (Google matches by itself); a radius only on search, ages only on Google's steps.
  - TADGS16b: a refusal costs one harmless read (one operation of the day) instead of a `TypeError`, so a plan Google cannot carry out ends as a failed change with a reason.
  - TADGS16b: the field names in `test/fixtures/v26-fields.json`, taken by our script from Google's definition documents, are facts and not a copied file: no row in `THIRD_PARTY.md`.
-+- TADCS05b: the codes set aside as a wire's own refusal are those it puts on one result (7 at Google, 8 at Microsoft, read from `results.ts` by a test); what a wire refuses in `build` (`too_many`, a bad goal name) is about the whole request and stays with the table's lines for requests. No line of the table changed: the 43 recorded answers of the two wires gave the states written before the run.
++- TADCS05b: the codes set aside as a wire's own refusal are those it puts on one result (7 at Google, 8 at Microsoft, read from `results.ts` by a test); what a wire refuses in `build` (`too_many`, a bad goal name) is about the whole request and stays with the table's lines for requests. The 43 recorded answers of the two wires gave the states written before the run.
++- TADCS05b review: Google's 409 `ABORTED` (class `conflict`, `not_applied`) is read like a platform that is down: `ready` after 1, 1, 6, 12, then every 24 hours, not counted (default 31). Google says it may be sent again and the same key counts once (`WIRE_NOTES` of `sendResults`; research of the Google wire); the table's line for `conflict` would refuse the result for good, with alarm `our_mistake`, after one short hitch. Every other `conflict` keeps its line.
+diff --git a/packages/server/src/advertising/results/answers.ts b/packages/server/src/advertising/results/answers.ts
+index 8bbbfb4bd..12ea41f63 100644
+--- a/packages/server/src/advertising/results/answers.ts
++++ b/packages/server/src/advertising/results/answers.ts
+@@ -109,6 +109,14 @@ const TOO_NEW: Readonly<Partial<Record<ResultPlatform, ReadonlyMap<string, numbe
+   microsoft: new Map([['5615', 2 * HOUR]]),
+ };
+ 
++/**
++ * Certain refusals the platform itself says may be sent again unchanged, whatever their class: read
++ * as a platform that is down. Google's 409 `ABORTED` is class `conflict` like a real one.
++ */
++const SEND_AGAIN: Readonly<Partial<Record<ResultPlatform, readonly string[]>>> = {
++  google: ['ABORTED'],
++};
++
+ /** Codes by which a platform may mean that the target is gone. */
+ const TARGET_CODES: Readonly<Partial<Record<ResultPlatform, readonly string[]>>> = {
+   microsoft: ['5314', '5606'],
+@@ -277,9 +285,14 @@ function platformError(
+   const certain = error.outcome === 'not_applied';
+   const done = (said: Verdict) => settle(batch, row, said, certain, 'unknown_answer', error);
+   const doubt = () => verdict('doubt', doubtUntil(row.attempt, now), true);
++  const downForNow = (): Verdict => ({
++    ...verdict('ready', nextLook('transient', row.looks, now), false),
++    look: true,
++  });
+ 
+   const tooNew = TOO_NEW[platform]?.get(error.code);
+   if (tooNew !== undefined) return done(verdict('ready', later(now, tooNew), false));
++  if (certain && SEND_AGAIN[platform]?.includes(error.code)) return done(downForNow());
+ 
+   if (targetMayBeGone) {
+     if (batch.targetThere === undefined) {
+@@ -330,12 +343,7 @@ function platformError(
+   }
+   if (!certain) return done(doubt());
+   // A platform that is down, or a class the table does not know: wait until the result is too old.
+-  if (error.class === 'transient' || error.class === 'unknown') {
+-    return done({
+-      ...verdict('ready', nextLook('transient', row.looks, now), false),
+-      look: true,
+-    });
+-  }
++  if (error.class === 'transient' || error.class === 'unknown') return done(downForNow());
+   const skipped = SKIPPED.get(error.code);
+   return done(
+     skipped === undefined
 diff --git a/packages/server/test/advertising/results/answers-expected.json b/packages/server/test/advertising/results/answers-expected.json
 index a84edee8f..2a6c1f84b 100644
 --- a/packages/server/test/advertising/results/answers-expected.json
@@ -232,7 +281,7 @@ index a84edee8f..2a6c1f84b 100644
    }
  }
 diff --git a/packages/server/test/advertising/results/answers.test.ts b/packages/server/test/advertising/results/answers.test.ts
-index 8130592a2..dae2d2919 100644
+index 8130592a2..272dad1ed 100644
 --- a/packages/server/test/advertising/results/answers.test.ts
 +++ b/packages/server/test/advertising/results/answers.test.ts
 @@ -485,7 +485,46 @@ describe('the fixtures of the wires', () => {
@@ -300,7 +349,7 @@ index 8130592a2..dae2d2919 100644
          expect({
            askTarget: answer.askTarget,
            rows: answer.rows.map((one) =>
-@@ -516,6 +547,77 @@ describe('the fixtures of the wires', () => {
+@@ -516,6 +547,126 @@ describe('the fixtures of the wires', () => {
    it('has an entry for every fixture and no other', () => {
      expect(Object.keys(expected).sort()).toEqual(found.sort());
    });
@@ -309,6 +358,55 @@ index 8130592a2..dae2d2919 100644
 +  const hashesOnly = { repeatAllowed: false };
 +  const told = (answer: BatchAnswer) =>
 +    answer.rows.map((one) => [one.state, one.reason].filter(Boolean).join(' '));
++
++  it('Google too new, with an event named or not: 6 hours, not counted, no rate to note', () => {
++    for (const name of ['error-too-new.json', 'error-too-new-event.json']) {
++      const answer = readFixture('google', name);
++      expect(answer.noteRateMs).toBeNull();
++      for (const one of answer.rows) {
++        expect(one).toMatchObject({ state: 'ready', readyAt: at(6 * 60), counted: false });
++      }
++    }
++    // A real rate is noted.
++    expect(readFixture('google', 'error-rate-minute.json').noteRateMs).toBe(60_000);
++  });
++
++  it('Google names destination and event: the request is wrong, no row is blamed', () => {
++    const answer = readFixture('google', 'error-destination-and-event.json');
++    for (const one of answer.rows) {
++      expect(one).toMatchObject({ state: 'ready', readyAt: NOW, counted: false, batchSize: 1 });
++    }
++  });
++
++  it('Google 409 ABORTED may be sent again: it waits like a platform that is down', () => {
++    const { answer } = JSON.parse(
++      readFileSync(
++        new URL(
++          '../../../../ads-wire-google/test/fixtures/errors/error-409-without-failure.json',
++          import.meta.url,
++        ),
++        'utf8',
++      ),
++    ) as { answer: { error: WireError } };
++    expect(answer.error).toMatchObject({ class: 'conflict', code: 'ABORTED' });
++    for (const size of [1, 2]) {
++      const never = read('google', rowsOf(size), request(answer.error));
++      expect([never.askTarget, never.alarms]).toEqual([false, []]);
++      expect(first(never)).toMatchObject({
++        state: 'ready',
++        readyAt: at(60),
++        counted: false,
++        looks: 1,
++        batchSize: null,
++        takenCleared: true,
++      });
++      const before = read('google', rowsOf(size, was), request(answer.error));
++      expect(first(before)).toMatchObject({ state: 'doubt', takenCleared: false });
++    }
++    // Any other conflict stays one.
++    const other = read('google', rowsOf(1), request(error('conflict', 'ALREADY_EXISTS')));
++    expect(other.askTarget).toBe(true);
++  });
 +
 +  it('Google terms on one entry: that row waits, the other is ready, in doubt when in question', () => {
 +    for (const repeat of [{}, hashesOnly]) {
@@ -380,10 +478,10 @@ index 8130592a2..dae2d2919 100644
  /** The call `n` of a case. */
 diff --git a/autobuild/reports/TADCS05b.md b/autobuild/reports/TADCS05b.md
 new file mode 100644
-index 000000000..d5c0c6978
+index 000000000..e696bb58e
 --- /dev/null
 +++ b/autobuild/reports/TADCS05b.md
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,43 @@
 +STATUS: DONE
 +
 +# TADCS05b · The answers of Google and Microsoft
@@ -424,3 +522,63 @@ index 000000000..d5c0c6978
 +Deviations: none. The test's reader takes the Google fixtures' expected output from `answer` and Microsoft's from `result`, and
 +says a Microsoft row may go twice only when it has a `msclkid` (Q41.1717). The refusals the two wires make in `build`
 +(`too_many`, a bad goal name and the like) concern the whole request and are not in the per-result list (DECISIONS line).
++
++After the review: `answers.ts` did change (Google's 409 `ABORTED` waits and is sent again instead of ending the result); see
++`autobuild/reports/TADCS05b.review.md`.
+diff --git a/autobuild/reports/TADCS05b.review.md b/autobuild/reports/TADCS05b.review.md
+new file mode 100644
+index 000000000..d0a074d2f
+--- /dev/null
++++ b/autobuild/reports/TADCS05b.review.md
+@@ -0,0 +1,51 @@
++# TADCS05b · review
++
++## Problems found
++
++1. **Medium, fixed. Google's 409 `ABORTED` ended a result for good.** The wire gives it class `conflict`, `not_applied`, and says in
++   `WIRE_NOTES` of `sendResults` that it may be sent again (also in `docs/research/advertising-wire-google.md`). The table read it as
++   a wrong request: halved at once down to a batch of one, then `refused` with alarm `our_mistake` when the target is there. No
++   `sendResults` fixture shows it. Now `answers.ts` reads that one code as a platform that is down (default 31): `ready` after 1, 1,
++   6, 12, then every 24 hours, not counted, `doubt` for a row in question. Every other `conflict` keeps its line. This departs from
++   the letter of Q41.1716 for one code; DECISIONS line "TADCS05b review". Test: `Google 409 ABORTED may be sent again`, with the
++   wire's fixture `errors/error-409-without-failure.json`.
++2. **Low, fixed. "Too new" was not proven with the recorded answers.** The expected state `ready` is the same when our table does not
++   know the code (class `rate` then gives 6 hours too, but notes a rate for the whole account). A test now asks 6 hours, not counted
++   and `noteRateMs` null of `error-too-new` and `error-too-new-event`, and 60,000 of `error-rate-minute`.
++3. **Low, fixed. `error-destination-and-event`**: the test now also shows the halving (`batchSize` 1, at once, not counted).
++4. **Low, fixed.** The builder's DECISIONS line said that no line of the table changed; that half sentence is reworded. The builder's
++   report still says `answers.ts` is unchanged: that was true before this review.
++
++Not changed: the DECISIONS lines of this step stand at the end of the file, as "Owns" asks, and so below the heading of track TADG.
++The generated table test, not changed here, took 4.7 s, close to the track's 5 s for one test.
++
++## Checked by hand, against Q41.1716 and Q41.1717
++
++"In question" is a row with `maybe_taken` from before.
++
++| Fixture | Row | Never in question | In question |
++| --- | --- | --- | --- |
++| `answer-terms` | 1, hashes, `permission` | `waiting` `account` | `waiting` `account`, doubt kept |
++| | 2, click id, `not_processed` | `ready` at once, not counted | `doubt` at once |
++| `answer-error-without-index` | 1 and 3 with `msclkid`, 5615 `unknown` | `doubt`, 2 hours, not counted | the same |
++| | 1 and 3 with hashes only | `unsure` `unknown_answer` | the same |
++| | 2, refused by the wire | `refused` `no_consent` | `unsure` `no_consent` |
++| `error-fault-for-all` | 1 and 3, 109 `auth`, `not_applied`, click id or hashes | `waiting` `account` | `waiting` `account`, doubt kept |
++| | 2, refused by the wire | `refused` `no_consent` | `unsure` `no_consent` |
++
++All agree with the code and the tests. I also compared the expected state of all 43 fixtures with the recorded answers, and the codes
++with which the wires refuse a result (7 and 8) with `src/results.ts`: none is missing.
++
++## Commands, after the changes
++
++- `node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/` -> 18 files, 629 tests passed
++  (`answers.test.ts` 131), `tadc-checks tests: ok`
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` -> each `verify: ok`, exit 0
++- `node autobuild/steps/tadc-checks.mjs scope TADCS05b` -> ok
++- `node autobuild/steps/tadc-checks.mjs needs tadg tadb` -> red only with "is not in origin/main" for both packages, as the brief says
++- the full `pnpm verify` was not run: the track session makes it
++
++No frozen contract file, attack case or oracle file changed. Nothing was copied, so `THIRD_PARTY.md` needs no row.
++
++Changed after the full run: `packages/server/src/advertising/results/answers.ts`,
++`packages/server/test/advertising/results/answers.test.ts`, `docs/DECISIONS.md`
