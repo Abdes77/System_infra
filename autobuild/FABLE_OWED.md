@@ -352,3 +352,14 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+
+## Track T20C: portal fair use
+
+Run on Opus at high by an agent that did not see the work (owner, 9 December 2026); the Fable pass is owed.
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| T20C | T20CS01 | independent review of the portal's request charging (tenant bucket, subject keys, sign-in routes) done on Opus at high; Fable second look owed | git log --oneline --grep '^T20CS01' |
+| T20C | T20CS02 | independent review of the ceiling on portal users (count, lock, refusal, limits.status) done on Opus at high; Fable second look owed | git log --oneline --grep '^T20CS02' |
+| T20C | T20CS03 | security review of the portal's fair use (throttles by spelling, subject keys, refusals, ceiling) done on Opus at high; Fable second look owed; it includes the sign-in repair d40810833, made in the step's review | git log --oneline --grep '^T20CS03' |
+| T20C | plan review | the plan review of the track (completeness and architecture, and the replan of 23 December) done on Opus at high; Fable second look owed (`autobuild/PLAN_REVIEW.md`) | 611b22ce2, ffec05027, 999e89c03 |
