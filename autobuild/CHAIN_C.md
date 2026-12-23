@@ -845,5 +845,23 @@ check-in it created itself).
   verify is green (18:02). Main is now 4f3f199ba (pull request 156, test repairs). Passed to all
   eleven running tracks at 18:15: orders 75, 79, 83; to TADH order 82 point 1 (4100_ads_pace.sql),
   to TADI point 2, to T15U the new start rule of T15P.
+- 23 December 2026, 18:40 UTC: **TSI0 ready** (head cae0860e on `claude/final-build-tsi0-c`,
+  9 of 9 steps, verify exit 0 with 63,233 passed, e2e 190, KSI 1 met, **KSI 2 missed in 105 of
+  484 cells**, recorded as missed). Chain session's checks at the head: typecheck, lint, frozen
+  and e2e-gate exit 0; `check` failed first on two folders left in the chain session's own
+  checkout by a newer main (`packages/experiment-rules`, `packages/inbox-widget-client`) and is
+  exit 0 in a clean worktree: **run the Ready checks in a fresh `git worktree`, not in this
+  checkout**. No migration, nothing deleted, no frozen contract. **Pull request 165**, number 10
+  in the lane. Its session was told to park and was archived; the archive answer showed
+  `unpushed_work: true` although the pushed head equals the reported one, so what was left in
+  its tree (most likely a note written while parking) is lost. **Rule from now on: read
+  `get_session` and archive only when `unpushed_work` is false.** **TADS** claimed on
+  `claude/final-build-tads-c` and started at 18:30 in TSI0's place (session_01Mqro987WDV1boznWRSLJqE,
+  6 of 68 steps). T15D: step 5 of 14 pushed, merges T14N's head; its registry forbids a second
+  source of typed record types (on the board for part 48). TADH keeps the closed platform lists
+  of migration 4100 (two tests demand them; part 58's 5801 widens them). T15I's answers to order
+  78 are on the board (order 89). Pull request 158: verify red on 3fc225fc on three 5 s limits
+  outside the track (request-path 402 repaired in main, KINB5, tiktok); one comment, no re-run,
+  it merges main at its turn.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
