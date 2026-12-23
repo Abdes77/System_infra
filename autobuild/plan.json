@@ -71,7 +71,7 @@
     {
       "id": "KU9a",
       "name": "Browser time of the track",
-      "target": "all browser tests of this track together at most 100 s of wall time with one worker; test:e2e at most 2,250 s of its 2,400 s limit",
+      "target": "all browser tests of this track together at most 60 s of wall time with one worker; test:e2e at most 2,250 s of its 2,400 s limit",
       "how": "tui09-checks.mjs journeys runs and measures them in the gates of TUI09S11, S16 and S17; docs/acceptance/suites.json in the acceptance; a row in docs/KPI_LOG.md",
       "step": "TUI09S18"
     },
@@ -2269,7 +2269,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs journeys TUI09S11 25 e2e/a11y/timeline.spec.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs journeys TUI09S11 15 e2e/a11y/timeline.spec.ts",
           "timeout_s": 900
         },
         "for l in 'Review items:'; do grep -qF \"$l\" autobuild/reports/TUI09S11.md || { echo \"autobuild/reports/TUI09S11.md lacks the line $l\"; exit 1; }; done",
@@ -3367,7 +3367,7 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs journeys TUI09S16 100 e2e/a11y/timeline.spec.ts e2e/a11y/crm-depth.spec.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs journeys TUI09S16 60 e2e/a11y/timeline.spec.ts e2e/a11y/crm-depth.spec.ts",
           "timeout_s": 900
         },
         {
@@ -3593,7 +3593,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs journeys TUI09S17 100 e2e/a11y/timeline.spec.ts e2e/a11y/crm-depth.spec.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs journeys TUI09S17 60 e2e/a11y/timeline.spec.ts e2e/a11y/crm-depth.spec.ts",
           "timeout_s": 900
         },
         {

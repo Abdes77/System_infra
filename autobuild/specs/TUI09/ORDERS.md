@@ -86,3 +86,10 @@ different files may run side by side. Commit and push at the end of every step.
 The pull request lands through the one lane: after "ready" do not merge main or push until the chain
 session writes "at the head, merge main". Never ask the owner anything, never end on a question: take the
 default of the plan documents, write one line in `docs/DECISIONS.md`, go on.
+
+## Later orders, through the chain session (23 December 2026)
+
+- Order 128: TUI10 builds `print.button` on `claude/final-build-tui10`. BEFORE TUI09S12 STARTS the track session asks the chain session for the state. A commit of TUI10 is there: S12 takes it. None: S12 builds it exactly to `docs/design/part-10.md` 4.2 (settings typeId, recordId, templatePageId?, label?), and the commit goes to the chain session.
+- After TUI09S04: send the chain session the commit in which `form` and `detail` `Component.tsx` have their final shape, with where a field row is drawn in form, where the value inside `<dd>` is drawn in detail, and where the button row ends (order 119, TUI02's "Who can see this").
+- Orders 132 and 139: GitHub's browser suite runs on three machines, each part from a fresh database. Until chain A's repair is in main, a screen track's browser proof at closing is GitHub's `e2e` on its pull request plus its own specs run locally; `test:e2e` not run whole here stands as "not run whole locally", never as met. BEFORE TUI09S17 STARTS: look what main says by then and correct the checks of S17 and S18. Main is not merged for this.
+- Closing merge: once TUI01's part A is in main, the buttons of `detail/Actions.tsx` and `list/CreateButton.tsx` go into `MainAction` and `PageAction`.

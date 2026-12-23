@@ -7833,6 +7833,7 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 
 ## Final build, track TUI09
 
+- TUI09 plan (board order 112, agreed with chain D's session on 23 December 2026): this track adds at most 60 s of browser time, not 100. Measured: one surface in all four combinations of width and language takes 2.6 to 4.2 s, about 50 s for 15. So the timeline, the quote page and the calendar are scanned in all four; every other new surface twice, desktop width in English and 390 px in the right-to-left language. No existing scan is reduced.
 - TUI09 plan: The timeline stands as "Latest activity" under the details and in full in a tab "Activity", as mock-up 24 has both.
 - TUI09 plan: The three "Log …" buttons belong to the timeline (`add`), not to the `button` block: the type's create right and the feature key decide on them in one place.
 - TUI09 plan: A comment offers edit and delete only to its author; an administrator's right to remove others' comments (the server has it, grant `customize`) shows nowhere, since the entry does not carry it. Told to the chain session.

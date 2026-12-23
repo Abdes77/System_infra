@@ -156,7 +156,7 @@ the calendar. **No server procedure is missing.**
   `records:printButton.*`, `records:form.*`, `records:detail.*`, `records:tabs.*`, `builder.pages.block.*`), test language regenerated; template texts are language maps.
 - **QU09.21 Suites of the CRM pages.** Journeys that walk several pages and scan each surface as they pass it, in one file that both `test:e2e` and `test:a11y` run: `e2e/a11y/crm-depth.spec.ts`. They prove among others a meeting made from an empty day of the calendar and moved by keyboard, and number and total of the quote in its PDF, and they scan every new page
   (`quote_list`, `quote_detail`, `calendar`, a deal with "Latest activity") and drawer (`interaction_new`, `interaction_detail`, `interaction_form`, `quote_new`, `quote_form`, `quote_line_new`, `quote_line_detail`, `quote_line_form`, `calendar_entry`), the delete
-  dialog and the print dialog, each at desktop width and at 390 px, in English and in the right-to-left test language. What needs no browser (rights, hidden money, every Cancel, keys off) is proven in component and template tests. Existing suites unchanged and green.
+  dialog and the print dialog. The timeline, the quote page and the calendar in all four combinations of width (desktop, 390 px) and language (English, right-to-left test language); every other surface at desktop width in English and at 390 px in the test language. What needs no browser (rights, hidden money, every Cancel, keys off) is proven in component and template tests. Existing suites unchanged and green.
 - **QU09.22 Hardening.** Rights and hidden fields through every new way (viewer, sales on another's record, no key, address typed by hand, hostile text in a
   comment, a record deleted meanwhile, a lost connection), proven by tests. Then the first whole run of `test:e2e` and `test:a11y`, in this step because it may still repair.
 - **QU09.23 Acceptance.** Suites, KPIs, pictures of every screen in its main states at 1440 and 390 px.
@@ -180,16 +180,16 @@ the calendar. **No server procedure is missing.**
 | K6 | First load and navigation (`pnpm kpi:k6 --gate`) | navigation p95 ≤ 150 ms, shell ≤ 350 kB; at most 4 kB above the reading at the start (319.73 kB) | acceptance step; quick look in the integrate steps |
 | K7 | CRM template (`pnpm kpi:k7 --gate`) | 100 % | TUI09S13 to S15, acceptance |
 | K1, K2 | Isolation, permission matrix | 0 leaks, 100 % | acceptance; K1 may run over its 240 s (ORDERS: note, go on) |
-| KU9a | Browser time this track adds to `pnpm test:e2e` (its a11y specs run there too) | ≤ 100 s together, one worker, wall time from the first test to the last; whole suite ≤ 2,250 s of 2,400 | `tui09-checks.mjs journeys` runs and measures them in the gates of TUI09S11, S16 and S17; the figure in each of these reports; hardening, acceptance |
+| KU9a | Browser time this track adds to `pnpm test:e2e` (its a11y specs run there too) | ≤ 60 s together, one worker, wall time from the first test to the last; whole suite ≤ 2,250 s of 2,400 | `tui09-checks.mjs journeys` runs and measures them in the gates of TUI09S11, S16 and S17; the figure in each of these reports; hardening, acceptance |
 | KU9b | `pnpm test:a11y` | ≤ 475 s of 600 (371.5 s at the start) | hardening, acceptance |
 | KU9c | Log a call from an open deal | done in three acts (open, subject, Save) and visible in "Latest activity" without a reload | the first journey of `e2e/a11y/crm-depth.spec.ts` counts them |
 
 **Room for the browser tests.** `docs/acceptance/suites.json`: `test:e2e` took 2,103.1 s of 2,400 s, `test:a11y` 371.5 of 600 s. The sum of all
 suite limits is 16,195 of 16,200 s, so this track adds **no suite entry** and changes no number of `tools/accept/suites.json` except that acceptance raises
-`minPassed` with `--floor --raise`. All its browser tests together take at most **100 s** of wall time with one worker: `e2e/a11y/timeline.spec.ts` ≤ 25 s and `e2e/a11y/crm-depth.spec.ts` ≤ 75 s. They stand under `e2e/a11y/`, so `test:e2e` and
-`test:a11y` both run them and no page is walked twice for the two purposes: 2,103.1 + 100 = 2,203.1 s and 371.5 + 100 = 471.5 s.
+`minPassed` with `--floor --raise`. All its browser tests together take at most **60 s** of wall time (board order 112) with one worker: `e2e/a11y/timeline.spec.ts` ≤ 15 s and `e2e/a11y/crm-depth.spec.ts` ≤ 45 s. They stand under `e2e/a11y/`, so `test:e2e` and
+`test:a11y` both run them and no page is walked twice for the two purposes: 2,103.1 + 60 = 2,163.1 s and 371.5 + 60 = 431.5 s.
 Measured on this machine on 23 December 2026 (acme, four pages): one surface scanned four times (desktop and 390 px, English and the test language) takes 2.6 to 4.2 s with `findings` of `e2e/a11y/scan.ts` and a wait for running animations in place of its fixed 500 ms; opening a page 1.3 to 2 s; a
-sign-in 0.4 s. So 15 surfaces cost about 50 s and leave 25 s for the work between them. They make their data through the API, sign in once per file and wait for no thirty-second refetch.
+sign-in 0.4 s. All four everywhere would cost about 50 s, so only three surfaces get all four; the rest two. They make their data through the API, sign in once per file and wait for no thirty-second refetch.
 
 ## Decisions taken by default
 
@@ -201,7 +201,7 @@ sign-in 0.4 s. So 15 surfaces cost about 50 s and leave 25 s for the work betwee
 - Version 1 and 2 of `timeline` ship together; version 2 exists because the design fixed the settings of version 1.
 - `related[].limit` of the design is the block's `pageSize`; `titleFieldId` stands where the type's name would.
 - One interaction page with forms by origin, not a new action "close": the seven actions stay.
-- The browser tests of rows 42 and 81 of `UI_DEFERRED.md` (`timeline.spec.ts`, `crm-depth.spec.ts`) are one file each under `e2e/a11y/`, not a pair: one walk serves the work and the scans within 100 s.
+- The browser tests of rows 42 and 81 of `UI_DEFERRED.md` (`timeline.spec.ts`, `crm-depth.spec.ts`) are one file each under `e2e/a11y/`, not a pair: one walk serves the work and the scans within 60 s.
 - `cancelled` keeps no payload: the page's parameter says where Cancel leads. Changing the block's event would touch every stored page.
 - Every choice value has the same badge (`secondary`): which value is good or bad is known to no setting, and a colour for it is not invented here.
 - After deleting an interaction the drawer says "Deleted." and the person closes it; its origin is not known there.
