@@ -6030,3 +6030,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TS7BS07: `eu` is a required upstream (it takes what nothing else takes), `na` is optional; an upstream is named `eu` or `na`, once, without a path or trailing slash, in code as on the command line.
 - TS7BS07: a failed lookup is not one of the answers kept for 2 seconds: the next request asks again. Its log line holds the error's code or name only.
 - TS7BS07: no installed package forwards HTTP for direct use (vite's `http-proxy-3` is bundled into vite, not installed; `http-proxy-agent` and `https-proxy-agent` are for clients of a proxy), so the router is `node:http` only and no dependency was added.
+- TS7BS07 (review): the repository has one HTTP forwarder for local tools, `forwardRequest` in `tools/dev/forward.mjs`; the router and the switch proxy of `pnpm rehearse:upgrade` (`tools/rehearse/proxy.mjs`), which had its own, both use it. The rehearsal adds no `x-forwarded-for`, as before.
+- TS7BS07 (review): a POST, PUT or PATCH that names no length is passed on with `Content-Length: 0` (RFC 9110 8.6): `node:http` would otherwise add `Transfer-Encoding: chunked`.

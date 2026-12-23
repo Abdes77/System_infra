@@ -6,12 +6,13 @@
 //
 // Listens on 127.0.0.1 only and reaches nothing but its upstreams, which are on this machine.
 // A request goes to one upstream once: nothing is retried and no other region is tried.
-import { createServer, request } from 'node:http';
+import { createServer } from 'node:http';
 import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { servingRegion } from '../../packages/db/src/regions.ts';
 import { normaliseHost, resolveTenant } from '../../packages/db/src/resolve-tenant.ts';
+import { forwardRequest } from './forward.mjs';
 import { PORTS } from './lib.mjs';
 
 export const USAGE =
@@ -23,40 +24,12 @@ const SERVING_REGIONS = ['eu', 'na'];
 const KEEP_MS = 2000;
 /** Above this many kept hostnames the expired ones are dropped. */
 const KEEP_MAX = 1000;
-/** Headers of one connection only (RFC 9110 7.6.1); not passed on. */
-const HOP_BY_HOP = [
-  'connection',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'proxy-connection',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-];
 
 /** `http://127.0.0.1:<port>` or `http://localhost:<port>` as `{ host, port }`, else null. */
 function localTarget(url) {
   const found = /^http:\/\/(127\.0\.0\.1|localhost):([1-9]\d{0,4})$/.exec(String(url));
   if (!found || Number(found[2]) > 65535) return null;
   return { host: found[1], port: Number(found[2]) };
-}
-
-/** The raw header list without the hop-by-hop headers, order, case and repeats kept. */
-function endToEnd(message, also = []) {
-  const dropped = new Set([...HOP_BY_HOP, ...also]);
-  // What `Connection` names goes too, but never what frames or addresses the message.
-  for (const name of String(message.headers.connection ?? '').split(',')) {
-    const lower = name.trim().toLowerCase();
-    if (lower !== 'host' && lower !== 'content-length') dropped.add(lower);
-  }
-  const kept = [];
-  const raw = message.rawHeaders;
-  for (let at = 0; at < raw.length; at += 2) {
-    if (!dropped.has(raw[at].toLowerCase())) kept.push(raw[at], raw[at + 1]);
-  }
-  return kept;
 }
 
 function plain(res, status, text) {
@@ -93,47 +66,6 @@ function regionFinder(resolve, upstreams, log) {
   };
 }
 
-function forward(req, res, target, log) {
-  const headers = endToEnd(req, ['x-forwarded-for']);
-  headers.push('X-Forwarded-For', req.socket.remoteAddress ?? '');
-  // A body of unknown length stays one: without this a GET or DELETE body would be sent unframed.
-  if (req.headers['transfer-encoding'] !== undefined) headers.push('Transfer-Encoding', 'chunked');
-  let answer;
-  const fail = (error) => {
-    req.unpipe();
-    req.resume();
-    if (res.destroyed || answer?.complete) return;
-    log(`region-router: upstream on port ${target.port} failed (${error?.code ?? error?.name})`);
-    if (res.headersSent) res.destroy();
-    else plain(res, 502, 'region-router: the upstream is not reachable');
-  };
-  const upstream = request({
-    host: target.host,
-    port: target.port,
-    method: req.method,
-    path: req.url,
-    headers,
-    agent: false,
-  });
-  upstream.on('error', fail);
-  upstream.on('response', (incoming) => {
-    answer = incoming;
-    res.writeHead(incoming.statusCode, incoming.statusMessage, endToEnd(incoming));
-    res.flushHeaders();
-    incoming.pipe(res);
-    // A cut answer must not look whole to the caller.
-    incoming.on('close', () => {
-      if (!incoming.complete) res.destroy();
-    });
-  });
-  // The caller went away before the answer was through.
-  res.on('close', () => {
-    if (!res.writableFinished) upstream.destroy();
-  });
-  req.on('error', () => upstream.destroy());
-  req.pipe(upstream);
-}
-
 /**
  * Starts the router on 127.0.0.1. `upstreams` maps a serving region to a local address; `eu` is
  * needed, it takes what no other region takes. `port` 0 takes a free one. Answers
@@ -163,7 +95,16 @@ export async function startRegionRouter({
         return plain(res, 400, 'region-router: the request target must be a path');
       const region = await regionOf(normaliseHost(req.headers.host ?? ''));
       if (res.destroyed) return;
-      forward(req, res, targets.get(region), log);
+      const target = targets.get(region);
+      forwardRequest(req, res, target, {
+        requestHeaders: { 'X-Forwarded-For': req.socket.remoteAddress ?? '' },
+        failed: (error) => {
+          log(
+            `region-router: upstream on port ${target.port} failed (${error?.code ?? error?.name})`,
+          );
+          return 'region-router: the upstream is not reachable';
+        },
+      });
     } catch (error) {
       log(`region-router: request failed (${error?.code ?? error?.name})`);
       if (res.headersSent) res.destroy();

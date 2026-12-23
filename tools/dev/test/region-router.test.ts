@@ -221,6 +221,42 @@ describe('the exchange', () => {
     expect(req.headers['proxy-authorization']).toBeUndefined();
   });
 
+  it('leaves a request without a body without one', async () => {
+    seen.length = 0;
+    const reply = await new Promise<string>((done, fail) => {
+      let text = '';
+      const socket = connect(router.port, '127.0.0.1', () =>
+        socket.write('POST /empty HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n'),
+      );
+      socket.on('data', (chunk) => {
+        text += chunk;
+      });
+      socket.on('error', fail);
+      socket.on('close', () => done(text));
+    });
+    expect(reply).toMatch(/^HTTP\/1\.1 200 /);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.req.headers['transfer-encoding']).toBeUndefined();
+    expect(seen[0]?.req.headers['content-length']).toBe('0');
+  });
+
+  it('keeps the bytes of a header value beyond ASCII, both ways', async () => {
+    seen.length = 0;
+    // One character per byte, as node:http reads and writes header values.
+    const value = Buffer.from('Zoë').toString('latin1');
+    slow = (_req, res) => {
+      res.writeHead(200, { 'x-name': value });
+      res.end(Buffer.from('ok'));
+    };
+    try {
+      const answer = await call(router.port, tenants.eu.host, { headers: { 'x-name': value } });
+      expect(seen[0]?.req.headers['x-name']).toBe(value);
+      expect(answer.headers['x-name']).toBe(value);
+    } finally {
+      slow = null;
+    }
+  });
+
   it('takes a 1 MB body there and back whole, with a length and in chunks', async () => {
     const body = randomBytes(1024 * 1024);
     const digest = (b: Buffer) => createHash('sha256').update(b).digest('hex');
