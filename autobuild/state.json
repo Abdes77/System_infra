@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
-  "current": {
-    "id": "T15DS06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4add8ac8322531a9d839416b6b7bee92393c1165",
-    "issued": false,
-    "issued_at": "2026-12-23T18:32:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15DS01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "T15DS06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:50:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15DS07": {
       "status": "todo",
@@ -109,5 +104,6 @@
     "T15DS14"
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
-  "runner_started_at": "2026-12-23T07:22:03Z"
+  "runner_started_at": "2026-12-23T07:22:03Z",
+  "reason": "guard repair into T15DS07"
 }

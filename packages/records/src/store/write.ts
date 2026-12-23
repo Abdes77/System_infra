@@ -78,6 +78,7 @@ import {
   databaseRefusal,
   dropSystem,
   firstSent,
+  forCaller,
   hasTableDefaults,
   parentIn,
   refusePosted,
@@ -106,11 +107,16 @@ interface Written {
 type RawRow = Parameters<typeof toRow>[1];
 
 /** Runs the statement that writes a row of `type`; what the database refuses is the store's answer. */
-async function written<R>(type: RecordTypeDef, statement: Promise<R>): Promise<R> {
+async function written<R>(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  statement: Promise<R>,
+): Promise<R> {
   try {
     return await statement;
   } catch (e) {
-    throw databaseRefusal(type, e) ?? e;
+    const refusal = databaseRefusal(type, e);
+    throw refusal === null ? e : forCaller(ctx, type, refusal);
   }
 }
 
@@ -414,6 +420,7 @@ export async function create(
         marks.push(`$${params.length}::jsonb`);
       }
       const [raw] = await written(
+        ctx,
         type,
         tx.query<RawRow & Record<string, unknown>>(
           `insert into ${tableOf(type)} as r (${names.join(', ')}) values (${marks.join(', ')})
@@ -532,6 +539,7 @@ function locked(
     ): Promise<RawRow> {
       const base = params.length;
       const [raw] = await written(
+        ctx,
         type,
         tx.query<RawRow & Record<string, unknown>>(
           `update ${tableOf(type)} as r set ${sets.join(', ')}

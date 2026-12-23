@@ -77,11 +77,28 @@ export function parentIn(type: RecordTypeDef, values: unknown): string | null | 
   return sent.ok ? (sent.value as string | null) : undefined;
 }
 
+/**
+ * `refusal` as the caller may see it: an issue at a field their policy hides has the path `''`, as
+ * a rule's has (records.md §6.8). A sent value of such a field is dropped, so the
+ * refused one is never the caller's own.
+ */
+export function forCaller(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  refusal: ValidationError,
+): ValidationError {
+  const visible = visibleValues(ctx, type);
+  return new ValidationError(
+    refusal.issues.map((issue) =>
+      Object.hasOwn(visible({ [issue.path]: '' }), issue.path) ? issue : { ...issue, path: '' },
+    ),
+  );
+}
+
 /** `document_parent` at the parent field of a line, or at `''` when the caller may not see it. */
 function parentRefusal(ctx: StoreContext, type: RecordTypeDef): ValidationError {
-  const id = parentFieldOf(type)?.id;
-  const shown = id !== undefined && Object.hasOwn(visibleValues(ctx, type)({ [id]: '' }), id);
-  return new ValidationError([{ path: shown ? id : '', code: 'document_parent' }]);
+  const path = parentFieldOf(type)?.id ?? '';
+  return forCaller(ctx, type, new ValidationError([{ path, code: 'document_parent' }]));
 }
 
 /**
@@ -199,7 +216,8 @@ function uniqueIssue(type: RecordTypeDef, constraint: string) {
  * error is none of them (a fault of the code, or another table's): the caller then throws the error
  * on as it is. The guards' codes at the path `id`; the primary key `id_taken`; the number index of a
  * document table `number_taken`; a value a check on one column refuses `unknown_option` or
- * `invalid_format` at its field (records.md §2.2).
+ * `invalid_format` at its field (records.md §2.2). It knows no caller: `forCaller` hides the path of
+ * a field the caller may not see.
  */
 export function databaseRefusal(type: RecordTypeDef, error: unknown): ValidationError | null {
   if (error === null || typeof error !== 'object') return null;

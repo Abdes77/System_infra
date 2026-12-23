@@ -895,6 +895,33 @@ describe('what the database refuses', () => {
     );
   });
 
+  it('document refusal: a field hidden from the caller is not named', async () => {
+    const w = await world((schema) => {
+      // The caller of the first case never sent the value the check refuses.
+      const currency = fieldOf(typeByKey(schema, 'invoice'), 'currency');
+      currency.defaultValue = { formula: '"eur"' };
+    });
+    const hiding = (key: string) =>
+      w.as(person({ [w.invoice.id]: { hidden: [fieldOf(w.invoice, key).id] } }));
+    const values = byId(w.invoice, { legal_entity: w.entity });
+    expect(await issuesOf(hiding('currency').create(w.invoice.id, { values }))).toEqual(
+      refused('', 'invalid_format'),
+    );
+    const second = await w.owner((c) => newEntity(c, w.tenant.tenantId));
+    const [a, b] = [
+      await w.draft({ currency: 'EUR' }),
+      await w.draft({ currency: 'EUR', legal_entity: second }),
+    ];
+    await w.owner(async (c) => {
+      await documentWrite(c, true);
+      await must(c, `update tenant.rt_invoice set number = 'F-1' where id = any($1::uuid[])`, [
+        [a.id, b.id],
+      ]);
+    });
+    const move = hiding('number').update(w.invoice.id, b.id, { expectedVersion: 1, values });
+    expect(await issuesOf(move)).toEqual(refused('', 'number_taken'));
+  });
+
   it('document refusal: an option only the configuration has is unknown_option', async () => {
     const own = newId();
     const w = await world((schema) => {
