@@ -83,6 +83,8 @@ export {
   pingDb,
   platformApi,
 } from './platform-api.ts';
+// TS7BS12: the one exception to the region guard; only provisioning enters it.
+export { withCrossRegion } from './region-scope.ts';
 export { type SweepLocalTenantsOptions, sweepLocalTenants } from './region-sweep.ts';
 export {
   appRegion,

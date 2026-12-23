@@ -8,15 +8,20 @@
 // Two caches, keyed by the platform URL and the role (and the database id): the list of
 // `databases_list` for 60 seconds, an opened credential for 5 minutes. An opened credential is also
 // keyed by the key ring that opened it (TS6AS09): a lookup under another DATABASE_SECRET_KEYS, or
-// none, opens the sealed value itself and so fails when its key is not in that ring. No URL and no password
-// leaves this file but the return value of `databaseUrl`: errors are scrubbed, the one log line
-// names ids and the role only.
+// none, opens the sealed value itself and so fails when its key is not in that ring.
+//
+// What a database never changes, its kind and its region, is remembered without an expiry once a
+// list named it: the region guard of tenant-db.ts asks `databaseRegion` (TS7BS12).
+//
+// No URL and no password leaves this file but the return value of `databaseUrl`: errors are
+// scrubbed, the one log line names ids and the role only.
 import { createHash } from 'node:crypto';
 import type { DatabaseEntry, DatabaseKind, DatabaseState, DbRole } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv, platformUrlOf, tenantUrlOf } from './env.ts';
 import { platformApi } from './platform-api.ts';
+import { CONTROL_PLANE_REGION, isRegionalDeployment } from './regions.ts';
 import { credentialAad, loadSecretKeys, openSecret } from './seal.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
@@ -54,6 +59,11 @@ const credentials = new Map<string, Entry<string | null>>();
  * 60 seconds (a database never changes its kind), so a pool opened later still gets its size.
  */
 const kinds = new Map<string, DatabaseKind>();
+/**
+ * The region of each database the lists named, by platform URL and id; kept without an expiry (the
+ * trigger `databases_region_fixed`), so a list that cannot be read later stops no known database.
+ */
+const regions = new Map<string, string>();
 let clock: () => number = () => Date.now();
 
 /** Replaces the clock the caches expire by; without an argument the wall clock again (tests). */
@@ -66,6 +76,7 @@ export function resetRegistryCaches(): void {
   lists.clear();
   credentials.clear();
   kinds.clear();
+  regions.clear();
 }
 
 /** The value of `key` while it is fresh, else `load()`; a failure or an unkept value is not kept. */
@@ -108,6 +119,8 @@ async function scrubbing<T>(url: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
+const listKey = (platformUrl: string, role: DbRole): string => `${platformUrl}\0${role}`;
+
 /**
  * The tenant databases of the registry that are not retired, by id, as `role` reads them
  * (`platform_api.databases_list`); cached 60 seconds per platform URL and role. `dispatch` has no
@@ -117,10 +130,13 @@ export async function listDatabases(opts: ListDatabasesOptions = {}): Promise<Da
   const role = opts.role ?? currentDbRole();
   if (role === 'dispatch') return [];
   const platformUrl = platformOf(role, opts.env);
-  const entries = await cached(lists, `${platformUrl}\0${role}`, REGISTRY_LIST_TTL_MS, () =>
+  const entries = await cached(lists, listKey(platformUrl, role), REGISTRY_LIST_TTL_MS, () =>
     scrubbing(platformUrl, async () => {
       const list = await platformApi(role, opts.env).databases_list();
-      for (const entry of list) kinds.set(credentialKey(platformUrl, entry.id, role), entry.kind);
+      for (const entry of list) {
+        kinds.set(credentialKey(platformUrl, entry.id, role), entry.kind);
+        regions.set(regionKey(platformUrl, entry.id), entry.region);
+      }
       return list;
     }),
   );
@@ -138,6 +154,69 @@ export function knownDatabaseKind(
 ): DatabaseKind | undefined {
   if (role === 'dispatch') return undefined;
   return kinds.get(credentialKey(platformOf(role, env), databaseId, role));
+}
+
+/** Ids are compared in lower case, as `tenantUrlOf` does. */
+const regionKey = (platformUrl: string, databaseId: string): string =>
+  `${platformUrl}\0${databaseId.toLowerCase()}`;
+
+/**
+ * The region of `databaseId` as far as a list this process read named it, without a platform call;
+ * else undefined.
+ */
+export function knownDatabaseRegion(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+): string | undefined {
+  if (role === 'dispatch') return undefined;
+  return regions.get(regionKey(platformOf(role, env), databaseId));
+}
+
+/** SQLSTATE undefined_function: a worker released before the platform migration ran. */
+const UNDEFINED_FUNCTION = '42883';
+
+/**
+ * The region of `databaseId` from the list; undefined when a list read just now does not name it.
+ * A list kept from before that does not name it is read once more.
+ */
+async function listedRegion(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+): Promise<string | undefined> {
+  const key = listKey(platformOf(role, env), role);
+  const kept = lists.get(key);
+  const wasKept = kept?.settled !== undefined && kept.expiresAt > clock();
+  await listDatabases({ role, env });
+  const region = knownDatabaseRegion(databaseId, role, env);
+  if (region !== undefined || !wasKept) return region;
+  if (lists.get(key) === kept) lists.delete(key);
+  await listDatabases({ role, env });
+  return knownDatabaseRegion(databaseId, role, env);
+}
+
+/**
+ * The region of `databaseId` for the region guard (TS7BS12): remembered, else read from the list.
+ * A list that cannot be read rejects with its own scrubbed error; nothing is remembered then. An
+ * id no list names is `UnknownDatabaseError`, except one the environment names in the control
+ * plane's deployment: it counts as `eu` for this call, also while `databases_list` does not exist
+ * yet (the upgrade of a running deployment; such a database serves no tenant).
+ */
+export async function databaseRegion(databaseId: string, role: DbRole, env?: Env): Promise<string> {
+  const known = knownDatabaseRegion(databaseId, role, env);
+  if (known !== undefined) return known;
+  const named = environmentUrl(databaseId, role, env) !== undefined;
+  let listed: string | undefined;
+  try {
+    listed = await listedRegion(databaseId, role, env);
+  } catch (error) {
+    const code = (error as { code?: unknown } | null | undefined)?.code;
+    if (!named || code !== UNDEFINED_FUNCTION) throw error;
+  }
+  if (listed !== undefined) return listed;
+  if (named && !isRegionalDeployment(env)) return CONTROL_PLANE_REGION;
+  throw new UnknownDatabaseError(databaseId);
 }
 
 const credentialKey = (platformUrl: string, databaseId: string, role: DbRole): string =>

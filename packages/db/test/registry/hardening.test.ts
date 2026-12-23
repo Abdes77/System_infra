@@ -352,6 +352,11 @@ describe('a pool evicted while its transactions run (TENANT_POOL_MAX)', () => {
   it('lets every running and waiting transaction end once on it; the function runs once each', async () => {
     vi.stubEnv('TENANT_POOL_MAX', '1');
     const env: Env = { ...envE, CLIENT_TENANT_DATABASE_URL_ZZ: clientUrl(QDB, 'hardening_zz') };
+    // Registered, so its region is known (TS7BS12).
+    await migratorP?.unsafe(
+      `insert into platform.databases (id, region, kind, host, state)
+       values ('zz', 'eu', 'shared', 'local', 'active')`,
+    );
     const db = tenantDbFor(tenantP, 'client', env);
     await db.read(async () => {}); // q's pool is open and proven
     const pool = await openTenantPool(Q, 'client', env);

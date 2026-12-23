@@ -2,8 +2,13 @@
 // reaches the project of a region, `attachWorkspaceHost` puts a new workspace's own address on it,
 // and custom domains follow the region of the deployment. The mock first; then the provider's API
 // with a stubbed `fetch`.
-import { createTestTenant, withConn } from '@erp/db/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  SCRATCH_TIMEOUT_MS,
+  type TwoRegions,
+  twoRegions,
+} from '../../../db/test/regions/two-regions.ts';
 import {
   checkDomain,
   HostingConflictError,
@@ -108,11 +113,24 @@ describe('attachWorkspaceHost with the mock', () => {
   });
 });
 
-/** An active tenant of the region `na` with the feature of custom domains. */
+let regions: TwoRegions;
+beforeAll(async () => {
+  regions = await twoRegions();
+}, SCRATCH_TIMEOUT_MS);
+afterAll(async () => {
+  await regions?.drop();
+}, SCRATCH_TIMEOUT_MS);
+
+/**
+ * This process is the North American deployment; an active tenant of its region, in its database,
+ * with the feature of custom domains.
+ */
 async function naTenant(): Promise<string> {
-  const { tenantId } = await createTestTenant({ status: 'active' });
+  for (const [name, value] of Object.entries(regions.stubWithHelpers('na'))) {
+    vi.stubEnv(name, value);
+  }
+  const { tenantId } = await regions.createTenant('na');
   await withConn('migrator', 'platform', async (c) => {
-    await c.query(`update platform.tenants set region = 'na' where id = $1`, [tenantId]);
     await c.query(
       `insert into platform.features (key) values ('domains.custom') on conflict do nothing`,
     );

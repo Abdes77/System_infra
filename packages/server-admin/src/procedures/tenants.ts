@@ -358,22 +358,29 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
     }
     throw error;
   }
+  // The signup this call made is `paid` already: left behind without a tenant it would hold the
+  // name. Nobody else knows its id, so it is never one a customer paid for.
+  const dropSignup = () =>
+    db.query(
+      `delete from platform.signups where id = $1::uuid and status = 'paid' and tenant_id is null`,
+      [signupId],
+    );
   if (region !== CONTROL_PLANE_REGION) {
     try {
       await platform.signup_set_region(signupId, region);
     } catch (error) {
-      // The signup is `paid` already: left behind it would hold the name, in the wrong region.
-      await db.query(
-        `delete from platform.signups where id = $1::uuid and status = 'paid' and tenant_id is null`,
-        [signupId],
-      );
+      await dropSignup();
       if (error instanceof PlatformApiError && error.code === 'REGION_CLOSED') {
         throw errors.VALIDATION({ data: { issues: [{ path: 'region', code: 'region_closed' }] } });
       }
       throw error;
     }
   }
-  const provisioned = await provision(signupId);
+  const provisioned = await provision(signupId).catch(async (error: unknown) => {
+    // The last database of the region closed since the check above: no tenant row exists.
+    if (error instanceof PlatformApiError && error.code === 'NO_DATABASE') await dropSignup();
+    throw error;
+  });
   const [row] = await db.query<TenantRow>(
     `select id::text as id, name, subdomain, status, plan_key from platform.tenants
       where id = $1::uuid`,

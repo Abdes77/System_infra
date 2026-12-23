@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS7BS12",
+    "phase": "review",
+    "attempt": 1,
+    "base": "abc2f4e78a1a5662c0e9ee268969b4ed24f61a9b",
+    "issued": false,
+    "issued_at": "2026-12-23T12:11:20Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS7BS01": {
       "status": "done",
@@ -100,7 +109,7 @@
     },
     "TS7BS12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS7BS13": {
       "status": "todo",
@@ -164,6 +173,5 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z",
-  "reason": "merge T12D (autobuild/steps/ORCHESTRATOR_NOTES.md, Decided 23 December), then resume"
+  "runner_started_at": "2026-12-22T23:48:11Z"
 }

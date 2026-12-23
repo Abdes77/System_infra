@@ -2,14 +2,19 @@
 // region's deployment serves is answered as an unknown host on the client and the portal API, by
 // every way a hostname names a tenant, before anything of it is read; the same tenant answers in
 // its own region. `platformApi` and `getTenantDb` of `@erp/db` are counted, not replaced, so a test
-// sees what a request asked of either database. Tenants of this file only: `na` and `ca` get their
-// region by hand (their rows still lie in `main`).
+// sees what a request asked of either database. Tenants of this file only, each in a database of
+// its region (`twoRegions`).
 import type { ConfigObject } from '@erp/config';
 import type { TenantRef } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { Hono } from 'hono';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  SCRATCH_TIMEOUT_MS,
+  type TwoRegions,
+  twoRegions,
+} from '../../../db/test/regions/two-regions.ts';
 import type { AppEnv } from '../../src/middleware/context.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { SIGNATURE_HEADER, signWebhookBody } from '../../src/workflows/hook-signature.ts';
@@ -41,6 +46,18 @@ vi.mock('@erp/db', async (importOriginal) => {
   };
 });
 
+/** The tenant database `createTestTenant` places a tenant of these fixtures in. */
+const place = vi.hoisted(() => ({ database: 'main' }));
+
+vi.mock('@erp/db/testing', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db/testing')>();
+  return {
+    ...real,
+    createTestTenant: (opts?: Parameters<typeof real.createTestTenant>[0]) =>
+      real.createTestTenant({ database: place.database, ...opts }),
+  };
+});
+
 const { platformApi, setDbRole } = await import('@erp/db');
 const { hostStage } = await import('../../src/middleware/host.ts');
 const { portalDomain } = await import('../../src/portal/domain.ts');
@@ -51,6 +68,21 @@ const { crmWorkspace } = await import('../procedures/support.ts');
 
 const REGIONS = ['eu', 'na', 'ca'] as const;
 type Region = (typeof REGIONS)[number];
+const DATABASES = {
+  eu: ['main', 'tenant'],
+  na: ['na1', 'tenant:na1'],
+  ca: ['ca1', 'tenant:ca1'],
+} as const;
+
+let regions: TwoRegions;
+
+/** This process is the deployment with this `APP_REGION` from here on. */
+function deploy(region: string | undefined): void {
+  const vars = regions.stubWithHelpers(region === 'na' ? 'na' : 'eu');
+  for (const [name, value] of Object.entries({ ...vars, APP_REGION: region })) {
+    vi.stubEnv(name, value);
+  }
+}
 
 interface World {
   tenantId: string;
@@ -71,6 +103,10 @@ const worlds = {} as Record<Region, World>;
 
 /** A tenant of `region` with a public file, an incoming hook, a custom domain and a portal. */
 async function world(region: Region): Promise<World> {
+  // Made by the deployment that serves it, in a database of its region.
+  deploy(region === 'eu' ? undefined : 'na');
+  const [database, target] = DATABASES[region];
+  place.database = database;
   const workflowId = newId();
   const start = newId();
   const ws = await crmWorkspace('standard', [
@@ -108,7 +144,7 @@ async function world(region: Region): Promise<World> {
   });
   const hook = await createHook(ws.db, seedActor, { id: newId(), workflowId });
   made.hook = { id: hook.id, secret: hook.secret };
-  await withConn('migrator', 'tenant', async (c) => {
+  await withConn('migrator', target, async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     await c.query(
@@ -125,26 +161,24 @@ async function world(region: Region): Promise<World> {
   await api.domain_activate(tenantId, made.domain);
   await api.portal_domain_request(tenantId, made.portalName);
   await api.portal_domain_activate(tenantId, made.portalName);
-  await withConn('migrator', 'platform', (c) =>
-    c.query('update platform.tenants set region = $2 where id = $1::uuid', [tenantId, region]),
-  );
   return made;
 }
 
 beforeAll(async () => {
+  regions = await twoRegions();
+  // The first tenant of `ca` adds its database.
+  await regions.createTenant('ca');
   for (const region of REGIONS) await world(region);
   setHookRuntime(runtimeReader());
-}, 180_000);
+}, SCRATCH_TIMEOUT_MS + 180_000);
 
 afterAll(async () => {
   setHookRuntime(null);
-  for (const w of Object.values(worlds)) {
-    await platformApi().portal_domain_deactivate(w.tenantId, w.portalName);
-    await withConn('migrator', 'platform', (c) =>
-      c.query('delete from platform.tenant_domains where hostname = $1', [w.domain]),
-    );
-    await purgeTenant(w.tenantId);
-  }
+  await regions?.drop();
+}, SCRATCH_TIMEOUT_MS);
+
+beforeEach(() => {
+  deploy(undefined);
 });
 
 afterEach(() => {
@@ -264,7 +298,7 @@ describe.each(DEPLOYMENTS)('with APP_REGION %s', (appRegion, served, foreign) =>
   it.each(foreign)(
     'a tenant of %s is an unknown host on every route, and nothing of it is read',
     async (region) => {
-      vi.stubEnv('APP_REGION', appRegion);
+      deploy(appRegion);
       misroutedLines();
       const w = worlds[region];
       const before = await usageRows(w.tenantId);
@@ -306,7 +340,7 @@ describe.each(DEPLOYMENTS)('with APP_REGION %s', (appRegion, served, foreign) =>
   it.each(foreign)(
     'the hostname of a tenant of %s serves no preview tenant of this region either',
     async (region) => {
-      vi.stubEnv('APP_REGION', appRegion);
+      deploy(appRegion);
       const lines = misroutedLines();
       const w = worlds[region];
       const here = worlds[served[0] as Region];
@@ -343,7 +377,7 @@ describe.each(DEPLOYMENTS)('with APP_REGION %s', (appRegion, served, foreign) =>
   );
 
   it.each(served)('a tenant of %s answers on every route', async (region) => {
-    vi.stubEnv('APP_REGION', appRegion);
+    deploy(appRegion);
     const lines = misroutedLines();
     const w = worlds[region];
     const app = testApp();
@@ -371,7 +405,7 @@ describe.each(DEPLOYMENTS)('with APP_REGION %s', (appRegion, served, foreign) =>
   });
 
   it('app.<domain> and /api/health answer', async () => {
-    vi.stubEnv('APP_REGION', appRegion);
+    deploy(appRegion);
     const app = testApp();
     expect((await app.as(null, APP_HOST).call('tenants.mine')).status).toBe(401);
     expect((await app.as(null, APP_HOST).get('/api/auth/get-session')).status).toBe(200);
@@ -382,7 +416,7 @@ describe.each(DEPLOYMENTS)('with APP_REGION %s', (appRegion, served, foreign) =>
   });
 
   it("the staff workspace's address answers only for a tenant served here", async () => {
-    vi.stubEnv('APP_REGION', appRegion);
+    deploy(appRegion);
     misroutedLines();
     for (const region of REGIONS) {
       const host = workspaceHostname();
@@ -401,7 +435,7 @@ describe('the log line region.misrouted', () => {
     `region.misrouted {"tenantId":"${tenantId}","tenantRegion":"${tenantRegion}","appRegion":"${appRegion}"}`;
 
   it('is written once a minute per tenant, whatever its hostname, route or app', async () => {
-    vi.stubEnv('APP_REGION', undefined);
+    deploy(undefined);
     const lines = misroutedLines();
     const app = testApp();
     const portal = portalApp();
@@ -435,7 +469,7 @@ describe('the log line region.misrouted', () => {
   });
 
   it('remembers a thousand tenants at most, on the clock it is given', () => {
-    vi.stubEnv('APP_REGION', 'na');
+    deploy('na');
     const lines = misroutedLines();
     let now = 10 * MINUTE;
     const log = misroutedLog(() => now);
@@ -470,7 +504,7 @@ describe('who is guarded', () => {
     ['eu', 'unknown', false],
     ['na', 'constructor', false],
   ])('APP_REGION %s, a tenant of %s: %s', (appRegion, region, expected) => {
-    vi.stubEnv('APP_REGION', appRegion);
+    deploy(appRegion);
     expect(servedHere(region)).toBe(expected);
   });
 
@@ -497,7 +531,7 @@ describe('who is guarded', () => {
   });
 
   it('the role client only: staff code serves every region', async () => {
-    vi.stubEnv('APP_REGION', undefined);
+    deploy(undefined);
     const lines = misroutedLines();
     setDbRole('admin');
     expect(await statuses(ref('active'))).toEqual([200, 200]);
@@ -508,14 +542,14 @@ describe('who is guarded', () => {
   });
 
   it('a closed tenant of another region is refused as closed, without a line', async () => {
-    vi.stubEnv('APP_REGION', undefined);
+    deploy(undefined);
     const lines = misroutedLines();
     expect(await statuses(ref('closed'))).toEqual([404, 404]);
     expect(lines()).toEqual([]);
   });
 
   it('a preview tenant is not served on the address of a closed tenant of another region', async () => {
-    vi.stubEnv('APP_REGION', undefined);
+    deploy(undefined);
     misroutedLines();
     const statusOn = async (own: TenantRef | null) => {
       const app = new Hono<AppEnv>();

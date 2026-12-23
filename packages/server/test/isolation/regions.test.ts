@@ -1,12 +1,33 @@
 // K1, track TS7B: the regions. This file is the track's isolation file; each case's title starts
 // `regions:`. The shared test database has only `eu` open. Signups and tenants of this file only.
-import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
+// The cases of the pool guard (TS7BS12) have two regions of their own (`twoRegions`).
+import {
+  getTenantDb,
+  type PlatformApi,
+  PlatformApiError,
+  platformApi,
+  WrongRegionError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  SCRATCH_TIMEOUT_MS,
+  type TwoRegions,
+  twoRegions,
+} from '../../../db/test/regions/two-regions.ts';
+import { mockHostedDomains } from '../../src/adapters/hosting.ts';
 import { findOrCreateUser } from '../../src/auth/index.ts';
+import { provision } from '../../src/provision.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
+import {
+  clientSessions,
+  deployWithMockHosting,
+  providerHosting,
+  tablesNaming,
+} from '../regions/support.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
+import { ensureCrmTemplate, ensureStandardPlan, startSignup } from '../signup/support.ts';
 
 const api: PlatformApi = platformApi('client');
 const DENIED = '42501';
@@ -120,5 +141,95 @@ describe('the regions, as a signed-in user of the signup page', () => {
       });
     }
     expect(await migrator('select id from platform.signups where email = $1', [email])).toEqual([]);
+  });
+});
+
+describe('the databases of another region, as erp_client in an eu process', () => {
+  let regions: TwoRegions;
+
+  beforeAll(async () => {
+    regions = await twoRegions();
+    deployWithMockHosting(regions, 'eu');
+    await ensureStandardPlan();
+    await ensureCrmTemplate();
+  }, SCRATCH_TIMEOUT_MS);
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await regions?.drop();
+  }, SCRATCH_TIMEOUT_MS);
+
+  beforeEach(() => {
+    deployWithMockHosting(regions, 'eu');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  async function paidForNa() {
+    const signup = await startSignup();
+    await platformApi().signup_set_region(signup.id, 'na');
+    await platformApi().signup_mark_paid(signup.id);
+    return signup;
+  }
+  const read = (tenantId: string) =>
+    getTenantDb(tenantId).read(async (tx) => tx.query('select tenant_id from tenant.audit_log'));
+
+  it('regions: getTenantDb of a na tenant throws without a connection to its database, also beside a running provisioning', async () => {
+    const other = await regions.createTenant('na');
+    await expect(read(other.tenantId)).rejects.toBeInstanceOf(WrongRegionError);
+    expect(clientSessions(regions.naDatabase)).toEqual([]);
+
+    // Provisioning is held while it asks the hosting: it has its connection to `na1` by then.
+    let release = (status: number): void => void status;
+    const held = new Promise<number>((resolve) => {
+      release = resolve;
+    });
+    let asked = (): void => {};
+    const waiting = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    providerHosting(() => {
+      asked();
+      return held;
+    });
+    const signup = await paidForNa();
+    const running = provision(signup.id);
+    await waiting;
+    const [made] = await regions.sql<{ id: string }>(
+      'platform',
+      'select id::text as id from platform.tenants where subdomain = $1',
+      [signup.subdomain],
+    );
+    const sessions = clientSessions(regions.naDatabase);
+    expect(sessions).not.toEqual([]);
+    for (const tenantId of [other.tenantId, String(made?.id)]) {
+      await expect(read(tenantId)).rejects.toBeInstanceOf(WrongRegionError);
+    }
+    // No connection more, and no statement on the one that is there.
+    expect(clientSessions(regions.naDatabase)).toEqual(sessions);
+    release(200);
+    expect((await running).tenantId).toBe(made?.id);
+    await expect(read(String(made?.id))).rejects.toBeInstanceOf(WrongRegionError);
+  });
+
+  it('regions: a na signup is provisioned in a na database and on the na project, and no table of main names its tenant', async () => {
+    const { tenantId, host } = await provision((await paidForNa()).id);
+    const placed = await regions.sql(
+      'platform',
+      `select t.region, d.region as database_region from platform.tenants t
+         join platform.databases d on d.id = t.database_id where t.id = $1::uuid`,
+      [tenantId],
+    );
+    expect(placed).toEqual([{ region: 'na', database_region: 'na' }]);
+    expect(mockHostedDomains('client', 'na')).toEqual([host]);
+    expect(mockHostedDomains('client', 'eu')).toEqual([]);
+    expect(tablesNaming(regions.euDatabase, tenantId)).toEqual([]);
+    // The probe sees what is there.
+    expect(tablesNaming(regions.naDatabase, tenantId)).toContain('tenant.config_state');
   });
 });

@@ -9,7 +9,8 @@
 // role is checked by the database it lands in, `hosting.enter` (design part-30 2.4), in a
 // statement it sends anyway; a tenant that moved is looked up and tried once more. A transaction
 // of the role `client` first takes a place of its tenant's cap on database work (tenant-work.ts,
-// design part-06 2.9), one for all its attempts.
+// design part-06 2.9), one for all its attempts. A pool of the role `client` is opened only to a
+// database this deployment's region serves (design part-31 2.18; `assertServedRegion`).
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
@@ -31,16 +32,21 @@ import {
   TenantNotHostedError,
   TransactionTimeoutError,
   UnknownDatabaseError,
+  WrongRegionError,
 } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
 import { platformApi } from './platform-api.ts';
+import { insideCrossRegion } from './region-scope.ts';
+import { appRegion, servingRegion } from './regions.ts';
 import {
   cachedDatabaseUrl,
+  databaseRegion,
   databaseUrl,
   environmentUrl,
   forgetCredential,
   knownDatabaseKind,
+  knownDatabaseRegion,
   listDatabases,
 } from './registry.ts';
 import { takeTenantWorkPlace } from './tenant-work.ts';
@@ -209,12 +215,30 @@ function poolOfUrl(url: string, kind: DatabaseKind, sealed: boolean): Sql {
 const kindNow = (databaseId: string, role: DbRole, env?: Env): DatabaseKind =>
   knownDatabaseKind(databaseId, role, env) ?? 'shared';
 
+/** Refuses a database of `region` that this deployment does not serve, unless provisioning asks. */
+function assertServedRegion(databaseId: string, region: string, env?: Env): void {
+  if (servingRegion(region) === appRegion(env) || insideCrossRegion()) return;
+  throw new WrongRegionError(databaseId, region);
+}
+
+/** `assertServedRegion` for the role `client`, whose region is read from the list when unknown. */
+async function guardRegion(databaseId: string, role: DbRole, env?: Env): Promise<void> {
+  if (role !== 'client') return;
+  assertServedRegion(databaseId, await databaseRegion(databaseId, role, env), env);
+}
+
 /**
  * The pool for one tenant database id and role, without waiting: from the environment or the
- * registry's warm credential cache (`tenantDatabaseIds` warms it), else `UnknownDatabaseError`.
+ * registry's warm credential cache (`tenantDatabaseIds` warms it), else `UnknownDatabaseError`;
+ * so too for the role `client` while no list has named the database's region.
  * Internal (also used by the test seam); a caller that can wait uses `openTenantPool`.
  */
 export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
+  if (role === 'client') {
+    const region = knownDatabaseRegion(databaseId, role, env);
+    if (region === undefined) throw new UnknownDatabaseError(databaseId);
+    assertServedRegion(databaseId, region, env);
+  }
   const own = environmentUrl(databaseId, role, env);
   if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
   const cached = cachedDatabaseUrl(databaseId, role, env);
@@ -274,6 +298,8 @@ async function sealedPool(
   refetch: boolean,
 ): Promise<Sql> {
   const url = await databaseUrl(databaseId, role, env);
+  // Asked again after the wait: provisioning may have ended meanwhile, and its scope with it.
+  await guardRegion(databaseId, role, env);
   if (pools.get(url)?.proven) return usePool(url) as Sql;
   let opening = openings.get(url);
   if (!opening) {
@@ -297,14 +323,17 @@ async function sealedPool(
 }
 
 /**
- * The pool for one tenant database id and role. An id the environment names gets its pool at
- * once, without a registry call; any other id goes through the registry (`databaseUrl`), and a
- * pool of a sealed URL is handed out only once a connection of it has authenticated: on SQLSTATE
- * 28P01 the pool and the cached credential are dropped and the credential is fetched once more,
- * before any statement of the caller.
+ * The pool for one tenant database id and role. For the role `client` the region of the database
+ * is judged first (`databaseRegion`: a platform call only for an id no list of this process has
+ * named): one another region serves is refused with `WrongRegionError` before anything is looked
+ * up or opened. An id the environment names then gets its pool at once; any other id goes through
+ * the registry (`databaseUrl`), and a pool of a sealed URL is handed out only once a connection of
+ * it has authenticated: on SQLSTATE 28P01 the pool and the cached credential are dropped and the
+ * credential is fetched once more, before any statement of the caller.
  * Internal to this package; never exported from `@erp/db`.
  */
 export async function openTenantPool(databaseId: string, role: DbRole, env?: Env): Promise<Sql> {
+  await guardRegion(databaseId, role, env);
   const own = environmentUrl(databaseId, role, env);
   if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
   return sealedPool(databaseId, role, env, true);

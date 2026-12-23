@@ -1057,6 +1057,25 @@ export class UnknownDatabaseError extends Error {
 }
 
 /**
+ * The client role asked for a tenant database that another region's deployment serves
+ * (docs/design/part-31.md 2.18): refused before a URL is looked up or a connection is opened. The
+ * message names the id and its region only.
+ */
+export class WrongRegionError extends Error {
+  readonly code = 'WRONG_REGION';
+  constructor(
+    readonly databaseId: string,
+    /** The region of the database (`platform.databases.region`). */
+    readonly databaseRegion: string,
+  ) {
+    super(
+      `database "${databaseId}" of region "${databaseRegion}" is not served by this deployment`,
+    );
+    this.name = 'WrongRegionError';
+  }
+}
+
+/**
  * `pnpm db:migrate` found a database that is not the one the run names (docs/design/part-30.md
  * 2.5): two database ids name one URL, or the own id a database holds (`hosting.settings`) is not
  * the id the run gives it. The message names host and database name only: never the user, the

@@ -192,6 +192,35 @@ describe('tenants.create with a region', () => {
     }
   });
 
+  it('the last database closes in between: an error, no signup keeps the name, no tenant', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await open('eu', 'na');
+    // Closed once the region is stored on the signup, before its tenant is made.
+    await db.sql(
+      `create function platform.region_test() returns trigger language plpgsql as $$
+       begin update platform.databases set accepts_new = false where region = 'na'; return new; end $$`,
+    );
+    await db.sql(
+      `create trigger region_test after update of region on platform.signups
+       for each row execute function platform.region_test()`,
+    );
+    const subdomain = unique('t');
+    try {
+      const { res, signups } = await create({ region: 'na', subdomain });
+      expect(res.status).toBe(500);
+      expect(signups).toEqual([]);
+      expect(
+        await db.sql('select 1 from platform.tenants where subdomain = $1', [subdomain]),
+      ).toEqual([]);
+    } finally {
+      await db.sql('drop function platform.region_test() cascade');
+      error.mockRestore();
+    }
+    // The name is free again.
+    const again = await create({ subdomain });
+    expect(again.res.status, JSON.stringify(again.res.data)).toBe(200);
+  });
+
   it('any other failure to store the region: an error, no signup keeps the name, no tenant', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await open('eu', 'na');

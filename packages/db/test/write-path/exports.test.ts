@@ -158,6 +158,9 @@ const ENTRY_FUNCTIONS = [
   'tenantWorkSettingsOf',
   // T11AS03: one fixed update of one outbox row of the given transaction's tenant, v2 then old.
   'updateOutboxRow',
+  // TS7BS12 (part 31, 2.18): the scope in which provisioning may reach another region's database;
+  // it runs the function it is given and opens nothing.
+  'withCrossRegion',
   // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
   // for a change recorded with that one or not at all; opens nothing.
   'writeAuditEntry',

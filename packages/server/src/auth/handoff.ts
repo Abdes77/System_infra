@@ -20,7 +20,7 @@ import { makeSignature } from 'better-auth/crypto';
 import { servedHere } from '../regions/guard.ts';
 import { createAuth } from './index.ts';
 import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
-import { hostOfMetadata } from './members.ts';
+import { hostOfMetadata, isMember } from './members.ts';
 import {
   FEATURE_SIGNIN_POLICY,
   limitsFor,
@@ -282,8 +282,10 @@ export function founderProof(
  * policy, so what `signup.status` does for a founder in its own region (`founderProof`) is done
  * here. Only in a regional deployment, and only when `signups` (the values of the URL's `signup`)
  * is one id of a provisioned signup of this hand-off's tenant and user, no stored policy is in
- * force (`version` 0) and the person's address is verified now. The sign-in to go on with, which
- * `policy` accepts, or null: the refusal stands. `handoff` is one of the redeeming host's tenant.
+ * force (`version` 0), the person is a member (a founder who was removed and only invited again
+ * comes in as any invited person does) and their address is verified now. The sign-in to go on
+ * with, which `policy` accepts, or null: the refusal stands. `handoff` is one of the redeeming
+ * host's tenant.
  */
 export async function founderAtRedeem(
   signups: readonly string[],
@@ -298,6 +300,7 @@ export async function founderAtRedeem(
   const signup = await platformApi().signup_get(signupId);
   if (signup?.status !== 'provisioned') return null;
   if (signup.tenantId !== handoff.tenantId || signup.userId !== handoff.userId) return null;
+  if (!(await isMember(handoff.tenantId, handoff.userId, auth))) return null;
   if (!(await addressVerified(handoff.userId, auth))) return null;
   const proof = founderProof(policy, carried, true, version);
   return handoffRefusal(policy, proof) === null ? proof : null;

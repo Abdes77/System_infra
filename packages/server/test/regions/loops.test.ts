@@ -1,18 +1,18 @@
 // The loops over tenants of the client's scheduled work (docs/design/part-31.md 2.19, Q31.44): the
 // EU's deployment (`APP_REGION` unset) and the North American one (`na`, which serves `na` and
 // `ca`) share one platform database; each visits only the tenants it serves and keeps positions of
-// its own. The file has a database of its own (`regionScratch`), so every tenant, notice and cursor
-// in it is planted here, and a sweep of the file claims no other file's notices. Deployments are
-// played by `APP_REGION`; two "processes" of one are two memories.
+// its own. The file has databases of its own (`twoRegions`: each tenant lies in a database of its
+// region), so every tenant, notice and cursor in it is planted here, and a sweep of the file claims
+// no other file's notices. Deployments are played by their variables; two "processes" of one are
+// two memories.
 import { getTenantDb, OUTBOX_SOURCE, platformApi, setDbRole, sweepLocalTenants } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  type RegionScratch,
-  regionScratch,
   SCRATCH_TIMEOUT_MS,
-} from '../../../db/test/regions/scratch.ts';
+  type TwoRegions,
+  twoRegions,
+} from '../../../db/test/regions/two-regions.ts';
 import {
   BILLING_ADVANCE_CURSOR,
   billingAdvanceMemory,
@@ -31,20 +31,25 @@ const SECRET = 'loops-secret-for-tests';
 const FULL: Budget = { remainingMs: () => 20_000, expired: () => false };
 const T0 = Date.parse('2026-12-23T10:00:00.000Z');
 
-let db: RegionScratch;
+let db: TwoRegions;
+const platformSql = <T extends object = Record<string, unknown>>(
+  text: string,
+  params?: unknown[],
+): Promise<T[]> => db.sql<T>('platform', text, params);
 /** The active tenants each deployment serves, in id order. */
 let eu: string[];
 let na: string[];
 const servedBy = (region: Deployment): string[] => (region === 'na' ? na : eu);
 
 beforeAll(async () => {
-  db = await regionScratch();
-  for (const [name, value] of Object.entries(db.stub)) vi.stubEnv(name, value);
+  db = await twoRegions();
+  deploy(undefined);
   const made: { region: string; id: string }[] = [];
   // Mixed, so in id order the tenants of one region lie between those of the other.
-  for (const region of ['eu', 'na', 'eu', 'ca', 'na', 'eu']) made.push(await tenant(region));
+  for (const region of ['eu', 'na', 'eu', 'ca', 'na', 'eu'] as const)
+    made.push(await tenant(region));
   // Closed ones of each are visited by nobody.
-  for (const region of ['eu', 'na']) await tenant(region, 'closed');
+  for (const region of ['eu', 'na'] as const) await tenant(region, 'closed');
   eu = made.filter((t) => t.region === 'eu').map((t) => t.id);
   na = made.filter((t) => t.region !== 'eu').map((t) => t.id);
   eu.sort();
@@ -65,18 +70,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function tenant(region: string, status: 'active' | 'closed' = 'active') {
-  const { tenantId: id } = await createTestTenant({ status });
-  await db.sql('update platform.tenants set region = $2 where id = $1::uuid', [id, region]);
+async function tenant(region: 'eu' | 'na' | 'ca', status: 'active' | 'closed' = 'active') {
+  const { tenantId: id } = await db.createTenant(region);
+  if (status === 'closed') {
+    await platformSql(
+      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+      [id],
+    );
+  }
   return { region, id };
 }
 
 /** This process is `region`'s deployment from here on. */
-const deploy = (region: string | undefined) => vi.stubEnv('APP_REGION', region);
+function deploy(region: string | undefined): void {
+  const vars = db.stubWithHelpers(region === 'na' ? 'na' : 'eu');
+  for (const [name, value] of Object.entries({ ...vars, APP_REGION: region })) {
+    vi.stubEnv(name, value);
+  }
+}
 
 /** The stored cursors whose name starts with `name`. */
 async function cursors(name: string): Promise<Record<string, string>> {
-  const rows = await db.sql<{ name: string; cursor: string }>(
+  const rows = await platformSql<{ name: string; cursor: string }>(
     'select name, cursor from platform.job_cursors where left(name, length($1)) = $1 order by name',
     [name],
   );
@@ -167,7 +182,7 @@ describe('the usage sweep', () => {
 
 describe('the billing sweep', () => {
   const notices = (ids: string[]) =>
-    db.sql(
+    platformSql(
       `select tenant_id::text as tenant, attempts from platform.billing_notices
         where tenant_id = any($1::uuid[]) and sent_at is null order by 1`,
       [ids],
@@ -176,7 +191,8 @@ describe('the billing sweep', () => {
   const handedOn = async () => {
     const out: string[] = [];
     for (const id of [...eu, ...na].sort()) {
-      const rows = await getTenantDb(id).read((tx) =>
+      // As the admin, which reads the tenants of both regions.
+      const rows = await getTenantDb(id, 'admin').read((tx) =>
         tx.query(`select 1 from ${OUTBOX_SOURCE} o where tenant_id = $1::uuid and topic = $2`, [
           id,
           BILLING_NOTICE_TOPIC,
@@ -206,7 +222,7 @@ describe('the billing sweep', () => {
   it('hands on only its region’s notices; the other region’s stay claimable, and its run is not held back', async () => {
     const all = [...eu, ...na].sort();
     for (const id of all) {
-      await db.sql(
+      await platformSql(
         `insert into platform.tenant_billing (tenant_id, past_due_since) values ($1::uuid, now())
          on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
         [id],
@@ -278,7 +294,7 @@ describe('sweepLocalTenants', () => {
   });
 
   it('pages after an id, takes the region of `env`, and refuses a limit of 0', async () => {
-    const env = { ...db.env, APP_REGION: 'na' };
+    const env = db.env('na');
     expect(await sweepLocalTenants(null, 2, { env })).toEqual(na.slice(0, 2));
     expect(await sweepLocalTenants(na[1] as string, 2, { env })).toEqual(na.slice(2));
     expect(await sweepLocalTenants(null, 2)).toEqual(eu.slice(0, 2));
@@ -291,7 +307,7 @@ describe('sweepLocalTenants', () => {
     const cursor = `loops.${newId()}`;
     const signature = '(text, uuid, integer)';
     const name = 'platform_api.sweep_region_tenants';
-    await db.sql(`alter function ${name}${signature} rename to sweep_region_tenants_later`);
+    await platformSql(`alter function ${name}${signature} rename to sweep_region_tenants_later`);
     try {
       expect((await cron(undefined, { cursor })).visits).toEqual(all);
       expect(await sweepLocalTenants(null, 2)).toEqual(all.slice(0, 2));
@@ -311,7 +327,7 @@ describe('sweepLocalTenants', () => {
       // Staff code does not use the function.
       expect(await sweepLocalTenants(null, 100, { role: 'admin' })).toEqual(all);
     } finally {
-      await db.sql(`alter function ${name}_later${signature} rename to sweep_region_tenants`);
+      await platformSql(`alter function ${name}_later${signature} rename to sweep_region_tenants`);
     }
     deploy(undefined);
     expect(await sweepLocalTenants(null, 100), 'once the migration ran').toEqual(eu);

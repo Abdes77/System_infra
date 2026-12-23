@@ -22,7 +22,9 @@ import {
   hostingRefusal,
   hostingRefusalError,
   logDatabaseMismatch,
+  WRONG_REGION_ERROR,
   withRetryAfter,
+  wrongRegionRefusal,
 } from '../middleware/hosting.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
@@ -73,6 +75,8 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
           // answer to retry (`503 TENANT_MOVING`), not a failure, as in the member API.
           const refusal = hostingRefusal(thrown);
           if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
+          // A database another region serves: an unknown host, as in the member API.
+          if (wrongRegionRefusal(thrown)) throw new ORPCError(...WRONG_REGION_ERROR);
           logDatabaseMismatch(thrown);
           // A refusal of the database cap is the contract's `TENANT_BUSY` (429), never a 500 and
           // never reported, as in the member API (`middleware/rpc.ts`).

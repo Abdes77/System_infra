@@ -1,18 +1,19 @@
 // The loops over tenants of the job queue (docs/design/part-31.md 2.19, Q31.44): a due schedule and
 // a rebuild of the pointers reach only the tenants the deployment's region serves (`APP_REGION`
 // unset: `eu`; `na`: `na` and `ca`); as the admin role a rebuild reaches every region, because staff
-// code is not split. The file has a database of its own (`regionScratch`), so the walks run as in
-// the product, without the test seam `tenantIds`, and find only the tenants planted here.
+// code is not split. The file has databases of its own (`twoRegions`: each tenant lies in a database
+// of its region), so the walks run as in the product, without the test seam `tenantIds`, and find
+// only the tenants planted here.
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
-import { createTestTenant, type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
+import { type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  type RegionScratch,
-  regionScratch,
   SCRATCH_TIMEOUT_MS,
-} from '../../db/test/regions/scratch.ts';
+  type TwoRegions,
+  twoRegions,
+} from '../../db/test/regions/two-regions.ts';
 import {
   defineJob,
   defineSchedule,
@@ -24,40 +25,67 @@ import {
 const PLAN = 'region-loops';
 const suffix = newId().replaceAll('-', '').slice(-12);
 
-let db: RegionScratch;
-let scratch: ScratchQueue | undefined;
+let db: TwoRegions;
+/** A queue in each tenant database; `queue` is the one of `main`. */
+const DATABASES = { main: 'tenant', na1: 'tenant:na1', ca1: 'tenant:ca1' } as const;
+const scratches: ScratchQueue[] = [];
 let queue: Queue;
+/** The database each tenant lies in. */
+const databaseOf = new Map<string, string>();
 /** The active tenants each deployment serves, in id order. */
 let eu: string[];
 let na: string[];
 
 /** This process is `region`'s deployment from here on; `undefined`: `APP_REGION` is unset. */
-const deploy = (region: string | undefined) => vi.stubEnv('APP_REGION', region);
+function deploy(region: string | undefined): void {
+  const vars = db.stubWithHelpers(region === 'na' ? 'na' : 'eu');
+  for (const [name, value] of Object.entries({ ...vars, APP_REGION: region })) {
+    vi.stubEnv(name, value);
+  }
+}
 
-async function tenant(region: string, status: 'active' | 'closed' = 'active'): Promise<string> {
-  const { tenantId } = await createTestTenant({ planKey: PLAN, status });
-  await db.sql('update platform.tenants set region = $2 where id = $1::uuid', [tenantId, region]);
+async function tenant(
+  region: 'eu' | 'na' | 'ca',
+  status: 'active' | 'closed' = 'active',
+): Promise<string> {
+  const { tenantId, databaseId } = await db.createTenant(region);
+  databaseOf.set(tenantId, databaseId);
+  await db.sql(
+    'platform',
+    `update platform.tenants set plan_key = $2, status = $3,
+            closed_at = case when $3 = 'closed' then now() end
+      where id = $1::uuid`,
+    [tenantId, PLAN, status],
+  );
   return tenantId;
 }
 
 beforeAll(async () => {
-  db = await regionScratch();
-  for (const [name, value] of Object.entries(db.stub)) vi.stubEnv(name, value);
-  await db.sql('insert into platform.plans (key, name) values ($1, $1)', [PLAN]);
-  await db.sql(`insert into platform.features (key) values ('core') on conflict do nothing`);
-  await db.sql(`insert into platform.plan_features (plan_key, feature_key) values ($1, 'core')`, [
-    PLAN,
-  ]);
+  db = await twoRegions();
+  deploy(undefined);
+  await db.sql('platform', 'insert into platform.plans (key, name) values ($1, $1)', [PLAN]);
+  await db.sql(
+    'platform',
+    `insert into platform.features (key) values ('core') on conflict do nothing`,
+  );
+  await db.sql(
+    'platform',
+    `insert into platform.plan_features (plan_key, feature_key) values ($1, 'core')`,
+    [PLAN],
+  );
   eu = [await tenant('eu'), await tenant('eu')].sort();
   na = [await tenant('na'), await tenant('ca')].sort();
   await tenant('eu', 'closed');
   await tenant('na', 'closed');
-  scratch = await scratchQueue();
-  queue = scratch.queue;
+  deploy(undefined);
+  for (const databaseId of Object.keys(DATABASES))
+    scratches.push(await scratchQueue({ databaseId }));
+  queue = (scratches[0] as ScratchQueue).queue;
 }, SCRATCH_TIMEOUT_MS);
 
 afterAll(async () => {
-  await scratch?.drop();
+  if (db) deploy(undefined);
+  for (const scratch of scratches) await scratch.drop();
   vi.unstubAllEnvs();
   await db?.drop();
 }, SCRATCH_TIMEOUT_MS);
@@ -77,25 +105,36 @@ describe('schedules', () => {
     const name = `regionloops.${suffix}.every`;
     defineSchedule({ name, job, everySeconds: 60 });
     const options = { scheduleNames: [name] };
-    await syncSchedules(queue, options);
+    for (const q of scratches) await syncSchedules(q.queue, options);
     for (const [region, served] of [
       [undefined, eu],
       ['na', na],
       ['eu', eu],
     ] as const) {
       deploy(region);
-      await db.sql(
-        `update jobs.schedules set next_run_at = now() - interval '1 second' where name = $1`,
-        [name],
-      );
-      expect(await runSchedules(queue, options)).toEqual({
-        claimed: 1,
-        sent: served.length,
-        waiting: 0,
-      });
-      const jobs = await queue.fetch('interactive', { batchSize: 50 });
-      expect(jobs.map((j) => (j.data as { tenantId: string }).tenantId).sort()).toEqual(served);
-      for (const j of jobs) await queue.complete('interactive', j.id);
+      // The schedules of every tenant database run, also those the region does not serve.
+      const queued: string[] = [];
+      for (const { queue: own } of scratches) {
+        const target = DATABASES[own.databaseId as keyof typeof DATABASES];
+        await withConn('migrator', target, (c) =>
+          c.query(
+            `update jobs.schedules set next_run_at = now() - interval '1 second' where name = $1`,
+            [name],
+          ),
+        );
+        const here = served.filter((id) => databaseOf.get(id) === own.databaseId);
+        expect(await runSchedules(own, options)).toEqual({
+          claimed: 1,
+          sent: here.length,
+          waiting: 0,
+        });
+        const jobs = await own.fetch('interactive', { batchSize: 50 });
+        const ids = jobs.map((j) => (j.data as { tenantId: string }).tenantId).sort();
+        expect(ids).toEqual(here);
+        queued.push(...ids);
+        for (const j of jobs) await own.complete('interactive', j.id);
+      }
+      expect(queued.sort()).toEqual(served);
     }
   });
 
@@ -111,6 +150,7 @@ describe('schedules', () => {
     const options = { scheduleNames: [name] };
     await syncSchedules(queue, options);
     await db.sql(
+      'platform',
       `update jobs.schedules set next_run_at = now() - interval '1 second' where name = $1`,
       [name],
     );
@@ -132,12 +172,22 @@ describe('schedules', () => {
 });
 
 describe('rebuildPointers', () => {
-  /** The pointers are the dispatcher's: row-level security hides them from the migrator. */
-  const asDispatch = <R extends Record<string, unknown>>(text: string): Promise<R[]> =>
-    withConn('dispatch', 'tenant', (c) => c.query<R>(text));
+  /**
+   * The pointers are the dispatcher's: row-level security hides them from the migrator. One
+   * statement in each tenant database, the rows of all of them.
+   */
+  const asDispatch = async <R extends Record<string, unknown>>(text: string): Promise<R[]> => {
+    const rows: R[] = [];
+    for (const target of Object.values(DATABASES)) {
+      rows.push(...(await withConn('dispatch', target, (c) => c.query<R>(text))));
+    }
+    return rows;
+  };
   /** Writes one event of `topic` for every tenant, and loses all pointers. */
   async function loseQueue(topic: string, role: 'client' | 'admin') {
     for (const id of [...eu, ...na]) {
+      // Each in the deployment that serves it: the client writes in no other.
+      deploy(na.includes(id) ? 'na' : undefined);
       await commitChange(getTenantDb(id, role), {
         actor: { userId: null, staffId: null, requestId: 'region-loops' },
         action: 'regionloops.write',
@@ -157,7 +207,7 @@ describe('rebuildPointers', () => {
     const rows = await asDispatch<{ id: string }>(
       'select distinct tenant_id::text as id from jobs.due order by 1',
     );
-    return rows.map((r) => r.id);
+    return rows.map((r) => r.id).sort();
   };
 
   it('as the client role writes the pointers of its deployment’s region only', async () => {

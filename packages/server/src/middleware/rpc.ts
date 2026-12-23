@@ -50,7 +50,9 @@ import {
   hostingRefusalError,
   hostingRefusalResponse,
   logDatabaseMismatch,
+  WRONG_REGION_ERROR,
   withRetryAfter,
+  wrongRegionRefusal,
 } from './hosting.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate, type SessionOutcome } from './session.ts';
@@ -188,6 +190,8 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
           // The tenant's database refuses the request: an answer to retry, not a failure.
           const refusal = hostingRefusal(thrown);
           if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
+          // A database another region serves: an unknown host, not a failure.
+          if (wrongRegionRefusal(thrown)) throw new ORPCError(...WRONG_REGION_ERROR);
           logDatabaseMismatch(thrown);
           let error = thrown;
           if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
@@ -231,6 +235,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       // The tenant's database refused it there (a move or restore): answered here too, so the
       // answer carries the `RateLimit-*` headers of the charges already made.
       if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+      // The rest is `onError`'s, a database of another region included (`404`, as an unknown host).
       throw error;
     }
   };

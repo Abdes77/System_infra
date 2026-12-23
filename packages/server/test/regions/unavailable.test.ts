@@ -3,31 +3,62 @@
 // before anything of a tenant is read: so while the tenant database refuses connections, a tenant
 // served here answers `503 SERVICE_UNAVAILABLE` and one of another region stays an unknown host,
 // and an unfit `APP_REGION` answers its own 503 even while the platform database is away. The
-// refused connection is real: a URL on a port nothing listens on.
+// refused connection is real: a URL on a port nothing listens on. Each tenant lies in a database of
+// its region (`twoRegions`), played from the EU's deployment.
 import { createServer } from 'node:net';
-import { dbUrlEnv, purgeTenant, withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { dbUrlEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  SCRATCH_TIMEOUT_MS,
+  type TwoRegions,
+  twoRegions,
+} from '../../../db/test/regions/two-regions.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
 import { portalApp, seedPortalUser, seedTenant, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 
+/** The tenant database `createTestTenant` places a tenant of these fixtures in. */
+const place = vi.hoisted(() => ({ database: 'main' }));
+
+vi.mock('@erp/db/testing', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db/testing')>();
+  return {
+    ...real,
+    createTestTenant: (opts?: Parameters<typeof real.createTestTenant>[0]) =>
+      real.createTestTenant({ database: place.database, ...opts }),
+  };
+});
+
+let regions: TwoRegions;
+
+function deploy(region: 'eu' | 'na'): void {
+  for (const [name, value] of Object.entries(regions.stubWithHelpers(region))) {
+    vi.stubEnv(name, value);
+  }
+}
+
 const tenants = {} as Record<'eu' | 'na', { id: string; host: string; portalHost: string }>;
 
 beforeAll(async () => {
+  regions = await twoRegions();
   for (const region of ['eu', 'na'] as const) {
+    // Made by its own region's deployment.
+    deploy(region);
+    place.database = region === 'eu' ? 'main' : 'na1';
     const subdomain = unique(`rgu${region}`);
     const users = [`${unique('owner')}@example.test`];
     const { tenantId, host } = await seedTenant({ subdomain, plan: 'standard', users });
     await seedPortalUser({ tenantId, email: `${unique('p')}@example.test` });
-    await withConn('migrator', 'platform', (c) =>
-      c.query('update platform.tenants set region = $2 where id = $1::uuid', [tenantId, region]),
-    );
     tenants[region] = { id: tenantId, host, portalHost: `${subdomain}.${portalDomain()}` };
   }
-}, 60_000);
+}, SCRATCH_TIMEOUT_MS);
 
 afterAll(async () => {
-  for (const { id } of Object.values(tenants)) await purgeTenant(id);
+  await regions?.drop();
+}, SCRATCH_TIMEOUT_MS);
+
+beforeEach(() => {
+  deploy('eu');
 });
 
 afterEach(() => {

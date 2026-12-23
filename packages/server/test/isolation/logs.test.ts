@@ -20,7 +20,7 @@ import {
 } from '@erp/db/testing';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DatedPartsError, maintainDatedPartsOn } from '../../../db/src/dated-parts.ts';
-import { tenantPool } from '../../../db/src/tenant-db.ts';
+import { openTenantPool } from '../../../db/src/tenant-db.ts';
 import { countOrCode, DENIED, inTenant } from '../../../db/test/contract/support.ts';
 import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { tenantRows } from './registry.ts';
@@ -446,7 +446,7 @@ describe.each(DBS)(
       const before = await asMigrator(target, OWNER_STATE);
       for (const role of APP_ROLES) {
         // The pool `getTenantDb` uses for the role: an app process holds nothing else.
-        const pool = tenantPool(databaseId, role);
+        const pool = await openTenantPool(databaseId, role);
         for (const from of [
           undefined,
           new Date('2020-01-01T00:00:00Z'),

@@ -1,29 +1,58 @@
 // The hand-off into a workspace of another region (docs/design/part-31.md 2.18, Q31.43;
 // docs/contracts/tenancy.md §6.3). In the EU, `tenants.handoff`, `signup.status` and the sign-in
 // options route answer for a North American workspace without opening its database (`getTenantDb`
-// of `@erp/db` is counted, not replaced); in the North American deployment the workspace's own
-// policy decides, and only the founder, named by `signup=<id>`, is judged once more. Deployments
-// are played by `APP_REGION` and `SIGNIN_METHODS`; the tenants (this file's own) get their region
-// by hand, their rows still lie in `main`. Google is the stand-in of tools/idp-mock.
+// of `@erp/db` is counted, not replaced), but for the one read of `signup.status` that asks whether
+// provisioning is finished, inside the scope of provisioning (TS7BS12); in the North American
+// deployment the workspace's own policy decides, and only the founder, named by `signup=<id>`, is
+// judged once more. Deployments are played by their variables and `SIGNIN_METHODS`; each tenant
+// lies in a database of its region (`twoRegions`). Google is the stand-in of tools/idp-mock.
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
+import {
+  SCRATCH_TIMEOUT_MS,
+  type TwoRegions,
+  twoRegions,
+} from '../../../db/test/regions/two-regions.ts';
 
-const probe = vi.hoisted(() => ({ tenantReads: [] as string[] }));
+const probe = vi.hoisted(() => ({
+  tenantReads: [] as string[],
+  /** Whether each of them was asked for inside `withCrossRegion`. */
+  inScope: [] as boolean[],
+  /** The SQL texts they ran. */
+  statements: [] as string[],
+}));
 
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
+  const { AsyncLocalStorage } = await import('node:async_hooks');
+  const scope = new AsyncLocalStorage<true>();
+  const withCrossRegion: typeof real.withCrossRegion = (purpose, fn) =>
+    real.withCrossRegion(purpose, () => scope.run(true, fn));
   return {
     ...real,
+    withCrossRegion,
     getTenantDb: (...args: Parameters<typeof real.getTenantDb>) => {
       probe.tenantReads.push(args[0]);
-      return real.getTenantDb(...args);
+      probe.inScope.push(scope.getStore() === true);
+      const db = real.getTenantDb(...args);
+      const read = db.read;
+      db.read = (fn) =>
+        read((tx) =>
+          fn({
+            ...tx,
+            query: (text, params) => {
+              probe.statements.push(text);
+              return tx.query(text, params);
+            },
+          }),
+        );
+      return db;
     },
   };
 });
 
-const { getTenantDb, platformApi } = await import('@erp/db');
+const { getTenantDb, platformApi, withCrossRegion } = await import('@erp/db');
 const { getUserRoleIds } = await import('@erp/permissions/server');
 const { addOrganizationMember, createAuth, isMember } = await import('../../src/auth/index.ts');
 const { RESUME_AFTER_MS } = await import('../../src/provision.ts');
@@ -40,19 +69,31 @@ type Region = 'eu' | 'na' | 'ca';
 const OWN_POLICY = ['signin.methods', 'signin.policy'];
 
 let mock: Awaited<ReturnType<typeof startIdpMock>>;
-const tenants: string[] = [];
+let regions: TwoRegions;
+
+/** This process has the databases of `region`'s deployment from here on. */
+function deploy(region: 'eu' | 'na'): void {
+  for (const [name, value] of Object.entries(regions.stubWithHelpers(region))) {
+    vi.stubEnv(name, value);
+  }
+}
 
 beforeAll(async () => {
   mock = await startIdpMock({ port: 0 });
+  regions = await twoRegions();
+  // The first tenant of `ca` adds its database.
+  await regions.createTenant('ca');
+  deploy('eu');
   await ensureStandardPlan();
-});
+}, SCRATCH_TIMEOUT_MS);
 
 afterAll(async () => {
   await mock.close();
-  for (const tenantId of tenants) await purgeTenant(tenantId);
-});
+  await regions?.drop();
+}, SCRATCH_TIMEOUT_MS);
 
 beforeEach(async () => {
+  deploy('eu');
   await fetch(`${mock.url}/control/reset`, { method: 'POST' });
 });
 
@@ -63,7 +104,7 @@ afterEach(() => {
 
 /** The North American deployment from here on, with these sign-in methods; its app. */
 function northAmerica(methods = 'totp') {
-  vi.stubEnv('APP_REGION', 'na');
+  deploy('na');
   vi.stubEnv('SIGNIN_METHODS', methods);
   return testApp({ auth: createAuth({ sendCode: async () => {} }) });
 }
@@ -85,10 +126,10 @@ async function workspace(
     planKey: 'standard',
     seats: 3,
   });
+  // By hand: no signup may choose `ca`. The tenant is placed in a database of this region.
+  await sql('update platform.signups set region = $2 where id = $1::uuid', [signup.id, region]);
   await platformApi().signup_mark_paid(signup.id);
-  const tenantId = await provisionForTest(signup.id, auth);
-  tenants.push(tenantId);
-  await sql('update platform.tenants set region = $2 where id = $1::uuid', [tenantId, region]);
+  const tenantId = await withCrossRegion('provision', () => provisionForTest(signup.id, auth));
   if (keys.length > 0) await features(tenantId, keys);
   const [row] = await sql(
     `select hostname from platform.tenant_domains where tenant_id = $1::uuid and kind = 'subdomain'`,
@@ -97,6 +138,10 @@ async function workspace(
   return { signupId: signup.id, tenantId, host: String(row?.hostname), userId };
 }
 type Workspace = Awaited<ReturnType<typeof workspace>>;
+
+/** Makes a person a member; of a workspace of another region too, as this deployment does not. */
+const join = (w: Workspace, userId: string, auth: Auth) =>
+  withCrossRegion('provision', () => addOrganizationMember(w.tenantId, userId, auth));
 
 interface Person {
   email: string;
@@ -152,8 +197,25 @@ async function options(p: Person, w: Workspace) {
 /** Runs `fn`; the tenants whose database was asked for meanwhile. */
 async function tenantReads(fn: () => Promise<unknown>): Promise<string[]> {
   probe.tenantReads.length = 0;
+  probe.inScope.length = 0;
+  probe.statements.length = 0;
   await fn();
   return [...probe.tenantReads];
+}
+
+/**
+ * `tenantReads` of `signup.status` for a workspace of another region: each is the question whether
+ * provisioning is finished (`provisionState`), asked inside its scope, and none reads the policy.
+ */
+async function provisioningReads(fn: () => Promise<unknown>): Promise<string[]> {
+  const reads = await tenantReads(fn);
+  expect(probe.inScope).toEqual(reads.map(() => true));
+  expect(probe.statements).toHaveLength(reads.length);
+  for (const text of probe.statements) {
+    expect(text).toContain('tenant.config_');
+    expect(text).not.toContain('signin_policy');
+  }
+  return reads;
 }
 
 /** The methods of each session of a user on a tenant. */
@@ -189,23 +251,26 @@ async function refused(app: ReturnType<typeof testApp>, url: URL, w: Workspace, 
 
 describe('from the EU, a workspace of another region with a policy of its own', () => {
   it.each(['na', 'ca'] as const)(
-    '%s: the three places answer without opening its database, and its own side refuses',
+    '%s: the three places answer without reading its policy, and its own side refuses',
     async (region) => {
       const founder = await googlePerson();
       const w = await workspace(founder.userId, founder.email, region, OWN_POLICY, founder.auth);
       await policyRow(w.tenantId, { methods: ['passkey'] });
       const member = await googlePerson();
-      await addOrganizationMember(w.tenantId, member.userId, member.auth);
+      await join(w, member.userId, member.auth);
 
       const urls: URL[] = [];
       const reads = await tenantReads(async () => {
-        urls.push(await memberUrl(member, w), await statusUrl(founder, w));
+        urls.push(await memberUrl(member, w));
         expect(await options(member, w)).toMatchObject({
           workspace: { tenantId: w.tenantId, host: w.host },
           workspaceMethods: null,
         });
       });
       expect(reads).toEqual([]);
+      // Whether provisioning is finished, once.
+      const status = await provisioningReads(async () => urls.push(await statusUrl(founder, w)));
+      expect(status).toEqual([w.tenantId]);
       const [asMember, asFounder] = urls as [URL, URL];
       expect(asMember.searchParams.has('signup')).toBe(false);
       expect(asFounder.searchParams.get('signup')).toBe(w.signupId);
@@ -238,9 +303,12 @@ describe('from the EU, a workspace of another region with a policy of its own', 
       expect(res.status).toBe(403);
       expect(JSON.stringify(res.data)).toContain('SIGNIN_REQUIRED');
       expect((await options(p, w)).workspaceMethods).toEqual(['email-code']);
-      expect((await statusUrl(p, w)).searchParams.get('signup')).toBe(w.signupId);
     });
     expect(reads).toEqual([]);
+    const status = await provisioningReads(async () => {
+      expect((await statusUrl(p, w)).searchParams.get('signup')).toBe(w.signupId);
+    });
+    expect(status).toEqual([w.tenantId]);
   });
 
   it('control: a workspace of the EU is read, refused early and gets no `signup`, as before', async () => {
@@ -274,7 +342,7 @@ describe('the founder reaches the workspace the signup just made', () => {
     const p = await googlePerson();
     const w = await workspace(p.userId, p.email, 'na', ['signin.methods'], p.auth);
     const other = await googlePerson();
-    await addOrganizationMember(w.tenantId, other.userId, other.auth);
+    await join(w, other.userId, other.auth);
     const asFounder = await statusUrl(p, w);
     const asOther = await memberUrl(other, w);
     const na = northAmerica();
@@ -330,27 +398,39 @@ describe('from the EU, a founder the workspace of another region let go (T12D-F5
       w.tenantId,
       p.userId,
     ]);
+    const reads = await provisioningReads(async () => {
+      const waiting = { status: 'paid', host: null, handoffUrl: null };
+      expect(await polled(p, w)).toEqual([waiting, waiting]);
+    });
+    // Once for each question: finished, so nothing is resumed.
+    expect(reads).toEqual([w.tenantId, w.tenantId]);
+    expect(await isMember(w.tenantId, p.userId, p.auth)).toBe(false);
+    expect(await getUserRoleIds(getTenantDb(w.tenantId, 'admin'), p.userId)).toEqual([]);
+  });
+
+  it('whose hostname names no workspace any more: they wait, and nothing is opened', async () => {
+    const p = await googlePerson();
+    const w = await workspace(p.userId, p.email, 'na', OWN_POLICY, p.auth);
+    await sql('delete from platform.tenant_domains where tenant_id = $1::uuid', [w.tenantId]);
     const reads = await tenantReads(async () => {
       const waiting = { status: 'paid', host: null, handoffUrl: null };
       expect(await polled(p, w)).toEqual([waiting, waiting]);
     });
     expect(reads).toEqual([]);
-    expect(await isMember(w.tenantId, p.userId, p.auth)).toBe(false);
-    expect(await getUserRoleIds(getTenantDb(w.tenantId), p.userId)).toEqual([]);
   });
 
   it.each(['na', 'ca'] as const)('%s: without a role, they are handed over', async (region) => {
     const p = await googlePerson();
     // `provisionForTest` gives the founder no role: what a demoted founder holds.
     const w = await workspace(p.userId, p.email, region, OWN_POLICY, p.auth);
-    const reads = await tenantReads(async () => {
+    const reads = await provisioningReads(async () => {
       for (const answer of await polled(p, w)) {
         expect(answer.status).toBe('provisioned');
         expect(new URL(String(answer.handoffUrl)).searchParams.get('signup')).toBe(w.signupId);
       }
     });
-    expect(reads).toEqual([]);
-    expect(await getUserRoleIds(getTenantDb(w.tenantId), p.userId)).toEqual([]);
+    expect(reads).toEqual([w.tenantId, w.tenantId]);
+    expect(await getUserRoleIds(getTenantDb(w.tenantId, 'admin'), p.userId)).toEqual([]);
   });
 });
 
@@ -386,7 +466,7 @@ describe('the founder’s rule at the redeem, one condition missing', () => {
   it('another user with the founder’s signup id', async () => {
     const w = await founded();
     const other = await localPerson(`${unique('rh-other')}@example.test`, true, auth());
-    await addOrganizationMember(w.tenantId, other, auth());
+    await join(w, other, auth());
     await refused(northAmerica(), await url(w, `&signup=${w.signupId}`, GOOGLE, other), w, other);
   });
 
@@ -411,6 +491,26 @@ describe('the founder’s rule at the redeem, one condition missing', () => {
     const w = await founded();
     await sql('update auth."user" set email_verified = false where id = $1::uuid', [w.userId]);
     await refused(northAmerica(), await url(w, `&signup=${w.signupId}`), w);
+  });
+
+  it('a founder who was removed and only invited again: as any invited person', async () => {
+    const w = await founded();
+    await sql('delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid', [
+      w.tenantId,
+      w.userId,
+    ]);
+    await sql(
+      `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
+       values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '1 day', $4::uuid)`,
+      [newId(), w.tenantId, w.email, w.userId],
+    );
+    const na = northAmerica();
+    await refused(na, await url(w, `&signup=${w.signupId}`), w);
+    // What the policy accepts lets them in to the invitation, with or without the parameter.
+    const res = await follow(na, await url(w, `&signup=${w.signupId}`, ['email-code']));
+    expect(res.status).toBe(302);
+    expect(await sessionsOn(w.userId, w.tenantId)).toEqual([['email-code']]);
+    expect(await isMember(w.tenantId, w.userId)).toBe(false);
   });
 
   it('a password session', async () => {

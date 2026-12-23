@@ -43,6 +43,13 @@ export interface TwoRegions {
    * set is there as `undefined`, which removes it.
    */
   stub(region: DeployedRegion): Record<string, string | undefined>;
+  /**
+   * `stub(region)`, and beside it the URLs of the admin, the migrator and the dispatcher to every
+   * database by its id: what the tests' own helpers need (`withConn`, `createTestTenant({ database
+   * })`, a read as the admin). The client's variables are those of `stub`, so the client's code
+   * runs as in the deployment.
+   */
+  stubWithHelpers(region: DeployedRegion): Record<string, string | undefined>;
   /** The same variables for a function that takes an environment, without the removed names. */
   env(region: DeployedRegion): Env;
   /**
@@ -98,6 +105,18 @@ export async function twoRegions(): Promise<TwoRegions> {
   const connections = new Map<string, postgres.Sql>();
 
   const stub = (region: DeployedRegion) => regionVars(region, names, ring);
+  const stubWithHelpers = (region: DeployedRegion) => {
+    const vars = stub(region);
+    for (const role of ['admin', 'migrator', 'dispatch'] as const) {
+      const name = `${role.toUpperCase()}_TENANT_DATABASE_URL`;
+      vars[name] = localUrl(role, euDatabase);
+      for (const at of ['na', 'ca'] as const) {
+        if (!created.includes(nameOf(at))) continue;
+        vars[`${name}_${DATABASE_OF[at].toUpperCase()}`] = localUrl(role, nameOf(at));
+      }
+    }
+    return vars;
+  };
   const env = (region: DeployedRegion): Env =>
     Object.fromEntries(Object.entries(stub(region)).filter(([, value]) => value !== undefined));
 
@@ -220,5 +239,5 @@ export async function twoRegions(): Promise<TwoRegions> {
     await drop();
     throw error;
   }
-  return { stub, env, createTenant, naDatabase, euDatabase, sql, drop };
+  return { stub, stubWithHelpers, env, createTenant, naDatabase, euDatabase, sql, drop };
 }

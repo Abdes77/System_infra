@@ -1,0 +1,390 @@
+// The pool guard (docs/design/part-31.md 2.18, Q31.43; TS7BS12): a client process opens no pool of a
+// database another region's deployment serves, whatever asks for it, and learns a database's region
+// from the registry's list. A module mock of `postgres` hands out the real driver and records every
+// client that is made (`made`: login, database, and whether it is a tenant pool) and every read of
+// the list, which it can also make fail; so "0 connections" means that no client was even made.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const driver = vi.hoisted(() => ({
+  /** The clients of tenant databases made (platform-api.ts makes its own without `types`). */
+  made: [] as { login: string; database: string }[],
+  /** The logins that read `databases_list`. */
+  lists: [] as string[],
+  /** What the next reads of the list fail with. */
+  listFails: null as (() => Error) | null,
+}));
+
+vi.mock('postgres', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('postgres')>();
+  type Fn = (...args: unknown[]) => unknown;
+  const real = actual.default as unknown as Fn;
+  const recording = (...args: unknown[]): unknown => {
+    const sql = real(...args) as { unsafe: Fn };
+    if (typeof args[0] !== 'string') return sql;
+    const url = new URL(args[0]);
+    const login = url.username;
+    if ((args[1] as { types?: unknown } | undefined)?.types) {
+      driver.made.push({ login, database: url.pathname.slice(1) });
+    }
+    const unsafe = sql.unsafe;
+    sql.unsafe = (...unsafeArgs: unknown[]) => {
+      if (String(unsafeArgs[0]).includes('platform_api.databases_list')) {
+        driver.lists.push(login);
+        if (driver.listFails) return Promise.reject(driver.listFails());
+      }
+      return unsafe(...unsafeArgs);
+    };
+    return sql;
+  };
+  Object.assign(recording, actual.default);
+  return { ...actual, default: recording };
+});
+
+const { expireFeed, readFeedHeads } = await import('../../src/change-feed.ts');
+const { UnknownDatabaseError, WrongRegionError } = await import('../../src/contract.ts');
+const { setDbRole } = await import('../../src/db-role.ts');
+const { withCrossRegion } = await import('../../src/region-scope.ts');
+const registry = await import('../../src/registry.ts');
+const { REGISTRY_LIST_TTL_MS, resetRegistryCaches, setRegistryClock } = registry;
+const { endTenantPools, getTenantDb, openTenantPool, runWriteTransaction, tenantPool } =
+  await import('../../src/tenant-db.ts');
+const { SCRATCH_TIMEOUT_MS, twoRegions } = await import('./two-regions.ts');
+type Regions = Awaited<ReturnType<typeof twoRegions>>;
+type Tenant = Awaited<ReturnType<Regions['createTenant']>>;
+
+let regions: Regions;
+const tenants = {} as Record<'eu' | 'na' | 'ca', Tenant>;
+
+beforeAll(async () => {
+  regions = await twoRegions();
+  for (const region of ['eu', 'na', 'ca'] as const) {
+    tenants[region] = await regions.createTenant(region);
+  }
+}, SCRATCH_TIMEOUT_MS);
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await regions?.drop();
+}, SCRATCH_TIMEOUT_MS);
+
+beforeEach(async () => {
+  resetRegistryCaches();
+  await endTenantPools();
+  driver.made.length = 0;
+  driver.lists.length = 0;
+});
+
+afterEach(() => {
+  driver.listFails = null;
+  setRegistryClock();
+  setDbRole('client');
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+/** This process is the deployment of `region` until the case ends, with these variables beside. */
+function deploy(region: 'eu' | 'na', more: Record<string, string> = {}): void {
+  for (const [name, value] of Object.entries({ ...regions.stub(region), ...more })) {
+    vi.stubEnv(name, value);
+  }
+}
+
+/** The client's URL of `main`'s database, whose own id no case checks. */
+const euUrl = () => String(regions.env('eu').CLIENT_TENANT_DATABASE_URL);
+
+const nothing = async (): Promise<void> => {};
+const read = (region: keyof typeof tenants, role?: 'client' | 'admin' | 'migrator') =>
+  getTenantDb(tenants[region].tenantId, role).read(async (tx) => {
+    const [row] = await tx.query<{ name: string }>('select current_database() as name');
+    return row?.name;
+  });
+
+/** Everything that opens a client pool of a tenant's database, by name. */
+const WAYS: [string, (tenant: Tenant) => Promise<unknown>][] = [
+  ['read', (t) => getTenantDb(t.tenantId).read(nothing)],
+  ['write', (t) => runWriteTransaction(getTenantDb(t.tenantId), nothing)],
+  ['feed heads', (t) => readFeedHeads(t.databaseId, null)],
+  ['feed expiry', (t) => expireFeed(t.databaseId)],
+  ['tenantPool', async (t) => tenantPool(t.databaseId, 'client')],
+];
+
+const failure = (work: Promise<unknown>): Promise<Error & { code?: string }> =>
+  work.then(
+    () => {
+      throw new Error('expected a refusal');
+    },
+    (error: Error) => error,
+  );
+
+/** The work is refused because the database is another region's, and names ids and regions only. */
+async function wrongRegion(work: Promise<unknown>, databaseId: string, region: string) {
+  const error = await failure(work);
+  expect(error).toBeInstanceOf(WrongRegionError);
+  expect(error).toMatchObject({ code: 'WRONG_REGION', databaseId, databaseRegion: region });
+  expect(error.message).toBe(
+    `database "${databaseId}" of region "${region}" is not served by this deployment`,
+  );
+}
+
+const lost = () =>
+  Object.assign(new Error(`connect failed ${euUrl()}`), {
+    code: 'ECONNREFUSED',
+    syscall: 'connect',
+  });
+
+describe('a client process', () => {
+  it.each([
+    ['eu', 'na', 'na1', 'na'],
+    ['eu', 'ca', 'ca1', 'ca'],
+    ['na', 'eu', 'main', 'eu'],
+  ] as const)(
+    'of %s is refused every way to a tenant of %s, without a connection',
+    async (here, there, databaseId, region) => {
+      deploy(here);
+      for (const [way, open] of WAYS) {
+        // Known from here on: `tenantPool` never waits for the list.
+        if (way === 'tenantPool') await failure(openTenantPool(databaseId, 'client'));
+        await wrongRegion(open(tenants[there]), databaseId, region);
+      }
+      expect(driver.made).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['eu', ['eu']],
+    ['na', ['na', 'ca']],
+  ] as const)('of %s reaches the databases its region serves', async (here, served) => {
+    deploy(here);
+    for (const region of served) {
+      for (const [, open] of WAYS) await open(tenants[region]);
+    }
+    expect(new Set(driver.made.map((m) => m.database)).size).toBe(served.length);
+  });
+
+  it('is refused a database of another region that its environment names', async () => {
+    deploy('eu', { CLIENT_TENANT_DATABASE_URL_NA1: euUrl() });
+    await wrongRegion(read('na'), 'na1', 'na');
+    await wrongRegion(expireFeed('na1'), 'na1', 'na');
+    expect(driver.made).toEqual([]);
+  });
+
+  it('is told an id nobody names is unknown', async () => {
+    for (const here of ['eu', 'na'] as const) {
+      deploy(here);
+      expect(await failure(expireFeed('nobody'))).toBeInstanceOf(UnknownDatabaseError);
+      expect(() => tenantPool('nobody', 'client')).toThrow(UnknownDatabaseError);
+    }
+    expect(driver.made).toEqual([]);
+  });
+});
+
+describe('admin and migrator', () => {
+  it.each(['eu', 'na'] as const)('in the deployment of %s reach every region', async (here) => {
+    deploy(here);
+    // `main` is not named in a regional deployment: these roles need it there.
+    const { ADMIN_TENANT_DATABASE_URL, MIGRATOR_TENANT_DATABASE_URL } = regions.env('eu');
+    vi.stubEnv('ADMIN_TENANT_DATABASE_URL', ADMIN_TENANT_DATABASE_URL);
+    vi.stubEnv('MIGRATOR_TENANT_DATABASE_URL', MIGRATOR_TENANT_DATABASE_URL);
+    for (const role of ['admin', 'migrator'] as const) {
+      expect(await read('eu', role)).toBe(regions.euDatabase);
+      expect(await read('na', role)).toBe(regions.naDatabase);
+      expect(await read('ca', role)).toMatch(/_ca$/);
+    }
+    // Nothing of it depends on the list of the client.
+    expect(driver.lists).not.toContain('erp_client');
+  });
+});
+
+describe('withCrossRegion', () => {
+  const provisioning = <T>(fn: () => Promise<T>) => withCrossRegion('provision', fn);
+
+  it('lets another region pass, for its function only, and hands on its result or error', async () => {
+    deploy('eu');
+    await wrongRegion(read('na'), 'na1', 'na');
+    expect(await provisioning(() => read('na'))).toBe(regions.naDatabase);
+    await provisioning(async () => {
+      for (const [, open] of WAYS) await open(tenants.ca);
+    });
+    await expect(provisioning(() => Promise.reject(new Error('its own')))).rejects.toThrow(
+      'its own',
+    );
+    // The pool provisioning opened is still there; nobody else gets it.
+    for (const [, open] of WAYS) await wrongRegion(open(tenants.na), 'na1', 'na');
+  });
+
+  it('does not leak into work beside it', async () => {
+    deploy('eu');
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered = (): void => {};
+    const inside = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const running = provisioning(async () => {
+      await read('na');
+      entered();
+      await held;
+      return read('na');
+    });
+    await inside;
+    await wrongRegion(read('na'), 'na1', 'na');
+    // A scope that ends inside another one leaves that one open.
+    release();
+    expect(await running).toBe(regions.naDatabase);
+    expect(
+      await provisioning(async () => {
+        await provisioning(() => read('na'));
+        return read('na');
+      }),
+    ).toBe(regions.naDatabase);
+  });
+
+  it('refuses again what its function left behind', async () => {
+    deploy('eu');
+    let go = (): void => {};
+    const later = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    const left: Promise<Error>[] = [];
+    await provisioning(async () => {
+      left.push(failure(later.then(() => read('na'))));
+      left.push(
+        failure(
+          new Promise((resolve, reject) => {
+            setTimeout(() => read('na').then(resolve, reject), 0);
+          }),
+        ),
+      );
+      // Started inside and still looking its database up when the scope ends.
+      left.push(failure(expireFeed('na1')));
+    });
+    go();
+    for (const error of await Promise.all(left)) expect(error).toBeInstanceOf(WrongRegionError);
+    expect(driver.made).toEqual([]);
+  });
+
+  it('is entered by the control plane or the role admin only', async () => {
+    const fn = vi.fn(nothing);
+    deploy('na');
+    await expect(provisioning(fn)).rejects.toThrow('only the control plane');
+    vi.stubEnv('APP_REGION', 'ca');
+    await expect(provisioning(fn)).rejects.toThrow('only the control plane');
+    expect(fn).not.toHaveBeenCalled();
+    setDbRole('admin');
+    await provisioning(fn);
+    setDbRole('client');
+    vi.stubEnv('APP_REGION', ' EU ');
+    await provisioning(fn);
+    expect(fn).toHaveBeenCalledTimes(2);
+    await expect(withCrossRegion('other' as 'provision', fn)).rejects.toThrow('unknown purpose');
+  });
+});
+
+describe('where the region is read', () => {
+  it('the list once: no further read over 1,000 transactions, also past its 60 seconds', async () => {
+    deploy('eu');
+    let now = Date.now();
+    setRegistryClock(() => now);
+    await read('eu');
+    expect(driver.lists).toEqual(['erp_client']);
+    for (let i = 0; i < 100; i += 1) {
+      now += REGISTRY_LIST_TTL_MS;
+      await Promise.all(Array.from({ length: 10 }, () => read('eu')));
+    }
+    expect(driver.lists).toEqual(['erp_client']);
+  });
+
+  it('a list that expired and cannot be read stops nothing that is known, and lets nothing else in', async () => {
+    let now = Date.now();
+    setRegistryClock(() => now);
+    deploy('eu', { CLIENT_TENANT_DATABASE_URL_NEVER: euUrl() });
+    await read('eu');
+    now += REGISTRY_LIST_TTL_MS;
+    driver.listFails = lost;
+    expect(await read('eu')).toBe(regions.euDatabase);
+    await wrongRegion(read('na'), 'na1', 'na');
+    for (const id of ['never', 'nobody']) {
+      const error = await failure(expireFeed(id));
+      expect(error).not.toBeInstanceOf(UnknownDatabaseError);
+      expect(error.code).toBe('ECONNREFUSED');
+    }
+    expect(driver.made).toEqual([{ login: 'erp_client', database: regions.euDatabase }]);
+  });
+
+  it('a first list that cannot be read refuses even a named database; the next call reads again', async () => {
+    deploy('eu');
+    driver.listFails = lost;
+    const error = await failure(read('eu'));
+    expect(error.code).toBe('ECONNREFUSED');
+    expect(`${error.message}${error.stack}`).not.toMatch(/postgres:\/\/|erp_client_local/);
+    expect(driver.made).toEqual([]);
+    driver.listFails = null;
+    expect(await read('eu')).toBe(regions.euDatabase);
+  });
+
+  it('a list kept from before that does not name an id is read once more', async () => {
+    deploy('eu');
+    await read('eu');
+    driver.lists.length = 0;
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, kind, host, state)
+       values ('late', 'na', 'shared', 'local', 'active')`,
+    );
+    await wrongRegion(expireFeed('late'), 'late', 'na');
+    await wrongRegion(expireFeed('late'), 'late', 'na');
+    expect(driver.lists).toHaveLength(1);
+  });
+
+  it('ids are compared in lower case', async () => {
+    deploy('eu');
+    await wrongRegion(expireFeed('NA1'), 'NA1', 'na');
+    await expireFeed('MAIN');
+    expect(driver.lists).toHaveLength(1);
+  });
+});
+
+describe('the upgrade of a running deployment', () => {
+  const withLone = () => ({ CLIENT_TENANT_DATABASE_URL_LONE: euUrl() });
+
+  it('a database only the environment names opens in the control plane, and nowhere else', async () => {
+    deploy('na', withLone());
+    expect(await failure(expireFeed('lone'))).toBeInstanceOf(UnknownDatabaseError);
+    expect(driver.made).toEqual([]);
+    deploy('eu', withLone());
+    await expireFeed('lone');
+    expect(driver.made).toHaveLength(1);
+    // Not remembered: the row decides as soon as there is one.
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, kind, host, state)
+       values ('lone', 'na', 'shared', 'local', 'active')`,
+    );
+    try {
+      await wrongRegion(expireFeed('lone'), 'lone', 'na');
+    } finally {
+      await regions.sql('platform', `delete from platform.databases where id = 'lone'`);
+    }
+  });
+
+  it('before the migration that adds the list: the named databases of the control plane only', async () => {
+    const rename = (from: string, to: string) =>
+      regions.sql('platform', `alter function platform_api.${from}() rename to ${to}`);
+    await rename('databases_list', 'databases_list_later');
+    try {
+      deploy('eu');
+      expect(await read('eu')).toBe(regions.euDatabase);
+      expect(await failure(read('na'))).toMatchObject({ code: '42883' });
+      expect(driver.made).toHaveLength(1);
+      deploy('na', withLone());
+      expect(await failure(expireFeed('lone'))).toBeInstanceOf(UnknownDatabaseError);
+      expect(driver.made).toHaveLength(1);
+    } finally {
+      await rename('databases_list_later', 'databases_list');
+    }
+    deploy('eu');
+    await wrongRegion(read('na'), 'na1', 'na');
+  });
+});
