@@ -47,3 +47,8 @@ The gate only reads what this harness wrote, so the harness is what you review. 
 ## Out of scope
 
 - The ticks' times (TAB2), the acceptance list (KTB 3 and KTB 4 are too long for it; one line in docs/DECISIONS.md), any change that makes a page ask the engine.
+
+## Agreed with track TAB3 (it builds on this code)
+
+- `authDb` and `platformApi` share one small pool per process (4 connections, no time limit). Code inside an open transaction that asks for a second connection of that pool can hang for ever when four callers do it at once, and PostgreSQL sees no deadlock. The harness and the timed calls must not do that.
+- Never replace `experiments_open` in a migration 4306 to 4309 (TAB3's 4323 replaces it). An index is allowed.

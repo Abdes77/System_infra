@@ -64,3 +64,11 @@ The report `autobuild/reports/TAB1S11.review.md` has one section per step (`## T
 ## Out of scope
 
 - The guard, limits and applying (TAB3), figures (TAB2), speed (TAB1S12).
+
+## Agreed with track TAB3 (it builds on this code)
+
+- Taken by TAB3, so record and do not repair: the start locks the test's row before the subject (lock order); a tenant's test always acts as origin `kind` (no `by`); closing does not act as `watch`. If you show that the present lock order can already deadlock, write the proof under `For later steps:`.
+- Never replace `experiments_open` in a migration 4306 to 4309 (TAB3's 4323 replaces it). If it must be, report it instead.
+- Any change to a start, a store or closing gets its own line under `For later steps:`, beginning with `TAB3:`.
+- `authDb` and `platformApi` share one small pool per process (4 connections, no time limit). Code inside an open transaction that asks for a second connection of that pool can hang for ever when four callers do it at once, and PostgreSQL sees no deadlock. Look for it.
+- Left open by TAB1S08c and TAB1S09a: a test whose index writes all failed and whose tenant then loses the feature is not closed; the staff-audit lookup of `noteStaffRead` has no index.

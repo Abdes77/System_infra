@@ -29,14 +29,16 @@ Permissions: `experiments.read` (owner and `support`), `experiments.manage`, `ex
 | `experiments.get`, `experiments.events` | read | `{ testId, tenantId?, … }` → the test with versions, stages and goals; its events, paged |
 | `experiments.create` | manage | `TestInput` (goals may be left out: then `kind.goals(subject)`), `tenantId?` → `{ testId, rev }` |
 | `experiments.start` | manage | `{ testId, tenantId?, rev }` → `{ rev }`; another rev: `CONFLICT`, reason `changed_since` |
-| `experiments.setShares` | manage | `{ testId, tenantId?, shares }` → `{ stage, rev }` |
-| `experiments.stop` | manage | `{ testId, tenantId?, reason }` → `{ rev }`; always the outcome `stopped`, the reason (3 to 500 characters) in the staff audit, a code in the event |
+| `experiments.setShares` | manage | `{ testId, tenantId?, shares, rev? }` → `{ stage, rev }` |
+| `experiments.stop` | manage | `{ testId, tenantId?, reason, rev? }` → `{ rev }`; always the outcome `stopped`, the reason (3 to 500 characters) in the staff audit, a code in the event |
 | `experiments.switch` | manage | `{ scope: 'all' \| 'kind:<key>' \| 'tenant:<id>', off, reason }` → the row |
 
 - `list`: without `scope` and `tenantId` it means `platform`; `tenantId` implies `tenant` (with `scope: 'platform'` it is `VALIDATION`). Each answer is one of two shapes, told apart by `scope` in every row. A **full row** (platform tests, newest `created_at` first; one tenant's tests, after the record): id, kind, subject, name, state, outcome, shares of the newest stage, rev, created, started and ended times. An **index row** (`scope: 'tenant'` without `tenantId`, newest `updated_at` first, from `platform.experiment_index` alone): tenant id, test id, kind, state, outcome, rev, changed time; no name, subject or content, and no record is due. The cursor belongs to its shape; one of another shape is `VALIDATION`.
 - For a tenant's test the handler checks the id, that the tenant exists, opens `getTenantDb(tenantId)` with the actor `{ userId: null, staffId, requestId }` and calls the tenant store, so the tenant's audit row carries the staff id; the staff audit row has the target `tenant:<id>` and the test id in its detail. A tenant without `experiments.core` is refused for `create` and `start` (`CONFLICT`, `feature_off`), not for reading and stopping.
 - Writes to platform tables run in one `authDb('admin').transaction` with `context.audit.record(tx, { target })`, target `experiment:<id>` or `experiment_switch:<scope>`. `versions` and `goals` are redacted in the staff audit (`REDACTED_INPUT`): a version's content is never kept there.
 - `ExperimentError` maps to `VALIDATION` (`invalid`, `unknown_kind`, `wrong_home`, with the issues), `NOT_FOUND` (`not_found`) or `CONFLICT` with the code as reason. The three reads are in `READ_ONLY_PROCEDURES`. A malformed id or cursor is `VALIDATION`.
+- `rev` of `setShares` and `stop` (added by TAB1S08c to both stores): the number the caller saw, passed on to the store; another one is refused with `changed_since`, for each home a case. Without it the call goes through as before.
+- `experiments.switch` for `tenant:<id>` locks the tenant's row first in the same transaction (`select … from platform.tenants … for key share`, as `experiment_index_put` does) and answers not found when there is none, so that no switch outlives a tenant that is being deleted (the deletion removes the switch rows after the tenant's row; see procedures/delete.ts and its two-session case in packages/server-admin/test/export-delete). One case.
 - A switch is a row that stays (`off: false` when switched on again), and it takes effect through `platform_api.experiment_off`.
 
 **`noteStaffRead(tenantId, staff)`** of `../experiments/staff-read.ts` (TAB1S09a) is awaited **before** a tenant's rows are read, in `list` with a `tenantId`, in `get` and in `events`. When it throws, the procedure answers an error and nothing of the test.
@@ -51,3 +53,7 @@ Permissions: `experiments.read` (owner and `support`), `experiments.manage`, `ex
 ## Out of scope
 
 - `report`, `forecast`, `kinds.*`, `limits.*`, `decide`, `undo`, `proposals.*`. No review follows this step: TAB1S11 reviews it.
+
+## Added after the build, for the reviewer
+
+- `authDb` and `platformApi` share one small pool per process (4 connections, no time limit). Code inside an open transaction that asks for a second connection of that pool can hang for ever when four callers do it at once, and PostgreSQL sees no deadlock. Look for such a place in this step's handlers and in `noteStaffRead`; repair it by taking the reads or calls one after the other, with a case of at least 8 calls at once. TAB3 adds a helper `platformApiIn(tx)`: do not build it here.

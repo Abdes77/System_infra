@@ -37,6 +37,7 @@ export {
   type TestRow,
   testRowOf,
 } from './row.ts';
+export { commitStaffRead, STAFF_READ_ACTION } from './staff-read.ts';
 export { purgeTenantUnits } from './steps/purge-units.ts';
 export {
   createTenantTest,

@@ -259,11 +259,13 @@ describe('@erp/server/experiments', () => {
     expect(Object.keys(index).sort()).toEqual([
       'EXPERIMENTS_TENANT_TICK_JOB',
       'ExperimentError',
+      'STAFF_READ_ACTION',
       'TENANT_TICK_STEPS',
       'TESTS_SLICE',
       'TEST_COLUMNS',
       'byOfActor',
       'columnsOf',
+      'commitStaffRead',
       'createMove',
       'createTenantTest',
       'defineTestKind',

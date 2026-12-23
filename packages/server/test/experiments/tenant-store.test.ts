@@ -310,7 +310,10 @@ describe('a move', () => {
     const id = await running(a, { key });
     await setTenantShares(a.db, STAFF, id, SHARES);
     await changesNothing(a, async () => {
-      expect(await setTenantShares(a.db, STAFF, id, { b: 2000, a: 8000 })).toEqual({ stage: 2 });
+      expect(await setTenantShares(a.db, STAFF, id, { b: 2000, a: 8000 })).toEqual({
+        stage: 2,
+        rev: 3,
+      });
       expect(await create(a, { key })).toBe(id);
     });
     // A key belongs to one tenant.
@@ -348,11 +351,11 @@ describe('a move', () => {
         expect(await code(shares(SHARES, rev))).toBe('changed_since');
         expect(await code(stop(rev))).toBe('changed_since');
       }
-      expect(await shares(SHARES, 3)).toEqual({ stage: 2 });
+      expect(await shares(SHARES, 3)).toEqual({ stage: 2, rev: 3 });
     });
-    expect(await shares({ a: 6000, b: 4000 }, 3)).toEqual({ stage: 3 });
+    expect(await shares({ a: 6000, b: 4000 }, 3)).toEqual({ stage: 3, rev: 4 });
     // Without a rev nothing is compared.
-    expect(await shares(SHARES)).toEqual({ stage: 4 });
+    expect(await shares(SHARES)).toEqual({ stage: 4, rev: 5 });
     await stop(5);
     expect(await read(a, id)).toMatchObject({ state: 'ended', rev: 6 });
     expect(await code(stop(5))).toBe('wrong_state');
