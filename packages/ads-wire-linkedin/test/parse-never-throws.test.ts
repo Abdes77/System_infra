@@ -53,6 +53,8 @@ const SUCCESS: Partial<Record<Name, number>> = {
   'manager.closeAccount': 204,
   setRun: 204,
   setGroupTotal: 204,
+  deleteDraft: 204,
+  tieConversion: 204,
 };
 /** Of several ad groups the batch answers, with 200 and a result for each. */
 const successOf = (name: Name, input: unknown) =>

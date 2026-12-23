@@ -117,6 +117,20 @@ describe('the operations beside the contract', () => {
   });
 });
 
+describe('the seven of Q41.1586', () => {
+  it('are named', () => {
+    expect(Object.keys(linkedinAds)).toEqual([
+      'readState',
+      'setRun',
+      'setGroupTotal',
+      'deleteDraft',
+      'imageState',
+      'tieConversion',
+      'pageNames',
+    ]);
+  });
+});
+
 describe('the list of operations', () => {
   it('has 23, 5 and 13 names, none twice', () => {
     expect(OPERATIONS).toHaveLength(23);

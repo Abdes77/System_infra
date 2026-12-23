@@ -208,6 +208,12 @@ function exceptionProblems(error: unknown): string[] {
 
 const tried = new Map<Name, Set<string>>();
 
+/** An id of a picture may have letters, `_` and `-`, so such a text is a right one there. */
+const isImageId = (name: Name, place: Place, text: unknown) =>
+  name === 'imageState' &&
+  place.join('.') === 'input.imageId' &&
+  /^[A-Za-z0-9_-]{1,100}$/.test(String(text));
+
 /** Lists of texts that no fixture fills, because LinkedIn has no field for them. */
 const UNUSED = ['descriptions', 'longHeadlines', 'paths', 'productIds', 'negativeKeywords'];
 function filled(input: unknown): unknown {
@@ -255,7 +261,7 @@ describe('a hostile text in each place', () => {
       places.add(place.join('.').replace(/\.[0-9]+(?=\.|$)/g, '[]'));
       for (const hostile of hostileForms(given, place)) {
         const text = textAt(hostile, place);
-        if (isMemberId(name, place, text)) continue;
+        if (isMemberId(name, place, text) || isImageId(name, place, text)) continue;
         const other = harmlessOf(name, given, place, text);
         const harmless = other === given ? unchanged : build(other.ctx, other.input);
         let problems: string[];
@@ -309,6 +315,10 @@ describe('a hostile text in each place', () => {
       readState: 'id kind',
       setRun: 'adGroupId endDay',
       setGroupTotal: 'campaignId endDay',
+      deleteDraft: 'id kind',
+      imageState: 'imageId',
+      tieConversion: 'adGroupId conversionId',
+      pageNames: 'ids[]',
     };
     for (const name of NAMES) {
       const places = [...(tried.get(name) ?? [])];

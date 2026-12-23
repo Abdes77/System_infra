@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADL2S03",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "031091d4a8982b11a7a2cd8869a0679e72f60258",
-    "issued": true,
-    "issued_at": "2026-12-23T02:24:55Z"
+    "issued": false,
+    "issued_at": "2026-12-23T02:56:36Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADL2S01": {
@@ -31,7 +33,7 @@
     },
     "TADL2S03": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TADL2S04a": {
       "status": "todo",
@@ -140,5 +142,13 @@
     "TADL2S21"
   ],
   "watchdog": "trig_01FpsggM1cqB1oJDf6SttMmc",
-  "runner_started_at": "2026-12-23T01:07:58Z"
+  "runner_started_at": "2026-12-23T01:07:58Z",
+  "last_failure": {
+    "id": "TADL2S03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TADL2S06a.md; autobuild/steps/TADL2S09.md; autobuild/steps/TADL2S11.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-23T02:56:36Z"
+  }
 }

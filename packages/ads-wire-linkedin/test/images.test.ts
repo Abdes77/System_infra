@@ -3,7 +3,7 @@
 // be refused, by both operations; then the bytes, and the errors by their status alone.
 import { describe, expect, it } from 'vitest';
 import { startImageUpload } from '../src/images.ts';
-import { WIRE_NOTES, wire } from '../src/index.ts';
+import { linkedinAds, WIRE_NOTES, wire } from '../src/index.ts';
 import type { WireContext, WireErrorClass } from '../src/wire.ts';
 import { BASE_CONTEXT, buildFixture, fixtureFile } from './fixtures.ts';
 
@@ -313,5 +313,56 @@ describe('uploadImage', () => {
     expect(confirmed).toBe(false);
     expect(note).toContain('use the id that startImageUpload gave');
     expect(note).toContain('must not follow a redirect');
+  });
+});
+
+describe('imageState', () => {
+  const { imageState } = linkedinAds;
+  const imageId = 'a_B-9';
+  const read = (body: object, status = 200) =>
+    imageState.parse(
+      BASE_CONTEXT,
+      { imageId },
+      { status, headers: {}, body: bytesOf(JSON.stringify(body)) },
+    );
+  const of = (status: unknown, id: unknown = `urn:li:image:${imageId}`) => read({ id, status });
+
+  it('asks by the URN of the image, with its _ and -', () => {
+    const { method, url } = imageState.build(BASE_CONTEXT, { imageId });
+    expect(method).toBe('GET');
+    expect(url).toBe('https://api.linkedin.com/rest/images/urn%3Ali%3Aimage%3Aa_B-9');
+  });
+
+  it.each(['', 'a/b', 'urn:li:image:a', 'a'.repeat(101)])('refuses the id %s', (id) => {
+    expect(() => imageState.build(BASE_CONTEXT, { imageId: id })).toThrow(TypeError);
+  });
+
+  it.each([
+    ['AVAILABLE', 'ready'],
+    ['PROCESSING_FAILED', 'failed'],
+    ['PROCESSING', 'waiting'],
+    ['WAITING_UPLOAD', 'waiting'],
+    ['A_WORD_NOBODY_KNOWS', 'waiting'],
+    ['available', 'waiting'],
+  ])('reads %s as %s', (status, state) => {
+    expect(of(status)).toStrictEqual({ ok: true, value: { id: imageId, state } });
+  });
+
+  it.each([undefined, null, '', 1, true, ['AVAILABLE']])('cannot read the status %j', (status) => {
+    expect(of(status)).toMatchObject(UNKNOWN);
+  });
+
+  it.each([null, 'urn:li:image:other', 'urn:li:video:a_B-9', 7])(
+    'is unknown for the id %j',
+    (id) => {
+      expect(of('AVAILABLE', id)).toMatchObject(UNKNOWN);
+    },
+  );
+
+  it('is ready at 200 alone, and names no account', () => {
+    for (const status of [201, 204, 404, 500]) {
+      expect(read({ id: `urn:li:image:${imageId}`, status: 'AVAILABLE' }, status).ok).toBe(false);
+    }
+    expect(wire.accountOf(imageState.build(BASE_CONTEXT, { imageId }))).toBeNull();
   });
 });

@@ -1,0 +1,49 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: no page shows such an answer. A page that was not asked for says nothing to us.",
+  "ctx": {},
+  "input": {
+    "ids": ["90966477", "79988552"]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "results": {
+        "2414183": {
+          "vanityName": "another",
+          "localizedName": "Another",
+          "name": {
+            "localized": {
+              "en_US": "Another"
+            },
+            "preferredLocale": {
+              "country": "US",
+              "language": "en"
+            }
+          },
+          "primaryOrganizationType": "NONE",
+          "locations": [],
+          "id": 2414183
+        }
+      },
+      "statuses": {},
+      "errors": {}
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "message": "The answer is about a page that was not asked for",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

@@ -304,13 +304,13 @@ describe('the fixtures', () => {
     expect(table).toMatch(/^KAD14 28 of 28$/m);
   });
 
-  it('leave no gap beside the contract: 3 operations with code, fixtures and notes', () => {
+  it('leave no gap beside the contract: 7 operations with code, fixtures and notes', () => {
     const { title, names, from, notes } = BESIDE;
     const files = filesOf(names);
     const table = coverage(files, from, names, title);
     console.log(`\n${table}\n`);
     expect(gaps(files, from, notes, BESIDE)).toEqual([]);
-    expect(table).toMatch(/^KAD14 extras 3 of 3$/m);
+    expect(table).toMatch(/^KAD14 extras 7 of 7$/m);
   });
 });
 
@@ -429,7 +429,9 @@ const PLANTED: readonly Planted[] = [
       /^readState +1 +1 +1 +yes +yes$/m,
       /^setRun +1 +missing +missing +yes +yes$/m,
       /^setGroupTotal +1 +1 +missing +yes +no$/m,
-      /^KAD14 extras 1 of 3$/m,
+      /^deleteDraft +missing +missing +missing +- +no$/m,
+      /^pageNames +missing +missing +missing +- +no$/m,
+      /^KAD14 extras 1 of 7$/m,
     ],
   },
 ];
