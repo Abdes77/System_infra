@@ -1652,7 +1652,9 @@ A header is a word a file may carry above a column, such as `Postnr`. The packag
      usual headers that hold look-alike words (`contact`, `contract`).
 3. Never add a wording that only one customer uses: it would claim columns in everybody's files.
 4. A new language is a new file `dictionaries/<language>.json` and one import line with its entry in
-   `LANGUAGES` of `src/dictionary.ts`.
+   `LANGUAGES` of `src/dictionary.ts`. Add the file to `FILES` in `test/dictionary.test.ts`, or D1 to D3 are not
+   checked on it, and its bare word for a name (as `Namn`) to `BARE_NAMES` in `src/propose.ts`, or that word alone
+   can decide a table's type.
 5. Run `pnpm test packages/intake`.
 
 ## Add a transform to the import plan
@@ -1663,7 +1665,8 @@ never change or remove what an existing one accepts.
 1. `packages/intake/src/types.ts`: add the kind to `Transform`, and to `IntakeValue` or `RowIssue` when it
    gives a new value or issue code.
 2. `src/plan.ts`: its strict object in the schema, its field types in `FILLS`, and in `planIssues` whatever is
-   wrong in it that the schema cannot say.
+   wrong in it that the schema cannot say. A kind that reads a second column, as `money` does for the currency,
+   also goes into `namedColumns` there and into `src/apply.ts`.
 3. `src/transforms.ts`: the reading of a text. A text that could be two things is an issue; nothing throws,
    nothing reads a clock or a locale, the length is checked before any pattern.
 4. `src/propose.ts`, only if rules can choose it from a column's profile and the field's type.

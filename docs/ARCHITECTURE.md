@@ -1735,8 +1735,11 @@ or `null`.
   cell.
 - `detectColumns(table, { sampleRows })`: one `ColumnProfile` per column (kind, confidence, format, at most five
   examples), judged on the cells alone, at most 1,000 filled cells spread evenly over the table unless
-  `sampleRows` says otherwise. The narrow kinds are tried first; a kind other than `text` needs 95 % of the
-  sample, and what cells leave open (day or month first, a decimal or a group sign) is left out, not guessed.
+  `sampleRows` says otherwise. The narrow kinds are tried first. Yes/no, addresses, telephone numbers, dates,
+  numbers and amounts need 95 % of the sample; one cell over 255 characters or with a line break makes a text
+  column `longText`. A decimal or group sign the cells leave open is left out. Day or month first is not left
+  out: `format.date` is then day first and `format.dateAlternatives` lists every order that fits, so a caller
+  that reads `date` alone reads a guess.
 - `loadDictionary(languages)`: the headers of the named languages by concept (`dictionaries/en.json`,
   `sv.json`), frozen; a language without a file adds nothing.
 - `normalizeHeader(text)`: lower case, accents folded, every run of anything but letters and digits one space,
@@ -1755,7 +1758,8 @@ or `null`.
   `{ path, code, level }` in the order of the plan; two codes are warnings (`required_not_mapped`,
   `column_not_used`). Its paths hold no cell.
 - `loadOrder(plan)`: the sources in levels so that every reference points to an earlier level; a reference of
-  an object to itself is filled later.
+  an object to itself is filled later. Objects in a cycle, and those that point to them, are one last level
+  without that promise; `planIssues` reports the cycle as an error.
 - `applyPlan(object, columns, row, { defaultCountry, defaultCurrency })`: one row under one object of a plan:
   the values, the issues and whether the row is skipped. It runs the fourteen transforms of
   `src/transforms.ts` and never throws for a plan that passed `planSchema` and any row. What it prepares is
@@ -1765,7 +1769,8 @@ or `null`.
   second (`MIN_MARGIN`, both in `src/propose.ts`), also with every key, label and concept counted alike and
   without a bare `Name` column. `types` (table name to the `typeKey` of a target) gives a table its type, so
   that a caller that knows it does not write the rules again; an unknown one is reported open as
-  `type_unknown` with `given`. References, choices, currencies, dates, new fields (only with
+  `type_unknown` with `given`. A date whose order cannot be told is mapped day first and listed open as
+  `date_order`: the caller asks before it imports. References, choices, currencies, dates, new fields (only with
   `allowNewFields`) and the size of the plan follow from there.
 - `tableSignature(table)`: the normalized column names, sorted, one a line.
 - `signatureHash(signature)`: its SHA-256 in hexadecimal, so that a file seen before is known again.
@@ -1775,7 +1780,7 @@ them), a type that no score settles, and references without one target. A questi
 wrong value. The package holds no word of a template (M15): targets, their labels and their concepts come from
 the caller, and the dictionaries hold general words.
 
-Tests (`pnpm test packages/intake`): fixed cases per part, 60 fixture tables (a third of each group held out)
+Tests (`pnpm test packages/intake`): fixed cases per part, 61 fixture tables (a third of each group held out)
 and 21 fresh tables made without sight of the code, generated rows and tables that must never throw, and hostile
 inputs (`test/edge.test.ts`). KPIs: KIMP2a (column kinds), KIMP2b (mapping by rules) and KIMP9 (never throws),
 computed by `pnpm exec tsx tools/kpi/intake.ts`.
