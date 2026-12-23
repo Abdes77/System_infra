@@ -1289,6 +1289,8 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the link in a test order's mail opens the order.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
+12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyretechnologies.com` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
+   - Confirm: both names show the website, `app.` and `admin.` still work, and mail still arrives.
 
 ## Stored AI conversations (track T13D)
 
@@ -1301,6 +1303,3 @@ From `docs/design/part-13.md`, section 8.
 
 - **TS6A-1** Before the first database with stored credentials: generate 32 random bytes (`openssl rand -base64 32`), set `DATABASE_SECRET_KEYS=k1:<value>` in both Vercel projects and as a GitHub Actions secret. Keep a copy in the password manager: without it the stored credentials cannot be opened. The portal project and the two job workers need it too: docs/HOWTO.md, "Register a database and its credentials", names every place.
 - **TS6A-2** Run `pnpm db:databases set --id main --host neon --provider-ref '{"projectId":"<id>"}'` once (branches for exports and restores).
-
-12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyretechnologies.com` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
-   - Confirm: both names show the website, `app.` and `admin.` still work, and mail still arrives.
