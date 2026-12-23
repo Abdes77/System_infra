@@ -26,6 +26,7 @@ import {
   storedRollups,
   TotalsBusy,
 } from '@erp/records/rollup-maintenance';
+import { SLICE_MS } from '../limits/bulk.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 import {
   changeTotals,
@@ -83,7 +84,8 @@ async function compare(
 
 /** The day's comparison; true when some of it is left. */
 async function checkTenant(work: TotalsWork, options: TotalsCheckOptions): Promise<boolean> {
-  const { db, tenantId } = work.ctx;
+  const { db, tenantId, attempt } = work.ctx;
+  const began = Date.now();
   const at = (options.now ?? (() => new Date()))();
   const live = await db.read((tx) => storedRollups(tx, { states: ['live'] }));
   const before = at.getTime() - TOTALS_CHECK_HOURS * HOUR_MS;
@@ -97,6 +99,8 @@ async function checkTenant(work: TotalsWork, options: TotalsCheckOptions): Promi
   // A comparison under way first, then the one checked longest ago.
   const place = (r: StoredRollup) => (r.checkRow ? -1 : (r.checkedAt?.getTime() ?? 0));
   due.sort((a, b) => place(a) - place(b));
+  // A retry begins one further on, so that those that fail are not always the first.
+  if (due.length > 0) due.push(...due.splice(0, (attempt - 1) % due.length));
 
   const found = new Map<string, Finding>();
   let left = false;
@@ -111,8 +115,10 @@ async function checkTenant(work: TotalsWork, options: TotalsCheckOptions): Promi
       left = finding.kind === 'position';
     } catch (error) {
       // One that fails (its statement takes longer than it may) must not keep the others from ever
-      // being compared: they get a slice of their own, then the run fails.
+      // being compared: they get a slice of their own, then the run fails. After a slow failure they
+      // wait for the retry: a second one would pass the runner's limit, and nothing would be stored.
       failure = { error };
+      if (Date.now() - began >= (options.goOnMs ?? SLICE_MS)) break;
       ({ expired } = startWork(work.ctx, work.name, options.sliceMs));
     }
     if (left) break;
@@ -170,6 +176,8 @@ async function clearTenant(work: TotalsWork): Promise<boolean> {
 export interface TotalsCheckOptions extends TotalsJobOptions {
   /** The clock of `TOTALS_CHECK_HOURS`; default the process's. */
   now?: () => Date;
+  /** A comparison that fails later than this in a run ends it; default `SLICE_MS`. */
+  goOnMs?: number;
 }
 
 /** The handler of `totals.check`. The event's payload is not read: the run is the tenant's. */

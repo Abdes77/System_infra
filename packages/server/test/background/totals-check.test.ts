@@ -76,6 +76,7 @@ const upkeep = loopQueue(TOTALS_SYNC_JOB);
 afterEach(() => {
   delete seams.sliceMs;
   delete seams.now;
+  delete seams.goOnMs;
   vi.restoreAllMocks();
 });
 
@@ -222,6 +223,39 @@ describe('totals.check', () => {
     expect(await daily.next(db)).toMatchObject({ outcome: 'failed' });
     expect((await rollupOf(db, first)).checkedAt).toBeNull();
     expect((await rollupOf(db, second)).checkedAt).toBeInstanceOf(Date);
+  }, 60_000);
+
+  it('a comparison that fails slowly ends the run, which stores what it found; the retry begins with the next rollup', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const db = await tenantWith('on');
+    const slow = await live(db, byNumber, many(60));
+    const slower = await live(db, definition(TYPE, { dims: [f('number')], measures: [] }));
+    const sound = await live(db, byText);
+    for (const id of [slow, slower]) {
+      await spoil(
+        db,
+        id,
+        `update tenant.totals_rollup_rows set v = '{"${f('money')}": {"EUR": ["x", 1]}}'
+          where tenant_id = $1::uuid and rollup_id = $2::uuid and k1 = '3'`,
+      );
+    }
+    const checked = async () =>
+      Promise.all(
+        [slow, slower, sound].map(async (id) => (await rollupOf(db, id)).checkedAt !== null),
+      );
+    // Every failure counts as a slow one.
+    seams.goOnMs = 0;
+    await daily.start(db);
+    const fetched = await daily.take(db, 0);
+    const attempt = (n: number) => daily.run({ ...fetched, attempt: n });
+    expect(await attempt(1)).toBe('failed');
+    expect(await checked()).toEqual([false, false, false]);
+    expect(await attempt(2)).toBe('failed');
+    expect(await checked()).toEqual([false, false, false]);
+    // The sound one first, then a failure: what was found is stored all the same.
+    expect(await attempt(3)).toBe('failed');
+    expect(await checked()).toEqual([false, false, true]);
+    expect(await auditOf(db, TOTALS_CHECK_JOB)).toEqual([{ checked: 1, rebuilt: 0, failed: 0 }]);
   }, 60_000);
 
   it("key-off-purge: the key is taken away: after the next daily run no member or row is left in the tenant, and another tenant's stay", async () => {
