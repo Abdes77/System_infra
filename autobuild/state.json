@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:13:16Z",
   "runner": "016VpDmmotXuZ8AKyBJKFhkb",
   "lean": true,
-  "current": {
-    "id": "T20BS05c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fe0e7ee8e0567792ddc07f97c4d1bd9b928b2afd",
-    "issued": false,
-    "issued_at": "2026-12-23T12:08:02Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T20BS01": {
       "status": "done",
@@ -72,8 +63,15 @@
       "review": "applied"
     },
     "T20BS05c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k1"
+      ],
+      "done_at": "2026-12-23T13:26:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T20BS06": {
       "status": "todo",

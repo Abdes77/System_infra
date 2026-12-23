@@ -245,6 +245,12 @@ describe.each<Layout>(['legacy', 'split'])('in the %s layout', (layout) => {
     expect(await auditOf(w, id)).toEqual([]);
     // The control: the user of that company writes the same order.
     await order(w.ben, { [NO]: 'Not mine' }, { id });
+    // That id again, by a user of the first company: taken, and nothing else of the order is told.
+    const again = { [NO]: 'Mine', [CUSTOMER_REF]: w.ann.account };
+    const taken = await call(w.ann, 'create', { typeId: ORDER, id, values: again });
+    expect([taken.status, taken.code]).toEqual([422, 'VALIDATION']);
+    expect((taken.data as Failure).data).toEqual({ issues: [{ path: 'id', code: 'id_taken' }] });
+    expect(await stored(id)).toMatchObject({ version: 1, ownerId: w.ben.portalUserId });
   });
 
   it('a hidden or read-only field and a type without the right are never written', async () => {

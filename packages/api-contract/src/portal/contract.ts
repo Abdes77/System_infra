@@ -90,7 +90,11 @@ export const portalContract = {
        * number. It carries no `meta.quota`: the handler asks, after the right.
        */
       create: portalProcedure(write).input(recordCreateInputSchema).output(recordRowSchema),
-      /** As `records.update`; a change that would take the record out of reach is `FORBIDDEN`. */
+      /**
+       * As `records.update`. The role's `update` rule must hold on the record before and after the
+       * change, else `FORBIDDEN`. That rule alone decides: a role that may update more than it reads
+       * can move a record out of its own reach (permissions.md §4.3, §4.5).
+       */
       update: portalProcedure(write).input(recordUpdateInputSchema).output(recordRowSchema),
       /** As `records.remove`, a soft delete. */
       remove: portalProcedure(write)
