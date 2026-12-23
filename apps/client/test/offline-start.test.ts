@@ -26,8 +26,10 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listKey, recordKey } from '../../../packages/runtime/src/data/keys.ts';
 import { rawKey, rawRows } from '../../../packages/runtime/test/device/fake-idb.ts';
+import { cryptoTurn, idle, watchCrypto } from '../../../packages/runtime/test/tabs-fakes.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+watchCrypto();
 
 type Call = (input?: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>;
 type Interceptor = (options: {
@@ -183,24 +185,29 @@ async function enrolled(): Promise<string> {
   return raw;
 }
 
-const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
-const realTimeout = globalThis.setTimeout;
+/** What a start loads one after another: the offline start, offline use, the binding, live.ts. */
+const LOADS_IN_A_ROW = 4;
 
-/** Lets IndexedDB and Web Crypto (real time) work until `check` holds; the fake clock stands. */
+/** Lets IndexedDB, Web Crypto and imports work until `check` holds; the fake clock stands. */
 async function until(check: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 2_000; i += 1) {
     if (check()) return;
-    if (i < 500) await turn();
-    else await new Promise<void>((resolve) => realTimeout(resolve, 2));
+    if (i < 500) await cryptoTurn();
+    else await vi.dynamicImportSettled();
   }
   throw new Error(`never: ${what}`);
 }
 
-/** Everything that is going to happen without the clock has happened. */
+/**
+ * Everything that is going to happen without the clock has happened: no Web Crypto call is under
+ * way and no code is being loaded. Both take real time, more of it on a busy machine.
+ */
 async function quiet(): Promise<void> {
-  for (let i = 0; i < 80; i += 1) await turn();
-  await new Promise<void>((resolve) => realTimeout(resolve, 15));
-  for (let i = 0; i < 80; i += 1) await turn();
+  for (let i = 0; i < LOADS_IN_A_ROW; i += 1) {
+    await idle();
+    await vi.dynamicImportSettled();
+  }
+  await idle();
 }
 
 async function pass(ms: number): Promise<void> {
@@ -235,12 +242,23 @@ let health: ReturnType<typeof vi.fn<() => Promise<Response>>>;
 /** The calls of `GET /api/health`. */
 const probes = () => health.mock.calls.length;
 const lastBinding = () => fake.bindings.at(-1) as OfflineBinding;
+/** The binding of a start with a grant is there: `startDevice` waits for it for a limited time. */
+const bound = () => until(() => fake.bindings.length > 0, 'the binding started');
+/** The last binding was told to re-check everything `times` times. */
+const rechecked = (times: number) =>
+  until(
+    () =>
+      fake.bindings.length > 0 && vi.mocked(lastBinding().recheckAll).mock.calls.length >= times,
+    `re-checked ${times} times`,
+  );
 const call = (path: string) => {
   const [group = '', name = ''] = path.split('.');
   return fake.api[group]?.[name] as ReturnType<typeof vi.fn<Call>>;
 };
 const browserSays = (online: boolean) =>
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
+const opened = (times: number) =>
+  until(() => call('device.open').mock.calls.length >= times, `device.open asked ${times} times`);
 const seenAt = async () => (await loadGrant(PROFILE))?.stamp.seenAt;
 
 let i18n: Awaited<ReturnType<typeof initI18n>>;
@@ -385,6 +403,7 @@ describe('the binding', () => {
     const wrap = (await loadGrant(PROFILE))?.wrap;
     const app = await loadApp();
     await start(app);
+    await rechecked(1);
     expect(fake.bindingLoads).toBe(1);
     expect(fake.bindings).toHaveLength(1);
     expect((await loadGrant(PROFILE))?.wrap).not.toEqual(wrap);
@@ -397,6 +416,7 @@ describe('the binding', () => {
     // The answer of the re-check of the tenant's mode counts as any other.
     await app.recheckDeviceMode();
     expect(call('device.open')).toHaveBeenCalledTimes(2);
+    await rechecked(2);
     await quiet();
     expect(fake.bindings).toHaveLength(1);
     // The same `storeId` as the profile's, so its key is wrapped again and the device re-checked.
@@ -408,6 +428,8 @@ describe('the binding', () => {
     call('device.open').mockResolvedValue(answer(raw));
     const app = await loadApp();
     await start(app);
+    await rechecked(1);
+    await quiet();
     call('offline.check').mockRejectedValue(networkError());
     const began = Date.now();
     expect(await seenAt()).toBe(new Date(began).toISOString());
@@ -429,6 +451,7 @@ describe('the binding', () => {
     call('records.update').mockImplementation(async () => row('a', 'Mine', 2));
     const app = await loadApp();
     await start(app);
+    await bound();
     const client = createRuntimeQueryClient();
     const key = recordKey(TENANT, TASK, 'a');
     client.setQueryData(key, row('a', 'A'));
@@ -451,6 +474,7 @@ describe('the binding', () => {
     call('device.open').mockResolvedValue(answer(raw));
     const app = await loadApp();
     await start(app);
+    await bound();
     const { stop } = lastBinding();
     let ended = () => {};
     vi.mocked(stop).mockImplementationOnce(
@@ -496,6 +520,7 @@ describe('the binding', () => {
     call('device.open').mockResolvedValue(answer(raw));
     const app = await loadApp();
     await start(app);
+    await bound();
     app.emitAppEvent(event);
     expect(lastBinding().stop).toHaveBeenCalledTimes(1);
     await quiet();
@@ -511,6 +536,7 @@ describe('the shell', () => {
     health.mockRejectedValue(networkError());
     const app = await loadApp();
     await start(app);
+    await bound();
     const { router } = await import('../src/router.tsx');
     const { offlineOf } = await import('../../../packages/runtime/src/data/cache.ts');
     await router.load();
@@ -562,6 +588,7 @@ describe('a start without a connection', () => {
     call('me.get').mockRejectedValue(networkError());
     const app = await loadApp();
     await start(app);
+    await bound();
     return { raw, app };
   }
   /** The connection is there again: the next probe finds it. */
@@ -624,9 +651,11 @@ describe('a start without a connection', () => {
     // The server is there but busy; then the connection goes once more.
     call('device.open').mockRejectedValueOnce(apiError('SERVICE_UNAVAILABLE', 503));
     await returns();
+    await opened(1);
     expect(call('device.open')).toHaveBeenCalledTimes(1);
     call('device.open').mockRejectedValueOnce(networkError());
     await pass(CONNECTION_PROBE_MS);
+    await opened(2);
     expect(call('device.open')).toHaveBeenCalledTimes(2);
     expect(app.currentDeviceBoot()?.offline).toBe(true);
 
@@ -635,6 +664,10 @@ describe('a start without a connection', () => {
     const changed = row('a', 'A2', 2);
     call('device.open').mockResolvedValue(answer(raw, { me: named, changed: [changed] }));
     await pass(CONNECTION_PROBE_MS);
+    await opened(3);
+    await until(() => app.currentDeviceBoot()?.offline === undefined, 'the answer took over');
+    await rechecked(1);
+    await quiet();
     expect(call('device.open')).toHaveBeenCalledTimes(3);
     expect(app.currentDeviceBoot()?.offline).toBeUndefined();
     // `b` came back neither same nor changed.
@@ -668,6 +701,8 @@ describe('a start without a connection', () => {
     registerRuntimeClient(client);
     call('device.open').mockImplementation(open);
     await returns();
+    await until(() => app.currentDeviceBoot() === null, 'the copy was let go');
+    await quiet();
     expect(app.currentDeviceBoot()).toBeNull();
     expect((await rawRows()).profiles).toEqual([]);
     expect(client.getQueryData(LIST)).toBeUndefined();
@@ -682,6 +717,11 @@ describe('a start without a connection', () => {
     const theirs = { me: OTHER, storeId: 'BBBBBBBBBBBBBBBBBBBBBB', fresh: true };
     call('device.open').mockResolvedValue(answer(raw, theirs));
     await returns();
+    await until(
+      () => vi.mocked(lastBinding().stop).mock.calls.length > 0,
+      'the binding of the first user ended',
+    );
+    await quiet();
     expect(app.queryClient.getQueryData(['me'])).toEqual(OTHER);
     expect(app.queryClient.getQueryData(['config'])).toBeUndefined();
     expect(app.deviceBootFor(OTHER)).toBe(app.currentDeviceBoot());

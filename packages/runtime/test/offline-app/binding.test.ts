@@ -33,30 +33,28 @@ import {
 } from '../../src/offline-app/binding.ts';
 import { rawKey } from '../device/fake-idb.ts';
 import { FakeServer, TYPE_ID } from '../offline/model/server.ts';
-import { FakeChannel, FakeLocks } from '../tabs-fakes.ts';
+import { cryptoTurn, FakeChannel, FakeLocks, idle, watchCrypto } from '../tabs-fakes.ts';
 
 const A = { tenantId: 'ten', userId: 'user-a' };
 const B = { tenantId: 'ten', userId: 'user-b' };
 const NAME = 'erp.offline.ten:user-a';
 const NOW = Date.UTC(2026, 11, 22, 9, 0, 0);
 
+watchCrypto();
+
 // ---------- time ----------
 
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** Taken before the clock is faked. */
-const realTimeout = globalThis.setTimeout;
-
 /**
  * Lets IndexedDB, Web Crypto and the fakes work until `check` holds. The fake clock goes on by one
- * millisecond per turn, so a message arrives a turn after it was posted. Web Crypto works in real
- * time: on a busy machine the later turns wait for it, for some seconds at most.
+ * millisecond per turn, so a message arrives a turn after it was posted; it stands while Web Crypto
+ * works, which takes real time, so a busy machine changes nothing of what the clock says.
  */
 async function until(check: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 3_000; i += 1) {
     if (check()) return;
-    if (i < 500) await turn();
-    else await new Promise<void>((resolve) => realTimeout(resolve, 2));
+    await cryptoTurn();
     await vi.advanceTimersByTimeAsync(1);
   }
   throw new Error(`never: ${what}`);
@@ -76,9 +74,10 @@ async function ended<T>(promise: Promise<T>): Promise<T> {
 /** Everything that is going to happen now has happened. */
 async function quiet(): Promise<void> {
   for (let i = 0; i < 80; i += 1) {
-    await turn();
+    await cryptoTurn();
     await vi.advanceTimersByTimeAsync(1);
   }
+  await idle();
 }
 
 // ---------- the server ----------
@@ -273,6 +272,21 @@ afterEach(async () => {
 });
 
 // ---------------------------------------------------------------------------------------------
+
+describe('the channel of these tests', () => {
+  it('delivers in the order of posting, also what was posted during a tick of the clock', async () => {
+    const [from, to] = [new FakeChannel('order'), new FakeChannel('order')];
+    const heard: unknown[] = [];
+    to.addEventListener('message', (event) => heard.push(event.data));
+    setTimeout(() => from.postMessage('first'), 1);
+    await vi.advanceTimersByTimeAsync(1);
+    from.postMessage('second');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(heard).toEqual(['first', 'second']);
+    from.close();
+    to.close();
+  });
+});
 
 describe('one writer and one sender per profile', () => {
   it('only the tab with the lock writes and sends; payloads carry commandId and the base', async () => {

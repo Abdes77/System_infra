@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T21CS12a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "7c48a83887cc46b3ded2ebf91acda4f4349f6986",
     "issued": false,
-    "issued_at": "2026-12-23T00:40:41Z"
+    "issued_at": "2026-12-23T00:41:46Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T21CS01": {
@@ -268,7 +270,7 @@
     "T21CS15a",
     "T21CS16a"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016ibyDz9d2Gatvig7gAyqk1",
   "runner_started_at": "2026-12-19T03:15:48Z",
   "taken_over_at": "2026-12-23T00:41:43Z"
 }

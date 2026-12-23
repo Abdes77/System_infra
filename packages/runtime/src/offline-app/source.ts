@@ -1,7 +1,8 @@
 // What this device may answer a read with when the server gives no answer (docs/design/part-21.md
 // 2.5, 2.13, 4.3; T21CS06a): the `OfflineReadSource` of one profile, over its own grant and its
 // own device copy, never another's. It is open only while the grant's window is
-// (`windowOpen`), and tells the caller when that changes, the end of the window by time included.
+// (`windowOpen`), and tells the caller when that changes: at the end of the window by time, and at the
+// next question after the clock was set back.
 // A list may be answered from the profile's working sets, when the binding was given them.
 import type { ResolvedRecordType } from '@erp/config';
 import { type DeviceStore, openDeviceStore } from '../device/store.ts';
@@ -44,19 +45,43 @@ export async function createReadSource(options: ReadSourceOptions): Promise<Prof
   /** The device copy, opened with the device key of one `wrap`. */
   let copy: { wrap: string; store: Promise<DeviceStore | null> } | null = null;
 
-  /** Raises the clock guard too (design 2.5): `noteSeen` writes at most once a minute. */
-  function open(): boolean {
+  const laterOf = (a: string, b: string): string => (Date.parse(a) >= Date.parse(b) ? a : b);
+  const withSeen = (held: OfflineGrant, seenAt: string): OfflineGrant => ({
+    ...held,
+    stamp: { ...held.stamp, seenAt },
+  });
+
+  /**
+   * Raises the clock guard too (design 2.5): in the grant held here, so that a clock set back closes
+   * the window of a page that stays open as well, and on the device (`noteSeen` writes at most once
+   * a minute).
+   */
+  function isOpen(): boolean {
     const at = now();
     if (stopped || !grant || !windowOpen(grant.stamp, at)) return false;
+    if (at > Date.parse(grant.stamp.seenAt)) grant = withSeen(grant, new Date(at).toISOString());
     noteSeen(name, at).catch(() => undefined);
     return true;
+  }
+
+  let looking = false;
+  /** No timer tells that the clock was set: whoever asks finds out, and the others are told. */
+  function open(): boolean {
+    const is = isOpen();
+    if (is !== told && !stopped && !looking) {
+      looking = true;
+      void reread().finally(() => {
+        looking = false;
+      });
+    }
+    return is;
   }
 
   /** Looks again when the window ends by time. */
   function arm(): void {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    if (stopped || !grant || !open()) return;
+    if (stopped || !grant || !isOpen()) return;
     const left = Date.parse(grant.stamp.until) - now();
     timer = setTimeout(() => void reread(), Math.min(LONGEST_TIMER_MS, Math.max(0, left)));
   }
@@ -64,9 +89,11 @@ export async function createReadSource(options: ReadSourceOptions): Promise<Prof
   async function reread(): Promise<void> {
     const read = await loadGrant(name).catch(() => null);
     if (stopped) return;
-    grant = read;
+    // What this page has seen of the clock may not be written yet.
+    const seenAt = grant && grant.deviceId === read?.deviceId ? grant.stamp.seenAt : null;
+    grant = read && seenAt ? withSeen(read, laterOf(read.stamp.seenAt, seenAt)) : read;
     arm();
-    if (open() === told) return;
+    if (isOpen() === told) return;
     told = !told;
     onChange();
   }
