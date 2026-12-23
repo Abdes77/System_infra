@@ -1,0 +1,89 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: no page shows an empty `elements`. The wire refuses each of these results itself, so the caller need not send this.",
+  "ctx": {},
+  "input": {
+    "conversionId": "104012",
+    "results": [
+      {
+        "key": "res_old",
+        "kind": "qualified",
+        "at": "2026-09-22T09:59:59.999Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "res_future",
+        "kind": "qualified",
+        "at": "2026-12-21T10:00:00.001Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "res_nobody",
+        "kind": "qualified",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "res_lost",
+        "kind": "lost",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "res_click",
+        "kind": "qualified",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "li_fat_id": "a b"
+        },
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/conversionEvents",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json",
+      "X-RestLi-Method": "BATCH_CREATE"
+    },
+    "body": {
+      "elements": []
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

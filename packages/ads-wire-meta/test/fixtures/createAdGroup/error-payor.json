@@ -1,0 +1,70 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows this answer whole, with error_data as text that holds JSON; only the trace id is invented. No page names the HTTP status.",
+  "ctx": {
+    "currency": "EUR",
+    "timeZone": "Europe/Berlin"
+  },
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring leads [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:DE",
+          "label": "Germany"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "a0000000000000000000000000000001"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Invalid parameter",
+        "type": "FacebookApiException",
+        "code": 100,
+        "error_data": "{\"blame_field_specs\":[[\"dsa_payor\"]]}",
+        "error_subcode": 3858079,
+        "is_transient": false,
+        "error_user_title": "No payor provided in DSA regulated region",
+        "error_user_msg": "The DSA requires ads to provide payor information in regulated regions. Updating/creating ad needs to provide payor of the ad.",
+        "fbtrace_id": "Aexample18"
+      }
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "100/3858079",
+    "message": "Invalid parameter",
+    "retryAfterMs": null,
+    "field": "dsa_payor",
+    "outcome": "not_applied"
+  }
+}

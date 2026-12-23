@@ -40,7 +40,8 @@ differences of `autobuild/CHAIN_D.md`.
   transaction with their ledger rows. T06C's real job reads them in the tests, never a copy of it.
 - **Q40.135 Load.** `intake.load.start` with the refusals of 5.4 in that order; the job as 5.4:
   settle, stop, prepare, hand over; self references in a second pass. Settling is a commit of its
-  own before the next batch is prepared: a test loads two levels in which the last batch of the
+  own before the next batch is prepared (between batches the load yields, 4.5: an export queued
+  during a load ends before the load): a test loads two levels in which the last batch of the
   first level holds a target of the second, and stops the turn between the two commits.
 - **Q40.136 Every row ends once.** Each row ends as created, updated, unchanged or skipped with a
   reason, also past T06C's first 100 errors (C9), also after a stop at any point. A run that ends

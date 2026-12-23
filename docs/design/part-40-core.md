@@ -4,8 +4,10 @@ The detailed design of the piece `docs/design/part-40.md` section 5 calls TIMPS.
 part design" below; its decisions M1 to M15 hold except where section 11 corrects them. Checked
 against `main` at `25c73fd5`, which holds T06C (pull request 71). The design of reading from
 connected platforms, `docs/design/part-40-sources.md` ("the sources design", branch
-`claude/part-40-design-sources`), was read at `e7dbefe7`, and `docs/design/part-40-documents.md`
-("the documents design", branch `claude/part-40-design-documents`) at `65ff3c6b`; section 10 says
+`claude/part-40-design-sources`), was read at `54c24965` (its review), `docs/design/part-40-settings.md` ("the
+settings design", branch `claude/part-40-design-settings`) at `e8772893`, and `docs/design/part-40-documents.md`
+("the documents design", branch `claude/part-40-design-documents`) at `dcec5295` (its
+review); section 10 says
 how they meet. Reviewed independently: `docs/design/part-40-core-review.md`. Specs:
 `autobuild/specs/TIMPS1/SPEC.md`, `TIMPS2/SPEC.md`, `TIMPS/SPEC.md`.
 
@@ -26,7 +28,7 @@ webhook and no integration rule) unless the project asks for it.
 
 Out, with the track that has it: new fields, types and choices, inviting people (TIMPC);
 attachments (TIMPF); connected platforms (TIMPV*); matching rows to existing records by a field,
-scheduled changes, cut-over (TIMPD, on T09F); documents (TIMPU); staff runs and learned profiles
+scheduled changes, cut-over (TIMPD2, TIMPD); documents (TIMPU); staff runs and learned profiles
 (TIMPL); every screen (builder rule 16, section 7).
 
 ## 2. Decisions
@@ -190,8 +192,10 @@ link is the one place for the source's owner, and no track of the core sets `own
 field of the intake's own on the record (a second truth, in the customer's types); writing
 `owner_id` past the store (`CLAUDE.md`); writing as the owner (it would forge the audit entry).
 One consequence people must be told: a role that sees "own records only" sees none of the imported
-records until TIMPC can hand them over, which needs a change of the frozen clause §6.8 and its own
-review.
+records until the settings design's `setRecordOwner` (TIMPCO, a frozen clause with its own review) and the
+runs of kind `people` (TIMPCP) hand them over after the load. Another follows: undo acts with the
+importer's rights, so a record handed over to somebody else is kept as `forbidden` when the
+importer's role may delete only its own.
 
 **C14. What the workspace lacks is left out only when the person says so.** A plan may name new
 types, new fields and new options. TIMPC creates them. Until the plan names none, `load.start`
@@ -206,8 +210,9 @@ downloaded, or swept after 24 hours. `intake.collect` asks the malware scanner (
 before it reads a byte. So `procedures/files.ts`, `jobs/file-jobs.ts` and `files/detect.ts` are not
 touched. There is no way to download the file again.
 The accepted types are one list, `SOURCE_TYPES` in `intake/uploads.ts`: per extension its media
-types and its reader, `tables` or, once TIMPU adds its entries, `documents`. The collector for files
-leaves a source with the reader `documents` in state `uploaded` for TIMPU's jobs.
+types and its reader, `tables` or, once TIMPU adds its entries, `documents`. A project of documents
+has the `source_kind` `files`, since one project may hold both; `intake.collect` scans every file and
+then calls its reader.
 
 **C16. At most 25 MB a file.** The object store refuses more in both its forms
 (`MAX_ATTACHMENT_BYTES`, `adapters/object-store.ts`). The key `intake.file_bytes` may lower it.
@@ -257,11 +262,12 @@ start empty, and nothing of an existing tenant changes.
 | `owner_user_id` | `uuid not null` | who made it; every run acts as this person |
 | `source_kind` | `text not null` | check in `('files','connector')`; TIMPS1 writes `files` only |
 | `connection_id` | `uuid` | for TIMPVW; null for `files` |
-| `source_config` | `jsonb not null default '{}'` | for TIMPVW: `{ source, params, objects }`, the source's key, its parameters, the objects chosen |
+| `source_config` | `jsonb not null default '{}'` | for TIMPVW: `{ source, params, objects, account }`: the source's key, its parameters, the objects chosen, and the vendor account behind the connection, `{ id, label }` or null where the vendor has none. `account` is set once, before the first page; another account pauses the run and needs a project of its own, since ids and links of two companies would mix |
 | `state` | `text not null default 'open'` | check in `('open','closed','removing')` |
 | `options` | `jsonb not null default '{}'` | section 4.2 `ProjectOptions` |
 | `plan` | `jsonb` | `IntakePlan`; null until proposed or saved |
 | `plan_open` | `jsonb not null default '[]'` | what the proposal left open |
+| `plan_to_ask` | `jsonb not null default '[]'` | TIMPA's `stillToAsk`: tables with open columns the model was not asked about yet; emptied by a new collect and by a new proposal |
 | `plan_version` | `int not null default 0` | +1 on every save |
 | `preview_run_id` | `uuid` | the finished preview that belongs to plan and staging as they are; null when either changed |
 | `created_at`, `touched_at` | `timestamptz not null default now()` | |
@@ -273,11 +279,11 @@ index `(tenant_id, batch_import_id) where batch_import_id is not null`:
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id`, `project_id` | `uuid not null` | |
-| `kind` | `text not null` | check in `('collect','preview','load','changes','undo','document','extract')`; `changes` is TIMPD's, the last two are TIMPU's. A check is widened later by a migration that drops and adds it |
-| `state` | `text not null default 'queued'` | check in `('queued','running','paused','done','failed','cancelled')`. `paused`: a read that waits for a person, for example to sign in again; only TIMPVW sets it, with the reason in `error_code`. A paused run is cancelled at once; the sweep cancels it after 30 days without activity and never calls it `stalled` |
+| `kind` | `text not null` | check in `('collect','preview','load','changes','undo','extract','people','files')`, one kind for one job, so that the sweep and `runs.cancel` know which topic to queue; `changes` is TIMPD's, `extract` (a document read by the model) is TIMPU's, `people` (owners and person fields after a load) is TIMPCP's, `files` (attachments after a load) is TIMPF's. The constraint is named `intake_runs_kind_check`; a later migration widens it by dropping and adding it |
+| `state` | `text not null default 'queued'` | check in `('queued','running','paused','done','failed','cancelled')`. `paused`: a read that waits for a person, for example to sign in again; `collect.start` lets it go on; only TIMPVW sets it, with the reason in `error_code`. A paused run is cancelled at once; the sweep cancels it after 30 days without activity and never calls it `stalled` |
 | `phase` | `text not null default ''` | the step a run stands at (section 5) |
-| `cursor` | `jsonb not null default '{}'` | where a run of the core goes on: numbers and ids only |
-| `progress` | `jsonb not null default '{}'` | the state of reading a source page by page. TIMPVW: per object cursor, `since`, mark, counts, tries, first refusal. TIMPU: its `ExtractState`. At most 1,048,576 bytes as JSON (`saveProgress(tx, …)` of `intake/store.ts` refuses more). Names of tables and columns may stand in it; no value of a row, and **not** the saved fields (see `intake_source_info`). No procedure answers it; the sweep empties it with the staging, but for `since` and mark |
+| `cursor` | `jsonb not null default '{}'` | where a run of the core goes on; the rule under this table |
+| `progress` | `jsonb not null default '{}'` | the state of reading a source page by page. TIMPVW: per object cursor, `since`, mark, counts, tries, first refusal; **not** the saved fields (see `intake_source_info`). The sweep empties it with the staging, but for `since` and mark |
 | `cancel_requested` | `boolean not null default false` | |
 | `plan`, `plan_version` | `jsonb`, `int` | a load keeps the plan it wrote with |
 | `sets_off` | `text[] not null default '{}'` | C7; check: a subset of the five kinds |
@@ -305,11 +311,18 @@ null` (the reader's table name), `columns jsonb not null`, `signature text not n
 `('staging','ready','stale')`, `level int` (set by the preview). Only `ready` objects are proposed,
 previewed and loaded.
 
+*The one rule for `cursor`, `progress` and `counts`:* a JSON object of ids, numbers, codes, a vendor's
+cursors and marks, and names of tables and columns; never a value of a row or a text of a document.
+`cursor` and `progress` have at most 1,048,576 bytes as JSON (`saveProgress(tx, …)` of
+`intake/store.ts` refuses more) and no procedure answers them.
+
 `tenant.intake_source_info` (what a connected source says about itself), key `(tenant_id,
 project_id, kind, object, seq)`: `kind text not null` check in `('fields','pipelines','users',
-'files')`, `object text not null default ''`, `seq int not null` (the page), `items jsonb not
+'files','deleted')`, `object text not null default ''`, `seq int not null` (the page), `items jsonb not
 null`, `run_id uuid not null`, `created_at`. TIMPS1 makes the table and the clean-up; TIMPVW fills
-it; TIMPC and TIMPF read it. Why not in `progress`, as the sources design asked: `progress` is
+it; TIMPC, TIMPCP and TIMPF read it. `deleted` holds the ids of an object's rows that the source
+reports as gone, a list of texts a page; an id that also comes as a row in the same run is a row. The
+core does nothing with them; TIMPD reads them. Why not in `progress`, as the sources design asked: `progress` is
 written again with every page, and 300 objects of up to 500 fields would be written with it; and
 the users of the old system are personal data, which a run must not hold and which has to go with
 staging after 30 days.
@@ -328,8 +341,8 @@ does not duplicate.
 | `project_id` | `uuid not null` | |
 | `object_no`, `row_no` | `int not null` | `row_no` from 1, the row's place in its table |
 | `cells` | `jsonb not null` | array of text or null in the order of the object's `columns`; a shorter array ends in empty cells, since a document may add a column while it is read (`columns` grows only at its end, and only in state `staging`) |
-| `places` | `jsonb` | where a value was read from, per column name: the documents design's `RowPlaces`; null for every other source. Never a value |
-| `read_id` | `text` | what makes a page that is read twice write its rows once. A connected source: the vendor's id, in the form of `source_key`. A document: `<source_id>:<piece id>:<n>`, with the file in it, because two documents may fill one table. Null for files of tables |
+| `places` | `jsonb` | where each value was read from, for documents only, else null: an array in the order of `cells`, each null or `{ place, from, unsure? }` of the documents design; a shorter array ends in nulls. Never a value |
+| `read_id` | `text` | what makes a page that is read twice write its rows once. The vendor's id, in the form of `source_key`; null for files. For documents too: a piece has the same id in two documents of one shape, and their rows are written once because rows and state go in one commit |
 | `source_changed_at` | `timestamptz` | what the vendor says; null for files |
 | `source_key` | `text` | `read_id` when the project's `source_kind` is `connector`; else `i:<id>` (or `s:<sha256>` when the id is over 200 characters) or C12's `h:` form; set by the preview |
 | `outcome` | `text` | check in `('create','update','unchanged','skip')`; what the preview decided |
@@ -373,7 +386,7 @@ seq)`; unique index `(tenant_id, undo_command_id) where undo_command_id is not n
 | `seq` | `bigint not null` | from 1 in the order of the hand-over |
 | `import_id`, `line` | `uuid`, `int` | the batch and the 0-based line in it |
 | `object_no`, `row_no` | `int not null` | |
-| `pass` | `smallint not null default 1` | 1 the row, 2 its references to its own object |
+| `pass` | `smallint not null default 1` | 1 the row, 2 its references to its own object, 3 owner or person field (TIMPCP), 4 files (TIMPF). For 3 and 4 `import_id` and `line` are null, and `object_no` and `row_no` 0 when staging is gone |
 | `type_id`, `record_id` | `uuid not null` | |
 | `source_object`, `source_key` | `text not null` | the link |
 | `state` | `text not null default 'handed'` | check in `('open','handed','written','refused','undone','kept')` |
@@ -469,12 +482,12 @@ sums are whole minor units.
 | `intake.files.start` | change | `{ projectId, name, size, sha256 }` | `{ sourceId, upload: { url, method, headers }, expiresAt }`; extensions `csv`, `tsv`, `txt`, `xlsx`, `vcf`, `json`, `zip`, else `file_type` (the list is `SOURCE_TYPES`, C15); `file_size`; at most 20 sources a project (`too_many`); `CONFLICT` `files_not_configured` | TIMPS1 |
 | `intake.files.complete` | change | `{ projectId, sourceId }` | `{ state }`; compares size and hash with the store as `files.uploadComplete` does; a mismatch is `file_content` and the bytes go | TIMPS1 |
 | `intake.files.remove` | change | `{ projectId, sourceId }` | `{}`; its objects become `stale` | TIMPS1 |
-| `intake.collect.start` | change | `{ projectId }` | `{ runId }`; `CONFLICT` `run_active`, `nothing_to_collect` | TIMPS1 |
+| `intake.collect.start` | change | `{ projectId }` | `{ runId }`; when the active run is `paused`, that run is set to `queued`, its topic is queued and its own id is answered: it goes on from `progress`. `CONFLICT` `run_active`, `nothing_to_collect` | TIMPS1 |
 | `intake.runs.get` | read | `{ projectId, runId }` | `RunView` | TIMPS1 |
 | `intake.runs.cancel` | change | `{ projectId, runId }` | `RunView`; a finished run stays as it is; the run's own topic is queued again, so that a run whose event was lost ends too | TIMPS1 |
 | `intake.tables.get` | read | `{ projectId, object, rows?: 0 to 20 }` | columns, `ColumnProfile[]`, that many first rows | TIMPS1 |
 | `intake.plan.get` | read | `{ projectId }` | `{ plan, planVersion, open, issues: PlanIssue[], targets: TargetType[], needs }`; `needs` counts new types, fields and options | TIMPS1 |
-| `intake.plan.propose` | change | `{ projectId, expectedVersion, useAi: boolean }` | as `plan.get` plus `source: 'profile' \| 'rules' \| 'rules+ai'`; `CONFLICT` `version`, `run_active`, `nothing_staged` | TIMPS1 |
+| `intake.plan.propose` | change | `{ projectId, expectedVersion, useAi: boolean, goOn?: boolean }` | as `plan.get` plus `source: 'profile' \| 'rules' \| 'rules+ai'` and `stillToAsk`; the client calls again with `goOn: true` until it is empty (5.2); `CONFLICT` `version`, `run_active`, `nothing_staged` | TIMPS1 |
 | `intake.plan.save` | change | `{ projectId, expectedVersion, plan }` | as `plan.get`; `VALIDATION` with every issue of level `error`, nothing saved | TIMPS1 |
 | `intake.preview.start` | change | `{ projectId, planVersion }` | `{ runId }`; `CONFLICT` `version`, `run_active`, `no_plan`, `nothing_staged` | TIMPS |
 | `intake.preview.get` | read | `{ projectId, object?, outcome?, reason?, cursor? }` | counts, totals, `quota: { create, used, limit }`, `mayStillRefuse: true`, `estimatedSeconds`, `needs`, `noHome` (5.3), and per object 20 examples at a time: `{ rowNo, outcome, reason, issues, values }` | TIMPS |
@@ -512,7 +525,11 @@ sums are whole minor units.
   | `examples` | also at most 5 values a column, 80 characters each | `examples` |
   | `rows` | also at most 20 whole rows a table | `rows` |
 
-  An administrator (grant `customize`) changes it with `settings.module.set`. The person who
+  It is the master for everything of an import. TIMPU's setting `documents.sends` (`all`, `text`,
+  `none`) says what leaves of a document, and counts only when `ai.sends` is `examples` or `rows`:
+  with `off` nothing leaves, and with `names` no value may, which a document's text is full of. Both
+  then act as `none`. One function answers it, `mayLeave(…)` of `intake/settings.ts`, asked at every
+  estimate, start and slice. An administrator (grant `customize`) changes it with `settings.module.set`. The person who
   imports may only ask for less (`useAi: false`).
 - **Notices** (`notifications/kinds.ts`): `intake.finished` and `intake.failed`, feature
   `intake.core`, inbox on, e-mail and push off; sent to the project's owner in the commit that ends
@@ -544,6 +561,16 @@ leaves what it wrote; it is not resumed: a new preview finds the links and goes 
 `SLICE_MS` and `BULK_BATCH_ROWS` come from `limits/bulk.ts`; a job says where it goes beyond them
 (reading a file again costs up to 5 s, so `intake.collect` works up to 12).
 
+**The long jobs yield.** `bulk` runs one job at a time per workspace, so an import must never hold the
+place. Every job of the intake, those of later tracks too (`intake.extract`, `intake.people`,
+`intake.attachments`), does one bounded slice, always under the runner's 20 seconds
+(`packages/jobs/src/run.ts:61`), saves, and answers `again`. `again` queues a new job, and the queue
+hands out the oldest first (pg-boss: priority, then `created_on`), so an export or import that waits
+runs before the intake's next slice. It waits for at most one slice of each run that is active. A
+wait (a scan, a vendor's pace, a model that is away) is `again` with seconds, never a sleep in the
+slice; one model turn is one slice. A load yields between batches as well, since the batch itself is
+T06C's sliced job. TIMPS1S06 proves it: an export queued during a collect ends before the collect.
+
 ## 5. How each run works
 
 ### 5.1 Collect
@@ -559,7 +586,7 @@ type Collector = (c: { ctx: JobContext; run: IntakeRun; project: IntakeProject }
 
 TIMPS1 registers `files`; TIMPVW registers `connector`. A kind without a collector fails the run
 with `source_not_available`. `done` ends the run, `stopped` fails it, `paused` leaves it active until
-the collector's own track queues its event again. A collector writes a page and `progress` with
+the person calls `collect.start` again (4.3). A collector writes a page and `progress` with
 `commitChange(ctx.db, …)`, never `ctx.commit`, which would close the event before the next page. The rest of this section is `files`.
 
 For each source in state `uploaded`, oldest first:
@@ -598,13 +625,17 @@ pointed at becomes another type than the field takes; error), and `reference_cyc
 `plan.propose`, in this order: a profile that matches (TIMPP), else `proposePlan` with the rules,
 with `allowNewFields: true`, so that no column disappears unseen; with `useAi`, the feature
 `intake.ai` and a setting other than `off`, TIMPA's `proposeWithModel`, which falls back to the
-rules by itself. It runs in the request (a model turn takes up to 60 s, a job at most 20 s) and
-holds no database transaction while it waits. TIMPP and TIMPA are used if they are in `main` when
+rules by itself. It runs in the request, one model turn a call, with `timeLimitMs` 20,000: the hosted
+functions end after 30 seconds (`tools/build/functions.mjs:61`), so a turn of 60 s cannot work there.
+It holds no database transaction while it waits. The answer's `stillToAsk` is saved in `plan_to_ask`
+with the plan; with `goOn: true` the call takes both from the project, skips the rules, and asks for
+the next tables (`goOn` of TIMPA). A call with nothing left to ask changes nothing. No job is needed,
+and a person who stops half-way keeps a complete plan. TIMPP and TIMPA are used if they are in `main` when
 step TIMPS1S08 starts; if not, their call is one line in `intake/plan.ts` for whoever comes second.
 
 ### 5.3 Preview
 
-Before the first phase `settleRun` (5.4) runs for every ended load of the project that still has
+Before the first phase `settleRun` (5.4) runs for every ended run of the project that still has
 ledger rows in state `open` or `handed`; without it a new preview would take records that are there
 for new ones. Phases, each in slices of at most 5,000 rows:
 
@@ -679,7 +710,9 @@ step 1 for all `open` and `handed` ledger rows of a run whose import is over, in
 sets those not written to `refused` (reason `not_reached`). It is called by every turn that ends a
 run, by the first phase of a preview, by `intake.undo` before anything else, and by the daily sweep. It asks
 nothing of the person's rights: it records what happened. It works at any time later, because
-history is never swept; what staging no longer holds (hash, owner) stays null in the link.
+history is never swept. Rows without an import (runs of kind `people` and `files`) are settled the
+same way once their run is no longer active. The link's `record_version` moves only when the version
+written is the next one after it, so a change made here meanwhile still shows. What staging no longer holds (hash, owner) stays null in the link.
 
 With nothing left at pass 1, pass 2 writes the references of an object to itself
 (`loadOrder().later`) as updates of `id` and that column. Then phase `verify` reads the written
@@ -762,7 +795,7 @@ untouched for 30 days or `removing` (bytes first marked `deleted_at`, then remov
 rows of `stale` objects and rows of no project; uploads never completed after 24 hours; ledger rows of runs finished more
 than 30 days ago **and never sooner**, since a waiting `record.*` event still needs them; the links
 and runs of `removing` projects, then the project once its ledger is empty; paused runs of untouched
-projects cancelled; ended loads with rows not settled (`settleRun`); stuck runs (5.4).
+projects cancelled; ended runs with rows not settled (`settleRun`); stuck runs (5.4).
 
 ## 6. Isolation, sign-in and permissions
 
@@ -911,20 +944,31 @@ intake.test.ts`, `packages/records/test/links-pointed.test.ts`.
   key is the source's object key, with the plan's `sourceId` set to the id's column by the profile;
   `source_key` follows `read_id` in any case.
   Users of the old system, pipelines, fields and the list of files go to `intake_source_info`, by
-  page. Ids the vendor reports as deleted are not kept: what to do with them is TIMPD's question.
+  page; ids the vendor reports as deleted too, as kind `deleted`. The vendor account stands in
+  `source_config.account`; TIMPVW compares it at every slice.
   TIMPVW can start from TIMPS1 for everything but its whole-path test, which needs TIMPS.
-- **TIMPU**: its files are intake files (C15): it adds entries to `SOURCE_TYPES` and takes sources
-  whose reader is `documents`; `scanSource(ctx, source)` of `intake/collect.ts` asks the scanner;
-  `addSource(db, actor, { projectId, name, bytes })` of `intake/uploads.ts` adds a file the server
-  holds (an e-mail's attachment, `documents.addText`) with the checks of `files.start`, the
-  `storage.bytes` quota among them. Runs of kind `document` (exact reading) and `extract` (the
-  model) use `progress` for `ExtractState`; the one-active-run rule holds for them too. Rows go
-  through `stagePage` with one more argument, `places` (one `RowPlaces` or null a row), and
-  `read_id` as in section 3. The cells are an array in the order of `columns`, not an object by
-  column name. `SourceBundle.kind` gains `'document'` in TIMPU2, as the documents design says;
-  staging does not store the kind. No migration `4050` is needed.
-- **TIMPD**: runs of kind `changes`; `match.by = 'field'` becomes valid by removing one check and
-  passing T09F's `match_field_id` in `hand-over.ts`.
+- **TIMPCP**: run kind `people`; ledger pass 3 with `state` and `command_id` as every other row, so
+  that its writes are quiet and settled too; one added call where a row is settled as `written`
+  (`intake/settle.ts`), in the same commit and so also reached through `settleRun`. **TIMPF**: run
+  kind `files`; ledger pass 4. Its fetched files are the kind `intake_file`, not `intake_source`:
+  the first becomes an attachment, the second never does. Runs of both kinds are not undone
+  (`nothing_to_undo`); only a load is.
+- **TIMPU**: its files are intake files (C15). It adds entries to `SOURCE_TYPES`; the files collector
+  calls its reader after the scan, in slices of `intake.collect`. `addSource(db, actor, { projectId,
+  name, bytes })` of `intake/uploads.ts` adds a file the server holds (an e-mail's attachment,
+  `documents.addText`) with the checks of `files.start`, the `storage.bytes` quota and the 20 sources
+  among them. Reading by the model is a run of kind `extract` with the job `intake.extract`; the
+  one-active-run rule holds. Rows go through `stagePage` with `readIds` null and one more argument,
+  `places`. The caller names the object key: the rule that a table takes the key of one it resembles
+  (section 3) belongs to the reader `tables` alone, else ten photos of cards would leave one.
+  `SourceBundle.kind` gains `'document'` in TIMPU2; staging does not store it. The state of a reading,
+  the lines of the document and the estimate stand in TIMPU's own table `tenant.intake_documents`
+  (`4050`), because they hold text; `intake_rows.places` is in `4002` and leaves `4050`.
+- **TIMPD2, TIMPD** (`docs/design/part-40-changes.md`): `match.by = 'field'` becomes valid by removing
+  one check; the preview finds the record and `hand-over.ts` passes its id. `match_field_id` of
+  `tenant.imports` stays null, and T09F is not needed. Runs of kind `changes` have several jobs, so for
+  that kind the sweep and `runs.cancel` ask `topicOf(run)`, which TIMPD adds with the column
+  `intake_runs.stage` (`4041`).
 - **TIMPL**: `ownProject` is the one place that says whose project it is.
 - **T09E**: `isQuiet(db, w, 'webhooks')` at the start of `webhooks.fanout`. **TINT**: `isQuiet(db,
   w, 'integrations')` at the start of `integrations.plan`, and `linkOf(db, typeId, recordId)` of
@@ -950,7 +994,7 @@ To `docs/design/part-40.md`; the chain session applies them there:
 4. **M7, section 4: duplicates in the source** are settled by the fixed rule of C12, since
    `IntakePlan` has no rule for them.
 5. **M10: "ownership is set when they join"** needs a way to set `owner_id`, which the record store
-   does not have. TIMPC needs a change of records.md §6.8 for it, or gives it up. Until then C13.
+   does not have. TIMPCO adds one (settings design, 6a). Until then C13.
 6. **M12: undo.** There is no restore of a deleted record and no revert in the store (§6.10); undo
    is built from `remove`, `update` and `history`. It also needs what M6's link does not hold: the
    version written, and whether the write created or updated. That is the ledger.
@@ -967,8 +1011,8 @@ To `docs/design/part-40.md`; the chain session applies them there:
 12. **Section 14.2**: a file is at most 25 MB on the server (C16).
 13. **Section 5**: TIMPS becomes three tracks (C1), 12, 7 and 13 steps (32, not 18). TIMPS1
     needs TIMPK and TIMPR; TIMPS2 needs TIMPS1; TIMPS needs TIMPS1, and TIMPS2 before its step S11.
-    TIMPC, TIMPF and TIMPL are unchanged; TIMPV1 needs none of them, TIMPVW needs TIMPS (sources
-    design, sections 8 and 11).
+    TIMPL is unchanged; TIMPV1 needs none of them; TIMPVW needs TIMPS1 and TIMPP, and TIMPS for its
+    step S06; the needs of TIMPC, TIMPF and the tracks cut from them are in the settings design.
 
 To the specs of TINT and T09E, one requirement each, by the chain session (no `TIMP` track edits
 them): if TIMPS1 is in `main` first, `integrations.plan` and `webhooks.fanout` call `isQuiet` before

@@ -1,0 +1,74 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/business/owned_ad_accounts",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page has a list of ad accounts. Only the one whose name holds the marker is kept. Whether an account just made stands in the list at once, it does not say.",
+  "ctx": {
+    "accountId": "2001",
+    "identityId": null
+  },
+  "input": {
+    "marker": "k3x9m2p7q4wd",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "act_1001",
+          "account_id": "1001",
+          "name": "Example Plumbing [k3x9m2p7q4wd]",
+          "currency": "USD",
+          "timezone_name": "America/New_York",
+          "account_status": 1,
+          "business": {
+            "id": "2001",
+            "name": "Example"
+          },
+          "funding_source": "9900001",
+          "spend_cap": "0",
+          "amount_spent": "12345"
+        },
+        {
+          "id": "act_1002",
+          "account_id": "1002",
+          "name": "Example Roofing [a1b2c3d4e5f6]",
+          "currency": "EUR",
+          "timezone_name": "Europe/Berlin",
+          "account_status": 1,
+          "business": {
+            "id": "2001",
+            "name": "Example"
+          },
+          "spend_cap": "0",
+          "amount_spent": "0"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "accountId": "1001",
+        "managerId": "2001",
+        "name": "Example Plumbing [k3x9m2p7q4wd]",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "usable": true,
+        "payable": true,
+        "cap": null
+      }
+    ],
+    "nextCursor": null
+  }
+}

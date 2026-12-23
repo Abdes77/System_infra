@@ -2,6 +2,8 @@
 
 Prepared 7 December 2026. This file replaces two earlier documents: the first roadmap of 5 December 2026 (phases 0 to 9, written before anything was built) and the gap analysis of 7 December 2026 (`MVP_TO_FINAL.md`, now removed). The old phases no longer exist; the work is now cut into groups with IDs (S1 to S10, F1 to F18, L1, L2, M1 to M5, V1, V2), and other documents refer to those IDs.
 
+**Later parts are not in this file.** Part 37 (modules), part 40 (switching in) and part 41 (advertising) are in `docs/plan/BUILD_ORDER.md` and `docs/design/`. Sizes and states below are those of 7 December 2026; `node autobuild/coord.mjs progress` says what is left now.
+
 It starts from two things:
 
 - **The finished MVP**: what is built and measured (`docs/SPEC.md`, `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`). Every build step ran, including the seven extras (S093 to S099) and the final acceptance (S110, S100). Nothing is deployed yet.

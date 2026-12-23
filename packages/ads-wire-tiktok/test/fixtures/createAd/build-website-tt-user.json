@@ -1,0 +1,103 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843317390059522",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Not confirmed: the call to action. The guide for websites (doc 1847302878676994) says: \"If you set `identity_type` within the `creative_info` object to `TT_USER`, `BC_AUTH_TT`, or `AUTH_CODE`, `call_to_action_id` is required.\" The input has no such id, so call_to_action_list is sent."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": "TT_USER:7200000000000000001",
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "campaignId": "7300000000000000001",
+    "adGroupId": "7300000000000000005",
+    "name": "Winter ad [mk1234567890]",
+    "marker": "mk1234567890",
+    "status": "active",
+    "campaignKind": "feed",
+    "finalUrl": "https://www.example.com/winter?utm_id=mk1234567890",
+    "businessName": "Example Plumbing",
+    "headlines": [],
+    "longHeadlines": [],
+    "descriptions": [],
+    "primaryTexts": ["Book your winter service today."],
+    "paths": [],
+    "callToAction": "learn_more",
+    "images": [
+      {
+        "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0001",
+        "ratio": "9:16"
+      }
+    ],
+    "logos": [],
+    "videos": [
+      {
+        "platformId": "v0a0000g0000made0up0video0001",
+        "ratio": "9:16"
+      }
+    ],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "88888888888888888888888888888888"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+    "headers": {
+      "Content-Type": "application/json",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "advertiser_id": "7000000000000000001",
+      "adgroup_id": "7300000000000000005",
+      "ad_name": "Winter ad [mk1234567890]",
+      "operation_status": "ENABLE",
+      "creative_list": [
+        {
+          "creative_info": {
+            "ad_format": "SINGLE_VIDEO",
+            "video_info": {
+              "video_id": "v0a0000g0000made0up0video0001"
+            },
+            "image_info": [
+              {
+                "web_uri": "ad-site-i18n-sg/202612225d0d000000000000abcd0001"
+              }
+            ],
+            "identity_type": "TT_USER",
+            "identity_id": "7200000000000000001"
+          }
+        }
+      ],
+      "ad_text_list": [
+        {
+          "ad_text": "Book your winter service today."
+        }
+      ],
+      "call_to_action_list": [
+        {
+          "call_to_action": "LEARN_MORE"
+        }
+      ],
+      "landing_page_url_list": [
+        {
+          "landing_page_url": "https://www.example.com/winter?utm_id=mk1234567890"
+        }
+      ],
+      "ad_configuration": {
+        "creative_auto_add_toggle": false,
+        "creative_auto_enhancement_strategy_list": [],
+        "dark_post_status": "ON"
+      }
+    }
+  },
+  "account": "7000000000000000001"
+}

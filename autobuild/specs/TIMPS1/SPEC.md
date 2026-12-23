@@ -31,7 +31,8 @@ free for a repair. No online step. Branch `claude/final-build-timps1`. Needs: TI
 ## Requirements
 
 - **Q40.100 Tables.** The nine tables of section 3 with exactly those columns, keys, checks and
-  indexes, each protected with `tenant_fn.protect`; restore classes as given there. The five
+  indexes, each protected with `tenant_fn.protect`; restore classes as given there. `intake_runs.kind`
+  allows all eight kinds from the start. The five
   `restore` and four `transient` tables also change the lists and counts that
   `packages/db/test/tenant-tables.test.ts` pins (`TRANSIENT_TABLES`, 50 `restore` tables on
   `25c73fd5`) and the sentence on `transient` in `docs/HOWTO.md`, "Add a tenant table".
@@ -47,10 +48,12 @@ free for a repair. No online step. Branch `claude/final-build-timps1`. Needs: TI
   with the store, 10 minutes to upload, `storage.bytes` checked with its line in `QUOTA_SITES`, never usable as an attachment and never downloadable.
 - **Q40.105 Collect.** The job as 5.1: nothing read before the scanner said clean; bounded slices;
   a stop at any point and a second run leave the same rows; one bad file does not stop the others;
-  `intake.rows` and `intake.staged_bytes` stop with their codes.
+  `intake.rows` and `intake.staged_bytes` stop with their codes. The job yields (4.5): an export
+  queued during a collect of many slices ends before the collect does.
 - **Q40.115 Room for connected sources.** The registry of collectors, `stagePage`, `beginObject`
   and `endObject` as 5.1 and section 10, with `progress`, `paused`, `source_config`, `read_id`,
-  `source_changed_at` and `intake_source_info`. The collector for files writes through the same
+  `source_changed_at` and `intake_source_info` (its five kinds, `deleted` among them), and
+  `source_config.account`. `collect.start` lets a paused run go on under its own id. The collector for files writes through the same
   functions. Proven with a made-up collector in the tests that reads pages, repeats one, pauses and
   goes on: every row once; with `places` and with rows shorter than the columns. A `connector` project answers `source_not_available`.
 - **Q40.106 The same table again.** A replaced table keeps its object key by name, or by signature
@@ -59,9 +62,12 @@ free for a repair. No online step. Branch `claude/final-build-timps1`. Needs: TI
   answers like an unknown one.
 - **Q40.108 The proposal.** `intake.plan.*` as 4.3 and 5.2. The rules alone always work; a profile
   and the AI are used when TIMPP and TIMPA are in `main` at step S08, else each is left as one
-  marked line for that track. No database transaction is open while a model is asked.
+  marked line for that track. No database transaction is open while a model is asked. One model turn
+  a call, at most 20 s; `goOn` and `plan_to_ask` as 5.2: a file that needs three calls has each open
+  column asked once, and a `goOn` with nothing left changes nothing.
 - **Q40.109 What the AI may see.** Setting `intake` / `ai.sends` with the four choices of 4.4,
-  default `examples`; `off` sends nothing; the caller can only lower it.
+  default `examples`; `off` sends nothing; the caller can only lower it. `mayLeave` answers for
+  documents too: `off` and `names` forbid them, whatever `documents.sends` says.
 - **Q40.110 The import mark.** `importMarkOf` and `isQuiet` as C5; the line in
   `workflows-trigger.ts` as C6; a tenant without a matching workflow makes no extra query. A ledger
   row for another record, an unused or refused one, or one of another version makes nothing quiet.
@@ -73,7 +79,8 @@ free for a repair. No online step. Branch `claude/final-build-timps1`. Needs: TI
 - **Q40.116 One end for every run.** `writtenBy` in `@erp/records` (a new file and one export line;
   T12D changes `store/history.ts`) and `settleRun` as 5.4: ledger rows written through the store and
   never settled get their link, version and action, also after the command log was emptied; the
-  others become `refused`; a second call changes nothing.
+  others become `refused`; a second call changes nothing. Rows without an import (kinds `people` and
+  `files`) are settled too.
 - **Q40.112 Isolation and permissions.** K1 rows for the nine tables, every procedure and job;
   attack cases 1, 3, 8, 9, 10, 11, 15 and 16 of section 6; a K2 case for `targets`.
 - **Q40.113 No personal data beside staging.** No cell value in a run, an audit entry, an event,

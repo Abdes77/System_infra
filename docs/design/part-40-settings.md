@@ -249,7 +249,7 @@ target)`; index `(tenant_id, project_id, person_key)`: `source_object text`, `so
 null`, `record_id uuid not null`, `command_id uuid` (set before the write), `refused text` (a code).
 A row is deleted when its value is written.
 
-**The kinds of a run.** `4000` (TIMPS1) has all nine words in `intake_runs_kind_check`, `people` and
+**The kinds of a run.** `4000` (TIMPS1) has all eight words in `intake_runs_kind_check`, `people` and
 `files` among them. So there is no `4012`, and `4020` does not touch the check. The first step of
 TIMPCP and of TIMPF looks whether the merged `4000` has them; if not, it stops and reports.
 
@@ -753,10 +753,10 @@ fake servers in TIMPFV's tests. Lines for `docs/HUMAN_TODO.md`:
 | KPI | Target | Command | Track |
 | --- | --- | --- | --- |
 | K1, K2 | whole; all cases of section 6 refused | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | all but TIMPCB |
-| KIMP30 set-up | on 200 generated set-ups: 0 changes of a role beyond P10, 0 doubled fields, a second apply gives 0 operations | `pnpm test packages/server/test/intake-setup` | TIMPCB |
-| KIMP31 owners | after a load and a join: 100 % of records with a known owner have that owner, or a listed reason; stopped at 50 seeded points: 0 doubled writes | `pnpm test packages/server/test/intake/people.test.ts` | TIMPCP |
-| KIMP32 files | 100 % of listed files attached once or skipped with a reason; stopped at 50 seeded points: the same end, 0 orphans after the sweep | `pnpm test packages/server/test/intake/attachments.test.ts` | TIMPF |
-| KIMP33 speed | 10,000 owners set within 20 minutes of job time; 1,000 files of 200 KB from ten bundles within 20 minutes | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/people.slow.test.ts`, `…/attachments.slow.test.ts` | TIMPCP, TIMPF |
+| KIMP40 set-up | on 200 generated set-ups: 0 changes of a role beyond P10, 0 doubled fields, a second apply gives 0 operations | `pnpm test packages/server/test/intake-setup` | TIMPCB |
+| KIMP41 owners | after a load and a join: 100 % of records with a known owner have that owner, or a listed reason; stopped at 50 seeded points: 0 doubled writes | `pnpm test packages/server/test/intake/people.test.ts` | TIMPCP |
+| KIMP42 files | 100 % of listed files attached once or skipped with a reason; stopped at 50 seeded points: the same end, 0 orphans after the sweep | `pnpm test packages/server/test/intake/attachments.test.ts` | TIMPF |
+| KIMP43 speed | 10,000 owners set within 20 minutes of job time; 1,000 files of 200 KB from ten bundles within 20 minutes | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/people.slow.test.ts`, `…/attachments.slow.test.ts` | TIMPCP, TIMPF |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3 --gate`, `pnpm kpi:k6 --gate` | TIMPCO, TIMPCP, TIMPF |
 
 The two speeds are targets, not measurements; the first run of each decides whether they are kept or

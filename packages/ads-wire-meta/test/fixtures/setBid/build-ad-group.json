@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Meta contradicts itself about bid_amount (createAdGroup, \"Page differs\" in our research). The reference says in one field: the most for a result by the optimization_goal, and with IMPRESSIONS as billing event \"per 1,000 occurrences\". The guide on optimized cost per mille calls it the value of the goal itself, in cents. We follow the guide: 300 is 3 USD for one click, never times 1,000; the live check decides. The page shows bid_amount=200 in a change of an ad set.",
+  "input": {
+    "kind": "ad_group",
+    "id": "5001",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 300
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/5001?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "bid_amount": 300
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

@@ -871,7 +871,7 @@ still cannot be confirmed is marked in `WIRE_NOTES` and gets a line. Times are e
 | **Google, managed way:** open the manager account and verify it as an agency; spend the first 1,000 dollars on accounts made by hand; attach our payments profile to each new account by hand (at most 15 a week, 50 active accounts at first); after one year and three months of 5,000 dollars apply for **monthly invoicing**, which brings the hard limit. Ask whether we count as a "media agency", which would shut us out of consolidated billing | first 1,000 dollars: weeks; invoicing: a year or more |
 | **Meta:** business app, Business Verification, Tech Provider, App Review (`ads_management`, `ads_read`, `business_management`, `leads_retrieval`, `pages_show_list`, `pages_manage_ads`, `pages_manage_metadata`), full access tier; Login for Business configuration | 2 to 8 weeks |
 | **Meta, managed way:** take every chance to get a Meta representative and ask for the **2-Tier Business Manager** solution and a **credit line**. Until then: 5 accounts by API, more by hand, our card added by hand to each | open; Meta decides |
-| **Meta's data rule (A21), before the Meta binding is switched on:** have Meta or a lawyer confirm in writing: (1) each platform's figures steer only that platform; (2) money is moved between platforms only by what we allotted and by sales in the customer's CRM; (3) spending is added up for the budget and the invoice | 1 to 4 weeks |
+| **Meta's data rule (A21), before the Meta binding is switched on:** have Meta or a lawyer confirm in writing: (1) each platform's figures steer only that platform; (2) money is moved between platforms only by what we allotted and by sales in the customer's CRM; (3) spending is added up for the budget and the invoice; (4) for part 44: our own figures of one customer (leads and customers in its CRM, money allotted) may help to choose how another customer's advertising is run | 1 to 4 weeks |
 | **Microsoft:** app registration, developer token; ask an account manager or the partner program for the **aggregator** role; apply for invoicing when we qualify (one year, 5,000 dollars a month). Until then one card for at most 20 accounts | token: days; role: weeks, may be refused |
 | **TikTok:** developer app with ads, reporting, leads, events and Business Center permissions; open a Business Center, have the company verified, get the **agency** type; a person with the finance manager right; put money in; ask for repeat protection on transfers to accounts; ask a TikTok sales representative for the approval to manage the new automatic ("Upgraded Smart+") campaigns through the interface, without which nothing can be launched there | 1 to 3 weeks |
 | **LinkedIn:** app tied to the company page; Advertising API at the **Standard** level (Development cannot create accounts), Lead Sync, Conversions; refresh tokens; a payment method added by hand in Campaign Manager to each account; a person of ours who gets the role on customers' Pages | 2 to 8 weeks per product |
@@ -1118,6 +1118,28 @@ specs read.
     the funds share that sets the watchdog's interval is this month's. Three exports are added to
     14.5 without changing a shape: `itemAfter`, `largestBudget`, `planVersionProblems`. The model
     was a sketch of one item; KAD1 is the proof.
+21. **A change of contract 14.5, decided by the chain session on 22 December 2026** (asked by
+    TADK before its step 9): `GuardItem.since` gains the optional member `endDayMoved?: true`,
+    "the end day was moved and the budget was not changed". Nothing was built on the old shape.
+    The reason, read by TADK's second step and its independent review on the vendors' pages:
+    **Google starts the month's allowance anew when an end day is moved**, nearer or later
+    (support.google.com/google-ads/answer/10487143); **Meta and TikTok start the rest of the week
+    anew at a budget change**, and Meta allows 7.25 times the budget in a week with an end day.
+    In a model the earlier rules were passed in 11,157 (Meta) and 6,452 (TikTok) of 20,000
+    histories, the corrected ones in none. Sections 4.2 and 4.6 are overtaken by the kernel's spec
+    here too (point 20). What follows for the server (TADS, TADP): Google's budgets are planned
+    below `largestDaily` (about 89 % when the month's spending was even, about 62 % after early spending; the kernel exports `largestMovableDaily({ ..., moveBy })`, the largest budget whose end day can still be moved up to that day of the month whatever was spent before, and the server plans with it), because the routine move of the end day
+    of 4.5 is otherwise refused; end days are moved as rarely as possible, best on the 1st of the
+    month; and `since` is written only with the kernel's `itemAfter`.
+    At Google the guard can also refuse a **nearer** end day of a new plan version, because the
+    move starts the month anew: the server then pauses the campaign on the plan's last day.
+22. **A second change of the kernel's contract, decided by the chain session on 22 December 2026**
+    (asked by TADK at its step 7): `LiveObject` gains `platform: AdsPlatform`. Without it, a plan
+    version that drops the last campaign of an account leaves `planChanges` unable to plan the
+    pause (it could only answer `account_unknown`), and the campaign would spend until its end
+    day unless the caller remembered to pause it. With it the kernel plans the pause itself. The
+    server (TADS) fills the member from the account's row when it builds the live state. The type
+    is not part of the wires' contract file, so no wire changes.
 
 ## 12. Screens for later
 
@@ -1862,7 +1884,7 @@ caution. Microsoft's Performance Max is left out of the first version.
 
 ```ts
 export interface LiveObject {
-  id: string; accountId: string; kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form';
+  id: string; accountId: string; platform: AdsPlatform; kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form';
   externalId: string; parentId: string | null;
   /** Made by the automation. */
   ours: boolean; marker: string | null;
@@ -1946,7 +1968,7 @@ export interface GuardItem {
   /** Highest budget in force on each local day since `from`, today included; missing = 0. */
   days: { day: string; maxMinor: number }[];
   /** Last budget or status change this month; null: none. */
-  since: { day: string; previousMaxMinor: number } | null;
+  since: { day: string; previousMaxMinor: number; endDayMoved?: true } | null;
   /** Budget edits in the last 24 hours (UTC instants). */
   edits: string[];
 }
