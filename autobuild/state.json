@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 2,
     "base": "77ac70f36c2fbc5f873be20292c6e48f3af96651",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T13:50:04Z",
     "idle": 0
   },
@@ -92,7 +92,7 @@
     "TAS3S09",
     "TAS3S10"
   ],
-  "watchdog": "trig_016aN2F9ndvW7GfLZcbcxY1W",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T04:11:18Z",
   "last_failure": {
     "id": "TAS3S05",
@@ -102,5 +102,6 @@
     "log": "autobuild/logs/TAS3S05.build.1.log",
     "at": "2026-12-23T13:50:04Z"
   },
-  "reason": "parked by chain A, order 53 of 23 December 2026; resumes when the chain session writes"
+  "reason": "parked by chain A, order 53 of 23 December 2026; resumes when the chain session writes",
+  "taken_over_at": "2026-12-23T21:50:25Z"
 }
