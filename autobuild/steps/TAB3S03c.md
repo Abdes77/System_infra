@@ -15,6 +15,7 @@ Staff code can set a mode and save a list, under locks that a start at the same 
 ## Owns
 
 - packages/server-admin/src/experiments/policy.ts (new) with its index lines
+- in packages/server/src/experiments: the word `export` before `modeKeyOf` in policy.ts, its line in index.ts, its name in the list of packages/server/test/experiments/kinds.test.ts
 - `platformApiIn` in packages/db/src/platform-api.ts with its line in packages/db/src/index.ts, and a test of it beside those of `platformApi`; packages/db/test/experiment-policy-functions.test.ts: only the order in which it locks (below)
 - packages/server-admin/test/experiments/{policy.test.ts,only-writer.test.ts,platform-guard-home.ts,platform-guard.test.ts} (new)
 
@@ -25,10 +26,12 @@ export function policyIn(tx: SqlRunner, kind: string, lock: 'share' | 'update'):
 export function setMode(tx: SqlRunner, input: { target: string; mode: Mode; expectedRev: number }, by: By): Promise<{ rev: number }>;
 export function saveLimits(tx: SqlRunner, input: { kind: string; values: Readonly<Record<string, FactValue | null>>; expectedRev: number; reason: string }, by: By): Promise<{ rev: number; limitsRev: number; complete: boolean; openTests: 'checked' | 'checked_later' }>;
 export function listKinds(conn: SqlRunner): Promise<KindPolicyRow[]>;   // stored and in force, complete, missing, suggested values, rev
-export function limitHistory(conn: SqlRunner, kind: string, page): Promise<…>;
+/** Newest first, by `limits_rev`; TAB3S10a makes the cursor of it. */
+export function limitHistory(conn: SqlRunner, kind: string, page: { before?: number; limit: number }): Promise<readonly { limitsRev: number; limits: …; by: string; reason: string; at: string }[]>;
 ```
 
 - **`platformApiIn(tx: SqlRunner): PlatformApi`**: the functions of `platformApi` over a transaction that is open already, the same code with another connection under it. Without it a kind that is asked inside a platform transaction takes a second connection of the pool of 4, and a few saves or starts at once hang for ever (TAB3-common.md, "Connections"). The `Reader` of every kind asked inside a platform transaction is `{ scope: 'platform', platform: platformApiIn(tx) }`.
+- **Which key's mode holds** is decided by `modeKeyOf(kind)` of packages/server/src/experiments/policy.ts (`{ key, family }` of the end of the chain of `follows`; null for a circle or an unknown end, then only the kind's own row is locked). It is private there today: export it and use it here to know which rows to lock; **do not write a second one**. This package reaches that folder only through `@erp/server/experiments`, so it goes through index.ts; a relative import into the other package is not the way.
 - Locks: TAB3-common.md, "One lock order", point 4; both writers read tests without a lock.
 - **`policyIn`** reads the rows inside the transaction and asks `policyFrom`. It locks the kind's row, the family's and the followed kind's, **one after the other in the order of their keys**. A row that is not there is made at its turn (`on conflict do nothing`, `rev` stays 0) and not before: an insert is a lock, and the kind's row made first and then `family:…` locked would meet a `setMode` of the family the other way round. The family's row is made too, else a mode stored for a family for the first time would pass an apply unseen. `setMode` and `saveLimits` lock in the same order.
 - experiment-policy-functions.test.ts plants `family:price` before `family:offer` in one transaction and deletes the family rows without an order. Beside the tests of this step that can end in a deadlock: plant `family:offer` first (the expectations change places), and lock the rows `order by kind for update` before the delete. No case is lost.

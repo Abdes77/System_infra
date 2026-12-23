@@ -78,10 +78,17 @@ const MERGED = {
     ['packages/server-admin/src/experiments/tick.ts', 'PLATFORM_TICK_STEPS'],
     ['tools/checks/experiments-imports.mjs'],
   ],
-  TAB1S09a: [['packages/server-admin/src/experiments/staff-read.ts', 'noteStaffRead']],
+  TAB1S09a: [
+    ['packages/server-admin/src/experiments/staff-read.ts', 'noteStaffRead'],
+    ['packages/server/src/experiments/staff-read.ts', 'commitStaffRead'],
+  ],
   TAB1S09: [
     ['packages/server-admin/src/procedures/experiments.ts', 'noteStaffRead'],
+    ['packages/server-admin/src/procedures/index.ts', 'experimentsSwitch'],
+    ['packages/api-contract-admin/src/contract.ts', 'experimentRowSchema'],
     ['packages/api-contract-admin/src/roles.ts', 'experiments.limits'],
+    ['packages/db/migrations/platform/4302_experiments_staff_permissions.sql', 'experiments.read'],
+    ['packages/server-admin/test/experiments/procedures.test.ts', 'the record of a look'],
   ],
   TAB1S10: [['tools/kpi/experiments.mjs', 'KTB2']],
   TAB1S11: [

@@ -16,7 +16,7 @@ Staff are told when a winner waits, was put into use, went back, turned worse or
 
 ## Interfaces
 
-This step needs nothing of TAB1S09 and is built before TAB3S10a.
+This step reads tables and events, nothing of the procedures of TAB1S09 (packages/server-admin/src/procedures/experiments.ts, merged). A stop by staff is the outcome `stopped` with the code `by_staff`, no return. A text that says where to look points to the test by its id, never to a procedure of TAB3S10a, which is built after this step.
 
 | Code | Severity | True while |
 | --- | --- | --- |

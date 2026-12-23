@@ -2,16 +2,18 @@
 
 Commands: `ab` = `node autobuild/ab.mjs`, `t3` = `node autobuild/steps/tab3-checks.mjs`. The gate works while the run is paused; `next` then answers `paused`.
 
-**1. TAB1 comes in parts** (TAB7 is merged: 198232f0c). `notes.needs_tab1` of plan.json says for each step which steps of TAB1 it uses, and `t3 needs <step>` asks the committed code for them. b8be7dfb (TAB1S01 to S08c) is enough for S02c, S03b, S03c, S04, S05, S06a, S06b, S07, S08a, S08b, S09a, S09b and S10b, in this order: 13 steps without a wait. Then:
+**Never commit, and never edit a brief or plan.json, while an action is issued**: the gate counts it as the agent's change and fails the attempt (TAB3S03b, attempt 1).
+`ab pause` while the agent works, edit and commit after its gate, then `ab replan` and `ab resume`.
+
+**1. TAB1 comes in parts** (TAB7 is merged: 198232f0c). `notes.needs_tab1` of plan.json says for each step which steps of TAB1 it uses, and `t3 needs <step>` asks the committed code for them. 5e7165d3 (TAB1S01 to S09) is enough for every step up to S10b and S10a, in the order of the plan: no wait before S11. Then:
 
 | Waits | For |
 | --- | --- |
-| S10a | TAB1S09a (the record that staff looked; finished) and TAB1S09 (procedures, permissions) |
 | S11, S12 | TAB1S10 (`tools/kpi/experiments.mjs`) |
 | S13, S14, S15 | TAB1S11 (attack suite, its required review and repairs), TAB1S12 (KTB 3) |
 | S16 | TAB1S13 (its documents) |
 
-`ab next` takes the steps in the order of plan.json and knows nothing of these needs. So **before the next step is issued** ask `t3 needs <next step>`: when it fails, `ab pause "waits for <step of TAB1>"` while the reviewer or builder before it still works (for the first wait: while the reviewer of S10b works). A missed pause costs the step its only rescue. The parts are merged as they are finished on TAB1's branch; do not wait for the last one when the next step needs less.
+`ab next` takes the steps in the order of plan.json and knows nothing of these needs. So **before the next step is issued** ask `t3 needs <next step>`: when it fails, `ab pause "waits for <step of TAB1>"` while the reviewer or builder before it still works (for the first wait: while the reviewer of S10a works). A missed pause costs the step its only rescue. The parts are merged as they are finished on TAB1's branch; do not wait for the last one when the next step needs less.
 
 Then the gate as usual. **Gate failed while paused**: `ab resume`, start the next attempt, pause again at once (a pause for point 3 or 4 likewise). Passed: wait for the chain session's word, merge, do point 2, `t3 needs <next step>`, `ab resume`.
 
