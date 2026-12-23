@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T04:36:49Z",
+  "runner": "016VpDmmyk7wLWaDHcRawMnF",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TWS7S01",
+    "TWS7S02",
+    "TWS7S03",
+    "TWS7S04",
+    "TWS7S12a",
+    "TWS7S12b",
+    "TWS7S05a",
+    "TWS7S05b",
+    "TWS7S06",
+    "TWS7S07",
+    "TWS7S08",
+    "TWS7S09",
+    "TWS7S10",
+    "TWS7S11",
+    "TWS7S13a",
+    "TWS7S13b"
+  ],
+  "watchdog": null
+}
