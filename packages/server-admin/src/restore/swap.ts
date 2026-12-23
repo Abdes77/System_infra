@@ -20,9 +20,13 @@
 //    `queued` or `running` becomes `failed` (`finished_at` now, an error `restored`) and its
 //    chunks are deleted, because `tenant.command_log` is kept and a resumed import would skip the
 //    rows whose commands were claimed after the restore point;
+//    Then the built-in replay step `records.totals.rebuild` (track TS9B): every stored total of the
+//    tenant that is kept up to date is replaced by a new one, built from the restored records after
+//    the swap. It waits for the tenant's lock on them, so it runs before step 5: a job that holds
+//    the lock may have closed its own event, and nothing here may hold an event it waits for;
 // 5. sets aside the tenant's unprocessed outbox events written after the restore point, staff jobs
 //    (`job.staff.*`) excepted: they belong to the undone time and never go out;
-// 6. runs every registered replay hook (none is needed for the two built-in steps);
+// 6. runs every registered replay hook (none is needed for the built-in steps);
 // 7. answers the audit detail: per-table counts, the set-aside totals, `undoAt` (the second
 //    before the swap began), with the event `tenant.restore.applied`.
 // A throw anywhere rolls all of it back. A swap ended by the transaction limit of its process
@@ -43,6 +47,12 @@ import {
   type TenantWriteTx,
   TransactionTimeoutError,
 } from '@erp/db';
+import {
+  lockTotals,
+  rebuildRollups,
+  storedRollups,
+  TotalsBusy,
+} from '@erp/records/rollup-maintenance';
 import { OUTBOX_IDS_MAX } from './count.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
@@ -129,6 +139,33 @@ async function stopImports(q: Query, tenantId: string): Promise<number> {
     [tenantId, stopped.map((row) => String(row.id))],
   );
   return stopped.length;
+}
+
+// ---- records.totals.rebuild ----
+
+/**
+ * The built-in replay step `records.totals.rebuild` (track TS9B): the restored rows have no
+ * change-log row each, so upkeep could not follow them. Every `building` or `live` stored total of
+ * the tenant is switched off with the reason `restore` and its definition stored as a new one: from
+ * this commit on every answer is live until `totals.sync` has built the new ones, and the old data
+ * is deleted by it (by `totals.check` for a tenant without the feature). An upkeep change that held
+ * the lock before has committed; one that waits for it finds its rollup switched off. Answers how
+ * many were switched off.
+ */
+async function rebuildTotals(tx: TenantWriteTx): Promise<number> {
+  await lockTotals(tx, 'wait');
+  for (;;) {
+    const active = await storedRollups(tx, { states: ['building', 'live'] });
+    if (active.length === 0) return 0;
+    try {
+      const ids = active.map((r) => r.id);
+      return (await rebuildRollups(tx, ids, 'restore')).disabled;
+    } catch (error) {
+      // A save switched all of them off since they were read (`switchOffRollupsOf` takes no lock).
+      // Off is final and only a holder of the lock adds one, so this ends.
+      if (!(error instanceof TotalsBusy)) throw error;
+    }
+  }
 }
 
 // ---- config.republish ----
@@ -346,6 +383,8 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
       const config = await republishConfig(q, tx.tenantId, live);
       // 4. records.imports.stop.
       const imports = await stopImports(q, tx.tenantId);
+      // 4. records.totals.rebuild.
+      const totals = await rebuildTotals(tx);
       // 5. The outbox.
       const outbox = await setAsideEvents(q, tx.tenantId, run.at);
       // 6. The replay hooks, after the rows are loaded.
@@ -362,6 +401,7 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
         ms: Math.round(performance.now() - began),
         replays: [...BUILT_IN_REPLAYS, ...restoreReplays().map((h) => h.name)],
         imports: { stopped: imports },
+        totals: { marked: totals },
       };
       if (config !== null) detail.config = config;
       return { detail, ids: outbox.ids, config };

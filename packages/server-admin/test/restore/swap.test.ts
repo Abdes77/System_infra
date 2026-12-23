@@ -558,11 +558,31 @@ describe('A real run of A', () => {
         if (!KEEP_TABLES.includes(table)) continue;
         // Events set aside got their `processed_at`, in whichever of the two outbox tables.
         if (table.startsWith('outbox') && ids.some((id) => key.includes(id))) continue;
+        // The built-in step `records.totals.rebuild` replaces the rows of this one: checked below.
+        if (table === 'totals_rollups') continue;
         expect([key, after.get(key)?.print]).toEqual([key, row.print]);
       }
       for (const table of KEEP_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
         const rows = [...keepBefore.keys()].filter((k) => k.startsWith(`${table}|`));
         expect([table, rows.length >= 1]).toEqual([table, true]);
+      }
+
+      // Every stored total kept its definition, in a new row: the old ones held no data.
+      const totalsIn = (state: typeof after) =>
+        [...state].filter(([key]) => key.startsWith('totals_rollups|'));
+      const kept = totalsIn(keepBefore);
+      const made = totalsIn(after);
+      expect(made).toHaveLength(kept.length);
+      expect(config.totals).toEqual({ marked: kept.length });
+      for (const [key] of kept) expect(after.has(key)).toBe(false);
+      const hashes = await onTenant(a.tenantId, (qa) =>
+        qa(`select def_hash, state from tenant.totals_rollups where tenant_id = $1::uuid`, [
+          a.tenantId,
+        ]),
+      );
+      for (const { def_hash: hash, state } of hashes) {
+        expect(state).toBe('building');
+        expect(kept.filter(([, row]) => row.text.includes(String(hash)))).toHaveLength(1);
       }
 
       // One applied entry: per-table counts, the set-aside totals and the undo point.
@@ -922,7 +942,11 @@ describe('the built-in import step', () => {
     }));
     expect(details).toHaveLength(1);
     const detail = details[0]?.detail as JsonObject;
-    expect(detail.replays).toEqual(['config.republish', 'records.imports.stop']);
+    expect(detail.replays).toEqual([
+      'config.republish',
+      'records.imports.stop',
+      'records.totals.rebuild',
+    ]);
     expect(Number((detail.imports as JsonObject).stopped)).toBeGreaterThanOrEqual(2);
     // The one of the point the test wrote, and the one of the fill (`queued`): both failed.
     expect(imports.map((i) => i.id)).toContain(R_IMPORT);
