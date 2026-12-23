@@ -300,6 +300,7 @@ code).
 | T12E | T12ES11 | independent review of SCIM token handling (sign-in credential) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | T12ES12a | independent review of the SCIM protocol server and its token gate (isolation) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | T12ES12b | independent review of the SCIM provisioning effects and the deprovisioning bound (isolation, sign-in) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
+| T12E | T12ES13 | independent review of SCIM groups, group mapping and the directory_managed refusals (permissions) done on Opus at high; Fable second look owed | autobuild/archive/T12E/FABLE_OWED.md |
 | T12E | merge of main, 22 December 2026 | independent review of the merge (frozen contracts, sign-in path) done on Opus at high in place of Fable | 5dfd6c665 |
 
 ## T05

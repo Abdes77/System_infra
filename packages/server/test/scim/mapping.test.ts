@@ -520,6 +520,94 @@ describe('doing it again', () => {
     ).toHaveLength(3);
   });
 
+  /**
+   * Recomputes everyone while another transaction holds `lock`; once the recomputation waits for it,
+   * runs `meanwhile` and lets it go on.
+   */
+  async function recomputedBeside(
+    lock: string,
+    params: unknown[],
+    meanwhile: () => Promise<unknown>,
+  ): Promise<void> {
+    let done: Promise<void> | undefined;
+    await withConn('admin', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+      await c.query(lock, params);
+      const [{ pid } = {}] = (await c.query('select pg_backend_pid() as pid')) as {
+        pid?: number;
+      }[];
+      done = recomputeMembers(a.db, actor, 'all');
+      const waiting = () =>
+        withConn('admin', 'tenant', (other) =>
+          other.query('select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))', [
+            pid,
+          ]),
+        );
+      await expect.poll(async () => (await waiting()).length, { timeout: 4000 }).toBeGreaterThan(0);
+      await meanwhile();
+      await c.query('commit');
+    });
+    await done;
+  }
+  const clearMap = () =>
+    rows(a, 'delete from tenant.directory_group_map where tenant_id = $1::uuid');
+
+  it('a kind taken out of the map while the people are read is not taken from them', async () => {
+    const [north, team] = [await unit(a), await userGroup(a)];
+    const anna = await person(a);
+    const g = await group(a, [anna]);
+    await setMap(a, roleEntry(g.id, sales), unitEntry(g.id, north), userGroupEntry(g.id, team));
+    const all = { roles: [sales], units: [north], groups: [team] };
+    // Each table is read after the map: whichever the map goes away before, she keeps what she has.
+    for (const table of ['directory_group_members', 'user_roles', 'org_units', 'user_groups']) {
+      await setMap(a, roleEntry(g.id, sales), unitEntry(g.id, north), userGroupEntry(g.id, team));
+      await recomputedBeside(`lock table tenant.${table} in access exclusive mode`, [], clearMap);
+      expect(await accessOf(a, anna.userId), table).toEqual(all);
+    }
+  });
+
+  it('what is changed by hand while others are written stays, of a kind not mapped', async () => {
+    const [north, team] = [await unit(a), await userGroup(a)];
+    const people = [await person(a), await person(a)];
+    const g = await group(a, people);
+    const last = people.map((p) => p.userId).sort()[1] as string;
+    const lock = `select 1 from tenant.user_groups
+      where tenant_id = $1::uuid and id = $2::uuid for update`;
+    const map = (kind: string, target: string) =>
+      rows(
+        a,
+        `insert into tenant.directory_group_map (tenant_id, group_id, target_kind, target_id)
+         values ($1::uuid, $2::uuid, $3, $4::uuid)`,
+        [g.id, kind, target],
+      );
+    // The first one's write waits for the user group; the last one was read together with them.
+    await map('user_group', team);
+    await recomputedBeside(lock, [a.tenantId, team], () =>
+      rows(
+        a,
+        `insert into tenant.user_org_units (tenant_id, user_id, org_unit_id, is_primary, include_below)
+         values ($1::uuid, $2::uuid, $3::uuid, true, false)`,
+        [last, north],
+      ),
+    );
+    expect(await getMembership(a.db, last)).toEqual({
+      units: [{ orgUnitId: north, isPrimary: true, includeBelow: false }],
+      groupIds: [team],
+    });
+
+    // The map goes away and an administrator gives a role: neither kind is the directory's any more.
+    const crew = await userGroup(a);
+    await clearMap();
+    await map('user_group', crew);
+    await map('role', sales);
+    await recomputedBeside(lock, [a.tenantId, crew], async () => {
+      await clearMap();
+      await setUserRoles(a.db, actor, last, [viewer]);
+    });
+    expect(await accessOf(a, last)).toEqual({ roles: [viewer], units: [north], groups: [team] });
+  });
+
   it('someone the directory manages who joins by single sign-on has what it says', async () => {
     const anna = await person(small);
     const g = await group(small, [anna]);

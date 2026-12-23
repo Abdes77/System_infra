@@ -229,7 +229,12 @@ const differs = (
   held: readonly (string | Unit)[],
 ) => wanted !== undefined && wanted.map(keyOf).sort().join() !== held.map(keyOf).sort().join();
 
-/** The managed people of `userIds` with what they have and what the directory says they have. */
+/**
+ * The managed people of `userIds` with what they have and what the directory says they have. The map
+ * is read by one statement and nothing here asks for it again: each statement sees what was saved by
+ * then, so a kind taken out of the map between two of them would look like one that gives nothing,
+ * and would be taken from everyone.
+ */
 async function readPeople(
   db: TenantDb,
   userIds: readonly string[],
@@ -239,15 +244,14 @@ async function readPeople(
   return db.read(async (tx) => {
     const ask = <T extends Record<string, unknown>>(text: string) =>
       tx.query<T>(text, [tx.tenantId, userIds]);
-    const kinds = await mappedKinds(tx);
+    const map = await readMap(tx);
+    const kinds = new Set(map.map((e) => e.targetKind));
     const managed = await managedPeople(tx, userIds);
-    const given = await ask<{ user_id: string; kind: TargetKind; id: string }>(
-      `select distinct du.user_id::text as user_id, m.target_kind as kind, m.target_id::text as id
+    const inGroups = await ask<{ user_id: string; group_id: string }>(
+      `select du.user_id::text as user_id, gm.group_id::text as group_id
          from tenant.directory_users du
          join tenant.directory_group_members gm
            on gm.tenant_id = du.tenant_id and gm.directory_user_id = du.id
-         join tenant.directory_group_map m
-           on m.tenant_id = gm.tenant_id and m.group_id = gm.group_id
         where ${MANAGED} and du.user_id = any($2::uuid[])`,
     );
     const heldRoles = await ask<{ user_id: string; id: string }>(
@@ -267,10 +271,8 @@ async function readPeople(
       tx.query<{ id: string; code: string | null; archived: boolean }>(
         `select t.id::text as id, ${columns}, t.archived_at is not null as archived
            from tenant.${table} t
-          where t.tenant_id = $1::uuid and t.id in
-            (select m.target_id from tenant.directory_group_map m
-              where m.tenant_id = $1::uuid and m.target_kind = $2)`,
-        [tx.tenantId, kind],
+          where t.tenant_id = $1::uuid and t.id = any($2::uuid[])`,
+        [tx.tenantId, map.filter((e) => e.targetKind === kind).map((e) => e.targetId)],
       );
     const units = await mappedTo('org_units', 't.code', 'org_unit');
     const groups = await mappedTo('user_groups', 'null as code', 'user_group');
@@ -291,10 +293,12 @@ async function readPeople(
         })),
         groups: own(heldGroups).map((g) => g.id),
       };
-      const targetsOf = (kind: TargetKind) =>
-        own(given)
-          .filter((g) => g.kind === kind)
-          .map((g) => g.id);
+      const groupIds = new Set(own(inGroups).map((g) => g.group_id));
+      const given = map.filter((e) => groupIds.has(e.groupId));
+      // Two groups may give the same target.
+      const targetsOf = (kind: TargetKind) => [
+        ...new Set(given.filter((e) => e.targetKind === kind).map((e) => e.targetId)),
+      ];
       const mine = {
         role: targetsOf('role'),
         org_unit: targetsOf('org_unit'),
@@ -368,9 +372,13 @@ async function settle(
         continue;
       }
       if (!wrong) continue;
-      written.add(userId);
       again.push(userId);
-      await writePerson(db, actor, userId, person, rules.limits).catch((error: unknown) => {
+      // Read again: the writes for those before them in the slice took time, in which the map or, of
+      // a kind it does not name, what they have may have been changed by hand.
+      const now = (await readPeople(db, [userId], rules.roles, rules.limits)).get(userId);
+      if (!now) continue;
+      written.add(userId);
+      await writePerson(db, actor, userId, now, rules.limits).catch((error: unknown) => {
         if (!lostRace(error) || round === ROUNDS - 1) throw error;
       });
     }
