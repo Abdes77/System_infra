@@ -72,9 +72,9 @@ const BRAND_VARIABLE = /primary|brand|accent/;
 /** The colour of a state, or of the text on the colour. */
 const OTHER_VARIABLE =
   /hover|focus|(?<!inter)active|disabled|visited|foreground|contrast|shadow|text-primary|primary-text|on-primary/;
-/** Variables of a framework: they count when a rule that counts uses them. */
+/** Variables of a framework, a shop (`--wc-`) or a cookie banner (`--cc-`): they count when a rule that counts uses them. */
 const FRAMEWORK_VARIABLE =
-  /^--(?:bs|bulma|tw|wp|uk|mdc|mdl|mat|md|mui|chakra|mantine|ant|el|van|ion|sl|pf|fds)-/;
+  /^--(?:bs|bulma|tw|wp|uk|mdc|mdl|mat|md|mui|chakra|mantine|ant|el|van|ion|sl|pf|fds|wc|cc)-/;
 /** The one variable of a framework a site sets itself; its other shades are worked out from it. */
 const FRAMEWORK_MAIN =
   /^--(?:bs|bulma|mui|mantine|ion|el|van)-(?:color-)?(?:primary|brand|accent)$/;

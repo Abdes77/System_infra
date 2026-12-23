@@ -4,7 +4,7 @@
 // tokens of 512 kB in one array (`tokenize`) most of the time went to moving them about in memory.
 import { type CSSToken, TokenType, tokenizer } from '@csstools/css-tokenizer';
 
-/** Lines of all sheets together on which the tokenizer reports an error; it is slow at that. */
+/** Places in all sheets together at which the tokenizer reports an error; it is slow at that. */
 export const MAX_BROKEN_LINES = 20_000;
 /** A rule with a longer selector is not read. */
 export const MAX_SELECTOR = 10_000;
@@ -59,26 +59,45 @@ export interface CssSubject {
   role: string | null;
 }
 
+const isLineEnd = (code: number) => code === 0x0a || code === 0x0d || code === 0x0c;
+/** A sign no address without quotes may hold; blanks and line ends aside. */
+const isControl = (code: number) =>
+  code <= 0x08 || code === 0x0b || (code >= 0x0e && code <= 0x1f) || code === 0x7f;
+
 /**
  * The lines on which a string is not closed or that end on a backslash: the tokenizer makes an
- * error object with a stack for each, about 4 µs. One pass; it stops above `limit`.
+ * error object with a stack for each, about 4 µs. It does so too for a `url(` without quotes that
+ * holds a quote, a bracket or a control character: each of these counts as a line. One pass; it
+ * stops above `limit`.
  */
 export function brokenLines(css: string, limit: number): number {
   let count = 0;
   let quote = 0;
+  /** Inside a `url(` without quotes, where a quote opens nothing. */
+  let isUrl = false;
   for (let index = 0; index < css.length && count <= limit; index += 1) {
     const code = css.charCodeAt(index);
-    if (code === 0x0a || code === 0x0d || code === 0x0c) {
+    if (isUrl) {
+      if (code === 0x29) isUrl = false;
+      else if (code === 0x5c) {
+        if (isLineEnd(css.charCodeAt(index + 1))) count += 1;
+        index += 1;
+      } else if (code === 0x22 || code === 0x27 || code === 0x28 || isControl(code)) count += 1;
+    } else if (isLineEnd(code)) {
       if (quote !== 0) count += 1;
       quote = 0;
     } else if (code === 0x5c) {
-      const next = css.charCodeAt(index + 1);
-      if (next === 0x0a || next === 0x0d || next === 0x0c) count += 1;
+      if (isLineEnd(css.charCodeAt(index + 1))) count += 1;
       index += 1;
     } else if (quote !== 0) {
       if (code === quote) quote = 0;
     } else if (code === 0x22 || code === 0x27) {
       quote = code;
+    } else if (code === 0x28 && css.slice(Math.max(0, index - 3), index).toLowerCase() === 'url') {
+      let first = index + 1;
+      while (isLineEnd(css.charCodeAt(first)) || /[ \t]/.test(css.charAt(first))) first += 1;
+      isUrl = css[first] !== '"' && css[first] !== "'";
+      index = first - 1;
     } else if (code === 0x2f && css.charCodeAt(index + 1) === 0x2a) {
       const close = css.indexOf('*/', index + 2);
       if (close === -1) break;

@@ -290,6 +290,11 @@ describe('what a colour weighs', () => {
     ).toEqual(['#0d6efd']);
     expect(colors(`${fixture('framework.css')} :root{--bs-primary:#c03}`)).toEqual(['#cc0033']);
   });
+  it("counts a shop's and a cookie banner's variables only when the page uses them", () => {
+    const css = ':root{--wc-primary:#7f54b3;--cc-btn-primary-bg:#2d4156}';
+    expect(colors(css)).toEqual([]);
+    expect(colors(`${css} header{background:var(--wc-primary)}`)).toEqual(['#7f54b3']);
+  });
   it('counts no class that nobody carries', () => {
     expect(colors('.btn{background:#c03} .x a{color:#c03} :is(.y,.z) a{color:#c03}')).toEqual([]);
     expect(colors('a:not(.x){color:#c03}')).toEqual(['#cc0033']);
@@ -391,6 +396,16 @@ describe('reading style sheets', () => {
     const broken = `a{color:#05a}${'"\n'.repeat(20_001)}`;
     expect(read('', broken, 'a{color:#c03}').colors.map(({ value }) => value)).toEqual(['#cc0033']);
   });
+  it('does not read a sheet of broken addresses, and reads one of whole ones', () => {
+    const sheet = (unit: string, times: number) => `a{color:#c03}${unit.repeat(times)}`;
+    for (const unit of ['url(a")', 'URL( a()', 'url(\u0001)', 'url(a\\\n)']) {
+      expect(colors(sheet(unit, 20_001)), unit).toEqual([]);
+      expect(colors(sheet(unit, 100)), unit).toEqual(['#cc0033']);
+    }
+    for (const unit of ['url("a(\'")', 'url( \n"a")', 'url(a\\")', 'url( a )']) {
+      expect(colors(sheet(unit, 20_001)), unit).toEqual(['#cc0033']);
+    }
+  });
 });
 
 describe('logos', () => {
@@ -447,6 +462,11 @@ describe('logos', () => {
       .map((name) => `<img src="/${name}.png">`)
       .join('');
     expect(logos(`<header>${html}</header>`)).toEqual([]);
+    for (const name of ['weblogo', 'medialogo', 'MontanaLogo']) {
+      expect(logos(`<header><img src="/${name}.png"><img src="/b.png"></header>`), name).toEqual([
+        expect.objectContaining({ kind: 'header', sure: 3 }),
+      ]);
+    }
   });
   it('may be the only picture in the header, the first navigation or the link home', () => {
     const picture = '<img src="/a.png" alt="Acme">';
@@ -456,6 +476,7 @@ describe('logos', () => {
       `<a href="/">${picture}</a>`,
       `<header><a href="https://bjorkdala.example/index.html">${picture}</a><img src="/b.png"></header>`,
       `<a href="/sv/">${picture}</a>`,
+      `<a href="/?lang=sv#top">${picture}</a>`,
     ]) {
       expect(logos(html), html).toEqual([
         {
@@ -473,6 +494,9 @@ describe('logos', () => {
       '<img src="/logo.png">',
       '<a href="/about"><img src="/logo.png"></a>',
       '<a href="#top"><img src="/logo.png"></a>',
+      '<a href="/#services"><img src="/van.jpg"></a>',
+      '<a href="/?p=12"><img src="/van.jpg"></a>',
+      '<a href="/om"><img src="/team.jpg"></a><a href="/om/"><img src="/team.jpg"></a>',
       '<a href="https://other.example/"><img src="/logo.png"></a>',
       '<article><header><img src="/logo.png"></header></article>',
       '<header><img src="/a.png"><img src="/b.png"></header>',
@@ -664,6 +688,8 @@ describe('hostile input', () => {
   const sheets: [string, (length: number) => string][] = [
     ['escaped line ends', (n) => to(n, '"\\\n')],
     ['open strings', (n) => to(n, '"\n')],
+    ['broken addresses', (n) => to(n, 'url(\u0001)')],
+    ['addresses with a quote', (n) => to(n, "url(a')\"x'\n")],
     ['open blocks', (n) => to(n, '{')],
     ['open comments', (n) => to(n, '/*')],
     ['variables', (n) => to(n, 'var(--a)')],
@@ -689,6 +715,11 @@ describe('hostile input', () => {
     ['open elements with a class', (n) => to(n, '<div class="a b c">')],
     ['closed elements with a class', (n) => to(n, '<div class="a b c"></div>')],
     ['one attribute', inside('<header class="', 'a ', '"><img src="/logo.png"></header>')],
+    [
+      'names of others with a line break',
+      (n) => to(n, `<b id="certifi${'_'.repeat(4_000)}\n"></b>`),
+    ],
+    ['many classes', (n) => to(n, `<b class="${'a '.repeat(2_040)}"></b>`)],
     ['one style', inside('<header style="', 'a:b;', '"></header>')],
     ['a blank text alternative', inside('<header><img src="/logo.png" alt="', ' ', '"></header>')],
     ['a srcset', (n) => `<header><img alt="logo" srcset="${entries(n)}"></header>`],

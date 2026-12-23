@@ -45,8 +45,8 @@ const PLACEHOLDER =
   /^(?:.{0,40}[_.-])?(?:placeholder|blank|spacer|lazy(?:load)?|loading|loader|pixel|transparent|1x1|empty)(?:[_.-].{0,40})?$/i;
 const EMPTY_FILE = /^(?:blank|spacer|pixel|transparent|1x1|empty)\.(?:gif|png)$/i;
 
-/** `logo` in a name, not in "catalogo", "dialogo", "blogotheque", "logout" or "logoped". */
-const LOGO = /(?<!cat[aá]|di[aá]|an[aá]|b)logo(?!ut|n(?![a-z])|ped|p[aä]d)/i;
+/** `logo` in a name ("weblogo", "MontanaLogo"), not in "catalogo", "dialogo", "blogotheque", "logout" or "logoped". */
+const LOGO = /(?<!(?<![a-z])(?:cat[aá]|di[aá]|an[aá]|b))logo(?!ut|n(?![a-z])|ped|p[aä]d)/i;
 /** Marks of others by name: ways to pay, networks, certificates. */
 const MARKS =
   /(?<![a-z])(?:visa|master-?card|maestro|amex|american[ _-]?express|klarna|swish|pay-?pal|apple[ _-]?pay|google[ _-]?pay|vipps|mobile-?pay|bank-?id|trustly|bancontact|trustpilot|facebook|instagram|linkedin|twitter|youtube|tiktok|whatsapp|pinterest|iso[ _-]?\d{4,5})(?![a-z])/gi;

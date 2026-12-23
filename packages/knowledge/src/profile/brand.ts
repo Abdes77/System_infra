@@ -8,8 +8,9 @@
 //   style sheets  MAX_STYLE_SHEETS 3 linked ones; MAX_BRAND_CSS 524,288 characters for linked
 //                 sheets, `<style>` and `style` attributes together, in that order; 500 `<style>`,
 //                 2,000 `style` attributes; 50,000 selectors, a rule's 10,000 characters long; a
-//                 sheet with which the lines that hold an open string or end on a backslash
-//                 become more than 20,000 is left out
+//                 sheet with which the lines that hold an open string or end on a backslash, and
+//                 the quotes, brackets and control characters in a `url()` without
+//                 quotes, become more than 20,000 is left out
 //   colours       a value of 1,000 tokens; a variable followed 5 steps; 200 tokens for one `rgb()`
 //                 or `hsl()`; the 256 heaviest compared; 8 given
 //   pictures      2,000 looked at; 40 given by `picturesOf`; an address of 2,048 characters; 300

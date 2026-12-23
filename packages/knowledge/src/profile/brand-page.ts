@@ -79,9 +79,12 @@ const INERT = new Set([
 ]);
 const CONTENT = new Set(['article', 'aside', 'main', 'blockquote', 'footer', 'dialog']);
 const CONSENT = /cookie|consent/;
-/** A word a class starts with when a list shows the marks of others. */
+/**
+ * A word a class starts with when a list shows the marks of others. It ends at the first sign after
+ * the word: read on to the end, an `id` with a line break took the square of its length.
+ */
 const OTHERS_CLASS =
-  /^(?:our-|vara-)?(?:partners?|clients?|customers?|kunder|kundlogo\w*|sponsors?|certifi\w*|certs?|payments?|betal\w*|trust-?badges?|suppliers?|social)(?:[-_].*)?$/;
+  /^(?:our-|vara-)?(?:partners?|clients?|customers?|kunder|kundlogo\w*|sponsors?|certifi\w*|certs?|payments?|betal\w*|trust-?badges?|suppliers?|social)(?:[-_]|$)/;
 
 /**
  * The three signs of an element nobody sees. The rule of `../html.ts` is private to it and knows
@@ -121,14 +124,24 @@ export function absolute(raw: string | undefined, base: string): string | null {
   return address.length > MAX_ADDRESS ? null : address;
 }
 
+/** The start page in a language (`/sv/`); `/om` is the page "about us" in Swedish, Danish and Norwegian. */
+const HOME_PATH = /^\/(?!om\/?$)(?:[a-z]{2}(?:-[a-z]{2})?\/?)?(?:index\.\w{1,5})?$/i;
+/** What may follow the start page's address: `/?p=12` is another page, `/?lang=sv` is not. */
+const HOME_QUERY = /^(?:lang|language|locale|hl|utm_\w{1,20})$/i;
+/** A place further down the page (`/#services`), not its top. */
+const PLACE = /#(?!(?:\/|top|home|start)?$)/i;
+
 /** True when a link leads to the start page of the site (`/`, `/index.html`, `/sv/`). */
 export function leadsHome(link: HomeLink, base: string, pageUrl: string): boolean {
   if (link.isHome === null) {
     const address = absolute(link.href, base);
-    link.isHome =
-      address !== null &&
-      sameSite(address, pageUrl) &&
-      /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?(?:index\.\w{1,5})?$/i.test(new URL(address).pathname);
+    if (address === null || !sameSite(address, pageUrl) || PLACE.test(link.href.trim())) {
+      link.isHome = false;
+    } else {
+      const { pathname, searchParams } = new URL(address);
+      link.isHome =
+        HOME_PATH.test(pathname) && [...searchParams.keys()].every((key) => HOME_QUERY.test(key));
+    }
   }
   return link.isHome;
 }
