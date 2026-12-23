@@ -242,3 +242,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-22 23:46 UTC: job migrate: TS7A and TS6B contradict each other in ci-workflow.mjs (found by TS7C). Settled: TS7A as it is; TS6BS08 makes `standby:migrate --all` the job's command, refused when a standby and registry rows both exist; TS7C replaces it later.
 - 2026-12-22 23:45 UTC: TS10S: 3 of 8 steps done early, waits for TS10A in main (tell it). It adds platform migration 3310 (staff permissions).
 - 2026-12-22 23:59 UTC: TS10A merged main (58,199 tests passed); Fable reviews: permissions approved, database part one MUST (an open transaction of one tenant can stall the migrations phase for all), repaired in TS10AS17 and S18. TS10A-F1 (print.preview names hidden field ids, main's design) stays a finding; TS10A-F3 given to TS10B as a MUST.
+- 2026-12-23 00:12 UTC: TS10B planned (35 steps, 6 early); restore_swap gap (storage_state) confirmed and given to its step 08.
