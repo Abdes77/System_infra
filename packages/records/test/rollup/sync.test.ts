@@ -29,7 +29,6 @@ import {
   type PassPosition,
   purgeBatch,
   type RebuildReason,
-  readPass,
   rebuildReasonOf,
   rebuildRollups,
   type StoredRollup,
@@ -42,6 +41,7 @@ import { systemPolicy } from '../../src/system.ts';
 import { drainRules, ruleSchema, typeIn } from '../links/delete-rules-fixture.ts';
 import {
   ACTOR,
+  announce,
   buildAll,
   buildOnce,
   byId,
@@ -50,10 +50,12 @@ import {
   faults,
   idOf,
   inChange,
+  passOf,
   putRecords,
   record,
   rollupOf,
   rowsOf,
+  runPass,
   SOUND,
   STORAGES,
   sampleType,
@@ -91,22 +93,6 @@ const mixed = (count: number): TestRecord[] =>
 
 const storeOf = (db: TenantDb, schema: SchemaView): RecordStore =>
   createRecordStore({ db, schema, policy: systemPolicy(), actor: ACTOR });
-
-const passOf = (db: TenantDb): Promise<Pass> => db.read((tx) => readPass(tx));
-
-/** One whole pass over a rollup, a change per batch, as the upkeep job does; what was applied. */
-async function runPass(db: TenantDb, id: string, type: RecordTypeDef): Promise<number> {
-  const pass = await passOf(db);
-  let applied = 0;
-  let after: PassPosition | null = null;
-  do {
-    const from: PassPosition | null = after;
-    const batch = await underLock(db, id, (tx, r) => syncBatch(tx, r, type, pass, from));
-    applied += batch.applied;
-    after = batch.next;
-  } while (after !== null);
-  return applied;
-}
 
 /** The rows a build of the rollup's definition from the present records gives. */
 async function fresh(db: TenantDb, id: string, type: RecordTypeDef): Promise<TotalsRow[]> {
@@ -176,26 +162,6 @@ async function memberSlices(
   } while (checkAfter !== null);
   return out;
 }
-
-/** One change-log row per id, all in one transaction, as a bulk write leaves them. */
-const announce = (db: TenantDb, type: RecordTypeDef, ids: readonly string[]) =>
-  commitChange(db, {
-    actor: ACTOR,
-    action: 'test.rollup',
-    object: { kind: 'test', id: newId() },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      const [row] = await tx.query<{ x: string }>('select pg_current_xact_id()::text as x');
-      return BigInt(row?.x ?? 'none');
-    },
-    audit: () => ({}),
-    events: () =>
-      ids.map((id) => ({
-        topic: 'record.updated',
-        payload: { typeId: type.id, id, version: 2 },
-      })),
-  });
 
 const spoil = (db: TenantDb, id: string, sql: string, params: unknown[] = []) =>
   inChange(db, (tx) => tx.query(sql, [tx.tenantId, id, ...params]));

@@ -13,8 +13,12 @@ import {
   buildBatch,
   insertRollup,
   lockTotals,
+  type Pass,
+  type PassPosition,
+  readPass,
   type StoredRollup,
   storedRollups,
+  syncBatch,
 } from '../../src/store/rollup/index.ts';
 import { byId, idOf } from '../totals/support.ts';
 
@@ -70,6 +74,8 @@ export interface TestRecord {
   version?: number;
   deleted?: boolean;
   createdAt?: string;
+  /** Other columns of the record, by name (`owner_id`). */
+  system?: Record<string, unknown>;
 }
 
 export const record = (values: Record<string, unknown>, more: Partial<TestRecord> = {}) =>
@@ -102,6 +108,7 @@ export async function putRecords(
       deleted_at: r.deleted ? '2026-02-02T00:00:00.000Z' : null,
       ...(type.storage === 'json' ? { data: json } : { extra: json }),
       ...columns,
+      ...r.system,
     };
   });
   const names = [...new Set(rows.flatMap((r) => Object.keys(r)))].map((n) => `"${n}"`).join(', ');
@@ -196,6 +203,44 @@ export const watchingJit = (tx: TenantWriteTx, compiled: boolean[]): TenantWrite
     return tx.query(text, params);
   },
 });
+
+// ---------- upkeep ----------
+
+export const passOf = (db: TenantDb): Promise<Pass> => db.read((tx) => readPass(tx));
+
+/** One whole pass over a rollup, a change per batch, as the upkeep job does; what was applied. */
+export async function runPass(db: TenantDb, id: string, type: RecordTypeDef): Promise<number> {
+  const pass = await passOf(db);
+  let applied = 0;
+  let after: PassPosition | null = null;
+  do {
+    const from: PassPosition | null = after;
+    const batch = await underLock(db, id, (tx, r) => syncBatch(tx, r, type, pass, from));
+    applied += batch.applied;
+    after = batch.next;
+  } while (after !== null);
+  return applied;
+}
+
+/** One change-log row per id, all in one transaction, as a bulk write leaves them. */
+export const announce = (db: TenantDb, type: RecordTypeDef, ids: readonly string[]) =>
+  commitChange(db, {
+    actor: ACTOR,
+    action: 'test.rollup',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const [row] = await tx.query<{ x: string }>('select pg_current_xact_id()::text as x');
+      return BigInt(row?.x ?? 'none');
+    },
+    audit: () => ({}),
+    events: () =>
+      ids.map((id) => ({
+        topic: 'record.updated',
+        payload: { typeId: type.id, id, version: 2 },
+      })),
+  });
 
 // ---------- what is stored ----------
 

@@ -4,7 +4,7 @@
 // is stored, every field is visible and the rollup can be relied on; computed live, unchanged, in
 // every other case. A save, a rule and a formula never read a stored total. On the real database and
 // on both storage settings (`pnpm test:legacy` runs the legacy layout).
-import { bumpFeedEpoch, type TenantDb, type TenantReadTx, ValidationError } from '@erp/db';
+import { bumpFeedEpoch, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as formulaServer from '../../src/formula/server.ts';
@@ -14,13 +14,10 @@ import {
   type AccessRule,
   createRecordStore,
   createTotalsMemory,
-  type ExprNode,
   type FieldDef,
   ForbiddenError,
   NotFoundError,
   QueryLimitError,
-  type RecordStore,
-  type RecordStoreDeps,
   type RecordTypeDef,
   resetGuardLimits,
   type SchemaView,
@@ -36,15 +33,32 @@ import { computeJobValues } from '../../src/store/computed.ts';
 import { type StoreContext, tableOf } from '../../src/store/get.ts';
 import { rollupsOf } from '../../src/store/rollup/directory.ts';
 import * as maintenance from '../../src/store/rollup/index.ts';
-import {
-  type PassPosition,
-  readPass,
-  setRollupState,
-  syncBatch,
-} from '../../src/store/rollup/index.ts';
+import { setRollupState } from '../../src/store/rollup/index.ts';
 import { totals } from '../../src/store/totals.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { contextOf, recordingDb, textQueries, textsOf } from '../totals/support.ts';
+import {
+  A,
+  ALLOW,
+  aroundStored,
+  B,
+  both,
+  COUNT,
+  cond,
+  countOf,
+  type Deps,
+  eq,
+  lines,
+  OWN,
+  op,
+  policyFor,
+  type Query,
+  refusalOf,
+  served,
+  storeOf,
+  wentLive,
+  when,
+} from './store-support.ts';
 import {
   buildAll,
   byId,
@@ -54,17 +68,16 @@ import {
   putRecords,
   record,
   rollupOf,
+  runPass,
   STORAGES,
   type Storage,
   sampleType,
   startRollup,
   type TestRecord,
   testTenants,
-  underLock,
 } from './support.ts';
 
 const tenantDb = testTenants();
-const [A, B] = [newId(), newId()];
 const eur = (amount: number) => ({ amount, currency: 'EUR' });
 
 // ---------- types ----------
@@ -100,94 +113,6 @@ function withFormulas(type: RecordTypeDef, checks: string[] = []): RecordTypeDef
     fields: [...type.fields, ...added],
     rules: checks.map((check) => ({ id: newId(), check, message: { en: 'refused' } })),
   };
-}
-
-// ---------- policies, queries ----------
-
-const ALLOW: AccessRule = { allow: true };
-const when = (root: unknown): AccessRule => ({
-  allow: true,
-  when: { v: 1, root: root as ExprNode },
-});
-const op = (name: string, field: string, right: unknown) => ({ op: name, left: { field }, right });
-const eq = (field: string, value: unknown) => op('eq', field, { value });
-const OWN = op('eq', 'ownerId', { var: 'user.id' });
-const cond = (root: unknown) => ({ v: 1, root }) as TotalsQuery['filter'];
-
-const policyFor = (type: RecordTypeDef, over: Partial<TypePolicy> = {}): AccessPolicy => ({
-  types: {
-    [type.id]: {
-      read: ALLOW,
-      create: ALLOW,
-      update: ALLOW,
-      delete: ALLOW,
-      hidden: [],
-      readonly: [],
-      ...over,
-    },
-  },
-});
-
-type Query = Omit<TotalsQuery, 'typeId'>;
-type Deps = Partial<Omit<RecordStoreDeps, 'actor'>> & { user?: string | null };
-
-function storeOf(db: TenantDb, type: RecordTypeDef, deps: Deps = {}): RecordStore {
-  const { user = A, ...rest } = deps;
-  return createRecordStore({
-    db,
-    schema: { types: [type] },
-    policy: systemPolicy(),
-    actor: { userId: user, staffId: null, requestId: 'test.store-answer' },
-    ...rest,
-  });
-}
-
-/** What a caller gets with stored totals and without, in that order. */
-async function both(
-  db: TenantDb,
-  type: RecordTypeDef,
-  q: Query,
-  deps: Deps = {},
-  options?: TotalsOptions,
-): Promise<[TotalsResult, TotalsResult]> {
-  const query = { typeId: type.id, ...q };
-  const stored = await storeOf(db, type, { ...deps, rollups: true }).totals(query, options);
-  const live = await storeOf(db, type, deps).totals(query, options);
-  expect(live).not.toHaveProperty('computedAt');
-  expect(live).not.toHaveProperty('advice');
-  return [stored, live];
-}
-
-/** The answer from stored totals, which must be the caller's own live answer. */
-async function served(...args: Parameters<typeof both>): Promise<TotalsResult> {
-  const [{ computedAt, ...stored }, live] = await both(...args);
-  expect(computedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
-  expect(stored).toEqual(live);
-  return live;
-}
-
-/** The answer computed live although a rollup exists. */
-async function wentLive(...args: Parameters<typeof both>): Promise<TotalsResult> {
-  const [stored, live] = await both(...args);
-  expect(stored).toEqual(live);
-  return live;
-}
-
-const COUNT: Query = { measures: [{ fn: 'count' }] };
-/** The groups as `[key, ...values]`. */
-const lines = (r: TotalsResult) => r.groups.map((g) => [g.key, ...g.values]);
-const countOf = (r: TotalsResult) => r.groups[0]?.values[0];
-
-/** The error `run` rejects with, as plain data. */
-async function refusalOf(run: () => Promise<unknown>): Promise<unknown> {
-  try {
-    await run();
-  } catch (e) {
-    if (e instanceof ValidationError) return { name: e.name, message: e.message, issues: e.issues };
-    if (e instanceof Error) return { name: e.name, message: e.message };
-    throw e;
-  }
-  return 'no error was thrown';
 }
 
 // ---------- rollups ----------
@@ -249,16 +174,6 @@ const set = (db: TenantDb, id: string, sql: string) =>
     ),
   );
 
-/** One pass over the change log, as the upkeep job does. */
-async function runPass(db: TenantDb, id: string, type: RecordTypeDef): Promise<void> {
-  const pass = await db.read((tx) => readPass(tx));
-  let after: PassPosition | null = null;
-  do {
-    const from: PassPosition | null = after;
-    after = (await underLock(db, id, (tx, r) => syncBatch(tx, r, type, pass, from))).next;
-  } while (after !== null);
-}
-
 const pendingOf = async (db: TenantDb, type: RecordTypeDef) =>
   (await db.read((tx) => rollupsOf(tx, type.id))).rollups[0]?.pending;
 
@@ -284,25 +199,6 @@ const setLiveCount = (db: TenantDb, type: RecordTypeDef, n: number) =>
       [tx.tenantId, type.id, n],
     ),
   );
-
-/** `db` whose statements over the stored rows go through `around`. */
-const aroundStored = (
-  db: TenantDb,
-  around: (tx: TenantReadTx, run: () => Promise<unknown>) => Promise<unknown>,
-): TenantDb => ({
-  ...db,
-  tenantId: db.tenantId,
-  read: (fn) =>
-    db.read((tx) =>
-      fn({
-        ...tx,
-        query: ((text: string, params?: unknown[]) => {
-          const run = () => tx.query(text, params);
-          return text.includes('tenant.totals_rollup_rows') ? around(tx, run) : run();
-        }) as TenantReadTx['query'],
-      } as TenantReadTx),
-    ),
-});
 
 const RECORDS = () => [
   record({ choice: 'todo', text: 'a', number: 1, money: eur(10), date: '2026-01-02' }),
