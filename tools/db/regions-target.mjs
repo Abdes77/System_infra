@@ -29,6 +29,8 @@ const TARGET = 'regions';
 const NA_DATABASE = 'erp_reg_na';
 /** The roles whose URL of a regional database is sealed; `erp_dispatch` gets its own by name. */
 const SEALED_ROLES = ['client', 'admin', 'migrator'];
+/** The maintenance database of every PostgreSQL server: where two runs wait for each other. */
+const LOCK_DATABASE = 'postgres';
 /** SQLSTATE invalid_catalog_name: the database does not exist. */
 const NO_SUCH_DATABASE = '3D000';
 
@@ -119,6 +121,28 @@ export function regionsTargetEnv(region) {
   return regionVars(region, targetNames(), LOCAL_DATABASE_SECRET_KEYS);
 }
 
+/** Migrates the three databases, registers `na1` and opens `na`; one run at a time. */
+async function prepareTarget(vars, keys, log) {
+  try {
+    // One run for the three databases; each tenant database gets its own id. The registry is in the
+    // platform database, so `na1` is registered after it.
+    await migrate({
+      env: { ...vars, MIGRATOR_TENANT_DATABASE_URL_NA1: localUrl('migrator', NA_DATABASE) },
+      log,
+    });
+  } catch (error) {
+    if (error?.code !== NO_SUCH_DATABASE) throw error;
+    throw new DbEnvError(`a database of target ${TARGET} does not exist; run pnpm db:setup`);
+  }
+  const sql = connect(loadDbEnv('migrator', vars).platformUrl);
+  try {
+    await registerRegionDatabase(sql, { id: 'na1', region: 'na', name: NA_DATABASE, vars, keys });
+    await openRegion(sql, 'na');
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 /**
  * Brings the local target `regions` to the state a stack starts from: every database migrated,
  * `na1` registered with its sealed credentials, active and accepting, and region `na` open in this
@@ -140,26 +164,14 @@ export async function ensureRegionsTarget({
   }
   const vars = localDbEnv(TARGET);
   const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: LOCAL_DATABASE_SECRET_KEYS });
+  // Two runs at once: the second waits, then finds the work done. It waits in a database no
+  // migration touches: a session waiting for a lock in one that is being migrated deadlocks with
+  // `create index concurrently` there, which waits for every older snapshot of its database.
+  const guard = connect(localUrl('migrator', LOCK_DATABASE));
   try {
-    // One run for the three databases; each tenant database gets its own id. The registry is in the
-    // platform database, so `na1` is registered after it.
-    await migrate({
-      env: { ...vars, MIGRATOR_TENANT_DATABASE_URL_NA1: localUrl('migrator', NA_DATABASE) },
-      log,
-    });
-  } catch (error) {
-    if (error?.code !== NO_SUCH_DATABASE) throw error;
-    throw new DbEnvError(`a database of target ${TARGET} does not exist; run pnpm db:setup`);
-  }
-  const sql = connect(loadDbEnv('migrator', vars).platformUrl);
-  try {
-    // Two runs at once: the second waits, then finds the row.
-    await withAdvisoryLock(sql, 'erp:regions-target', async () => {
-      await registerRegionDatabase(sql, { id: 'na1', region: 'na', name: NA_DATABASE, vars, keys });
-      await openRegion(sql, 'na');
-    });
+    await withAdvisoryLock(guard, 'erp:regions-target', () => prepareTarget(vars, keys, log));
   } finally {
-    await sql.end({ timeout: 5 });
+    await guard.end({ timeout: 5 });
   }
   log('regions-target: ok, main (eu) and na1 (na) are migrated, active and accepting');
 }

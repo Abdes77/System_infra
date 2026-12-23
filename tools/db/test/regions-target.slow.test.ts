@@ -139,6 +139,24 @@ describe('the local target regions', () => {
   );
 
   it(
+    'two first runs at once: the second waits for the first and finds the work done',
+    async () => {
+      recreate();
+      const said: string[][] = [[], []];
+      // Settled, not all: a run that failed must not leave the other one at work behind this case.
+      const ended = await Promise.allSettled(
+        said.map((own) => ensureRegionsTarget({ log: (line: string) => void own.push(line) })),
+      );
+      expect(ended.filter((run) => run.status === 'rejected')).toEqual([]);
+      const applied = said.map((own) => own.find((line) => line.startsWith('migrate: ok')));
+      expect(applied.filter((line) => line === 'migrate: ok, 0 file(s) applied')).toHaveLength(1);
+      expect(registry()).toEqual(READY);
+      await expectMigrated();
+    },
+    RUN_MS,
+  );
+
+  it(
     'a second run, as the command, applies nothing and puts a closed na1 and na back',
     async () => {
       psql(
