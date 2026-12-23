@@ -164,6 +164,13 @@ export type DropCode =
   | 'short_year'
   | 'value_not_shown'
   | 'unknown_option'
+  /** A type that is no target, whether it is nonsense or hidden. */
+  | 'unknown_type'
+  /** Neither a type nor a new one, or both. */
+  | 'type_unclear'
+  | 'new_type_not_allowed'
+  /** The table has a type already. */
+  | 'type_settled'
   /** No such table with records of the field's type, or no column there that has every value. */
   | 'bad_reference'
   | 'reference_cycle'
@@ -964,7 +971,7 @@ function referenceTo(
  * A new field named after its column. Its key is free in the type and the object; an object of the
  * same type shares it only when type and label are equal too.
  */
-function newFieldFor(
+export function newFieldFor(
   type: FieldType,
   { name, position }: Column,
   object: PlanObject,
