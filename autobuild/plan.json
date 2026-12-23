@@ -1678,6 +1678,138 @@
       "skip_verify": true
     },
     {
+      "id": "TIMPS1S06e",
+      "title": "Two tables of one name are not one table",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Corrects a design fault (Q40.106): rows could be replaced without a word. Decided by the chain session on 23 December 2026.",
+      "depends_on": [
+        "TIMPS1S06d"
+      ],
+      "covers": [
+        "Q40.106"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S06e",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S06e \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/stage.test.ts packages/server/test/intake/collect.test.ts packages/server/test/intake/collect-job.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/collect.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 11",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/api-contract packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S06e \"For the screens:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qE '^- TIMPS1S06e:.*Q40\\.106' docs/DECISIONS.md",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TIMPS1S07",
       "title": "Targets, and checking and saving a plan",
       "milestone": "M6",
@@ -1687,7 +1819,8 @@
       "why": "NEEDS THE PACKAGES. Permissions: hidden fields and types may not be learnt from targets or issues.",
       "depends_on": [
         "TIMPS1S04",
-        "TIMPS1S06b"
+        "TIMPS1S06b",
+        "TIMPS1S06e"
       ],
       "covers": [
         "Q40.107"
@@ -2075,7 +2208,8 @@
         "TIMPS1S08",
         "TIMPS1S09a",
         "TIMPS1S10a",
-        "TIMPS1S10b"
+        "TIMPS1S10b",
+        "TIMPS1S06e"
       ],
       "covers": [
         "Q40.111",
