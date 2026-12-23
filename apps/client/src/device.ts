@@ -30,14 +30,23 @@ import {
   keepsProfile,
   loadBootOffline,
   pageIdOf,
+  refusesUser,
   wipeAllDeviceCopies,
   wipeOnRefusal,
 } from '@erp/runtime';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
-import { api, brandingQuery, configQuery, meQuery, onAppEvent, queryClient } from './api';
+import {
+  api,
+  brandingQuery,
+  configQuery,
+  emitAppEvent,
+  meQuery,
+  onAppEvent,
+  queryClient,
+} from './api';
 import { isAppHost } from './host';
-import { profileOf, showOffline } from './offline-view';
+import { offlineView, profileOf, showOffline } from './offline-view';
 
 /** The feature without which nothing is kept on the device. */
 const DEVICE_FEATURE = 'device.copy';
@@ -88,31 +97,43 @@ function setBoot(boot: DeviceBoot): void {
  * Lets the current boot go: nothing more is written, its profile is wiped and the shell hands
  * the runtime no boot any more. With `again`, the background start waits for the next `me` that
  * allows a copy (another sign-in, the feature back).
+ *
+ * With `refused` the server refused the user (`refusesUser`). Offline use ends in this page first, so
+ * that nothing under way writes after the wipe; then the working sets and every `wrap` go
+ * (docs/design/part-21.md 2.16): `offline.check` is refused the same way, so no answer about the
+ * grant would ever take them away. The profile goes last. False, and it stays, when that wipe
+ * failed: the next start asks for it again.
  */
-async function releaseBoot(again: boolean): Promise<void> {
+async function releaseBoot(again: boolean, refused = false): Promise<boolean> {
   const boot = current;
   current = null;
   stopApp?.();
   stopApp = null;
   for (const listener of listeners) listener();
   if (again && appClient) followWithoutCopy(appClient, false);
+  if (refused) {
+    emitAppEvent('user-refused');
+    try {
+      await offlineView().ending?.ended;
+      await wipeOnRefusal();
+    } catch {
+      return false;
+    }
+  }
   if (boot) await boot.wipe().catch(() => undefined);
+  return true;
 }
 
 /**
  * `memory`, or a refusal, while the app is open: every profile goes and nothing is written. With
- * `refused` (the server refused `device.open`: the user is no member any more, the tenant is closed)
- * the working sets and every `wrap` go too (docs/design/part-21.md 2.16): `offline.check` is refused
- * the same way, so no answer about the grant would ever take them away. After `memory` that answer
- * comes (`not_eligible`), and the binding applies it.
+ * `refused` offline use goes too (`releaseBoot`). After any other answer `offline.check` still tells
+ * what becomes of it (`not_eligible` after `memory`), and the binding applies that.
  */
 async function stopCopy(refused = false): Promise<void> {
   stopped += 1;
   stopBackground?.();
   stopBackground = null;
-  await releaseBoot(false);
-  await wipeAllDeviceCopies().catch(() => undefined);
-  if (refused) await wipeOnRefusal().catch(() => undefined);
+  if (await releaseBoot(false, refused)) await wipeAllDeviceCopies().catch(() => undefined);
 }
 
 // Signed out, or a session the server refused: the boot belongs to that session (api.ts wipes
@@ -169,7 +190,7 @@ export async function recheckDeviceMode(): Promise<void> {
       if (key && me && storeId === boot.answer.storeId) void followOffline(boot, { me, key });
       return;
     }
-    await stopCopy('error' in outcome);
+    await stopCopy('error' in outcome && refusesUser(outcome.error));
   } finally {
     rechecking = false;
   }
@@ -313,9 +334,9 @@ async function followOffline(
         seeded = [];
         void followOffline(next, next.answer);
       },
-      letGo(memory) {
+      async letGo(memory, refused) {
         seeded = [];
-        return memory ? stopCopy() : releaseBoot(true);
+        await (memory ? stopCopy() : releaseBoot(true, refused));
       },
       client,
     });

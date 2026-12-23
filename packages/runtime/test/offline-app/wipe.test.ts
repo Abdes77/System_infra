@@ -32,6 +32,7 @@ import {
   type WorkingSets,
   windowOpen,
   wipeOnPermissions,
+  wipeOnRefusal,
   wipeOnSignOut,
   wipeOnUnauthenticated,
   wipeOtherProfiles,
@@ -95,7 +96,9 @@ async function pass(ms: number): Promise<void> {
 
 // ---------- the server ----------
 
-const apiError = (code: string, status: number) => Object.assign(new Error(code), { code, status });
+/** An answer of the API client; `defined` as our server's own refusals carry it. */
+const apiError = (code: string, status: number, defined = true) =>
+  Object.assign(new Error(code), { code, status, defined });
 
 function row(n: number): RecordRow {
   return {
@@ -861,12 +864,13 @@ describe('a new DEVICE_FORMAT', () => {
 });
 
 describe('device.open refused by the server', () => {
-  // The user is no member any more (`FORBIDDEN` on every procedure), or the tenant is closed
-  // (`NOT_FOUND`): T13A wipes its copy, `offline.check` and `me.get` are refused as well, so no
+  // The user is no member any more (`FORBIDDEN` on every procedure), the tenant is closed
+  // (`NOT_FOUND`) or asks for a second factor first (`SIGNIN_REQUIRED`): T13A wipes its copy, `offline.check` and `me.get` are refused as well, so no
   // answer about the grant ever comes. What the copy opened with goes with it (T21CSECURITY review).
   it.each<[string, number]>([
     ['FORBIDDEN', 403],
     ['NOT_FOUND', 404],
+    ['SIGNIN_REQUIRED', 403],
   ])(
     '%s: the working sets and the wrap go with the copy; the queue and the grant stay',
     async (code, status) => {
@@ -888,10 +892,31 @@ describe('device.open refused by the server', () => {
     },
   );
 
+  // T13A's rule wipes its copy, a cache; the server said nothing against the user, whose grant is
+  // still active (T21CREPAIR1 review, F1).
+  it.each([
+    ['REFRESH_REQUIRED: the build is too old', apiError('REFRESH_REQUIRED', 409)],
+    ['VALIDATION: the index is too large', apiError('VALIDATION', 422)],
+    // The API client names an answer that is not our server's by its status.
+    ['a 403 page of something in between', apiError('FORBIDDEN', 403, false)],
+    ['a 404 page of something in between', apiError('NOT_FOUND', 404, false)],
+    ['a 408 page of something in between', apiError('TIMEOUT', 408, false)],
+  ])('%s: the copy goes, the working sets and the wrap stay', async (_name, error) => {
+    await seed(A);
+    const open = async () => {
+      throw error;
+    };
+    expect(await bootDevice({ open })).toBeNull();
+    expect(await held()).toEqual({ ...FULL, copy: 0 });
+  });
+
   it.each([
     ['a network error', new TypeError('Failed to fetch')],
     ['a 503 answer', apiError('SERVICE_UNAVAILABLE', 503)],
-    ['TENANT_LOCKED', apiError('TENANT_LOCKED', 403)],
+    ['RATE_LIMITED', apiError('RATE_LIMITED', 429)],
+    ['TENANT_BUSY', apiError('TENANT_BUSY', 429)],
+    ['a 429 page of something in between', apiError('TOO_MANY_REQUESTS', 429, false)],
+    ['TENANT_LOCKED', apiError('TENANT_LOCKED', 402)],
   ])('%s is no refusal: everything stays', async (_name, error) => {
     await seed(A);
     const open = async () => {
@@ -899,6 +924,67 @@ describe('device.open refused by the server', () => {
     };
     expect(await bootDevice({ open })).toBeNull();
     expect(await held()).toEqual(FULL);
+  });
+
+  it('a time-out is no refusal: everything stays', async () => {
+    await seed(A);
+    let ended = false;
+    const boot = bootDevice({ open: () => new Promise(() => {}), timeoutMs: 1_000 });
+    void boot.then(() => {
+      ended = true;
+    });
+    await idle();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await until(() => ended, 'the start ended');
+    expect(await boot).toBeNull();
+    expect(await held()).toEqual(FULL);
+  });
+
+  it('interrupted after its first transaction, the wipe is found again at the next start', async () => {
+    await seed(A);
+    const open = vi.fn(async () => {
+      throw apiError('FORBIDDEN', 403);
+    });
+    // The page is closed: no later transaction, and no last resort.
+    const real = IDBDatabase.prototype.transaction;
+    let wipes = 0;
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+      this: IDBDatabase,
+      ...args: Parameters<typeof real>
+    ) {
+      if (args[1] === 'readwrite' && ++wipes > 1) throw new DOMException('no', 'AbortError');
+      return real.apply(this, args);
+    });
+    vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation(() => {
+      throw new DOMException('no', 'UnknownError');
+    });
+    expect(await bootDevice({ open })).toBeNull();
+    vi.restoreAllMocks();
+    // What opens without the server went first; the profile row makes the next start ask again.
+    expect(await held()).toEqual({ ...WAITING, copy: FULL.copy });
+    open.mockClear();
+    open.mockRejectedValue(apiError('FORBIDDEN', 403));
+    expect(await bootDevice({ open })).toBeNull();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(await held()).toEqual(WAITING);
+  });
+
+  it('for every profile of the address: each keeps its queue and its grant, nothing else', async () => {
+    await seed(A);
+    await seed(B);
+    await wipeOnRefusal();
+    for (const [name, who] of [
+      [NAME, A],
+      [OTHER, B],
+    ] as const) {
+      // T13A's copies are its own rule's.
+      expect(await held(name)).toEqual({ ...WAITING, copy: 2 });
+      const grant = await loadGrant(name);
+      expect(grant?.deviceId).toBe(`dev-${who.userId}`);
+      const key = grant?.key as CryptoKey;
+      const items = await idbQueueStorage({ profile: name, key }).load();
+      expect(items.map((item) => item.recordId)).toEqual(['new-1', 'new-2']);
+    }
   });
 });
 

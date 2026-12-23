@@ -39,6 +39,7 @@ import {
   loadOfflineUse,
   type OfflineBinding,
   type OfflineGrant,
+  refusesUser,
   wipeOtherProfiles,
 } from '@erp/runtime';
 import type { QueryClient } from '@tanstack/react-query';
@@ -136,8 +137,11 @@ export interface OfflineStart {
   hasBoot(): boolean;
   /** Puts `next` in the place of the start's boot, seeded as any boot is. */
   take(next: DeviceBoot): void;
-  /** Lets the boot go and wipes its copy; with `memory` (the tenant's mode) writing stops too. */
-  letGo(memory: boolean): Promise<void>;
+  /**
+   * Lets the boot go and wipes its copy; with `memory` (the tenant's mode) writing stops too, with
+   * `refused` (`refusesUser`) the working sets and every `wrap` go first.
+   */
+  letGo(memory: boolean, refused: boolean): Promise<void>;
   /** The app's query client, which the start seeded. */
   client: QueryClient;
 }
@@ -154,10 +158,13 @@ function readAgain(client: QueryClient, me: { locked?: boolean } | undefined): v
  * The server spoke against the copy (its answer, when it gave one), or there is no copy any more:
  * nothing of it stays on screen.
  */
-async function refused(start: OfflineStart, answer: DeviceOpenAnswer | undefined): Promise<void> {
+async function refused(
+  start: OfflineStart,
+  { answer, error }: { answer?: DeviceOpenAnswer; error?: unknown },
+): Promise<void> {
   const { client } = start;
   const { queryKey } = meQuery();
-  await start.letGo(answer?.mode === 'memory');
+  await start.letGo(answer?.mode === 'memory', refusesUser(error));
   if (answer) client.setQueryData<unknown>(queryKey, answer.me);
   else void client.invalidateQueries({ queryKey, exact: true });
   readAgain(client, answer?.me);
@@ -185,6 +192,12 @@ async function openAgain(start: OfflineStart): Promise<boolean> {
         return heard.answer;
       } catch (error) {
         heard.error = error;
+        // `bootDevice` wipes on this error: what still runs ends first (of this start, not of a
+        // session that began meanwhile).
+        if (refusesUser(error) && start.isCurrent()) {
+          leave();
+          await offlineView().ending?.ended;
+        }
         throw error;
       }
     },
@@ -209,7 +222,7 @@ async function openAgain(start: OfflineStart): Promise<boolean> {
     if (error === undefined) noteNoAnswer();
     return false;
   }
-  await refused(start, answer);
+  await refused(start, heard);
   return true;
 }
 
@@ -298,6 +311,7 @@ function leave(signedOut = false): void {
 
 onAppEvent('signed-out', () => leave(true));
 onAppEvent('unauthenticated', () => leave());
+onAppEvent('user-refused', () => leave());
 
 let following = false;
 /**

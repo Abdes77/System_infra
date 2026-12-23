@@ -15,6 +15,8 @@ import { offlineView } from './offline-view';
 export type AppEventName =
   | 'refresh-required'
   | 'unauthenticated'
+  /** `device.open` refused the user while the app is open (device.ts). */
+  | 'user-refused'
   | 'signed-out'
   | 'read-only-refused'
   | 'limits-refused';

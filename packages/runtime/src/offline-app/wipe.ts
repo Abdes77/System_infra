@@ -106,12 +106,13 @@ export function wipeOnFormat(profile: string): Promise<void> {
 }
 
 /**
- * The server refused `device.open` for the copy of `profile`, or of every profile of the address
- * when none is named: any answer but a time-out, a network error, a 5xx, a rate limit or
- * `TENANT_LOCKED` (`keepsProfile`), as when the user is no member any more or the tenant is closed.
- * T13A's rule wipes the copy (src/device). `offline.check` and `me.get` are then refused as well, so
- * no answer about the grant ever comes: the working sets and the `wrap` go with the copy. The queue
- * and the grant stay, as after `UNAUTHENTICATED`, for the day the session is the profile's again.
+ * The server itself refused the user at `device.open` (`refusesUser` in src/device/boot.ts), as when
+ * they are no member any more or the tenant is closed: for the copy of `profile`, or of every profile
+ * of the address when none is named. `offline.check` and `me.get` are then refused as well, so no
+ * answer about the grant ever comes: the working sets and the `wrap` go with the copy, which T13A's
+ * rule wipes (src/device). Call it before that wipe: the profile row is what makes the next start ask
+ * again after one that was interrupted. The queue and the grant stay, as after `UNAUTHENTICATED`, for
+ * the day the session is the profile's again.
  */
 export function wipeOnRefusal(profile?: string): Promise<void> {
   ended += 1;

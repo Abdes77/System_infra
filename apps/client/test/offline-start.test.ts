@@ -8,15 +8,18 @@ import { I18nextProvider, initI18n } from '@erp/i18n';
 import {
   BOOT_DEADLINE_MS,
   BOOT_OPEN_TIMEOUT_MS,
+  bootDevice,
   bootOffline,
   CONNECTION_PROBE_MS,
   createRuntimeQueryClient,
+  createWorkingSets,
   enrollDevice,
   forgetGrant,
   importDeviceKey,
   loadGrant,
   type OfflineBinding,
   openDeviceStore,
+  unwrapDeviceKey,
   wipeAllDeviceCopies,
 } from '@erp/runtime';
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
@@ -25,6 +28,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listKey, recordKey } from '../../../packages/runtime/src/data/keys.ts';
+import { offlineRowsAad } from '../../../packages/runtime/src/device/format.ts';
 import { rawKey, rawRows, rawStores } from '../../../packages/runtime/test/device/fake-idb.ts';
 import { cryptoTurn, idle, watchCrypto } from '../../../packages/runtime/test/tabs-fakes.ts';
 
@@ -41,6 +45,8 @@ const fake = vi.hoisted(() => {
   const fn = () => vi.fn<Call>();
   return {
     bindingLoads: 0,
+    /** What the start of a binding waits for. */
+    startsAfter: null as Promise<void> | null,
     bindings: [] as unknown[],
     api: {
       me: { get: fn() },
@@ -88,6 +94,7 @@ async function watchedBinding(original: () => Promise<BindingModule>) {
   return {
     ...real,
     async startOffline(options: Parameters<BindingModule['startOffline']>[0]) {
+      await fake.startsAfter;
       const binding = await real.startOffline(options);
       vi.spyOn(binding, 'recheckAll');
       vi.spyOn(binding, 'stop');
@@ -152,7 +159,9 @@ const answer = (key: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const networkError = () => new TypeError('Failed to fetch');
-const apiError = (code: string, status: number) => Object.assign(new Error(code), { code, status });
+/** An answer of the API client; `defined` as our server's own refusals carry it. */
+const apiError = (code: string, status: number, defined = true) =>
+  Object.assign(new Error(code), { code, status, defined });
 
 /** What a past visit online left of `t1:u1`: `me`, the configuration, the branding and a list. */
 async function seedCopy(): Promise<string> {
@@ -274,6 +283,7 @@ beforeEach(async () => {
   await wipeAllDeviceCopies();
   await forgetGrant(PROFILE);
   fake.bindingLoads = 0;
+  fake.startsAfter = null;
   fake.bindings = [];
   for (const group of Object.values(fake.api))
     for (const fn of Object.values(group)) fn.mockReset();
@@ -531,37 +541,48 @@ describe('the binding', () => {
   });
 });
 
+/** How many rows the working sets take on this device. */
+const sets = async () => {
+  const stores = await rawStores();
+  return (stores.worksets ?? []).length + (stores.rows ?? []).length;
+};
+const wrapped = async () => (await loadGrant(PROFILE))?.wrap != null;
+const SET = { typeId: TASK, filter: null, maxRows: 100 };
+const ROWS = { rows: [row('a', 'A'), row('b', 'B')], nextCursor: null };
+
 describe('a user the server refuses while the app is open', () => {
-  /** How many rows the working sets take on this device. */
-  const sets = async () => {
-    const stores = await rawStores();
-    return (stores.worksets ?? []).length + (stores.rows ?? []).length;
-  };
+  /** The app started with a connection, its working set not downloaded yet. */
+  async function startsWithSet() {
+    const raw = await enrolled();
+    call('device.open').mockResolvedValue(answer(raw));
+    call('offline.policy').mockResolvedValue({ eligible: true, workingSets: [SET] });
+    call('records.list').mockResolvedValue(ROWS);
+    return { raw, app: await loadApp() };
+  }
+  /** The same once the working set is on the device. */
+  async function holdsSets() {
+    const { raw, app } = await startsWithSet();
+    await start(app);
+    await rechecked(1);
+    for (let i = 0; i < 200 && (await sets()) === 0; i += 1) await quiet();
+    await quiet();
+    expect(await sets()).toBe(2);
+    expect(await wrapped()).toBe(true);
+    return { raw, app };
+  }
+  /** Every procedure answers that the user is no member any more. */
+  function refuse(): void {
+    for (const path of ['device.open', 'me.get', 'offline.check', 'offline.policy']) {
+      call(path).mockRejectedValue(apiError('FORBIDDEN', 403));
+    }
+  }
 
   // No member any more: every procedure answers `FORBIDDEN`, `offline.check` and `me.get` too, so
   // no answer about the grant comes. The re-check of the tenant's mode wipes T13A's copy; the
   // working sets and the wrap go with it (T21CSECURITY review; docs/design/part-21.md 2.16).
   it('lets the working sets and the wrap go with the copy; the grant stays for the queue', async () => {
-    const raw = await enrolled();
-    call('device.open').mockResolvedValue(answer(raw));
-    call('offline.policy').mockResolvedValue({
-      eligible: true,
-      workingSets: [{ typeId: TASK, filter: null, maxRows: 100 }],
-    });
-    call('records.list').mockResolvedValue({
-      rows: [row('a', 'A'), row('b', 'B')],
-      nextCursor: null,
-    });
-    const app = await loadApp();
-    await start(app);
-    await rechecked(1);
-    for (let i = 0; i < 200 && (await sets()) === 0; i += 1) await quiet();
-    expect(await sets()).toBe(2);
-    expect((await loadGrant(PROFILE))?.wrap).not.toBeNull();
-
-    for (const path of ['device.open', 'me.get', 'offline.check', 'offline.policy']) {
-      call(path).mockRejectedValue(apiError('FORBIDDEN', 403));
-    }
+    const { app } = await holdsSets();
+    refuse();
     await app.recheckDeviceMode();
     await quiet();
     expect(app.currentDeviceBoot()).toBeNull();
@@ -571,6 +592,129 @@ describe('a user the server refuses while the app is open', () => {
     expect(grant?.deviceId).toBe('d1');
     expect(grant?.wrap).toBeNull();
     expect(await bootOffline(Date.now())).toBeNull();
+  });
+
+  // T13A's rule for its copy stays; the user is still a member (T21CREPAIR1 review, F1).
+  it.each([
+    ['REFRESH_REQUIRED', apiError('REFRESH_REQUIRED', 409)],
+    ['a 403 page of something in between', apiError('FORBIDDEN', 403, false)],
+  ])('keeps the working sets, the wrap and the binding on %s', async (_name, error) => {
+    const { app } = await holdsSets();
+    call('device.open').mockRejectedValue(error);
+    await app.recheckDeviceMode();
+    await quiet();
+    expect(app.currentDeviceBoot()).toBeNull();
+    expect((await rawRows()).profiles).toEqual([]);
+    expect(await sets()).toBe(2);
+    expect(await wrapped()).toBe(true);
+    expect(lastBinding().stop).not.toHaveBeenCalled();
+    expect(app.offlineView().held).not.toBeNull();
+  });
+
+  // T21CREPAIR1 review, F2. `lost`: the transactions of the wipe that never commit.
+  it.each<[string, (nth: number, stores: string[]) => boolean, number]>([
+    ['interrupted after its first transaction', (nth) => nth > 1, 0],
+    ['failed for the working sets', (_nth, stores) => stores.includes('rows'), 2],
+  ])('a wipe %s is found again at the next start', async (_name, lost, left) => {
+    const { app } = await holdsSets();
+    refuse();
+    const real = IDBDatabase.prototype.transaction;
+    let nth = 0;
+    const spies = [
+      vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+        this: IDBDatabase,
+        ...args: Parameters<typeof real>
+      ) {
+        if (args[1] === 'readwrite') {
+          nth += 1;
+          if (lost(nth, [args[0]].flat() as string[])) throw new DOMException('no', 'AbortError');
+        }
+        return real.apply(this, args);
+      }),
+      vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation(() => {
+        throw new DOMException('no', 'UnknownError');
+      }),
+    ];
+    await app.recheckDeviceMode();
+    await quiet();
+    for (const spy of spies) spy.mockRestore();
+    expect(app.currentDeviceBoot()).toBeNull();
+    expect((await rawRows()).profiles).toHaveLength(1);
+    expect(await sets()).toBe(left);
+    // The next start asks for the profile that is still there, and is refused again.
+    const open = vi.fn(async () => {
+      throw apiError('FORBIDDEN', 403);
+    });
+    expect(await bootDevice({ open })).toBeNull();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect((await rawRows()).profiles).toEqual([]);
+    expect(await sets()).toBe(0);
+    expect(await wrapped()).toBe(false);
+    expect(await loadGrant(PROFILE)).not.toBeNull();
+  });
+
+  it('a download that was still sealing its rows writes none after the wipe', async () => {
+    const { app } = await startsWithSet();
+    // Every answer came while the user was a member; the rows are sealed only after the wipe.
+    let seal = () => {};
+    const sealed = new Promise<void>((resolve) => {
+      seal = resolve;
+    });
+    let sealing = 0;
+    const real = crypto.subtle.encrypt;
+    const spy = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async function (
+      this: SubtleCrypto,
+      ...args
+    ) {
+      const { additionalData } = args[0] as AesGcmParams;
+      const context = new TextDecoder().decode(additionalData as Uint8Array);
+      if (context === offlineRowsAad(PROFILE, TASK, 0)) {
+        sealing += 1;
+        await sealed;
+      }
+      return real.apply(crypto.subtle, args);
+    });
+    await start(app);
+    await rechecked(1);
+    for (let i = 0; i < 200 && sealing === 0; i += 1) await quiet();
+    expect(sealing).toBe(1);
+    refuse();
+    const checked = app.recheckDeviceMode();
+    await quiet();
+    // The end of the binding is waited for, but not for ever.
+    await pass(2_000);
+    await checked;
+    expect((await rawRows()).profiles).toEqual([]);
+    seal();
+    await quiet();
+    spy.mockRestore();
+    expect(await sets()).toBe(0);
+    expect(await wrapped()).toBe(false);
+  });
+
+  it('a binding that was still starting wraps no key after the wipe', async () => {
+    const { app } = await startsWithSet();
+    let go = () => {};
+    fake.startsAfter = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    await start(app, app.OFFLINE_USE_WAIT_MS);
+    // A re-check that answers well waits its turn behind the binding; the next one is refused.
+    await app.recheckDeviceMode();
+    await quiet();
+    expect(call('device.open')).toHaveBeenCalledTimes(2);
+    refuse();
+    await app.recheckDeviceMode();
+    await quiet();
+    expect(await wrapped()).toBe(false);
+    go();
+    await until(() => fake.bindings.length > 0, 'the first binding was made');
+    await quiet();
+    expect(await wrapped()).toBe(false);
+    expect(await sets()).toBe(0);
+    expect(lastBinding().stop).toHaveBeenCalled();
+    expect(app.offlineView().held).toBeNull();
+    expect(await loadGrant(PROFILE)).not.toBeNull();
   });
 });
 
@@ -752,6 +896,46 @@ describe('a start without a connection', () => {
     expect((await rawRows()).profiles).toEqual([]);
     expect(client.getQueryData(LIST)).toBeUndefined();
     expect(app.queryClient.getQueryState(['config'])?.isInvalidated).toBe(true);
+  });
+
+  // T21CREPAIR1 review: the refusal after a start without a connection.
+  it('on a refusal ends the binding first, then lets the working sets and the wrap go', async () => {
+    const { app } = await startsOffline();
+    const deviceKey = (await unwrapDeviceKey(PROFILE)) as CryptoKey;
+    const stored = createWorkingSets({
+      api: { records: { list: async () => ROWS } },
+      profile: PROFILE,
+      deviceKey,
+      now: () => Date.now(),
+    });
+    const types = [{ typeId: TASK, digest: DIGEST, offDevice: [] }];
+    const guard = { permissionsVersion: 1, confirm: async () => {} };
+    await stored.syncAll({ eligible: true, workingSets: [SET] }, types, guard);
+    expect(await sets()).toBe(2);
+    let ended = () => {};
+    vi.mocked(lastBinding().stop).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          ended = resolve;
+        }),
+    );
+    call('device.open').mockRejectedValue(apiError('FORBIDDEN', 403));
+    call('offline.check').mockRejectedValue(apiError('FORBIDDEN', 403));
+    await returns();
+    call('me.get').mockRejectedValue(apiError('FORBIDDEN', 403));
+    await until(() => vi.mocked(lastBinding().stop).mock.calls.length > 0, 'the binding ended');
+    await quiet();
+    expect(await sets()).toBe(2);
+    expect(await wrapped()).toBe(true);
+    ended();
+    await until(() => app.currentDeviceBoot() === null, 'the copy was let go');
+    await quiet();
+    expect(await sets()).toBe(0);
+    expect(await wrapped()).toBe(false);
+    expect((await rawRows()).profiles).toEqual([]);
+    expect(app.offlineView().held).toBeNull();
+    // For the day the session is the profile's again.
+    expect((await loadGrant(PROFILE))?.deviceId).toBe('d1');
   });
 
   it('gives way to another user whom the answer names', async () => {

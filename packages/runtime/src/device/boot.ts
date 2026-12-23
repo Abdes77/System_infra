@@ -188,6 +188,24 @@ export function keepsProfile(error: unknown): boolean {
   return code === 'TENANT_LOCKED' || SERVER_CODES.has(code);
 }
 
+/**
+ * The codes by which the server refuses the user or the tenant: no member any more, a closed tenant
+ * or no device copy in it, a sign-in that is not complete. One more such code is one entry here.
+ */
+const USER_REFUSALS: ReadonlySet<unknown> = new Set(['FORBIDDEN', 'NOT_FOUND', 'SIGNIN_REQUIRED']);
+
+/**
+ * True when a failed `device.open` is the server's own refusal of the user: only then the working
+ * sets and the `wrap` go too (`wipeOnRefusal`; docs/design/part-21.md 2.16). The server's refusals
+ * carry `defined`; the page of a filter or a proxy, which the API client names by its status, does
+ * not. `REFRESH_REQUIRED` and `VALIDATION` say nothing against the user. `UNAUTHENTICATED` has a wipe
+ * of its own (`wipeOnUnauthenticated`). The app's re-check of the tenant's mode asks this too.
+ */
+export function refusesUser(error: unknown): boolean {
+  const { code, defined } = (error ?? {}) as { code?: unknown; defined?: unknown };
+  return defined === true && USER_REFUSALS.has(code);
+}
+
 /** True when a failed `device.open` got no answer at all: a time-out or a network error. */
 const gaveNoAnswer = (error: unknown): boolean =>
   error === TIMED_OUT ||
@@ -332,10 +350,12 @@ async function startFromCopy(
     answer = await withTimeout(open({ storeId: row.storeId, index: row.index }), timeoutMs);
   } catch (error) {
     if (!keepsProfile(error)) {
-      await store.wipe();
       // What the copy opened with goes too (docs/design/part-21.md 2.16): no `offline.check` is
-      // answered for a user the server refuses, so nothing else would ever take it away.
-      await wipeOnRefusal(row.profile);
+      // answered for a user the server refuses, so nothing else would ever take it away. It goes
+      // first: after a wipe that failed or was interrupted the profile row is still there, and the
+      // next start asks again.
+      if (refusesUser(error)) await wipeOnRefusal(row.profile);
+      await store.wipe();
     } else if (offline && gaveNoAnswer(error)) return offline();
     return null;
   }

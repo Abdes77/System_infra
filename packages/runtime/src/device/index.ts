@@ -14,6 +14,7 @@ export {
   LAST_SCREEN_SETTLE_MS,
   latestProfile,
   type OfflineBoot,
+  refusesUser,
 } from './boot.ts';
 export { bootOffline } from './boot-offline.ts';
 
