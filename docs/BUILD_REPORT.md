@@ -4577,6 +4577,13 @@ reading for the list. The start reading comes from another container, and the tr
 list or a total runs (`write.ts` got `export` words, `index.ts` one export line, `owner.ts` is new and has no
 caller), so it is taken as the machine; this was not shown by measuring both sides on one machine.
 
+Correction by the review: the grouped total was more than a tenth above its start reading too, in both runs
+(17 % and 11 %), not only the list. The gate of the step measured once more on 23 December 2026, in a restarted
+container: K3 38.1 ms / 610.6 ms (list a fifth below the start, total 10 % above), K6 62.9 ms / 319.71 kB. These
+are the readings in `autobuild/kpi.json` and all met the target. On unchanged code the list went from 72.1 to 38.1 ms, so
+the machine moves it by more than the difference in question; the total stayed 10 to 17 % above the reading of the other
+container in all three runs. That the track adds nothing to a total rests on reading the code.
+
 ### Not verified
 
 - A hand-over through the API or a screen: there is no caller.

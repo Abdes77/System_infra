@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:39:42Z",
   "runner": "01Mqro96pEcNuxqzDFYQ7V5z",
   "lean": true,
-  "current": {
-    "id": "TIMPCOS06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5a4f1fe649afb2ae9590e533be5d8d2db8e9f0d9",
-    "issued": false,
-    "issued_at": "2026-12-22T21:47:29Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPCOS01": {
       "status": "done",
@@ -57,8 +48,12 @@
       "review": "applied"
     },
     "TIMPCOS06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:06:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
@@ -70,6 +65,5 @@
     "TIMPCOS06"
   ],
   "watchdog": "trig_01PqVXhEzLNsCVE2zpu3Y2Sy",
-  "runner_started_at": "2026-12-22T02:39:45Z",
-  "reason": "merging main after the review of the last step"
+  "runner_started_at": "2026-12-22T02:39:45Z"
 }

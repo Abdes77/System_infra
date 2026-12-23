@@ -1683,6 +1683,14 @@ Errors, in this order:
 - `ValidationError` of a `save` field or a rule of the type on the new row (`currency_mix`,
   `rule_failed`, `rule_error`). A `commandId` used for something else is `key_reused`.
 
+Two do not stand in that order. The `update` rule on the row with the new owner is tested on the written
+row, so that `ForbiddenError` comes last, after the conflict and the rules of the type; nothing is kept.
+The `commandId` is claimed first, so for a known type `key_reused` comes before every other refusal, and a repeat of a
+hand-over that went through is answered before the input is looked at: with the record, or with
+`NotFoundError` when the giver may no longer read it. So a `NotFoundError` on a retry does not mean that the
+hand-over failed. A repeat sent with another `ownerId` is no error either: compare `ownerId` of the answer
+with the one you wanted.
+
 A new caller needs three things before it merges: its line in `CALLERS` of
 `packages/records/test/owner/callers.test.ts`, a change of records.md §6.17 (with its record line, "How to
 change a frozen contract"), and an independent review. A workflow on `updated` with neither `fields` nor
