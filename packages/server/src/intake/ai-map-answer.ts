@@ -1,0 +1,1359 @@
+// What the model may answer about a file nobody knows, and what of it reaches the plan (SPEC Q40.62
+// and Q40.63, design part 40 M3).
+//
+// - The answer only points: at tables and columns of the file, at fields and options of the
+//   workspace. Every string of the plan is taken from those, from the profile or from the hints;
+//   what the answer spells itself (a sign, a currency, a date pattern) is one of a closed set. No
+//   text the model wrote reaches the plan, `open`, `taken` or `dropped`.
+// - An item may only fill what is open. What the rules settled stays, and so does what they made
+//   when an item is dropped; one bad item never takes a good one with it.
+// - What the cells do not prove stays a question: the signs of a number, the century of a birthday,
+//   the order of day and month.
+// - It is pure: no input is changed, and an object that changed is a new object.
+import {
+  applyPlan,
+  type ColumnProfile,
+  type Dictionary,
+  type IntakePlan,
+  type IntakeValue,
+  normalizeHeader,
+  type OpenItem,
+  type OptionRef,
+  type PlanField,
+  type PlanIssueCode,
+  type PlanObject,
+  type ProposeHints,
+  planIssues,
+  planSchema,
+  type SourceTable,
+  type TargetField,
+  type TargetType,
+  type Transform,
+} from '@erp/intake';
+import { isCurrency, isTimeZone } from '@erp/money';
+import { z } from 'zod';
+import {
+  type AskedTable,
+  askableColumns,
+  MAX_VALUE_CHARS,
+  type MapTable,
+} from './ai-map-request.ts';
+
+// ---- the answer's schema
+
+/** One column of the file, or several that are joined, and what it fills. */
+const fieldItem = z.strictObject({
+  columns: z.array(z.string()),
+  join: z.string().nullable(),
+  to: z.enum(['field', 'newField', 'owner']),
+  fieldKey: z.string().nullable(),
+  newFieldType: z
+    .enum([
+      'text',
+      'longText',
+      'number',
+      'money',
+      'date',
+      'dateTime',
+      'boolean',
+      'choice',
+      'multiChoice',
+      'email',
+      'phone',
+      'url',
+    ])
+    .nullable(),
+  values: z.array(z.strictObject({ value: z.string(), option: z.string() })),
+  format: z.string().nullable(),
+  decimal: z.enum(['.', ',']).nullable(),
+  thousands: z.string().nullable(),
+  currency: z.string().nullable(),
+  currencyColumn: z.string().nullable(),
+  part: z.enum(['first', 'last']).nullable(),
+  separator: z.string().nullable(),
+  reference: z.strictObject({ object: z.string(), column: z.string().nullable() }).nullable(),
+  transform: z.enum([
+    'text',
+    'name_part',
+    'email',
+    'url',
+    'phone',
+    'number',
+    'money',
+    'date',
+    'dateTime',
+    'boolean',
+    'choice',
+    'multiChoice',
+    'reference',
+    'user',
+  ]),
+});
+
+/**
+ * The model's one structured answer, the same for every file and workspace. The provider takes a
+ * schema with every member required, closed objects, no limits of size and at most 16 members that
+ * may be null; the last member of each list's item is short, so that a cut answer shows.
+ */
+export const mapAnswerSchema = z.strictObject({
+  tables: z.array(
+    z.strictObject({
+      source: z.string(),
+      typeKey: z.string().nullable(),
+      newType: z.literal(true).nullable(),
+      fields: z.array(fieldItem),
+    }),
+  ),
+  unsure: z.array(z.strictObject({ table: z.string(), why: z.string(), column: z.string() })),
+});
+export type MapAnswer = z.infer<typeof mapAnswerSchema>;
+type FieldItem = z.infer<typeof fieldItem>;
+
+/** The answer when it has the schema's shape; null, an empty answer, for everything else. */
+export function readMapAnswer(object: unknown): MapAnswer | null {
+  const read = mapAnswerSchema.safeParse(object);
+  return read.success ? read.data : null;
+}
+
+// ---- what came of it
+
+/**
+ * Why an item was not taken. `value_not_shown` and `unknown_option` are of single pairs of a
+ * choice: those pairs were passed over, once each a column, and the item itself may stand.
+ */
+export type DropCode =
+  /** The items before it are as many as the columns asked; it was not read. */
+  | 'too_many'
+  | 'unknown_table'
+  | 'unknown_column'
+  /** The table or column is in the file, and this request did not ask about it. */
+  | 'not_asked'
+  /** The rules, a person or an earlier answer decided on the column. */
+  | 'settled'
+  /** The table has no type that the caller offers. */
+  | 'no_type'
+  /** An earlier item of this answer has the column. */
+  | 'reused_column'
+  /** One part of a full name without the other. */
+  | 'half_name'
+  /** What the item fills is read from one column, not from several. */
+  | 'one_column'
+  /** No field of the type, whether it exists and is hidden or not. */
+  | 'unknown_field'
+  | 'read_only'
+  /** Another column fills the field, or the owner. */
+  | 'target_filled'
+  | 'owner_not_email'
+  | 'new_field_not_allowed'
+  /** The rules' new field is there already, and the item changes nothing of it. */
+  | 'new_field_stands'
+  /** A new field cannot be named after a column without a header. */
+  | 'no_header'
+  /** The transform does not fill a field of that type. */
+  | 'wrong_transform'
+  /** A pattern, sign, separator or joiner that is not allowed or that the cells rule out. */
+  | 'bad_format'
+  /** No currency, or one that the cells contradict. */
+  | 'bad_currency'
+  /** Neither the answer nor the profile nor the hints say what the transform needs. */
+  | 'missing_part'
+  /** The column has data and its rows are not here. */
+  | 'no_rows'
+  | 'signs_unproven'
+  /** A birthday with a year of two digits. */
+  | 'short_year'
+  | 'value_not_shown'
+  | 'unknown_option'
+  /** No such table with records of the field's type, or no column there that has every value. */
+  | 'bad_reference'
+  | 'reference_cycle'
+  /** A limit of the plan, its maps or its texts. */
+  | 'too_large'
+  /** The plan would have an error it did not have before. */
+  | 'invalid_plan';
+
+/** A column whose question is answered; `column` null: the table's type. */
+export interface Taken {
+  table: string;
+  column: string | null;
+  /** The signs of the number are the model's word: no cell proves or contradicts them. */
+  check?: 'signs';
+}
+/** The names are the file's own, null for a name the file does not have. */
+export interface Dropped {
+  table: string | null;
+  column: string | null;
+  code: DropCode;
+}
+
+export interface MergeOptions {
+  asked: readonly AskedTable[];
+  dictionary: Dictionary;
+  hints?: ProposeHints;
+}
+export interface MergeResult {
+  plan: IntakePlan;
+  open: OpenItem[];
+  taken: Taken[];
+  dropped: Dropped[];
+}
+
+type FieldType = TargetField['type'];
+type OfKind<K extends Transform['kind']> = Extract<Transform, { kind: K }>;
+
+// ---- rules of `@erp/intake` that the package does not export
+
+/** Which transform may fill which field type (plan.ts); `planIssues` has the last word. */
+const FILLS: Record<Transform['kind'], readonly FieldType[]> = {
+  text: ['text', 'longText'],
+  name_part: ['text', 'longText'],
+  email: ['email', 'text'],
+  url: ['url', 'text'],
+  phone: ['phone', 'text'],
+  number: ['number'],
+  money: ['money'],
+  date: ['date'],
+  dateTime: ['dateTime'],
+  boolean: ['boolean'],
+  choice: ['choice'],
+  multiChoice: ['multiChoice'],
+  reference: ['reference'],
+  user: ['user'],
+};
+/** The sizes of a plan's parts (plan.ts) that must hold before a part is made. */
+const MAX_MAP = 2000;
+const MAX_LABEL = 200;
+const MAX_KEY = 40;
+const THOUSANDS: ReadonlySet<string> = new Set([' ', '.', ',', "'"]);
+
+/** The key of a field in a row's values (plan.ts). */
+function valueKey(to: PlanField['to']): string {
+  if ('fieldKey' in to) return to.fieldKey;
+  return 'newField' in to ? to.newField.key : 'ownerId';
+}
+
+/** The columns a field reads. */
+function columnsOf(from: PlanField['from']): readonly string[] {
+  if ('column' in from) return [from.column];
+  return 'columns' in from ? from.columns : [];
+}
+
+/** The name a reader gives to a column without one (headers.ts). */
+const isPlaceholder = (name: string) => /^column_\d+$/.test(name);
+
+const BIRTHDAY = 'person.birthday';
+const CURRENCY = 'money.currency';
+
+/** Which concept the dictionary gives a header (`conceptsOf` of headers.ts). */
+class Words {
+  readonly #dictionary: Dictionary;
+  readonly #forms = new Map<string, ReadonlySet<string>>();
+
+  constructor(dictionary: Dictionary) {
+    this.#dictionary = dictionary;
+  }
+
+  says(header: string, concept: string): boolean {
+    // No word of the dictionary is nearly as long as this, and a text in the wrong place may be.
+    if (header.length > MAX_LABEL || isPlaceholder(header)) return false;
+    const formOf = (text: string) => normalizeHeader(text).replaceAll(' ', '');
+    const forms = entryOf(this.#forms, concept, () => {
+      const known = Object.hasOwn(this.#dictionary, concept) ? this.#dictionary[concept] : [];
+      return new Set(known?.map(formOf).filter((form) => form !== ''));
+    });
+    return forms.has(formOf(header));
+  }
+}
+
+/** The first `max` characters, never ending inside a surrogate pair. */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const code = text.charCodeAt(max - 1);
+  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
+}
+
+/** `Shoe size` is `shoe_size`; a header without a Latin letter is named after its column. */
+function keyFromLabel(label: string, position: number): string {
+  const key = normalizeHeader(label)
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^[^a-z]+/, '')
+    .slice(0, MAX_KEY)
+    .replace(/_$/, '');
+  return key === '' ? `field_${position + 1}` : key;
+}
+
+/** Two digits are a year from 1950 to 2049: right for a due date, wrong for who was born in 1931. */
+const hasShortYear = (transform: Transform) =>
+  (transform.kind === 'date' || transform.kind === 'dateTime') &&
+  /(?<!y)yy(?!y)/.test(transform.format);
+
+// ---- the file as the merge reads it
+
+/** The cells of a whole column, trimmed, blank ones left out. */
+interface Cells {
+  values: ReadonlySet<string>;
+  /** Whether no text occurs twice. */
+  allDistinct: boolean;
+}
+
+interface Column {
+  name: string;
+  position: number;
+  profile: ColumnProfile | undefined;
+}
+
+interface Source {
+  table: SourceTable;
+  /** By name; a repeated name means its first column, as for `applyPlan`. */
+  columns: ReadonlyMap<string, Column>;
+  cells: (column: Column) => Cells;
+}
+
+const textAt = (row: SourceTable['rows'][number] | undefined, position: number): string => {
+  const cell = row?.[position];
+  return typeof cell === 'string' ? cell.trim() : '';
+};
+
+function sourceOf({ table, profiles }: MapTable): Source {
+  const profileAt = new Map(profiles.map((profile) => [profile.index, profile]));
+  const columns = new Map<string, Column>();
+  table.columns.forEach((name, position) => {
+    if (!columns.has(name)) {
+      columns.set(name, { name, position, profile: profileAt.get(position) });
+    }
+  });
+  const known = new Map<number, Cells>();
+  const cells = ({ position }: Column) => {
+    let read = known.get(position);
+    if (read === undefined) {
+      const values = new Set<string>();
+      let filled = 0;
+      for (const row of table.rows) {
+        const text = textAt(row, position);
+        if (text === '') continue;
+        filled += 1;
+        values.add(text);
+      }
+      read = { values, allDistinct: values.size === filled };
+      known.set(position, read);
+    }
+    return read;
+  };
+  return { table, columns, cells };
+}
+
+/** Whether a column has data that is not here: nothing can be made of or proved by its cells. */
+const lacksRows = ({ cells }: Source, column: Column) =>
+  (column.profile?.filled ?? 0) > 0 && cells(column).values.size === 0;
+
+/** The entry of `key`, made on first use. */
+function entryOf<K, V>(map: Map<K, V>, key: K, make: () => V): V {
+  let entry = map.get(key);
+  if (entry === undefined) {
+    entry = make();
+    map.set(key, entry);
+  }
+  return entry;
+}
+
+function firstBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T> {
+  const out = new Map<string, T>();
+  for (const item of items) if (!out.has(keyOf(item))) out.set(keyOf(item), item);
+  return out;
+}
+
+// ---- the plan in the making
+
+/** What a new error of the plan says of the item that brought it. */
+const CODE_OF: ReadonlyMap<PlanIssueCode, DropCode> = new Map([
+  ['bad_format', 'bad_format'],
+  ['reference_cycle', 'reference_cycle'],
+  ['too_large', 'too_large'],
+]);
+
+/** The plan with what was taken so far; every step of it passed both checks. */
+class Draft {
+  plan: IntakePlan;
+  readonly #check: Parameters<typeof planIssues>[1];
+  /** The number of each field: it keeps its number when another one before it goes away. */
+  readonly #ids = new Map<PlanField, number>();
+  #errors: ReadonlyMap<string, PlanIssueCode>;
+
+  constructor(plan: IntakePlan, tables: readonly MapTable[], targets: readonly TargetType[]) {
+    this.plan = plan;
+    this.#check = { tables: tables.map(({ table }) => table), targets };
+    this.#errors = this.#errorsOf(plan);
+  }
+
+  objectOf(source: string): PlanObject | undefined {
+    return this.plan.objects.find((object) => object.source === source);
+  }
+
+  /** The errors by where they are, a field named by its number and not by its place. */
+  #errorsOf(plan: IntakePlan): Map<string, PlanIssueCode> {
+    const errors = new Map<string, PlanIssueCode>();
+    for (const { path, code, level } of planIssues(plan, this.#check)) {
+      if (level !== 'error') continue;
+      const place = path.replace(/^objects\.(\d+)\.fields\.(\d+)/, (all, o: string, f: string) => {
+        const field = plan.objects[Number(o)]?.fields[Number(f)];
+        if (field === undefined) return all;
+        return `objects.${o}.field ${entryOf(this.#ids, field, () => this.#ids.size)}`;
+      });
+      errors.set(`${place} ${code}`, code);
+    }
+    return errors;
+  }
+
+  /** Gives an object other fields when the plan stays valid; else says why it does not. */
+  setFields(source: string, fields: PlanField[]): DropCode | null {
+    const at = this.plan.objects.findIndex((object) => object.source === source);
+    const objects = this.plan.objects.map((object, o) =>
+      o === at ? { ...object, fields } : object,
+    );
+    const next: IntakePlan = { ...this.plan, objects };
+    // Of a failure nothing but the fact is read: the error's `path` holds texts of cells. The parts
+    // of an item have the right shape, so what can fail is a size.
+    if (!planSchema.safeParse(next).success) return 'too_large';
+    const errors = this.#errorsOf(next);
+    for (const [place, code] of errors) {
+      if (!this.#errors.has(place)) return CODE_OF.get(code) ?? 'invalid_plan';
+    }
+    this.plan = next;
+    this.#errors = errors;
+    return null;
+  }
+
+  /** `field` with another transform is still the same field: what was wrong with it is not new. */
+  retransform(field: PlanField, transform: Transform): PlanField {
+    const changed = { ...field, transform };
+    this.#ids.set(
+      changed,
+      entryOf(this.#ids, field, () => this.#ids.size),
+    );
+    return changed;
+  }
+}
+
+// ---- one item
+
+/** What the merge may do with a column that is not settled. */
+type Role =
+  /** Nothing reads it. */
+  | 'free'
+  /** The rules made a new field of it. */
+  | 'rulesNew'
+  /** The same, of dates whose day and month could be swapped. */
+  | 'rulesNewDate'
+  /** A date whose day and month could be swapped: only its pattern is open. */
+  | 'dateOrder';
+
+/** An item, or the two parts of one full name, whose columns are asked and not settled. */
+interface Job {
+  source: Source;
+  columns: [Column, ...Column[]];
+  items: [FieldItem] | [FieldItem, FieldItem];
+}
+
+/** What the transforms need to know beside the item. */
+interface Context {
+  source: Source;
+  columns: Job['columns'];
+  item: FieldItem;
+  /** The rules' new field that the item replaces. */
+  replaced: PlanField | undefined;
+  /** The values of the column this request showed. */
+  shown: ReadonlySet<string>;
+  words: Words;
+  hints: ProposeHints;
+  /** Reports pairs of a choice that were passed over. */
+  pass: (code: DropCode) => void;
+}
+
+/** A transform with what must be said about it, or why there is none. */
+type Made = { transform: Transform; check?: 'signs' } | DropCode;
+
+// ---- numbers and amounts
+
+type Signs = Pick<OfKind<'number'>, 'decimal' | 'thousands'>;
+
+function signsOf({ decimal, thousands }: FieldItem, format: ColumnProfile['format']) {
+  const sign = decimal ?? format?.decimal;
+  if (sign === undefined) return 'signs_unproven';
+  // The profile's grouping belongs to its own decimal sign.
+  const own = sign === format?.decimal ? format.thousands : undefined;
+  const group = thousands || own;
+  if (group === undefined) return { decimal: sign };
+  if (group === sign || !THOUSANDS.has(group)) return 'bad_format';
+  return { decimal: sign, thousands: group };
+}
+
+/** The same cells read the other way round: the decimal sign between groups, the other as decimal. */
+function swappedSigns({ decimal, thousands }: Signs): Signs[] {
+  const other = decimal === '.' ? ',' : '.';
+  const swapped: Signs[] = [{ decimal: other, thousands: decimal }];
+  // Groups kept apart by a third sign stay so whichever sign the decimals have.
+  if (thousands !== undefined && thousands !== other) swapped.push({ decimal: other, thousands });
+  return swapped;
+}
+
+const amountOf = (value: IntakeValue | undefined): unknown =>
+  typeof value === 'object' && 'amount' in value ? value.amount : value;
+
+/**
+ * What the cells say of the signs of a number: they prove them, contradict them or leave them open.
+ * It asks `applyPlan` itself, with the chosen signs and with the two swapped, for every different
+ * cell that holds one of them; all others read alike.
+ */
+function provenSigns(
+  { source, columns: [column], hints }: Context,
+  transform: OfKind<'number' | 'money'>,
+): 'proven' | 'contradicted' | 'open' {
+  const { decimal, thousands: _, ...rest } = transform;
+  const field = (fieldKey: string, tried: Transform): PlanField => ({
+    to: { fieldKey },
+    from: { column: 'number' },
+    transform: tried,
+    onError: 'skip_value',
+  });
+  const currency = transform.kind === 'money' ? transform.currency : undefined;
+  const currencyAt =
+    currency && 'column' in currency ? source.columns.get(currency.column)?.position : undefined;
+  const withSigns = (signs: Signs) =>
+    ({
+      ...rest,
+      ...(currencyAt !== undefined && { currency: { column: 'currency' } }),
+      ...signs,
+    }) as Transform;
+  const { thousands } = transform;
+  const chosen: Signs = thousands === undefined ? { decimal } : { decimal, thousands };
+  const object: PlanObject = {
+    source: 'cells',
+    target: { typeKey: 'cells' },
+    match: { by: 'link' },
+    fields: [
+      field('chosen', withSigns(chosen)),
+      // Of two fields with one key the first value stands: read by either is read.
+      ...swappedSigns(chosen).map((signs) => field('swapped', withSigns(signs))),
+    ],
+  };
+  const names = ['number', 'currency'];
+  const { defaultCurrency } = hints;
+  const seen = new Set<string>();
+  let chosenReads = 0;
+  let swappedReads = 0;
+  let differ = false;
+  for (const row of source.table.rows) {
+    const text = textAt(row, column.position);
+    if (!/[.,]/.test(text)) continue;
+    const code = currencyAt === undefined ? '' : textAt(row, currencyAt);
+    const key = `${code}\n${text}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const options = defaultCurrency === undefined ? {} : { defaultCurrency };
+    const { values } = applyPlan(object, names, [text, code], options);
+    const [one, two] = [amountOf(values.chosen), amountOf(values.swapped)];
+    if (one !== undefined) chosenReads += 1;
+    if (two !== undefined) swappedReads += 1;
+    if (one !== undefined && two !== undefined && one !== two) differ = true;
+  }
+  if (swappedReads > chosenReads) return 'contradicted';
+  return !differ || chosenReads > swappedReads ? 'proven' : 'open';
+}
+
+/** Whether an amount with this mark can be in the currency, as `applyPlan` reads it. */
+function canMean(mark: string, code: string): boolean {
+  const object: PlanObject = {
+    source: 'mark',
+    target: { typeKey: 'mark' },
+    match: { by: 'link' },
+    fields: [
+      {
+        to: { fieldKey: 'amount' },
+        from: { column: 'amount' },
+        transform: { kind: 'money', decimal: '.', currency: { fixed: code } },
+        onError: 'skip_value',
+      },
+    ],
+  };
+  return applyPlan(object, ['amount'], [`1 ${mark}`]).values.amount !== undefined;
+}
+
+/** Where the currency of the amounts comes from: the answer, the cells or the caller's default. */
+function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
+  const { source, columns, item, words, hints } = context;
+  const [column] = columns;
+  const codesOf = (one: Column) => [...source.cells(one).values].map((code) => code.toUpperCase());
+  const isCoded = (one: Column) => {
+    const codes = codesOf(one);
+    return one !== column && codes.length > 0 && codes.every(isCurrency);
+  };
+  if (item.currencyColumn !== null) {
+    const named = source.columns.get(item.currencyColumn);
+    if (named === undefined) return 'unknown_column';
+    return isCoded(named) ? { column: named.name } : 'bad_currency';
+  }
+  // A column that says the currency of each row outdoes one currency for all, as for the rules.
+  const named = [...source.columns.values()].filter(({ name }) => words.says(name, CURRENCY));
+  const coded = named.filter(isCoded);
+  const [only] = coded;
+  const mark = column.profile?.format?.currency;
+  if (item.currency !== null) {
+    if (!isCurrency(item.currency)) return 'bad_currency';
+    const others = coded.some((one) => codesOf(one).some((code) => code !== item.currency));
+    if (others || (mark !== undefined && !canMean(mark, item.currency))) return 'bad_currency';
+    return { fixed: item.currency };
+  }
+  if (only !== undefined && coded.length === 1) return { column: only.name };
+  if (mark !== undefined && isCurrency(mark)) return { fixed: mark };
+  const usual = hints.defaultCurrency;
+  if (named.length > 0 || usual === undefined || !isCurrency(usual)) return 'missing_part';
+  // Amounts with several marks and no common one have no currency that is right for all.
+  if (mark === undefined && column.profile?.kind === 'money') return 'missing_part';
+  return mark === undefined || canMean(mark, usual) ? { fixed: usual } : 'missing_part';
+}
+
+function numberTransform(context: Context, kind: 'number' | 'money'): Made {
+  const { source, columns, item, shown } = context;
+  const [column] = columns;
+  if (lacksRows(source, column)) return 'no_rows';
+  const signs = signsOf(item, column.profile?.format);
+  if (typeof signs === 'string') return signs;
+  let transform: OfKind<'number' | 'money'>;
+  if (kind === 'number') transform = { kind, ...signs };
+  else {
+    const currency = currencyOf(context);
+    if (typeof currency === 'string') return currency;
+    transform = { kind, ...signs, currency };
+  }
+  const proof = provenSigns(context, transform);
+  if (proof === 'proven') return { transform };
+  // The model's word counts only when it gave one and had seen how the cells are written.
+  const isSaid = item.decimal !== null && shown.size > 0;
+  return proof === 'open' && isSaid ? { transform, check: 'signs' } : 'signs_unproven';
+}
+
+// ---- dates
+
+/** The order of year, month and day in a pattern. */
+const orderOf = (pattern: string) =>
+  [...new Set(pattern.replace(/'[^']*'/g, '').match(/[yMd]/g) ?? [])].join('');
+
+/**
+ * The pattern of a date. The answer's own is one the profile has, or one without a word in it that
+ * orders day, month and year as some reading of the cells does; without one, that of the field the
+ * item replaces or the profile's first.
+ */
+function patternOf({ columns, item, replaced }: Context): { format: string } | DropCode {
+  const { format } = item;
+  if (format === null) {
+    const old = replaced?.transform;
+    if (columns.length > 1) return 'missing_part'; // a profile knows one column
+    if (old?.kind === 'date' || old?.kind === 'dateTime') return { format: old.format };
+    const date = columns[0].profile?.format?.date;
+    return date === undefined ? 'missing_part' : { format: date };
+  }
+  const read = columns.flatMap(({ profile }) => {
+    const { date, dateAlternatives } = profile?.format ?? {};
+    return [...(date === undefined ? [] : [date]), ...(dateAlternatives ?? [])];
+  });
+  const known = read.find((pattern) => pattern === format);
+  if (known !== undefined) return { format: known };
+  if (!/^[yMdHhmsa .,:/-]+$/.test(format)) return 'bad_format';
+  const fits = read.length === 0 || read.some((pattern) => orderOf(pattern) === orderOf(format));
+  return fits ? { format } : 'bad_format';
+}
+
+function dateTransform(context: Context, kind: 'date' | 'dateTime'): Made {
+  const pattern = patternOf(context);
+  if (typeof pattern === 'string') return pattern;
+  if (kind === 'date') return { transform: { kind, ...pattern } };
+  const { zone } = context.hints;
+  if (zone === undefined || !isTimeZone(zone)) return 'missing_part';
+  return { transform: { kind, ...pattern, zone } };
+}
+
+// ---- choices
+
+const SEPARATORS: ReadonlySet<string> = new Set([';', ',', '|', '/', '\n']);
+
+/** The option of each label in lower case; null for a label that two options share. */
+function optionsByLabel(options: NonNullable<TargetField['options']>): Map<string, string | null> {
+  const byLabel = new Map<string, string | null>();
+  for (const { id, labels } of options) {
+    for (const label of labels) {
+      const form = label.trim().toLowerCase();
+      if (form === '') continue;
+      const other = byLabel.get(form);
+      byLabel.set(form, other === undefined || other === id ? id : null);
+    }
+  }
+  return byLabel;
+}
+
+/**
+ * Which value of the column a value of the request stands for, both in the form they are compared
+ * in; null when two cells look the same there because they were cut. Of a list cell every whole
+ * piece that was shown counts.
+ */
+function shownValues(
+  { source, columns: [{ position }], shown }: Context,
+  separator: string | undefined,
+): Map<string, string | null> {
+  const forms = new Set([...shown].map((value) => value.trim()));
+  const meant = new Map<string, string | null>();
+  for (const row of source.table.rows) {
+    const text = textAt(row, position);
+    if (text === '') continue;
+    // An example was trimmed before it was cut, a cell of a row was not.
+    const trimmed = cut(text, MAX_VALUE_CHARS);
+    const plain = cut(row[position] ?? '', MAX_VALUE_CHARS).trim();
+    for (const form of trimmed === plain ? [trimmed] : [trimmed, plain]) {
+      if (!forms.has(form)) continue;
+      if (separator === undefined) {
+        const value = text.toLowerCase();
+        const other = meant.get(form);
+        meant.set(form, other === undefined || other === value ? value : null);
+        continue;
+      }
+      const pieces = form.split(separator);
+      if (form.length < text.length) pieces.pop();
+      for (const piece of pieces) meant.set(piece.trim(), piece.trim().toLowerCase());
+    }
+  }
+  return meant;
+}
+
+/** The option of every different value of the whole column. */
+function optionMap(
+  context: Context,
+  field: TargetField | undefined,
+  separator?: string,
+): Record<string, OptionRef> | DropCode {
+  const { source, columns, item, hints, pass } = context;
+  const values = new Map<string, string>(); // the first spelling by the text in lower case
+  for (const cell of source.cells(columns[0]).values) {
+    for (const piece of separator === undefined ? [cell] : cell.split(separator)) {
+      const text = piece.trim();
+      if (text.length > MAX_LABEL) return 'too_large';
+      if (text === '' || values.has(text.toLowerCase())) continue;
+      if (values.size === MAX_MAP) return 'too_large';
+      values.set(text.toLowerCase(), text);
+    }
+  }
+
+  const options = field?.options ?? [];
+  const byLabel = optionsByLabel(options);
+  const said = new Map<string, string>();
+  if (field !== undefined && item.values.length > 0) {
+    const ids = new Map(options.map(({ id }) => [id, id]));
+    const meant = shownValues(context, separator);
+    for (const { value, option } of item.values) {
+      const text = meant.get(value.trim());
+      const id = ids.get(option);
+      if (text === undefined || text === null) pass('value_not_shown');
+      else if (id === undefined) pass('unknown_option');
+      else if (!said.has(text)) said.set(text, id);
+    }
+  }
+
+  const map = new Map<string, OptionRef>();
+  for (const [form, text] of values) {
+    // `planSchema` leaves this key out; `other` answers for the text.
+    if (text === '__proto__') continue;
+    const optionId = byLabel.get(form) ?? said.get(form);
+    if (optionId !== undefined) map.set(text, { optionId });
+    else if (hints.allowNewFields === true) map.set(text, { newOption: text });
+  }
+  return Object.fromEntries(map);
+}
+
+function choiceTransform(
+  context: Context,
+  kind: 'choice' | 'multiChoice',
+  field: TargetField | undefined,
+): Made {
+  const { source, columns, item, hints } = context;
+  if (lacksRows(source, columns[0])) return 'no_rows';
+  const other = hints.allowNewFields === true ? 'new' : 'error';
+  if (kind === 'choice') {
+    const map = optionMap(context, field);
+    return typeof map === 'string' ? map : { transform: { kind, map, other } };
+  }
+  const said = item.separator && (item.separator.trim() || item.separator);
+  if (said && !SEPARATORS.has(said)) return 'bad_format';
+  const separator = said || columns[0].profile?.format?.separator || ';';
+  const map = optionMap(context, field, separator);
+  return typeof map === 'string' ? map : { transform: { kind, separator, map, other } };
+}
+
+// ---- the other transforms
+
+/** The columns whose cells a transform may read joined; every other one reads a single column. */
+const JOINABLE: ReadonlySet<Transform['kind']> = new Set(['text', 'date', 'dateTime', 'phone']);
+const JOINS: ReadonlySet<string> = new Set(['', ' ', ', ', ',', '; ', ' - ', '-', '/', '\n']);
+
+/** Whether half or more of the numbers say nothing of their country: each would be an issue. */
+function lackCountry({ source, columns }: Context): boolean {
+  const values = [...source.cells(columns[0]).values];
+  const local = values.filter((text) => !/^(?:\+|00)/.test(text)).length;
+  return values.length > 0 && local * 2 >= values.length;
+}
+
+/** The transform the item names, made of our own parts; a reference is made by `referenceTo`. */
+function transformFor(context: Context, field: TargetField | undefined): Made {
+  const { item, columns, hints } = context;
+  const kind = item.transform;
+  switch (kind) {
+    case 'text':
+    case 'email':
+    case 'url':
+      return { transform: { kind } };
+    case 'name_part':
+      return item.part === null ? 'missing_part' : { transform: { kind, part: item.part } };
+    case 'user':
+      return { transform: { kind, by: 'email' } };
+    case 'phone': {
+      const country = hints.defaultCountry;
+      if (country !== undefined && /^[A-Z]{2}$/.test(country)) {
+        return { transform: { kind, defaultCountry: country } };
+      }
+      return lackCountry(context) ? 'missing_part' : { transform: { kind } };
+    }
+    case 'number':
+    case 'money':
+      return numberTransform(context, kind);
+    case 'date':
+    case 'dateTime':
+      return dateTransform(context, kind);
+    case 'boolean': {
+      const { trueValues, falseValues } = columns[0].profile?.format ?? {};
+      if (trueValues === undefined || falseValues === undefined) return 'missing_part';
+      return {
+        transform: { kind, trueValues: [...trueValues], falseValues: [...falseValues] },
+      };
+    }
+    case 'choice':
+    case 'multiChoice':
+      return choiceTransform(context, kind, field);
+    case 'reference':
+      return 'bad_reference';
+  }
+}
+
+// ---- references
+
+/** Whether the references of the plan lead from one object to another. */
+function leadsTo({ objects }: IntakePlan, from: string, to: string): boolean {
+  const bySource = firstBy(objects, ({ source }) => source);
+  const seen = new Set([from]);
+  // A Set visits what is added while it is walked, each entry once.
+  for (const source of seen) {
+    if (source === to) return true;
+    for (const { transform } of bySource.get(source)?.fields ?? []) {
+      if (transform.kind === 'reference') seen.add(transform.object);
+    }
+  }
+  return false;
+}
+
+/** Rule O7 of the package for the table the answer names, on the whole tables. */
+function referenceTo(
+  { source, columns: [column], item }: Context,
+  field: TargetField,
+  plan: IntakePlan,
+  sources: ReadonlyMap<string, Source>,
+): Made {
+  if (item.reference === null) return 'missing_part';
+  if (lacksRows(source, column)) return 'no_rows';
+  const there = sources.get(item.reference.object);
+  const object = plan.objects.find((one) => one.source === there?.table.name);
+  if (there === undefined || object === undefined) return 'bad_reference';
+  if (!('typeKey' in object.target) || object.target.typeKey !== field.referenceTo) {
+    return 'bad_reference';
+  }
+  const { values } = source.cells(column);
+  const holdsAll = (name: string | null | undefined): Column | undefined => {
+    const other = typeof name === 'string' ? there.columns.get(name) : undefined;
+    if (other === undefined || other === column) return undefined;
+    const cells = there.cells(other);
+    if (!cells.allDistinct) return undefined;
+    for (const value of values) if (!cells.values.has(value)) return undefined;
+    return other;
+  };
+  const named = holdsAll(object.sourceId) ? null : holdsAll(item.reference.column);
+  if (named === undefined) return 'bad_reference';
+  const here = source.table.name;
+  if (object.source !== here && leadsTo(plan, object.source, here)) return 'reference_cycle';
+  const by = named === null ? ('sourceId' as const) : { column: named.name };
+  return { transform: { kind: 'reference', object: there.table.name, by } };
+}
+
+// ---- new fields
+
+/**
+ * A new field named after its column. Its key is free in the type and the object; an object of the
+ * same type shares it only when type and label are equal too.
+ */
+function newFieldFor(
+  type: FieldType,
+  { name, position }: Column,
+  object: PlanObject,
+  plan: IntakePlan,
+  fields: ReadonlyMap<string, TargetField>,
+): PlanField['to'] {
+  const label = cut(name.trim(), MAX_LABEL);
+  const base = keyFromLabel(label, position);
+  const newFieldsOf = (one: PlanObject) =>
+    one.fields.flatMap(({ to }) => ('newField' in to ? [to.newField] : []));
+  const scope = JSON.stringify(object.target);
+  const others = plan.objects
+    .filter((one) => JSON.stringify(one.target) === scope)
+    .flatMap(newFieldsOf);
+  const here = new Set(newFieldsOf(object).map(({ key }) => key));
+  const isTaken = (key: string) =>
+    fields.has(key) ||
+    here.has(key) ||
+    others.some((other) => other.key === key && (other.type !== type || other.label !== label));
+  let key = base;
+  for (let n = 2; isTaken(key); n++) {
+    const suffix = `_${n}`;
+    key = base.slice(0, MAX_KEY - suffix.length).replace(/_$/, '') + suffix;
+  }
+  return { newField: { key, type, label } };
+}
+
+// ---- one merge
+
+/** What is left of a column's question. */
+type Answered =
+  /** Nothing. */
+  | 'all'
+  /** It fills a field, with a pattern nobody chose among several. */
+  | 'all_but_order'
+  /** Its date order alone was asked and answered. */
+  | 'order';
+
+/** What the items of one answer share. */
+interface Run {
+  draft: Draft;
+  sources: ReadonlyMap<string, Source>;
+  /** The fields by key, by the key of their type. */
+  types: ReadonlyMap<string, ReadonlyMap<string, TargetField>>;
+  /** The values the request showed, by table and column asked. */
+  asked: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>;
+  roles: ReadonlyMap<string, ReadonlyMap<string, Role>>;
+  words: Words;
+  hints: ProposeHints;
+  taken: Taken[];
+  dropped: Dropped[];
+  /** By table, then column. */
+  answered: Map<string, Map<string, Answered>>;
+}
+
+function drop({ dropped }: Run, code: DropCode, table?: string, column?: string): void {
+  dropped.push({ table: table ?? null, column: column ?? null, code });
+}
+
+function settle({ answered }: Run, table: string, column: string, how: Answered): void {
+  entryOf(answered, table, () => new Map<string, Answered>()).set(column, how);
+}
+
+const fieldsOf = ({ types }: Run, { target }: PlanObject) =>
+  types.get('typeKey' in target ? target.typeKey : '') ?? new Map<string, TargetField>();
+
+/** What may be done with each column that is not settled, by table. */
+function rolesOf(
+  plan: IntakePlan,
+  open: readonly OpenItem[],
+  tables: readonly MapTable[],
+): Map<string, Map<string, Role>> {
+  const askable = askableColumns({ tables, plan, open });
+  // Without an open item only the rules' own new fields are left to ask.
+  const rulesNew = askableColumns({ tables, plan, open: [] });
+  const objects = firstBy(plan.objects, ({ source }) => source);
+  const orders = new Set(
+    open.flatMap((item) =>
+      item.kind === 'date_order' ? [JSON.stringify([item.table, item.column])] : [],
+    ),
+  );
+  const roles = new Map<string, Map<string, Role>>();
+  for (const [table, columns] of askable) {
+    const made = new Set(rulesNew.get(table));
+    const read = new Set(objects.get(table)?.fields.flatMap(({ from }) => columnsOf(from)));
+    const roleOf = (column: string): Role => {
+      if (!made.has(column)) return read.has(column) ? 'dateOrder' : 'free';
+      return orders.has(JSON.stringify([table, column])) ? 'rulesNewDate' : 'rulesNew';
+    };
+    roles.set(table, new Map(columns.map((column) => [column, roleOf(column)])));
+  }
+  return roles;
+}
+
+// ---- which items there are
+
+/**
+ * The items whose columns were asked and are not settled, in the order of the answer. No more are
+ * read than columns were asked; the second part of a full name goes with its first and counts for
+ * nothing. A column belongs to the first item that names it, whatever becomes of that item: of two
+ * answers for one column the second is no better.
+ */
+function jobsOf(run: Run, answer: MapAnswer): Job[] {
+  const { asked } = run;
+  const ordered: Job[] = [];
+  const jobs = new Map<string, Map<string, Job>>(); // by table, then column
+  const isOtherHalf = (table: string, item: FieldItem): boolean => {
+    if (item.transform !== 'name_part' || item.columns.length !== 1) return false;
+    const job = jobs.get(table)?.get(item.columns[0] ?? '');
+    const [first, second] = job?.items ?? [];
+    if (job === undefined || first?.transform !== 'name_part' || second !== undefined) return false;
+    if (first.part === null || item.part === null || first.part === item.part) return false;
+    job.items = [first, item];
+    return true;
+  };
+
+  let left = [...asked.values()].reduce((sum, columns) => sum + columns.size, 0);
+  for (const { source: table, fields } of answer.tables) {
+    for (const item of fields) {
+      if (isOtherHalf(table, item)) continue;
+      if (left === 0) {
+        drop(run, 'too_many');
+        continue;
+      }
+      left -= 1;
+      const used = entryOf(jobs, table, () => new Map<string, Job>());
+      const job = jobOf(run, table, item, used);
+      if (job === null) continue;
+      for (const { name } of job.columns) used.set(name, job);
+      ordered.push(job);
+    }
+  }
+  return ordered;
+}
+
+/** The item with its columns, or null when it was dropped. */
+function jobOf(
+  run: Run,
+  table: string,
+  item: FieldItem,
+  used: ReadonlyMap<string, Job>,
+): Job | null {
+  const refuse = (code: DropCode, ...names: string[]) => {
+    drop(run, code, ...names);
+    return null;
+  };
+  const source = run.sources.get(table);
+  if (source === undefined) return refuse('unknown_table');
+  const columns = item.columns.flatMap((name) => source.columns.get(name) ?? []);
+  const [first, ...others] = columns;
+  const firstName = first === undefined ? [] : [first.name];
+  const askedHere = run.asked.get(table);
+  if (askedHere === undefined) return refuse('not_asked', table, ...firstName);
+  const target = run.draft.objectOf(table)?.target;
+  if (target === undefined || ('typeKey' in target && !run.types.has(target.typeKey))) {
+    return refuse('no_type', table, ...firstName);
+  }
+  if (first === undefined || columns.length < item.columns.length) {
+    return refuse('unknown_column', table);
+  }
+  for (const { name } of columns) {
+    if (!askedHere.has(name)) return refuse('not_asked', table, name);
+    if (!run.roles.get(table)?.has(name)) return refuse('settled', table, name);
+    if (used.has(name)) return refuse('reused_column', table, name);
+  }
+  if (new Set(columns).size < columns.length) return refuse('reused_column', table, first.name);
+  return { source, columns: [first, ...others], items: [item] };
+}
+
+const rolesIn = (run: Run, { source, columns }: Job) =>
+  columns.map(({ name }) => run.roles.get(source.table.name)?.get(name));
+
+// ---- from an item to a field of the plan
+
+/** The rules' new fields that go when their columns fill something else. */
+function replacedBy(run: Run, job: Job, object: PlanObject): PlanField[] {
+  const roles = rolesIn(run, job);
+  const names = new Set(
+    job.columns.flatMap(({ name }, n) =>
+      roles[n] === 'rulesNew' || roles[n] === 'rulesNewDate' ? [name] : [],
+    ),
+  );
+  return object.fields.filter(({ from }) => 'column' in from && names.has(from.column));
+}
+
+const isBirthday = ({ words }: Run, columns: readonly Column[], field: TargetField | undefined) =>
+  field?.concepts?.includes(BIRTHDAY) === true ||
+  columns.some(({ name }) => words.says(name, BIRTHDAY));
+
+/** What the item fills and that field when the workspace has it, or why it cannot be filled. */
+function targetOf(
+  run: Run,
+  { columns }: Job,
+  item: FieldItem,
+  object: PlanObject,
+  replaced: readonly PlanField[],
+): { to: PlanField['to']; field?: TargetField } | DropCode {
+  const [column] = columns;
+  const fields = fieldsOf(run, object);
+  const filled = new Set(
+    object.fields.filter((field) => !replaced.includes(field)).map(({ to }) => valueKey(to)),
+  );
+  if (item.to === 'owner') {
+    if (item.transform !== 'user') return 'wrong_transform';
+    if (columns.length > 1) return 'one_column';
+    if (column.profile?.kind !== 'email') return 'owner_not_email';
+    // A field of that key and the owner would be one value of a row.
+    if (filled.has('ownerId') || fields.has('ownerId')) return 'target_filled';
+    return { to: { system: 'ownerId' } };
+  }
+  if (item.to === 'field') {
+    const field = fields.get(item.fieldKey ?? '');
+    if (field === undefined) return 'unknown_field';
+    if (!field.writable) return 'read_only';
+    if (filled.has(field.key)) return 'target_filled';
+    if (!FILLS[item.transform].includes(field.type)) return 'wrong_transform';
+    return { to: { fieldKey: field.key }, field };
+  }
+  const type = item.newFieldType;
+  if (run.hints.allowNewFields !== true) return 'new_field_not_allowed';
+  if (type === null) return 'missing_part';
+  if (columns.length > 1) return 'one_column';
+  if (column.name.trim() === '' || isPlaceholder(column.name)) return 'no_header';
+  if (!FILLS[item.transform].includes(type)) return 'wrong_transform';
+  return { to: newFieldFor(type, column, object, run.draft.plan, fields) };
+}
+
+/** The field an item describes, made of our own parts, or why it cannot be. */
+function fieldFor(
+  run: Run,
+  job: Job,
+  item: FieldItem,
+  object: PlanObject,
+): { field: PlanField; check?: 'signs' | undefined } | DropCode {
+  const { source, columns } = job;
+  const [{ name }, second] = columns;
+  const table = source.table.name;
+  const replaced = replacedBy(run, job, object);
+  const target = targetOf(run, job, item, object, replaced);
+  if (typeof target === 'string') return target;
+  const { to, field } = target;
+  const join = item.join ?? ' ';
+  if (second !== undefined && !JOINABLE.has(item.transform)) return 'one_column';
+  if (second !== undefined && !JOINS.has(join)) return 'bad_format';
+
+  const passed = new Set<DropCode>();
+  const context: Context = {
+    source,
+    columns,
+    item,
+    replaced: replaced[0],
+    shown: run.asked.get(table)?.get(name) ?? new Set(),
+    words: run.words,
+    hints: run.hints,
+    pass: (code) => {
+      if (!passed.has(code)) drop(run, code, table, name);
+      passed.add(code);
+    },
+  };
+  const made =
+    item.transform === 'reference' && field !== undefined
+      ? referenceTo(context, field, run.draft.plan, run.sources)
+      : transformFor(context, field);
+  if (typeof made === 'string') return made;
+  const { transform, check } = made;
+  if (hasShortYear(transform) && isBirthday(run, columns, field)) return 'short_year';
+  const from =
+    second === undefined
+      ? { column: name }
+      : { columns: columns.map((column) => column.name), join };
+  return { field: { to, from, transform, onError: 'skip_value' }, check };
+}
+
+// ---- into the plan
+
+/**
+ * The first field takes the place of the rules' new field, so that the paths of the plan keep
+ * their meaning; without one, and for every other field, it is the end.
+ */
+function place(
+  run: Run,
+  job: Job,
+  object: PlanObject,
+  [first, ...others]: readonly [PlanField, ...PlanField[]],
+): DropCode | null {
+  const replaced = replacedBy(run, job, object);
+  const fields = object.fields.flatMap((field) => {
+    if (!replaced.includes(field)) return [field];
+    return field === replaced[0] ? [first] : [];
+  });
+  if (replaced.length === 0) fields.push(first);
+  return run.draft.setFields(object.source, [...fields, ...others]);
+}
+
+/** Settles day and month of a date that stays what it is. */
+function setOrder(run: Run, job: Job, item: FieldItem, object: PlanObject): DropCode | null {
+  const { columns } = job;
+  const [{ name, profile }] = columns;
+  const alternatives = profile?.format?.dateAlternatives ?? [];
+  if (item.transform !== 'date' && item.transform !== 'dateTime') return 'wrong_transform';
+  if (item.format === null) return 'missing_part';
+  const format = alternatives.find((pattern) => pattern === item.format);
+  if (format === undefined) return 'bad_format';
+  const known = fieldsOf(run, object);
+  let isShort = false;
+  const fields = object.fields.map((field) => {
+    const { from, to, transform } = field;
+    const isDate = transform.kind === 'date' || transform.kind === 'dateTime';
+    if (!isDate || !columnsOf(from).includes(name)) return field;
+    if (transform.format !== alternatives[0]) return field;
+    const next = { ...transform, format };
+    const target = 'fieldKey' in to ? known.get(to.fieldKey) : undefined;
+    if (hasShortYear(next) && isBirthday(run, columns, target)) isShort = true;
+    return run.draft.retransform(field, next);
+  });
+  if (isShort) return 'short_year';
+  const code = run.draft.setFields(object.source, fields);
+  if (code !== null) return code;
+  run.taken.push({ table: object.source, column: name });
+  settle(run, object.source, name, 'order');
+  return null;
+}
+
+/** Both parts of a full name, each in a text field of its own, or neither. */
+function splitName(run: Run, job: Job, object: PlanObject): DropCode | null {
+  const made = job.items.map((item) =>
+    item.to === 'field' ? fieldFor(run, job, item, object) : null,
+  );
+  const [first, last] = made.flatMap((one) =>
+    one !== null && typeof one !== 'string' ? [one.field] : [],
+  );
+  if (first === undefined || last === undefined) return 'half_name';
+  if (valueKey(first.to) === valueKey(last.to)) return 'half_name';
+  if (place(run, job, object, [first, last]) !== null) return 'half_name';
+  const [{ name }] = job.columns;
+  run.taken.push({ table: object.source, column: name });
+  settle(run, object.source, name, 'all');
+  return null;
+}
+
+/** One item that fills something with its columns. */
+function fill(run: Run, job: Job, item: FieldItem, object: PlanObject): DropCode | null {
+  const { columns } = job;
+  const table = object.source;
+  const made = fieldFor(run, job, item, object);
+  if (typeof made === 'string') return made;
+  const { field, check } = made;
+  const code = place(run, job, object, [field]);
+  if (code !== null) return code;
+  const { transform } = field;
+  const [{ profile }] = columns;
+  const alternatives = profile?.format?.dateAlternatives ?? [];
+  const isDate = transform.kind === 'date' || transform.kind === 'dateTime';
+  const isOrderOpen =
+    isDate &&
+    item.format === null &&
+    alternatives.length > 1 &&
+    transform.format === alternatives[0];
+  for (const { name } of columns) {
+    run.taken.push({ table, column: name, ...(check !== undefined && { check }) });
+    settle(run, table, name, isOrderOpen ? 'all_but_order' : 'all');
+  }
+  // The column that gives the currency has its use now.
+  if (transform.kind === 'money' && 'column' in transform.currency) {
+    settle(run, table, transform.currency.column, 'all');
+  }
+  return null;
+}
+
+/** Takes one item, or both parts of a name, or drops it with its code. */
+function mergeJob(run: Run, job: Job): void {
+  const { source, columns, items } = job;
+  const table = source.table.name;
+  const [item] = items;
+  const [{ name }] = columns;
+  const object = run.draft.objectOf(table);
+  if (object === undefined) return; // `jobOf` saw it, and no object ever goes away
+  const roles = rolesIn(run, job);
+  const [role] = roles;
+
+  let code: DropCode | null;
+  if (roles.includes('dateOrder')) {
+    code = columns.length > 1 ? 'settled' : setOrder(run, job, item, object);
+  } else if (item.to === 'newField' && roles.some((one) => one !== 'free')) {
+    // The rules' own new field stands; the answer may say how its dates are read.
+    const [made] = replacedBy(run, job, object);
+    const type = made && 'newField' in made.to ? made.to.newField.type : null;
+    const isSame = item.newFieldType === null || item.newFieldType === type;
+    const isOrder = role === 'rulesNewDate' && columns.length === 1 && isSame;
+    code = isOrder ? setOrder(run, job, item, object) : 'new_field_stands';
+  } else if (item.transform === 'name_part') {
+    code = splitName(run, job, object);
+  } else {
+    code = fill(run, job, item, object);
+  }
+  if (code !== null) for (const _ of items) drop(run, code, table, name);
+}
+
+/**
+ * The open items without what was answered. A column that fills a date now and whose pattern nobody
+ * chose among several has another question than before: its date order.
+ */
+function stillOpen(open: readonly OpenItem[], answered: Run['answered']): OpenItem[] {
+  const orders = new Set<string>();
+  return open.flatMap((item): OpenItem[] => {
+    if (item.kind === 'type_unknown') return [item];
+    const { table, column } = item;
+    const how = answered.get(table)?.get(column);
+    if (how === undefined) return [item];
+    if (how === 'all') return [];
+    if (how === 'order') return item.kind === 'date_order' ? [] : [item];
+    const key = JSON.stringify([table, column]);
+    if (orders.has(key)) return [];
+    orders.add(key);
+    return [item.kind === 'date_order' ? item : { kind: 'date_order', table, column }];
+  });
+}
+
+/**
+ * Takes from the model's answer what fills an open item of the plan and leaves a valid plan. A
+ * table without an object gets nothing here: its type is settled before. `typeKey`, `newType` and
+ * `unsure` of the answer are not read.
+ */
+export function mergeProposal(
+  rulesPlan: IntakePlan,
+  open: readonly OpenItem[],
+  answer: MapAnswer,
+  targets: readonly TargetType[],
+  tables: readonly MapTable[],
+  options: MergeOptions,
+): MergeResult {
+  const sources = new Map<string, Source>();
+  for (const table of tables) entryOf(sources, table.table.name, () => sourceOf(table));
+  const asked = new Map<string, Map<string, ReadonlySet<string>>>();
+  for (const { source, columns, values } of options.asked) {
+    const byColumn = entryOf(asked, source, () => new Map<string, ReadonlySet<string>>());
+    for (const column of columns) byColumn.set(column, values.get(column) ?? new Set());
+  }
+  const run: Run = {
+    draft: new Draft(rulesPlan, tables, targets),
+    sources,
+    types: new Map(
+      [...firstBy(targets, ({ key }) => key)].map(([key, { fields }]) => [
+        key,
+        firstBy(fields, (field) => field.key),
+      ]),
+    ),
+    asked,
+    roles: rolesOf(rulesPlan, open, tables),
+    words: new Words(options.dictionary),
+    hints: options.hints ?? {},
+    taken: [],
+    dropped: [],
+    answered: new Map(),
+  };
+  const jobs = jobsOf(run, answer);
+  const isReference = ({ items: [item] }: Job) => item.transform === 'reference';
+  for (const job of jobs) if (!isReference(job)) mergeJob(run, job);
+  for (const job of jobs) if (isReference(job)) mergeJob(run, job);
+  const { draft, answered, taken, dropped } = run;
+  return { plan: draft.plan, open: stillOpen(open, answered), taken, dropped };
+}

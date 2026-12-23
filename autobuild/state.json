@@ -5,12 +5,14 @@
   "runner": "01Mqro95gP4B5JzgWEUWapHv",
   "lean": true,
   "current": {
-    "id": "TIMPAS03",
-    "phase": "build",
+    "id": "TIMPAS03A",
+    "phase": "review",
     "attempt": 1,
-    "base": "c94a44bacffa54271861e5e3bad3bad80fe6cb83",
-    "issued": true,
-    "issued_at": "2026-12-22T22:48:52Z"
+    "base": "1aaf1eedd2654ecd35d4dfbb370cfb1bcde7b5b6",
+    "issued": false,
+    "issued_at": "2026-12-23T12:36:17Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPAS01": {
@@ -70,6 +72,10 @@
     "TIMPAS03B": {
       "status": "todo",
       "attempts": 0
+    },
+    "TIMPAS03A": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [

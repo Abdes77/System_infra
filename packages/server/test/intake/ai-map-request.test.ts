@@ -311,7 +311,8 @@ describe('what is sent', () => {
   });
 
   it('samples: none cuts the targets alike, whatever the cells would say of the types', () => {
-    // A column of telling cells ranks `mail` first; the kind alone must decide with `none`.
+    // Telling cells rank `calls` first for a column without a header, others rank `plain` first;
+    // the kind alone must decide with `none`.
     const filler = (prefix: string) =>
       Array.from({ length: 200 }, (_, i) =>
         field(`${prefix}_${i}`, 'text', { labels: ['x'.repeat(60)] }),
@@ -327,9 +328,9 @@ describe('what is sent', () => {
         tables: [
           mapTable(
             'T',
-            ['Q'],
+            ['column_1'],
             cells.map((c) => [c]),
-            { Q: profile },
+            { column_1: profile },
           ),
         ],
         targets,
