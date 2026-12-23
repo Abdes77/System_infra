@@ -31,6 +31,10 @@ be not read.
 
 ## Interfaces and what is settled
 
+- Settled on 23 December 2026 (`grep 'TADOS02b\|TADO (session)' docs/DECISIONS.md`): `structure_at` more than 60 seconds after the stop for
+  every pair, one without an open account too; a route released at exactly the time of the stop is in the set; a live route counts as an
+  open account of today, so the 150 minutes hold for an account connected anew. For the Fable review as a question: a campaign that a
+  person switches on at the platform after its tenant was closed is not seen; is "said openly" enough?
 - Provides `Pausing` and `stopProgress(db, now)`: for every standing stop its `Pausing`, in **one** platform query whatever the
   number of tenants. TADOS13 (`platforms.list`) and TADOS15 (`ads_stop_slow`) use it.
 - Pairs, what leaves the set, the four points of `confirmed`, pairs without an open account, the counting per tenant, the walk with

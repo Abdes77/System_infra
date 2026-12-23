@@ -38,6 +38,10 @@ together or not at all; nobody ends a newer stop with an old page or a retry.
 
 ## Interfaces and what is settled
 
+- Settled on 23 December 2026: (a) TADS keeps a budget hint beside the exposure (TADSS05b, written by TADSS12b) and TADSS19b ranks by the
+  greater of the two; take the columns and the rule from the merged code and write the assertion against them, instead of reading
+  `budget_usd_cents` of the overview row. (b) Sealing what is sealed already is `changed: false`, also with live routes. (c) `events`
+  and `public` with a platform other than `all`: `VALIDATION`.
 - Provides the functions of the table in Q41.1920 and `setSwitch` (Q41.1924), each `(tx, { staffId, …, audit })`, answering
   `changed`, the number woken, or a refusal `stale`, `still_running`, `large_change`. `renewTenant` is not called here.
 - The wake first, the row of `ads_platforms` last, then audit and commit (Q41.1921). The rank by the higher of exposure and, with a

@@ -33,6 +33,8 @@ what to do with it.
 
 ## Interfaces and what is settled
 
+- The runbook names both limits of a stop that are said openly: what a person switches on at the platform after the confirmation (seen
+  within 150 minutes), and what a person switches on for a tenant that was closed (not seen at all).
 - The documents and what each must say: Q41.1952, word for word. The four lines of "Screens for later" go to
   `autobuild/UI_DEFERRED.md`. `41-TADO-1` points to the existing line on the exposure ceiling.
 - `docs/BUILD_REPORT.md`: a section for the track with each KPI (target, reading, verdict, against the start), what is not verified,
