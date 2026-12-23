@@ -631,7 +631,12 @@ describe('strangers', () => {
     expect([two, three]).toEqual([one, one]);
     expect(v6too).toBe(v6);
     expect(new Set([one, sender, tenant, v6, none]).size).toBe(5);
-    expect(withoutIds(keys.join())).not.toMatch(/203\.0|2001|db8/);
+    // The sender is in a key as its MAC alone: 43 letters, which hold `db8` by chance on one day
+    // in a thousand. Each has that shape, which no address has, and none stands before it.
+    const macs = keys.map((key) => key.slice(key.lastIndexOf(':') + 1));
+    for (const mac of macs) expect(mac).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const before = keys.map((key, n) => key.slice(0, -(macs[n] as string).length));
+    expect(withoutIds(before.join())).not.toMatch(/203\.0|2001|db8/);
     expect(keys.join()).not.toContain(p.token);
   });
 
