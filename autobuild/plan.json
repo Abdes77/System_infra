@@ -1,0 +1,1922 @@
+{
+  "version": 1,
+  "project": "erp-final-T15U",
+  "branch": "claude/final-build-t15u",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96R6a23LRMS9X7hfej",
+  "requirements": {
+    "Q15.130": "Migrations 1540 to 1542: ship-to, tax state and references, jurisdiction columns with the guards re-created; waiting drafts; provider accounts; every list of a tenant table",
+    "Q15.131": "Template fields for ship-to, tax state, jurisdictions, the customer's exemption and the product's tax class; the template is sound and every column mapped",
+    "Q15.132": "The provider engine: determineSaleTax per line, one provider call per invoice outside any transaction, code, rate and tax rows per jurisdiction, balanced",
+    "Q15.133": "Posting never guesses: each refusal at its place, an unavailable provider leaves a waiting draft without a number, an expired calculation is made again",
+    "Q15.134": "The job invoicing.taxRetry posts due waits as the user or role that asked, with the rights checked again; back-off to 6 hours, 48 attempts or 14 days, then failed with an event; an edited draft ends its wait",
+    "Q15.135": "The job invoicing.taxRecord records the provider transaction after posting and reverses it for a credit note; repeat-safe",
+    "Q15.136": "finance.taxProvider.get and .set for admins, only for a company whose pack uses the provider; the feature finance.taxProvider is off",
+    "Q15.137": "A draft says tax pending and never calls the provider; a quote does, at most finance.taxQuotesPerDay per tenant and day",
+    "Q15.138": "The workflow step invoicing.post treats waiting_tax_provider as success, or T15W's spec takes the line",
+    "Q15.139": "K1 cases for both jobs, both tables and both procedures; K2: customize for the account, the action post at the request and again at the retry",
+    "Q15.140": "ARCHITECTURE, RUNBOOK, HUMAN_TODO, BUILD_REPORT"
+  },
+  "kpis": [
+    {
+      "id": "KU1-T15U",
+      "name": "US invoices (KU1 of the spec)",
+      "target": "100 % of the posting cases; an unavailable provider never yields a posted invoice; every waiting draft posts after recovery",
+      "how": "node autobuild/steps/t15u-checks.mjs ku1 on one run of packages/server/test/invoicing",
+      "step": "T15US15"
+    },
+    {
+      "id": "KI2-T15U",
+      "name": "Balanced base amounts of provider invoices (KI2 of the spec; the id KI2 is T13A's in autobuild/kpi.json)",
+      "target": "holds for every posted provider document",
+      "how": "pnpm test packages/server/test/invoicing (assertProviderBalance)",
+      "step": "T15US15"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; two jobs, two tables, two procedures more",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "T15US15"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "T15US15"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade without failed requests",
+      "target": "0 failed of at least 5,000 with migrations 1540 to 1542 (1541 and 1542 also in T15US01, 1540 in T15US05)",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "T15US15"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "What needs no invoice: tables, rules, waits, account"
+    },
+    {
+      "id": "M2",
+      "title": "US tax in invoicing: columns, engine, posting, retry, credit notes, quotes"
+    },
+    {
+      "id": "M3",
+      "title": "Isolation, hardening, the walk through the API"
+    },
+    {
+      "id": "M4",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "waits_for": [
+    {
+      "step": "T15US04",
+      "waits_for": "T15K steps T15KS03 and T15KS06",
+      "check": "git grep -qE 'FinanceConflict' HEAD -- packages/server/src/finance/errors.ts && git cat-file -e HEAD:packages/api-contract/src/contract/finance.ts && git cat-file -e HEAD:packages/api-contract/src/schemas/finance.ts && git cat-file -e HEAD:packages/server/src/procedures/finance.ts && git cat-file -e HEAD:packages/server/test/isolation-inputs/finance.ts",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    },
+    {
+      "step": "T15US05",
+      "waits_for": "T15D steps T15DS01 to T15DS05; T15I step T15IS01",
+      "check": "git cat-file -e HEAD:packages/db/migrations/tenant/1512_invoicing_tables.sql && git cat-file -e HEAD:packages/records/src/model/typed-tables/invoicing.ts && git cat-file -e HEAD:packages/db/test/documents/guards.test.ts && git cat-file -e HEAD:templates/crm/objects/invoice.json && git cat-file -e HEAD:templates/crm/objects/invoice_line.json && git cat-file -e HEAD:templates/crm/objects/invoice_tax.json && git cat-file -e HEAD:templates/crm/objects/product.json",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    },
+    {
+      "step": "T15US06",
+      "waits_for": "T15I steps T15IS04 and T15IS05; T15K steps T15KS03 to T15KS05",
+      "check": "git cat-file -e HEAD:packages/server/src/invoicing/context.ts && git cat-file -e HEAD:packages/server/src/invoicing/calculate.ts && git grep -qE 'defineTaxEngine' HEAD -- packages/server/src/invoicing/tax-engine.ts && git grep -qE 'packCodesAt' HEAD -- packages/server/src/finance/tax.ts && git grep -qE 'registrationsOn' HEAD -- packages/server/src/finance/registrations.ts && git grep -qE 'storedVatCheck' HEAD -- packages/server/src/finance/vat.ts",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    },
+    {
+      "step": "T15US07",
+      "waits_for": "T15I steps T15IS03, T15IS06 and T15IS13; T12D's store.allows",
+      "check": "git grep -qE 'postInvoice' HEAD -- packages/server/src/invoicing/post.ts && git grep -qE 'invoicing' HEAD -- packages/blocks/src/hooks.ts && git grep -qE 'allows\\(' HEAD -- packages/records/src",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    },
+    {
+      "step": "T15US08",
+      "waits_for": "T15I step T15IS08 (recalc and its job) and its entries of permissions.md 6.2",
+      "check": "git grep -qE 'invoicing/post.ts' HEAD -- packages/permissions/test/contract/system-importers.allow.json && git cat-file -e HEAD:packages/server/src/invoicing/recalc.ts && git grep -qE 'invoicing' HEAD -- packages/server/src/jobs/index.ts",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    },
+    {
+      "step": "T15US09",
+      "waits_for": "T15I step T15IS09",
+      "check": "git grep -qE 'creditInvoice' HEAD -- packages/server/src/invoicing/credit.ts",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    },
+    {
+      "step": "T15US11",
+      "waits_for": "T15I steps T15IS04 and T15IS08",
+      "check": "git cat-file -e HEAD:packages/server/src/invoicing/recalc.ts && git cat-file -e HEAD:packages/server/src/invoicing/calculate.ts",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    },
+    {
+      "step": "T15US12",
+      "waits_for": "T15I step T15IS12; T15K step T15KS07",
+      "check": "for n in 8 9 10 11; do git grep -qE \"part 15 case $n\\b\" HEAD -- packages/server/test/isolation || exit 1; done; git cat-file -e HEAD:packages/permissions/test/matrix/part-15.test.ts",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    },
+    {
+      "step": "T15US15",
+      "waits_for": "T14K, T15K, T15D, T15I and T15P merged into main and main merged here; T15P is held for its hosting variables",
+      "check": "for t in T14K T15K T15D T15I T15P; do git cat-file -e origin/main:autobuild/archive/$t/plan.json || exit 1; done; git merge-base --is-ancestor origin/main HEAD",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    },
+    {
+      "step": "T15US16",
+      "waits_for": "the documents of T15I (T15IS20)",
+      "check": "grep -q '^## .*T15I' docs/ARCHITECTURE.md",
+      "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T15US01",
+      "title": "Tables 1541 and 1542: waiting drafts and provider accounts",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two tenant tables with a revoked grant and a frozen clause are tenant isolation: opus builds, an agent that did not see the work reviews. Waits for nothing.",
+      "depends_on": [],
+      "covers": [
+        "Q15.130"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US01",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US01:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US01:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/db/migrations/tenant/1541_invoicing_tax_waits.sql packages/db/migrations/tenant/1542_tax_provider_accounts.sql; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm check:migrations",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qF 'tenant.invoicing_tax_waits' docs/contracts/tenancy.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- CONTRACT .*T15US01' docs/DECISIONS.md && node tools/checks/frozen.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/db packages/server-admin/test/export-delete packages/server-admin/test/restore",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/t15u-checks.mjs k1",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "K4_STEP=T15US01 pnpm kpi:k4 --gate && node autobuild/steps/t15u-checks.mjs k4 1541_invoicing_tax_waits 1542_tax_provider_accounts",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools/accept",
+        "tools/ai",
+        "tools/ai-eval",
+        "tools/api",
+        "tools/autobuild",
+        "tools/backup",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/config",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/credits",
+        "tools/db",
+        "tools/dev",
+        "tools/domains",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/einvoice",
+        "tools/email",
+        "tools/files",
+        "tools/fx",
+        "tools/idp-mock",
+        "tools/isolation",
+        "tools/jobs",
+        "tools/kpi",
+        "tools/money",
+        "tools/perf",
+        "tools/print",
+        "tools/push",
+        "tools/records",
+        "tools/rehearse",
+        "tools/research",
+        "tools/script-sandbox",
+        "tools/search",
+        "tools/secrets",
+        "tools/seed",
+        "tools/settings",
+        "tools/staff",
+        "tools/stripe-mock",
+        "tools/tenant-restore",
+        "tools/test",
+        "tools/uptime",
+        "tools/verify-run.mjs",
+        "tools/verify.mjs",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/records",
+        "packages/permissions",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/blocks"
+      ]
+    },
+    {
+      "id": "T15US02",
+      "title": "Pure rules between an invoice and the tax provider",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions in one folder, every rule and rounding written in the brief, with property tests; it decides amounts of tax, so an independent opus review at high. Its builder may work ahead in a second git worktree while T15US01 runs, because its own tests need no database; the result is applied to the main tree and gated only when the runner issues this step.",
+      "depends_on": [],
+      "covers": [
+        "Q15.132",
+        "Q15.133",
+        "Q15.135"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US02",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US02:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US02:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "! grep -rnE \"@erp/(db|records|jobs)|Date\\.now|new Date\\(\\)|process\\.env|fetch\\(\" packages/server/src/invoicing/us-tax",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing/us-tax/rules",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/api-contract"
+      ]
+    },
+    {
+      "id": "T15US03",
+      "title": "The store of waiting drafts: open, due, later, end",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Row locks, one open wait under concurrency and tenant isolation in one small module; opus at high with an independent review.",
+      "depends_on": [
+        "T15US01"
+      ],
+      "covers": [
+        "Q15.133",
+        "Q15.134"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US03",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US03:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US03:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing/us-tax/waits.test.ts",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/jobs",
+        "packages/api-contract",
+        "packages/db",
+        "packages/records",
+        "packages/permissions"
+      ]
+    },
+    {
+      "id": "T15US04",
+      "title": "The company's tax-provider account: module, procedures, feature key [waits: T15K]",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "New procedures behind a permission, a feature key and seven lists across packages, with two first writes at once; opus at high with an independent review.",
+      "depends_on": [
+        "T15US01"
+      ],
+      "covers": [
+        "Q15.136",
+        "Q15.139"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US04",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US04:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US04:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qF 'finance.taxProvider' packages/config/src/features.ts && grep -qF 'finance.taxProvider' packages/server/test/isolation-inputs/finance.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'K1 seconds:' 'K2 seconds:'; do grep -qF \"$l\" autobuild/reports/T15US04.md || { echo \"the report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/finance/tax-provider.test.ts packages/api-contract/ packages/config/test packages/server/test/billing-stage/matrix.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/t15u-checks.mjs k1",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/db",
+        "packages/records",
+        "packages/server/src/packs",
+        "packages/server/src/invoicing"
+      ]
+    },
+    {
+      "id": "T15US05",
+      "title": "Invoice columns (1540) and the template fields that hold them [waits: T15D, T15I]",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Re-creates the triggers that keep posted invoices unchanged and crosses database, records, template and published configurations; independent opus review at high.",
+      "depends_on": [
+        "T15US01"
+      ],
+      "covers": [
+        "Q15.130",
+        "Q15.131"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US05",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US05:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US05:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/db/migrations/tenant/1540_invoicing_us_tax.sql; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm check:migrations",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/db packages/records packages/server/test/crm-template.test.ts packages/config/test/templates",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "pnpm seed:templates",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:contract:indexed packages/db/test/contract packages/records/test/contract packages/permissions/test/contract",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "K4_STEP=T15US05 pnpm kpi:k4 --gate && node autobuild/steps/t15u-checks.mjs k4 1540_invoicing_us_tax",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools/accept",
+        "tools/ai",
+        "tools/ai-eval",
+        "tools/api",
+        "tools/autobuild",
+        "tools/backup",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/config",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/credits",
+        "tools/db",
+        "tools/dev",
+        "tools/domains",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/einvoice",
+        "tools/email",
+        "tools/files",
+        "tools/fx",
+        "tools/idp-mock",
+        "tools/isolation",
+        "tools/jobs",
+        "tools/kpi",
+        "tools/money",
+        "tools/perf",
+        "tools/print",
+        "tools/push",
+        "tools/records",
+        "tools/rehearse",
+        "tools/research",
+        "tools/script-sandbox",
+        "tools/search",
+        "tools/secrets",
+        "tools/seed",
+        "tools/settings",
+        "tools/staff",
+        "tools/stripe-mock",
+        "tools/tenant-restore",
+        "tools/test",
+        "tools/uptime",
+        "tools/verify-run.mjs",
+        "tools/verify.mjs",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/server/src/finance",
+        "packages/server/src/invoicing",
+        "packages/api-contract"
+      ]
+    },
+    {
+      "id": "T15US06",
+      "title": "The provider engine [waits: T15I, T15K]",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins invoices, the poster's rights, the pack, registrations and an outside call into the amounts of an invoice; opus at high with an independent review.",
+      "depends_on": [
+        "T15US02",
+        "T15US04",
+        "T15US05"
+      ],
+      "covers": [
+        "Q15.132",
+        "Q15.137"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US06",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US06:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US06:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/invoicing/us-tax/engine.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q 'assertProviderBalance' packages/server/test/invoicing/us-tax/engine.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/server/src/finance",
+        "packages/db",
+        "packages/records",
+        "packages/permissions"
+      ]
+    },
+    {
+      "id": "T15US07",
+      "title": "Posting never guesses: refusals and waiting drafts [waits: T15I]",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The posting transaction of T15I with an outside answer, locks and a new state: concurrency, money and permissions; opus at high with an independent review.",
+      "depends_on": [
+        "T15US03",
+        "T15US06"
+      ],
+      "covers": [
+        "Q15.133"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US07",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US07:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US07:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/invoicing/us-tax/post.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing packages/api-contract/ packages/blocks/test packages/runtime",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/db",
+        "packages/records",
+        "packages/permissions"
+      ]
+    },
+    {
+      "id": "T15US08",
+      "title": "The retry job: a waiting draft is posted by its principal [waits: T15I]",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A job that acts with a stored user or role is the most dangerous part of the track, and it changes a frozen clause; opus at high with an independent review.",
+      "depends_on": [
+        "T15US07"
+      ],
+      "covers": [
+        "Q15.134",
+        "Q15.139"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US08",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US08:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US08:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/invoicing/us-tax/retry.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -rqF 'invoicing.taxRetry' packages/server/test/isolation-jobs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'K1 seconds:'; do grep -qF \"$l\" autobuild/reports/T15US08.md || { echo \"the report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- CONTRACT .*T15US08' docs/DECISIONS.md && node tools/checks/frozen.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing/us-tax/retry.test.ts packages/jobs/test/schedules.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test:contract packages/permissions/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/t15u-checks.mjs k1",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools/accept",
+        "tools/ai",
+        "tools/ai-eval",
+        "tools/api",
+        "tools/autobuild",
+        "tools/backup",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/config",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/credits",
+        "tools/db",
+        "tools/dev",
+        "tools/domains",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/einvoice",
+        "tools/email",
+        "tools/files",
+        "tools/fx",
+        "tools/idp-mock",
+        "tools/isolation",
+        "tools/jobs",
+        "tools/kpi",
+        "tools/money",
+        "tools/perf",
+        "tools/print",
+        "tools/push",
+        "tools/records",
+        "tools/rehearse",
+        "tools/research",
+        "tools/script-sandbox",
+        "tools/search",
+        "tools/secrets",
+        "tools/seed",
+        "tools/settings",
+        "tools/staff",
+        "tools/stripe-mock",
+        "tools/tenant-restore",
+        "tools/test",
+        "tools/uptime",
+        "tools/verify-run.mjs",
+        "tools/verify.mjs",
+        "docs/contracts/configuration.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/jobs/src",
+        "packages/db",
+        "packages/records",
+        "packages/permissions"
+      ]
+    },
+    {
+      "id": "T15US09",
+      "title": "Credit notes of US invoices [waits: T15I]",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Partial credits that must add up per line and jurisdiction under two locks; opus at high with an independent review. Needs only the posting, not the retry job.",
+      "depends_on": [
+        "T15US07"
+      ],
+      "covers": [
+        "Q15.135"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US09",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US09:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US09:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/invoicing/us-tax/credit.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/server/src/jobs",
+        "packages/db",
+        "packages/records",
+        "packages/permissions"
+      ]
+    },
+    {
+      "id": "T15US10",
+      "title": "The provider's transactions follow what is posted",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An outside book that must follow ours through outages, repeats and crashes; opus at high with an independent review. It needs the posted credit notes for the reversals.",
+      "depends_on": [
+        "T15US09"
+      ],
+      "covers": [
+        "Q15.135",
+        "Q15.139"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US10",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US10:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US10:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/invoicing/us-tax/record.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -rqF 'invoicing.taxRecord' packages/server/test/isolation-jobs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'K1 seconds:'; do grep -qF \"$l\" autobuild/reports/T15US10.md || { echo \"the report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing/us-tax",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/t15u-checks.mjs k1",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/jobs/src",
+        "packages/db",
+        "packages/records",
+        "packages/permissions"
+      ]
+    },
+    {
+      "id": "T15US11",
+      "title": "Drafts say tax pending, a quote asks the provider [waits: T15I]",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes a shared job, a procedure and its contract, removes rows of another engine and counts a cap over parallel calls; opus at high with an independent review.",
+      "depends_on": [
+        "T15US07"
+      ],
+      "covers": [
+        "Q15.137",
+        "Q15.138"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US11",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US11:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US11:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/invoicing/us-tax/calculate.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing packages/api-contract/ packages/blocks/test packages/runtime",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/server/src/ai-limit.ts",
+        "packages/db",
+        "packages/records",
+        "packages/permissions"
+      ]
+    },
+    {
+      "id": "T15US12",
+      "title": "Isolation and permission cases of the whole track [waits: T15I, T15K]",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The K1 and K2 cases are the proof of isolation and permissions; opus at high, each case shown to fail without its check, with an independent review.",
+      "depends_on": [
+        "T15US08",
+        "T15US10",
+        "T15US11"
+      ],
+      "covers": [
+        "Q15.139"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US12",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US12:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US12:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/isolation/part-15-us-tax.test.ts packages/permissions/test/matrix/part-15-us-tax.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for n in 1 2 3 4 5 6 7; do grep -qF \"part 15 us-tax case $n:\" packages/server/test/isolation/part-15-us-tax.test.ts || { echo \"no case $n\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'K1 seconds:' 'K2 seconds:'; do grep -qF \"$l\" autobuild/reports/T15US12.md || { echo \"the report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing/us-tax packages/server/test/finance",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/t15u-checks.mjs k1",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/db/migrations",
+        "packages/records",
+        "packages/api-contract"
+      ]
+    },
+    {
+      "id": "T15US13",
+      "title": "Harden",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attacks the whole track and closes what the reviews left open; opus at high with an independent review of this track's commits only.",
+      "depends_on": [
+        "T15US12"
+      ],
+      "covers": [
+        "Q15.130",
+        "Q15.131",
+        "Q15.132",
+        "Q15.133",
+        "Q15.134",
+        "Q15.135",
+        "Q15.136",
+        "Q15.137",
+        "Q15.138",
+        "Q15.139"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US13",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US13:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US13:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/invoicing/us-tax/harden.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "grep -qF 'us-tax/' docs/THREAT_MODEL.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'Deploy:' 'Files:' 'K1 seconds:' 'K2 seconds:'; do grep -qF \"$l\" autobuild/reports/T15US13.md || { echo \"the report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing packages/server/test/finance",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/t15u-checks.mjs k1",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools/accept",
+        "tools/ai",
+        "tools/ai-eval",
+        "tools/api",
+        "tools/autobuild",
+        "tools/backup",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/config",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/credits",
+        "tools/db",
+        "tools/dev",
+        "tools/domains",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/einvoice",
+        "tools/email",
+        "tools/files",
+        "tools/fx",
+        "tools/idp-mock",
+        "tools/isolation",
+        "tools/jobs",
+        "tools/kpi",
+        "tools/money",
+        "tools/perf",
+        "tools/print",
+        "tools/push",
+        "tools/records",
+        "tools/rehearse",
+        "tools/research",
+        "tools/script-sandbox",
+        "tools/search",
+        "tools/secrets",
+        "tools/seed",
+        "tools/settings",
+        "tools/staff",
+        "tools/stripe-mock",
+        "tools/tenant-restore",
+        "tools/test",
+        "tools/uptime",
+        "tools/verify-run.mjs",
+        "tools/verify.mjs",
+        "docs/contracts/configuration.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs"
+      ]
+    },
+    {
+      "id": "T15US14",
+      "title": "A US company from setup to credit note, through the API",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Everything together with repairs across packages; opus at high, and the review computes two invoices by hand.",
+      "depends_on": [
+        "T15US13"
+      ],
+      "covers": [
+        "Q15.130",
+        "Q15.131",
+        "Q15.132",
+        "Q15.133",
+        "Q15.134",
+        "Q15.135",
+        "Q15.136",
+        "Q15.137",
+        "Q15.138",
+        "Q15.139"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US14",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US14:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US14:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/invoicing/us-tax/walk.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'KU1-T15U:' 'KI2-T15U:' 'K1 seconds:'; do grep -qF \"$l\" autobuild/reports/T15US14.md || { echo \"the report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing packages/server/test/finance",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/t15u-checks.mjs k1",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools/accept",
+        "tools/ai",
+        "tools/ai-eval",
+        "tools/api",
+        "tools/autobuild",
+        "tools/backup",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/config",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/credits",
+        "tools/db",
+        "tools/dev",
+        "tools/domains",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/einvoice",
+        "tools/email",
+        "tools/files",
+        "tools/fx",
+        "tools/idp-mock",
+        "tools/isolation",
+        "tools/jobs",
+        "tools/kpi",
+        "tools/money",
+        "tools/perf",
+        "tools/print",
+        "tools/push",
+        "tools/records",
+        "tools/rehearse",
+        "tools/research",
+        "tools/script-sandbox",
+        "tools/search",
+        "tools/secrets",
+        "tools/seed",
+        "tools/settings",
+        "tools/staff",
+        "tools/stripe-mock",
+        "tools/tenant-restore",
+        "tools/test",
+        "tools/uptime",
+        "tools/verify-run.mjs",
+        "tools/verify.mjs",
+        "docs/contracts/configuration.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs"
+      ]
+    },
+    {
+      "id": "T15US15",
+      "title": "Acceptance of track T15U [waits: T15I, T15K, T15D, T15P, T14K on main]",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs and records measurements with nothing left to decide; every reading is judged by a command of the gate, so no review.",
+      "depends_on": [
+        "T15US14"
+      ],
+      "covers": [
+        "Q15.130",
+        "Q15.131",
+        "Q15.132",
+        "Q15.133",
+        "Q15.134",
+        "Q15.135",
+        "Q15.136",
+        "Q15.137",
+        "Q15.138",
+        "Q15.139"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US15",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US15:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US15:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "git merge-base --is-ancestor origin/main HEAD",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'KU1-T15U:' 'KI2-T15U:' 'Not verified:' 'Deploy:' 'Servers left running: none'; do grep -qF \"$l\" autobuild/reports/T15US15.md || { echo \"the report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KU1-T15U && node tools/checks/kpi-log.mjs KI2-T15U",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing --reporter=json --outputFile=.tmp/t15u-invoicing.json && node autobuild/steps/t15u-checks.mjs ku1 .tmp/t15u-invoicing.json 60",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "{ pnpm accept:run --only kpi:k1 --strict || { node autobuild/steps/t15u-checks.mjs time-only kpi:k1 && pnpm kpi:k1 --gate; }; } && node autobuild/steps/t15u-checks.mjs k1",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "{ pnpm accept:run --only kpi:k2 --strict || { node autobuild/steps/t15u-checks.mjs time-only kpi:k2 && pnpm kpi:k2 --gate; }; }",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "K4_STEP=T15US15 pnpm accept:run --only kpi:k4 --strict && node autobuild/steps/t15u-checks.mjs k4 1540_invoicing_us_tax 1541_invoicing_tax_waits 1542_tax_provider_accounts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "K6_STEP=T15US15 pnpm accept:run --only kpi:k6 --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs e2e && node tools/accept/run.mjs --floor",
+          "timeout_s": 5400
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/ACCOUNTS.md",
+        "autobuild/steps/t15u-checks.mjs",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages",
+        "tools",
+        "docs/contracts",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md"
+      ]
+    },
+    {
+      "id": "T15US16",
+      "title": "Documents [waits: T15I's documents]",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections written from the reports; the gate checks the headings, and an opus review at high checks every name and number against the code.",
+      "depends_on": [
+        "T15US15"
+      ],
+      "covers": [
+        "Q15.140"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -q '^- T15US16:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US16:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for x in 'docs/ARCHITECTURE.md|## US sales tax on invoices (track T15U)' 'docs/RUNBOOK.md|## Sales tax of US invoices (track T15U)' 'docs/BUILD_REPORT.md|## Final build, track T15U'; do f=${x%%|*}; h=${x#*|}; test \"$(grep -cxF \"$h\" $f)\" = 1 || { echo \"$f lacks the one heading $h\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qF 'T15U' docs/HUMAN_TODO.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "autobuild/steps/t15u-checks.mjs",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages",
+        "tools",
+        "docs/contracts",
+        "docs/THREAT_MODEL.md",
+        "docs/KPI_LOG.md"
+      ]
+    }
+  ]
+}
