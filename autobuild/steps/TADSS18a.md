@@ -36,12 +36,15 @@ anything.
   start day keeps it. `savePlan` never touches `running_version`.
 - Without `@erp/ads-text` in `main` every ad has the error `text_check_missing`; nothing goes round it, in tests either: they plant
   a checker through one seam named `setTextCheckForTests`.
-- `previewPlan` writes nothing (a test compares every table) and shows worst cases and verdicts. For Google it also shows
-  `largestMovableDaily` for the plan's limit when a budget is above it: the end day could not be moved then.
+- `previewPlan(db, { planId, version, now })` for a saved version, or `previewPlan(db, { plan, now })` for a plan that is not stored
+  (TADA asks the guard before it saves): the same path but for where the plan comes from. It writes nothing (a test compares every
+  table), shows worst cases and the verdict per change, and **names each refused change by the key of its campaign**. For Google it
+  also shows `largestMovableDaily` for the plan's limit when a budget is above it: the end day could not be moved then.
 - The same plan again makes no version.
 
 ## Done when
 
+- the same plan, stored and not stored: the same preview; a plan with a file, account or domain of another tenant is refused in both
 - each error stored with its path; a version with an error can be saved and not launched
 - domains from the three places, a foreign one refused
 - `dates`: a campaign that goes on is saved the next day and after a month; with another start day, under another key, or with an

@@ -46,8 +46,10 @@ a test database. The client role reaches the table only through functions.
   tracks that add kinds.
   - `ads_due_put(tenant_id, kind, due_at)`: the wake-up: the earlier of old and new, and `woken = true`.
   - `ads_due_tenants(kind, limit, database_id, p_now)`: the claim: active tenants of that database (`platform.tenants`) due at
-    `p_now`, limit 1 to 200, `for update skip locked`. It moves each 10 minutes ahead and **leaves `woken` alone**: the queue drops
-    the send when a job of that key still runs, and a claim that cleared the mark would lose the wake-up.
+    `p_now`, limit 1 to 1,000 (a schedule asks for 200 unless it says more), `for update skip locked`, **handed out in the order of
+    `due_at`, then `tenant_id`**: a stop for all wakes the largest exposure first (TADSS19b). It moves each 10 minutes ahead and
+    **leaves `woken` alone**: the queue drops the send when a job of that key still runs, and a claim that cleared the mark would
+    lose the wake-up.
   - `ads_due_begin(tenant_id, kind)`: the first act of a run, **before it reads anything**: `woken = false`. Without a row: nothing,
     no error.
   - `ads_due_done(tenant_id, kind, next_due_at)`: the end of a run: writes the time, also a later one, only while `woken` is false;
@@ -66,6 +68,8 @@ a test database. The client role reaches the table only through functions.
 
 ## Done when
 
+- `ads_due_tenants`: limits 1 and 1,000 pass, 0 and 1,001 are refused; 30 tenants with mixed times, some equal, come in the order of
+  `due_at`, then of id, over three calls
 - both `db:migrate` commands run twice without a change
 - `ads-due.test.ts`: fifty callers take each tenant once; two databases; a next time of 180 minutes stays; a wake-up before the
   claim, between claim and begin, during a run and after it

@@ -36,9 +36,12 @@ a lower one is in force at once.
 - A lower budget: in force in the first transaction, before the port is told. The port's "month" is UTC, ours the account's: nothing
   adds the two.
 - Above the ceiling: `ceiling` and one alarm. `feeMinor`, `leftMinor` for the answer come from TADSS12a.
+- The split is rescaled to `freeMinor` of `budgetTotal` (TADSS12a), never to the whole budget. **What is collected in advance does
+  not change** with lead finding: it stays the budget less the limits of connected accounts, and nothing without a managed account.
 
 ## Done when
 
+- with a fake share port: the port for the funds is asked for the same amount as without; the limits fill only the rest
 - `budget.test.ts` with a fake port: every error; paid at once, paid later by event, never paid; the port throws after the money
   moved; raise and lower in one second; no managed account: the port is never called; a job as actor: refused; stopped between the
   port and the commit (a fault seam), then settled

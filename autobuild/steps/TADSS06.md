@@ -29,13 +29,15 @@ thousand jobs. Every existing schedule sends exactly the jobs it sent before.
 
 ## Interfaces and what is settled
 
-- `defineSchedule({ name, job, everySeconds, due? })` with `due?: (limit: number, databaseId: string) => Promise<string[]>` (the
-  spec has no `databaseId`): `runSchedules` runs once per queue database, and a claimed hint of another database's tenant would be
-  lost. Not a function: refused when it registers.
-- `runSchedules`: for a claimed schedule with `due`, ask `due(200, queue.databaseId)` once; keep only ids that are uuids, active
-  tenants of this queue's database with the job's feature (`tenant_runtime`, the same `wouldRun`), inside `options.tenantIds` when
-  given; each once; at most 200. **The walk over all tenants (`tenantsOf`) is not made when every claimed schedule has `due`**, and
-  is made once, as today, when one has none.
+- `defineSchedule({ name, job, everySeconds, due?, dueLimit? })` with `due?: (limit: number, databaseId: string) =>
+  Promise<string[]>` (the spec has no `databaseId`): `runSchedules` runs once per queue database, and a claimed hint of another
+  database's tenant would be lost. Not a function: refused when it registers. **`dueLimit`** (asked by TADO and TADI; it replaces
+  "`dueLimit` is TADI's"): a whole number from 1 to 1,000, default 200, the `limit` that `due` receives; anything else, or
+  `dueLimit` without `due`, is refused when it registers.
+- `runSchedules`: for a claimed schedule with `due`, ask `due(dueLimit ?? 200, queue.databaseId)` once; keep only ids that are
+  uuids, active tenants of this queue's database with the job's feature (`tenant_runtime`, the same `wouldRun`), inside
+  `options.tenantIds` when given; each once; at most the limit. **The walk over all tenants (`tenantsOf`) is not made when every
+  claimed schedule has `due`**, and is made once, as today, when one has none.
 - `due` that throws is logged with the schedule's name and code only (as `logError`), sends nothing for that schedule, and the
   others go on.
 - An id that `due` names and that is closed, of another database or without the feature sends nothing and is no error.
@@ -45,11 +47,11 @@ thousand jobs. Every existing schedule sends exactly the jobs it sent before.
 ## Done when
 
 - `schedules-due.test.ts`: sends to exactly the named tenants; the walk is not made (count the calls of `sweep_tenants`); 201 names
-  give 200; foreign, closed, featureless, malformed and repeated ids; a throw beside a plain schedule; two processes send once per
-  tenant; with `scratchQueue({ databaseId: 'main' })` and `({ databaseId: 'b' })` each `due` gets the id of its own queue's
-  database, without a `skipIf`: an ordinary run knows no database `b`, so the test first sets `<ROLE>_TENANT_DATABASE_URL_B` to the
-  URL of `main` with `vi.stubEnv` for `MIGRATOR`, `CLIENT`, `ADMIN` and `DISPATCH`, unless it is set (tried, it works: each queue
-  has its own schema)
+  give 200, with `dueLimit: 1000` 1,001 give 1,000; `dueLimit` 0, 1,001, 1.5 and one without `due` are refused; foreign, closed,
+  featureless, malformed and repeated ids; a throw beside a plain schedule; two processes send once per tenant; with `scratchQueue({
+  databaseId: 'main' })` and `({ databaseId: 'b' })` each `due` gets the id of its own queue's database, without a `skipIf`: an
+  ordinary run knows no database `b`, so the test first sets `<ROLE>_TENANT_DATABASE_URL_B` to the URL of `main` with `vi.stubEnv`
+  for `MIGRATOR`, `CLIENT`, `ADMIN` and `DISPATCH`, unless it is set (tried, it works: each queue has its own schema)
 - the old file `schedules.test.ts` is untouched (`git diff --exit-code $(git merge-base origin/main HEAD) --
   packages/jobs/test/schedules.test.ts`) and passes in the run of the package (its part for `pnpm test:split` is skipped there, so
   it is not named for `tests`)

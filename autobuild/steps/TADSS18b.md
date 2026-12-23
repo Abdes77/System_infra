@@ -34,9 +34,14 @@ A plan is launched, launched again as a new version, and ended, without a second
   neither. A last day that is over is never sent: a pause instead.
 - Budget and end day of one Google campaign in one version are two changes one after the other, the lowering one first.
 - `gone_at_platform` is shown and not made again; an account the version drops is paused (`LiveObject.platform`).
+- The difference is one list, made in one place and filterable there, before anything is written; the modes of the tenant and of the
+  plan's accounts are read in that place too, under the lock on `ads_settings`. TADA adds two options there after the merge; build
+  none.
+- What `paused_by` `policy`, `staff` or `safety` paused is not started by a later launch (TADSS16's table; the kernel's rule).
 
 ## Done when
 
+- an ad paused by the basis `test`, then version 2 with that ad: it stays paused
 - version 2 saved with another last day and not launched: nothing moves
 - launch, repeat after a stop at every write (a fault seam), version 2 with less, more, another ad, no campaign for one account
 - the nearer day at Google, refused: end day unchanged and a pause due

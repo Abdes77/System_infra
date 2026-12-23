@@ -844,6 +844,7 @@
    "depends_on": [
     "TADSS02a",
     "TADSS03a",
+    "TADSS05a",
     "TADSS07a"
    ],
    "covers": [
@@ -858,7 +859,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/months.test.ts packages/server/test/advertising/limits/split.test.ts packages/server/test/advertising/limits/ceiling.test.ts packages/server/test/advertising/limits/funds.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/months.test.ts packages/server/test/advertising/limits/split.test.ts packages/server/test/advertising/limits/share.test.ts packages/server/test/advertising/limits/ceiling.test.ts packages/server/test/advertising/limits/funds.test.ts",
      "timeout_s": 1200
     },
     {
@@ -980,6 +981,7 @@
    "effort": "high",
    "why": "Which platform account belongs to which tenant is the isolation core of the track; two databases and a crash between them need judgment.",
    "depends_on": [
+    "TADSS12a",
     "TADSS02a",
     "TADSS03a",
     "TADSS05c",
@@ -2099,7 +2101,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/guard-input.test.ts packages/server/test/advertising/fixtures/guard-input.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/guard-input.test.ts packages/server/test/advertising/limits/ads-needs.test.ts packages/server/test/advertising/fixtures/guard-input.test.ts",
      "timeout_s": 1200
     },
     {
@@ -2801,7 +2803,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/state.test.ts packages/server/test/advertising/money-events.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/state.test.ts packages/server/test/advertising/money-events.test.ts packages/server/test/advertising/terms.test.ts",
      "timeout_s": 1200
     },
     {

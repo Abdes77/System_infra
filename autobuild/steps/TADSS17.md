@@ -33,9 +33,15 @@ A lost answer is cleared up by reading back, never by hoping, and a killed proce
   sent is `changed_outside`.
 - `kill-points.test.ts`: a child process killed with `SIGKILL` at each of the seven points of Q41.1192, then the jobs run to the
   end: created twice 0, applied twice 0, lost 0. The child is started in `beforeAll` (contract section 4).
+- **Differs from Q41.1154 in a connected account** (TADSS02a, its review; a DECISIONS line): a person can copy our campaign, marker
+  and all, while our create is in doubt, and the younger one is then theirs. With several found there, the oldest is taken as ours,
+  **nothing is removed or paused**, the others are never `ours`, and `created_twice` is raised so that staff look. In a managed
+  account it stays as Q41.1154 says: nobody but us creates there.
 
 ## Done when
 
+- one attack case of your own (contract section 4) in group `lying-platform`: a person copies our campaign, marker included, before
+  the read-back: managed and connected
 - each `after` with found, not found once, not found twice at 59 and 61 seconds, two found, a half list
 - the seven kill points, each with one and with two workers, one of which wakes late
 - `unapplied` 5, then `failed` and `gave_up`, never for a pause; read-back that fails for 24 hours alarms
@@ -58,5 +64,5 @@ full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS17 | second look at reading back (a change sent twice or lost) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS17'` |
+| TADS | TADSS17 | second look at reading back (a change sent twice or lost), and what is removed when a marker is found twice (independent review done on Opus at high) | `git log --oneline --grep '^TADSS17'` |
 ```

@@ -36,7 +36,9 @@ Failures that pile up stop raising everywhere, staff are alarmed, and a lost job
   `ads_breaker_open(platform, tenant, 'over_limit')`, alarm `over_limit`. A connected one only when all its active campaigns of the
   month were ours.
 - `advertising.sweep` every 30 minutes, without `due`: rows `sending` for 2 minutes, `ready` without a job, `next_watch_at` and
-  `next_at` in the past, proposals of 14 days, `ads_due` rows missing.
+  `next_at` in the past, proposals of 14 days, `ads_due` rows missing. **The kinds of `ads_due` it looks after stand in one list
+  with the condition of each** (`watch`, `figures`, `structure`, `end_days`; a row missing, or more than 2 hours late, is put due
+  now); TADA adds `plan`.
 - Alert rules for `pause_failed`, `over_limit`, `breaker`, `created_twice`, `feature_off_running` on the counts of today and
   yesterday, in the form of `ADS_WRONG_ACCOUNT_RULE`.
 

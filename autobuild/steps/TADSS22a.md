@@ -51,6 +51,7 @@ spent" shrinking. How the pages are fetched comes later (TADSS22b).
   Before figures of a day go, their `campaign` sum (at TikTok the `account` sum when it is higher) is added to
   `spent_archived_minor` in the same transaction.
 - Nothing here knows settle hours (the kernel's).
+- `ads_figures.read_at` stays readable per row: `figuresOf` (TADSS25b) gives it to later tracks.
 
 ## Done when
 

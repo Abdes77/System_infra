@@ -43,9 +43,12 @@ The spending of every account is read when it is due, by whichever way its platf
 - Job `advertising.read-figures` (`bulk`), `ads_due_begin` for `figures` first and `ads_due_done` last (TADSS05a), one per tenant,
   up to 5 accounts at a time, slices of 4 seconds.
 - A campaign id without a mirror row makes structure due.
+- `readPages`: after a throw you have the last cursor but no new count of pages; keep the count with the cursor, as TADSS14.
+- The end of a complete daily reading is one place where a later track can add one line (TADX, TADP); build no hook.
 
 ## Done when
 
+- a report that says `done` without a link
 - `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, the span after 5 dead days, LinkedIn in `UTC`
 - both ways on the simulated platforms: complete, stopped at each point, halved, failed after 2 hours
 - `figures_read_at` is the instant before the first page also through the job

@@ -37,7 +37,9 @@ tenant restore and covered by the isolation tests.
   the writer.
 - Added by the plan: `ads_accounts.booked_through date` (the last day whose spending was booked, Q41.1173) and
   `ads_accounts.access_error_at timestamptz` (the first `auth` or `permission` error not yet answered by a success, Q41.1123), and
-  `ads_accounts.first_active_at timestamptz`, set once by the record of the first applied `set_status active` (TADP needs it).
+  `ads_accounts.first_active_at timestamptz`, set once by the record of the first applied `set_status active` (TADP needs it); and
+  `ads_limits.split_minor bigint`, only on the row of the tenant's budget (`scope_id` = tenant id), null until a split: the total
+  the limits of the accounts were last split from (TADSS12a: without it nobody could say how a changed share moves them).
 - Checks: the six platforms; `state`, `origin`, `status`, `mode`, `set_by` as closed lists; `needs` and `stop_cause` as codes
   `^[a-z][a-z0-9_]{0,59}$`; money >= 0; currency `^[A-Z]{3}$`; month `^\d{4}-(0[1-9]|1[0-2])$`; text lengths (name 200, external ids
   200, time zone 64, stop reason 500, domains and bindings 64 KiB); a managed row has no `connection_id`, a connected one has it

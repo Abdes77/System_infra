@@ -42,6 +42,11 @@ TADSS07a, and what else is in `main`.
 - Say which of these are in `main`: `@erp/ads-text`, `advertising/funds/`, each `packages/ads-wire-*`, TINT.
 - A name is missing and nothing does the same thing, or a behaviour differs: `STATUS: BLOCKED` with the exact text. Never write a
   replacement.
+- Two attack cases follow rules TADK did not have when they were written (TADSS02a): **A7-4** (a connected campaign without an end
+  day: the month after counts 31 days) and **A7-5** (`total_cap` while accounts stand in two months). Run both states through the
+  merged `guardChanges` and write under `Differs:` what it answers. The cases are not changed to fit; a kernel without the rule is
+  `Plan changes needed:` for TADSS13 or TADSS15c.
+- The kernel's basis `test` has a free text `testId`: check it, TADSS15b relies on it.
 
 ## Done when
 

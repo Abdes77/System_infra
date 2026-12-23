@@ -39,6 +39,8 @@ and treated by who owns the account.
   accepted, the new budget put in with `itemAfter`, `paused_by = 'platform'`, the watchdog made due now.
 - An object found by marker without a journal row is not `ours`. A list that ends in `too_large` raises that alarm and marks nothing
   as gone.
+- `readPages`: after a throw you have the last cursor but no new count of pages. Keep the count in `ads_reads.cursor` with the
+  page's own transaction, or the end at 5,000 pages does not hold over failed runs.
 
 ## Done when
 

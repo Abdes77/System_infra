@@ -83,6 +83,12 @@ The gate (`owed`) asks for it after the review.
   first: `grep -n '"step": "<step id>"' packages/server/test/advertising/attacks/*.json`. A case your step really cannot run gets a
   later step as its `step`, with a line in docs/DECISIONS.md: one whose checks have `attacks --step` and that stands no later
   than TADSS28, never one that is built already.
+- **A new attack case.** The files of TADSS02a are closed as a step, not as files: a step whose brief asks for one more case (or that
+  finds a hole) adds it itself, before its code, to the file of the group, with the next free number and its own id as `step`, and
+  runs it. If it belongs to an item of the table in `cases.test.ts`, add it there. No existing case is changed or removed.
+- **The tenant's lock** is `lockSettings(tx)` of `core/settings.ts` (TADSS12a), always the first; then `ads_months`, `ads_funding`,
+  `finder_shares`, limits, accounts, changes, objects. The share of lead finding is read only through `budgetTotal`.
+  Where a brief names the hand-over at `24c34d597` and git does not know it: `git fetch origin claude/final-build-tlfr`.
 - **A database of its own.** All test files share `erp_test`. A test file that commits a change to `platform.ads_platforms`
   (stop, seal, breaker, ceiling), depends on the sum of all exposure, counts failures of a platform, calls `ads_due_tenants`, or runs
   simulated days works in a scratch database made with `createFromScratchTemplate` (`@erp/db/testing`): once per file, in
@@ -123,3 +129,5 @@ The gate (`owed`) asks for it after the review.
 
 Line 1 `STATUS: DONE` or `STATUS: BLOCKED`; then each "Done when" item with command and result; `Verify: exit 0 in …`;
 `Rule 14:`; `Deviations:`; `Provides:` (exported names with their signatures, for the next builders); `Skipped:`.
+**A label and its answer stand on the same line**: the gate reads one line, and `Provides:` or `Left out:` with its list only below it
+fails (it cost TADSS02a an attempt). More lines may follow.

@@ -91,7 +91,7 @@ const ALLOWED = [
   /^packages\/api-contract\/src\/(contract\/(advertising\/|index\.ts$)|schemas\/(advertising|index)\.ts$|index\.ts$)/,
   /^packages\/api-contract\/test\//, /^contracts\//,
   /^packages\/api-contract-admin\/(src\/(advertising\/|contract\.ts$|roles\.ts$|index\.ts$)|test\/)/,
-  /^packages\/server-admin\/src\/(procedures\/(advertising\/|index\.ts$|tenants\.ts$|delete\.ts$)|audit\.ts$|fleet\/|restore\/outside\.ts$)/,
+  /^packages\/server-admin\/src\/(advertising\/|index\.ts$|procedures\/(advertising\/|index\.ts$|tenants\.ts$|delete\.ts$)|audit\.ts$|fleet\/|restore\/outside\.ts$)/,
   /^packages\/server-admin\/test\//,
   /^packages\/jobs\/(src\/(registry|schedules|index)\.ts$|test\/)/,
   /^packages\/db\/migrations\/(tenant|platform)\/411\d_[a-z_]+\.sql$/,

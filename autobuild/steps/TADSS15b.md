@@ -44,9 +44,12 @@ uses.
   itself. Used by disconnecting (TADSS11b), changes by others (TADSS14), the tenant's stop and the watchdog.
 - Removed members, unknown action kinds or a `planKey` out of form are refused by a zod schema of this file; the kernel's types are
   the source.
+- The basis `test` (TADX) is accepted: its `testId` is a uuid, or `<uuid>:<n>` with n from 1 to 9999, nothing else and never longer.
+  Its key follows from it, so the same wish twice is one row and the next `n` is another.
 
 ## Done when
 
+- the basis `test` with a bare id, `:1` and `:9999`; `:0`, `:01`, `:10000`, two colons and 200 characters are refused
 - one key written by twenty callers at once is one row
 - another tenant's account, object, plan and a key made for another account are refused (attack cases of group `foreign-ids`)
 - 200 and 201 changes; a list whose 150th is bad writes nothing

@@ -36,6 +36,9 @@ A tenant can find and connect an advertising account and Page it can prove it ma
   nothing is in flight: `routeClaims` before the closing commit, `releaseRoutes` with those claims after it (TADSS11a); at
   `lost_access` at once, with the names of the campaigns to pause by hand.
 - A connected account without its platform's feature key: `feature_off`.
+- `connect` and `disconnect` leave `advertising.account.changed` in their commit (`accountEvent`, TADSS11a).
+- `readPages`: after a throw you have the last cursor but no new count of pages: count your calls of `take`, or the end at 5,000
+  pages does not hold over failed runs. `too_large` raises the alarm here.
 
 ## Done when
 

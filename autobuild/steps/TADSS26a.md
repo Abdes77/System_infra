@@ -49,9 +49,12 @@ start it, each with its own permission and two audit rows, and never wait for a 
 - Every `accountId` is looked up under the **named** tenant. `limits.*` need `advertising.money`, not `manage`.
 - `tenant.start` ends a staff stop or a `changed_outside`; it accepts no terms and sets no budget.
 - Reads go into `READ_ONLY_PROCEDURES`.
+- `tenant.setMode`, for the tenant or one account, writes `advertising.settings.changed { accountId | null, mode }` in the same
+  commit, ids and the new mode only: TADA waits for it. The mode it already has: no event.
 
 ## Done when
 
+- a change of mode of the tenant and of an account: one event each in the same commit; the same mode again: none
 - `owner` holds the right in row and code, `support` in neither; `4116` twice changes nothing; an edit of staff stays
 - the matrix rows first; each procedure without its permission
 - an account of tenant B under tenant A's id: not found

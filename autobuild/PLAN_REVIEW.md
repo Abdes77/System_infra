@@ -86,7 +86,7 @@ second and last round stands at the end; where it changes a line of the first, t
 8. Not built: `registerHeldFunds` is TADM's; TADSS13's builder takes one object.
 9. Not built: the `ads_due_put` calls are the later tracks' lines; one clear place each (contract section 4).
 10. TADSS20b: at Google end days move on the 1st to 3rd, on another day only when the end lies before the 4th of the next month; the test asks when it moved. At the other platforms it stays "under 21 days left", on any day.
-11. TADSS05a: "put wakes, begin takes, done moves later" (D1); `dueLimit` is TADI's.
+11. TADSS05a: "put wakes, begin takes, done moves later" (D1); `dueLimit` is built by TADSS06 since 23 December (below).
 12. TADSS25b: `platform`, and the key of `by: 'ad'` rows: our ad id, or `other:<platform>`.
 13. TADSS25b: `OutcomeFigure` and `outcomesOf`.
 14. TADSS03b: `wait_reason` and the new `cancel_reason` with a format check only; TADSS15a: the typed lists. `pace` and `form` are later.
@@ -122,3 +122,30 @@ Step design:
 - E5 applied. `$(git merge-base origin/main HEAD)` in plan and brief of TADSS06.
 - E6 applied. TADSS05a (`4115`: clock check, due) and TADSS05c (`4119`: routes); 11a and 19b on 05c, 10a reads `4119`; an owed line in each. TADSS05c stands after 05b.
 - E7 applied. TADSS25b says it.
+
+## Asks of other tracks, 23 December 2026
+
+Accepted by the chain session; TADSS07a and TADSS02a were closed by then and are not touched. No step was added; TADSS12a now
+depends on TADSS05a, TADSS11a on TADSS12a. Part 39 is `24c34d597:autobuild/specs/part-39/HANDOVER.md`, "TADS" 1 to 11.
+
+- Part 39, the port, 2, 3, 4: TADSS12a (`share-port.ts`, `shareMonths`, `budgetTotal`, `budgetShareChanged`, `lockSettings`), column `split_minor` in TADSS03a (needed to keep the shares when the total moves); the watchdog after it TADSS23.
+- Part 39, 1 and 6: TADSS13 (total and funds less the share, `adsNeeds`).
+- Part 39, 5: TADSS12b (what is collected does not change; the split fills the rest).
+- Part 39, 7: TADSS15c (`finder_shares` in the lock order), contract section 4.
+- Part 39, 8: TADSS19c (`advertisingStopped`), 19d (our stop before the port's).
+- Part 39, 9: TADSS22c (every day, also 0, and the day before the first).
+- Part 39, 10: TADSS19d (newer terms while it runs, `acceptedTerms`, `TERMS_NAME_FINDER`), 25c (the procedure). The text changes there, not in TADSS07a.
+- Part 39, 11: TADSS25c (a need without a platform), its shape in 25b; the exports for part 39 in 25c.
+- TADI: a limit up to 1,000 in TADSS05a; `scope_lost` in 05d; `p_lost` and `lost` in 05c; what `tidyRoutes` never claims back in 11a.
+- TADI and TADO: `dueLimit` in TADSS06, used by the watch schedule in 23 (replaces point 11 above).
+- TADO: order of `due_at` in TADSS05a; one importable function, the wake in one statement and the largest exposure first in 19b (differs from Q41.1141's pages of 100); `look?` in 12a.
+- TADA 1: TADSS18a (preview of a plan that is not stored, refused changes by campaign key). 2: 18b (one filterable place). 3: 26a (`advertising.settings.changed`), 11a and 11b (`advertising.account.changed`). 6: 24a (list of kinds). 7: 12a (no planner imported, one commit, last statement free).
+- TADC, TADX: TADSS25b (providers added up, `gives`, `readAt`), 16 (basis to `paused_by`), 18b (a loser stays off), 15b (`<uuid>:<n>`), 15c and 22b (one place for a line).
+- Reports of TADSS02a: A7-4 and A7-5 in TADSS01, 13 and 15c; a person's copy with our marker in 17 (connected account: nothing is removed, staff are told); approval by age in 21; a put beside a deletion in 05c; `done` without a link in 22b.
+- Reports of TADSS07a: counting pages over failed runs in TADSS11b, 14, 22b; the lawyer's paragraph and the terms screen in 33.
+- New attack cases: TADSS05c, 12a, 13, 17, 19d add one each; the rule is in contract section 4. Report labels: section 6.
+- TADSS12a passes its size target: settled as one step, up to about 2,000 lines with tests, never BLOCKED for size.
+
+Done otherwise, or open: TADC's spec (Q41.1721) lets a provider that throws lose its own rows only; the chain session's rule (the
+report fails) is what TADSS25b has. A provider that gives no leads must say so (`gives: ['customers']`), else it would hide the
+platforms' leads: TADC has to pass it.

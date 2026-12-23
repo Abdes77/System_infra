@@ -37,6 +37,8 @@ the feature keys are not in `main` yet.
 ## Interfaces and what is settled
 
 - **Settled: not split, up to about 1,700 lines with tests is accepted.**
+- In the answer of `status` the `platform` of a need is nullable (part 39 has one without a platform); everything else of the table
+  as it stands.
 - **Shapes.** Inputs are `z.strictObject`; amounts safe integers >= 0 (a budget > 0); currency three capitals; real days, `from <=
   to`, at most 400; ids uuids; external ids 1 to 200 characters without control characters; reasons 1 to 500. Names
   `advertisingPlatformSchema`, `advertisingReportRowSchema` with `AdvertisingReportRow` (Q41.1186, costs nullable, **and a member
@@ -46,10 +48,14 @@ the feature keys are not in `main` yet.
   as `| null` is nullable, nothing else is. No answer has a member for a platform's message; `error_message` of a change is in the
   staff answer only. A plan in a staff input is `z.unknown()` of at most 256 KiB: the kernel judges it.
 - `adsReport(db, { from, to, by })` → `{ rows, figuresThrough, leadsFrom }`; `figuresOf(db, { accountIds?, level, from, to })` for
-  later tracks; `registerOutcomeFigures(provider)` with `provider(db, { from, to }): Promise<OutcomeFigure[]>` and `OutcomeFigure {
-  platform, day, campaignId, adGroupId, adId, leads, customers }`, our ids or null where the origin is not known, day in the
-  account's zone; `outcomesOf(db, { from, to })` reads it for the report and for later rules. A provider that throws or names a
-  foreign id: its rows are left out and `leadsFrom` says `platform`.
+  later tracks, each row with its `readAt`; `registerOutcomeFigures(provider, { gives }?)` with `gives` a list of `leads` and
+  `customers`, default both, and `provider(db, { from, to }): Promise<OutcomeFigure[]>` and `OutcomeFigure { platform, day,
+  campaignId, adGroupId, adId, leads, customers }`, our ids or null where the origin is not known, day in the account's zone;
+  `outcomesOf(db, { from, to })` reads it for the report and for later rules. **Several providers are added up** (TADI gives leads,
+  TADC customers): rows of the same platform, day, campaign, ad group and ad are summed; the same function registered twice counts
+  once. **One that throws fails the report** (`OUTCOMES_UNREADABLE`): a part of a sum never looks like the whole. A row with a
+  foreign id is left out. `leadsFrom` is `crm` exactly when a provider that gives `leads` is registered, else the platform's leads
+  are shown.
 - `by: 'platform'` and `'day'` use level `campaign`; where the account's own figure of a day is higher (TikTok: campaigns nobody can
   list), the difference counts under the platform and day. `by: 'ad'` uses level `ad`; per account and day what the ads do not
   explain goes into one row `other:<platform>`; when the ads of a day add up to more than its campaigns (read at different moments),
@@ -65,6 +71,8 @@ the feature keys are not in `main` yet.
 
 ## Done when
 
+- two providers: the same key summed, one registered twice counted once, one that gives only `customers` leaves the platform's leads
+  standing, one that throws fails the report; `figuresOf` gives `readAt`
 - `math.test.ts`: tables of amounts, zero divisors, JPY and KWD, a negative or unsafe input refused
 - `report.test.ts`: 3 accounts, 2 currencies, 60 days generated (seeded): every view adds up to the campaign or account figures to
   the last minor unit; a connected account has no fee; with and without a provider, a port and rates; 400 days; tenant B gets

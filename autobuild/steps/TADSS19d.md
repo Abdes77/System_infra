@@ -16,6 +16,7 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 
 ## Owns
 
+- packages/server/src/advertising/core/terms.ts, locales/en.json, packages/server/test/advertising/terms.test.ts
 - packages/server/src/advertising/core/{state,money-events}.ts, jobs.ts
 - packages/server/test/advertising/{state,money-events}.test.ts
 - packages/server/test/isolation-jobs/advertising-tads.ts: these jobs
@@ -33,22 +34,37 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 - `starting` becomes `on` when the budget is in force; `stopping` becomes `off` when no campaign of ours may be active and nothing
   is in flight.
 - `stop` answers at once with the number of campaigns to pause; `refundNow` needs an admin and goes to the port after the stop is
-  committed.
+  committed. **Our own stop is written before the funds port's `stop` is called**, with and without a refund, so that
+  `advertisingStopped` answers whenever TADY counts days after a stop.
 - `core/money-events.ts` takes TADY's three events: `advertising.funds.received` → `settleBudget`, `settleState`, waiting `funds`
   changes to `ready`, `ads_due_put` for `end_days`, need `pay` off; `.lowered` → `ads_due_put` for `watch` now; `.failed` → `needs =
   'pay'` on the managed accounts. Each handled twice does its work once.
 - No name of a person in the event; the audit row has the version and the user id.
+- **Newer terms while it runs** (part 39, "TADS" 10; differs from "a second `start` changes nothing", Q41.1140): `start` in
+  `starting` or `on` by an admin whose `termsVersion` equals the **current** one, not just a newer one, and is another than the
+  stored one, stores version, person and time with its audit row. The same checks of admin, stage and `termsReady()` as a first
+  start. **Nothing else happens**: no `advertising.started`, no `settleBudget`, no change of state, and no new agreement on the fee,
+  which stays with the port's `setBudget` although the version carries the fee after the dot. The same version again writes nothing.
+  While `stopping`: refused as before.
+- `core/terms.ts`, `locales/en.json` (made by TADSS07a): one more paragraph says that we may also write to businesses in the
+  customer's name, from its mailbox, when it uses lead finding; `TERMS_NUMBER` becomes 2, and `TERMS_NAME_FINDER = 2`, the first
+  number whose text says so. `acceptedTerms(tx): Promise<number | null>`: the number before the dot of what the tenant accepted.
 
 ## Done when
 
+- newer terms accepted while `starting` and `on`: version, person, time, audit row, and nothing else (events, port, state and budget
+  compared before and after); an older, a future and a made-up version, a member who is no admin, staff: refused; twice at once: one
+  audit row; `stop`: at the moment the fake port is asked, `advertisingStopped` answers `tenant`
+- one attack case of your own (contract section 4) in group `people`: somebody who is no admin accepts newer terms, or an admin a
+  version nobody was shown
 - every pair of states and moves
 - start twice at once, start during `stopping`, stop during `starting`
 - a member who is no admin, an admin removed a second ago, staff
 - production without `ADVERTISING_TERMS_READY`: `terms_not_ready`
 - the funds arrive after a stop: nothing starts; each of the three events twice, late and in the wrong order
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/state.test.ts
-  packages/server/test/advertising/money-events.test.ts` passes, and so do the other commands of the plan for this step: `pnpm
-  kpi:k1 --gate`
+  packages/server/test/advertising/money-events.test.ts packages/server/test/advertising/terms.test.ts` passes, and so do the other
+  commands of the plan for this step: `pnpm kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS19d` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS19d` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
@@ -66,5 +82,5 @@ not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS19d | second look at starting and stopping a tenant (money, who may) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS19d'` |
+| TADS | TADSS19d | second look at starting and stopping a tenant (money, who may); who may accept newer terms while it runs, and that nothing else changes by it (independent review done on Opus at high) | `git log --oneline --grep '^TADSS19d'` |
 ```

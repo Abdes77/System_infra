@@ -45,9 +45,13 @@ state the spec names.
   they stop nothing else. A stop answered `unknown` is sent again at once, then every minute (TADSS19c).
 - `month_turn` rows are taken again at their `next_at` and pass the whole claim.
 - `set_status active` of a new campaign waits for every create under it and fails with `nothing_to_show` without an ad.
+- **Who paused it**: one table from the basis to `paused_by`, as data (a DECISIONS line): `plan` and `runner` give `plan`, `policy`
+  and `test` give `policy`, `staff` and `undo` give `staff`, `safety` gives `safety`; a start sets it to null; `platform` is
+  TADSS14's. The kernel starts again only what `plan` paused, so the loser of a test stays off.
 
 ## Done when
 
+- `paused_by` after a pause of each basis, and null after a start
 - on all five simulated platforms: a plan's changes in order, each fate, each error class; the mirror equals the platform after
   every step
 - the budget days after a raise at 23:50 local, a cut, an end day moved at Google (`end_day_moved` true) and a second budget change

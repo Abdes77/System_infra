@@ -32,9 +32,13 @@ Every settled day of a managed account is booked once, in order, and a later cor
   before the booking of its last day.
 - No port: nothing is booked and `booked_through` stays. A closed account is booked until its last figures are settled.
 - `figures_through` alone is not enough: a day counts when its reading was complete after it settled.
+- **Every day of an open managed account is booked, also with 0, and 0 for the day before its first day** (`opened_at` in the
+  account's zone): `booked_through` null means the first booking is that day before. TADY reads from it that an account exists (part
+  39, "TADY" 4); a new account is never taken for none.
 
 ## Done when
 
+- a new managed account: 0 for the day before its first day, then each day, also those without a view; a connected one: nothing
 - a fake port that records calls: each day once over 60 days with stops between any two statements (a fault seam)
 - corrections up and down; a day read half; two workers
 - an account at TikTok with unlisted spending books the account's figure

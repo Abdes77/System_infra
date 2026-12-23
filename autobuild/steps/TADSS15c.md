@@ -46,9 +46,16 @@ A change is judged on what is true at that moment and marked as being sent, in o
   commit; no rate: `exposure`.
 - A raise needs figures under 24 hours old and budget, status and end day read under 60 minutes ago (`fresh.ts`).
 - One change (with its joined ones) is judged at a time, never the whole list.
+- The lock order of Q41.1151 has one row more after `ads_funding`: `finder_shares` (through `budgetTotal`, TADSS12a), then accounts,
+  changes, objects. The tenant's lock is `lockSettings`.
+- **What may only refuse stands together**, one list of checks after `guardChanges` has allowed, where a later track adds one line
+  (TADX asks there once more, TADP too). Build no hook and no option for it.
+- In mode `approve` the kernel answers `needs_approval` for a pause of basis `plan` too; only basis `safety` passes (so A5-17 uses
+  one). A7-5 (`total_cap` in two months) is yours: read what TADSS01 found; the case stays.
 
 ## Done when
 
+- a share that rises between the preview and the claim: the claim counts the new one
 - two workers, a stop between read and commit, a limit lowered in flight, a refund during the claim, 50 raises of which one fits:
   each on real connections
 - `month_turn`: Kiritimati and Pago Pago on the 1st: waits, then passes after the last midnight; the same in the middle of a month
@@ -76,5 +83,5 @@ for a cycle; then for a read before its lock. A reviewer does not run the full `
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS15c | second look at the claim and exposure (money path, lock order) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15c'` |
+| TADS | TADSS15c | second look at the claim and exposure (money path, lock order), the share of lead finding in its locks and its total (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15c'` |
 ```

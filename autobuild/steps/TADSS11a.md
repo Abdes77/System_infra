@@ -43,8 +43,10 @@ by one tenant even when a process dies half way.
 - `tidyRoutes(db, now)`, which TADSS20a calls daily, works both ways and answers `{ lost: accountId[] }`. A route claimed over an
   hour ago that no row of the tenant may keep (next point) is released, by its claim id; a route with the wrong account id is put
   right, never released. An account that is not closed and holds no route (`account`, and `page` when it has one) claims it again;
-  `taken`: its id is in `lost`, and TADSS20a raises the alarm. A route that is kept only for a closed managed account and lacks
-  `kept_closed` gets it. It ends with `ads_routes_clear`.
+  `taken`: its id is in `lost`, and TADSS20a raises the alarm. **Never claimed back, and never in `lost`: the route `page` of a
+  managed account** (a missing one means the Page was given up; only TADM claims it anew) **and any route of an account in
+  `lost_access`** (staff may have given it up). A route that is kept only for a closed managed account and lacks `kept_closed` gets
+  it. It ends with `ads_routes_clear`.
 - **Routes at the end of an account** (settled by the chain session, TADM Q41.1251 corrected; one DECISIONS line): `routeClaims(db,
   accountId)` reads the claim ids of that account's routes **before** the closing commit, and `releaseRoutes(db, { accountId,
   claims, now })` runs after it, with only those claim ids and never one it looks up: a reconnect, or a second account taking the
@@ -70,10 +72,14 @@ by one tenant even when a process dies half way.
   (`accountEvent(…)` makes the event). `noteAccessError(db, actor, { accountId, class, now })`: the second `auth` or `permission`
   within 10 minutes (`access_error_at` holds the first; nothing else does), or `sign_in_again` at once: `lost_access` with `needs =
   'sign_in'`; an answer that worked clears both. `closed` is final. The notification is TADSS27's: `life.ts` emits
-  `advertising.account.changed { accountId, status, needs }`.
+  `advertising.account.changed { accountId, status, needs }`; every activation (also of a row registered as `active`) and every
+  closing leaves it in its own commit, because TADA listens.
+- The tenant's lock is `lockSettings` of `core/settings.ts` (TADSS12a).
 
 ## Done when
 
+- `tidyRoutes` claims back neither the `page` of a managed account nor anything of an account in `lost_access`;
+  `advertising.account.changed` once for a row registered `active`, an activation and a closing
 - `routes.test.ts`: two tenants at once in a loop of 50, one holder each time; the commit throws: the route is released, and free
   for another tenant after 2 minutes; the route was ours before: it stays; two registrations of one tenant at once, in both orders
   of their commits, end with one row and its route; `tidyRoutes` beside a new claim of the same key; a stop between claim and
@@ -85,8 +91,8 @@ by one tenant even when a process dies half way.
   `tidyRoutes`, and another tenant cannot connect it; the same tenant connects its closed managed account and closes it again: the
   route stays; `page` goes for both; `page` stays while a second account of the tenant uses it
 - `managed.test.ts`: every refusal; an id given, given again, none
-- `life.test.ts`: every transition of Q41.1123 and every other one refused; two errors 9 and 11 minutes apart
-- `rows.test.ts`: tenant B reads none
+- `life.test.ts`: every transition of Q41.1123 and every other one refused; two errors 9 and 11 minutes apart; `rows.test.ts`:
+  tenant B reads none
 - the attack cases of group `routes` that need no platform are run; `free` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/accounts/rows.test.ts
   packages/server/test/advertising/accounts/routes.test.ts packages/server/test/advertising/accounts/managed.test.ts

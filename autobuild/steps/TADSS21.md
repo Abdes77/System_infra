@@ -25,7 +25,8 @@ Staff can approve, reject and undo changes, and nothing they do goes round the g
 ## Interfaces and what is settled
 
 - `decideChanges`, `undoChange` as Q41.1159 and Q41.1165; `actor.staffId` is required, a tenant's user is refused.
-- Approval never lifts `refused` or a stop. A proposal older than 14 days is cancelled by the sweep (TADSS24a), here a function.
+- Approval never lifts `refused` or a stop. A proposal older than 14 days is cancelled by the sweep (TADSS24a), here a function;
+  **and its approval is refused by its age** (`too_old`), also before the sweep has run (A3-24, docs/DECISIONS.md).
 - Undoing an end day at Google can be refused by the guard: it is shown, nothing else is tried. An undone create is paused, never
   removed.
 - `before` is what the journal stored at the claim; no `before`: `not_undoable`.

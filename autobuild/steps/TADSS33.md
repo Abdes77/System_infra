@@ -31,11 +31,14 @@ Who works on the next tracks, runs the system or must decide something finds it 
   opens; stop or seal a platform (`pnpm ads:switch`); after a database is brought back (stop everything, read structure, compare, go
   on); more tenants than measured; "waits for the month to turn".
 - ARCHITECTURE says what protects the money and what does not (design 4.10).
-- HUMAN_TODO lines `41-TADS-1` on: the lawyer and `ADVERTISING_TERMS_READY` (points to 41-11), the exposure ceiling, the number for
-  41-15.
+- HUMAN_TODO lines `41-TADS-1` on: the lawyer and `ADVERTISING_TERMS_READY` (points to 41-11): **when the lawyer has checked the
+  terms, the first paragraph ("Draft: …") is removed and `TERMS_NUMBER` raised in the same change that sets the variable**, else
+  customers would read a text that calls itself a draft; the exposure ceiling, the number for 41-15.
 - For TADI: LinkedIn's lead ids are reused, so its receipt key needs the submission's own instant. For TADM:
   `registerManagedAccount(db, actor, input)`.
 - BUILD_REPORT without the KPI readings, which TADSS32 adds.
+- `autobuild/UI_DEFERRED.md` gets, with the lines of the reports, the terms screen of TADSS07a's report: every paragraph of
+  `termsText(feeBp)` in order, before `advertising.start`; the same screen for newer terms while it runs (TADSS19d).
 
 ## Done when
 

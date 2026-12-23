@@ -38,9 +38,15 @@ and a pause that fails is tried until it works.
   them apart: it does not, so it answers sealed and alarms.
 - `resume`: read structure, then propose `set_status active` for the campaigns of Q41.1142; each passes the guard.
 - A `partial` create is paused at the platform, not cancelled.
+- `advertisingStopped(tx): Promise<{ level: 'tenant' | 'all'; cause: string } | null>` in `changes/stop.ts` (part 39 asks before
+  each letter): `all` first, from `ads_platform_state('all')`, cause `stopped` or `sealed` (no text of staff); then the tenant's own
+  stop, as long as it is noted in `ads_settings`, so in `stopping` and in `off` after it, cause a code. Two reads, no SQL over both
+  schemas. It cannot read the platform's state: it throws, never null.
 
 ## Done when
 
+- `advertisingStopped`: never started, on, stopped by the tenant and by staff, `off` after a stop, started again, `all` stopped,
+  `all` sealed, one platform only (null), the platform database down
 - a stop at each point of a running raise: before the claim, between read and commit, after it, while the answer is out: at the end
   nothing runs
 - a stop of a platform with three tenants; a stop with 40 campaigns

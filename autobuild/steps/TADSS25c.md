@@ -38,15 +38,21 @@ right it needs, and nothing by an API key.
 - `admin` means: the grant, and in `tenantAdmins(tenantId)` at the moment of the call. `stop` and `accounts.disconnect` have
   `lockExempt: true`. None is public.
 - Handlers are thin: input, right, engine function, answer. Ids of another tenant: `NOT_FOUND`. Errors carry codes only.
-- `status`: `needs` from accounts and `registerNeeds(provider)`, one per platform, the most urgent first; a change that waits for
-  the month to turn is no need and shows as `preparing`.
+- `status`: `needs` from accounts and `registerNeeds(provider)`, one per platform, the most urgent first; **a need may have
+  `platform: null`** (part 39: `mailbox`) and stands after those of the platforms; a change that waits for the month to turn is no
+  need and shows as `preparing`.
 - `budget.get`: `leftMinor` less what is not booked.
-- `advertising/index.ts` exports exactly the names of Q41.1189 (with `registerManagedAccount(db, actor, input)`); a test compares
-  the list and proves that `applyChange`, the claim and `runStep` are not reachable.
+- `advertising/index.ts` exports exactly the names of Q41.1189 (with `registerManagedAccount(db, actor, input)`) and, for part 39,
+  `registerBudgetShare`, `budgetShare`, `budgetShareChanged`, `shareMonths`, `adsNeeds`, `advertisingStopped`, `acceptedTerms`,
+  `TERMS_NAME_FINDER`; a test compares the list and proves that `applyChange`, the claim and `runStep` are not reachable.
 - If the frozen contract baseline must be recorded (`pnpm check:contract`), do it as docs/HOWTO.md says.
+- `start` also accepts newer terms while advertising runs (TADSS19d): the same procedure, right and check of admin; the answer is
+  the state, unchanged.
 
 ## Done when
 
+- two needs without a platform stand last; `start` with newer terms as admin, as a holder who is no admin, with a version that is
+  not the current one
 - `procedures.test.ts`: each procedure, each error of the table
 - `part-41.test.ts`: without the grant, as a holder who is no admin, at each billing stage
 - `pnpm kpi:k2 --gate` and `pnpm kpi:k1 --gate` pass
@@ -70,5 +76,5 @@ does not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS25c | second look at the tenant procedures (permissions) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS25c'` |
+| TADS | TADSS25c | second look at the tenant procedures (permissions), accepting newer terms among them (independent review done on Opus at high) | `git log --oneline --grep '^TADSS25c'` |
 ```

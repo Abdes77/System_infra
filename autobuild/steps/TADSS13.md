@@ -17,6 +17,7 @@ One function builds the guard's input from the rows of one transaction, and clai
 
 ## Owns
 
+- packages/server/src/advertising/limits/ads-needs.ts, packages/server/test/advertising/limits/ads-needs.test.ts
 - packages/server/src/advertising/limits/guard-input.ts, core/objects.ts (adds the readers of the mirror; the row type is
   TADSS07b's)
 - packages/server/test/advertising/limits/guard-input.test.ts
@@ -46,9 +47,23 @@ One function builds the guard's input from the rows of one transaction, and clai
   recorded between them would be in neither. A preview may read without the lock.
 - One statement per table, by tenant and account ids, whatever the number of campaigns. No default for a missing value: missing is
   null or "unknown", never 0.
+- **The share of lead finding** (part 39, "TADS" 1 and 6; the differences from Q41.1135): `total.limitMinor` = `freeMinor` of
+  `budgetTotal` (TADSS12a), and `funds.receivedMinor` = what `readFunds` says less `openMinor`; **neither ever below 0**, a negative
+  one would read as `unknown_budget`. `budgetTotal` is called before any row of accounts, changes or objects is locked, by a preview
+  too. Claim, preview, watchdog and end days get it only through this builder. No port: the fixtures hold unchanged.
+- `limits/ads-needs.ts`: `adsNeeds(tx)` word for word as in the hand-over (point 6): `git show
+  24c34d597:autobuild/specs/part-39/HANDOVER.md`. From `budgetTotal`, `buildGuardInput` and `worstCase`, never from a sum of its
+  own; **`budgetMinor` is 0 when no budget is in force** and is not lessened by the share; what cannot be computed is `unknown`,
+  never 0. It takes the locks itself, from `ads_settings` on; the caller may hold none of a later table.
+- A7-4 is yours: a month of 31 days after February. Read what TADSS01 found about it; a kernel that answers otherwise is reported,
+  the case stays.
 
 ## Done when
 
+- the share with a fake port: 1,000 less 300 is a limit of 700 in every caller; more claimed than the budget, more open than
+  received: 0 and `total_cap` or `funds`, never `unknown_budget`; one attack case of your own (contract section 4) in group
+  `others-money`: a raise that fits the budget and not the budget less what lead finding holds
+- `ads-needs.test.ts`: no budget in force, no account, a closed one, no funds row, no rate, a limit above and below what was spent
 - every fixture of TADSS02b gives its `expect` exactly
 - through `guardChanges`: a raise on 20 January of a connected Microsoft campaign without an end day that fits February (28 days)
   and not a month of 31 is refused with `next_month_cap`; at LinkedIn a budget that days times budget would allow and the kernel's
@@ -58,7 +73,8 @@ One function builds the guard's input from the rows of one transaction, and clai
 - statements are counted: at most one per table; changes before objects
 - a raise recorded between any two statements of a reader with the lock: it waits; it is seen in one place, never in none
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/guard-input.test.ts
-  packages/server/test/advertising/fixtures/guard-input.test.ts` passes, and so do the other commands of the plan for this step
+  packages/server/test/advertising/limits/ads-needs.test.ts packages/server/test/advertising/fixtures/guard-input.test.ts` passes,
+  and so do the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS13` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS13` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
@@ -76,5 +92,5 @@ compare. A reviewer does not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS13 | second look at `buildGuardInput` (what the guard believes; money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS13'` |
+| TADS | TADSS13 | second look at `buildGuardInput` (what the guard believes; money), the share of lead finding in the total and the funds, `adsNeeds` (independent review done on Opus at high) | `git log --oneline --grep '^TADSS13'` |
 ```

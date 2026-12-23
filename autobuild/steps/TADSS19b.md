@@ -19,7 +19,8 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
 
 ## Owns
 
-- tools/ads/platform-switch.mjs, tools/test/ads-platform-switch.test.ts
+- packages/server-admin/src/advertising/switch.ts and its line in src/index.ts; tools/ads/platform-switch.mjs,
+  tools/test/ads-platform-switch.test.ts
 - package.json: the script `ads:switch`
 
 ## Do not change
@@ -32,8 +33,15 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
 - `pnpm ads:switch -- <command> --staff <email> --reason <text> [--platform <p>|all] [--target dev|test|e2e]`; commands `show`,
   `stop`, `start`, `seal`, `unseal`, `close-breaker`, `exposure --usd <whole dollars>|none`. `--staff` must be an active staff user;
   without `--reason` nothing but `show` runs.
-- `stop` and `start` write the row and then make every tenant with a live route due for `watch` (`ads_due_put`, pages of 100): each
-  tenant's own watchdog writes its pauses. The command says how many.
+- **The whole of it is one function that `packages/server-admin` can import**, `platformSwitch(tx, { staffId, command, … })` in
+  `packages/server-admin/src/advertising/switch.ts`: it checks, writes, wakes and audits in the caller's transaction and answers `{
+  changed, before, after, woken }` or a refusal code. `tools/ads/platform-switch.mjs` only reads arguments, finds the staff user,
+  opens the transaction and prints. TADO's procedures call the same function.
+- `stop` and `start` wake every **active** tenant with a live route on the platform (for `all`: on any) for `watch`; each tenant's
+  own watchdog writes its pauses. In the same transaction, in one statement (not `ads_due_put` in pages of 100, as Q41.1141 says;
+  TADO) by the rule of `ads_due_put`: the earlier time, `woken = true`. **The largest exposure first**: the time is now less rank ×
+  1 ms, ranked from the smallest exposure up, a tenant without a row of `ads_exposure` counted as the smallest. The wake comes
+  first, the row of `ads_platforms` last, then the audit row: a claim needs the row `all`. The command says how many.
 - **`seal` means that nothing at all is sent, pauses too.** While any live route of kind `account` exists on that platform it is
   refused unless `--while-running` is given; the refusal says what sealing does and that campaigns run on to their end day.
 - **A live route** is one with `released_at is null and not kept_closed`: a route given back, and one kept after a managed account
@@ -45,6 +53,8 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
 
 ## Done when
 
+- the wake: 300 tenants with different exposure are handed out largest first by `ads_due_tenants`; its rows equal those
+  `ads_due_put` would write for the same times; a fault after the wake leaves neither wake nor stop; a closed tenant is not woken
 - `ads-platform-switch.test.ts` in a scratch database of its own (contract section 4), never the shared one: each command, its audit
   row, repetition, a platform and `all`, an unknown staff user, the refusal of `seal` and its flag, only a released and a
   `kept_closed` route on the platform: `seal` runs without the flag and `stop` wakes nobody, due rows of three tenants, bad
