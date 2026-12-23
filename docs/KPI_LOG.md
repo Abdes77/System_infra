@@ -2015,3 +2015,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S081 | K6 | navigation p95 72.3 ms; shell 319.71 kB gzip | target met; visited p95 72.3 ms, hovered p95 44.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T09AS15 | K3 | list p95 59.8 ms; total 917.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | T09AS15 | K5 | signup 6.23 s; provisioning 3.04 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | T09A | K4 | 0 failed of 5118; old session worked; jobs 1537 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 132 ms, p95 3290 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | T09A | K3 | list p95 49.1 ms; total 751.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | S066 | K5 | signup 6.04 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 74.4 ms; shell 321.26 kB gzip | target met; visited p95 74.4 ms, hovered p95 50.3 ms; browser test e2e/perf/navigation.spec.ts |
