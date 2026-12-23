@@ -6008,3 +6008,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADMS20a: `judgeSearch` prefers a hit with the right currency over one with a route and another currency, and puts every other hit with the marker into `others`: each wastes a slot.
 - TADMS20a: `matchTransfers` takes an entry id that the list repeats once, so that pages that overlap never make a second row.
 - TADMS20a: `readListFrom` starts the weekly long look at the earlier of 35 days back and 48 hours before the last complete read, so that a gap in reading longer than 35 days loses no entry.
+- TADM orchestrator: the gates of the steps not yet built run typecheck, lint and check side by side (`autobuild/steps/phases.sh`) in place of one after the other: the same three commands, as often as before, and red when one is red.

@@ -64,3 +64,7 @@ paid in, none lies unseen, no account starves, and each of twelve planted faults
 
 By an agent that did not see the work, on Opus at high effort. Compare the list of Q41.1282 with the shares, one by one. Plant a
 thirteenth fault of your own. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS20a (review): two transfers back that stand in exactly the ratio of the tax (-100 and -119) can be matched to the wrong row, so "put in" may be up to the tax too low. Look at it, and let KAD22 draw such pairs.

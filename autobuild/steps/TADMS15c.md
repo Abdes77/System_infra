@@ -59,3 +59,7 @@ from "started" to an open account.
 
 By an agent that did not see the work, on Opus at high effort. Give tenant A the account made for tenant B: by name, by id, by time.
 A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS13a: a request that holds an `external_id` cannot be sent, and no move changes or clears that id. After `unclear` with an id in the row, the answer `again` must adopt that account, or first clear the id in its own write.

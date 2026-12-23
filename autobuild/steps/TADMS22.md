@@ -65,3 +65,7 @@ did not see the work. What it finds is mended and reviewed in the next step.
 Also look first at (corrected on 22 December 2026, re-read by nobody): contract 6.14 (an unclear entry never counts as money back
 until staff settle it) and rule 2 of `matchTransfers` in TADMS20a (for money back, a `done` row without an id is matched before any
 row in doubt), with `deposits.settle` (20c, 27).
+
+## From steps that were built before
+
+- TADMS20a (review): two transfers back that stand in exactly the ratio of the tax (-100 and -119) can be matched to the wrong row, so "put in" may be up to the tax too low. Look at it, and let KAD22 draw such pairs.

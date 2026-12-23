@@ -71,3 +71,7 @@ customer that comes back gets a new one.
 
 By an agent that did not see the work, on Opus at high effort. Close an account with money in it, with a running campaign, or one
 that already belongs to a new round. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS13a: for a request in `unclear` the `external_id` may be another tenant's account (case M5-1). Close only an account that has a row of this tenant.

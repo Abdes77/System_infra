@@ -53,6 +53,29 @@ code, its report has the line `Changed after the full run:` that names every cha
 
 ## 3. Two steps at once
 
+**Lanes (chain C, 23 December 2026; this wins over what follows and over "Beside:" in the briefs).** Steps whose needs are done and that
+share no file are built side by side, also with a database: `autobuild/steps/lane.sh` gives each lane a git worktree
+(`/var/tmp/tadm-lanes/<n>`) and a PostgreSQL of its own on the usual port, in a private namespace.
+
+- **A builder in lane n** works in that folder and runs every command that starts Node, a test or the database as
+  `/home/user/System_infra/autobuild/steps/lane.sh run <n> <command>...` (it stands in the lane's folder; for a pipe or several
+  commands: `run <n> sh -c '...'`). Without it the command would reach the main database. A lane never runs `save` or a full verify; its report has no line
+  `Verify:`; it does not touch `docs/DECISIONS.md` or `autobuild/FINDINGS.md`: its lines stand in its report under
+  `Lines for docs/DECISIONS.md:` and `Lines for autobuild/FINDINGS.md:`, ready to be copied. It leaves its work uncommitted.
+- **In the main checkout** a reviewer or builder runs such commands as `autobuild/steps/lane.sh main <command>...`.
+- `lane.sh` lets at most three short runs go at once and keeps all of them out while a full run (`lane.sh full`) goes. A command that
+  waits is not stuck: a full run takes up to half an hour. Start it in the background, go on writing or reading, and look again in
+  calls of under ten minutes. Never go around the lock.
+- **Slow commands side by side.** Every test and check still runs, as often as before; only the waiting gets shorter. Commands that do
+  not depend on each other go into one call, each with its own log and exit code, for example
+  `lane.sh run <n> autobuild/steps/phases.sh` runs typecheck, lint and check at once; the gate uses it too.
+  Look at every exit code. Long test folders are split into two runs that share no file, never more than two at once in a lane. A script you write
+  to check or measure ends in about a minute, unless a reliable answer needs longer. A run that fails under load on a time limit: run that file
+  alone before you call it a failure or a pass.
+- **Report labels:** each answer begins on the line of its label (`Provides: a.ts (x), ...`); run the plan's `report` command yourself.
+- **Joining, by the orchestrator:** when `ab.mjs` has issued the step, points 5 to 7 below, with `git apply --3way`; both sides of a shared list stay. `autobuild/steps/join.sh <n> <step id>` does it and makes the full run, the gate, the review and the commit, one full run and one
+  independent review for every step as planned.
+
 A brief with `Beside: <id>` is one of a pair; the pairs stand as neighbours in the plan. The first of the two is built in the main
 checkout as always. The second one (it touches no database table, migration or shared list) may be built at the same time. This is the
 named exception to "Run two build agents at once" in `autobuild/ORCHESTRATOR.md`; every other step is built alone.

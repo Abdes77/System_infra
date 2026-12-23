@@ -72,3 +72,7 @@ account it names.
 
 By an agent that did not see the work, on Opus at high effort. Change one id, one sign and one page in the fixtures and see whether
 the reader notices. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS01a: `docs/research/advertising-managed-tiktok.md` says which transaction types count as transfers and what TikTok does not say; its open points stay open in `Not confirmed:`.

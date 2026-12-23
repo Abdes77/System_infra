@@ -17,4 +17,7 @@ if [ ! -e "$R" ]; then
   done
   git diff --stat; pnpm install --frozen-lockfile | tail -1
 fi
+# The cheap checks of the plan first, so that a report without its lines does not cost a full run.
+node -e 'const p=JSON.parse(require("fs").readFileSync("autobuild/plan.json"));for(const c of p.steps.find((x)=>x.id===process.argv[1]).checks)if(/checks\.mjs (report|contract|free|scope|attacks|clean) ?/.test(c.cmd))console.log(c.cmd)' "$s" |
+  while read -r c; do sh -c "$c" < /dev/null || exit 1; done
 exec autobuild/steps/lane.sh full sh -c "runuser -u postgres -- vacuumdb --full --analyze -q -d erp_test; node autobuild/steps/tadm-checks.mjs save $s --report"

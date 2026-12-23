@@ -61,3 +61,7 @@ silence is never taken for proof.
 
 By an agent that did not see the work, on Opus at high effort. Let the same money appear twice, late, taxed, and under another
 account's id. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS20a: early complete reads followed only by broken ones answer `wait` without end: a list that has not been read completely for long opens a task for staff.

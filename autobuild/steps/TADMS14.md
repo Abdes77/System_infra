@@ -61,3 +61,7 @@ answer, the request says truthfully whether something may exist.
 
 By an agent that did not see the work, on Opus at high effort. Find an order of two workers, a kill and a late answer that ends with
 two accounts or with an account nobody knows. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS13a: a request that holds an `external_id` cannot be sent, and no move changes or clears that id. After `unclear` with an id in the row, the answer `again` must adopt that account, or first clear the id in its own write.

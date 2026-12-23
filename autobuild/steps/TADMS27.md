@@ -61,3 +61,7 @@ rules set, and nobody else can.
 
 By an agent that did not see the work, on Opus at high effort. Lower a customer's funds or raise what may be sent by any sequence of
 these four procedures. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS18b: `balanceMinor` of `lossRoom` and `lossToReverse` is what lies there with every row of `a` in it. When a deposit back is found, pass a balance read after it left, or the older one less its amount; with the older balance the amount counts twice and the customer pays a loss of ours. A balance older than a deposit in leaves room that is too high until the next reading.

@@ -538,15 +538,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -563,19 +555,19 @@
    ]
   },
   {
-   "id": "TADMS20b",
-   "title": "[free] The money rules in a random model",
+   "id": "TADMS13a",
+   "title": "[free] The states of a request",
    "milestone": "M1",
-   "kind": "test",
+   "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "A model that is too kind proves nothing; designing what it may do wrong is judgment, so opus writes and another opus tries to make it lie.",
+   "why": "A state machine and its persistence decide together whether an account is opened twice; the table is written first as a test, on opus.",
    "depends_on": [
-    "TADMS18b",
-    "TADMS20a"
+    "TADMS02a",
+    "TADMS03"
    ],
    "covers": [
-    "Q41.1282"
+    "Q41.1220"
    ],
    "checks": [
     {
@@ -587,35 +579,27 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/model/model.test.ts packages/server/test/advertising/managed/deposit-amount.test.ts packages/server/test/advertising/managed/deposit-loss.test.ts packages/server/test/advertising/managed/deposit-match.test.ts",
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/request.test.ts packages/server/test/advertising/managed/reasons.test.ts",
      "timeout_s": 1800
     },
     {
-     "cmd": "MANAGED_MODEL_RUNS=5000 node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/model/model.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS20b",
+     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS13a",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS20b 'Rule 14:' 'Provides:' 'Counts:'",
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS13a",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS20b",
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS13a 'Rule 14:' 'Provides:'",
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS13a",
+     "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -627,8 +611,7 @@
    "protect": [
     "autobuild/steps/tadm-checks.mjs",
     "autobuild/specs",
-    "autobuild/SPEC.md",
-    "packages/server/test/advertising/managed/expected"
+    "autobuild/SPEC.md"
    ]
   },
   {
@@ -665,15 +648,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -750,15 +725,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -771,6 +738,67 @@
     "autobuild/steps/tadm-checks.mjs",
     "autobuild/specs",
     "autobuild/SPEC.md"
+   ]
+  },
+  {
+   "id": "TADMS20b",
+   "title": "[free] The money rules in a random model",
+   "milestone": "M1",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "A model that is too kind proves nothing; designing what it may do wrong is judgment, so opus writes and another opus tries to make it lie.",
+   "depends_on": [
+    "TADMS18b",
+    "TADMS20a"
+   ],
+   "covers": [
+    "Q41.1282"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/model/model.test.ts packages/server/test/advertising/managed/deposit-amount.test.ts packages/server/test/advertising/managed/deposit-loss.test.ts packages/server/test/advertising/managed/deposit-match.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "MANAGED_MODEL_RUNS=5000 node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/model/model.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS20b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS20b 'Rule 14:' 'Provides:' 'Counts:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS20b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/server/test/advertising/managed/expected"
    ]
   },
   {
@@ -833,15 +861,124 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md"
+   ]
+  },
+  {
+   "id": "TADMS06a",
+   "title": "[free] Rules per platform, settings, trades",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Tables of the spec put into data files with named tests in one package; opus reviews.",
+   "depends_on": [
+    "TADMS04"
+   ],
+   "covers": [
+    "Q41.1203",
+    "Q41.1204",
+    "Q41.1205"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs free",
+     "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/rules.test.ts packages/server/test/advertising/managed/settings.test.ts packages/server/test/advertising/managed/trades.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS06a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS06a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS06a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md"
+   ]
+  },
+  {
+   "id": "TADMS12a",
+   "title": "[free] Tasks and their alert rules",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It crosses the server and the staff package and fixes the closed list every later step uses: opus, reviewed.",
+   "depends_on": [
+    "TADMS02a",
+    "TADMS05a"
+   ],
+   "covers": [
+    "Q41.1260"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/tasks.test.ts packages/server-admin/test/fleet/ads-task-rules.test.ts packages/server-admin/test/fleet/alert-rules.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS12a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS12a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS12a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS12a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -916,15 +1053,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -937,6 +1066,125 @@
     "autobuild/steps/tadm-checks.mjs",
     "autobuild/specs",
     "autobuild/SPEC.md"
+   ]
+  },
+  {
+   "id": "TADMS11a",
+   "title": "[free] The customer's data and the trade check",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It joins four sources with an order between them and stores personal data; a wrong zone can never be changed at Google. Opus, reviewed.",
+   "depends_on": [
+    "TADMS02a",
+    "TADMS03",
+    "TADMS06a"
+   ],
+   "covers": [
+    "Q41.1215",
+    "Q41.1216"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/details.test.ts packages/server/test/advertising/managed/trade-check.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS11a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS11a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS11a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS11a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md"
+   ]
+  },
+  {
+   "id": "TADMS13b",
+   "title": "[free] Which accounts to open: the rules",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "A pure function against twelve worked tenants it may not change; opus reviews.",
+   "depends_on": [
+    "TADMS02b",
+    "TADMS06a"
+   ],
+   "covers": [
+    "Q41.1217"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/choose-rules.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS13b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS13b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS13b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/server/test/advertising/managed/expected"
    ]
   },
   {
@@ -1000,351 +1248,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadm-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md"
-   ]
-  },
-  {
-   "id": "TADMS06a",
-   "title": "[free] Rules per platform, settings, trades",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "Tables of the spec put into data files with named tests in one package; opus reviews.",
-   "depends_on": [
-    "TADMS04"
-   ],
-   "covers": [
-    "Q41.1203",
-    "Q41.1204",
-    "Q41.1205"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/rules.test.ts packages/server/test/advertising/managed/settings.test.ts packages/server/test/advertising/managed/trades.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS06a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS06a 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS06a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadm-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md"
-   ]
-  },
-  {
-   "id": "TADMS11a",
-   "title": "[free] The customer's data and the trade check",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "It joins four sources with an order between them and stores personal data; a wrong zone can never be changed at Google. Opus, reviewed.",
-   "depends_on": [
-    "TADMS02a",
-    "TADMS03",
-    "TADMS06a"
-   ],
-   "covers": [
-    "Q41.1215",
-    "Q41.1216"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/details.test.ts packages/server/test/advertising/managed/trade-check.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS11a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS11a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS11a 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS11a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadm-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md"
-   ]
-  },
-  {
-   "id": "TADMS13b",
-   "title": "[free] Which accounts to open: the rules",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "A pure function against twelve worked tenants it may not change; opus reviews.",
-   "depends_on": [
-    "TADMS02b",
-    "TADMS06a"
-   ],
-   "covers": [
-    "Q41.1217"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/choose-rules.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS13b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS13b 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS13b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadm-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md",
-    "packages/server/test/advertising/managed/expected"
-   ]
-  },
-  {
-   "id": "TADMS13a",
-   "title": "[free] The states of a request",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "A state machine and its persistence decide together whether an account is opened twice; the table is written first as a test, on opus.",
-   "depends_on": [
-    "TADMS02a",
-    "TADMS03"
-   ],
-   "covers": [
-    "Q41.1220"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/request.test.ts packages/server/test/advertising/managed/reasons.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS13a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS13a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS13a 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS13a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadm-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md"
-   ]
-  },
-  {
-   "id": "TADMS12a",
-   "title": "[free] Tasks and their alert rules",
-   "milestone": "M1",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "It crosses the server and the staff package and fixes the closed list every later step uses: opus, reviewed.",
-   "depends_on": [
-    "TADMS02a",
-    "TADMS05a"
-   ],
-   "covers": [
-    "Q41.1260"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs free",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/tasks.test.ts packages/server-admin/test/fleet/ads-task-rules.test.ts packages/server-admin/test/fleet/alert-rules.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS12a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS12a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS12a 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS12a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -1423,15 +1327,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -1487,15 +1383,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -1555,15 +1443,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -1627,15 +1507,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -1694,15 +1566,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -1770,15 +1634,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -1834,15 +1690,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -1902,15 +1750,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -1965,15 +1805,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2029,15 +1861,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2097,15 +1921,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2169,15 +1985,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2251,15 +2059,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2330,15 +2130,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2397,15 +2189,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2465,15 +2249,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2532,15 +2308,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2602,15 +2370,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2673,15 +2433,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2756,15 +2508,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2841,15 +2585,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2906,15 +2642,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -2974,15 +2702,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3041,15 +2761,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3108,15 +2820,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3176,15 +2880,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3243,15 +2939,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3317,15 +3005,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3387,15 +3067,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3459,15 +3131,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3527,15 +3191,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3600,15 +3256,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3676,15 +3324,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3751,15 +3391,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3827,15 +3459,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3903,15 +3527,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -3974,15 +3590,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -4047,15 +3655,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -4115,15 +3715,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -4192,15 +3784,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -4267,15 +3851,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -4361,15 +3937,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -4426,15 +3994,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],
@@ -4606,15 +4166,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
+     "cmd": "autobuild/steps/phases.sh",
      "timeout_s": 900
     }
    ],

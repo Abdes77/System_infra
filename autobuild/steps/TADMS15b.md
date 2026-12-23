@@ -63,3 +63,9 @@ used, paid and shown under a name.
 
 By an agent that did not see the work, on Opus at high effort. Make a list lie in five ways and see what is concluded. A reviewer
 does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS13a: a request that holds an `external_id` cannot be sent, and no move changes or clears that id. After `unclear` with an id in the row, the answer `again` must adopt that account, or first clear the id in its own write.
+- TADMS20a (review): `judgeSearch` takes only a name that ends with exactly ` [<marker>]`; when a hit holds the marker elsewhere in its name, ask staff instead of trying again. Pass account ids as bare numbers: with several hits `act_1` throws.
+- TADMS20a: early complete reads followed only by broken ones answer `wait` without end: a list that has not been read completely for long opens a task for staff.
