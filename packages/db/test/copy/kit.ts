@@ -3,10 +3,10 @@
 // and drops both after them. The grants the engine needs belong to the whole cluster and come from
 // `pnpm db:setup`: no test changes one.
 import type postgres from 'postgres';
-import { beforeAll } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import type { Row, SqlRunner } from '../../src/contract.ts';
 import { MOVE_POLICIES, type TableName } from '../../src/copy/policies.ts';
-import { type CopySide, writeTenant } from '../../src/copy/session.ts';
+import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
 import { quoteIdent } from '../../src/migrate.ts';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -97,4 +97,64 @@ export async function seedEveryTable(lane: SqlRunner, tenantId: string): Promise
       await insertRow(tx, table, row);
     }
   });
+}
+
+/**
+ * The tenant's rows per table, each as one text of every column in name order (generated ones
+ * too), sorted. A JSON null and an SQL null differ in it.
+ */
+export async function rowsByTable(
+  side: CopySide,
+  tenantId: string,
+  tables: readonly TableName[] = COPIED_TABLES,
+): Promise<Record<TableName, string[]>> {
+  const found = await readTenant(side.lanes[0] as SqlRunner, tenantId, async (tx) => {
+    const selects = await tx.query<{ text: string }>(
+      `select format('select %L as name, row(%s)::text as row from %s where tenant_id = $1::uuid',
+                     t.name, string_agg(format('%I', a.attname), ', ' order by a.attname),
+                     t.name::regclass) as text
+         from json_array_elements_text($1::text::json) as t(name)
+         join pg_attribute a on a.attrelid = t.name::regclass and a.attnum > 0 and not a.attisdropped
+        group by t.name`,
+      [JSON.stringify(tables)],
+    );
+    return tx.query<{ name: TableName; row: string }>(
+      selects.map(({ text }) => text).join(' union all '),
+      [tenantId],
+    );
+  });
+  const rows = Object.fromEntries(tables.map((name) => [name, [] as string[]]));
+  for (const { name, row } of found) rows[name]?.push(row);
+  for (const name of tables) rows[name]?.sort();
+  return rows;
+}
+
+/** `rowsByTable` of one table. */
+export const rowsOf = async (
+  side: CopySide,
+  tenantId: string,
+  table: TableName,
+): Promise<string[]> => (await rowsByTable(side, tenantId, [table]))[table] ?? [];
+
+/** Expects the tenant's rows of a table to be the same on both sides, and answers how many. */
+export async function sameRows(
+  source: CopySide,
+  target: CopySide,
+  tenantId: string,
+  table: TableName,
+): Promise<number> {
+  const rows = await rowsOf(source, tenantId, table);
+  expect(await rowsOf(target, tenantId, table), table).toEqual(rows);
+  return rows.length;
+}
+
+/** `sameRows` of every copied table at once; answers how many rows each has. */
+export async function sameTenant(
+  source: CopySide,
+  target: CopySide,
+  tenantId: string,
+): Promise<Record<TableName, number>> {
+  const rows = await rowsByTable(source, tenantId);
+  expect(await rowsByTable(target, tenantId)).toEqual(rows);
+  return Object.fromEntries(Object.entries(rows).map(([name, of]) => [name, of.length]));
 }

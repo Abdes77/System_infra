@@ -1,56 +1,40 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-The code and tests of the step are complete. What is missing is a green full `pnpm verify`: three runs, all red. After
-the last run every failure left is a 5 s, 10 s or 120 s limit. At least one of those tests fails here without this
-change too (see Findings). There is no `Verify` line with exit 0 because no run exited 0.
+The saved patch `autobuild/failed/TS6DS04.patch` was applied with `git apply` and read against the brief. Nothing in it
+needed a change: the three files are exactly as in the patch. The patch and its note are where they were.
 
-**What unblocks it:** one full `pnpm verify` on a machine that is fast enough, or a decision about the tests in
-Findings. No code of this step is known to need a change.
+Verify: exit 0
+Verify time: 1756 s
+
+One full run, on the final code: `Test Files 1502 passed | 26 skipped (1528)`, `Tests 57666 passed | 48 skipped (57714)`.
+This step skips no test.
 
 ## Done when
 
-- **`pnpm test packages/db/test/copy/bulk.test.ts` passes**: yes, 40 cases. Last command, after the last change: `pnpm
-  test packages/db/test/copy packages/db/test/write-path/exports.test.ts`: `Test Files 5 passed (5), Tests 99 passed
-  (99)`.
-  - Every copied table equal, `skip` tables empty on the target (list taken from `MOVE_POLICIES`), neighbours in both
-    databases unchanged.
-  - Killed at every batch boundary, before and after the save, and started again: same rows and same counts. 8 groups
-    of tables, 2 kinds of kill.
+- **`pnpm test packages/db/test/copy/bulk.test.ts` passes**: yes. `pnpm test packages/db/test/copy`: `Test Files 4 passed
+  (4), Tests 92 passed (92)`, 40 of them in `bulk.test.ts`, which also passed in the full verify.
+  - After `copyTenant` every copied table has rows and is equal on both sides; the `skip` tables (list taken from
+    `MOVE_POLICIES`) have one row on the source and none on the target; the neighbours in both databases are unchanged.
+  - Killed at every batch boundary, before and after the save, and started again: same rows and same counts
+    (`batchRows: 2`, all copied tables in groups of 12).
   - Exact: microseconds, BC dates, infinity, numerics beyond 2^53, NaN, all 256 byte values, JSON null beside SQL null,
     an array with NULL and `'NULL'`, a generated column, `command_log` with another column order on the target.
-  - Stale holders for every second unique index in the catalog (whole, partial, nulls not distinct), read from the
-    catalog, and a planted expression index: the catalog has none today.
-  - Rate with the injected clock. Pause with a real `erp_client` backend at `maxActive = 0`: three pauses, nothing
-    written, no transaction open, none after it ends.
-- **`EXPLAIN` uses the primary key** for `records_v2` and `audit_log_v2`: yes. It also checks that a late position reads
-  under 12 pages, so the scan starts at the position.
-- **At most 30 s, no case over 5 s**: 15 s alone. In verify run 3 the reporter gave 26.9 s for the file, slowest case
-  1.2 s. But in that run the file was marked failed: all 40 cases passed and the cleanup hook timed out (Findings).
-- **Typecheck, lint, check pass**: yes, in all three verify runs. **`Verify: exit 0`: no.**
-- Broken versions fail the tests (each put back): `tenant_id` in the row comparison, no nulls-not-distinct, a wrong
-  last key, own role counted, no size limit, saved position ignored, no pause, no removal of holders.
+  - Stale holders for every second unique index of the catalog (whole, partial, nulls not distinct), read from the
+    catalog, and a planted expression index (the catalog has none among the copied tables; the kinds are the three above).
+  - Rate with the injected clock. Pause with a real `erp_client` backend at `maxActive = 0`: three pauses of 1 s, nothing
+    written during them, none after it ends.
+- **`EXPLAIN` uses the primary key** for `tenant.records_v2` and `tenant.audit_log_v2`: yes, a case each. It also checks
+  that a late position reads under 12 pages, so the scan starts at the position.
+- **At most 30 s, no case over 5 s**: in the full verify the file took 13.5 s; its slowest case took 0.8 s.
+- **Typecheck, lint and check pass**: `pnpm typecheck ok in 101.8 s`, `pnpm lint ok in 7.7 s`, `pnpm check ok in 106.2 s`,
+  all inside the verify above.
 
 ## Findings
 
-Full verify, all on this machine (4 cores), nothing else running:
-
-| Run | Result | Failed because of this step | Other failures |
-| --- | --- | --- | --- |
-| 1 | exit 1, 2466 s | `exports.test.ts`: a helper method named `begin()` matched its scan for `.begin(`. Renamed; it opened no transaction. | `implies`, `prune-test-tenants`, `leak`, `offline` (2), `request-path`, KINB9 (8336 ms, limit 8000) |
-| 2 | exit 1, 2448 s | `bulk.test.ts`: cases too heavy, over 5 s under load, and later cases failed with them. Made much lighter. | `ai-eval/builder` (3), `storage-default` (hook), KINB9 (8217 ms) |
-| 3 | exit 1, 2499 s | `bulk.test.ts`: cleanup hook over 10 s; its cases passed | `builder` (3), `offline`, `request-path`, `prune-test-tenants`, `storage-default` (hook), `resolve-tenant-domain`, `online/0300_record_versions` |
-
-Run 3 is the only full run of the final code. I did not start a fourth: tests this change cannot touch were red twice.
-
-- **The same failures without this change.** `request-path`, `offline` and `ai-eval/builder` together, three times each
-  way. With the change: 4, 3 and 4 failed of 47. With my files moved away: 5, 1 and 0 failed. The case "a locked tenant
-  answers 402" took 5.0, 5.0 and 4.8 s without it (limit 5 s). Three runs each are too few to say the change makes no
-  difference to load; no product code imports `copy/bulk.ts`.
-- **The cleanup hook is not explained.** It is the `afterAll` of `packages/db/test/dated/scratch.ts` (drops the scratch
-  databases). `storage-default.test.ts` has its own such hook and timed out in runs 2 and 3. The longest checkpoint in
-  those minutes was 2 s, so that alone is not the cause. It passed in every run of the file alone.
-- The other failures of run 3 passed when run in a small group, except `request-path`.
-- The TS6DS03a verify was green in 1926 s; these took about 2,450 to 2,500 s. I did not find out why.
+- **The cleanup hook did not overrun.** The log has no "Hook timed out". The reporter does not show the time of a hook.
+  The file took 13.5 s with its hooks and its 40 cases 9.6 s, so all hooks together (making the two databases and seeding
+  them, and the `afterAll` of `dated/scratch.ts`) took at most about 3.9 s. `storage-default.test.ts` passed too.
+- The tests that were red in the old container all passed here, with no limit changed.
 
 ## What the reviewer should know
 
@@ -62,16 +46,20 @@ Run 3 is the only full run of the final code. I did not start a fourth: tests th
 - Also exported for TS6DS05 and TS6DS06: `copiedTables`, `textColumns`, `keysetRead`, `TextRow`. `kit.ts` also gained
   `rowsByTable`, `rowsOf` and `sameTenant`.
 - A column only on the source is not copied and gives no error here (design 2.19); the preflight refuses such a pair.
+- The first builder reports that broken versions of the code failed the tests (`tenant_id` in the row comparison, no
+  nulls-not-distinct, a wrong last key, own role counted, no size limit, saved position ignored, no pause, no removal of
+  holders). I did not repeat that.
 
 DECISIONS: TS6DS04: "the engine's own" backends are those of its role (`usename <> current_user`), because its lanes are several and their process ids change; other work of `erp_migrator` is therefore not counted.
 DECISIONS: TS6DS04: the activity check is the first statement of a batch's read transaction, which ends before a pause; a transaction of its own cost four more round trips per batch.
 DECISIONS: TS6DS04: the rate is kept per batch (a batch takes at least the time its rows may take), so it holds over all tables without shared state and saves up no burst.
 DECISIONS: TS6DS04: `save` is also called at the end of each table, so `done` is right when the copy ends.
 
-Deviations: none from the brief's outcome, except the missing green verify.
+Deviations: `writeRows(tx, table, rows)` and `copyTable` take `table` as a `CatalogTable`, not as a name (see above).
 
 Skipped: none.
 
 Existing code (rule 14): not searched, as the brief says.
 
-No `vitest` process and no scratch database is left. `autobuild/state.json` was already modified when I started.
+After the run `ps -ef | grep -c "[v]itest"` prints 0 and no scratch database is left. `autobuild/state.json` was already
+modified, and the old report already removed from the tree, when I started.
