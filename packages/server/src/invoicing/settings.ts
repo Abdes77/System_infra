@@ -188,7 +188,8 @@ function checked(patch: InvoicingSettingsPatch, issue: Issue): InvoicingSettings
   const { paymentTermsDays: days, ocr, peppolId } = patch;
   if (days !== undefined) {
     if (Number.isInteger(days) && days >= 0 && days <= INVOICING_TERMS_MAX) {
-      out.paymentTermsDays = days;
+      // JSON has a `-0`; it is stored as 0, so it must compare as 0.
+      out.paymentTermsDays = Math.abs(days);
     } else issue('paymentTermsDays', 'out_of_range');
   }
   if (patch.accounts !== undefined) out.accounts = checkedAccounts(patch.accounts, issue);

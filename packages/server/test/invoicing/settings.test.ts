@@ -13,6 +13,7 @@ import {
   setInvoicingSettings,
 } from '../../src/invoicing/settings.ts';
 import { setEntityArchived } from '../../src/money/entities.ts';
+import { objectOf } from '../procedures/support.ts';
 import {
   errorOf,
   type InvoicingWorkspace,
@@ -223,7 +224,10 @@ describe('setInvoicingSettings', () => {
     const footer = { sv: 'Tack', en: 'Thanks' };
     const stored = await set(entity, { footer }, 0);
     expect(await set(entity, { footer: { en: 'Thanks', sv: 'Tack' } }, 1)).toEqual(stored);
-    expect((await traceOf(entity)).audit).toHaveLength(1);
+    // `-0` of a JSON body is the stored 0.
+    const zero = await set(entity, { paymentTermsDays: 0 }, 1);
+    expect(await set(entity, { paymentTermsDays: -0 }, 2)).toEqual(zero);
+    expect((await traceOf(entity)).audit).toHaveLength(2);
   });
 
   it('refuses a missing or stale version of an existing row, and a version of a row that is not there', async () => {
@@ -298,7 +302,9 @@ describe('refusals', () => {
       [{ printPageId: newId() }, 'printPageId', 'unknown_page'],
       [{ emailPageId: newId() }, 'emailPageId', 'unknown_page'],
       [{ printPageId: 'deals' }, 'printPageId', 'unknown_page'],
-      // An object of the published configuration that is no page.
+      // Objects of the published configuration that are no page, and the template itself.
+      [{ printPageId: objectOf('record_type', 'deal').id }, 'printPageId', 'unknown_page'],
+      [{ emailPageId: objectOf('role', 'sales').id }, 'emailPageId', 'unknown_page'],
       [{ printPageId: a.ws.pin.templateId }, 'printPageId', 'unknown_page'],
       [wrong({ footer: 'Thank you' }), 'footer', 'invalid_value'],
       [wrong({ footer: null }), 'footer', 'invalid_value'],
