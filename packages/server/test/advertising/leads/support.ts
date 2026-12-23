@@ -112,3 +112,67 @@ export function ownRole(
 ): LiveObject<'role'> {
   return { id, kind: 'role', key: `x_${key}`, rev: 1, body: { name: { en: name }, grants, rules } };
 }
+
+// ---------- one lead written (step TADIS12a) ----------
+
+export const LEAD_MESSAGE = `${P}0000000f0001`;
+/** A second type a lead can be bound to, with the fields for name, e-mail and phone. */
+export const INQUIRY = `${P}0000000f0010`;
+const INQUIRY_NAME = `${P}0000000f0011`;
+const INQUIRY_EMAIL = `${P}0000000f0012`;
+const INQUIRY_PHONE = `${P}0000000f0013`;
+/** The tenant's own role that writes the leads, and another that fits too. */
+export const WRITER = `${P}0000000f0101`;
+export const OTHER_WRITER = `${P}0000000f0102`;
+
+type FieldBody = LiveObject<'field'>['body'];
+
+/** A field of the tenant's own on a type; `key` without the prefix `x_`. */
+export function ownField(
+  id: string,
+  key: string,
+  body: Omit<FieldBody, 'name' | 'order'>,
+): LiveObject<'field'> {
+  return {
+    id,
+    kind: 'field',
+    key: `x_${key}`,
+    rev: 1,
+    body: { ...body, name: { en: key }, order: 500 } as FieldBody,
+  };
+}
+
+/** The types of the tests that write a lead: the lead with a message, and the inquiry. */
+export const writeObjects: ConfigObject[] = [
+  ownField(LEAD_MESSAGE, 'message', { typeId: LEAD, type: 'longText' }),
+  {
+    id: INQUIRY,
+    kind: 'record_type',
+    key: 'x_inquiry',
+    rev: 1,
+    body: {
+      name: { en: 'Inquiry' },
+      pluralName: { en: 'Inquiries' },
+      storage: 'json',
+      labelFieldId: INQUIRY_NAME,
+    },
+  },
+  ownField(INQUIRY_NAME, 'name', { typeId: INQUIRY, type: 'text', required: true }),
+  ownField(INQUIRY_EMAIL, 'email', { typeId: INQUIRY, type: 'email' }),
+  ownField(INQUIRY_PHONE, 'phone', { typeId: INQUIRY, type: 'phone' }),
+];
+export const leadBound: LeadBinding = {
+  typeId: LEAD,
+  fields: { name: LEAD_NAME, email: LEAD_EMAIL, phone: LEAD_PHONE, message: LEAD_MESSAGE },
+};
+export const inquiryBound: LeadBinding = {
+  typeId: INQUIRY,
+  fields: { name: INQUIRY_NAME, email: INQUIRY_EMAIL, phone: INQUIRY_PHONE },
+};
+
+const may = { allow: true };
+/** What a role that may write leads and change every one of them holds. */
+export const writerRules: RoleRules = {
+  [LEAD]: { read: may, create: may, update: may },
+  [INQUIRY]: { read: may, create: may, update: may },
+};

@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T23:14:30Z",
   "runner": "01LiNex2DGV1Q5UW4soUSqpk",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADIS12a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "faac7b8f0d9c05ba4da7f38ce23b43cbc6434c40",
+    "issued": false,
+    "issued_at": "2026-12-23T04:28:55Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADIS02a": {
       "status": "done",
@@ -88,7 +97,7 @@
     },
     "TADIS12a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADIS00": {
       "status": "todo",
