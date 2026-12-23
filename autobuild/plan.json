@@ -97,7 +97,7 @@
       "check": "node autobuild/steps/t15k-checks.mjs ready"
     },
     {
-      "step": "T15KS10",
+      "step": "T15KS10a",
       "waits_for": "the documents of T14KS08",
       "why": "it writes beside the T14K sections of ARCHITECTURE, HOWTO, RUNBOOK and BUILD_REPORT",
       "who": "the orchestrator adds the sentences the tax applier makes untrue to MAY_CHANGE of the helper and to the brief",
