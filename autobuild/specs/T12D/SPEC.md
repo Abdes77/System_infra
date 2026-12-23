@@ -141,7 +141,7 @@ Step ids were renumbered when the screens were taken out (the design may still n
 Order: S01, S02 after S01, S03 independent of S01; S04 after S02 and S03; S05 and S06 after S04;
 S07 after S06; S08 after S02 and S03; then S09 to S13.
 
-## Added 11 December 2026 (owner's conversation, from the TK3 independent review; autobuild/merge-checks/TK3.md)
+## Added 11 December 2026 (owner's conversation, from the TK3 independent review; autobuild/archive/TK3/reports/TK3-merge-check.md)
 
 These guard tenant isolation and access in the record store's totals, which T12D's field tags affect:
 

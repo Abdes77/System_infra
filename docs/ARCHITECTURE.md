@@ -29,6 +29,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
+| `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -49,6 +50,7 @@ stock         -> (none)
 ads-signals   -> (none)
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
+ads-wire-tiktok -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -135,6 +137,10 @@ Further rules, each enforced by a check in `pnpm verify`:
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
   `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
+- `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
+  `fflate` and `libphonenumber-js`. No package may import it yet, only `apps/client` and `apps/admin` through the
+  loops of `.dependency-cruiser.cjs` (track TADT); `packages/ads-wire-tiktok/test/imports.test.ts` keeps `src` to
+  relative paths and those four.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -4528,7 +4534,7 @@ rehearsal (`pnpm kpi:k4`) runs them under load (130 and 218 rows). Tests:
 ## Part 4 (track T04): one app per role
 
 Built by steps T04S01 to T04S24 of track T04 (design `docs/design/part-04.md`, spec
-`autobuild/specs/T04/SPEC.md`, Q4.1 to Q4.22); the frozen clauses are in
+`autobuild/archive/T04/SPEC.md`, Q4.1 to Q4.22); the frozen clauses are in
 `docs/contracts/configuration.md` and `docs/contracts/permissions.md`. This section states what
 the code does; where it differs from the design, the code is described and the line in
 `docs/DECISIONS.md` names the difference.
@@ -7791,3 +7797,183 @@ ad set ends.
 also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
+
+## The TikTok wire (track TADT)
+
+`@erp/ads-wire-tiktok` (`packages/ads-wire-tiktok`) is a **wire**: the part that knows one advertising platform's
+API and does no input or output. For each operation `build(ctx, input)` gives a `WireRequest` and
+`parse(ctx, input, response)` gives a `WireAnswer` (a value, or a `WireError` with a class and an `outcome`). The
+server sends the request through the gate, which fills the credential placeholder; the package never sees a
+token and opens no connection. The one object is `wire` of `src/index.ts` (contract copy `src/wire.ts`), v1.3 of
+`business-api.tiktok.com`. Its shapes come from TikTok's documentation
+(`docs/research/advertising-wire-tiktok.md`); nothing was tried against TikTok. `WIRE_NOTES` (`src/notes.ts`) names
+page, day and open points of each member. Nothing imports the package yet.
+
+**Files** (`src/`). Common: `request.ts`, `answer.ts`, `errors.ts`, `refuse.ts`, `cursor.ts`, `paging.ts`, `amount.ts`,
+`days.ts`, `ids.ts`, `same.ts`, `operation.ts`, `request-id.ts`, `marker.ts`, `names.ts`, `hash.ts`, `csv.ts`,
+`account-of.ts`. Operations: `accounts.ts`, `bc-accounts.ts`, `identities.ts`, `objects.ts`, `find.ts`,
+`find-targets.ts`, `targeting.ts`, `bid.ts`, `figures.ts`, `create-campaign.ts`, `create-ad-group.ts`, `create-ad.ts`,
+`change.ts`, `media.ts`, `lead-forms.ts`, `leads.ts`, `lead-region.ts`, `lead-hook.ts`, `conversions.ts`, `results.ts`,
+`manager.ts`. Tables: `vendor/`. Tests: `test/conformance.test.ts` (KAD14, fixtures in `test/fixtures/`) and
+`test/harden/`.
+
+**What a caller must know.**
+
+- A list may bring an **empty page with a cursor**: read until `nextCursor` is null. When `listLeads` gives back the
+  cursor it was given, TikTok is still making the file: wait at least 5 seconds.
+- A **refusal** (what TikTok cannot do) throws a `TypeError` from `build`, before any request; its `cause` is a whole
+  `WireError` (class `invalid`, `outcome: 'not_applied'`, a `code` of `REFUSALS` in `src/refuse.ts`).
+- **`accountOf(request)`** gives the advertiser, or the Business Center for `/bc/*` and the balance list, and throws
+  for a request that could be read in two ways. It gives null for the two paths that name no account, `/bc/get/`
+  and `/event/track/`. For a transfer it gives the Business Center: the caller must compare the credited account
+  with the tenant.
+- The text of an **identity id** is `<type>:<id>`, and `BC_AUTH_TT:<id>:<bc id>` (`src/identities.ts`).
+- **`listLeads` reads three regions** (United States, Europe, the rest), one after the other, the likely one first,
+  because TikTok keeps a lead where the ad was shown. After any error on a cursor that begins with `ask` or `file`
+  the task is spent: start again with `cursor: null`, and drop repeats by lead id.
+- The lead notification is verified by the header **`X-Open-Signature`** alone (HMAC-SHA256 of the raw body,
+  lower-case hex). The other header TikTok's pages name, `Tiktok-Signature`, is not read.
+- **`setBudget` for an ad group never answers success**: TikTok's answer names no ad group. Read the value back with
+  `getObject`. After any other change with the outcome `unknown`, look before anything is sent again (`getObject`,
+  `findByMarker`, `manager.findAccounts`; for a transfer the balance and TikTok's transaction list), with two
+  exceptions: send a **stop** again at once, for it does no harm twice, and `sendResults` cannot be read back (TikTok
+  drops a repeated event within 48 hours).
+- **`wire.maxResults` is 650**: the gate takes a body of 262,144 bytes, and `test/max-results.test.ts` measures it.
+
+**Absent.** `submitReport`, `pollReport`, `downloadReport`, `readSearchTerms`, `createKeywords`,
+`addNegativeKeywords`, `setAccountCap`, `startImageUpload`, `createLeadForm`, `subscribeLeads`, `getLead`,
+`requestIdentity`, `identityState`, `closeAccount`. No sending, sign-in, token or pacing (track TADH).
+
+**What TADT2 adds:** its extra operations in files of their own beside these (`src/identity.ts` among them; nothing is
+added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
+`/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
+`tools/ads/live-tiktok.mjs`.
+
+## Reading from a connected platform (track TIMPV1)
+
+The code by which the app reads from a platform a customer connected: a *source* per vendor, one *runner* between
+it and the connector gate, a test kit, and the first vendor, Pipedrive. There is no migration, no table, no
+procedure, no job and no screen: nothing in the app starts a read yet. The design is
+`docs/design/part-40-sources.md`, with the lines V1 to V11 of `docs/design/part-40-sources-review.md`, which win
+where they differ. How to add a vendor: `docs/HOWTO.md`, "Add a source to read from"; what can go wrong:
+`docs/THREAT_MODEL.md`, "Data from a connected platform (track TIMPV1)".
+
+### Files
+
+In `packages/server/src/intake/sources/`:
+
+| File | Holds |
+| --- | --- |
+| `define.ts` | the types (`IntakeSource`, `SourceContext`, `ReadState`, the codes), `SOURCE_LIMITS`, `defineIntakeSource`, `intakeSources()`, `getIntakeSource(key)` |
+| `table.ts` | the three table types of part 40 section 14.1, until they are imported from `@erp/intake` |
+| `cells.ts` | `cellOf`, `uniqueColumns`, `joinFields`, `choiceCell`, `isoTime`, `cleanText`; pure |
+| `answer.ts` | `readAnswer`, the one reader of a vendor's answer inside an operation's `read`; imports types only |
+| `wait.ts` | `nextWait`, pure |
+| `run.ts` | the runner: `openSource`, `askSource`, `readPage`, `readSlice`; the only code between a source and `callConnector` |
+| `pipedrive.ts` | the source `pipedrive` |
+| `index.ts` | loads the connectors, then one import line per source |
+
+The connector is `packages/server/src/connectors/types/pipedrive.ts`; `'import'` is one more word of
+`ConnectorCallSource` in `connectors/call.ts`, the track's only change there.
+
+### A source and its runner
+
+- **`defineIntakeSource`** registers a source and throws for a repeated or malformed key, an unknown feature or
+  connector, an operation that is not `import_*` or that a connector of it lacks, a connector that belongs to
+  another source, and a pace outside its limits (`maxCalls` times `timeoutMs` at most 12,000 ms).
+- A source holds no database, no connection id and no token. Its one ability is `ctx.call(operation, input)`,
+  bound to one connection and to the operations it names; at most `pace.maxCalls` calls a question.
+- **`openSource`**`(db, actor, { connectionId, source, features })` answers `connection_off` unless the connection
+  exists in this tenant, is active, is of one of the source's connectors, and `connectors.core`, the connector's
+  feature and the source's are on. It does not check what the person may do.
+- **`askSource`** asks one question that is not a page of rows (`account`, `objects`, `fields`, `pipelines`,
+  `users`, `files`), one answer and a cursor at a time.
+- **`readPage`** reads one page of one object and checks it: at most 1,000 rows and 500 columns, the columns of the
+  saved fields, one non-empty id per row, a cursor that is not the one just used. A cell over 100,000 characters is
+  cut and counted.
+- **`readSlice`** reads pages until the object ends, its time is used, the vendor refuses or a limit is reached, and
+  hands each page with the new state to `onPage`, which saves both or neither. It answers `done`, `again` (with
+  `afterSeconds`) or `stopped` (with a code). On `too_large` it halves the size down to 1; after two timeouts in a
+  row too.
+
+### The way of one page
+
+1. `readSlice` checks the saved state (a state it cannot have written is `cursor_expired`, before any request) and,
+   for a connector that signs in, refreshes a token that would run out meanwhile.
+2. A page starts only while the time used, the wait still due and the worst case of a page fit into 15 s. Saving
+   the last page comes on top, so the job that calls it needs room after the 15 s.
+3. The source's `read` builds the input from the cursor and calls `ctx.call`; the runner calls `callConnector`
+   with `source: 'import'`, so each request passes the gate and leaves a call record, an audit row and an event (a
+   call refused before a request is built leaves none).
+4. The operation's `read` parses the answer with `readAnswer`; the source turns the rows into cells.
+5. The runner judges and cleans the page, adds it to the counts and hands it to `onPage`. The state moves only
+   when `onPage` returned: a stopped read repeats at most the page it was in.
+
+**`ReadState`** is plain JSON the caller stores between two slices: `cursor`, `done`, `mark`, `notBefore`, `size`,
+`rows`, `bytes`, `cutCells`, `emptyPages`, `emptyInAll`, `refusals` and `waitedMs`. All of it must be saved.
+
+**`nextWait`**`(code, tries, firstRefusedAt, now)` retries only `rate_limited` and `unavailable`: after 30, 60,
+120, 240, 480 and then 900 s, hourly after one hour, not after 24 hours, with up to a tenth added. After an hour
+`rate_limited` is called `quota_spent`. Every other code stops at once. No `Retry-After` header is read.
+
+### Codes
+
+| Code | When |
+| --- | --- |
+| `signed_out` | 401, a failed or missing sign-in, secrets that cannot be opened |
+| `not_allowed` | 403 |
+| `not_found` | 404, an object or a question the source does not have |
+| `rate_limited` | 429 |
+| `quota_spent` | an hour of 429 and on, or a week of waits in all for one read |
+| `unavailable` | a timeout, a 5xx, a fault of our own database |
+| `cursor_expired` | the source says the place is gone (the vendor refuses a used cursor, a row moved, a damaged cursor or state): the object is read anew |
+| `too_large` | an answer over 4 MiB, or a page of too many characters, still so at size 1 |
+| `bad_answer` | anything unreadable, outside a limit, or thrown by the source |
+| `connection_off` | the connection is missing, switched off or of another connector, or a feature is off |
+| `refused` | every other refusal, among them a call the source may not make |
+| `too_many_rows`, `too_many_bytes` | only from `readSlice`: the object passed 250,000 rows or 524,288,000 bytes of cells; what was read stays |
+
+### Limits
+
+`SOURCE_LIMITS`: an answer 4,194,304 bytes; a page 1,000 rows, 500 columns; 500 fields; an object key 200 and a
+cursor or mark 65,536 characters each; a cell 100,000; a slice 15 s; `waitMs` of a page a day. In `run.ts`: an id
+500 characters; 6,000 pages without rows in a row and 500,000 in all; a week of vendor waits in one read. In the
+Pipedrive source: 64,000,000 characters of cells a page and 20,000 descriptions of fields in one answer.
+
+### Pipedrive
+
+Feature `intake.pipedrive`, off and in no plan. Connector `pipedrive`: host `api.pipedrive.com`, one secret `token`
+sent as `x-api-token`; operations `import_account`, `import_page` (version 2), `import_page_v1`, `import_fields`,
+`import_pipelines`, `import_users`, `import_files`, and `current_user` for the connection test; every one is a GET.
+The source reads `organizations`, `persons`, `deals`, `leads`, `activities`, `notes`, `products` and
+`deal_products` (lines, for at most 100 deals a call), with fields, pipelines, users and the list of files, one call
+a page, 500 rows (files 100), 250 ms between calls. Archived deals and leads are read from their own lists.
+Changes are read by `updated_since` except `deal_products` (`full`); archived leads older than `since` are dropped
+here. A 403 from a list that already gave a page is `rate_limited`, not `not_allowed`: Pipedrive answers overuse with
+403 too. A read of changes does not say that a deal was deleted. "Stop at half of the daily budget" is not built,
+because no header shows that budget. It is proven against a made-up vendor only; Pipedrive was never called.
+
+### What holds for V1 to V11
+
+| Line | In the code |
+| --- | --- |
+| V1 | a failed `ctx.call` keeps the vendor's `status`; the Pipedrive source makes a 400 on a used cursor `cursor_expired` |
+| V2 | `readAnswer`: strict UTF-8, JSON, at most 64 levels; empty 204 or 304 is no rows. What an operation or a source throws is `bad_answer`; a fault of our own database is `unavailable` |
+| V3 | in all text the runner lets through U+0000 is removed and each broken surrogate half becomes U+FFFD; an id or cursor left empty is `bad_answer` |
+| V4 | `maxCalls` times the timeout is at most 12 s; the token is refreshed first and counted; a slice is 15 s; a slice or question whose time went into the refresh asks nothing |
+| V5 | `connection_missing`, `connection_disabled` and `connector_off` are `connection_off`, also in the middle of a read |
+| V6 | `account` gives the vendor account; Pipedrive: `company_id` and the company's name from `users/me` |
+| V7 | a cursor and a mark hold at most 65,536 characters each |
+| V8 | `Paged` and `SourcePage` carry `notices`: codes, object keys, columns and counts |
+| V9 | the kit needs three pages of the largest object and deletes a row between two pages of every list read by offset; Pipedrive asks the last row again and compares its id |
+| V10 | `registry.test.ts` has `KEYS`, `KEYS_WITH_OAUTH` and `SAMPLE_SETTINGS`, one line each per vendor |
+| V11 | `waitMs` up to a day, given together with the rows; a page that works ends the count of refusals; at most 500 fields; an object key at most 200 characters; one source per connector |
+
+### What the later tracks add
+
+- **TIMPVW** (connected platforms in the import): the job that calls `readSlice`; the check of the person's right
+  at the start and in each slice; rows and state saved in one `commitChange`; staging by source id; a bound on an
+  `onPage` that always fails and on the pages and cursors of `askSource`; places for deleted ids and for the vendor
+  account; the profiles; the procedures the screens call.
+- **TIMPVH** (hosts and clients that belong to a customer): the gate rule for a host and a client per connection,
+  and `ConnectorOperation.sources`, so that a workflow step can no longer call an `import_*` operation.

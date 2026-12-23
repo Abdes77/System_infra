@@ -111,21 +111,49 @@ export function joinFields(pages: readonly Paged<SourceField>[]): {
   return { fields, notices };
 }
 
+type Options = NonNullable<SourceField['options']>;
+
+/**
+ * The labels of a list of options by their ids, made once for each list: 100,000 options, which one
+ * answer can hold, gone through for every chosen value of a page would hold the worker for minutes.
+ */
+const labelsOf = new WeakMap<Options, ReadonlyMap<Cell, Cell>>();
+
+function labelsIn(options: Options): ReadonlyMap<Cell, Cell> {
+  const made = labelsOf.get(options);
+  if (made !== undefined) return made;
+  const labels = new Map<Cell, Cell>();
+  for (const option of options) {
+    const id = cellOf(option?.value);
+    // Of two options with one id the first counts.
+    if (!labels.has(id)) labels.set(id, cellOf(option?.label));
+  }
+  labelsOf.set(options, labels);
+  return labels;
+}
+
+/** Whether one of the options has this id. The list is gone through once, as for `choiceCell`. */
+export const hasOption = (options: SourceField['options'], id: string): boolean =>
+  Array.isArray(options) && labelsIn(options).has(id);
+
 /**
  * The label of a chosen option, or the labels of several (a list) joined by `|`. Ids are compared
  * as text, since a vendor sends one as a number here and as text there. An id without an option
  * gives the id itself. A `|` inside a label or an id is written `/`, so the cell splits right.
+ * A list of options is read once and must not change afterwards. A cell longer than a cell may be
+ * goes no further than the label that made it so: the runner cuts and counts it.
  */
 export function choiceCell(value: unknown, options: SourceField['options']): Cell {
-  const known = listOf(options ?? []);
-  const labels: string[] = [];
+  const known = Array.isArray(options) ? labelsIn(options) : null;
+  let cell: Cell = null;
   for (const chosen of Array.isArray(value) ? value : [value]) {
     const id = cellOf(chosen);
     if (id === null) continue;
-    const label = cellOf(known.find((option) => cellOf(option?.value) === id)?.label);
-    labels.push((label ?? id).replaceAll('|', '/'));
+    const label = (known?.get(id) ?? id).replaceAll('|', '/');
+    cell = cell === null ? label : `${cell}|${label}`;
+    if (cell.length > SOURCE_LIMITS.cellChars) break;
   }
-  return labels.length === 0 ? null : labels.join('|');
+  return cell;
 }
 
 const DATE = /^\d{4}-\d\d-\d\d$/;
