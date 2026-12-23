@@ -224,6 +224,37 @@ describe('whose money counts', () => {
     expect(reads).toBe(2);
   });
 
+  it('three companies of one person: one older, one refunded, one in dollars at the rates it needs', async () => {
+    await storeRates({ '2026-03-05': { USD: '1.25' } });
+    const userId = randomUUID();
+    const [older, refunded, dollars] = [randomUUID(), randomUUID(), randomUUID()];
+    const at = (days: number) => later(SEEN, days * 24 * HOUR);
+    const back = { userId, tenantId: refunded, signedUpAt: at(1), paidAt: at(2) };
+    const usd = { userId, tenantId: dollars, signedUpAt: at(1), currency: 'USD' };
+    await store([
+      { userId, tenantId: older, signedUpAt: at(-1), currency: 'USD', paidAt: at(4) },
+      back,
+      { ...back, source: 'refund', sourceId: 're', amountMinor: -4900 },
+      { ...usd, amountMinor: 5000, paidAt: at(3) },
+      // Begins after the goal's last day: counts 0, so its rate is not asked for.
+      { ...usd, amountMinor: 5000, paidAt: at(70) },
+    ]);
+    const asked: string[] = [];
+    const api = admin();
+    const counted: PlatformApi = {
+      ...api,
+      fx_rates_on: (provider, day) => {
+        asked.push(day);
+        return api.fx_rates_on(provider, day);
+      },
+    };
+    const unit = `user:${userId}`;
+    expect(await measureRevenue(counted, winner(1440), [due(unit, SEEN)])).toEqual(
+      new Map([[unit, 4000]]),
+    );
+    expect(asked).toEqual(['2026-03-05']);
+  });
+
   it('lets the refusal of a process of another role through', async () => {
     const unit = due(`user:${randomUUID()}`, SEEN);
     for (const measure of [measureRevenue, measurePaid, measureSignedUp]) {

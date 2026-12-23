@@ -84,21 +84,26 @@ export async function measureRevenue(
   const values = new Map<string, number | null>();
   // Asked once for each currency and day.
   const rates = new Map<string, Rate | null>();
-  const rateName = (from: string, day: string) => `${from} ${day}`;
   await eachUnit(platform, units, async ({ unit, seenAt }, entries) => {
-    for (const entry of entries) {
-      if (entry.currency === currency) continue;
-      const day = entry.paidAt.slice(0, 10);
-      const name = rateName(entry.currency, day);
-      if (!rates.has(name)) {
-        rates.set(name, await referenceRateOn(platform, entry.currency, currency, day));
+    const window = { seenAt, afterHours, currency };
+    // `countedMinor` says which rates it needs, one more each time round: a row outside the goal's
+    // days needs none, and a company may have years of them.
+    for (;;) {
+      const missing: { name: string; from: string; day: string }[] = [];
+      const value = countedMinor(entries, window, (from, day) => {
+        const name = `${from} ${day}`;
+        const rate = rates.get(name);
+        if (rate === undefined) missing.push({ name, from, day });
+        return rate ?? null;
+      });
+      if (missing.length === 0) {
+        values.set(unit, value);
+        return;
+      }
+      for (const { name, from, day } of missing) {
+        rates.set(name, await referenceRateOn(platform, from, currency, day));
       }
     }
-    const window = { seenAt, afterHours, currency };
-    values.set(
-      unit,
-      countedMinor(entries, window, (from, day) => rates.get(rateName(from, day)) ?? null),
-    );
   });
   return values;
 }
