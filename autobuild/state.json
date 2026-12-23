@@ -3,8 +3,17 @@
   "status": "running",
   "started_at": "2026-12-19T04:49:44Z",
   "runner": "016VpDmmJbtzvprig4argBac",
-  "lean": false,
-  "current": null,
+  "lean": true,
+  "current": {
+    "id": "T12ES17",
+    "phase": "review",
+    "attempt": 2,
+    "base": "ca5e58a4058202135a024cce02509d75cd777430",
+    "issued": false,
+    "issued_at": "2026-12-23T12:07:50Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12ES01": {
       "status": "todo",
@@ -157,7 +166,7 @@
     },
     "T12ES17": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T12ES18": {
       "status": "todo",
@@ -201,7 +210,15 @@
     "T12ES18",
     "T12ES19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016wpxEeJ7auWaF4g5E8DFC5",
   "runner_started_at": "2026-12-19T04:49:49Z",
-  "taken_over_at": "2026-12-23T09:39:33Z"
+  "taken_over_at": "2026-12-23T09:39:33Z",
+  "last_failure": {
+    "id": "T12ES17",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q '^Plan changes needed:' autobuild/reports/T12ES17.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T12ES17.build.1.log",
+    "at": "2026-12-23T12:07:50Z"
+  }
 }

@@ -121,6 +121,28 @@ export async function findOrCreatePerson(
   }
 }
 
+/**
+ * The account of the person the tenant's directory names by this address, or undefined: also of one
+ * it deactivated or deleted, who must not come back as somebody new. At most one row has an address.
+ */
+async function directoryPerson(
+  db: TenantDb,
+  email: string,
+  auth: ClientAuth | undefined,
+): Promise<{ userId: string; email: string } | undefined> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ user_id: string }>(
+      `select user_id::text as user_id from tenant.directory_users
+        where tenant_id = $1::uuid and user_name = $2`,
+      [tx.tenantId, email],
+    ),
+  );
+  if (!row) return undefined;
+  const { internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
+  const person = await internalAdapter.findUserById(row.user_id);
+  return person ? { userId: person.id, email: person.email } : undefined;
+}
+
 // ---------- the identity ----------
 
 /**
@@ -159,6 +181,15 @@ export async function resolveIdentity(
     return { kind: 'user', userId: known };
   }
 
+  const listed = await directoryPerson(db, email, auth);
+  if (listed) {
+    // `confirmLink` asks this too: no code is mailed that could not be used.
+    if (!(await isVerifiedAddress(db, listed.email))) {
+      throw new SsoRefused('sso_domain_not_verified');
+    }
+    const their = { ...proven, email: listed.email };
+    return { kind: 'confirm', linkId: await sendLinkCode(db, connection, their, listed.userId) };
+  }
   const person = await findOrCreatePerson({ email, name: claims.name }, auth);
   if (person.created) {
     await writeIdentity(db, connection, proven, person.userId, 'new');
@@ -241,7 +272,10 @@ function linkChange<T>(
   });
 }
 
-/** Stores a new link code (its hash) for the subject and mails the code; the link's id. */
+/**
+ * Stores a new link code (its hash) for the subject and mails the code to `email`, the address of
+ * the person's account; the link's id.
+ */
 async function sendLinkCode(
   db: TenantDb,
   connection: Pick<SsoConnection, 'id' | 'version'>,
