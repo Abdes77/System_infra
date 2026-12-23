@@ -366,3 +366,14 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 - TADT TADTS11b: independent review of the signature check of TikTok's lead notification (the only thing between an open address and the CRM) (was fable high, ran on opus high) — commits: 07e27148, review commit of TADTS11b
 - TADT TADTS12: independent review of personal data: no plain e-mail or phone number in a request, an error or a refusal; consent respected (was fable high, ran on opus high) — commits: e300313c, review commit of TADTS12
 - TADT TADTS13: independent review of moving money: direction and amount, a lost answer never sent again, the right account credited (was fable high, ran on opus high) — commits: 927da9b5, review commit of TADTS13
+
+## Track TADB: Microsoft wire
+
+Each ran on Opus at high.
+
+- TADB plan review: completeness and architecture critic of the plan; commits 1bd5b6f16 (the plan).
+- TADB TADBS04: independent review of requests: credentials in a request, the account check; commits 6fb0e69e9, cfeb773fb.
+- TADB TADBS06b: independent review of creating, money; commits 4b0a6c152, 05bc1e520.
+- TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3.
+- TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178.
+- TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84.

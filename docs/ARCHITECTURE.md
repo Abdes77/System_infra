@@ -30,6 +30,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
 | `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
+| `packages/ads-wire-microsoft` | requests to Microsoft Advertising's REST interface, version 13, and the reading of its answers and report files; opens no connection (track TADB, section 6j) | pure (no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -51,6 +52,7 @@ ads-signals   -> (none)
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
+ads-wire-microsoft -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -141,6 +143,9 @@ Further rules, each enforced by a check in `pnpm verify`:
   `fflate` and `libphonenumber-js`. No package may import it yet, only `apps/client` and `apps/admin` through the
   loops of `.dependency-cruiser.cjs` (track TADT); `packages/ads-wire-tiktok/test/imports.test.ts` keeps `src` to
   relative paths and those four.
+- `packages/ads-wire-microsoft` imports no workspace package; no package imports it yet, and none may, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADB; TADB2 lets `server`
+  import it); its runtime dependencies are `@noble/hashes`, `csv-parse`, `fflate` and `libphonenumber-js`.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -1712,6 +1717,27 @@ The tests (`pnpm test packages/ads-signals`):
   compared under happy-dom, under node and in two child processes with another time zone and locale.
 - `imports.test.ts`, `source.test.ts` and `surface.test.ts` guard the imports, the allowed operations and
   the exported names.
+
+## 6j. Wire: Microsoft Advertising (track TADB)
+
+`packages/ads-wire-microsoft` (`@erp/ads-wire-microsoft`) holds pure functions that write the requests to
+Microsoft Advertising's REST interface, version 13, and read its answers and report files. It opens no
+connection and holds no credential: a request names its secrets, and the server adds them at the gate. It
+follows the contract `src/wire.ts` (the same bytes as `autobuild/specs/part-41/wire.ts.txt`) and was built
+from `docs/research/advertising-wire-microsoft.md`; nothing was sent to Microsoft. `WIRE_NOTES` says for each
+of the 31 operations what it refuses, what it does not send and what is not confirmed (22 are not): read it
+before a call. `createCampaign` cannot set places, so a new campaign advertises worldwide until
+`microsoftTargeting` has set them; it may be set active only after `readTargets` shows a wanted place in force
+and the intent `PeopleIn`. No app or package imports it yet.
+
+The exports of `src/index.ts` (besides the types of the contract and of the side operations):
+
+- `wire`: the `AdsWire` of the contract (22 operations, `manager.createAccount` and `manager.findAccounts`,
+  `accountOf`, `hosts`, `maxResults` 350, `leadHook` null).
+- `microsoftTargeting`: `setTargets`, `readTargets`, `setIntent`, `placesFileUrl`, `placesFile`.
+- `microsoftCall`: `createPhone`, `attachPhone`.
+- `WIRE_NOTES`: page, day read, `confirmed` and note of each operation.
+- `IMAGE_LIMITS`: the limits of a picture.
 
 ## 7. Permissions
 
