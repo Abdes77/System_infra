@@ -584,14 +584,6 @@
    "at": "2026-12-23T02:19:29.149Z"
   },
   {
-   "pr": 139,
-   "track": "TADW",
-   "branch": "claude/final-build-tadw",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-23T04:04:54.264Z"
-  },
-  {
    "pr": 122,
    "what": "chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only)",
    "branch": "claude/youthful-faraday-hk8jed",
