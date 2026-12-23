@@ -896,5 +896,21 @@ check-in it created itself).
   part 59) claimed and started at 19:15 on `claude/final-build-tui17` from main 507155d4
   (session_01Mqro99HeRzV6vraUPcnS3H); it writes its own spec from the first cut. TUI06 and TUI18
   take the next two free places. TADH: the staff screen "Manager accounts" is TADO's (order 93).
+- 23 December 2026, 19:45 UTC: **T14N is ready**: pull request 171, number 15 in the lane,
+  built on T14F's branch, lands after 158 (head ccca9a62; typecheck, lint, check and the two
+  `--reviewed` checks exit 0 in a clean tree here; deploy nothing; its session is parked and
+  archived with nothing unpushed, its check-in switched off). **TUI06** (company set-up and
+  imports, part 59) claimed and started in its place on `claude/final-build-tui06`
+  (session_01Mqro9796BervUwNWzyvAFH; the first start at 19:33 was refused for the limit,
+  archived at once, started at 19:40). TUI17's requests to the shell and its finding about
+  `/inbox` are order 96. T15K: allowed to close its acceptance step with K1 run to its end in a
+  new step (0 leaks, full coverage, 263 to 279 s; the limit is not raised, the suite stays "not
+  met"; four conditions, see its DECISIONS section). **Why places vanished: a check-in that is
+  still switched on when its track's session is archived is bound by the server to a NEW, empty
+  session ("⚡ Track <id> check-in") and takes a place every hour.** Found for T14K and T18R:
+  both check-ins switched off, both empty sessions archived; chain D told of nine of its own.
+  Rule from now on: **switch a track's check-in off (`update_trigger enabled=false`) before its
+  session is archived**, and look at `list_triggers` (enabled, recurring) when a start is
+  refused.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
