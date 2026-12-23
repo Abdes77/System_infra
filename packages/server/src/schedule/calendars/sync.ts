@@ -16,7 +16,9 @@
 //    meanwhile (link.ts), it stops and deletes the event it was making.
 // The cache comes first: a booking whose event keeps failing must not leave the calendar unread.
 //
-// A failed call: a transient one is thrown and the queue tries the run again; one about the event
+// A failed call: a transient one is thrown and the queue tries the run again; when it is a call for
+// an event, the run first goes on to the next holds, so one booking whose event always fails holds
+// back no other, and it ends at once after three in a row (`writeEvents`). One about the event
 // (`aboutTheEvent`) stores its code in the hold's `calendar_error_code`, so the hold is not taken
 // again and the next one is; any other stores its code in the calendar's `error_code`: the cache
 // stays as it is, and the next scheduled run tries again by itself. It ends the run (a refused
@@ -61,6 +63,8 @@ export const SCHEDULE_CALENDARS_CHANGED = 'schedule.calendars.changed';
 export const BOOKING_TOPICS: readonly string[] = ['schedule.confirm', 'schedule.cancel'];
 /** The most events one run creates or deletes. */
 export const EVENT_BATCH = 20;
+/** After this many holds in a row whose call failed in a way that may pass, the run ends. */
+export const MAX_FAILED_IN_A_ROW = 3;
 /** The most spans the cache holds. */
 export const MAX_BUSY_SPANS = 2000;
 
@@ -328,7 +332,12 @@ async function deleteEvent(run: Run, hold: HoldToSync, eventId: string): Promise
   );
 }
 
-/** Creates and deletes the events that are due; true when more are left. */
+/**
+ * Creates and deletes the events that are due; true when more are left. A failure that may pass
+ * does not stop at its hold: the next one is taken, and the first such failure is thrown at the end
+ * of the batch or after `MAX_FAILED_IN_A_ROW` of them in a row. Any other failure that is not about
+ * the event (a refused sign-in) is thrown at once.
+ */
 async function writeEvents(run: Run): Promise<boolean> {
   const { ctx } = run;
   let records: Awaited<ReturnType<typeof scheduleRecords>> | null = null;
@@ -343,6 +352,12 @@ async function writeEvents(run: Run): Promise<boolean> {
   const started = Date.now();
   const seen: string[] = [];
   let wrote = false;
+  let failed: CalendarCallError | null = null;
+  let failedInARow = 0;
+  const end = (more: boolean): boolean => {
+    if (failed !== null) throw failed;
+    return more;
+  };
   for (;;) {
     const [hold] = await ctx.db.read((tx) =>
       tx.query<HoldToSync>(
@@ -369,9 +384,12 @@ async function writeEvents(run: Run): Promise<boolean> {
         ],
       ),
     );
-    if (hold === undefined) return false;
+    if (hold === undefined) return end(false);
+    // One call that timed out uses the whole budget. When it was the first of the run, one more
+    // hold is taken: every run would stop at the same one otherwise.
+    const spent = Date.now() - started > EVENTS_BUDGET_MS && (wrote || failedInARow !== 1);
     // More are left. A run that wrote nothing is not continued: the next one finds the same holds.
-    if (seen.length === EVENT_BATCH || Date.now() - started > EVENTS_BUDGET_MS) return wrote;
+    if (seen.length === EVENT_BATCH || spent) return end(wrote);
     seen.push(hold.bookingId);
     try {
       if (hold.eventId !== null) {
@@ -385,9 +403,14 @@ async function writeEvents(run: Run): Promise<boolean> {
         await createEvent(run, hold, draftOf(hold, record, bindings, timeZone));
       }
     } catch (error) {
-      if (!(error instanceof CalendarCallError) || error.transient || !aboutTheEvent(error.code)) {
-        throw error;
+      if (!(error instanceof CalendarCallError)) throw error;
+      if (error.transient) {
+        failed ??= error;
+        failedInARow += 1;
+        if (failedInARow === MAX_FAILED_IN_A_ROW) throw failed;
+        continue;
       }
+      if (!aboutTheEvent(error.code)) throw error;
       const { code } = error;
       await writeHoldEvent(run, hold, { result: 'failed', code }, (tx) =>
         tx.query(
@@ -399,6 +422,7 @@ async function writeEvents(run: Run): Promise<boolean> {
       );
     }
     wrote = true;
+    failedInARow = 0;
   }
 }
 

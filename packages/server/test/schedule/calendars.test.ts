@@ -9,7 +9,7 @@ import { withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules, subscribersOf } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { googleEventId, type Interval } from '@erp/scheduling';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { MICROSOFT_BOOKING_PROPERTY } from '../../src/connectors/index.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
@@ -638,6 +638,129 @@ describe.each([google, microsoft])('TSCH2-KS4 $provider', (v) => {
     await sync();
     expect(await cache()).toMatchObject({ error_code: null, busy_cache: TEN_TO_ELEVEN });
     expect((await holds())[0]?.event).toBe(v.events()[1]?.id);
+  });
+
+  // Guards (TSCH2-08b-2): `calendars/sync.ts` `writeEvents`: the branch of `error.transient`.
+  describe('TSCH2-08b-2: an event that fails in a way that may pass', () => {
+    /** Books the titles in this order, one hour each; their booking ids. */
+    const bookAll = async (titles: string[]) => {
+      const ids: string[] = [];
+      for (const [i, title] of titles.entries()) {
+        ids.push((await book({ slotId: `2031-03-04T${15 + i}:00Z`, title })).id);
+      }
+      return ids;
+    };
+    /** Every create whose title starts with `Stuck` answers `status` from now on. */
+    const stuck = (status: number) => {
+      fake.onRequest = (op) => {
+        const body = fake.requests.at(-1)?.req.body ?? '';
+        fake.fail = op === 'create_event' && body.includes('Stuck') ? { [op]: status } : {};
+      };
+    };
+    const heal = () => {
+      fake.onRequest = null;
+      fake.fail = {};
+      fake.requests.length = 0;
+    };
+    const titles = () => v.events().map((e) => e.title);
+    const failed503 = { code: 'http_503', transient: true };
+
+    it('the first of three always answers 503: the other two get their events and the job still fails', async () => {
+      const ids = await bookAll(['Stuck 1', 'Call 2', 'Call 3']);
+      stuck(503);
+      await expect(sync('schedule.confirm')).rejects.toMatchObject(failed503);
+      expect(writes()).toHaveLength(3);
+      expect(titles()).toEqual(['Call 2', 'Call 3']);
+      // No code is stored: the hold stays due, and each later run tries it alone.
+      expect((await holds()).map((h) => [h.event === null, h.code])).toEqual([
+        [true, null],
+        [false, null],
+        [false, null],
+      ]);
+      fake.requests.length = 0;
+      await expect(sync()).rejects.toMatchObject(failed503);
+      expect(writes()).toEqual(['create_event']);
+
+      heal();
+      expect(await sync('schedule.confirm')).toBeUndefined();
+      expect(writes()).toEqual(['create_event']);
+      expect(titles()).toEqual(['Call 2', 'Call 3', 'Stuck 1']);
+
+      // The same for the deletes: the first one's fails, the others' events go, each once.
+      for (const id of ids) await cancel(id);
+      const [first] = await holds();
+      fake.requests.length = 0;
+      fake.onRequest = (op) => {
+        const path = fake.requests.at(-1)?.req.path ?? '';
+        const own = path.endsWith(`/${encodeURIComponent(first?.event as string)}`);
+        fake.fail = own ? { [op]: 503 } : {};
+      };
+      await expect(sync('schedule.cancel')).rejects.toMatchObject(failed503);
+      expect(writes()).toEqual(['delete_event', 'delete_event', 'delete_event']);
+      expect(titles()).toEqual(['Stuck 1']);
+      heal();
+      await sync('schedule.cancel');
+      expect(writes()).toEqual(['delete_event']);
+      expect(titles()).toEqual([]);
+      expect((await holds()).every((h) => h.event === null && h.code === null)).toBe(true);
+    });
+
+    it('a run ends after three such failures in a row, not after three in all', async () => {
+      await bookAll(['Stuck 1', 'Stuck 2', 'Call 3', 'Stuck 4', 'Call 5']);
+      stuck(503);
+      await expect(sync('schedule.confirm')).rejects.toMatchObject(failed503);
+      expect(writes()).toHaveLength(5);
+      expect(titles()).toEqual(['Call 3', 'Call 5']);
+
+      await start(v);
+      await bookAll(['Call 1', 'Call 2', 'Call 3', 'Call 4', 'Call 5']);
+      fake.fail = { create_event: 503 };
+      await expect(sync('schedule.confirm')).rejects.toMatchObject(failed503);
+      expect(writes()).toEqual(['create_event', 'create_event', 'create_event']);
+      expect(titles()).toEqual([]);
+    });
+
+    it('the first such failure is the one thrown; a refused sign-in after it ends the run at once', async () => {
+      await bookAll(['Call 1', 'Call 2', 'Call 3']);
+      const answers = (...statuses: number[]) => {
+        fake.requests.length = 0;
+        fake.onRequest = () => {
+          const status = statuses[fake.requests.length - 1];
+          fake.fail = status === undefined ? {} : { create_event: status };
+        };
+      };
+      answers(503, 429, 500);
+      await expect(sync('schedule.confirm')).rejects.toMatchObject(failed503);
+      answers(503, 401);
+      expect(await sync('schedule.confirm')).toBeUndefined();
+      expect(writes()).toHaveLength(2);
+      expect((await cache()).error_code).toBe('http_401');
+      expect((await holds()).map((h) => h.code)).toEqual([null, null, null]);
+    });
+
+    it('a first call that uses up the time of the run still lets one more event be written', async () => {
+      await bookAll(['Stuck 1', 'Call 2', 'Call 3']);
+      const realNow = Date.now.bind(Date);
+      let ahead = 0;
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + ahead);
+      try {
+        for (const written of [['Call 2'], ['Call 2', 'Call 3']]) {
+          stuck(503);
+          const fail = fake.onRequest;
+          fake.onRequest = (op) => {
+            // As a call that ran into the gate's time limit of 10 seconds.
+            if (fake.requests.length === 1) ahead += 10_000;
+            return fail?.(op);
+          };
+          fake.requests.length = 0;
+          await expect(sync('schedule.confirm')).rejects.toMatchObject(failed503);
+          expect(writes()).toHaveLength(2);
+          expect(titles()).toEqual(written);
+        }
+      } finally {
+        clock.mockRestore();
+      }
+    });
   });
 
   // Guards: `calendars/busy.ts` `readCalendarBusy`: `if (row.refused) spans.push(...)`.
