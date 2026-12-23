@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro99H7SBeK21dTdaVkFZ",
   "lean": true,
-  "current": {
-    "id": "T18LS13",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8f8abf1c9e45e38c640d6ea4d86b964efd03a6a4",
-    "issued": false,
-    "issued_at": "2026-12-23T13:27:32Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18LS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "T18LS13": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:50:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T18LS12a": {
       "status": "todo",
@@ -170,5 +165,6 @@
     "T18LS26"
   ],
   "watchdog": "trig_01FSZpaTYVT8u2FtZeSdp4rj",
-  "runner_started_at": "2026-12-23T07:24:11Z"
+  "runner_started_at": "2026-12-23T07:24:11Z",
+  "reason": "carry notes into two briefs"
 }
