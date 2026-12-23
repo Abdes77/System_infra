@@ -116,14 +116,18 @@ describe('the invented rows', () => {
   });
 
   it('hold what places by name need, and nothing that could belong to somebody', () => {
-    const rows = inventedRows({ places: 2000 });
+    const rows = inventedRows();
     const cities = new Map<string, Set<string>>();
     const codes = new Set<string>();
     const missing = { locality: 0, postcode: 0, region: 0, taxonomy: 0, operating_status: 0 };
     const fiction =
-      /^\+(46 70 174 0[6]\d\d|47 00 \d\d \d\d \d\d|33 (1 99 00|2 61 91|3 53 01|4 65 71|5 36 49|6 39 98) \d\d \d\d|44 20 7946 0\d{3}|44 1632 960\d{3}|1 \d{3}-555-01\d\d)$/;
+      /^\+(46 70 174 06(0[5-9]|[1-9]\d)|47 00 \d\d \d\d \d\d|33 (1 99 00|2 61 91|3 53 01|4 65 71|5 36 49|6 39 98) \d\d \d\d|44 20 7946 0\d{3}|44 1632 960\d{3}|1 \d{3}-555-01\d\d)$/;
     const bad: string[] = [];
     for (const row of rows) {
+      for (const phone of row.phones ?? []) if (!fiction.test(phone)) bad.push(phone);
+      for (const site of row.websites ?? [])
+        if (!/^(mailto:|https?:\/\/)[a-z0-9.@-]+\.example(\/|$)/.test(site)) bad.push(site);
+      for (const email of row.emails ?? []) if (!email.endsWith('.example')) bad.push(email);
       if (rows.expected.has(row.id)) continue;
       const [address] = row.addresses;
       if (address.locality) {
@@ -135,10 +139,6 @@ describe('the invented rows', () => {
       if (!address.region) missing.region += 1;
       if (!row.taxonomy) missing.taxonomy += 1;
       if (!row.operating_status) missing.operating_status += 1;
-      for (const phone of row.phones ?? []) if (!fiction.test(phone)) bad.push(phone);
-      for (const site of row.websites ?? [])
-        if (!/^(mailto:|https?:\/\/)[a-z0-9.@-]+\.example(\/|$)/.test(site)) bad.push(site);
-      for (const email of row.emails ?? []) if (!email.endsWith('.example')) bad.push(email);
     }
     expect(bad).toEqual([]);
     for (const [name, count] of Object.entries(missing)) expect(count, name).toBeGreaterThan(0);
@@ -164,9 +164,14 @@ describe('the invented rows', () => {
     expect(unmapped).toEqual([]);
   });
 
-  it('have no dense city to speak of, but every kind of row, when they are few', () => {
-    const rows = inventedRows({ places: 10 });
-    expect([...rows].length - rows.expected.size).toBe(10);
+  it('are as many as asked for, with every reason of dropping from 200 on', () => {
+    const few = inventedRows({ places: 10 });
+    expect([...few].length - few.expected.size).toBe(10);
+    const rows = inventedRows({ places: 200 });
+    expect([...rows].length - rows.expected.size).toBe(200);
+    expect(new Set([...rows.expected.values()].map((answer) => answer.dropped))).toEqual(
+      new Set(['country', 'closed', 'confidence', 'dataset', 'name', 'position']),
+    );
   });
 });
 

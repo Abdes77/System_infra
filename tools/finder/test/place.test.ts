@@ -211,16 +211,41 @@ describe('the place of a kept row', () => {
     expect(site('kalum.example', 'www.kalum.example')).toBeNull();
     expect(site('https://b.example/info@kalum.example')).toBe('https://b.example/');
     expect(site('https://b.example/to/info%40kalum.example')).toBe('https://b.example/');
+    expect(site('https://b.example/to/info%2540kalum.example')).toBe('https://b.example/');
     expect(site(`https://b.example/${'a'.repeat(900)}`)).toBe('https://b.example/');
+  });
+
+  it('does not take the front page of a site that many share for that of the place', () => {
+    const site = (...websites: string[]) => kept({ websites }).site;
+    expect(site('https://social.example/@kalum', 'https://b.example')).toBe('https://b.example/');
+    expect(site('https://maps.example/place/Kalum/@59.85,17.63,17z')).toBeNull();
+    expect(site('https://social.example/%40kalum')).toBeNull();
+  });
+
+  it('takes no host without a dot for a website', () => {
+    const site = (...websites: string[]) => kept({ websites }).site;
+    expect(site('http://http://kalum.example/', 'http://b.example/a')).toBe('http://b.example/a');
+    for (const website of ['http://none', 'http://n/a', 'http://localhost:3000/', 'http://[::1]/'])
+      expect(site(website)).toBeNull();
   });
 
   it('has the first number as given, digits and a leading plus', () => {
     const phone = (...phones: (string | null)[]) => kept({ phones }).phone;
     expect(phone(' (+44) (0)20 7946-0000 ', '+1 212 555 0100')).toBe('+4402079460000');
     expect(phone('020 7946 0000')).toBe('02079460000');
-    expect(phone('46+70')).toBe('4670');
     expect(phone('', 'call us', 'a1@kalum.example', '12 34')).toBe('1234');
     expect(phone('call us')).toBeNull();
+    expect(phone('tel: +46 70 174 06 05')).toBe('+46701740605');
+  });
+
+  it('has no extension and no second number in the number', () => {
+    const phone = (...phones: string[]) => kept({ phones }).phone;
+    expect(phone('+1 212 555 0100 ext. 5')).toBe('+12125550100');
+    expect(phone('tel:+1-212-555-0100;ext=5')).toBe('+12125550100');
+    expect(phone('+1 212 555 0100 #5')).toBe('+12125550100');
+    expect(phone('46+70')).toBe('46');
+    expect(phone('+44 20 7946 0000 / +44 20 7946 0001')).toBe('+442079460000');
+    expect(phone('020 7946 0000 / 020 7946 0001', '020 7946 0002')).toBe('02079460002');
   });
 
   it('counts the confidence in thousandths, rounded down', () => {
@@ -251,5 +276,6 @@ describe('the place of a kept row', () => {
       postalCode: null,
     });
     expect(kept({ names: { primary: 'Bar＠Kalum @ Night' } }).name).toBe('Bar Kalum Night');
+    expect(kept({ names: { primary: 'Kalum @ No.10' } }).name).toBe('Kalum No.10');
   });
 });

@@ -19,10 +19,15 @@ const READ_LENGTH = 2000;
 /** `@` and the two characters that NFKC turns into it, which folding a name would do. */
 const AT = /[@\uff20\ufe6b]/u;
 const ATS = /[@\uff20\ufe6b]/gu;
-/** An e-mail address, also with one space around its `@`. */
+/** An e-mail address, also with one space around its `@`. Its last part begins with a letter: `Bar @ No.10` is none. */
 const ADDRESS =
-  /[^\s@\uff20\ufe6b,;:<>()[\]"]+\s?[@\uff20\ufe6b]\s?[^\s@\uff20\ufe6b,;:<>()[\]"]+\.[^\s@\uff20\ufe6b.,;:<>()[\]"]{2,}/gu;
-const ENCODED_AT = /%40|%ef%bc%a0|%ef%b9%ab/i;
+  /[^\s@\uff20\ufe6b,;:<>()[\]"]+\s?[@\uff20\ufe6b]\s?[^\s@\uff20\ufe6b,;:<>()[\]"]+\.\p{L}[^\s@\uff20\ufe6b.,;:<>()[\]"]+/gu;
+/** Also encoded more than once (`%2540`). */
+const ENCODED_AT = /%(25)*(40|ef%(25)*bc%(25)*a0|ef%(25)*b9%(25)*ab)/i;
+/** A user of a site that many share, or a point on a map: `/@kalum`. Without it the address is another's. */
+const HANDLE = /\/(@|%40)/i;
+/** Digits beyond the 15 of an international number and a `00` before it are not one number. */
+const PHONE_DIGITS = 17;
 
 /**
  * A text of the row as the place holds it, or null: without control characters, without e-mail
@@ -51,7 +56,8 @@ function siteOf(websites) {
   for (const website of websites ?? []) {
     if (typeof website !== 'string' || !/^\s*https?:\/\//i.test(website)) continue;
     const url = URL.parse(website.trim());
-    if (url === null) continue;
+    // A host without a dot is no website: `http://http://kalum.example`, `http://none`.
+    if (url === null || !url.hostname.includes('.') || HANDLE.test(url.pathname)) continue;
     const root = `${url.protocol}//${url.host}`;
     // A path that holds an address is left out.
     const path = AT.test(url.pathname) || ENCODED_AT.test(url.pathname) ? '/' : url.pathname;
@@ -61,13 +67,14 @@ function siteOf(websites) {
   return null;
 }
 
-/** The first number: its digits, with the `+` that leads it. */
+/** The first number: its digits, with the `+` that leads it; no extension and no second number after it. */
 function phoneOf(phones) {
   for (const phone of phones ?? []) {
     if (typeof phone !== 'string' || AT.test(phone)) continue;
-    const digits = phone.replace(/[^0-9]/g, '');
-    if (digits === '' || digits.length > 30) continue;
-    return /^[^0-9]*\+/.test(phone) ? `+${digits}` : digits;
+    const [, lead, number] = /^([^0-9]*)([^\p{L}+;#]*)/u.exec(phone);
+    const digits = number.replace(/[^0-9]/g, '');
+    if (digits === '' || digits.length > PHONE_DIGITS) continue;
+    return lead.includes('+') ? `+${digits}` : digits;
   }
   return null;
 }

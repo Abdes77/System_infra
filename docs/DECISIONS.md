@@ -6342,3 +6342,5 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - TLFCS04: no `@` is kept in any text of a place: an e-mail address is removed, a lone `@` becomes a space, a website path that holds an address is cut to `/`.
 - TLFCS04: `toPlace` also drops a row without an id (`id`), and cuts id, street, city, region and postal code at 200 characters and a site at 500, so that one row cannot end an import.
 - TLFCS04: the invented Norwegian numbers begin `+47 00`, which no Norwegian number does; the other countries use the ranges kept for fiction.
+- TLFCS04 (review): of a telephone text only the first number is taken, up to a letter, `;`, `#` or a second `+`, and more than 17 digits are no number, because an extension or a second number run onto it makes the number of somebody else.
+- TLFCS04 (review): a website with a path part that begins with `@` (a user of a shared site, a point on a map) and one whose host has no dot (`http://http://...`, `http://none`) are passed over for the next one. Rejected: cutting the first to `/` as a path with an e-mail address is; it would give the place the front page of the shared site as its own.
