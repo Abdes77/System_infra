@@ -4,6 +4,23 @@ Group 1 (before the merge of `main`): this step needs nothing of tracks TS6A or 
 before the merge**; its kind `integrate` only makes the run stop after it. The report has a line `Plan changes
 needed: none`, or what the group 1 reports call for.
 
+## The work exists already: apply it, check it, do not build it anew
+
+This step was built once (23 December 2026). Its own tests, typecheck, lint and check passed; the full verify was red twice
+only because the machine had become slow (`autobuild/failed/TS6DS10a.md`). The work is `autobuild/failed/TS6DS10a.patch`. Your job:
+
+1. `git apply autobuild/failed/TS6DS10a.patch`. Leave the patch and its note where they are.
+2. Read it against "Outcome" and "Done when" below; change only what misses one of these.
+3. One point to settle, from the first builder's findings: a second event for the same window (same idempotency key) with
+   another text (the workspace renamed, another `expectedMinutes`) is answered 409 by Resend. "Outcome" says such an event
+   sends nothing new, so it must also not fail and be repeated until its attempts run out. Look at how `sendEmail` and the
+   fake treat that answer, write the failing test first, and count exactly this answer as already sent, inside the handler
+   and without changing `sendEmail` for other callers. If `sendEmail` hides the answer, say so in the report and leave it.
+4. Run the two test commands of "Done when", then the one full `pnpm verify`. Write its output to files with names of your
+   own: the scratchpad may hold older `verify` files of other runs.
+5. Write a new report. Carry over from `autobuild/failed/TS6DS10a.md` the section "For TS6DS10b" and the `DECISIONS:` lines,
+   corrected where you changed something. The added entry in `packages/server/test/email/union.test.ts` is allowed.
+
 ## Outcome
 
 When an event `hosting.move_scheduled` is written in a tenant, each of its admins gets one mail with the time of
