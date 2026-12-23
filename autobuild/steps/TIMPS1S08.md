@@ -43,6 +43,12 @@ complete plan. What may leave for the provider is what the administrator set, ne
 - The rules alone leave about half of the columns open and one table in three without a type on tables nobody had seen
   (measured by TIMPK). Open columns and tables without a type are the ordinary case: the answers say clearly what is
   open, and the tests use such tables, not only clean ones.
+- **TIMPK as merged (chain session, 23 December 2026)**: a known kind fills a field only when the column has no header; a named, unknown header
+  comes back `column_unmatched`. A two-digit birthday year and a number column with an unproven thousands or decimal sign come back open.
+  `applyPlan` reads a plan as fixed after its first call: change a copy, never the plan itself.
+- **Open, settled by the orchestrating session before this step starts**: 200 tables of 500 unknown headers against 50 large types take
+  `proposePlan` about a minute, so the chain session (23 December 2026) says it belongs in a job, never in a request.
+  autobuild/CORRECTIONS.md line 6 keeps `plan.propose` in the request. If this line still stands when you read it, report BLOCKED.
 **`intake.plan.propose`** `{ projectId, expectedVersion, useAi, goOn? }` → as `plan.get` plus `source: 'profile' | 'rules' |
 'rules+ai'` and `stillToAsk`. Preview refused, `ownProject`, `run_active`, `version`, `nothing_staged` (no `ready` object).
 

@@ -1,0 +1,3451 @@
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index 986ae517..413eaa62 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -82,3 +82,26 @@ TIMPKS02 and TIMPKS09 are each split in two. `node autobuild/ab.mjs validate`: v
+ ## Warnings of `node autobuild/ab.mjs validate`
+ 
+ None. TIMPKS02 and TIMPKS03 are close to the limit of 140 lines a brief.
++
++## Replan of 22 December 2026: TIMPKS09 becomes TIMPKS09C and TIMPKS09D
++
++TIMPKS09 reported BLOCKED: built as its brief says, but the share of right types is 78.6 % (all) and 66.6 % (held-out) with O1's 0.5 and 0.1, 80 % wanted.
++0.45 and 0.05 meet every figure with 0 % wrong fields, but were compared on the held-out figures. The chain session, which owns the design, agreed to them
++on conditions. Order now: … TIMPKS08, **TIMPKS09C, TIMPKS09D**, TIMPKS09B, TIMPKS10, TIMPKS11 (14 steps). The ids are C and D because `09b` and `09B` are one path
++where case does not count, and share the gate's file `.tmp/timpk-s09b.json`.
++
++| Point | Settled |
++| --- | --- |
++| Independent proof | TIMPKS09C makes 21 fresh tables (7 a group; 2 of each type and 1 of none in each) before anything is measured on them. Its author and reviewer read neither code, dictionaries, held-out tables nor figures; `FRESH` stays out of `FIXTURES` and `HELD_OUT`. |
++| Which limits stay | A rule fixed beforehand, in TIMPKS09D: no wrong field and at most 1 wrong type on the fresh set with 0.45 and 0.05: they stay (`LOWERED`). Else back to 0.5 and 0.1 (`FALLBACK`), type figure printed as missed. Both are DONE. The gate checks that outcome, constants, design sentence, readings and figures agree. |
++| Measured once | Once with each pair of limits; both readings stay in the report. A second reading only after the reviewer removed a header; a wrong field in any reading means `FALLBACK`. |
++| One wrong type allowed | (planner) A wrong type that brings a field is already a wrong field. One table in 21 is under 5 %, two would be a habit. |
++| A removal that lowers a type share | (planner) A wrong header is removed even if the type share of all or held-out tables then falls under 80 %. Only a review may write `LOWERED, TYPE MISSED`; else the last held-out table would be a reason to keep a wrong word. |
++| The two O1 tests | (planner) Found in the dry run: as built they pass with both pairs of limits. The brief gives tight cases (0.45 yes, 0.44 no; margin 0.05 yes, 0.04 no). |
++| Dictionaries | Nothing may be added: the gate compares them with TIMPKS08's tree and the patch. |
++| A miss | `pass` of KIMP2b needs all three sets. A missed type share, or missed right fields on the fresh set, is recorded as `pass: false` and passes the gates of TIMPKS09B, 10 and 11; wrong fields over 2 % on any set, and right fields under 60 % on all or held-out tables, fail them. |
++| docs/design | TIMPKS09D may change one sentence of part-40.md 14.3 (chain session's exception), only if the lowered limits stay; the gate checks that nothing else there differs. The other files of the folder are protected one by one. |
++| TIMPKS10 | New probe 11 (foreign tables: invoices, stock lists, time sheets), the review points left for later, `Kontaktnummer`; O1's limits and the fresh tables are closed to its builder and reviewer. The notes meant for this came as `s10-brief.patch`, which no longer existed; they were taken from the session's record of the edit it was made from. |
++
++Dry run of the new gate commands in a throwaway clone, with stand-in fresh tables: both outcomes pass; a wrong outcome line, an added header, changed limits and a hidden miss are refused.
++`node autobuild/ab.mjs validate`: valid, 0 errors, 0 warnings.
+diff --git a/packages/intake/dictionaries/en.json b/packages/intake/dictionaries/en.json
+index f766d9d3..03b08c41 100644
+--- a/packages/intake/dictionaries/en.json
++++ b/packages/intake/dictionaries/en.json
+@@ -9,7 +9,11 @@
+     "Main contact",
+     "Person name",
+     "Employee name",
+-    "First and last name"
++    "First and last name",
++    "Key contact",
++    "Customer contact",
++    "Client contact",
++    "Supplier contact"
+   ],
+   "person.first_name": [
+     "First name",
+@@ -18,10 +22,33 @@
+     "Fname",
+     "First",
+     "Christian name",
+-    "Contact first name"
++    "Contact first name",
++    "First names",
++    "Given names",
++    "Forenames",
++    "Employee first name",
++    "Customer first name",
++    "Contact first",
++    "Contact person first name"
+   ],
+   "person.middle_name": ["Middle name", "Middle names", "Middle initial", "Additional name"],
+-  "person.last_name": ["Last name", "Surname", "Family name", "Lname", "Last", "Contact last name"],
++  "person.last_name": [
++    "Last name",
++    "Surname",
++    "Family name",
++    "Lname",
++    "Last",
++    "Contact last name",
++    "Last names",
++    "Family names",
++    "Employee last name",
++    "Customer last name",
++    "Surnames",
++    "Contact last",
++    "Contact surname",
++    "Contact person last name",
++    "Surname/Last name"
++  ],
+   "person.salutation": [
+     "Salutation",
+     "Honorific",
+@@ -42,7 +69,30 @@
+     "Business email",
+     "Contact email",
+     "Contact email address",
+-    "Email ID"
++    "Email ID",
++    "Mail",
++    "Email addr",
++    "Company email",
++    "Office email",
++    "Main email",
++    "General email",
++    "Email (work)",
++    "Customer email",
++    "Supplier email",
++    "Employee email",
++    "Invoice email",
++    "Billing email",
++    "Accounts email",
++    "Email add",
++    "Contact mail",
++    "Contact person email",
++    "Email contact",
++    "Email contact person",
++    "Email (business)",
++    "Email (office)",
++    "Work e-mail address",
++    "Business e-mail address",
++    "Office e-mail address"
+   ],
+   "person.email_2": [
+     "Email 2",
+@@ -81,7 +131,41 @@
+     "Office phone",
+     "Company phone",
+     "Contact phone",
+-    "Contact phone number"
++    "Contact phone number",
++    "Tel 1",
++    "Telephone 1",
++    "Tel number",
++    "Phone (work)",
++    "Office telephone",
++    "Work telephone",
++    "Business telephone",
++    "Daytime phone",
++    "Daytime telephone",
++    "Switchboard",
++    "Main number",
++    "Customer phone",
++    "Supplier phone",
++    "Ph no",
++    "Ph number",
++    "Contact tel",
++    "Contact telephone",
++    "Contact telephone number",
++    "Contact person phone",
++    "Contact person telephone",
++    "Phone contact",
++    "Phone contact person",
++    "Phone (office)",
++    "Phone (business)",
++    "Telephone (work)",
++    "Telephone (office)",
++    "Work tel",
++    "Office tel",
++    "Tel work",
++    "Tel office",
++    "Work ph",
++    "Phone day",
++    "Business telephone number",
++    "Office telephone number"
+   ],
+   "person.mobile": [
+     "Mobile",
+@@ -97,7 +181,24 @@
+     "Cell number",
+     "Cell phone number",
+     "Cellular",
+-    "Contact mobile"
++    "Contact mobile",
++    "Mobile 1",
++    "Mobile tel",
++    "Mob phone",
++    "Mob number",
++    "Cell no",
++    "Work mobile",
++    "Business mobile",
++    "Mobile (work)",
++    "Customer mobile",
++    "Phone (cell)",
++    "Cell ph",
++    "Mobile/Cell",
++    "Cell/Mobile",
++    "Mobile phone no",
++    "Mobile contact",
++    "Contact cell",
++    "Contact person mobile"
+   ],
+   "person.phone_2": [
+     "Phone 2",
+@@ -125,10 +226,32 @@
+     "Designation",
+     "Professional title",
+     "Contact title",
+-    "Organization title"
++    "Organization title",
++    "Job function",
++    "Position title",
++    "Role title",
++    "Title/Position",
++    "Title/Role",
++    "Job title/Role",
++    "Profession",
++    "Employment title",
++    "Position held",
++    "Position in company",
++    "Role in company"
+   ],
+   "person.department": ["Department", "Department name", "Dept", "Organization department"],
+-  "person.birthday": ["Birthday", "Birth date", "Date of birth", "DOB"],
++  "person.birthday": [
++    "Birthday",
++    "Birth date",
++    "Date of birth",
++    "DOB",
++    "Born",
++    "Born on",
++    "Birth",
++    "Bday",
++    "Date born",
++    "Birthday date"
++  ],
+   "person.gender": ["Gender", "Sex"],
+   "person.language": [
+     "Language",
+@@ -137,7 +260,12 @@
+     "Preferred language",
+     "Contact language",
+     "Communication language",
+-    "Correspondence language"
++    "Correspondence language",
++    "Primary language",
++    "Language preference",
++    "Spoken language",
++    "Native language",
++    "Customer language"
+   ],
+   "person.newsletter": [
+     "Newsletter",
+@@ -152,7 +280,29 @@
+     "Marketing opt-in",
+     "Marketing consent",
+     "Accepts marketing",
+-    "Accepts email marketing"
++    "Accepts email marketing",
++    "Receives newsletter",
++    "Wants newsletter",
++    "Subscribe to newsletter",
++    "Newsletter consent",
++    "Newsletter signup",
++    "Email newsletter",
++    "Mailing list",
++    "On mailing list",
++    "Opt-in",
++    "Opted in",
++    "Subscriber",
++    "Email marketing",
++    "Email marketing consent",
++    "Marketing emails",
++    "Marketing permission",
++    "Newsletter yes/no",
++    "Newsletter y/n",
++    "Newsletter subscribed",
++    "Email updates",
++    "E-newsletter",
++    "Subscribes to newsletter",
++    "Newsletter recipient"
+   ],
+   "organisation.name": [
+     "Company",
+@@ -167,7 +317,42 @@
+     "Account name",
+     "Firm",
+     "Firm name",
+-    "Employer"
++    "Employer",
++    "Org name",
++    "Organisation/Company",
++    "Organization/Company",
++    "Company/Organisation",
++    "Company/Organization",
++    "Supplier",
++    "Supplier name",
++    "Vendor",
++    "Vendor name",
++    "Association",
++    "Association name",
++    "Club",
++    "Club name",
++    "Comp name",
++    "Co name",
++    "Customer company",
++    "Client company",
++    "Company/Customer",
++    "Dealer",
++    "Dealer name",
++    "Reseller",
++    "Reseller name",
++    "Distributor",
++    "Distributor name",
++    "Retailer",
++    "Name of organisation",
++    "Name of organization",
++    "Name of business",
++    "Name of firm",
++    "Name of supplier",
++    "Enterprise",
++    "Enterprise name",
++    "Corporation",
++    "Member company",
++    "Partner company"
+   ],
+   "organisation.number": [
+     "Organisation number",
+@@ -184,7 +369,21 @@
+     "Business registration number",
+     "Corporate identity number",
+     "Employer identification number",
+-    "EIN"
++    "EIN",
++    "Org num",
++    "Company reg number",
++    "Organisation registration number",
++    "Organization registration number",
++    "Corporate registration number",
++    "Business registration no",
++    "Corporate ID number",
++    "Company registration",
++    "Business number",
++    "Business ID",
++    "Corporate ID",
++    "Enterprise number",
++    "Companies House number",
++    "Companies House no"
+   ],
+   "organisation.vat_number": [
+     "VAT number",
+@@ -207,7 +406,18 @@
+     "Home page",
+     "URL",
+     "Domain",
+-    "Company website"
++    "Company website",
++    "Web URL",
++    "Site URL",
++    "WWW",
++    "Internet address",
++    "Company URL",
++    "Website link",
++    "Web link",
++    "Web addr",
++    "Homepage URL",
++    "Domain name",
++    "Web domain"
+   ],
+   "organisation.industry": [
+     "Industry",
+@@ -216,7 +426,20 @@
+     "Sector",
+     "Business sector",
+     "Company industry",
+-    "Line of business"
++    "Line of business",
++    "Industry name",
++    "Industry category",
++    "Industry segment",
++    "Business activity",
++    "Market sector",
++    "Field of business",
++    "Sector/Industry",
++    "Industry vertical",
++    "Business line",
++    "Type of industry",
++    "Business category",
++    "Business segment",
++    "Trade sector"
+   ],
+   "organisation.employees": [
+     "Employees",
+@@ -227,7 +450,25 @@
+     "Employee count",
+     "Headcount",
+     "Staff count",
+-    "Company size"
++    "Company size",
++    "Staff",
++    "Number of staff",
++    "No of staff",
++    "Nr of employees",
++    "No employees",
++    "Employee total",
++    "Personnel",
++    "Workforce",
++    "# of employees",
++    "Nbr of employees",
++    "No of empl",
++    "No of emp",
++    "Empl",
++    "Size (employees)",
++    "Employees (number)",
++    "Size of company",
++    "Company headcount",
++    "Number employed"
+   ],
+   "organisation.turnover": [
+     "Turnover",
+@@ -237,7 +478,26 @@
+     "Yearly revenue",
+     "Annual sales",
+     "Company revenue",
+-    "Company turnover"
++    "Company turnover",
++    "Revenue",
++    "Revenues",
++    "Net revenue",
++    "Total revenue",
++    "Net turnover",
++    "Total turnover",
++    "Net sales",
++    "Revenue per year",
++    "Turnover per year",
++    "Annual rev",
++    "Turnover last year",
++    "Revenue last year",
++    "Yearly sales",
++    "Turnover (annual)",
++    "Revenue (annual)",
++    "Sales revenue",
++    "Gross revenue",
++    "Gross sales",
++    "Turnover (total)"
+   ],
+   "organisation.parent": [
+     "Parent company",
+@@ -284,7 +544,24 @@
+     "Mailing street",
+     "Billing street",
+     "Billing address line 1",
+-    "Business street"
++    "Business street",
++    "Addr 1",
++    "Addr line 1",
++    "Street addr",
++    "Street and no",
++    "Street and house number",
++    "Mailing street address",
++    "Mailing address line 1",
++    "Billing street address",
++    "Business address line 1",
++    "Home street",
++    "St address",
++    "Address/Street",
++    "Street name and number",
++    "Street/PO Box",
++    "Street addr 1",
++    "Company street",
++    "Office street"
+   ],
+   "address.street_2": [
+     "Street 2",
+@@ -298,7 +575,11 @@
+     "Apt",
+     "Suite",
+     "Care of",
+-    "C/O"
++    "C/O",
++    "Addr 2",
++    "Addr line 2",
++    "Mailing address line 2",
++    "Business address line 2"
+   ],
+   "address.postal_code": [
+     "Postal code",
+@@ -316,7 +597,23 @@
+     "Billing zip",
+     "Billing postal code",
+     "Billing zip/postal code",
+-    "Business postal code"
++    "Business postal code",
++    "Postal no",
++    "Postal number",
++    "Post no",
++    "Zip no",
++    "Home postal code",
++    "Address postal code",
++    "Address zip",
++    "Post cd",
++    "Zip cd",
++    "Billing postcode",
++    "Mailing postcode",
++    "Company zip",
++    "Company postal code",
++    "Business zip",
++    "Office postal code",
++    "Home zip"
+   ],
+   "address.city": [
+     "City",
+@@ -328,7 +625,22 @@
+     "Locality",
+     "Mailing city",
+     "Billing city",
+-    "Business city"
++    "Business city",
++    "City or town",
++    "Town or city",
++    "Town name",
++    "City/Locality",
++    "City/Village",
++    "Postal town",
++    "Postal city",
++    "Home city",
++    "Home town",
++    "Address city",
++    "City of residence",
++    "City/Municipality",
++    "Town/Village",
++    "Company city",
++    "Office city"
+   ],
+   "address.region": [
+     "State",
+@@ -352,7 +664,16 @@
+     "Country/Region",
+     "Mailing country",
+     "Billing country",
+-    "Business country/region"
++    "Business country/region",
++    "Country of residence",
++    "Home country",
++    "Business country",
++    "Address country",
++    "Nation",
++    "Ctry",
++    "Cntry",
++    "Company country",
++    "Office country"
+   ],
+   "money.amount": [
+     "Amount",
+@@ -378,7 +699,41 @@
+     "Invoice amount",
+     "Invoice total",
+     "Quote value",
+-    "Quote amount"
++    "Quote amount",
++    "Amount total",
++    "Total amt",
++    "Total sum",
++    "Sale amount",
++    "Sale value",
++    "Sales value",
++    "Sales total",
++    "Deal total",
++    "Deal worth",
++    "Value of deal",
++    "Expected amount",
++    "Estimated amount",
++    "Contract sum",
++    "Total contract value",
++    "Quoted amount",
++    "Quotation amount",
++    "Quotation value",
++    "Offer amount",
++    "Offer value",
++    "Order sum",
++    "Invoice value",
++    "Project value",
++    "Transaction amount",
++    "Tot amount",
++    "Tot amt",
++    "Bid amount",
++    "Bid value",
++    "Tender value",
++    "Tender amount",
++    "Proposal value",
++    "Proposal amount",
++    "Quote total",
++    "Quoted value",
++    "Contract total"
+   ],
+   "money.currency": [
+     "Currency",
+@@ -509,7 +864,12 @@
+     "Opportunity name",
+     "Opportunity title",
+     "Project name",
+-    "Contract name"
++    "Contract name",
++    "Sales opportunity",
++    "Sale name",
++    "Quote name",
++    "Offer name",
++    "Project title"
+   ],
+   "record.type": [
+     "Record type",
+@@ -536,7 +896,15 @@
+     "Order status",
+     "Invoice status",
+     "Task status",
+-    "Project status"
++    "Project status",
++    "Sales status",
++    "Client status",
++    "Member status",
++    "Membership status",
++    "Supplier status",
++    "Subscription status",
++    "Quote status",
++    "Status code"
+   ],
+   "record.stage": [
+     "Stage",
+@@ -546,7 +914,23 @@
+     "Pipeline stage",
+     "Opportunity stage",
+     "Phase",
+-    "Sales phase"
++    "Sales phase",
++    "Current stage",
++    "Current phase",
++    "Sales step",
++    "Deal phase",
++    "Deal step",
++    "Pipeline phase",
++    "Pipeline step",
++    "Opportunity phase",
++    "Lead stage",
++    "Project stage",
++    "Project phase",
++    "Sales process stage",
++    "Stage/Status",
++    "Phase/Status",
++    "Stage in pipeline",
++    "Sales pipeline stage"
+   ],
+   "record.pipeline": [
+     "Pipeline",
+@@ -567,7 +951,20 @@
+     "Likelihood to close",
+     "Chance",
+     "Chance of winning",
+-    "Win chance"
++    "Win chance",
++    "Prob",
++    "Probability percent",
++    "Probability percentage",
++    "Probability of success",
++    "Probability of winning",
++    "Success probability",
++    "Winning probability",
++    "Closing probability",
++    "Chance of closing",
++    "Chance of success",
++    "Chance to win",
++    "Win likelihood",
++    "Likelihood of closing"
+   ],
+   "record.source": [
+     "Source",
+@@ -581,7 +978,20 @@
+     "Acquisition source",
+     "Acquisition channel",
+     "Source of lead",
+-    "How did you hear about us"
++    "How did you hear about us",
++    "Lead origin",
++    "Source of contact",
++    "Source of enquiry",
++    "Marketing source",
++    "Source channel",
++    "Found us via",
++    "Came from",
++    "Heard about us",
++    "How did you find us",
++    "Where did you hear about us",
++    "Lead channel",
++    "Lead src",
++    "Found us through"
+   ],
+   "record.owner": [
+     "Owner",
+@@ -601,7 +1011,38 @@
+     "Person responsible",
+     "Sales rep",
+     "Sales representative",
+-    "Salesperson"
++    "Salesperson",
++    "Owned by",
++    "Handled by",
++    "Managed by",
++    "Looked after by",
++    "Assigned",
++    "Assigned person",
++    "Assigned rep",
++    "Rep",
++    "Sales agent",
++    "Sales executive",
++    "Sales owner",
++    "Salesman",
++    "Seller",
++    "Account executive",
++    "Account rep",
++    "Key account manager",
++    "Customer manager",
++    "Client manager",
++    "Relationship manager",
++    "Responsible user",
++    "Responsible salesperson",
++    "In charge",
++    "Person in charge",
++    "Our contact",
++    "Owner/Responsible",
++    "Salesperson name",
++    "Sales rep name",
++    "Rep name",
++    "Account manager name",
++    "Assigned salesperson",
++    "Contact at us"
+   ],
+   "record.owner_email": [
+     "Owner email",
+@@ -613,9 +1054,28 @@
+     "Account manager email",
+     "Assigned to email",
+     "Assignee email",
+-    "Sales rep email"
++    "Sales rep email",
++    "Email of owner",
++    "Salesperson email",
++    "Sales representative email",
++    "Seller email",
++    "Responsible email",
++    "Assigned user email",
++    "Rep email",
++    "Handled by email",
++    "Salesman email"
++  ],
++  "record.tags": [
++    "Tags",
++    "Tag",
++    "Tag list",
++    "Labels",
++    "Label",
++    "Keywords",
++    "Contact tags",
++    "Customer tags",
++    "Company tags"
+   ],
+-  "record.tags": ["Tags", "Tag", "Tag list", "Labels", "Label", "Keywords"],
+   "record.priority": [
+     "Priority",
+     "Priority level",
+@@ -726,7 +1186,47 @@
+     "Contract date",
+     "Date signed",
+     "Signed date",
+-    "Signing date"
++    "Signing date",
++    "Closed",
++    "Closes",
++    "Closes on",
++    "Closing",
++    "Closing on",
++    "Closure date",
++    "Close dt",
++    "Close",
++    "Date of closing",
++    "Expected closing",
++    "Estimated close",
++    "Estimated closing date",
++    "Est close date",
++    "Exp close date",
++    "Planned close date",
++    "Projected close date",
++    "Target close date",
++    "Forecast close date",
++    "Anticipated close date",
++    "Won on",
++    "Date won",
++    "Signed",
++    "Signed on",
++    "Contract signed",
++    "Contract signed date",
++    "Date of signing",
++    "Agreement date",
++    "Date of contract",
++    "Sale date",
++    "Date of sale",
++    "Sold on",
++    "Date sold",
++    "Est close",
++    "Exp close",
++    "Est closing",
++    "Exp closing",
++    "Est closing date",
++    "Exp closing date",
++    "Expected date of closing",
++    "Expected signing date"
+   ],
+   "record.due_at": [
+     "Due",
+@@ -793,7 +1293,42 @@
+     "Memo",
+     "Additional information",
+     "Other information",
+-    "Free text"
++    "Free text",
++    "Info",
++    "Information",
++    "Other info",
++    "Additional info",
++    "Extra info",
++    "More information",
++    "Further information",
++    "General notes",
++    "Other notes",
++    "Customer notes",
++    "Company notes",
++    "Deal notes",
++    "Sales notes",
++    "Notes/Comments",
++    "Comments/Notes",
++    "General comments",
++    "Additional comments",
++    "Other comments",
++    "Observations",
++    "Misc",
++    "Miscellaneous",
++    "Other",
++    "Cmt",
++    "Cmts",
++    "Notes/Remarks",
++    "Remarks/Notes",
++    "Remarks/Comments",
++    "Comments/Remarks",
++    "Our notes",
++    "Our comments",
++    "Internal comments",
++    "Internal remarks",
++    "Annotation",
++    "Annotations",
++    "Observation"
+   ],
+   "record.description": [
+     "Description",
+@@ -817,7 +1352,9 @@
+     "Email subject",
+     "Activity subject",
+     "Task subject",
+-    "Meeting subject"
++    "Meeting subject",
++    "Headline",
++    "Heading"
+   ],
+   "record.active": ["Active", "Is active", "Enabled", "In use", "Active customer"],
+   "web.linkedin": [
+diff --git a/packages/intake/dictionaries/sv.json b/packages/intake/dictionaries/sv.json
+index 836d990f..5aa1497f 100644
+--- a/packages/intake/dictionaries/sv.json
++++ b/packages/intake/dictionaries/sv.json
+@@ -11,11 +11,41 @@
+     "Kontaktens namn",
+     "Personnamn",
+     "Personens namn",
+-    "Namn på kontaktperson"
++    "Namn på kontaktperson",
++    "Kontaktpers",
++    "Kontaktp",
++    "Huvudkontakt",
++    "Primär kontakt",
++    "Primär kontaktperson",
++    "Kundkontakt",
++    "Kundens kontaktperson",
++    "Kontaktperson hos kund"
++  ],
++  "person.first_name": [
++    "Förnamn",
++    "Kontaktpersonens förnamn",
++    "Kontakt förnamn",
++    "Förnamn kontaktperson",
++    "Kundens förnamn",
++    "Fnamn",
++    "Förn",
++    "Kontaktens förnamn",
++    "Kontaktperson förnamn"
+   ],
+-  "person.first_name": ["Förnamn", "Kontaktpersonens förnamn"],
+   "person.middle_name": ["Mellannamn"],
+-  "person.last_name": ["Efternamn", "Släktnamn", "Kontaktpersonens efternamn"],
++  "person.last_name": [
++    "Efternamn",
++    "Släktnamn",
++    "Kontaktpersonens efternamn",
++    "Kontakt efternamn",
++    "Efternamn kontaktperson",
++    "Kundens efternamn",
++    "Familjenamn",
++    "Enamn",
++    "Eftern",
++    "Kontaktens efternamn",
++    "Kontaktperson efternamn"
++  ],
+   "person.salutation": ["Tilltal", "Tilltalsform", "Hälsningsfras", "Herr/Fru"],
+   "person.email": [
+     "E-post",
+@@ -30,7 +60,50 @@
+     "Mejladress",
+     "E-post arbete",
+     "Kontaktpersonens e-post",
+-    "E-post kontaktperson"
++    "E-post kontaktperson",
++    "E-postadr",
++    "Mailadr",
++    "Mejladr",
++    "E-mejl",
++    "E-mejladress",
++    "Primär e-post",
++    "E-post jobb",
++    "E-post företag",
++    "Företagets e-post",
++    "Företagsmejl",
++    "Företagsmail",
++    "Jobbmejl",
++    "Jobbmail",
++    "Arbetsmejl",
++    "Arbetsmail",
++    "Kontaktmejl",
++    "Kontaktmail",
++    "Kontakt e-post",
++    "Mejl kontaktperson",
++    "Mail kontaktperson",
++    "Kundens e-post",
++    "Kundens mejl",
++    "Fakturamejl",
++    "Fakturamail",
++    "Fakturamejladress",
++    "Faktura e-post",
++    "Faktura e-postadress",
++    "E-post faktura",
++    "E-post för faktura",
++    "E-post för fakturor",
++    "Kontaktperson e-post",
++    "Kontaktperson mejl",
++    "Kontaktperson mail",
++    "Kontaktpersonens mejl",
++    "Kontaktpersonens mail",
++    "Kontaktens e-post",
++    "E-post kontakt",
++    "E-post kontor",
++    "Kontorets e-post",
++    "E-postadress arbete",
++    "E-postadress jobb",
++    "E-postadress företag",
++    "Företagets e-postadress"
+   ],
+   "person.email_2": [
+     "E-post 2",
+@@ -66,7 +139,50 @@
+     "Växel",
+     "Växelnummer",
+     "Kontaktpersonens telefon",
+-    "Telefon kontaktperson"
++    "Telefon kontaktperson",
++    "Tel 1",
++    "Tfn 1",
++    "Telefon nr 1",
++    "Tele",
++    "Tel arbete",
++    "Tel arb",
++    "Tfn arb",
++    "Tfn arbete",
++    "Telefon arb",
++    "Tel jobb",
++    "Tfn jobb",
++    "Telefon företag",
++    "Företagets telefon",
++    "Företagets telefonnummer",
++    "Telefon kontor",
++    "Kontorstelefon",
++    "Telefon dagtid",
++    "Tfn dagtid",
++    "Tel dagtid",
++    "Telefon växel",
++    "Tel växel",
++    "Fast tel",
++    "Fast nummer",
++    "Kontakttelefon",
++    "Kundens telefon",
++    "Kundens telefonnummer",
++    "Tel kontaktperson",
++    "Kontaktperson telefon",
++    "Kontaktperson tel",
++    "Kontaktpersonens telefonnummer",
++    "Kontaktens telefon",
++    "Kontakt tel",
++    "Telefon kontakt",
++    "Tfn kontor",
++    "Tel kontor",
++    "Tfn kontaktperson",
++    "Tele nr",
++    "Arbetstel",
++    "Arbetstfn",
++    "Kontorstel",
++    "Telefonnummer arbete",
++    "Telefonnummer jobb",
++    "Telefonnummer företag"
+   ],
+   "person.mobile": [
+     "Mobil",
+@@ -76,7 +192,23 @@
+     "Mobiltelefonnummer",
+     "Mobiltel",
+     "Mob",
+-    "Mob nr"
++    "Mob nr",
++    "Mobil 1",
++    "Mobil arbete",
++    "Mobil jobb",
++    "Jobbmobil",
++    "Arbetsmobil",
++    "Kontaktpersonens mobil",
++    "Mobil kontaktperson",
++    "Mobilnummer kontaktperson",
++    "Kundens mobil",
++    "Kundens mobilnummer",
++    "Mobiltfn",
++    "Kontaktperson mobil",
++    "Kontaktpersonens mobilnummer",
++    "Kontaktens mobil",
++    "Kontakt mobil",
++    "Mobil kontakt"
+   ],
+   "person.phone_2": [
+     "Telefon 2",
+@@ -100,10 +232,39 @@
+     "Tjänstetitel",
+     "Yrke",
+     "Roll",
+-    "Position"
++    "Position",
++    "Funktion",
++    "Jobbroll",
++    "Arbetsroll",
++    "Yrkesroll",
++    "Titel/befattning",
++    "Befattning/Titel",
++    "Titel/Roll",
++    "Roll/Titel",
++    "Titel/Funktion",
++    "Funktion/Titel",
++    "Roll/Befattning",
++    "Befattning/Roll",
++    "Position/Titel",
++    "Titel/Position",
++    "Roll i företaget",
++    "Roll på företaget",
++    "Profession",
++    "Yrkesbefattning",
++    "Tjänstebefattning",
++    "Befattning i företaget"
+   ],
+   "person.department": ["Avdelning", "Avdelningsnamn", "Avd"],
+-  "person.birthday": ["Födelsedag", "Födelsedatum", "Född"],
++  "person.birthday": [
++    "Födelsedag",
++    "Födelsedatum",
++    "Född",
++    "Född den",
++    "Född datum",
++    "Födelsedat",
++    "Föd",
++    "Föd datum"
++  ],
+   "person.gender": ["Kön"],
+   "person.language": [
+     "Språk",
+@@ -111,7 +272,12 @@
+     "Föredraget språk",
+     "Önskat språk",
+     "Kommunikationsspråk",
+-    "Korrespondensspråk"
++    "Korrespondensspråk",
++    "Modersmål",
++    "Språkval",
++    "Kontaktspråk",
++    "Kundens språk",
++    "Huvudspråk"
+   ],
+   "person.newsletter": [
+     "Nyhetsbrev",
+@@ -123,7 +289,28 @@
+     "Newsletter",
+     "Samtycke till marknadsföring",
+     "Marknadsföringssamtycke",
+-    "Samtycke nyhetsbrev"
++    "Samtycke nyhetsbrev",
++    "Får nyhetsbrev",
++    "Vill ha nyhetsbrevet",
++    "Nyhetsbrev ja/nej",
++    "Nyhetsbrevet",
++    "Prenumeration nyhetsbrev",
++    "Prenumererar på nyhetsbrevet",
++    "Anmäld till nyhetsbrev",
++    "Nyhetsmejl",
++    "Nyhetsbrevsprenumerant",
++    "E-postutskick",
++    "Mejlutskick",
++    "Mailutskick",
++    "Samtycke utskick",
++    "Samtycke till utskick",
++    "Samtycke marknadsföring",
++    "Samtycke till nyhetsbrev",
++    "Godkänner marknadsföring",
++    "Godkänt utskick",
++    "Nyhetsbrev j/n",
++    "Nyhetsbrev via e-post",
++    "Nyhetsbrev via mejl"
+   ],
+   "organisation.name": [
+     "Företag",
+@@ -138,7 +325,37 @@
+     "Organisation",
+     "Organisationsnamn",
+     "Organisationens namn",
+-    "Arbetsgivare"
++    "Arbetsgivare",
++    "Leverantör",
++    "Leverantörsnamn",
++    "Leverantörens namn",
++    "Förening",
++    "Föreningsnamn",
++    "Föreningens namn",
++    "Klubb",
++    "Klubbnamn",
++    "Klubbens namn",
++    "Företag/Organisation",
++    "Organisation/Företag",
++    "Företag/Förening",
++    "Företag/Firma",
++    "Firma/Företag",
++    "Företag/Bolag",
++    "Firmans namn",
++    "Kundföretag",
++    "Företag/Kund",
++    "Företagskund",
++    "Återförsäljare",
++    "Återförsäljarens namn",
++    "Distributör",
++    "Namn på organisation",
++    "Namn på leverantör",
++    "Namn på förening",
++    "Namn på firma",
++    "Namn på bolag",
++    "Organisation/Förening",
++    "Medlemsföretag",
++    "Partnerföretag"
+   ],
+   "organisation.number": [
+     "Organisationsnummer",
+@@ -146,7 +363,19 @@
+     "Orgnummer",
+     "Org nr",
+     "Företagsnummer",
+-    "Bolagsnummer"
++    "Bolagsnummer",
++    "Org num",
++    "Orgnummer företag",
++    "Företagets organisationsnummer",
++    "Företagets orgnr",
++    "Bolagets organisationsnummer",
++    "Kundens organisationsnummer",
++    "Kundens orgnr",
++    "Föreningens organisationsnummer",
++    "Registreringsnummer företag",
++    "Bolagets orgnr",
++    "Föreningens orgnr",
++    "Organisations-ID"
+   ],
+   "organisation.vat_number": [
+     "Momsnummer",
+@@ -172,23 +401,98 @@
+     "Website",
+     "Web",
+     "URL",
+-    "Domän"
++    "Domän",
++    "Webbplats URL",
++    "Webbplatslänk",
++    "Webbsajt",
++    "Webbsite",
++    "Sajt",
++    "Hemsida URL",
++    "Hemsida länk",
++    "Hemsideslänk",
++    "Länk till hemsida",
++    "Länk till webbplats",
++    "Företagets hemsida",
++    "Företagets webbsida",
++    "Webadress",
++    "Websida",
++    "Webbadr",
++    "WWW",
++    "Hemsida/Webbplats",
++    "Webb/Hemsida",
++    "Webbsida/Hemsida",
++    "Företagets webbadress",
++    "Domännamn",
++    "Webbdomän"
++  ],
++  "organisation.industry": [
++    "Bransch",
++    "Branschnamn",
++    "Näringsgren",
++    "Sektor",
++    "Verksamhetsområde",
++    "Branschtyp",
++    "Branschkategori",
++    "Branschområde",
++    "Bransch/Sektor",
++    "Huvudbransch",
++    "Typ av verksamhet",
++    "Verksamhetstyp",
++    "Verksamhetsgren",
++    "Verksamhetsinriktning",
++    "Sektor/Bransch",
++    "Företagets bransch",
++    "Näring",
++    "Typ av bransch",
++    "Verksamhetskategori"
+   ],
+-  "organisation.industry": ["Bransch", "Branschnamn", "Näringsgren", "Sektor", "Verksamhetsområde"],
+   "organisation.employees": [
+     "Anställda",
+     "Antal anställda",
+     "Antal medarbetare",
+     "Antal årsanställda",
+     "Företagsstorlek",
+-    "Företagets storlek"
++    "Företagets storlek",
++    "Personal",
++    "Personalantal",
++    "Personalstyrka",
++    "Antal personal",
++    "Antal i personalen",
++    "Anställda antal",
++    "Antal anst",
++    "Ant anställda",
++    "Ant anst",
++    "Anst",
++    "Totalt antal anställda",
++    "Storlek (anställda)",
++    "Storlek (antal anställda)",
++    "Antal medarb",
++    "Medarbetare antal",
++    "Storlek på företaget"
+   ],
+   "organisation.turnover": [
+     "Omsättning",
+     "Årsomsättning",
+     "Årlig omsättning",
+     "Nettoomsättning",
+-    "Omsättning per år"
++    "Omsättning per år",
++    "Total omsättning",
++    "Omsättning totalt",
++    "Omsättning/år",
++    "Företagets omsättning",
++    "Bolagets omsättning",
++    "Omsättning senaste året",
++    "Omsättning senaste år",
++    "Senaste omsättning",
++    "Senaste årsomsättning",
++    "Årets omsättning",
++    "Omsättn",
++    "Oms",
++    "Omsättning förra året",
++    "Förra årets omsättning",
++    "Årsoms",
++    "Årsintäkter",
++    "Bruttoomsättning"
+   ],
+   "organisation.parent": ["Moderbolag", "Moderföretag", "Koncernmoder", "Överordnat företag"],
+   "organisation.type": [
+@@ -210,7 +514,10 @@
+     "Företagets adress",
+     "Kontaktadress",
+     "Faktureringsadress",
+-    "Fakturaadress"
++    "Fakturaadress",
++    "Hemadress",
++    "Bostadsadress",
++    "Kontorsadress"
+   ],
+   "address.street": [
+     "Gata",
+@@ -220,7 +527,21 @@
+     "Gata och nr",
+     "Gatuadress 1",
+     "Adress 1",
+-    "Adressrad 1"
++    "Adressrad 1",
++    "Gatuadr",
++    "Gata/Nr",
++    "Gata och husnummer",
++    "Gata/Box",
++    "Gatuadress/Box",
++    "Adr 1",
++    "Adressrad",
++    "Utdelningsadress",
++    "Utdelningsadr",
++    "Utdelningsadress 1",
++    "Adress gata",
++    "Gata/Adress",
++    "Gatuadress/Postbox",
++    "Gata/Postbox"
+   ],
+   "address.street_2": [
+     "Gata 2",
+@@ -230,12 +551,54 @@
+     "Lägenhetsnummer",
+     "Lgh nr",
+     "C/O",
+-    "C/O-adress"
++    "C/O-adress",
++    "Adr 2",
++    "Utdelningsadress 2"
++  ],
++  "address.postal_code": [
++    "Postnummer",
++    "Postnr",
++    "Postkod",
++    "Zip",
++    "Zip-kod",
++    "Fakturapostnummer",
++    "Faktura postnr",
++    "Faktureringspostnummer"
++  ],
++  "address.city": [
++    "Ort",
++    "Ortnamn",
++    "Postort",
++    "Stad",
++    "Stad/Ort",
++    "Ort/Stad",
++    "Bostadsort",
++    "Hemort",
++    "Adressort",
++    "Ortsnamn",
++    "Postortsnamn",
++    "Stadsnamn",
++    "Postort/Stad",
++    "Stad/Postort",
++    "City",
++    "Fakturaort",
++    "Faktureringsort",
++    "Postort/Ort",
++    "Ort/Postort"
+   ],
+-  "address.postal_code": ["Postnummer", "Postnr", "Postkod"],
+-  "address.city": ["Ort", "Ortnamn", "Postort", "Stad", "Stad/Ort", "Ort/Stad"],
+   "address.region": ["Län", "Region", "Delstat", "Provins", "Landskap"],
+-  "address.country": ["Land", "Landsnamn", "Land/Region"],
++  "address.country": [
++    "Land",
++    "Landsnamn",
++    "Land/Region",
++    "Hemland",
++    "Bosättningsland",
++    "Nation",
++    "Country",
++    "Fakturaland",
++    "Faktureringsland",
++    "Adress land"
++  ],
+   "money.amount": [
+     "Belopp",
+     "Totalbelopp",
+@@ -261,7 +624,45 @@
+     "Offertvärde",
+     "Offertsumma",
+     "Fakturabelopp",
+-    "Fakturasumma"
++    "Fakturasumma",
++    "Affärens belopp",
++    "Affärssumma",
++    "Affärens summa",
++    "Totalt värde",
++    "Totalvärde",
++    "Totalpris",
++    "Slutsumma",
++    "Slutbelopp",
++    "Beräknat belopp",
++    "Uppskattat belopp",
++    "Uppskattad summa",
++    "Förväntat belopp",
++    "Försäljningsbelopp",
++    "Försäljningsvärde",
++    "Försäljningssumma",
++    "Säljbelopp",
++    "Säljvärde",
++    "Ordertotal",
++    "Orderns värde",
++    "Offertens värde",
++    "Offertens belopp",
++    "Avtalssumma",
++    "Avtalets värde",
++    "Kontraktets värde",
++    "Projektvärde",
++    "Projektbelopp",
++    "Köpesumma",
++    "Amount",
++    "Totalt pris",
++    "Pris totalt",
++    "Offertpris",
++    "Offererat belopp",
++    "Offererat pris",
++    "Anbudssumma",
++    "Anbudsbelopp",
++    "Anbudspris",
++    "Anbudsvärde",
++    "Totalt affärsvärde"
+   ],
+   "money.currency": ["Valuta", "Valutakod", "Avtalsvaluta", "Fakturavaluta", "Currency"],
+   "money.tax": ["Momsbelopp", "Moms kr", "Total moms", "Moms totalt"],
+@@ -345,7 +746,14 @@
+     "Affärsmöjlighet",
+     "Projektnamn",
+     "Avtalsnamn",
+-    "Kontraktsnamn"
++    "Kontraktsnamn",
++    "Säljmöjlighet",
++    "Affärsbenämning",
++    "Affärstitel",
++    "Offertnamn",
++    "Projekttitel",
++    "Projektets namn",
++    "Uppdragsnamn"
+   ],
+   "record.type": [
+     "Posttyp",
+@@ -372,7 +780,14 @@
+     "Orderstatus",
+     "Offertstatus",
+     "Fakturastatus",
+-    "Projektstatus"
++    "Projektstatus",
++    "Kundens status",
++    "Säljstatus",
++    "Medlemsstatus",
++    "Leverantörsstatus",
++    "Prenumerationsstatus",
++    "Ärendestatus",
++    "Statuskod"
+   ],
+   "record.stage": [
+     "Fas",
+@@ -384,7 +799,26 @@
+     "Försäljningssteg",
+     "Affärssteg",
+     "Pipelinesteg",
+-    "Skede"
++    "Skede",
++    "Aktuell fas",
++    "Nuvarande fas",
++    "Aktuellt steg",
++    "Nuvarande steg",
++    "Stadium",
++    "Säljstadium",
++    "Affärsstadium",
++    "Steg i säljprocessen",
++    "Fas i säljprocessen",
++    "Pipelinefas",
++    "Projektfas",
++    "Affärens fas",
++    "Affärens steg",
++    "Stage",
++    "Status/Fas",
++    "Fas/Status",
++    "Steg/Status",
++    "Fas i pipeline",
++    "Steg i pipeline"
+   ],
+   "record.pipeline": [
+     "Pipeline",
+@@ -399,7 +833,19 @@
+     "Sannolikhet för affär",
+     "Sannolikhet för avslut",
+     "Vinstchans",
+-    "Chans"
++    "Chans",
++    "Sannolikhet i procent",
++    "Sannolikhet att vinna",
++    "Sannolikhet vinst",
++    "Sannolikhet avslut",
++    "Sannolikhetsgrad",
++    "Vinstsannolikhet",
++    "Avslutssannolikhet",
++    "Affärssannolikhet",
++    "Chans att vinna",
++    "Chans till affär",
++    "Chans till avslut",
++    "Chans i procent"
+   ],
+   "record.source": [
+     "Källa",
+@@ -411,7 +857,28 @@
+     "Ursprunglig källa",
+     "Ursprungskälla",
+     "Hur hittade du oss",
+-    "Hur hörde du talas om oss"
++    "Hur hörde du talas om oss",
++    "Leadursprung",
++    "Leadets källa",
++    "Källa till lead",
++    "Källa till kontakt",
++    "Kontaktens källa",
++    "Marknadsföringskälla",
++    "Kom från",
++    "Kommer från",
++    "Kom via",
++    "Kontakt via",
++    "Hittade oss via",
++    "Var hittade du oss",
++    "Var hörde du talas om oss",
++    "Hur fick du höra om oss",
++    "Hur hörde ni talas om oss",
++    "Hur hittade ni oss",
++    "Source",
++    "Leadkanal",
++    "Källa/Kanal",
++    "Fick kontakt via",
++    "Kontakten kom via"
+   ],
+   "record.owner": [
+     "Ägare",
+@@ -430,7 +897,37 @@
+     "Leadägare",
+     "Handläggare",
+     "Tilldelad",
+-    "Tilldelad till"
++    "Tilldelad till",
++    "Vår säljare",
++    "Vår kontakt",
++    "Vår kontaktperson",
++    "Vår referens",
++    "Vår ansvarige",
++    "Säljarens namn",
++    "Säljrepresentant",
++    "Försäljare",
++    "Ansv",
++    "Ansv säljare",
++    "Ansvarar",
++    "Ansvarig handläggare",
++    "Ansvarig hos oss",
++    "Ansvarig användare",
++    "Ansvarig medarbetare",
++    "Projektansvarig",
++    "Kundägare",
++    "Kundens säljare",
++    "Tilldelad säljare",
++    "Tilldelad person",
++    "Ägs av",
++    "Hanteras av",
++    "Handläggs av",
++    "Sköts av",
++    "Key account manager",
++    "KAM",
++    "Owner",
++    "Säljare/Ansvarig",
++    "Kontakt hos oss",
++    "Ansvarig kontakt"
+   ],
+   "record.owner_email": [
+     "Ägarens e-post",
+@@ -439,9 +936,33 @@
+     "Ansvarigs e-post",
+     "E-post ansvarig",
+     "Säljarens e-post",
+-    "E-post säljare"
++    "E-post säljare",
++    "Ansvarig e-post",
++    "Ansvarigs mejl",
++    "Ansvarigs mail",
++    "Ägarens mejl",
++    "Ägarens mail",
++    "Ägare e-post",
++    "Säljarens mejl",
++    "Säljarens mail",
++    "Säljare e-post",
++    "Handläggarens e-post",
++    "Mejl ansvarig",
++    "Mejl säljare"
++  ],
++  "record.tags": [
++    "Taggar",
++    "Tagg",
++    "Etiketter",
++    "Etikett",
++    "Nyckelord",
++    "Tags",
++    "Taggning",
++    "Sökord",
++    "Märkord",
++    "Kundtaggar",
++    "Kontakttaggar"
+   ],
+-  "record.tags": ["Taggar", "Tagg", "Etiketter", "Etikett", "Nyckelord", "Tags"],
+   "record.priority": ["Prioritet", "Prioritering", "Prio", "Angelägenhetsgrad"],
+   "record.created_at": [
+     "Skapad",
+@@ -519,7 +1040,65 @@
+     "Avtalsdatum",
+     "Kontraktsdatum",
+     "Undertecknad den",
+-    "Signeringsdatum"
++    "Signeringsdatum",
++    "Avslut",
++    "Avslutad",
++    "Avslutat",
++    "Avslutades",
++    "Avslutas",
++    "Avslutas den",
++    "Avslutad datum",
++    "Avslutat datum",
++    "Avslutdatum",
++    "Avslutsdag",
++    "Avslutningsdatum",
++    "Avslutningsdag",
++    "Datum för avslut",
++    "Datum avslut",
++    "Datum avslutad",
++    "Förväntat avslutdatum",
++    "Beräknat avslutdatum",
++    "Beräknat stängningsdatum",
++    "Planerat avslutsdatum",
++    "Planerat stängningsdatum",
++    "Förväntad stängning",
++    "Beräknad stängning",
++    "Planerad stängning",
++    "Stängning",
++    "Stänger",
++    "Stängs",
++    "Stängdes",
++    "Stängs den",
++    "Stängd datum",
++    "Affären stängd",
++    "Affären avslutad",
++    "Affär avslutad",
++    "Vunnen den",
++    "Vunnen datum",
++    "Datum vunnen",
++    "Signerad",
++    "Signerat",
++    "Signerad den",
++    "Signerat den",
++    "Signerat datum",
++    "Signerad datum",
++    "Undertecknat",
++    "Undertecknad",
++    "Undertecknat den",
++    "Avtal tecknat",
++    "Avtal signerat",
++    "Avtalet tecknat",
++    "Tecknat den",
++    "Försäljningsdatum",
++    "Säljdatum",
++    "Såld den",
++    "Datum såld",
++    "Close date",
++    "Förv avslut",
++    "Förv avslutsdatum",
++    "Ber avslut",
++    "Preliminärt avslut",
++    "Preliminärt avslutsdatum"
+   ],
+   "record.due_at": [
+     "Förfallodatum",
+@@ -583,7 +1162,48 @@
+     "Övrig information",
+     "Ytterligare information",
+     "Fritext",
+-    "Memo"
++    "Memo",
++    "Not",
++    "Noter",
++    "Anm",
++    "Anteckn",
++    "Info",
++    "Information",
++    "Övrig info",
++    "Mer information",
++    "Mer info",
++    "Extra information",
++    "Extra info",
++    "Tilläggsinformation",
++    "Övriga upplysningar",
++    "Upplysningar",
++    "Övriga kommentarer",
++    "Övriga anteckningar",
++    "Övriga noteringar",
++    "Kundanteckningar",
++    "Kundanteckning",
++    "Minnesanteckningar",
++    "Minnesanteckning",
++    "Kommentar/Anteckning",
++    "Anteckning/Kommentar",
++    "Bra att veta",
++    "Notes",
++    "Note",
++    "Comment",
++    "Comments",
++    "Egna anteckningar",
++    "Egna noteringar",
++    "Egna kommentarer",
++    "Kommentar/Övrigt",
++    "Övrigt/Kommentar",
++    "Anteckningar/Övrigt",
++    "Kommentar intern",
++    "Övrig kommentar",
++    "Interna kommentarer",
++    "Interna noteringar",
++    "Notering intern",
++    "Egen notering",
++    "Egen kommentar"
+   ],
+   "record.description": [
+     "Beskrivning",
+@@ -598,7 +1218,16 @@
+     "Avtalsbeskrivning",
+     "Företagsbeskrivning"
+   ],
+-  "record.subject": ["Ämne", "Ämnesrad", "Rubrik", "Ärende", "Angående"],
++  "record.subject": [
++    "Ämne",
++    "Ämnesrad",
++    "Rubrik",
++    "Ärende",
++    "Angående",
++    "Ärenderubrik",
++    "Ärendemening",
++    "Överskrift"
++  ],
+   "record.active": ["Aktiv", "Är aktiv", "Aktiverad", "Aktiv kund", "I bruk"],
+   "web.linkedin": [
+     "LinkedIn",
+diff --git a/packages/intake/src/headers.ts b/packages/intake/src/headers.ts
+index a356b423..a0814e16 100644
+--- a/packages/intake/src/headers.ts
++++ b/packages/intake/src/headers.ts
+@@ -28,7 +28,7 @@ export function normalizeHeader(text: string): string {
+ const withoutSpaces = (normalized: string) => normalized.replaceAll(' ', '');
+ 
+ /** The name a reader gives to a column without one. */
+-const isPlaceholder = (name: string) => /^column_\d+$/.test(name);
++export const isPlaceholder = (name: string) => /^column_\d+$/.test(name);
+ 
+ /** The entry of `key`, made on first use. */
+ function entryOf<K, V>(map: Map<K, V>, key: K, make: () => V): V {
+diff --git a/packages/intake/src/index.ts b/packages/intake/src/index.ts
+index 7181110a..277b92f7 100644
+--- a/packages/intake/src/index.ts
++++ b/packages/intake/src/index.ts
+@@ -3,6 +3,7 @@ export { detectColumns } from './detect.ts';
+ export { loadDictionary } from './dictionary.ts';
+ export { matchHeaders, normalizeHeader, rankTypes } from './headers.ts';
+ export { loadOrder, planIssues, planSchema } from './plan.ts';
++export { proposePlan } from './propose.ts';
+ export { signatureHash, tableSignature } from './signature.ts';
+ export { assertTable, type Cell, type SourceBundle, type SourceTable } from './table.ts';
+ export type {
+diff --git a/packages/intake/src/plan.ts b/packages/intake/src/plan.ts
+index c2ccec57..733d1c2a 100644
+--- a/packages/intake/src/plan.ts
++++ b/packages/intake/src/plan.ts
+@@ -17,7 +17,7 @@ import type {
+ } from './types.ts';
+ 
+ /** The largest size of each part of a plan; `bytes` is the whole plan as JSON in UTF-8. */
+-const LIMITS = {
++export const LIMITS = {
+   objects: 50,
+   fields: 200,
+   columns: 20,
+@@ -29,7 +29,7 @@ const LIMITS = {
+   bytes: 524_288,
+ } as const;
+ 
+-const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
++export const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+ 
+ // ---- the shape
+ 
+@@ -253,7 +253,7 @@ const FILLS: Record<Transform['kind'], readonly FieldType[]> = {
+   user: ['user'],
+ };
+ 
+-const THOUSANDS: ReadonlySet<string> = new Set([' ', '.', ',', "'"]);
++export const THOUSANDS: ReadonlySet<string> = new Set([' ', '.', ',', "'"]);
+ 
+ const targetKey = ({ target }: PlanObject) =>
+   'typeKey' in target ? target.typeKey : target.newType.key;
+diff --git a/packages/intake/src/propose.ts b/packages/intake/src/propose.ts
+new file mode 100644
+index 00000000..b1ab946e
+--- /dev/null
++++ b/packages/intake/src/propose.ts
+@@ -0,0 +1,720 @@
++// The proposal by rules (design part 40, M3 and 14.3): tables in, a valid plan and a list of open
++// questions out, without the AI. What the rules cannot settle stays open: a question costs a
++// person less than a wrong value. Nothing of the input is changed, and names are looked up in Maps.
++import { isCurrency, isTimeZone } from '@erp/money';
++import { type CountryCode, isSupportedCountry } from 'libphonenumber-js';
++import { isDateFormat } from './date-format.ts';
++import {
++  type ColumnResolution,
++  conceptsOf,
++  isContested,
++  isPlaceholder,
++  normalizeHeader,
++  rankTypes,
++  resolveHeaders,
++} from './headers.ts';
++import { jsonBytes, LIMITS, THOUSANDS } from './plan.ts';
++import { currenciesOf } from './shapes.ts';
++import type { SourceTable } from './table.ts';
++import { findOption } from './transforms.ts';
++import type {
++  ColumnKind,
++  ColumnProfile,
++  Dictionary,
++  IntakePlan,
++  OpenItem,
++  OptionRef,
++  PlanField,
++  PlanObject,
++  ProposeHints,
++  TargetField,
++  TargetType,
++  Transform,
++} from './types.ts';
++
++type FieldType = TargetField['type'];
++type OfKind<K extends Transform['kind']> = Extract<Transform, { kind: K }>;
++
++// ---- the input: hints, targets and tables as the rules use them
++
++interface Hints {
++  country: string | undefined;
++  currency: string | undefined;
++  zone: string | undefined;
++  allowNewFields: boolean;
++}
++
++/** The hints that can be used; an invalid one counts as absent (O10). */
++function readHints(hints: ProposeHints | undefined): Hints {
++  const { defaultCountry, defaultCurrency, zone, allowNewFields } = hints ?? {};
++  const isCountry =
++    typeof defaultCountry === 'string' &&
++    /^[A-Z]{2}$/.test(defaultCountry) &&
++    isSupportedCountry(defaultCountry as CountryCode);
++  return {
++    country: isCountry ? defaultCountry : undefined,
++    currency:
++      typeof defaultCurrency === 'string' && isCurrency(defaultCurrency)
++        ? defaultCurrency
++        : undefined,
++    zone: typeof zone === 'string' && isTimeZone(zone) ? zone : undefined,
++    allowNewFields: allowNewFields === true,
++  };
++}
++
++/** The first of each key; an empty key fits no plan. */
++function firstOfEachKey<T extends { key: string }>(items: readonly T[]): T[] {
++  const out = new Map<string, T>();
++  for (const item of items) if (item.key !== '' && !out.has(item.key)) out.set(item.key, item);
++  return [...out.values()];
++}
++
++/** What the rules ask of the cells of a whole column, blank cells left out. */
++interface Cells {
++  /** The different texts, trimmed, in the order of the rows. */
++  values: ReadonlySet<string>;
++  /** Whether no text occurs twice. */
++  allDistinct: boolean;
++}
++
++/** One column of a table with a type, and what the plan does with it. */
++interface Column {
++  position: number;
++  name: string;
++  profile: ColumnProfile;
++  resolution: ColumnResolution;
++  concepts: ReadonlySet<string>;
++  /** What the column could fill, before the limits and the references are looked at. */
++  draft: Draft | null;
++  /** The kind of its question when it ends without a use. */
++  question: 'column_unmatched' | 'reference_unresolved';
++}
++
++/** A field in the making: a new one gets its key, a reference its object when it is placed. */
++type Draft =
++  | { to: 'field'; field: TargetField; transform: Transform }
++  | { to: 'reference'; field: TargetField }
++  | { to: 'new'; type: FieldType; transform: Transform }
++  | { to: 'owner'; transform: Transform };
++
++/** A table that became an object of the plan. */
++interface Proposed {
++  table: SourceTable;
++  target: TargetType;
++  columns: Column[];
++  cells: (position: number) => Cells;
++  sourceId: Column | undefined;
++  /** The placed fields, each with the column it reads. */
++  placed: { column: Column; field: PlanField }[];
++}
++
++/** The texts of a column in the order of the rows, trimmed, blank ones left out. */
++function* textsOf({ rows }: SourceTable, position: number): Iterable<string> {
++  for (const row of rows) {
++    const text = (row[position] ?? '').trim();
++    if (text !== '') yield text;
++  }
++}
++
++/** The texts of each column of a table, read once and only when a rule asks. */
++function cellReader(table: SourceTable): (position: number) => Cells {
++  const known = new Map<number, Cells>();
++  return (position) => {
++    let cells = known.get(position);
++    if (cells === undefined) {
++      const values = new Set<string>();
++      let filled = 0;
++      for (const text of textsOf(table, position)) {
++        filled += 1;
++        values.add(text);
++      }
++      cells = { values, allDistinct: values.size === filled };
++      known.set(position, cells);
++    }
++    return cells;
++  };
++}
++
++// ---- O1: the type
++
++const MIN_SCORE = 0.5;
++const MIN_MARGIN = 0.1;
++/** Scores are sums of decimals: 0.5 is not 0.1 above 0.4 to the last bit. */
++const isAtLeast = (value: number, limit: number) => value > limit - 1e-9;
++
++/** The first type by score, when it is good enough and clearly ahead of the second. */
++function clearType(
++  profiles: readonly ColumnProfile[],
++  targets: readonly TargetType[],
++  dictionary: Dictionary,
++): string | null {
++  const [first, second] = rankTypes(profiles, targets, dictionary);
++  if (first === undefined || !isAtLeast(first.score, MIN_SCORE)) return null;
++  return isAtLeast(first.score - (second?.score ?? 0), MIN_MARGIN) ? first.typeKey : null;
++}
++
++/**
++ * The words that say only that something has a name; a dictionary file of another language adds its
++ * own. `Deal name` has the same concept and does say what the table holds.
++ */
++const BARE_NAMES: ReadonlySet<string> = new Set(['name', 'namn']);
++
++const isBareName = ({ name }: ColumnProfile, dictionary: Dictionary) =>
++  BARE_NAMES.has(normalizeHeader(name)) && conceptsOf(name, dictionary).has('record.name');
++
++/** The type of a table; it must hold without the columns that only say `Name`. */
++function typeOf(
++  profiles: readonly ColumnProfile[],
++  targets: readonly TargetType[],
++  dictionary: Dictionary,
++): string | null {
++  const type = clearType(profiles, targets, dictionary);
++  if (type === null) return null;
++  const others = profiles.filter((profile) => !isBareName(profile, dictionary));
++  if (others.length === profiles.length) return type;
++  return clearType(others, targets, dictionary) === type ? type : null;
++}
++
++// ---- O4: choices
++
++type Options = NonNullable<TargetField['options']>;
++
++/** The option whose label a text equals, by the finding of the transforms; none when several do. */
++function optionFinder(options: Options): (text: string) => OptionRef | null {
++  const map: Record<string, { optionId: string }> = Object.create(null);
++  const ambiguous = new Set<string>();
++  for (const { id, labels } of options) {
++    for (const label of labels) {
++      const first = map[label];
++      if (first !== undefined && first.optionId !== id) ambiguous.add(label);
++      // A second option with this label gets a key of the same form: the form then means neither.
++      let key = label;
++      while (map[key] !== undefined && map[key]?.optionId !== id) key += ' ';
++      map[key] = { optionId: id };
++    }
++  }
++  return (text) => (ambiguous.has(text) ? null : findOption(map, text));
++}
++
++/** The entry of every different text, null when there are too many or one is too long. */
++function choiceMap(
++  texts: Iterable<string>,
++  options: Options | undefined,
++): Record<string, OptionRef> | null {
++  const find = optionFinder(options ?? []);
++  const entries = new Map<string, [text: string, ref: OptionRef]>(); // by the text in lower case
++  for (const text of texts) {
++    const form = text.toLowerCase();
++    if (entries.has(form)) continue;
++    if (text.length > LIMITS.label || entries.size === LIMITS.map) return null;
++    entries.set(form, [text, find(text) ?? { newOption: text }]);
++  }
++  // `planSchema` drops a key `__proto__`; `other: 'new'` gives that text the same option.
++  return Object.fromEntries([...entries.values()].filter(([text]) => text !== '__proto__'));
++}
++
++function choiceTransform(cells: Cells, options: Options | undefined): Transform | null {
++  const map = choiceMap(cells.values, options);
++  return map && { kind: 'choice', map, other: 'new' };
++}
++
++function multiChoiceTransform(
++  cells: Cells,
++  format: ColumnProfile['format'],
++  options: Options | undefined,
++): Transform | null {
++  const separator = format?.separator || ';';
++  if (separator.length > LIMITS.separator) return null;
++  const pieces = new Set<string>();
++  for (const cell of cells.values) {
++    for (const piece of cell.split(separator)) if (piece.trim() !== '') pieces.add(piece.trim());
++  }
++  const map = choiceMap(pieces, options);
++  return map && { kind: 'multiChoice', separator, map, other: 'new' };
++}
++
++// ---- O2 and O3: the other transforms
++
++/** The signs of the numbers; none when the cells leave the decimal sign open. */
++function numberSigns(
++  format: ColumnProfile['format'],
++): Pick<OfKind<'number'>, 'decimal' | 'thousands'> | null {
++  const { decimal, thousands } = format ?? {};
++  if (decimal !== '.' && decimal !== ',') return null;
++  if (thousands === undefined) return { decimal };
++  return thousands !== decimal && THOUSANDS.has(thousands) ? { decimal, thousands } : null;
++}
++
++/** Whether half or more of the numbers say nothing of their country: each would be dropped. */
++function lackCountry(table: SourceTable, position: number): boolean {
++  let filled = 0;
++  let local = 0;
++  for (const text of textsOf(table, position)) {
++    filled += 1;
++    if (!/^(?:\+|00)/.test(text)) local += 1;
++  }
++  return local * 2 >= filled;
++}
++
++/** What the transforms of one table need to know beside the column. */
++interface Context {
++  table: SourceTable;
++  cells: (position: number) => Cells;
++  hints: Hints;
++  currency: TableCurrency;
++}
++
++/** The column that holds the currency of a table's amounts, if any. */
++interface TableCurrency {
++  column: string | undefined;
++  /** The table says currencies in a way nobody can use: the default would overrule them. */
++  isUnclear: boolean;
++}
++
++function currencyOf(
++  { kind, format }: ColumnProfile,
++  { currency, hints }: Context,
++): OfKind<'money'>['currency'] | null {
++  if (currency.column !== undefined) return { column: currency.column };
++  const mark = format?.currency;
++  if (mark !== undefined && isCurrency(mark)) return { fixed: mark };
++  if (currency.isUnclear || hints.currency === undefined) return null;
++  if (mark === undefined) return kind === 'money' ? null : { fixed: hints.currency }; // mixed marks
++  return currenciesOf(mark).includes(hints.currency) ? { fixed: hints.currency } : null;
++}
++
++/** The transform that fills a field of this type from the column; null when something is missing. */
++function transformFor(
++  type: FieldType,
++  options: Options | undefined,
++  position: number,
++  profile: ColumnProfile,
++  context: Context,
++): Transform | null {
++  const { format } = profile;
++  const { hints, table } = context;
++  const cells = () => context.cells(position);
++  switch (type) {
++    case 'text':
++    case 'longText':
++      return { kind: 'text' };
++    case 'email':
++    case 'url':
++      return { kind: type };
++    case 'phone':
++      if (hints.country !== undefined) return { kind: 'phone', defaultCountry: hints.country };
++      return lackCountry(table, position) ? null : { kind: 'phone' };
++    case 'number': {
++      const signs = numberSigns(format);
++      return signs && { kind: 'number', ...signs };
++    }
++    case 'money': {
++      const signs = numberSigns(format);
++      const currency = signs && currencyOf(profile, context);
++      return signs && currency && { kind: 'money', ...signs, currency };
++    }
++    case 'date':
++    case 'dateTime': {
++      const date = format?.date;
++      if (date === undefined || !isDateFormat(date)) return null;
++      if (type === 'date') return { kind: 'date', format: date };
++      return hints.zone === undefined ? null : { kind: 'dateTime', format: date, zone: hints.zone };
++    }
++    case 'boolean': {
++      const { trueValues, falseValues } = format ?? {};
++      if (trueValues === undefined || falseValues === undefined) return null;
++      return { kind: 'boolean', trueValues: [...trueValues], falseValues: [...falseValues] };
++    }
++    case 'choice':
++      return choiceTransform(cells(), options);
++    case 'multiChoice':
++      return multiChoiceTransform(cells(), format, options);
++    case 'user':
++      return { kind: 'user', by: 'email' };
++    default:
++      return null;
++  }
++}
++
++/** The column whose cells are all ISO codes (O3), read as `applyPlan` does, in any case. */
++function tableCurrency(columns: readonly Column[], cells: Context['cells']): TableCurrency {
++  const named = columns.filter(({ concepts }) => concepts.has('money.currency'));
++  const coded = named.filter(({ position }) => {
++    const codes = [...cells(position).values];
++    return codes.length > 0 && codes.every((code) => isCurrency(code.toUpperCase()));
++  });
++  const [only] = coded;
++  return only !== undefined && coded.length === 1
++    ? { column: only.name, isUnclear: false }
++    : { column: undefined, isUnclear: named.length > 0 };
++}
++
++// ---- one table: what each column could fill
++
++const NEW_TYPES: Partial<Record<ColumnKind, FieldType>> = { identifier: 'text' };
++
++/** O5: the one column that holds an id of its own for every row that has one. */
++function findSourceId(columns: readonly Column[], cells: Context['cells']): Column | undefined {
++  const [first, second] = columns.filter(
++    ({ profile, concepts, position }) =>
++      profile.kind === 'identifier' && concepts.has('record.id') && cells(position).allDistinct,
++  );
++  return second === undefined ? first : undefined;
++}
++
++/** O6: the first column of addresses that names the owner and that no field took or contests. */
++function findOwner(columns: readonly Column[]): Column | undefined {
++  return columns.find(
++    ({ profile, concepts, resolution }) =>
++      profile.kind === 'email' &&
++      (concepts.has('record.owner') || concepts.has('record.owner_email')) &&
++      resolution.match.fieldKey === null &&
++      !isContested(resolution),
++  );
++}
++
++function draftOf(
++  { profile, position, name, resolution }: Column,
++  fields: ReadonlyMap<string, TargetField>,
++  context: Context,
++): Draft | null {
++  const { fieldKey } = resolution.match;
++  if (fieldKey !== null) {
++    const field = fields.get(fieldKey);
++    if (field === undefined) return null;
++    if (field.type === 'reference') return { to: 'reference', field };
++    const transform = transformFor(field.type, field.options, position, profile, context);
++    return transform && { to: 'field', field, transform };
++  }
++  const hasHeader = name.trim() !== '' && !isPlaceholder(name);
++  if (!context.hints.allowNewFields || !hasHeader || isContested(resolution)) return null;
++  const type = NEW_TYPES[profile.kind] ?? (profile.kind as FieldType); // `empty` never comes here
++  const transform = transformFor(type, undefined, position, profile, context);
++  return transform && { to: 'new', type, transform };
++}
++
++/** The columns with data that a plan can name; a repeated name means its first column. */
++function readColumns(
++  table: SourceTable,
++  profiles: readonly ColumnProfile[],
++  target: TargetType,
++  dictionary: Dictionary,
++): Column[] {
++  const positions = new Map<string, number>();
++  table.columns.forEach((name, at) => {
++    if (name !== '' && !positions.has(name)) positions.set(name, at);
++  });
++  const resolutions = resolveHeaders(profiles, target, dictionary);
++  return profiles.flatMap((profile, p) => {
++    const { name, kind, index } = profile;
++    const resolution = resolutions[p];
++    if (kind === 'empty' || resolution === undefined || positions.get(name) !== index) return [];
++    const concepts = conceptsOf(name, dictionary);
++    const column: Column = {
++      position: index,
++      name,
++      profile,
++      resolution,
++      concepts,
++      draft: null,
++      question: 'column_unmatched',
++    };
++    return [column];
++  });
++}
++
++function proposeTable(
++  table: SourceTable,
++  profiles: readonly ColumnProfile[],
++  target: TargetType,
++  dictionary: Dictionary,
++  hints: Hints,
++): Proposed {
++  const cells = cellReader(table);
++  const columns = readColumns(table, profiles, target, dictionary);
++  const context: Context = { table, cells, hints, currency: tableCurrency(columns, cells) };
++  const fields = new Map(target.fields.map((field) => [field.key, field]));
++  const sourceId = findSourceId(columns, cells);
++  // `ownerId` and a field of that key would be one value of a row.
++  const owner = fields.has('ownerId') ? undefined : findOwner(columns);
++  for (const column of columns) {
++    column.draft =
++      column === owner
++        ? { to: 'owner', transform: { kind: 'user', by: 'email' } }
++        : draftOf(column, fields, context);
++  }
++  // A column that serves as the id or the currency becomes no field of its own beside that.
++  const currencies = new Set(columns.flatMap(({ draft }) => currencyColumn(draft) ?? []));
++  for (const column of columns) {
++    const serves = column === sourceId || currencies.has(column.name);
++    if (serves && column.draft?.to === 'new') column.draft = null;
++  }
++  return { table, target, columns, cells, sourceId, placed: [] };
++}
++
++/** The column from which the amounts of a draft or a field take their currency. */
++function currencyColumn(from: Draft | PlanField | null): string | undefined {
++  if (from === null || !('transform' in from)) return undefined;
++  const { transform } = from;
++  if (transform.kind !== 'money' || 'fixed' in transform.currency) return undefined;
++  return transform.currency.column;
++}
++
++// ---- O7: references
++
++/** How a reference finds a row of `there`: by its id, or by the one column that has every value. */
++function waysTo(there: Proposed, from: Proposed, column: Column): OfKind<'reference'>['by'][] {
++  const { values } = from.cells(column.position);
++  const holdsAll = (position: number) => {
++    const cells = there.cells(position);
++    if (!cells.allDistinct || cells.values.size < values.size) return false;
++    for (const value of values) if (!cells.values.has(value)) return false;
++    return true;
++  };
++  const id = there.sourceId;
++  if (id !== undefined && id !== column && holdsAll(id.position)) return ['sourceId'];
++  return there.columns
++    .filter((other) => other !== column && holdsAll(other.position))
++    .map(({ name }) => ({ column: name }));
++}
++
++/** The references placed so far: by source, the sources it needs before it. */
++type Edges = Map<string, Set<string>>;
++
++function leadsTo(edges: Edges, from: string, to: string): boolean {
++  const seen = new Set([from]);
++  // A Set visits what is added while it is walked, each entry once.
++  for (const source of seen) {
++    if (source === to) return true;
++    for (const next of edges.get(source) ?? []) seen.add(next);
++  }
++  return false;
++}
++
++function referenceFor(
++  from: Proposed,
++  column: Column,
++  { referenceTo }: TargetField,
++  all: readonly Proposed[],
++  edges: Edges,
++): Transform | null {
++  const found = all
++    .filter(({ target }) => target.key === referenceTo)
++    .flatMap((there) => waysTo(there, from, column).map((by) => ({ there, by })));
++  const [only] = found;
++  if (only === undefined || found.length > 1) return null;
++  const source = from.table.name;
++  const object = only.there.table.name;
++  if (object !== source) {
++    if (leadsTo(edges, object, source)) return null;
++    edges.set(source, (edges.get(source) ?? new Set()).add(object));
++  }
++  return { kind: 'reference', object, by: only.by };
++}
++
++// ---- O8: new fields
++
++const MAX_KEY = 40;
++
++/** At most `max` units, and never half of a surrogate pair. */
++function cut(text: string, max: number): string {
++  if (text.length <= max) return text;
++  const splits = (text.codePointAt(max - 1) ?? 0) > 0xffff;
++  return text.slice(0, splits ? max - 1 : max);
++}
++
++/** `Shoe size` is `shoe_size`; a header without a Latin letter is named after its column. */
++function keyFromHeader(header: string, position: number): string {
++  const key = normalizeHeader(header)
++    .replace(/[^a-z0-9]+/g, '_')
++    .replace(/^[^a-z]+/, '')
++    .slice(0, MAX_KEY)
++    .replace(/_$/, '');
++  return key === '' ? `field_${position + 1}` : key;
++}
++
++/** The new fields of one type by key: tables of the same type share one when it is the same. */
++type NewFields = Map<string, { type: FieldType; label: string }>;
++
++/** The first free key; `inObject` holds the new keys the object has already. */
++function newKey(
++  base: string,
++  field: { type: FieldType; label: string },
++  target: TargetType,
++  added: NewFields,
++  inObject: Set<string>,
++): string {
++  const taken = new Set(target.fields.map(({ key }) => key));
++  for (let n = 1; ; n++) {
++    const suffix = n === 1 ? '' : `_${n}`;
++    const key = base.slice(0, MAX_KEY - suffix.length).replace(/_$/, '') + suffix;
++    if (taken.has(key) || inObject.has(key)) continue;
++    const other = added.get(key);
++    if (other !== undefined && (other.type !== field.type || other.label !== field.label)) continue;
++    added.set(key, field);
++    inObject.add(key);
++    return key;
++  }
++}
++
++// ---- the fields of all objects, in table order and column order
++
++function placeFields(all: readonly Proposed[]): void {
++  const edges: Edges = new Map();
++  const newFields = new Map<string, NewFields>(); // by type
++  for (const proposed of all) {
++    const { target, columns, placed } = proposed;
++    const added = newFields.get(target.key) ?? new Map();
++    newFields.set(target.key, added);
++    const inObject = new Set<string>();
++    for (const column of columns) {
++      const { draft } = column;
++      if (draft === null || placed.length === LIMITS.fields) continue;
++      let to: PlanField['to'];
++      let transform: Transform | null;
++      if (draft.to === 'reference') {
++        to = { fieldKey: draft.field.key };
++        transform = referenceFor(proposed, column, draft.field, all, edges);
++        if (transform === null) {
++          column.question = 'reference_unresolved';
++          continue;
++        }
++      } else {
++        transform = draft.transform;
++        if (draft.to === 'field') {
++          to = { fieldKey: draft.field.key };
++        } else if (draft.to === 'owner') {
++          to = { system: 'ownerId' };
++        } else {
++          const label = cut(column.name.trim(), LIMITS.label);
++          const base = keyFromHeader(column.name, column.position);
++          const key = newKey(base, { type: draft.type, label }, target, added, inObject);
++          to = { newField: { key, type: draft.type, label } };
++        }
++      }
++      const field: PlanField = {
++        to,
++        from: { column: column.name },
++        transform,
++        onError: 'skip_value',
++      };
++      placed.push({ column, field });
++    }
++  }
++}
++
++// ---- O10: the size
++
++const toObject = ({ table, target, sourceId, placed }: Proposed): PlanObject => ({
++  source: table.name,
++  target: { typeKey: target.key },
++  ...(sourceId !== undefined && { sourceId: sourceId.name }),
++  match: { by: 'link' },
++  fields: placed.map(({ field }) => field),
++});
++const toPlan = (all: readonly Proposed[]): IntakePlan => ({
++  version: 1,
++  objects: all.map(toObject),
++});
++
++/**
++ * Takes fields away until the plan fits its limit of bytes: those with the largest maps first,
++ * then the last ones, and when names alone are too long the last objects.
++ */
++function fitBytes(all: Proposed[]): void {
++  let bytes = jsonBytes(toPlan(all));
++  if (bytes <= LIMITS.bytes) return;
++  const drop = (from: Proposed, at: number) => {
++    const [dropped] = from.placed.splice(at, 1);
++    if (dropped === undefined) return;
++    bytes -= jsonBytes(dropped.field) + (from.placed.length > 0 ? 1 : 0); // and its comma
++  };
++  const maps = all
++    .flatMap((from) =>
++      from.placed.flatMap((entry) => {
++        const { transform } = entry.field;
++        return 'map' in transform ? [{ from, entry, size: jsonBytes(transform.map) }] : [];
++      }),
++    )
++    .sort((a, b) => b.size - a.size);
++  for (const { from, entry } of maps) {
++    if (bytes <= LIMITS.bytes) return;
++    drop(from, from.placed.indexOf(entry));
++  }
++  for (const from of all.toReversed()) {
++    while (bytes > LIMITS.bytes && from.placed.length > 0) drop(from, from.placed.length - 1);
++  }
++  while (bytes > LIMITS.bytes && all.length > 0) {
++    all.pop();
++    bytes = jsonBytes(toPlan(all));
++  }
++}
++
++// ---- O9: what is open
++
++function openColumns(
++  table: SourceTable,
++  profiles: readonly ColumnProfile[],
++  { columns, sourceId, placed }: Proposed,
++): OpenItem[] {
++  const fieldOf = new Map(placed.map(({ column, field }) => [column.profile, field]));
++  const columnOf = new Map(columns.map((column) => [column.profile, column]));
++  const currencies = new Set(placed.flatMap(({ field }) => currencyColumn(field) ?? []));
++  return profiles.flatMap((profile): OpenItem[] => {
++    if (profile.kind === 'empty') return [];
++    const item = (kind: Exclude<OpenItem['kind'], 'type_unknown'>): OpenItem[] => [
++      { kind, table: table.name, column: profile.name },
++    ];
++    const field = fieldOf.get(profile);
++    if (field !== undefined) {
++      const isDate = field.transform.kind === 'date' || field.transform.kind === 'dateTime';
++      const isOpen = isDate && (profile.format?.dateAlternatives?.length ?? 0) > 1;
++      return isOpen ? item('date_order') : [];
++    }
++    const column = columnOf.get(profile);
++    if (column === undefined) return item('column_unmatched');
++    if (column === sourceId || currencies.has(column.name)) return [];
++    return item(column.question);
++  });
++}
++
++/**
++ * The plan the rules can make of some tables, and what they leave open for the AI and the person,
++ * in the order of the tables and their columns. The plan passes `planSchema` and has no error in
++ * `planIssues`. `profiles` are those of `detectColumns` for the same table.
++ */
++export function proposePlan(input: {
++  tables: { table: SourceTable; profiles: ColumnProfile[] }[];
++  targets: TargetType[];
++  dictionary: Dictionary;
++  hints?: ProposeHints;
++}): { plan: IntakePlan; open: OpenItem[] } {
++  const { tables, dictionary } = input;
++  const hints = readHints(input.hints);
++  const targets = firstOfEachKey(input.targets).map((target) => ({
++    ...target,
++    fields: firstOfEachKey(target.fields),
++  }));
++  const types = new Map(targets.map((target) => [target.key, target]));
++  const names = new Set(['']); // a plan names no table without a name, and each name once
++  const all: Proposed[] = [];
++  const results = tables.map(({ table, profiles }) => {
++    const isNew = !names.has(table.name);
++    names.add(table.name);
++    if (!isNew || all.length === LIMITS.objects) return { table, profiles };
++    const target = types.get(typeOf(profiles, targets, dictionary) ?? '');
++    if (target === undefined) return { table, profiles };
++    const proposed = proposeTable(table, profiles, target, dictionary, hints);
++    all.push(proposed);
++    return { table, profiles, proposed };
++  });
++  placeFields(all);
++  fitBytes(all);
++  const kept = new Set(all);
++  const open = results.flatMap(({ table, profiles, proposed }): OpenItem[] =>
++    proposed !== undefined && kept.has(proposed)
++      ? openColumns(table, profiles, proposed)
++      : [{ kind: 'type_unknown', table: table.name }],
++  );
++  return { plan: toPlan(all), open };
++}
+diff --git a/packages/intake/test/kpi-mapping.test.ts b/packages/intake/test/kpi-mapping.test.ts
+new file mode 100644
+index 00000000..3ff023ff
+--- /dev/null
++++ b/packages/intake/test/kpi-mapping.test.ts
+@@ -0,0 +1,64 @@
++// KIMP2b: the share of fixture columns `proposePlan` gives the right field, the wrong one, and the
++// share of tables with the right type. The lines it prints are the measured figures; the held-out
++// tables show only theirs. A wrong field is worse than an open one, so its limit is never traded.
++import { describe, expect, it } from 'vitest';
++import {
++  detectColumns,
++  loadDictionary,
++  planIssues,
++  planSchema,
++  proposePlan,
++} from '../src/index.ts';
++import { FIXTURES, toTable } from './fixtures/index.ts';
++import { TARGETS } from './fixtures/targets.ts';
++import { mapWithPlan, proposeTable } from './map-with-plan.ts';
++import { LIMITS, type MappingScore, mappingFailures, scoreMapping } from './score.ts';
++
++const { all, heldOut, misses } = scoreMapping(mapWithPlan);
++const figures = (name: string, score: MappingScore) =>
++  `KIMP2b ${name}: right ${score.rightShare} % (${score.right} of ${score.withField}), ` +
++  `wrong ${score.wrongShare} % (${score.wrong}), ` +
++  `type ${score.typeShare} % (${score.typeRight} of ${score.tables})\n`;
++process.stdout.write(figures('all tables', all) + figures('held-out tables', heldOut));
++for (const miss of misses) process.stdout.write(`  ${miss}\n`);
++
++describe('the plans of the fixture tables', () => {
++  it('KIMP2b: all tables', () => {
++    expect(all.wrongShare).toBeLessThanOrEqual(LIMITS.wrong);
++    expect(all.rightShare).toBeGreaterThanOrEqual(LIMITS.right);
++    expect(all.typeShare).toBeGreaterThanOrEqual(LIMITS.type);
++    expect(mappingFailures(mapWithPlan)).toEqual([]);
++  });
++
++  it('KIMP2b: held-out tables', () => {
++    expect(heldOut.wrongShare).toBeLessThanOrEqual(LIMITS.wrong);
++    expect(heldOut.rightShare).toBeGreaterThanOrEqual(LIMITS.right);
++    expect(heldOut.typeShare).toBeGreaterThanOrEqual(LIMITS.type);
++    expect(mappingFailures(mapWithPlan)).toEqual([]);
++  });
++
++  it('O10: the plan of every table passes the schema and has no error', () => {
++    const tables = FIXTURES.map(toTable);
++    const together = proposePlan({
++      tables: tables.map((table, n) => ({
++        table: { ...table, name: `${n} ${table.name}` },
++        profiles: detectColumns(table),
++      })),
++      targets: TARGETS,
++      dictionary: loadDictionary(['en', 'sv']),
++      hints: { allowNewFields: true },
++    });
++    const named = tables.map((table, n) => ({ ...table, name: `${n} ${table.name}` }));
++    const answers = [
++      { plan: together.plan, tables: named },
++      ...tables.map((table) => ({ plan: proposeTable(table, TARGETS).plan, tables: [table] })),
++    ];
++    // Only counts: a message must not show a held-out table.
++    const refused = answers.filter(({ plan }) => !planSchema.safeParse(plan).success).length;
++    const wrong = answers.filter(({ plan, tables: from }) =>
++      planIssues(plan, { tables: from, targets: TARGETS }).some(({ level }) => level === 'error'),
++    ).length;
++    expect({ refused, wrong }).toEqual({ refused: 0, wrong: 0 });
++    expect(together.plan.objects.length).toBeGreaterThan(30);
++  });
++});
+diff --git a/packages/intake/test/map-with-plan.ts b/packages/intake/test/map-with-plan.ts
+new file mode 100644
+index 00000000..362c679b
+--- /dev/null
++++ b/packages/intake/test/map-with-plan.ts
+@@ -0,0 +1,37 @@
++// What `proposePlan` answers for one table, as the scorer of the fixtures reads it (KIMP2b).
++import {
++  detectColumns,
++  loadDictionary,
++  proposePlan,
++  type SourceTable,
++  type TargetType,
++} from '../src/index.ts';
++import type { Mapped } from './score.ts';
++
++const dictionary = loadDictionary(['en', 'sv']);
++const hints = {
++  defaultCountry: 'SE',
++  defaultCurrency: 'SEK',
++  zone: 'Europe/Stockholm',
++  allowNewFields: false,
++};
++
++export const proposeTable = (table: SourceTable, targets: TargetType[]) =>
++  proposePlan({
++    tables: [{ table, profiles: detectColumns(table) }],
++    targets,
++    dictionary,
++    hints,
++  });
++
++export function mapWithPlan(table: SourceTable, targets: TargetType[]): Mapped {
++  const [object] = proposeTable(table, targets).plan.objects;
++  const fields = new Map<string, string>(); // the field key by column
++  for (const { to, from } of object?.fields ?? []) {
++    if ('fieldKey' in to && 'column' in from) fields.set(from.column, to.fieldKey);
++  }
++  return {
++    typeKey: object !== undefined && 'typeKey' in object.target ? object.target.typeKey : null,
++    fields: table.columns.map((name) => fields.get(name) ?? null),
++  };
++}
+diff --git a/packages/intake/test/propose.test.ts b/packages/intake/test/propose.test.ts
+new file mode 100644
+index 00000000..78a26216
+--- /dev/null
++++ b/packages/intake/test/propose.test.ts
+@@ -0,0 +1,808 @@
++// `proposePlan`, rules O1 to O10: which plan the rules make of some tables, and what they leave
++// open. The figures of the whole (KIMP2b) are in kpi-mapping.test.ts.
++import { describe, expect, it } from 'vitest';
++import {
++  applyPlan,
++  type ColumnProfile,
++  detectColumns,
++  type IntakePlan,
++  loadDictionary,
++  type OpenItem,
++  type PlanField,
++  type ProposeHints,
++  planIssues,
++  planSchema,
++  proposePlan,
++  type SourceTable,
++  type TargetField,
++  type TargetType,
++  type Transform,
++} from '../src/index.ts';
++import { TARGETS } from './fixtures/targets.ts';
++
++const dictionary = loadDictionary(['en', 'sv']);
++const HINTS: ProposeHints = {
++  defaultCountry: 'SE',
++  defaultCurrency: 'SEK',
++  zone: 'Europe/Stockholm',
++};
++
++type Columns = Record<string, (string | null)[]>;
++
++/** A table from its columns; a short column is filled up with empty cells. */
++function table(name: string, columns: Columns): SourceTable {
++  const cells = Object.values(columns);
++  const length = Math.max(0, ...cells.map((column) => column.length));
++  return {
++    name,
++    columns: Object.keys(columns),
++    rows: Array.from({ length }, (_, r) => cells.map((column) => column[r] ?? null)),
++  };
++}
++
++function field(
++  key: string,
++  type: TargetField['type'],
++  extra: Partial<TargetField> = {},
++): TargetField {
++  return { key, labels: [], type, required: false, writable: true, indexed: false, ...extra };
++}
++const target = (key: string, fields: TargetField[]): TargetType => ({ key, labels: [], fields });
++
++/** The answer for some tables; every plan of this file is also held against O10. */
++function propose(
++  tables: SourceTable[],
++  targets: TargetType[],
++  hints: ProposeHints = HINTS,
++): { plan: IntakePlan; open: OpenItem[] } {
++  const input = tables.map((one) => ({ table: one, profiles: detectColumns(one) }));
++  const answer = proposePlan({ tables: input, targets, dictionary, hints });
++  expect(problems(answer.plan, tables, targets)).toEqual([]);
++  return answer;
++}
++
++function problems(plan: IntakePlan, tables: SourceTable[], targets: TargetType[]): unknown[] {
++  const read = planSchema.safeParse(plan);
++  if (!read.success) return read.error.issues;
++  expect(read.data).toEqual(plan);
++  return planIssues(plan, { tables, targets }).filter(({ level }) => level === 'error');
++}
++
++/** One column whose header is the key of a field of this type, and the answer for it. */
++function one(
++  type: TargetField['type'],
++  cells: (string | null)[],
++  { hints = HINTS, extra = {}, beside = {} as Columns } = {},
++): { transform: Transform | undefined; open: OpenItem[]; fields: PlanField[] } {
++  const { plan, open } = propose(
++    [table('things', { Gizmo: cells, ...beside })],
++    [target('thing', [field('gizmo', type, extra)])],
++    hints,
++  );
++  const fields = plan.objects[0]?.fields ?? [];
++  const found = fields.find(({ from }) => 'column' in from && from.column === 'Gizmo');
++  return { transform: found?.transform, open, fields };
++}
++
++const unmatched = (column: string, name = 'things'): OpenItem => ({
++  kind: 'column_unmatched',
++  table: name,
++  column,
++});
++const typesOf = ({ objects }: IntakePlan) =>
++  objects.map(({ target: to }) => ('typeKey' in to ? to.typeKey : null));
++const keysOf = (plan: IntakePlan, object = 0) =>
++  (plan.objects[object]?.fields ?? []).map(({ to }) => {
++    if ('fieldKey' in to) return to.fieldKey;
++    return 'newField' in to ? to.newField.key : to.system;
++  });
++
++/** `count` different texts. */
++const many = (count: number, text = (n: number) => `value ${n}`) =>
++  Array.from({ length: count }, (_, n) => text(n));
++
++describe('O1, the type', () => {
++  const english: Columns = {
++    Name: ['Anna Berg', 'Bo Ek', 'Cia Lund'],
++    Email: ['anna@example.com', 'bo@example.com', 'cia@example.com'],
++    Phone: ['+46 8 123 456 78', '+46 8 123 456 79', '+46 8 123 456 80'],
++    City: ['Lund', 'Umeå', 'Malmö'],
++  };
++  const swedish: Columns = {
++    Namn: english.Name ?? [],
++    'E-post': english.Email ?? [],
++    Telefon: english.Phone ?? [],
++    Ort: english.City ?? [],
++  };
++  const companies = ['Ek AB', 'Lund AB', 'Berg AB'];
++  const unknown = {
++    plan: { version: 1, objects: [] },
++    open: [{ kind: 'type_unknown', table: 'a' }],
++  };
++
++  it('O1: Name, Email, Phone and City are a question, never a list of organisations', () => {
++    expect(propose([table('a', english)], TARGETS)).toEqual(unknown);
++  });
++
++  it('O1: Namn, E-post, Telefon and Ort are a question', () => {
++    expect(propose([table('a', swedish)], TARGETS)).toEqual(unknown);
++  });
++
++  it('O1: Name, Company, Email, Phone and City are a question', () => {
++    expect(propose([table('a', { ...english, Company: companies })], TARGETS)).toEqual(unknown);
++  });
++
++  it('O1: Namn, Företag, E-post, Telefon and Ort are a question', () => {
++    expect(propose([table('a', { ...swedish, Företag: companies })], TARGETS)).toEqual(unknown);
++  });
++
++  it('O1: columns that only one type has settle it', () => {
++    const { Name: _, ...rest } = english;
++    const people = { 'First name': ['Anna', 'Bo'], 'Last name': ['Berg', 'Ek'], ...rest };
++    const firms = { ...english, Website: ['https://ek.se'], Employees: ['12', '7', '7'] };
++    const { plan } = propose([table('a', people), table('b', firms)], TARGETS);
++    expect(typesOf(plan)).toEqual(['person', 'organisation']);
++  });
++
++  it('O1: a table with nothing but a bare name has no type', () => {
++    expect(propose([table('a', { Name: companies })], TARGETS)).toEqual(unknown);
++    expect(propose([table('a', { Namn: companies })], TARGETS)).toEqual(unknown);
++  });
++
++  it('O1: the type must hold without the bare name, not without a name that says what it is', () => {
++    const targets = [target('job', [field('name', 'text', { concepts: ['record.name'] })])];
++    const typed = (header: string) =>
++      typesOf(propose([table('a', { [header]: companies })], targets).plan);
++    expect(typed('Name')).toEqual([]);
++    expect(typed('NAMN ')).toEqual([]);
++    expect(typed('Project name')).toEqual(['job']);
++    expect(typed('Affär')).toEqual(['job']);
++  });
++
++  it('O1: a score of exactly 0.5 is enough, one below is not', () => {
++    const targets = [target('job', [field('gizmo', 'text'), field('doodad', 'text')])];
++    const row = ['x'];
++    const half = table('a', { Gizmo: row, Other: row });
++    expect(typesOf(propose([half], targets).plan)).toEqual(['job']);
++    const less = table('a', { Gizmo: row, Other: row, Third: row });
++    expect(typesOf(propose([less], targets).plan)).toEqual([]);
++  });
++
++  it('O1: a margin of exactly 0.1 is enough, whatever the last bit of the scores', () => {
++    const ten = many(10, (n) => `word${String.fromCharCode(97 + n)}`);
++    const fields = (count: number) => ten.slice(0, count).map((key) => field(key, 'text'));
++    const cells = Object.fromEntries(ten.map((name) => [name, ['x']]));
++    for (let first = 5; first <= 10; first++) {
++      const ahead = [target('a', fields(first)), target('b', fields(first - 1))];
++      expect(typesOf(propose([table('t', cells)], ahead).plan)).toEqual(['a']);
++      const even = [target('a', fields(first)), target('b', fields(first))];
++      expect(typesOf(propose([table('t', cells)], even).plan)).toEqual([]);
++    }
++  });
++
++  it('O1: the second table of a name and every table after the fiftieth object are open', () => {
++    const targets = [target('job', [field('gizmo', 'text')])];
++    const names = [...many(3), 'value 1', ...many(60).slice(3)];
++    const { plan, open } = propose(
++      names.map((name) => table(name, { Gizmo: ['x'] })),
++      targets,
++    );
++    expect(plan.objects.map(({ source }) => source)).toEqual(many(50));
++    expect(open).toEqual(
++      ['value 1', ...many(60).slice(50)].map((name) => ({ kind: 'type_unknown', table: name })),
++    );
++  });
++});
++
++describe('O2, the transforms', () => {
++  it('O2: texts, addresses and pages', () => {
++    expect(one('text', ['a']).transform).toEqual({ kind: 'text' });
++    expect(one('longText', ['a\nb']).transform).toEqual({ kind: 'text' });
++    expect(one('email', ['a@example.com']).transform).toEqual({ kind: 'email' });
++    expect(one('url', ['https://example.com']).transform).toEqual({ kind: 'url' });
++    expect(one('text', ['a']).fields[0]?.onError).toBe('skip_value');
++  });
++
++  it('O2: a number takes the signs of the profile', () => {
++    const cells = ['1 250,50', '3 000,75'];
++    expect(one('number', cells).transform).toEqual({
++      kind: 'number',
++      decimal: ',',
++      thousands: ' ',
++    });
++  });
++
++  it('O2: a number whose decimal sign is open is a question', () => {
++    const { transform, open } = one('number', ['1,250', '3,500']);
++    expect(transform).toBeUndefined();
++    expect(open).toEqual([unmatched('Gizmo')]);
++  });
++
++  it('O2: a date takes the format, an instant the zone too', () => {
++    const cells = ['2024-05-31 14:30', '2024-06-01 09:00'];
++    expect(one('date', cells).transform).toEqual({ kind: 'date', format: 'yyyy-MM-dd HH:mm' });
++    expect(one('dateTime', cells).transform).toEqual({
++      kind: 'dateTime',
++      format: 'yyyy-MM-dd HH:mm',
++      zone: 'Europe/Stockholm',
++    });
++  });
++
++  it('O2: an instant without a valid zone is a question', () => {
++    for (const zone of [undefined, '', 'Europe/Nowhere']) {
++      const { transform, open } = one('dateTime', ['2024-05-31 14:30'], { hints: { zone } });
++      expect(transform).toBeUndefined();
++      expect(open).toEqual([unmatched('Gizmo')]);
++    }
++  });
++
++  it('O2: yes and no take the lists of the profile, a user the address', () => {
++    expect(one('boolean', ['Ja', 'Nej']).transform).toEqual({
++      kind: 'boolean',
++      trueValues: ['ja'],
++      falseValues: ['nej'],
++    });
++    expect(one('user', ['a@example.com']).transform).toEqual({ kind: 'user', by: 'email' });
++  });
++
++  it('O2: a telephone number takes a country the library knows', () => {
++    const cells = ['08-123 456 78', '08-123 456 79'];
++    expect(one('phone', cells).transform).toEqual({ kind: 'phone', defaultCountry: 'SE' });
++    for (const defaultCountry of [undefined, 'se', 'ZZ', 'Sweden']) {
++      const { transform, open } = one('phone', cells, { hints: { defaultCountry } });
++      expect(transform).toBeUndefined();
++      expect(open).toEqual([unmatched('Gizmo')]);
++    }
++  });
++
++  it('O2: without a country half the numbers without a code are too many, fewer are not', () => {
++    const abroad = ['+46 8 123 456 78', '0046 8 123 456 79'];
++    const half = one('phone', [...abroad, '08-123 456 80', '08-123 456 81'], { hints: {} });
++    expect(half.transform).toBeUndefined();
++    const fewer = one('phone', [...abroad, '08-123 456 80', null], { hints: {} });
++    expect(fewer.transform).toEqual({ kind: 'phone' });
++  });
++});
++
++describe('O3, the currency', () => {
++  const currency = (result: ReturnType<typeof one>) =>
++    result.transform?.kind === 'money' ? result.transform.currency : undefined;
++  const plain = ['100', '100', '250'];
++
++  it('O3: a column of ISO codes comes first and counts as used', () => {
++    const result = one('money', ['100 kr', '100 kr', '250 kr'], {
++      beside: { Valuta: ['SEK', 'eur', null] },
++    });
++    expect(currency(result)).toEqual({ column: 'Valuta' });
++    expect(result.open).toEqual([]);
++  });
++
++  it('O3: a mark that disagrees with the column is an issue of its row', () => {
++    const source = table('things', { Gizmo: ['€100', '€200'], Currency: ['EUR', 'SEK'] });
++    const { plan } = propose([source], [target('thing', [field('gizmo', 'money')])]);
++    const [object] = plan.objects;
++    if (object === undefined) throw new Error('no object');
++    const rows = source.rows.map((row) => applyPlan(object, source.columns, row));
++    expect(rows[0]?.values.gizmo).toEqual({ amount: 10_000, currency: 'EUR' });
++    expect(rows[1]?.issues.map(({ code }) => code)).toEqual(['unknown_currency']);
++  });
++
++  it('O3: then the ISO code of the profile, then the default', () => {
++    expect(currency(one('money', ['€100', '€250']))).toEqual({ fixed: 'EUR' });
++    expect(currency(one('money', plain))).toEqual({ fixed: 'SEK' });
++  });
++
++  it('O3: a sign must allow the default', () => {
++    expect(currency(one('money', ['100 kr', '250 kr']))).toEqual({ fixed: 'SEK' });
++    for (const cells of [
++      ['$100', '$250'],
++      ['¥100', '¥250'],
++    ]) {
++      const result = one('money', cells);
++      expect(result.transform).toBeUndefined();
++      expect(result.open).toEqual([unmatched('Gizmo')]);
++    }
++    const dollars = one('money', ['$100', '$250'], { hints: { defaultCurrency: 'CAD' } });
++    expect(currency(dollars)).toEqual({ fixed: 'CAD' });
++  });
++
++  it('O3: a mix of marks, no default and an invalid one are questions', () => {
++    expect(one('money', ['€100', '£250']).transform).toBeUndefined();
++    expect(one('money', plain, { hints: {} }).transform).toBeUndefined();
++    expect(one('money', plain, { hints: { defaultCurrency: 'KRONA' } }).transform).toBeUndefined();
++  });
++
++  it('O3: the default never overrules currency columns that cannot be used', () => {
++    const words = one('money', plain, { beside: { Valuta: ['Euro', 'kronor', 'Euro'] } });
++    expect(words.transform).toBeUndefined();
++    const two = one('money', plain, {
++      beside: { Valuta: ['SEK', 'SEK', 'EUR'], 'Currency code': ['EUR', 'EUR', 'EUR'] },
++    });
++    expect(two.transform).toBeUndefined();
++  });
++
++  it('O3: a currency column no amount uses stays open', () => {
++    const { open } = one('text', ['a', 'b'], { beside: { Valuta: ['SEK', 'EUR'] } });
++    expect(open).toEqual([unmatched('Valuta')]);
++  });
++});
++
++describe('O4, the choices', () => {
++  const options = [
++    { id: 'won', labels: ['Won', 'Vunnen'] },
++    { id: 'lost', labels: ['Lost', 'Förlorad'] },
++  ];
++
++  it('O4: a value is the option whose label it equals, else a new one', () => {
++    expect(one('choice', ['VUNNEN ', 'lost', 'Paused'], { extra: { options } }).transform).toEqual({
++      kind: 'choice',
++      map: {
++        VUNNEN: { optionId: 'won' },
++        lost: { optionId: 'lost' },
++        Paused: { newOption: 'Paused' },
++      },
++      other: 'new',
++    });
++  });
++
++  it('O4: values equal in lower case share the key of the first', () => {
++    const { transform } = one('choice', ['Paused', 'PAUSED', 'paused'], { extra: { options } });
++    expect(transform).toMatchObject({ map: { Paused: { newOption: 'Paused' } } });
++    expect(Object.keys((transform as { map: object }).map)).toEqual(['Paused']);
++  });
++
++  it('O4: a value only later rows have gets a key', () => {
++    const cells = [...many(1500, () => 'Won'), 'Paused', ...many(1500, () => 'Won')];
++    const { transform } = one('choice', cells, { extra: { options } });
++    expect(transform).toMatchObject({ map: { Paused: { newOption: 'Paused' } } });
++  });
++
++  it('O4: a label that two options share names neither', () => {
++    const twice = [
++      { id: 'a', labels: ['Open'] },
++      { id: 'b', labels: ['Open'] },
++    ];
++    const { transform } = one('choice', ['Open', 'open!'], { extra: { options: twice } });
++    expect(transform).toMatchObject({
++      map: { Open: { newOption: 'Open' }, 'open!': { newOption: 'open!' } },
++    });
++  });
++
++  it('O4: several choices are split by the separator of the profile', () => {
++    const cells = ['Won|Paused', 'Won', 'Paused', 'Won|Paused', 'Won', 'Won|Paused', 'Won'];
++    expect(one('multiChoice', cells, { extra: { options } }).transform).toEqual({
++      kind: 'multiChoice',
++      separator: '|',
++      map: { Won: { optionId: 'won' }, Paused: { newOption: 'Paused' } },
++      other: 'new',
++    });
++  });
++
++  it('O4: a column of single choices is split by a semicolon', () => {
++    const cells = many(10, (n) => (n % 2 ? 'Won' : 'Lost'));
++    expect(one('multiChoice', cells, { extra: { options } }).transform).toMatchObject({
++      separator: ';',
++    });
++  });
++
++  it('O4: over 2,000 values, or one over 200 characters, are a question', () => {
++    /** The answer when the sample saw only `Won`: the whole column decides. */
++    const answerFor = (cells: string[]) => {
++      const source = table('things', { Gizmo: cells });
++      const profiles = detectColumns(table('things', { Gizmo: many(20, () => 'Won') }));
++      return proposePlan({
++        tables: [{ table: source, profiles }],
++        targets: [target('thing', [field('gizmo', 'choice')])],
++        dictionary,
++      });
++    };
++    expect(answerFor(['Won', ...many(1999)]).open).toEqual([]);
++    expect(answerFor(['Won', ...many(2000)]).open).toEqual([unmatched('Gizmo')]);
++    expect(answerFor(['Won', 'x'.repeat(200)]).open).toEqual([]);
++    expect(answerFor(['Won', 'x'.repeat(201)]).open).toEqual([unmatched('Gizmo')]);
++  });
++});
++
++describe('O5, the source id', () => {
++  const targets = [target('thing', [field('gizmo', 'text'), field('doodad', 'text')])];
++  const ids = (cells: (string | null)[], more: Columns = {}) =>
++    propose([table('things', { ID: cells, Gizmo: ['x'], Doodad: ['y'], ...more })], targets);
++
++  it('O5: the one column of ids is the source id, matched by link, and is not open', () => {
++    const { plan, open } = ids(['A-1', 'A-2', null]);
++    expect(plan.objects[0]).toMatchObject({ sourceId: 'ID', match: { by: 'link' } });
++    expect(open).toEqual([]);
++  });
++
++  it('O5: a repeat outside the sample of 1,000 leaves it unset and open', () => {
++    const cells = many(5000, (n) => `A-${n}`);
++    expect(ids(cells).plan.objects[0]?.sourceId).toBe('ID');
++    // The sample takes the rows 0, 5, 10 and so on; 1 and 3 are not in it.
++    cells[3] = ` ${cells[1]} `;
++    const profile = detectColumns(table('things', { ID: cells }))[0];
++    expect(profile).toMatchObject({ kind: 'identifier', distinct: 1000 });
++    const { plan, open } = ids(cells);
++    expect(plan.objects[0]).not.toHaveProperty('sourceId');
++    expect(plan.objects[0]?.match).toEqual({ by: 'link' });
++    expect(open).toEqual([unmatched('ID')]);
++  });
++
++  it('O5: two columns of ids are two questions', () => {
++    const { plan, open } = ids(['A-1', 'A-2'], { 'External ID': ['X-1', 'X-2'] });
++    expect(plan.objects[0]).not.toHaveProperty('sourceId');
++    expect(open).toEqual([unmatched('ID'), unmatched('External ID')]);
++  });
++
++  it('O5: an identifier under another header is no source id', () => {
++    const source = table('things', { Gizmo: ['A-1', 'A-2'], Rack: ['R-1', 'R-2'] });
++    const { plan, open } = propose([source], targets);
++    expect(plan.objects[0]).not.toHaveProperty('sourceId');
++    expect(open).toEqual([unmatched('Rack')]);
++  });
++});
++
++describe('O6, the owner', () => {
++  const targets = [target('thing', [field('gizmo', 'text')])];
++  const addresses = ['a@example.com', 'a@example.com', 'b@example.com'];
++
++  it('O6: addresses under an owner header fill the owner of the record', () => {
++    for (const header of ['Owner', 'Ansvarig', 'Owner email']) {
++      const source = table('things', { Gizmo: ['x', 'y', 'z'], [header]: addresses });
++      const { plan, open } = propose([source], targets);
++      expect(plan.objects[0]?.fields[1]).toEqual({
++        to: { system: 'ownerId' },
++        from: { column: header },
++        transform: { kind: 'user', by: 'email' },
++        onError: 'skip_value',
++      });
++      expect(open).toEqual([]);
++    }
++  });
++
++  it('O6: one column only, and never one of names', () => {
++    const source = table('things', {
++      Gizmo: ['x', 'y', 'z'],
++      Doodad: ['x', 'y', 'z'],
++      'Sales rep': ['Anna', 'Bo', 'Cia'],
++      Owner: addresses,
++      'Owner email': addresses,
++    });
++    const both = [target('thing', [field('gizmo', 'text'), field('doodad', 'text')])];
++    const none = propose([source], both);
++    expect(none.plan.objects).toEqual([]); // two of five columns
++    const { plan, open } = propose(
++      [source],
++      [target('thing', [...(both[0]?.fields ?? []), field('sales_rep', 'text')])],
++    );
++    expect(keysOf(plan)).toEqual(['gizmo', 'doodad', 'sales_rep', 'ownerId']);
++    expect(open).toEqual([unmatched('Owner email')]);
++  });
++
++  it('O6: a column that a field took or contested is not the owner', () => {
++    const owner = field('owner', 'user', { concepts: ['record.owner'] });
++    const source = table('things', { Gizmo: ['x', 'y', 'z'], Owner: addresses });
++    const taken = propose([source], [target('thing', [field('gizmo', 'text'), owner])]);
++    expect(keysOf(taken.plan)).toEqual(['gizmo', 'owner']);
++    const two = table('things', { Gizmo: ['x', 'y', 'z'], Owner: addresses, Säljare: addresses });
++    const lost = propose([two], [target('thing', [field('gizmo', 'text'), owner])]);
++    expect(keysOf(lost.plan)).toEqual(['gizmo', 'owner']);
++    expect(lost.open).toEqual([unmatched('Säljare')]);
++  });
++});
++
++describe('O7, the references', () => {
++  const firm = target('firm', [
++    field('title', 'text'),
++    field('code', 'text'),
++    field('parent', 'reference', { referenceTo: 'firm' }),
++  ]);
++  const human = target('human', [
++    field('nick', 'text'),
++    field('works_at', 'reference', { referenceTo: 'firm' }),
++    field('boss', 'reference', { referenceTo: 'human' }),
++  ]);
++  const firms = (columns: Columns = {}) =>
++    table('firms', { ID: ['F-1', 'F-2', 'F-3'], Title: ['Ek', 'Lund', 'Berg'], ...columns });
++  const humans = (worksAt: string[]) =>
++    table('humans', { Nick: many(worksAt.length), 'Works at': worksAt });
++  const referenceOf = ({ plan }: { plan: IntakePlan }, source: string, key: string) =>
++    plan.objects
++      .find((object) => object.source === source)
++      ?.fields.find(({ to }) => 'fieldKey' in to && to.fieldKey === key)?.transform;
++  const unresolved = (column: string, name: string): OpenItem => ({
++    kind: 'reference_unresolved',
++    table: name,
++    column,
++  });
++
++  it('O7: values that are ids of the other table refer by its source id', () => {
++    const answer = propose([humans(['F-2', 'F-2', 'F-1']), firms()], [firm, human]);
++    expect(referenceOf(answer, 'humans', 'works_at')).toEqual({
++      kind: 'reference',
++      object: 'firms',
++      by: 'sourceId',
++    });
++    expect(answer.open).toEqual([]);
++  });
++
++  it('O7: else by the one column whose cells are all distinct and hold every value', () => {
++    const answer = propose([firms(), humans(['Lund', 'Ek', 'Lund'])], [firm, human]);
++    expect(referenceOf(answer, 'humans', 'works_at')).toEqual({
++      kind: 'reference',
++      object: 'firms',
++      by: { column: 'Title' },
++    });
++  });
++
++  it('O7: a missing value, a repeat in the other table and two such columns are questions', () => {
++    const cases: [SourceTable, string[]][] = [
++      [firms(), ['Lund', 'Ek', 'Nowhere']],
++      [firms({ Title: ['Ek', 'Lund', 'Lund'] }), ['Lund', 'Ek', 'Ek']],
++      [firms({ Code: ['Ek', 'Lund', 'Berg'] }), ['Lund', 'Ek', 'Ek']],
++    ];
++    for (const [there, values] of cases) {
++      const answer = propose([there, humans(values)], [firm, human]);
++      expect(referenceOf(answer, 'humans', 'works_at')).toBeUndefined();
++      expect(answer.open).toEqual([unresolved('Works at', 'humans')]);
++    }
++  });
++
++  it('O7: no table, or two tables that fit, are questions', () => {
++    const alone = propose([humans(['F-1', 'F-2', 'F-2'])], [firm, human]);
++    expect(alone.open).toEqual([unresolved('Works at', 'humans')]);
++    const copy = { ...firms(), name: 'more firms' };
++    const twice = propose([firms(), copy, humans(['F-1', 'F-2', 'F-2'])], [firm, human]);
++    expect(twice.open).toEqual([unresolved('Works at', 'humans')]);
++  });
++
++  it('O7: a table may point at itself, never through the column itself', () => {
++    const own = firms({ Parent: ['', 'F-1', 'F-2'] });
++    expect(referenceOf(propose([own], [firm]), 'firms', 'parent')).toEqual({
++      kind: 'reference',
++      object: 'firms',
++      by: 'sourceId',
++    });
++    const outside = propose([firms({ Parent: ['', 'X-1', 'X-2'] })], [firm]);
++    expect(outside.open).toEqual([unresolved('Parent', 'firms')]);
++  });
++
++  it('O7: a reference that closes a cycle is a question', () => {
++    const left = target('left', [
++      field('title', 'text'),
++      field('right', 'reference', { referenceTo: 'right' }),
++    ]);
++    const right = target('right', [
++      field('label', 'text'),
++      field('left', 'reference', { referenceTo: 'left' }),
++    ]);
++    const answer = propose(
++      [
++        table('lefts', { ID: ['L-1', 'L-2'], Title: ['a', 'b'], Right: ['R-1', 'R-2'] }),
++        table('rights', { ID: ['R-1', 'R-2'], Label: ['c', 'd'], Left: ['L-1', 'L-2'] }),
++      ],
++      [left, right],
++    );
++    expect(referenceOf(answer, 'lefts', 'right')).toBeDefined();
++    expect(answer.open).toEqual([unresolved('Left', 'rights')]);
++  });
++});
++
++describe('O8, the new fields', () => {
++  const targets = [target('thing', [field('gizmo', 'text'), field('shoe_size', 'number')])];
++  const hints = { ...HINTS, allowNewFields: true };
++  /** The new fields of a table; exact headers of enough fields keep the type clear. */
++  const added = (columns: Columns, allow: ProposeHints = hints) => {
++    const count = Object.keys(columns).length;
++    const known = many(count, (n) => `known ${n}`);
++    const wide = target('thing', [
++      ...(targets[0]?.fields ?? []),
++      ...known.map((key) => field(key, 'text')),
++    ]);
++    const cells = Object.fromEntries(known.map((name) => [name, ['x', 'y']]));
++    const { plan, open } = propose([table('things', { ...cells, ...columns })], [wide], allow);
++    const fields = plan.objects[0]?.fields ?? [];
++    return { open, fields: fields.flatMap(({ to }) => ('newField' in to ? [to.newField] : [])) };
++  };
++
++  it('O8: a column without a field becomes one of its kind, an identifier a text', () => {
++    const { fields, open } = added({
++      ' Favourite Colour ': ['red', 'blue'],
++      Fax: ['+46 8 123 456 78', '+46 8 123 456 79'],
++      Rack: ['R-1', 'R-2'],
++    });
++    expect(fields).toEqual([
++      { key: 'favourite_colour', type: 'text', label: 'Favourite Colour' },
++      { key: 'fax', type: 'phone', label: 'Fax' },
++      { key: 'rack', type: 'text', label: 'Rack' },
++    ]);
++    expect(open).toEqual([]);
++  });
++
++  it('O8: without allowNewFields the columns are open', () => {
++    const { fields, open } = added({ Rack: ['R-1', 'R-2'] }, HINTS);
++    expect(fields).toEqual([]);
++    expect(open).toEqual([unmatched('Rack')]);
++  });
++
++  it('O8: keys are Latin, start with a letter, and are free', () => {
++    const { fields } = added({
++      'Shoe size': ['a b', 'c d'],
++      'Över-ålder': ['a', 'b'],
++      '2nd rack': ['a', 'b'],
++      年齢: ['a', 'b'],
++      'over alder': ['a', 'b'],
++      '#': ['a', 'b'],
++      [`x${'y'.repeat(250)}`]: ['a', 'b'],
++      [`x${'y'.repeat(251)}`]: ['a', 'b'],
++    });
++    // `Shoe size` names a field that cannot take texts: it is contested and stays open.
++    expect(fields.map(({ key }) => key)).toEqual([
++      'over_alder',
++      'nd_rack',
++      'field_12',
++      'over_alder_2',
++      'field_14',
++      `x${'y'.repeat(39)}`,
++      `x${'y'.repeat(37)}_2`,
++    ]);
++    expect(fields.at(-1)?.label).toHaveLength(200);
++  });
++
++  it('O8: a placeholder, a contested column and one that lacks something stay open', () => {
++    const { fields, open } = added({
++      column_7: ['a', 'b'],
++      'Shoe size': ['a', 'b'],
++      Fee: ['€10', '£12'],
++      Empty: [null, null],
++    });
++    expect(fields).toEqual([]);
++    expect(open).toEqual([unmatched('column_7'), unmatched('Shoe size'), unmatched('Fee')]);
++  });
++
++  it('O8: the source id and a currency that is used become no field', () => {
++    const { fields, open } = added({
++      Valuta: ['SEK', 'EUR'],
++      ID: ['A-1', 'A-2'],
++      Fee: ['10', '10'],
++      Bonus: ['10 kr', '12 kr'],
++    });
++    expect(fields.map(({ key, type }) => [key, type])).toEqual([
++      ['fee', 'number'],
++      ['bonus', 'money'],
++    ]);
++    expect(open).toEqual([]);
++  });
++
++  it('O8: tables of one type share a new field, unless its kind differs', () => {
++    const rack = (name: string, cells: string[]) => table(name, { Gizmo: ['x', 'y'], Rack: cells });
++    const { plan } = propose(
++      [rack('a', ['x', 'y']), rack('b', ['z', 'w']), rack('c', ['2024-05-31', '2024-06-30'])],
++      targets,
++      hints,
++    );
++    expect([0, 1, 2].map((object) => keysOf(plan, object)[1])).toEqual(['rack', 'rack', 'rack_2']);
++  });
++});
++
++describe('O9, what is open', () => {
++  it('O9: in table order, then column order, empty columns never', () => {
++    const targets = [target('thing', [field('gizmo', 'text'), field('day', 'date')])];
++    const { open } = propose(
++      [
++        table('b', { Rack: ['q', 'r'], Day: ['05/06/2024', '07/08/2024'], Gizmo: ['x', 'y'] }),
++        table('a', { Rack: ['q', 'r'], Shelf: ['s', 't'] }),
++        table('c', { Gizmo: ['x', 'y'], Zone: ['q', 'r'], Nothing: [null, ' '] }),
++      ],
++      targets,
++    );
++    expect(open).toEqual([
++      unmatched('Rack', 'b'),
++      { kind: 'date_order', table: 'b', column: 'Day' },
++      { kind: 'type_unknown', table: 'a' },
++      unmatched('Zone', 'c'),
++    ]);
++  });
++
++  it('O9: a date with two readings is mapped with the first and listed', () => {
++    const { transform, open } = one('date', ['05/06/2024', '07/08/2024']);
++    expect(transform).toEqual({ kind: 'date', format: 'dd/MM/yyyy' });
++    expect(open).toEqual([{ kind: 'date_order', table: 'things', column: 'Gizmo' }]);
++  });
++
++  it('O9: a clear date, and a text of dates, ask nothing', () => {
++    expect(one('date', ['31/05/2024', '07/08/2024']).open).toEqual([]);
++    expect(one('text', ['05/06/2024', '07/08/2024']).open).toEqual([]);
++  });
++});
++
++describe('O10, always valid', () => {
++  const text = (key: string) => field(key, 'text');
++
++  it('O10: a table of 250 columns fills the first 200', () => {
++    const names = many(250, (n) => `known ${n}`);
++    const source = table('wide', Object.fromEntries(names.map((name) => [name, ['x']])));
++    const { plan, open } = propose([source], [target('thing', names.map(text))]);
++    expect(keysOf(plan)).toEqual(names.slice(0, 200));
++    expect(open).toEqual(names.slice(200).map((name) => unmatched(name, 'wide')));
++  });
++
++  it('O10: a plan that is too large loses its largest maps first', () => {
++    const cells = (length: number, count: number) =>
++      many(2000, (n) => `${n % count} ${'x'.repeat(length)}`);
++    const columns: Columns = { Small: cells(20, 2000), Large: cells(150, 2000), Rest: ['x'] };
++    const source = table('things', columns);
++    const profiles = detectColumns(source).map(
++      (profile): ColumnProfile => ({ ...profile, kind: 'choice' }),
++    );
++    const targets = [
++      target('thing', [field('small', 'choice'), field('large', 'choice'), field('rest', 'text')]),
++    ];
++    const { plan, open } = proposePlan({
++      tables: [{ table: source, profiles }],
++      targets,
++      dictionary,
++    });
++    expect(problems(plan, [source], targets)).toEqual([]);
++    expect(keysOf(plan)).toEqual(['small', 'rest']);
++    expect(open).toEqual([unmatched('Large')]);
++  });
++
++  it('O10: then its last fields, and only as many as needed', () => {
++    const names = many(200, (n) => `${n} ${'n'.repeat(3000)}`);
++    const source = table('things', Object.fromEntries(names.map((name) => [name, ['x']])));
++    const { plan, open } = propose([source], [target('thing', names.map(text))]);
++    const kept = keysOf(plan).length;
++    expect(kept).toBeGreaterThan(70);
++    expect(kept).toBeLessThan(100);
++    expect(keysOf(plan)).toEqual(names.slice(0, kept));
++    expect(open).toHaveLength(200 - kept);
++    const more = structuredClone(plan);
++    const last = more.objects[0]?.fields.at(-1);
++    if (last !== undefined) more.objects[0]?.fields.push(last);
++    expect(planSchema.safeParse(more).success).toBe(false);
++  });
++
++  it('O10: a table whose name alone is too long has no object', () => {
++    const source = table('n'.repeat(600_000), { Gizmo: ['x'] });
++    const { plan, open } = propose([source], [target('thing', [text('gizmo')])]);
++    expect(plan.objects).toEqual([]);
++    expect(open).toEqual([{ kind: 'type_unknown', table: source.name }]);
++  });
++
++  it('O10: names of the prototype, repeated keys and odd tables make a valid plan', () => {
++    const names = ['constructor', '__proto__', 'toString', 'ownerId'];
++    const fields = [...names, ...names].map((key) => field(key, 'choice'));
++    const cells = ['__proto__', 'constructor', 'x'];
++    const twice = [target('thing', fields), target('thing', [text('x')]), target('', fields)];
++    for (const blank of ['', ' ']) {
++      const source: SourceTable = {
++        name: '__proto__',
++        columns: [...names, 'toString', blank],
++        rows: cells.map((cell) => many(6, () => cell)),
++      };
++      const { plan } = propose([source, table('', { x: ['y'] })], twice, {
++        ...HINTS,
++        allowNewFields: true,
++      });
++      expect(keysOf(plan)).toEqual(['constructor', '__proto__', 'ownerId']);
++    }
++    expect(propose([], []).plan.objects).toEqual([]);
++    expect(propose([table('none', {})], twice).open).toHaveLength(1);
++  });
++
++  it('O10: invalid hints count as absent and the input is not changed', () => {
++    const source = table('things', { Gizmo: ['10', '10'], Rack: ['a', 'b'] });
++    const input = {
++      tables: [{ table: source, profiles: detectColumns(source) }],
++      targets: [target('thing', [field('gizmo', 'money')])],
++      dictionary,
++      hints: { defaultCountry: 'xx', defaultCurrency: 'xx', zone: 'xx' },
++    };
++    const before = structuredClone(input);
++    const wrong = proposePlan(input);
++    expect(input).toEqual(before);
++    const { hints: _, ...rest } = input;
++    expect(wrong).toEqual(proposePlan(rest));
++    expect(wrong.open).toEqual([unmatched('Gizmo'), unmatched('Rack')]);
++  });
++});

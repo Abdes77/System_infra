@@ -43,6 +43,13 @@ column goes where. A plan with an error is refused whole, with every error named
 - The rules alone leave about half of the columns open and one table in three without a type on tables nobody had seen
   (measured by TIMPK). Open columns and tables without a type are the ordinary case: the answers say clearly what is
   open, and the tests use such tables, not only clean ones.
+- **TIMPK as merged (chain session, 23 December 2026)**: a known kind fills a field only when the column has no header; a named, unknown header
+  comes back `column_unmatched`. A two-digit birthday year and a number column with an unproven thousands or decimal sign come back open.
+  `applyPlan` reads a plan as fixed after its first call: change a copy, never the plan itself.
+- The `path` of a `planSchema` (zod) error still holds the text of a cell: never log it, audit it or put it in an event, and test that.
+  `planIssues` names an entry of a choice map by its number.
+- A small list with only Name, Status and Amount is taken for sales with nothing open. So `plan.get` shows the type of **every** table
+  plainly, also when nothing is open; a test uses such a table.
 **First case 3**, in `intake-cases/plan.ts`: for a role with a hidden field and a read-only one, a plan naming the hidden field
 gets the very body that a made-up key in its place gets (the key aside); a read-only one is `field_not_writable`; neither the
 hidden field nor a type the role may neither create nor update shows in `targets`, in `issues` or in `needs`.
