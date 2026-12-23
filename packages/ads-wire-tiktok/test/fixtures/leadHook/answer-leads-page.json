@@ -1,0 +1,16 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1806817494948930",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The sample of the page about leads names no account: the lead is found by its form."
+  },
+  "bodyText": "{\"request_id\":7500000000000000001,\"object\":1,\"entry\":[{\"id\":7300000000000000001,\"page_id\":7200000000000000001,\"page_name\":\"hello_world\",\"campaign_id\":7100000000000000001,\"campaign_name\":\"made-up campaign\",\"adgroup_id\":7100000000000000002,\"adgroup_name\":\"made-up ad group\",\"ad_id\":7100000000000000003,\"ad_name\":\"made-up ad\",\"create_time\":1614239152,\"changes\":[{\"field\":\"phone_number\",\"value\":\"15088888888\"},{\"field\":\"email\",\"value\":\"test_email_address@mail.com\"},{\"field\":\"name\",\"value\":\"Jane Doe\"}]}],\"time\":1614334356}",
+  "value": [
+    {
+      "routeKind": "form",
+      "routeId": "7200000000000000001",
+      "leadIds": ["7300000000000000001"]
+    }
+  ]
+}

@@ -56,7 +56,10 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   20 December 2026 holds: cost), tags `["autobuild", "final-build", "chain-d"]`.
 - **Check-in.** A scheduled task fires into the chain session every hour, at minute 17
   (`trig_01CAPWsVxz7S9ezmAHGCC3Nn`). On a check-in:
-  `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
+  `git fetch origin`; first the four commands of section 8 of
+  `autobuild/COORDINATION.md` (when this chain is not on the board yet: `git merge origin/main`
+  and its section "Joining" before them); then
+  read each running track (its branch head, `autobuild/state.json`, its
   session). A track with no commit for three hours, or idle with a failed last turn, gets one
   message asking it to continue; a dead one is replaced by a new session on the same branch
   with the takeover line of `autobuild/CHAIN.md`. Then "Ready" and "Start".

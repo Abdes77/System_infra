@@ -80,7 +80,10 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
 
 - **Check-in.** A scheduled task fires into the chain session every hour, at minute 25
   (`trig_01DczM2QaYRAv4Mcvy4o1aCU`). On a check-in:
-  `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
+  `git fetch origin`; first the four commands of section 8 of
+  `autobuild/COORDINATION.md` (when this chain is not on the board yet: `git merge origin/main`
+  and its section "Joining" before them); then
+  read each running track (its branch head, `autobuild/state.json`, its
   session with `list_sessions` and `get_session`). A track with no commit for three hours, or
   idle with a failed last turn, gets one message asking it to continue from `autobuild/CHAIN.md`
   and this file. If its session is dead, start a new session on the same branch with the same
