@@ -73,3 +73,18 @@ Check that the end-to-end case uses the real procedures, turn and job and assert
 each seam repair has its case and changes no step's behaviour silently; that the architecture section says what the code
 holds; that `Plan changes needed:` is complete. A duplicate of existing code (a second fake, helper, flow) is a MUST finding:
 replace it with the existing code.
+
+## Handovers with a live booking (decided by the orchestrator after the review of TSCH2S05b)
+
+Three cases leave a lead with a live meeting that nobody tells them of: the cancel after a refused reply fails and the retried run
+takes the booking for an earlier one; the schedule is unbound at that moment; a turn dies after `book_meeting` and its last attempt
+hands over. The turn's own memory cannot cover them, so do not add more of it. The rule: **when an AI turn ends in a handover (guard
+refusal, failure on the last attempt, any other), what is live is read fresh** through the callers module for this lead (its live
+future AI bookings), after the cancel of a booking made in that turn.
+- If one is live, the text that handover already sends to the customer names its time, from the catalog. A handover that sends the
+  customer nothing puts it into what it already shows the members (the system note or the notice), never into a new message.
+- If reading it fails, the handover still happens and says nothing about a meeting.
+- A booking that is live is never called cancelled, and one without a time is not named by a time.
+- Cases through `runReply`: a cancel that fails once and a second refused reply; a model error after `book_meeting` until the last
+  attempt; an unbound schedule; no booking (texts exactly as today); a draft turn. A `TSCH2S06b:` line in `docs/DECISIONS.md`.
+- You may change `inbox/ai/reply/{generate,job,commit}.ts` and `inbox/locales/en.json` for this. TINB3's tests pass unchanged.

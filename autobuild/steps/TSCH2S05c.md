@@ -80,3 +80,7 @@ the model to write out its reasoning, keeps customer text as data, and matches t
 and cancelling); that the version rule is deterministic and bounded; that the reply-job case runs the real job. A duplicate
 of existing code (a second prompt builder or version scheme beside TINB3's) is a MUST finding: replace it with the existing
 code. Do not read `autobuild/reports/TSCH2S05c.md` before you have formed your own findings. Write only your review report.
+
+## Out of scope, added after the review of TSCH2S05b
+
+- What a handover says about a live booking (TSCH2S06b). Do not change `reply/job.ts` or `reply/commit.ts`.
