@@ -6,8 +6,8 @@ A lead's mapped fields hold the latest assessment, written once per assessment, 
 member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11; design D3, D15):
 
 - `packages/server/src/inbox/leads/write.ts` (from the source's `packages/leads/src/store/lead-store.ts`;
-  header names the source): `writeAssessment(db, records, binding, leadId, assessment)`, through
-  the inbox's system store (`inboxRecords`, the bound lead type only):
+  header names the source): `writeAssessment(db, records, binding, leadId, assessment, {
+  contactFacts })`, through the inbox's system store (`inboxRecords`, the bound lead type only):
   1. The lead is read through the store. A lead whose status is a `closed` value of the binding
      (won, lost) or its `merged` value is not changed at all.
   2. Member values: a field is written only when it equals what the inbox last wrote
@@ -21,6 +21,9 @@ member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11;
      and base version are reused (a retry writes once). The spec's "commandId made from the lead
      and `assessed_seq`" is met by one stored command id per (lead, seq): CLAUDE.md forbids
      hand-built ids (one `- TINB4S07a:` line in `docs/DECISIONS.md`).
+     A contact value (`name`, `email`, `phone`) that only a website visitor gave is never among the
+     values of a lead that is not theirs alone: `writeAssessment` takes `contactFacts: boolean` (from
+     TINB4S07b, which knows the conversation) and leaves the three out when it is false.
   4. `store.update(type, leadId, { expectedVersion: pending_base_version, values: pending_values,
      commandId })`. On `ConflictError`: if the command already landed (the store answers a repeated
      `commandId` as records.md §6.14 says; `commandIdOf` of `@erp/records` tells which save wrote a
@@ -46,7 +49,7 @@ member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11;
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.68, KINB11; `docs/design/part-36.md` D3, D15, 13 L7
 - `packages/server/src/inbox/leads/{binding,contract,merge}.ts`, `leads/assess/{assess,merge}.ts`
-- `packages/server/src/inbox/records.ts`, `inbox/sweep.ts`; `packages/records/src/contract.ts` lines 450-515, 560-660 (`UpdateInput`, `history`, `ConflictError`); `docs/contracts/records.md` §6.9, §6.14
+- `packages/server/src/inbox/records.ts`, `inbox/sweep.ts`, `inbox/ingest.ts` (`updateLead` and its rule for website visitors); `packages/records/src/contract.ts` lines 450-515, 560-660 (`UpdateInput`, `history`, `ConflictError`); `docs/contracts/records.md` §6.9, §6.14
 - Source: `packages/leads/src/store/lead-store.ts`, `store.db.test.ts`
 
 ## Owns
@@ -89,7 +92,9 @@ member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11;
   merged leads are untouched; a crash between the record write and step 5, then a run, writes the
   record once (one history entry) and confirms the row; a member edit between that crash and the
   retry is kept (the retry's `expectedVersion` fails, the write is recomputed); an ingest updating
-  `last_message_*` between steps 1 and 4 does not lose the assessment; the sweeper queues a stale write
+  `last_message_*` between steps 1 and 4 does not lose the assessment; without
+  `contactFacts` name, email and phone stay as they are and the other fields are written; the sweeper
+  queues a stale write
 - the new test file takes at most 20 s inside verify
 - `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts` passes (KINB11; run it in
   the background, about 2 to 5 minutes; the gate runs it too) with this fixed fixture: 100

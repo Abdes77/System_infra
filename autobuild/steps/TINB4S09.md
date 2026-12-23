@@ -23,18 +23,23 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
   7. `inbox.leads.assess` of A with events naming B's conversation or lead or C's tenant reads,
      sends to a model and writes nothing of B or C;
   8. `inbox.leads.merge` of A with B's suggestion id or C's tenant id writes nothing of B or C;
-  9. a key a widget visitor typed (an unverified channel key) never merges two leads by itself:
-     it gives an `unverified_channel_key` suggestion that waits for a member.
+  9. a key a website visitor typed (an unverified channel key) never merges two leads by itself, in
+     either order of the two: it gives an `unverified_channel_key` suggestion that waits for a member
+     (the visitor through the public widget routes, as `TINB2 attack 17` of the same file);
+  10. a visitor types V's address and writes other details, a STOP and what a not-a-fit would write: V's
+     record, facts, keys, score and status are unchanged after every job ran, and nothing of V reaches
+     the visitor (their turn's prompt, their own message list);
+  11. a member's merge joins for the AI only the people of its two sides: a visitor beside one of them
+     still gets nothing of either, and an automatic merge confirms nobody.
   Add cases where you find more; never loosen an existing one.
 - `packages/permissions/test/matrix/part-36.test.ts` and `part-36-oracle.ts`: the qualification
   fields of `lead` (TINB4S01) are, for each CRM role, neither hidden nor read-only beyond the lead's
   own rights (the oracle says so in its header, as TINB3S09 did for `ai_state`), counted by K2.
 - Repair what the cases find, each repair with the case that failed first. A defect you rate medium
-  or higher goes to `docs/security/findings.json` under an id of this track, `F-3630` first (common
-  file section 2: the check takes digits only; main's own list ends at `F-37` today; the title
-  starts with `F-TINB4-1: `), `"step": "TINB4S09"` with `closedBy` naming the test file that
+  or higher goes to `docs/security/findings.json` under an id of this track, `F-TINB4-1` first (common
+  file section 2), `"step": "TINB4S09"` with `closedBy` naming the test file that
   contains the id when repaired, else `"step": "open"` with a reason that cites its
-  `docs/HUMAN_TODO.md` item `9.<number of the finding>` and `node tools/checks/findings.mjs --report
+  `docs/HUMAN_TODO.md` item (`9.3630` first, digits only) and `node tools/checks/findings.mjs --report
   --write` (`docs/HOWTO.md` "Close a security finding"); `docs/security/findings.lock.json` the same.
 - Problems outside this track, flaky tests outside it and timings near a limit go into your report
   under `FINDINGS:` (one line each, `F-TINB4-S09-<n>`: where, what); the orchestrator copies them into
@@ -44,15 +49,15 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
 
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.70; `docs/design/part-36.md` 6, 13 L7
-- `packages/server/test/isolation/inbox.test.ts` lines 1-60, 1228-1300 and 1456-1520 (the TINB3 attack pattern)
+- `packages/server/test/isolation/inbox.test.ts` lines 1-60, 2430-2720 (`TINB2 attack 17` and the TINB3 attack pattern); `packages/server/test/inbox/widget/http-support.ts`
 - `packages/permissions/test/matrix/part-36.test.ts`, `part-36-oracle.ts`
-- `packages/server/src/inbox/leads/**`, `packages/server/src/inbox/leads-resolve.ts`, the lead procedures in `packages/server/src/procedures/inbox.ts`
+- `packages/server/src/inbox/leads/**`, `packages/server/src/inbox/leads-resolve.ts`, `packages/server/src/inbox/lead-scope.ts`, the lead procedures in `packages/server/src/procedures/inbox.ts`
 - `docs/HOWTO.md` "Close a security finding"; `node tools/checks/findings.mjs` header (lines 1-40)
 
 ## Owns
 
 - `packages/server/test/isolation/inbox.test.ts` (added cases), `packages/permissions/test/matrix/part-36*.ts`
-- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration `3632_…` for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
+- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration `3633_…` for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
 - `docs/security/findings.json`, `findings.lock.json`, `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`), `docs/HUMAN_TODO.md` (one item per open finding), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
@@ -71,8 +76,8 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
 ## Done when
 
 - a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line)
-- in that run the attack cases, `part-36.test.ts` and every test of the track pass; the report gives the growth of `isolation/inbox.test.ts` and `part-36.test.ts`, read from `.tmp/tinb4-verify-TINB4S09.json`, against the seconds in `autobuild/reports/TINB4S01.md` (at most 20 s together)
-- `test $(grep -oE "it\(.TINB4 attack [0-9]+:" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 9` succeeds (distinct case titles)
+- in that run the attack cases, `part-36.test.ts` and every test of the track pass; the report gives the growth of `isolation/inbox.test.ts` and `part-36.test.ts`, read from `.tmp/tinb4-verify-TINB4S09.json`, against the seconds after TINB2 was merged (30.3 s and 4.2 s, `autobuild/reports/TINB4mergeTINB2.md`; at most 20 s more together)
+- `test $(grep -oE "it\(.TINB4 attack [0-9]+:" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 11` succeeds (distinct case titles)
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass (run them in the background)
 - `node tools/checks/findings.mjs --closed TINB4S09`, `--schema` and `--report` exit 0
 - the report names, per attack case, the line of code it guards, and holds `FINDINGS:` (or "none")
@@ -98,13 +103,15 @@ seams between steps, from `git diff origin/main --stat`:
 3. The reply commit (`inbox/ai/reply/commit.ts`): the queue lines of S07b run inside the reply's
    own change and never for another tenant's lead; TINB3's guarantees unchanged.
 4. Conversation keys written by S07b (`recordConversationKeys`) and read by S03 (`resolveLead`,
-   `ensureLead`): never proof, never copied into a lead's fields, never a `shared_channel_key`.
+   `ensureLead`) and `lead-scope.ts`: never proof, never copied into a lead's fields, never a
+   `shared_channel_key`, never a step of a scope. And the scope itself (`TINB4-common.md` section 5):
+   what S04 widened, what S06 and S07b leave out, one source of truth for a proven key.
 5. The lead binding (S02) and the rules (S05): the binding can point only at the inbox's lead
    type; budgets in integer minor units; no fact without a quote counts.
 6. Duplicates of main's code (a MUST): a second binding resolver, settings registry, model
    client, tool loop, quote check, money parser, ZIP or text helper, US state list, daily counter; each "reuse
    existing … instead of port" line in `docs/DECISIONS.md` true of the code.
-Spot-check: for attack cases 1, 2, 5, 6 and 9, revert the guarding line, see the case fail,
+Spot-check: for attack cases 1, 2, 5, 6, 9, 10 and 11, revert the guarding line, see the case fail,
 restore it (name the line). Repair each defect with a failing-first test; record findings as above
 (`"step": "TINB4S09"` when repaired). Your report lists the six points with what you checked.
 

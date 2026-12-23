@@ -9,8 +9,21 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
   - `startMerge(tx, { suggestionId?, keepId, mergeId, decidedBy })` (in the caller's change): takes
     the pair's suggestion (or writes one with reason `member` when a member merges a pair without
     one), sets `state = 'merging'`, `keep_lead_id`, `decided_by` (null when automatic),
-    `decided_at`, `merge_cursor = '{}'`, queues `job.inbox.leads.merge { suggestionId }`. Refuses a
-    pair of one lead, a lead already merged, a pair already `merging` with the other keep.
+    `decided_at`, `merge_cursor = '{}'`, writes who the member confirmed (next point), queues
+    `job.inbox.leads.merge { suggestionId }`. Refuses a pair of one lead, a lead already merged, a pair already `merging` with the other keep.
+  - who the member confirmed (`TINB4-common.md` section 5, 4): tenant migration
+    `3632_inbox_identity_confirmations.sql` (additive): `tenant.inbox_identity_confirmations
+    (tenant_id, suggestion_id, identity_id, from_lead_id, confirmed_by, confirmed_at)`, key
+    `(tenant_id, suggestion_id, identity_id)`, an index on `(tenant_id, identity_id)`, protected, no
+    foreign key. When a member decides (`decidedBy` set; never for an automatic merge) `startMerge`
+    writes one row for each identity that is the person of its side at that moment, on both sides: all
+    proven identities of the lead (`provenIdentitySql`); on a lead without one its visitor when they are
+    alone on it; else nobody. So a visitor who sat beside a proven person is confirmed by nothing. A
+    merge that goes back to `open` deletes its rows in the same change.
+    `lead-scope.ts` reads them: in `SCOPE_IDENTITIES_SQL` a second step joins two identities of the
+    same lead that have a row of the same suggestion, beside the step over equal proven keys (and as
+    it, transitive). Nothing else widens: `leadPeople` stays as it is, so a confirmed visitor's chat
+    still writes nothing to a proven person's record by itself.
   - `mergeLeads(db, actor, keepId, mergeId)` (the spec's signature; the job passes the system
     actor): runs or resumes the steps named in `merge_cursor`, each its own transaction or record
     write, the cursor advanced in the transaction that finishes a step:
@@ -28,7 +41,10 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
        pending value ever moves to the kept lead (it is assessed again afresh, TINB4S07b);
     5. unread state: the merged lead's `inbox_lead_state` summed into the kept one, merged row 0;
     6. the kept lead's empty fields (bound fields of `INBOX_FIELD_KEYS.lead` and of the lead binding)
-       filled from the merged lead, `channels` the union, latest message fields from the newer;
+       filled from the merged lead, `channels` the union, latest message fields from the newer (an
+       email or phone that is only a visitor's typed key fills nothing, and does not stay beside a
+       proven one of the other side, unless the member confirmed that visitor; a value no typed key
+       gave, so a member's, always stays);
        then the merged lead's status the binding's `merged` value and `merged_into` the kept lead;
        each a store update with its cursor `commandId`;
     7. re-check under the same locks: no identity, key, conversation or lead state still points at
@@ -37,8 +53,9 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
        one, or is `dismissed` when that would pair a lead with itself or repeat a pair and reason.
     No record is deleted; every statement names the run's tenant.
 - The ingest follows a merge: after step 2 of `ingest.ts`, the steps that use the lead id (the
-  conversation record's `lead`, `finish`'s lead state and event) read the identity's current
-  `lead_id` again, so a merge between them lands on the kept lead. The automatic merge is queued
+  lead and conversation records, `leadPeople` and `updateLead`, `finish`'s lead state and event) read the
+  identity's current `lead_id` again, so a merge between them lands on the kept lead: in statements
+  that run anyway, no transaction of its own (`TINB4-common.md` section 6, KINB1). The automatic merge is queued
   from the ingest's last commit (`finish`, with the `shared_channel_key` ids TINB4S03 carries),
   with `runAt` 30 s later, never from step 2.
 - `packages/server/src/inbox/leads/jobs.ts` (new): `registerLeadJobs()`, called from
@@ -62,21 +79,24 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
 
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.66, KINB14; `docs/design/part-36.md` D3, 13 L5, L7
-- `packages/server/src/inbox/{records,leads,sweep,jobs,ingest}.ts` (ingest: lines 360-600)
-- `packages/server/src/inbox/leads/{match,binding}.ts`, `inbox/leads-resolve.ts` (`leadLockKeys`)
+- `packages/server/src/inbox/{records,leads,sweep,jobs,ingest,lead-scope}.ts` (ingest: `ingestOnce`, `assignIds`, `finish`, `ensureLead`, `ensureConversation`)
+- `packages/server/src/inbox/leads/{match,binding}.ts`, `inbox/leads-resolve.ts` (`leadLockKeys`, `provenIdentitySql`)
+- `packages/server/test/inbox/ai/lead-scope.test.ts` (how a visitor, a turn and a scope are tested)
 - `docs/HOWTO.md` "Add a job"; `packages/server/test/isolation-jobs/README.md`, `inbox.ts`; `packages/server/test/inbox/leads-kpi.test.ts` (seeding)
 
 ## Owns
 
 - `packages/server/src/inbox/leads/merge.ts`, `leads/jobs.ts` (new); `packages/server/test/inbox/leads/merge.test.ts` (new)
 - In `inbox/`: `ingest.ts` (re-read lead id, queue in `finish`), `leads.ts` (list filter, send refusal), `sweep.ts` (two slices), `jobs.ts` (one call), `leads/binding.ts` (the queue line), `locales/en.json` (one key); `packages/server/test/isolation-jobs/inbox.ts` (one entry); `docs/DECISIONS.md`
-
-- For the member's confirmation (`TINB4-common.md`, "TINB2 lands first", 3): tenant migration `3632_…sql` (additive), its Drizzle schema, row factory and `client-role.extras.json` entry. The gate runs the migration checks and K4, as in TINB4S01.
+- `inbox/lead-scope.ts` (the second step of the scope)
+- The migration `3632`, its Drizzle schema, its entry of `packages/db/src/tenant-tables.ts` (`keep`, as the identities it names), row factory, `client-role.extras.json` line, and the exact lists and counts of `packages/db/test/tenant-tables.test.ts` (41 keep in all, 39 without the feed tables) and `inbox-tables.test.ts`. The gate runs the migration checks and K4, as in TINB4S01.
 
 ## Do not change
 
 - The tests of TINB4S01 to TINB4S03; TINB's `ingest`, `leads-resolve`, `leads-kpi`, `leads-unread`,
-  `sweep` tests, `procedures/inbox.test.ts` and `isolation/jobs.test.ts` keep passing as they are.
+  `sweep` tests, `procedures/inbox.test.ts` and `isolation/jobs.test.ts` keep passing as they are, and
+  so do TINB2's and TINB3's: `inbox/ai/**` (with `lead-scope.test.ts`), `leads-channels`, `kpi`,
+  `whatsapp/**`, `messenger/**`, `meta/**`, `widget/**`, `send/**`. New cases go into `merge.test.ts`.
   Every frozen file (no new importer of `@erp/records/system`); `e2e/**`.
 
 ## Interfaces
@@ -110,6 +130,13 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
   ingest of the person between each pair of steps lands on the kept lead; the merged lead's pending
   assessment write is finished, not moved; an unbound map leaves the suggestion `open` and
   `bindLeads` queues it; the sweeper resumes a stale `merging` row
+- in the same test, the scope after a merge (`leadScope` and the reply turn's `readContext`; visitors
+  are real ones, `TINB4-common.md` section 5, 6): a member's merge of two people of different proven
+  keys, and of a person with a visitor alone on their own lead (the suggestion the ingest wrote when the
+  person wrote after the visitor), makes one scope in both directions; a visitor beside a proven person
+  on either side, and two visitors on one lead, stay apart; an automatic merge writes no confirmation; a
+  merge that goes back to `open` leaves none; a typed address never becomes or stays a proven person's
+- KINB1 before and after, as `TINB4-common.md` section 6 says; the ingest's p50 at most 10 % higher
 - `inbox.leads.list` leaves out a merged lead and `inbox.messages.send` to it answers `inbox_leads_merged`
 - `pnpm kpi:k1 --gate` passes with `tenant jobs covered n of n` (run it in the background)
 
@@ -123,7 +150,8 @@ First check `merge.test.ts` against the fixed fixture text of "Done when" (sizes
 interleaved ingests). Then: each step idempotent under a crash before and after its write; ids and
 command ids before writes; no record deleted; the ingest race closed (locks, re-check, re-read of
 the identity's lead); automatic merges only for `shared_channel_key`, never won or lost; the cursor
-not steerable by input; one tenant per run. Do not read `autobuild/reports/TINB4S04.md` before you
+not steerable by input; one tenant per run; only what a member decided widens the scope, and only for
+the people of the two sides (no visitor beside a proven person). Do not read `autobuild/reports/TINB4S04.md` before you
 have formed your own findings.
 
 ## For the orchestrator

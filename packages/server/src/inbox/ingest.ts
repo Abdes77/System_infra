@@ -10,7 +10,10 @@
 // The order; every step can run again without harm, so a run cut off anywhere is finished by a
 // retry of the same event:
 //   1. Read the staged row again. The event names only its message id; nothing else of it is
-//      trusted. A row that is not `staged` any more is done.
+//      trusted. A row that is not `staged` any more is done. A message without a name from a
+//      new identity of a channel with a connection gets the person's name from the adapter's
+//      `profileName` (Messenger, Instagram; TINB2S05): one call, no transaction open, and a
+//      failure only leaves the name empty.
 //   2. Assign ids, in one `commitChange(ctx.db, …)` that first takes the advisory locks of the
 //      identity's proven keys, of the identity and of the email thread, then re-reads: the
 //      identity (found or written), its lead (`resolveLead`: an id and the command id of the
@@ -27,24 +30,33 @@
 //   4. Update the conversation's `last_message_at`, `last_message_preview` and its empty customer
 //      fields, and the lead's `channels`, `last_message_at`, `last_message_preview`,
 //      `last_channel` (and its empty email and phone): a value only moves forward in time, so a
-//      repeat changes nothing.
+//      repeat changes nothing. A website visitor writes nothing of the lead record of a person
+//      who is proven (`leadPeople`): the members find the chat by the unread count, in the
+//      lead's timeline and in the conversation list.
 //   5. Finish with the run's one `ctx.commit`: the thread's counters, `inbox_lead_state` (unread
 //      + 1, the times), the row `stored` with `payload` cleared, the event
 //      `inbox.message.stored` and the notification `inbox.message.received` (QINB.16, TINBS12)
 //      for the conversation's assignee, else the lead's, when that member may read the
 //      conversation now (`recipientAccess`, read before the change with no transaction open);
-//      one per conversation and hour (`dedupeKey`).
+//      one per conversation and hour (`dedupeKey`). A message with attachments gets the job event
+//      `job.inbox.media.fetch` in the same change (`mediaFetchEvent`, `media.ts`, TINB2S08b), so
+//      its media are fetched once, after the record exists.
 // Every write before step 5 uses `commitChange(ctx.db, …)`: the runner records an event-triggered
 // run done at its first `ctx.commit`, so a retry after an earlier `ctx.commit` would stop there.
 // TINB3S07 (QINB.48): a text message that consists of a stop word of the tenant's
 // `settings.optOut` (read before step 5, defaults when none) opts its identity out in step 5's
 // change, and a start word lifts it (`applyOptOutWord` of `handoff/opt-out.ts`), whatever the AI's
 // feature key; the reply job answers the change once.
+// A message Meta delivered on `standby` (another app, or Meta's own assistant, controls the
+// conversation and ours may not send; `metaChannelGuard` of `messenger/guard.ts`) moves
+// `handled_through_seq` with it when nothing else waits, so the AI makes no turn for it; it is
+// stored, shown and notified like any other, and a later message of ours is answered with it in
+// view. Decided here because the message's `metadata` is not kept after step 5.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
 // the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
 // conversation) is detached from the operational rows and the message is assigned again.
-import { commitChange, type Json, type TenantDb, ValidationError } from '@erp/db';
+import { commitChange, type Json, type OutboxEvent, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { JobContext, JobResult } from '@erp/jobs';
 import {
@@ -60,8 +72,17 @@ import { notify } from '../notifications/notify.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
-import { CHANNEL_KINDS, type ChannelKind, NormalizedInbound } from './channels/contract.ts';
+import { connectorTransport } from './channels/connector-transport.ts';
+import {
+  CHANNEL_KINDS,
+  type ChannelAdapter,
+  type ChannelContext,
+  type ChannelKind,
+  NormalizedInbound,
+} from './channels/contract.ts';
+import { channelAdapter } from './channels/registry.ts';
 import { applyOptOutWord, optOutWordOf } from './handoff/opt-out.ts';
+import { leadPeople } from './lead-scope.ts';
 import { reasonOf, suggestMerge } from './leads/match.ts';
 import {
   type LeadKey,
@@ -70,8 +91,12 @@ import {
   normalizeLeadKeys,
   provenKeys,
   resolveLead,
+  UNPROVEN_KEY_CHANNELS,
 } from './leads-resolve.ts';
+import { mediaFetchEvent } from './media.ts';
+import { metaChannelGuard } from './messenger/guard.ts';
 import { inboxRecords } from './records.ts';
+import { tenantFeatures } from './send/job.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
 import { inboxText } from './text.ts';
 
@@ -185,13 +210,14 @@ async function ingestOnce(
   if (!channel) return skip(ctx, messageId, 'inbox_channel_gone');
   const parsed = NormalizedInbound.safeParse(row.payload);
   if (!parsed.success) return skip(ctx, messageId, 'inbox_payload_invalid');
-  const message = parsed.data;
   // A stale or missing binding throws here (`inbox_binding_stale`, `inbox_not_bound`): the row
   // stays `staged`.
   const { store, bindings } = await inboxRecords(ctx.tenantId, {
     requestId: ctx.idempotencyKey,
     ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
   });
+  // A new identity's name from the provider, before step 2 and with no transaction open.
+  const message = await withProfileName(ctx, channel, parsed.data);
   const keys = normalizeLeadKeys(channel.kind, provenKeys(channel.kind, message));
   const at = messageTime(message.sentAt, row.receivedAt);
 
@@ -222,7 +248,17 @@ async function ingestOnce(
   checkCut(ctx);
   const preview = cut(oneLine(bodyOf(message) ?? ''), PREVIEW_MAX);
   await updateConversation(store, bindings, conversationId, message, keys, at, preview);
-  await updateLead(store, bindings, leadId, channel.kind, message, keys, at, preview);
+  // What a website visitor typed or wrote is nothing of a proven person's record (`leadPeople`),
+  // and an email or phone they typed is the contact of a lead only while they are alone on it:
+  // anything that writes to the lead's address would reach the visitor. The members see it on the
+  // conversation.
+  const people = UNPROVEN_KEY_CHANNELS.includes(channel.kind)
+    ? await leadPeople(ctx.db, leadId)
+    : null;
+  if (!people?.proven) {
+    const fill = people && people.identities > 1 ? [] : keys;
+    await updateLead(store, bindings, leadId, channel.kind, message, fill, at, preview);
+  }
   await ingestHooks.afterStep?.(4, messageId);
 
   // Who hears about it: read before step 5, with no transaction open.
@@ -243,6 +279,11 @@ async function ingestOnce(
 
   // 5. The run's one `ctx.commit`.
   checkCut(ctx);
+  const media = mediaFetchEvent(messageId, message.attachments);
+  // Another app controls the conversation (Meta's `standby`): not the AI's to answer.
+  const guarded =
+    metaChannelGuard({ channel: channel.kind, pending: [message], ignoreStoryReplies: false }) !==
+    null;
   await finish(
     ctx,
     messageId,
@@ -252,6 +293,8 @@ async function ingestOnce(
     at,
     notice,
     word,
+    media,
+    guarded,
     assigned.verifiedSuggestionIds,
   );
 }
@@ -339,18 +382,93 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
   };
 }
 
-async function readChannel(
-  db: TenantDb,
-  channelId: string,
-): Promise<{ id: string; kind: ChannelKind } | null> {
+/** The channel of a staged message, as the ingest reads it. */
+interface IngestChannel {
+  id: string;
+  kind: ChannelKind;
+  externalId: string;
+  /** The connection the channel calls its provider through; null for one without. */
+  connectionId: string | null;
+  settings: unknown;
+}
+
+async function readChannel(db: TenantDb, channelId: string): Promise<IngestChannel | null> {
   const [row] = await db.read((tx) =>
-    tx.query<{ kind: string }>(
-      'select kind from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid',
+    tx.query<{
+      kind: string;
+      external_id: string;
+      connection_id: string | null;
+      settings: unknown;
+    }>(
+      `select kind, external_id, connection_id, settings from tenant.inbox_channels
+        where tenant_id = $1::uuid and id = $2::uuid`,
       [tx.tenantId, channelId],
     ),
   );
   if (!row || !(CHANNEL_KINDS as readonly string[]).includes(row.kind)) return null;
-  return { id: channelId, kind: row.kind as ChannelKind };
+  return {
+    id: channelId,
+    kind: row.kind as ChannelKind,
+    externalId: row.external_id,
+    connectionId: row.connection_id,
+    settings: row.settings,
+  };
+}
+
+/** The registered adapter of `kind` when it can name a person; null otherwise. */
+function profileAdapter(kind: ChannelKind): Required<Pick<ChannelAdapter, 'profileName'>> | null {
+  let adapter: ChannelAdapter;
+  try {
+    adapter = channelAdapter(kind);
+  } catch {
+    return null;
+  }
+  const profileName = adapter.profileName?.bind(adapter);
+  return profileName ? { profileName } : null;
+}
+
+/**
+ * The message with the person's name at the provider (the adapter's `profileName`, QINB.35;
+ * TINB2S05), for a message without a name from a new identity of a channel with a connection.
+ * Runs before step 2 with no transaction open: one read, then at most one call through the
+ * channel's connection. A failure, a refusal or no name leaves the message as it was: the name
+ * stays empty, nothing is retried and the ingest goes on.
+ */
+async function withProfileName(
+  ctx: JobContext,
+  channel: IngestChannel,
+  message: NormalizedInbound,
+): Promise<NormalizedInbound> {
+  if (message.sender.displayName !== null || channel.connectionId === null) return message;
+  const adapter = profileAdapter(channel.kind);
+  if (adapter === null) return message;
+  const [known] = await ctx.db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.inbox_identities
+        where tenant_id = $1::uuid and channel_id = $2::uuid and external_id = $3`,
+      [tx.tenantId, channel.id, message.sender.externalId],
+    ),
+  );
+  if (known) return message;
+  let name: string | null;
+  try {
+    const context: ChannelContext = {
+      channelId: channel.id,
+      tenantId: ctx.tenantId,
+      kind: channel.kind,
+      externalId: channel.externalId,
+      credentials: connectorTransport(ctx.db, ctx.actor, {
+        connectionId: channel.connectionId,
+        features: await tenantFeatures(ctx.tenantId),
+      }),
+      settings: channel.settings,
+    };
+    name = await adapter.profileName(context, message.sender.externalId);
+  } catch {
+    return message;
+  }
+  if (name === null || name.trim().length === 0) return message;
+  return { ...message, sender: { ...message.sender, displayName: name } };
 }
 
 /** The message's time: when the customer sent it, never later than when it was received. */
@@ -433,13 +551,14 @@ async function assignIds(
         // replaces the old one; a phone or address is filled only when none is known.
         const [identity] = await tx.query<{ id: string; lead_id: string | null; blocked: boolean }>(
           `insert into tenant.inbox_identities
-             (tenant_id, id, channel_id, external_id, display_name, phone, email)
-           values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7)
+             (tenant_id, id, channel_id, external_id, display_name, phone, email, channel_kind)
+           values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8)
            on conflict (tenant_id, channel_id, external_id) do update
              set last_seen_at = now(),
                  display_name = coalesce(excluded.display_name, tenant.inbox_identities.display_name),
                  phone = coalesce(tenant.inbox_identities.phone, excluded.phone),
-                 email = coalesce(tenant.inbox_identities.email, excluded.email)
+                 email = coalesce(tenant.inbox_identities.email, excluded.email),
+                 channel_kind = excluded.channel_kind
            returning id, lead_id, blocked`,
           [
             tx.tenantId,
@@ -449,6 +568,7 @@ async function assignIds(
             displayNameOf(message),
             keys.find((k) => k.kind === 'phone')?.value ?? null,
             keys.find((k) => k.kind === 'email')?.value ?? null,
+            channel.kind,
           ],
         );
         if (!identity) throw new Error('inbox.ingest: the identity could not be written');
@@ -611,6 +731,8 @@ async function finish(
   at: string,
   notice: ReceivedNotice | null,
   word: 'stop' | 'start' | null,
+  media: OutboxEvent | null,
+  guarded: boolean,
   verifiedSuggestionIds: readonly string[],
 ): Promise<void> {
   try {
@@ -632,11 +754,13 @@ async function finish(
         await tx.query(
           `update tenant.inbox_threads
               set message_seq = message_seq + 1,
+                  handled_through_seq = case when $4::boolean and handled_through_seq = message_seq
+                                             then message_seq + 1 else handled_through_seq end,
                   last_inbound_at = greatest(last_inbound_at, $3::timestamptz),
                   last_message_at = greatest(last_message_at, $3::timestamptz),
                   updated_at = now()
             where tenant_id = $1::uuid and conversation_id = $2::uuid`,
-          [tx.tenantId, conversationId, at],
+          [tx.tenantId, conversationId, at, guarded],
         );
         await tx.query(
           `insert into tenant.inbox_lead_state
@@ -675,6 +799,7 @@ async function finish(
           topic: INBOX_MESSAGE_STORED,
           payload: { conversationId, messageId, direction: 'in', author: 'customer' },
         },
+        ...(media ? [media] : []),
         ...(optOut?.events ?? []),
       ],
     });
@@ -767,7 +892,8 @@ async function createOnce(
 
 /**
  * The lead record exists: made by the identity whose `lead_command_id` made the lead id, with
- * that identity's name, channel keys (never one found in a conversation) and channel, so whichever ingest creates it creates the same.
+ * that identity's name, channel and channel keys (never one found in a conversation), so whichever
+ * ingest creates it creates the same.
  */
 async function ensureLead(
   db: TenantDb,

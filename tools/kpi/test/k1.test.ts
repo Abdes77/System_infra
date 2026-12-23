@@ -10,6 +10,7 @@ import {
   casesOf,
   coverageOf,
   expectedCoverage,
+  failedLines,
   jobNames,
   K1_MIN_CASES,
   K1_SUITE,
@@ -67,6 +68,14 @@ describe('K1', () => {
     });
     expect(cases).toEqual([{ title: 't', status: 'passed' }]);
     expect(failedFiles).toEqual(['a.test.ts']);
+  });
+
+  it('names each failed case with the first line of its failure', () => {
+    const passed = { title: 'fine', status: 'passed' };
+    const failed = { title: 'slow', status: 'failed', failureMessages: ['Test timed out\n  at x'] };
+    expect(failedLines({ testResults: [{ assertionResults: [passed, failed] }] })).toEqual([
+      'slow: Test timed out',
+    ]);
   });
 
   it('counts a table or procedure covered when a case names it', () => {

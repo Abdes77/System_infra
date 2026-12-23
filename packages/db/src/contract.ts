@@ -540,7 +540,20 @@ export interface PlatformApi {
   ): Promise<void>;
   /** Releases the tenant's own route: true when it was there; another tenant's stays. */
   inbox_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
-  /** The tenant and channel holding an account id; null for an unknown one. */
+  /**
+   * Releases the tenant's own route only while it still names `channelId`: true when it went; a
+   * route of another tenant or another channel stays (TINB2S15a).
+   */
+  inbox_route_release_channel(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    channelId: string,
+  ): Promise<boolean>;
+  /**
+   * The tenant and channel holding an account id; null for an unknown one, and for a tenant that
+   * is closed or whose billing stage is `shut` (TINB2S15a).
+   */
   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;

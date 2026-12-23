@@ -1,14 +1,22 @@
 // Lead resolution of the inbox (docs/design/part-36.md 13 L2; autobuild/SPEC.md QINB.92). Every
 // channel identity belongs to one lead, the person. A new identity finds its lead by the keys its
 // channel proves (the email channel's sender address; the test channel's `email` and `phone`
-// fields; TINB2 adds WhatsApp's phone and the widget's start form), normalized: an address in
+// fields; WhatsApp's phone; the widget's start form), normalized: an address in
 // lower case, a phone number in E.164 by `libphonenumber-js` (MIT). One lead found: that lead;
 // none: a new lead id and the command id of its record, written on the identity before the record
 // exists (design D3: ids first, so a retry creates the record once); several: the most recently
-// active one (`inbox_lead_state.last_message_at`), and the count says so. Keys never come from the
-// text of a message: what the assessment finds there is stored apart (`source = 'conversation'`,
-// `leads/match.ts`) and never names the lead of an identity. The other leads that hold one of the
-// identity's keys are answered in `others`; the ingest suggests to merge them.
+// active one, and the count says so. Keys never come from the text of a message: what the
+// assessment finds there is stored apart (`source = 'conversation'`, `leads/match.ts`), never names
+// the lead of an identity and is no proof anywhere. The other leads that hold one of the
+// identity's keys are answered in `others`; the ingest suggests to merge them (design 13 L5).
+//
+// A key a website visitor typed is no proof (`UNPROVEN_KEY_CHANNELS`; review repair F-1). It may put
+// the visitor on the lead of the person who proved it, for the members to see, and never the other
+// way round: an identity of a proving channel finds its lead through the keys of proving identities
+// only, and which of several leads is the most recently active is judged by them too. So nobody is
+// put on a lead a visitor made, nor on one a visitor's keys bridge to; the person who writes after
+// the visitor has a lead of their own, and joining the two is a suggestion for a member
+// (`unverified_channel_key`, `leads/match.ts`).
 //
 // The identity-to-person model follows the source's `upsertContact` / `contact_identities` of
 // `packages/pipeline/src/ingest/ingest.ts` (owner's repository, see THIRD_PARTY.md); its contact
@@ -21,7 +29,7 @@
 import type { TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
-import type { ChannelKind, NormalizedInbound } from './channels/contract.ts';
+import { CHANNEL_KINDS, type ChannelKind, type NormalizedInbound } from './channels/contract.ts';
 
 export const LEAD_KEY_KINDS = ['email', 'phone'] as const;
 export type LeadKeyKind = (typeof LEAD_KEY_KINDS)[number];
@@ -47,21 +55,38 @@ export const PROVEN_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind
 };
 
 /**
- * The key kinds the provider of each channel verifies, a part of `PROVEN_KEY_KINDS` (QINB.65): the
- * email channel the sender's address, WhatsApp the phone number; the test channel stands in for
- * them, because its sender fields are signed with the tenant's own channel secret. What a visitor
- * types into the widget's start form is verified by nobody: it names the lead of a new visitor
- * (design 13 L2 and L6), never that of an identity whose channel verifies the key, and never makes
- * two leads merge without a member.
+ * The channels whose keys only join a lead, unproven: the website chat's email and phone are what
+ * the visitor typed. What acts without a member in between (the AI's context, its guard, its
+ * handover) never crosses such a join: `lead-scope.ts`.
  */
-export const VERIFIED_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind[]>> = {
-  email: ['email'],
-  whatsapp: ['phone'],
-  test: ['email', 'phone'],
-  widget: [],
-  messenger: [],
-  instagram: [],
-};
+export const UNPROVEN_KEY_CHANNELS: readonly ChannelKind[] = ['widget'];
+
+/**
+ * The key kinds the provider of each channel verifies (QINB.65): what the channel proves
+ * (`PROVEN_KEY_KINDS`), and nothing on a channel of `UNPROVEN_KEY_CHANNELS`, the one list this is
+ * built from. The test channel stands in for email and WhatsApp: its sender fields are signed with
+ * the tenant's own channel secret. Only a key verified on both sides merges two leads without a
+ * member.
+ */
+export const VERIFIED_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind[]>> =
+  Object.fromEntries(
+    CHANNEL_KINDS.map((kind) => [
+      kind,
+      UNPROVEN_KEY_CHANNELS.includes(kind) ? [] : PROVEN_KEY_KINDS[kind],
+    ]),
+  ) as Record<ChannelKind, readonly LeadKeyKind[]>;
+
+/**
+ * An SQL condition: the row `identity` of `tenant.inbox_identities` is of a channel that proves its
+ * keys. By the kind stored on it (3616), so it holds after the channel was removed; a row from
+ * before has its channel's, and one with neither is of a channel removed before the website chat
+ * existed.
+ */
+export const provenIdentitySql = (identity: string): string =>
+  `coalesce(${identity}.channel_kind,
+     (select ck.kind from tenant.inbox_channels ck
+       where ck.tenant_id = ${identity}.tenant_id and ck.id = ${identity}.channel_id), '')
+   not in (${UNPROVEN_KEY_CHANNELS.map((kind) => `'${kind}'`).join(', ')})`;
 
 /**
  * The keys a channel proves for the sender of `message`: from the sender fields the adapter
@@ -160,16 +185,16 @@ export interface OtherLead {
   keyKind: LeadKeyKind;
   /** Where the other lead has the key from: its channel, or only what was written to us. */
   source: 'channel' | 'conversation';
-  /** True when the channels of both sides verify the key (`VERIFIED_KEY_KINDS`). */
+  /** True when both sides proved the key (`VERIFIED_KEY_KINDS`, `provenIdentitySql`). */
   verified: boolean;
 }
 
 /** A lead that holds one of the keys, and whether the key may name the lead of a new identity. */
 export interface LeadHolder extends OtherLead {
   /**
-   * True when a key a channel gave the lead may join the identity: one this identity's channel does
-   * not verify itself (a website visitor joins the lead of the key they typed), or one that is not
-   * known to be only typed on the other side. So who proves a key never lands on the lead of a
+   * True when a key a channel gave the lead may join the identity: one the lead has proven, or any
+   * when this identity's channel does not verify it itself (a website visitor joins the lead of the
+   * key they typed, also their own from before). So who proves a key never lands on the lead of a
    * visitor who typed it before.
    */
   joins: boolean;
@@ -205,13 +230,14 @@ export class LeadTypeUnboundError extends Error {
 
 /**
  * Resolves the lead of `identity` in the caller's transaction (design 13 L2): an identity that
- * has a lead keeps it; else the lead its keys name (several: the most recently active); else a
- * new lead id with the command id of its record. Only a key a channel gave (`source = 'channel'`)
- * names a lead, and for a key this channel verifies only one a visitor did not just type
- * (`LeadHolder.joins`); any other key only puts its lead into `others`. Writes the lead on the identity (`lead_id`,
- * `lead_type_id`, and `lead_command_id` for a new lead) and stores the identity's normalized keys
- * with the lead. `keys` are those the channel proves (`provenKeys`); keys of a kind `channel`
- * does not prove are dropped. Never reads another tenant: every statement is of `db.tenantId`.
+ * has a lead keeps it; else the lead its keys name (several: one named by a proven key first,
+ * then the most recently active); else a new lead id with the command id of its record. Only a key a
+ * channel gave (`source = 'channel'`) names a lead, and for an identity of a proving channel only
+ * one proven on the other side too (`LeadHolder.joins`); any other key only puts its lead into
+ * `others`. Writes the lead on the identity (`lead_id`, `lead_type_id`, and `lead_command_id` for a
+ * new lead) and stores the identity's normalized keys with the lead. `keys` are those the channel
+ * proves (`provenKeys`); keys of a kind `channel` does not prove are dropped. Never reads another
+ * tenant: every statement is of `db.tenantId`.
  */
 export async function resolveLead(
   db: TenantWriteTx,
@@ -225,7 +251,7 @@ export async function resolveLead(
   let created = false;
   let leadCommandId: string | null = null;
   let candidates = 0;
-  const holders = await leadsHolding(db, normalized, VERIFIED_KEY_KINDS[channel.kind]);
+  const holders = await leadsHolding(db, normalized, VERIFIED_KEY_KINDS[channel.kind], leadId);
   if (leadId === null) {
     const found = holders.filter((holder) => holder.joins);
     candidates = found.length;
@@ -276,20 +302,21 @@ export async function boundLeadType(db: TenantWriteTx): Promise<string> {
 }
 
 /**
- * Every lead that holds one of the normalized `keys`, once, with the strongest key it shares: one
- * verified on both sides (its kind is in `verifiedHere`, a channel gave it to the lead, and that
- * channel verifies the kind), then one a channel gave, then one found in a conversation; email
- * before phone. The most recently active lead first (then by id, so the order is fixed).
+ * Every lead but `except` that holds one of the normalized `keys`, once, with the strongest key it
+ * shares: one proven on both sides (its kind is in `verifiedHere`, a channel gave it to the lead,
+ * and the identity there is of a proving channel), then one a channel gave, then one found in a
+ * conversation; email before phone. Leads named by a proven key first, then the most recently
+ * active (by the conversations of proving identities, then by any), then by id, so the order is
+ * fixed. `except`: the lead the identity has, which is most often the only one, so a person's
+ * further messages cost no more than the look-up of the keys.
  */
 export async function leadsHolding(
   db: TenantWriteTx,
   keys: readonly LeadKey[],
   verifiedHere: readonly LeadKeyKind[],
+  except: string | null,
 ): Promise<LeadHolder[]> {
   if (keys.length === 0) return [];
-  const verifying = Object.entries(VERIFIED_KEY_KINDS).flatMap(([channel, kinds]) =>
-    kinds.filter((kind) => verifiedHere.includes(kind)).map((kind) => ({ channel, kind })),
-  );
   const rows = await db.query<{
     lead_id: string;
     kind: LeadKeyKind;
@@ -297,36 +324,32 @@ export async function leadsHolding(
     verified: boolean;
     joins: boolean;
   }>(
-    // A removed channel has no row: its kind is unknown, so its keys still join (as they did while
-    // it was there) and are not verified, so nothing merges by them without a member.
     `select h.lead_id, h.kind, h.source, h.verified, h.joins
-       from (select distinct on (k.lead_id) k.lead_id, k.kind, k.source, v.verified,
-                    bool_or(k.source = 'channel'
-                            and (v.verified or c.kind is null or k.kind <> all ($6::text[])))
-                      over (partition by k.lead_id) as joins
-               from tenant.inbox_identity_keys k
-               left join tenant.inbox_identities i
-                 on i.tenant_id = k.tenant_id and i.id = k.identity_id
-               left join tenant.inbox_channels c
-                 on c.tenant_id = i.tenant_id and c.id = i.channel_id
-              cross join lateral (
-                select k.source = 'channel' and exists (
-                  select 1 from unnest($4::text[], $5::text[]) as p (channel, kind)
-                   where p.channel = c.kind and p.kind = k.kind) as verified) v
-              where k.tenant_id = $1::uuid and k.lead_id is not null
-                and (k.kind, k.value) in (select * from unnest($2::text[], $3::text[]))
-              order by k.lead_id, v.verified desc, k.source = 'channel' desc, k.kind) h
+       from (select distinct on (k.lead_id) k.lead_id, k.kind, k.source,
+                    k.proven and k.kind = any ($4::text[]) as verified,
+                    bool_or(k.source = 'channel' and (k.proven or k.kind <> all ($4::text[])))
+                      over (partition by k.lead_id) as joins,
+                    bool_or(k.proven) over (partition by k.lead_id) as proven
+               from (select ik.lead_id, ik.kind, ik.source,
+                            ik.source = 'channel' and ${provenIdentitySql('i')} as proven
+                       from tenant.inbox_identity_keys ik
+                       join tenant.inbox_identities i
+                         on i.tenant_id = ik.tenant_id and i.id = ik.identity_id
+                      where ik.tenant_id = $1::uuid and ik.lead_id is not null
+                        and ik.lead_id is distinct from $5::uuid
+                        and (ik.kind, ik.value) in (select * from unnest($2::text[], $3::text[]))
+                    ) k
+              order by k.lead_id, verified desc, k.source = 'channel' desc, k.kind) h
        left join tenant.inbox_lead_state s
          on s.tenant_id = $1::uuid and s.lead_id = h.lead_id
-      order by s.last_message_at desc nulls last, h.lead_id`,
-    [
-      db.tenantId,
-      keys.map((k) => k.kind),
-      keys.map((k) => k.value),
-      verifying.map((v) => v.channel),
-      verifying.map((v) => v.kind),
-      [...verifiedHere],
-    ],
+      order by h.proven desc,
+               (select max(t.last_message_at)
+                  from tenant.inbox_identities p
+                  join tenant.inbox_threads t on t.tenant_id = $1::uuid and t.identity_id = p.id
+                 where p.tenant_id = $1::uuid and p.lead_id = h.lead_id
+                   and ${provenIdentitySql('p')}) desc nulls last,
+               s.last_message_at desc nulls last, h.lead_id`,
+    [db.tenantId, keys.map((k) => k.kind), keys.map((k) => k.value), [...verifiedHere], except],
   );
   return rows.map((r) => ({
     leadId: r.lead_id,

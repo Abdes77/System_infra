@@ -7,12 +7,18 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
 
 - `packages/server/src/inbox/leads/fields.ts`, ported from the source's `packages/ai/src/lead-fields.ts`
   (catalogue of the facts from the settings, `normalizeLeadValue`; header names the source):
-  - `leadHistory(db, records, leadId, max = 200)`: the lead's last 200 messages across its
-    conversations, read with `leadTimeline` (`inbox/leads.ts`) through `inboxRecords` in pages of
-    `TIMELINE_LIMIT_MAX`, as TINB3's `TurnHistoryItem`s marked with their platform. Message bodies
-    and platforms only: no field of the lead record (hidden or not) goes to the model.
-  - `extractLeadFacts({ tenantId, history, settings, signal, route })`: one `inboxModelTurn` (task
-    `inbox.leads`, on the tenant's `route`, which the caller read from the runtime row: TINB4S07b)
+  - `leadHistory(db, records, { leadId, conversationId }, max = 200)`: the last 200 messages of the
+    person of `conversationId` on that lead: `leadScope(db, conversationId, leadId)` of
+    `inbox/lead-scope.ts` gives the conversations, `leadTimeline` (`inbox/leads.ts`) reads them (`among:
+    scope.conversationIds`) through `inboxRecords` in pages of `TIMELINE_LIMIT_MAX`; no scope, no
+    history. So a website visitor on a proven person's lead is left out of that person's history, and
+    that person out of the visitor's (`TINB4-common.md` section 5, 2; one line in
+    `docs/DECISIONS.md`: this narrows "the lead's whole history" of QINB.67). It
+    answers TINB3's `TurnHistoryItem`s marked with their platform. Message bodies and platforms only: no field of the lead record (hidden or not) goes to the model.
+  - `extractLeadFacts({ tenantId, history, settings, signal, route, channelKind })`: one
+    `inboxModelTurn` (task `inbox.leads`, on the tenant's `route`, which the caller read from the
+    runtime row: TINB4S07b; `channelKind` that of the conversation the assessment is for, so that what
+    website visitors cause counts against their share of the day, `WIDGET_AI_SHARE` of `inbox/limits.ts`)
     with the history rendered as data by TINB3's `inbox/ai/prompt/conversation.ts`
     (customer text quoted and marked, never in the system text), English instructions in the
     system text, a `PROMPT_VERSION` id, and one forced tool `record_lead_facts` (AI SDK `tool()`,
@@ -55,7 +61,10 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
     cases for the kept facts, plus: exactly one `doGenerate`, its options carry `{ type: 'tool',
     toolName: 'record_lead_facts' }` and no `LAST_STEP_NOTE`; a quote not in the history drops its
     fact; a one-word email quote passes; a budget "$4,999.99" is 499999 minor units, a budget in
-    another currency dropped; 250 messages give the last 200 marked with platforms; a lead with a
+    another currency dropped; 250 messages give the last 200 marked with platforms; a website visitor
+    who typed V's address (a real one, `TINB4-common.md` section 5, 6) is not in V's history, nor V in
+    theirs, and V's two proven channels are in one history; past the website chats' share of the day a
+    visitor's extraction makes no call while one of another channel still does; a lead with a
     hidden field holding a marker and filled fields: no lead field value reaches the mock model;
     one `ai_requests`; past the limit no call; an `ai.route_eu` tenant's turn asks for the eu route;
     with the feature off or no binding no extra tool.
@@ -82,7 +91,7 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.67, KINB10; `docs/ARCHITECTURE.md` "AI replies and takeover in the inbox (track TINB3)"
 - `packages/server/src/inbox/ai/model.ts`; `packages/server/src/adapters/model.ts` lines 97-125, 818-902, 1140-1267; `packages/server/test/ai/model-steps.test.ts` (test names)
-- `inbox/ai/reply/generate.ts` (lines 60-110, 185-240, 252-300), `inbox/ai/reply/job.ts` lines 95-205, `ai/tools/definitions.ts` 120-180, `ai/prompt/conversation.ts`
+- `inbox/lead-scope.ts`; `inbox/ai/reply/generate.ts` (`readContext`, `TurnDecision`, `decideTurn`), `inbox/ai/reply/job.ts` (`runReply`, `activeRuntime`), `ai/tools/definitions.ts` (`turnTools`), `ai/prompt/conversation.ts`; `packages/server/test/inbox/ai/lead-scope.test.ts` (visitors in a test)
 - `packages/knowledge/src/extract.ts` lines 20-75 and 150-200; `packages/server/test/inbox/ai/{conversations,fixtures}.ts`
 - Source: `packages/ai/src/lead-fields.ts`, `lead-fields.test.ts`, `testing/scripts.ts`; the two files named for KINB10
 

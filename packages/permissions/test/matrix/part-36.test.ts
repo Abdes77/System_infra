@@ -7,13 +7,28 @@
 // another user's. Records of the user and of another user are made through a `systemPolicy()`
 // store acting as that user (the store makes the actor the owner); the stored state is read
 // through one, and a refused write must leave it as it was.
+//
+// TINB2S11 adds the message type's fields of TINB2 (`attachments`, `template_name`,
+// `template_language`, `template_params`; `part36FieldCases` of the oracle) under the same three
+// roles on both storage settings: read on another user's record, create with the field, set on an
+// own and on another user's record, and (attachments) a file the server wrote, which no user's
+// write claims. A user's attachment is a `tenant.file_objects` row the user uploaded, written as
+// the table owner, as the part 03 matrix writes one.
+//
 // TINB3S09: the field `ai_state` of the conversation type, read (one record, and a list filtered
 // by it) and set alone, under the three roles on both storage settings: the same rights as the
 // conversation's own (`aiStateCases` of the oracle).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import {
+  ForbiddenError,
+  getTenantDb,
+  type TenantDb,
+  type TestTenant,
+  ValidationError,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import {
   createRecordStore,
@@ -28,15 +43,21 @@ import {
 } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type HeldConn, heldConn } from '../../../db/test/held-conn.ts';
 import { buildAccessPolicy, type RoleDef } from '../../src/index.ts';
 import { actorOf, OTHER, STORAGES, USER } from '../contract/support.ts';
 import {
   type AiStateCase,
   aiStateCases,
   expectedOutcome,
+  type FieldOutcome,
+  MESSAGE_FIELD_KEYS,
+  type MessageFieldKey,
   type Outcome36,
   type Part36Case,
+  type Part36FieldCase,
   part36Cases,
+  part36FieldCases,
   ROLE_KEYS,
   type RoleKey,
   TYPE_KEYS,
@@ -153,6 +174,18 @@ it('the inbox matrix of part 36 has at least 40 cases on the three CRM roles and
   expect(cases.length * STORAGES.length).toBeGreaterThanOrEqual(40);
   expect(new Set(cases.map((c) => c.role))).toEqual(new Set(ROLE_KEYS));
   expect(new Set(cases.map((c) => c.type))).toEqual(new Set(TYPE_KEYS));
+  // The message type's fields of TINB2: on every role, both storage settings.
+  const fieldCases = part36FieldCases();
+  expect(fieldCases.length * STORAGES.length).toBeGreaterThanOrEqual(100);
+  expect(new Set(fieldCases.map((c) => c.field))).toEqual(new Set(MESSAGE_FIELD_KEYS));
+  expect(new Set(fieldCases.map((c) => c.role))).toEqual(new Set(ROLE_KEYS));
+  const message = inboxSchema('json').types.find((t) => t.key === 'inbox_message');
+  for (const key of MESSAGE_FIELD_KEYS) {
+    expect(
+      message?.fields.some((f) => f.key === key),
+      key,
+    ).toBe(true);
+  }
   // The template has the three roles and the three types the matrix runs.
   for (const role of ROLE_KEYS) expect(roleOf(role).id).toMatch(/^[0-9a-f-]{36}$/);
   expect(
@@ -219,9 +252,33 @@ describe.each(STORAGES)('permission matrix of part 36 (inbox) on %s storage', (s
     }
   }
 
+  /** The table owner's connection, kept open between the writes of the cases (`heldConn`). */
+  let owner: HeldConn;
+  /** Runs `sql` as the table owner, under the tenant's row security. */
+  const asOwner = <T>(sql: string, params: unknown[]): Promise<T[]> =>
+    owner.run(async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+      const rows = await c.query<T & Record<string, unknown>>(sql, params);
+      await c.query('commit');
+      return rows as T[];
+    });
+  /** An unattached, clean attachment uploaded by `by` (null: written by the server). */
+  async function upload(by: string | null): Promise<string> {
+    const id = newId();
+    await asOwner(
+      `insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, status, uploaded_by)
+       values ($1::uuid, $2::uuid, 'attachment', $3, 'image/png', 10, 'clean', $4::uuid)`,
+      [tenant.tenantId, id, `picture ${id}.png`, by],
+    );
+    return id;
+  }
+
   beforeAll(async () => {
     tenant = await createTestTenant();
     db = getTenantDb(tenant.tenantId);
+    owner = heldConn('admin', tenant.target);
     const lead = await sys().create(typeKeyOf(schema, 'lead').id, {
       values: { [fieldOf(typeKeyOf(schema, 'lead'), 'name')]: 'the shared lead' },
     });
@@ -232,6 +289,7 @@ describe.each(STORAGES)('permission matrix of part 36 (inbox) on %s storage', (s
     conversationId = conversation.id;
   });
   afterAll(async () => {
+    owner?.close();
     await purgeTenant(tenant.tenantId);
   });
 
@@ -297,6 +355,106 @@ describe.each(STORAGES)('permission matrix of part 36 (inbox) on %s storage', (s
     '%s',
     async (_title, c) => {
       expect(await observe(c)).toBe(c.expected);
+    },
+  );
+
+  // ---------- the message type's fields of TINB2 ----------
+
+  const messageType = () => typeKeyOf(schema, 'inbox_message');
+  /** A value of the field for a write by `by` (an attachment: a file `by` uploaded). */
+  async function fieldValueFor(field: MessageFieldKey, by: string | null, n: number) {
+    switch (field) {
+      case 'attachments':
+        return [await upload(by)];
+      case 'template_name':
+        return `roof_follow_up_${n}`;
+      case 'template_language':
+        return n % 2 === 0 ? 'en_US' : 'es';
+      case 'template_params':
+        return JSON.stringify([`Maria ${n}`, 'Tuesday']);
+    }
+  }
+
+  /** Refusals of the field cases: the store's, and `unknown_file` as `invalid`. */
+  function fieldRefusal(e: unknown): 'not_found' | 'forbidden' | 'invalid' {
+    if (e instanceof ValidationError) {
+      const codes = e.issues.map((i) => i.code);
+      if (codes.length > 0 && codes.every((code) => code === 'unknown_file')) return 'invalid';
+    }
+    return refusal(e);
+  }
+
+  /** Runs one field case and answers what was observed, in the oracle's words. */
+  async function observeField(c: Part36FieldCase): Promise<FieldOutcome | string> {
+    const type = messageType();
+    const fieldId = fieldOf(type, c.field);
+    const markField = fieldOf(type, MARK_FIELD.inbox_message);
+    n += 1;
+    const mark = `${c.role} ${c.field} ${storage} ${n}`;
+    const store = as(c.role);
+    const same = (a: unknown, b: unknown) => isDeepStrictEqual(a, b);
+    if (c.op === 'create a record with the field') {
+      const value = await fieldValueFor(c.field, USER, n);
+      try {
+        const made = await store.create(type.id, {
+          values: { ...valuesOf('inbox_message', mark), [fieldId]: value },
+        });
+        const kept = await stored('inbox_message', made.id);
+        return same(kept?.values[fieldId], value) && kept?.ownerId === USER
+          ? 'done'
+          : 'created, yet not stored as sent';
+      } catch (e) {
+        const outcome = fieldRefusal(e);
+        const found = await sys().list({
+          typeId: type.id,
+          filter: markFilter('inbox_message', mark),
+        });
+        return found.rows.length === 0 ? outcome : `${outcome}, yet created`;
+      }
+    }
+    if (c.op === 'read the field of a record of another user') {
+      const value = await fieldValueFor(c.field, OTHER, n);
+      const record = await sys(OTHER).create(type.id, {
+        values: { ...valuesOf('inbox_message', mark), [fieldId]: value },
+      });
+      try {
+        const row = await store.get(type.id, record.id);
+        if (row.values[markField] !== mark) return 'another row';
+        return same(row.values[fieldId], value) ? 'shown' : 'the field was not shown';
+      } catch (e) {
+        return fieldRefusal(e);
+      }
+    }
+    // A write of the field on an existing record: own or another user's.
+    const recordOwner = c.op === "set the field on another user's record" ? OTHER : USER;
+    const record = await sys(recordOwner).create(type.id, {
+      values: valuesOf('inbox_message', mark),
+    });
+    if (record.ownerId !== recordOwner) return 'the record was not made with its owner';
+    const before = await stored('inbox_message', record.id);
+    const value =
+      c.op === 'attach a file the system wrote'
+        ? [await upload(null)]
+        : await fieldValueFor(c.field, USER, n);
+    try {
+      await store.update(type.id, record.id, {
+        expectedVersion: record.version,
+        values: { [fieldId]: value },
+      });
+      const after = await stored('inbox_message', record.id);
+      return same(after?.values[fieldId], value) ? 'done' : 'saved, yet not stored';
+    } catch (e) {
+      const outcome = fieldRefusal(e);
+      return isDeepStrictEqual(await stored('inbox_message', record.id), before)
+        ? outcome
+        : `${outcome}, yet changed`;
+    }
+  }
+
+  it.each(part36FieldCases().map((c) => [`${c.role}: ${c.op} ${c.field} (message)`, c] as const))(
+    '%s',
+    async (_title, c) => {
+      expect(await observeField(c)).toBe(c.expected);
     },
   );
 

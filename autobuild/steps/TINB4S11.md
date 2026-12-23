@@ -9,14 +9,16 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   TINB4)": the qualification fields and the lead map (`templates/crm/inbox/lead-map.json`, bound
   by `inbox.settings.bindLeads` into `tenant.inbox_settings.lead_binding`, `LEAD_ASSESSMENT_KEYS`);
   the settings (`tenant.inbox_settings.leads`, one zod schema, version shared); matching (channel
-  keys and `source = 'conversation'` keys, `resolveLead` using channel keys only, suggestions once
-  per pair and reason); merging (`startMerge`, `mergeLeads`, its steps and cursor, the job
+  keys and `source = 'conversation'` keys, `resolveLead` using channel keys only, a typed key against a
+  proven one as TINB2's part "Who a lead joins, and what reaches across it" says, suggestions once
+  per pair and reason; the scope of the AI and how a member's merge widens it,
+  `tenant.inbox_identity_confirmations`; whose words an assessment reads); merging (`startMerge`, `mergeLeads`, its steps and cursor, the job
   `inbox.leads.merge`, automatic only on channel-proven keys and never for won or lost, the sweeper);
   the assessment (pure rules of `inbox/leads/assess/*`, the extraction through `inboxModelTurn` with
   the forced tool `record_lead_facts` over the last 200 messages, quotes verified, no lead field
   sent to the model, the `update_lead_fields` hook); the job `inbox.leads.assess` (the 60 s fold,
   ids first, member edits from record history against `written_values`, won/lost/merged untouched,
-  the `inbox_ai_turns` row); tables `3630` and `3631`; the nine procedures in one table (feature,
+  the `inbox_ai_turns` row); tables `3630`, `3631` and `3632`; the nine procedures in one table (feature,
   grant, effect, input → output; the section 10 rows exist since TINB4S08, so this section adds
   prose); and what main had that was reused instead of ported (the `docs/DECISIONS.md` lines that
   start `- TINB4 (`).
@@ -31,16 +33,13 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   `inbox.leads`, `writing_seq` and the sweeper); one added line under "## Inbox: personal data and
   deleting a tenant": `tenant.inbox_lead_assessments.written_values` and the conversation keys of
   `tenant.inbox_identity_keys` hold personal data, so an erasure of one person (T12I) clears them
-  too; and one under "## Restore one tenant to a past moment": a restore to a time before a merge brings
+  too, with the rows of `tenant.inbox_identity_confirmations`; and one under "## Restore one tenant to a past moment": a restore to a time before a merge brings
   both leads back unmerged with their suggestion (both tables are `restore`), and the next run of
   `inbox.leads.merge` or a member merges them again.
 - `docs/BUILD_REPORT.md`: "## Final build, track TINB4": what was built; what main already had and
   was reused instead of ported (each DECISIONS line); the KPI readings of TINB4S10; what is not
   verified (no live model call: no Anthropic key in the build); the reviews done on Opus with Fable
-  owed. Also one row for the suite `kpi:ai` in the report's suite table (`| kpi:ai | `pnpm kpi:ai
-  --gate` | pass | <seconds> | … |`, result and seconds from `docs/acceptance/suites.json`):
-  tracks T13C and T13E left it out, so `node tools/checks/report.mjs` is red on main since then with
-  `no row for suite kpi:ai`. Added line only; skip it when a merge of main already brought the row.
+  owed. The row for the suite `kpi:ai` in the report's suite table came with TINB2: add no second one.
 - `autobuild/UI_DEFERRED.md` (this brief names it): a subsection "### Track TINB4 (lead matching and
   qualification), added by TINB4S11" under "Screens deferred until the owner's mockups", with the
   rows of "Screens for later" of `autobuild/SPEC.md` as they stand there, and any `UI_DEFERRED:`

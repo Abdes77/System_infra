@@ -15,7 +15,7 @@ design 13 L5). In TINB's files `packages/api-contract/src/contract/inbox.ts` and
 | `inbox.leads.assessment.get` | `inbox.ai.leads`, none, read | `{ leadId }` → `NOT_FOUND` unless `ctx.store.get` returns the lead; `{ leadId, values: { <assessment key>: value }, assessedAt, state: 'idle' \| 'pending' }`: values only from that row through the lead binding (a hidden field is absent), `state` from `inbox_lead_assessments` for that id only |
 | `inbox.leads.assessNow` | `inbox.ai.leads`, none, spend | `{ leadId }` → `{ queued: true }`; the caller reads the lead and holds the update right on it (`mayWrite` of `@erp/records`, else `FORBIDDEN`); at most 10 per lead per UTC day (`countDailyKey('inbox-assess-now:<tenant>:<lead>', 10)` of `packages/server/src/ai-limit.ts`, T13E, which adds the day; else `VALIDATION` `inbox_assess_limit`); meta `quota: 'ai.tokens_month'` as `ai.ask` and `aiBuilder.propose` carry it, with the procedure in `QUOTA_SITES`; queues `job.inbox.leads.assess` |
 | `inbox.leads.suggestions.list` | `inbox.core`, none, read | `{ state?: 'open', cursor?, limit? (≤ 50) }` → rows `{ id, reason, keyKind, state, createdAt, leads: [row, row] }` only for suggestions whose two leads `ctx.store.getMany` returns (others left out without a sign); keyset on `(created_at, id)` under TINB's F-19 rule as `unreadLeads` of `inbox/leads.ts` keeps it: the next cursor names only a returned row, and a scan of at most `UNREAD_SCAN_MAX` rows ends the page; no key value |
-| `inbox.leads.suggestions.accept` | `inbox.core`, none, change | `{ id, keepId }` → `{ id, state: 'merging' }`; `startMerge` (TINB4S04) with the caller as `decidedBy` |
+| `inbox.leads.suggestions.accept` | `inbox.core`, none, change | `{ id, keepId }` → `{ id, state: 'merging' }`; `startMerge` (TINB4S04) with the caller as `decidedBy`, which also records whom the member confirmed as one person |
 | `inbox.leads.suggestions.dismiss` | `inbox.core`, none, change | `{ id }` → `{ id, state: 'dismissed' }` (with `decided_by`, `decided_at`) |
 | `inbox.leads.merge` | `inbox.core`, none, change | `{ keepId, mergeId }` → `{ suggestionId, state: 'merging' }`; `startMerge` with reason `member` when the pair has no suggestion |
 
@@ -33,14 +33,16 @@ tenant a lead binding and a suggestion); the three read procedures added to the 
 `inbox.leads.assessNow` to the spend list of `packages/server/test/billing-stage/matrix.test.ts`;
 `inbox.leads.assessNow` in the list of `ai.tokens_month` in `packages/api-contract/src/quota.ts` (the
 check `quota-sites`); four rows in the procedure table of `docs/ARCHITECTURE.md` section 10 ("## 10.
-API contracts", read by `packages/api-contract/test/contract.test.ts`), after the TINB3 rows (lines
-2285-2287) and in their format:
+API contracts", read by `packages/api-contract/test/contract.test.ts`), after the TINB3 rows (the last
+`| `inbox.` rows of that section, lines 2287-2289) and in their format:
 `` `inbox.settings` `` (`bindLeads`), `` `inbox.leads.settings` (feature `inbox.ai.leads`, grant `customize`) ``,
 `` `inbox.leads` (feature `inbox.ai.leads`, no grant) `` (`assessment.get`, `assessNow`) and
 `` `inbox.leads` (feature `inbox.core`, no grant) `` (`suggestions.*`, `merge`). Existing procedures
 do not change (the check `contract` of `pnpm check` refuses a change), and none of the new ones is
 `publicApi`. Your report lists the three
-screens of `autobuild/SPEC.md` "Screens for later" as `UI_DEFERRED:` lines (rule 16).
+screens of `autobuild/SPEC.md` "Screens for later" as `UI_DEFERRED:` lines (rule 16); the one of the
+suggestions adds: for `unverified_channel_key` the screen says that a website visitor only typed the
+key, so the two may be strangers, and that confirming lets the AI use both sides' messages.
 
 ## Read
 
@@ -48,7 +50,7 @@ screens of `autobuild/SPEC.md` "Screens for later" as `UI_DEFERRED:` lines (rule
 - `autobuild/SPEC.md` QINB.69, "Screens for later"; `docs/design/part-36.md` 13 L5, L7
 - `packages/api-contract/src/contract/inbox.ts`; `packages/server/src/procedures/inbox.ts`
 - `packages/server/src/inbox/ai/drafts.ts` (`mayWrite` before a system-store write), `packages/server/src/inbox/leads.ts` (`readable`, `unreadLeads` and F-19), `packages/server/src/ai-limit.ts` (`countDailyKey`), `packages/api-contract/src/quota.ts`
-- `packages/server/src/inbox/leads/{binding,settings,merge,jobs}.ts`
+- `packages/server/src/inbox/leads/{binding,settings,merge,jobs}.ts`; `TINB4-common.md` section 5
 - `packages/server/test/procedures/inbox-ai.test.ts` (the test shape); `packages/server/test/isolation-inputs/inbox.ts`; `docs/HOWTO.md` "Set `effect` on a new procedure"
 
 ## Owns
@@ -60,8 +62,8 @@ screens of `autobuild/SPEC.md` "Screens for later" as `UI_DEFERRED:` lines (rule
 ## Do not change
 
 - The tests of TINB4S04, S06, S07a, S07b; `packages/server/test/procedures/inbox.test.ts`,
-  `inbox-admin.test.ts`, `inbox-ai.test.ts` and `isolation/procedures.test.ts` keep passing as they
-  are. Every frozen file; `e2e/**`.
+  `inbox-admin.test.ts`, `inbox-ai.test.ts`, `inbox-channels-2.test.ts` and
+  `isolation/procedures.test.ts` keep passing as they are. Every frozen file; `e2e/**`.
 
 ## Interfaces
 

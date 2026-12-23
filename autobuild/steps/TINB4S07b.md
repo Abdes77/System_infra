@@ -9,10 +9,20 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
   `observer.ts`; header names the source): the job `inbox.leads.assess` (queue `automation`,
   feature `inbox.ai.leads`), registered in `registerLeadJobs()` (`leads/jobs.ts`), on
   `inbox.message.stored` (inbound messages only) and on `job.inbox.leads.assess { leadId,
-  notAFit? }`:
+  conversationId?, notAFit? }`:
   - the lead comes from the stored message's thread and identity (`inbox_identities.lead_id`) in
-    the run's tenant, or the event's `leadId` checked against this tenant's lead state; nothing
-    else of the payload is trusted (`notAFit` must be one of TINB3's `NOT_A_FIT_CATEGORIES`);
+    the run's tenant, or the event's `leadId` checked against this tenant's lead state (and its
+    `conversationId` against that lead); nothing else of the payload is trusted (`notAFit` must be one
+    of TINB3's `NOT_A_FIT_CATEGORIES`);
+  - whose words count (`TINB4-common.md` section 5, 2), in one small function beside the job, with
+    `leadPeople` and `leadScope`, before anything is written: on a lead with a proven identity
+    an event of a conversation whose scope holds no proving channel (`scope.channels` all in
+    `UNPROVEN_KEY_CHANNELS`: a website visitor who typed the person's address and whom no member's merge
+    confirmed, TINB4S04) ends the run: no `requested_at`, no `not_a_fit_code`, no model call, no key; an event without a
+    conversation takes the latest inbound conversation of a proven identity, or on a lead without one
+    the latest inbound conversation. The row keeps no conversation: a folded run chooses again by the
+    same rule. `contactFacts` of `writeAssessment` is true when the lead is proven or that visitor is
+    alone on it (`identities === 1`);
   - the fold: the event sets `requested_at` (and `not_a_fit_code` when given); a run within 60 s
     of `last_run_at` answers `{ again: { afterSeconds } }`; a run whose request is older than the
     last run ends (folded); a run sets `last_run_at` before it reads the history;
@@ -22,24 +32,30 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
   - no model ready on that route (`stepsModelReady(route)` of `adapters/model.ts` false: no key and
     no test model, or an `ai.route_eu` tenant without the eu settings) or no stored lead binding:
     the run ends with no model call, no write and no turn row;
-  - the run: `leadHistory` and `extractLeadFacts` (TINB4S06, on that same `route`, no transaction open); `assessLead`
+  - the run: `leadHistory` of that conversation and `extractLeadFacts` (TINB4S06, on that same `route`,
+    with the conversation's `channelKind`, no transaction open); `assessLead`
     with `readLeadSettings` and the row's `not_a_fit_code`; `recordConversationKeys` (TINB4S03)
-    for the email and phone facts, under the identity of the lead's latest inbound conversation;
+    for the email and phone facts, under the identity of that conversation;
     `writeAssessment` (TINB4S07a); one `tenant.inbox_ai_turns` row (task `inbox.leads`; outcome
     `assessed`, `limit` or `failed`; that conversation and its `message_seq`; tokens, model, prompt
     version; never text);
   - the daily AI limit: assessments share the `ai_requests` counter of `ai.ask` and the AI replies
     (`inboxModelTurn`; TINB3 built it for both tasks, `docs/ARCHITECTURE.md` "What TINB4 relies
     on"); past it the turn is `limit`, `error_code = 'ai_limit'`, nothing written. One `-
-    TINB4S07b:` line in `docs/DECISIONS.md` records "shared, no headroom of its own". The month's
+    TINB4S07b:` line in `docs/DECISIONS.md` records "shared, no headroom of its own" (assessments of
+    website chats also count against the website chats' share, `WIDGET_AI_SHARE`, TINB2). The month's
     quota `ai.tokens_month` (T06C) is not checked by any AI job on main (`inbox.reply`, the workflow
     step `ai`: `autobuild/FINDINGS.md`, 22 December 2026); this job stays the same and one
     `FINDINGS:` line names it with them;
 - The reply commit (`packages/server/src/inbox/ai/reply/commit.ts`): when `TurnDecision.leadFactsNoted`
   (TINB4S06) is set, or the turn's actions hold `mark_not_a_fit`, the reply's own change queues
-  `job.inbox.leads.assess { leadId }` (with `notAFit: <category>` for the latter).
+  `job.inbox.leads.assess { leadId, conversationId }` (with `notAFit: <category>` for the latter). The
+  conversation is what keeps a visitor's turn from marking the person whose address they typed.
 - The merge (`leads/merge.ts`, TINB4S04): its last step queues `job.inbox.leads.assess { leadId:
   keepId }` in the change that marks the suggestion `merged` (this line is this step's).
+- KINB1 (`TINB4-common.md` section 6): the job adds one more run per stored message, after it is
+  stored. The tenants of `inbox/kpi.test.ts` have no `inbox.ai.leads`, so there the runner skips the
+  handler; the report also has one reading of a scratch copy whose `grantFeatures` line has the key.
 - The isolation entry `inbox.leads.assess` in `packages/server/test/isolation-jobs/inbox.ts`
   (events naming B's conversation or lead or C's tenant find nothing in A; nothing sent to a model
   for B or C; no row of B or C changed).
@@ -52,7 +68,7 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
 
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.68; `docs/design/part-36.md` D12, D15; `docs/HOWTO.md` "Add a job", "React to an event"
-- `packages/server/src/inbox/leads/{jobs,merge,match,fields,write,settings,binding}.ts`, `leads/assess/assess.ts`
+- `packages/server/src/inbox/leads/{jobs,merge,match,fields,write,settings,binding}.ts`, `leads/assess/assess.ts`, `inbox/lead-scope.ts`; `packages/server/test/inbox/ai/lead-scope.test.ts` (visitors in a test)
 - `packages/server/src/inbox/ai/reply/{commit,job,generate}.ts` (the `again` pattern, the decision), `ai/contract.ts` (`mark_not_a_fit`), `adapters/model.ts` (`stepsModelReady`, line 1087), `ai/route.ts`; `packages/server/test/inbox/ai/route.test.ts` from line 400 (the job on the eu route)
 - `packages/server/test/isolation-jobs/inbox.ts`; source: `handlers.ts`, `observer.ts`, `pipeline/src/composition/leads.db.test.ts`
 
@@ -91,6 +107,13 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
   suggestion written; the reply commit queues the job for `leadFactsNoted` and for `mark_not_a_fit`,
   and the latter ends with status `not_a_fit`; a merge queues one assessment of the kept lead; the
   turn row holds no text; the ported cases pass
+- in the same test, with a real website visitor who typed the address of V, whom the email channel
+  proved: the visitor's message, their `leadFactsNoted` turn and their `mark_not_a_fit` turn start no
+  assessment, change no field, status, fact, `not_a_fit_code` or key of V's lead and send nothing to the
+  model; V's next message is assessed from V's messages only; a visitor alone on their lead is assessed,
+  contact facts included; of two visitors on one lead each is assessed from their own chat, without
+  contact facts
+- KINB1 before and after, as `TINB4-common.md` section 6 says
 - the new test file takes at most 20 s inside verify
 - TINB3's reply tests and TINB4S04's merge test still pass in that run
 - `pnpm kpi:k1 --gate` passes with `tenant jobs covered n of n` (run it in the background)
@@ -104,7 +127,8 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
 
 This sends tenant data to a model and writes records as the system. Check: the lead comes only from
 the run's tenant; no lead field or hidden field reaches the model; no model call inside a
-transaction, without a ready model, or on another route than the tenant's; the fold cannot drop a message for good; the reply and merge
+transaction, without a ready model, or on another route than the tenant's; nothing a website visitor
+does reaches the assessment of a proven person whose key they typed; the fold cannot drop a message for good; the reply and merge
 hooks queue inside their own changes; no text in `inbox_ai_turns`. Do not read
 `autobuild/reports/TINB4S07b.md` before you have formed your own findings.
 

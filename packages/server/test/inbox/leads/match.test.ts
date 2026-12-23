@@ -2,13 +2,18 @@
 // may be one person get one merge suggestion per pair and reason. Through the ingest on test
 // channels: a person on two leads who writes with both keys, and an identity that later proves
 // another lead's key (`shared_channel_key`), also when the message is ingested again. A key a
-// widget visitor typed is never verified; a key found in a conversation never attaches an
+// widget visitor typed is never verified: who proves it on email, WhatsApp or the test channel gets
+// a lead of their own and an `unverified_channel_key` suggestion for a member; a key found in a conversation never attaches an
 // identity, never reaches a lead's fields and never replaces a channel key; nothing crosses
 // tenants, and no key's value is in a suggestion, an audit row or an event.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { CHANNEL_KINDS } from '../../../src/inbox/channels/contract.ts';
+import {
+  CHANNEL_KINDS,
+  type ChannelKind,
+  type NormalizedInbound,
+} from '../../../src/inbox/channels/contract.ts';
 import { ingestHooks, ingestStaged } from '../../../src/inbox/ingest.ts';
 import {
   recordConversationKeys,
@@ -20,11 +25,13 @@ import {
   OTHER_LEADS_MAX,
   PROVEN_KEY_KINDS,
   resolveLead,
+  UNPROVEN_KEY_CHANNELS,
 } from '../../../src/inbox/leads-resolve.ts';
 import { inboxRecords } from '../../../src/inbox/records.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import {
   addChannel,
+  emailMessage,
   fieldValue,
   type InboxTenant,
   inboxTenant,
@@ -71,9 +78,13 @@ async function identityOf(t: InboxTenant, channel: StageChannel, from: string) {
 }
 
 /** One message of a sender, staged and ingested; answers the sender's identity and lead. */
-async function write(t: InboxTenant, channel: StageChannel, input: MessageInput = {}) {
-  const from = input.from ?? unique('visitor-');
-  const { messageId } = await stageInbound(t.db, channel, testMessage({ ...input, from }));
+const write = (t: InboxTenant, channel: StageChannel, input: MessageInput = {}) =>
+  writeAs(t, channel, { ...testMessage(input), channel: channel.kind });
+
+/** One message as its channel's adapter gives it, staged and ingested. */
+async function writeAs(t: InboxTenant, channel: StageChannel, message: NormalizedInbound) {
+  const from = message.sender.externalId;
+  const { messageId } = await stageInbound(t.db, channel, message);
   await ingestStaged(jobContext(t, messageId));
   expect((await messageRow(t, messageId))?.state).toBe('stored');
   return { from, messageId, ...(await identityOf(t, channel, from)) };
@@ -90,9 +101,9 @@ async function resolve(
   const resolved = await inChange(t.db, async (tx) => {
     if (!identity) {
       await tx.query(
-        `insert into tenant.inbox_identities (tenant_id, id, channel_id, external_id)
-         values ($1::uuid, $2::uuid, $3::uuid, $4)`,
-        [tx.tenantId, identityId, channel.id, `ext-${identityId}`],
+        `insert into tenant.inbox_identities (tenant_id, id, channel_id, external_id, channel_kind)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, $5)`,
+        [tx.tenantId, identityId, channel.id, `ext-${identityId}`, channel.kind],
       );
     }
     return resolveLead(tx, channel, { id: identityId, leadId: identity?.leadId ?? null }, keys);
@@ -165,6 +176,13 @@ describe('VERIFIED_KEY_KINDS', () => {
       messenger: [],
       instagram: [],
     });
+    // One list says whose keys are only typed; nothing of such a channel is verified, and every
+    // other channel verifies all it proves.
+    for (const kind of CHANNEL_KINDS) {
+      expect(VERIFIED_KEY_KINDS[kind], kind).toEqual(
+        UNPROVEN_KEY_CHANNELS.includes(kind) ? [] : PROVEN_KEY_KINDS[kind],
+      );
+    }
   });
 });
 
@@ -339,27 +357,91 @@ describe('a key a widget visitor typed', () => {
     ]);
   });
 
-  it('a key of a removed channel still names its lead, and is not verified', async () => {
-    const keys: LeadKey[] = [{ kind: 'email', value: address() }];
-    const gone = await addChannel(a, 'test');
-    const before = await resolve(a, gone, keys);
+  it('through the ingest: who writes by email, on WhatsApp or on the test channel with a key only a website visitor typed gets a lead of their own and one unverified suggestion', async () => {
+    const people: [ChannelKind, (email: string, phone: string) => NormalizedInbound][] = [
+      ['email', (email) => emailMessage({ from: email, thread: null })],
+      ['whatsapp', (_, phone) => ({ ...testMessage({ phone }), channel: 'whatsapp' })],
+      ['test', (email, phone) => testMessage({ email, phone })],
+    ];
+    for (const [kind, message] of people) {
+      const [email, phone] = [address(), number()];
+      const visitor = await write(a, widget, { email, phone });
+      const channel = kind === 'test' ? test : await addChannel(a, kind);
+      const person = await writeAs(a, channel, message(email, phone));
+      expect(person.leadId, kind).not.toBe(visitor.leadId);
+      expect(await auditOf(a, 'inbox.message.assign', person.messageId), kind).toEqual([
+        expect.objectContaining({ newLead: true, leadCandidates: 0, mergeSuggestions: 1 }),
+      ]);
+      // Nothing merges by itself: the last commit names no verified suggestion.
+      const [stored] = await auditOf(a, 'inbox.message.store', person.messageId);
+      expect(stored, kind).not.toHaveProperty('mergeSuggestionIds');
+      expect(await suggestionsOf(a, person.leadId), kind).toEqual([
+        expect.objectContaining({
+          ...pairOf(visitor.leadId, person.leadId),
+          reason: 'unverified_channel_key',
+          key_kind: kind === 'whatsapp' ? 'phone' : 'email',
+          state: 'open',
+        }),
+      ]);
+      // The visitor's next session with that key is on the person's lead: proven before typed.
+      const again = await write(a, widget, { email, phone });
+      expect(again.leadId, kind).toBe(person.leadId);
+    }
+  });
+
+  it('keeps what it is after its channel was removed: a proven key still names its lead and is verified, a typed one names it for visitors only', async () => {
+    const remove = (channel: StageChannel) =>
+      inChange(a.db, (tx) =>
+        tx.query('delete from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid', [
+          tx.tenantId,
+          channel.id,
+        ]),
+      );
+    const proven: LeadKey[] = [{ kind: 'email', value: address() }];
+    const typed: LeadKey[] = [{ kind: 'email', value: address() }];
+    const [goneTest, goneWidget] = [await addChannel(a, 'test'), await addChannel(a, 'widget')];
+    const before = await resolve(a, goneTest, proven);
+    const visitor = await resolve(a, goneWidget, typed);
     const other = await resolve(a, test, []);
-    await inChange(a.db, (tx) =>
-      tx.query('delete from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid', [
-        tx.tenantId,
-        gone.id,
-      ]),
-    );
-    const back = await resolve(a, test, keys);
-    expect(back).toMatchObject({ leadId: before.leadId, created: false, others: [] });
+    await remove(goneTest);
+    await remove(goneWidget);
+
+    expect((await resolve(a, test, [...proven, ...typed], other)).others).toEqual([
+      { leadId: before.leadId, keyKind: 'email', source: 'channel', verified: true },
+      { leadId: visitor.leadId, keyKind: 'email', source: 'channel', verified: false },
+    ]);
     await inChange(a.db, (tx) =>
       tx.query(
         'delete from tenant.inbox_identity_keys where tenant_id = $1::uuid and identity_id = $2::uuid',
-        [tx.tenantId, back.identityId],
+        [tx.tenantId, other.identityId],
       ),
     );
-    expect((await resolve(a, test, keys, other)).others).toEqual([
-      { leadId: before.leadId, keyKind: 'email', source: 'channel', verified: false },
+    expect(await resolve(a, test, proven)).toMatchObject({ leadId: before.leadId, others: [] });
+    expect(await resolve(a, widget, typed)).toMatchObject({ leadId: visitor.leadId });
+    const owner = await resolve(a, test, typed);
+    expect(owner).toMatchObject({ created: true });
+    expect(owner.leadId).not.toBe(visitor.leadId);
+    // A row from before migration 3616 has no kind of its own: nothing was typed then.
+    await inChange(a.db, (tx) =>
+      tx.query(
+        'update tenant.inbox_identities set channel_kind = null where tenant_id = $1::uuid and id = $2::uuid',
+        [tx.tenantId, before.identityId],
+      ),
+    );
+    expect(await resolve(a, test, proven)).toMatchObject({ leadId: before.leadId, others: [] });
+  });
+
+  it('a new visitor joins the lead that proved a typed key before one where it was only typed, however active that one is', async () => {
+    const [email, phone] = [address(), number()];
+    const person = await write(a, test, { email, sentAt: '2026-01-01T00:00:00Z' });
+    const visitor = await write(a, widget, { phone, sentAt: '2026-03-01T00:00:00Z' });
+    const next = await resolve(a, widget, [
+      { kind: 'email', value: email },
+      { kind: 'phone', value: phone },
+    ]);
+    expect(next).toMatchObject({ leadId: person.leadId, created: false, candidates: 2 });
+    expect(next.others).toEqual([
+      { leadId: visitor.leadId, keyKind: 'phone', source: 'channel', verified: false },
     ]);
   });
 

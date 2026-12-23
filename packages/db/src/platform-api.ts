@@ -753,6 +753,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).released as boolean;
     },
+    async inbox_route_release_channel(tenantId, kind, externalId, channelId) {
+      const r = await first(
+        'select platform_api.inbox_route_release_channel($1::uuid, $2::text, $3::text, $4::uuid) as released',
+        [tenantId, kind, externalId, channelId],
+      );
+      return (r as Row).released as boolean;
+    },
     async inbox_route_find(kind, externalId) {
       const r = await first('select * from platform_api.inbox_route_find($1::text, $2::text)', [
         kind,

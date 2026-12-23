@@ -49,14 +49,11 @@ process you started still runs. Commands of your brief marked "background" are s
   red in 1 of 2 full runs, passes alone`. The orchestrator copies them into `autobuild/FINDINGS.md`;
   you do not write that file.
 - **Security findings** (`docs/security/findings.json` and its lock; only TINB4S09 and TINB4S10 may
-  add one): the check `tools/checks/findings.mjs` accepts only `F-` and digits, so a letter id is
-  refused there. The track uses numbers of its own migration block, `F-3630` to `F-3639`, first
-  `F-3630`; no other track can pick them. The finding's `title` starts with the readable id,
-  `F-TINB4-1: …`. The first one adds a line to `docs/DECISIONS.md`: `- TINB4: finding ids F-3630 to
-  F-3639 are this track's (its migration block), because findings.mjs accepts digits only.`
+  add one): `F-TINB4-1`, `F-TINB4-2` and on. Since TINB2 `tools/checks/findings.mjs` accepts an id with
+  the track id in it, as `F-TINB2-1`.
 - **An item of `docs/HUMAN_TODO.md`**: `9.TINB4-<n> (from <step id>, track TINB4) **…**`. Only the
-  item an open security finding cites has digits after the dot, because the check reads `item <n.n>`:
-  `9.<the finding's number>`, as in `9.3630 (from TINB4S09, track TINB4) **…**`.
+  item an open security finding cites has digits after the dot, because the check still reads `item
+  <n.n>`: the numbers of the track's migration block, first `9.3630 (from TINB4S09, track TINB4) **…**`.
 - KPI ids are `KINB10`, `KINB11` and `KINB14`; no new ones.
 
 ## 3. Rules that are on main since 22 December 2026 (or easily missed)
@@ -66,9 +63,9 @@ process you started still runs. Commands of your brief marked "background" are s
   `log-tables`; tests may name them).
 - An AI turn runs on the tenant's route: `routeOf(features)` of `packages/server/src/ai/route.ts`,
   passed as `route` (a tenant with `ai.route_eu` is served in the EU or not at all).
-- TINB2 (WhatsApp, Messenger, Instagram, chat widget) is not on main; lead finding (part 39, pull
-  request 50) and matching rows by a field (T09F, part 40) are not either: port or import nothing
-  from them.
+- TINB2 (WhatsApp, Messenger, Instagram, chat widget) is merged into this branch (section 5): use it.
+  Lead finding (part 39, pull request 50) and matching rows by a field (T09F, part 40) are not: port or
+  import nothing from them.
 - `docs/DECISIONS.md` is very large: `tail -n 20` and append at the very end, never open it whole.
   Every reuse line has the form `- TINB4 (<date>), <step id>: reuse existing <thing> instead of port …`.
 - The source `cs-src` in the scratchpad can be gone after a container change; then `git clone
@@ -82,36 +79,69 @@ changed product code or a test, also run the full verify as in section 1 (same f
 its `Verify:` line into your review report; when you changed nothing but documents, not. For
 "Rules for reviewers" 4 of `autobuild/RULES.md` ("keep the verify command passing") this is enough.
 
-## TINB2 lands first: what it decided about typed keys (added 23 December 2026)
+## 5. TINB2 is merged in: what a key typed by a website visitor may do (23 December 2026)
 
-TINB2 (branch `claude/final-build-tinb2`, read at dd9ee3d8; `git show origin/claude/final-build-tinb2:<path>`)
-is not on main yet and merges before this track. Its `docs/DECISIONS.md` lines 6032 to 6049 and its
-`packages/server/src/inbox/lead-scope.ts` settle what a key typed by a website visitor may do. They
-are security rules. Hold them here too; do not copy its code, and do not merge its branch.
+The finished track TINB2 (b9abb275c) is merged into this branch; `autobuild/reports/TINB4mergeTINB2.md`
+says how. Its code is here to be called, never written again. Its rules on typed keys are security
+rules (`docs/DECISIONS.md`, the lines `TINB2 merge repair` and `TINB2 review repair (F-1)` to `(F-4)`;
+`docs/ARCHITECTURE.md`, "Who a lead joins, and what reaches across it").
+
+| What | Where | Use it for |
+| --- | --- | --- |
+| `UNPROVEN_KEY_CHANNELS` (today `widget`), `VERIFIED_KEY_KINDS` (built from it), `provenIdentitySql(alias)` | `inbox/leads-resolve.ts` | whether an identity or a key is proven; no second list, no own test of a channel kind |
+| `tenant.inbox_identities.channel_kind` (3616) | written by the ingest | the kind of an identity, also after its channel was removed |
+| `leadScope(db, conversationId, leadId)` → `{ whole, conversationIds, name, channels, keys }`, null without a thread; `SCOPE_IDENTITIES_SQL` | `inbox/lead-scope.ts` | which conversations of a lead are this conversation's person |
+| `leadPeople(db, leadId)` → `{ identities, proven }` | `inbox/lead-scope.ts` | whether the lead is a proven person's |
+| `leadTimeline(…, { among })` | `inbox/leads.ts` | the messages of those conversations only |
+| `leadsHolding(tx, keys, verifiedHere, except)`, `ResolvedLead.others` | `inbox/leads-resolve.ts` | the other leads that hold a key, for suggestions |
 
 1. **The join stays.** A new widget visitor joins the lead whose key they typed, for the members to
-   see (design 13 L2, L6). A reviewer does not undo that.
-2. **Nothing a visitor only typed acts without a member.** If the lead has an identity of a channel
-   that proves its keys (any but `widget`), the messages of a widget visitor on it are not that
-   person's. They do not reach the model with that person's messages, they give no facts, keys,
-   score or status to the lead's record, and that person's messages are never used to answer the
-   visitor. A lead whose only identities are one widget visitor is that visitor's.
-   - S06: the extraction's input leaves out those widget conversations. This narrows "the lead's
-     whole history" of QINB.67, with a line in `docs/DECISIONS.md`. Put the filter in one small
-     function of its own, so that at the closing merge it becomes a call of `lead-scope.ts`. Test
-     both directions with a `widget` identity seeded in the tables.
-   - S07a, S07b: a message of such a visitor neither starts nor changes that lead's assessment, and
-     no conversation key is recorded from it. One test case each where the step has the code.
-   - S09: one attack case: a visitor types V's address and writes other details; V's record, facts,
-     keys and score are unchanged, and nothing of V reaches the visitor.
-3. **A merge a member confirms must be able to widen the AI's scope.** TINB2's scope follows equal
-   proven keys only, so after such a merge the AI keeps the two sides apart. That is safe, but not
-   what the member said. S04 therefore records durably, for each identity a confirmed merge moves,
-   that a member confirmed it and which lead it came from (additive; the next free number is 3632).
-   A widget visitor who sat on one side beside a proven person is not confirmed by that merge. The
-   closing merge reads this record in `lead-scope.ts`.
-4. **One list, at the closing merge.** `VERIFIED_KEY_KINDS` (S03) and TINB2's `UNPROVEN_KEY_CHANNELS`
-   say nearly the same; one is then built from the other. TINB2 also lets a proven identity find its
-   lead through proven keys only: that rule wins over this branch's `leadsOfKeys`.
-   From the review of TINB4S03: keep TINB2's `channel_kind` in place of this branch's "removed
-   channel" case, and its order for a visitor (a proven lead before a typed one).
+   see (design 13 L2, L6), a lead that proved the key before one where it was only typed. Whoever
+   proves a key later on another channel never lands on a visitor's lead: they get their own, and the
+   pair an `unverified_channel_key` suggestion for a member. A reviewer does not undo that.
+2. **Nothing a visitor only typed acts without a member.** On a lead with a proven identity
+   (`leadPeople(…).proven`) the messages of a widget visitor are not that person's, unless a member's
+   merge confirmed that visitor (4), which `leadScope` answers: they never reach the
+   model with that person's messages, they give no facts, keys, score or status to the lead's record,
+   and that person's messages are never used to answer the visitor. This narrows "the lead's whole
+   history" of QINB.67; TINB4S06 writes the line in `docs/DECISIONS.md`.
+   On a lead with no proven identity each visitor is a scope of their own (a second one who typed the
+   same address counts as someone else): an assessment reads the scope of the conversation it was asked
+   for and no other, and an email or phone from it goes to the lead's record only while that visitor is
+   alone on the lead (`identities === 1`), as the ingest does.
+3. **A key found in a conversation is no proof, anywhere** (`source = 'conversation'`): every statement
+   that takes a row of `tenant.inbox_identity_keys` for proof says `source = 'channel'`. Today those are
+   `SCOPE_IDENTITIES_SQL` (both sides), the keys of `leadScope`, `leadsHolding` and `ensureLead`.
+4. **A merge a member confirms widens the scope; TINB4S04 builds that**, in `lead-scope.ts` itself.
+   Until then the AI keeps the two sides of such a merge apart, which is safe.
+5. **The event `inbox.thread.human_replied` can come twice for one reply** (`docs/ARCHITECTURE.md`, "The
+   Meta route"). Nothing of this track subscribes to it; a step that does accepts the repeat.
+6. **A website visitor in a test is a real one.** The widget adapter exists, so no test seeds a `widget`
+   identity by hand: `stageInbound` on `addChannel(t, 'widget')` and `ingestStaged`, as `byWidget` of
+   `packages/server/test/inbox/ai/lead-scope.test.ts`; or, where the way in is the subject, the public
+   routes with `postSession` and `postMessages` of `packages/server/test/inbox/widget/http-support.ts`.
+
+## 6. KINB1: the ingest is at its limit
+
+KINB1 (600 messages, p95 from the webhook to the stored record at most 5 s) stood at 4,188 ms when TINB2
+closed, 0.8 s under its target. The reading follows the machine: on the container of the merge it was
+5,346 and 5,304 ms on the merged code and 5,382 ms on TINB2's own tree at one time, and 2,907 against
+2,791 ms an hour later, so only readings taken in turn compare. The merge itself added nothing
+measurable. Each message waits for the ingest runs of its batch, so 1 ms more in one run is about 45 ms
+at the p95. So a step that touches `ingest.ts` (TINB4S04) or adds a job on `inbox.message.stored`
+(TINB4S07b):
+
+- adds no transaction and no record-store call to a message that needs none: put a read into a
+  statement that runs anyway, and queue events in a change that is written anyway;
+- measures, alone on the machine, three times before its change and three times after it, in turn:
+  `INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts --silent=false 2>&1 | grep 'KINB1 '`
+  (about 3 minutes each; "before" is the tree at the step's start, taken with `git archive HEAD` into the
+  scratchpad and `pnpm install --offline`);
+- writes the six stored p95 and `inbox.ingest` p50 into the report, and one row into
+  `docs/KPI_LOG.md`. A median `inbox.ingest` p50 more than 10 % over the one before (about 6 ms, over the
+  spread of the runs) is repaired, not reported. A p95 over 5 s that the tree before it has too at that
+  hour is a `FINDINGS:` line, not a reason to stop.
+
+The command is not in the gate: a slow hour of these machines turns it red for the tree without the
+change too, so it would say nothing about the step. The gate runs the short form
+(`packages/server/test/inbox`).

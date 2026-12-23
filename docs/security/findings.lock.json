@@ -220,5 +220,29 @@
     "step": "T06BS11",
     "severity": "low",
     "fix": "Closed by T06BS11: the trial's offer limits (`trial_limits` of `billing_state`, default `email.external` 0) were laid over the limits in the request path only (`tenant-state.ts`), while tenant mail read `tenant_runtime` limits directly, so a card-less trial sent external mail and added sending domains. `tenantAllowance` (packages/server/src/billing/state.ts) applies the billing state as the request path does (`allowanceIn`: trial, then read-only policy), and `tenantMailLimits` (packages/server/src/email/limits.ts) reads the limits through it for `sendEmail`'s tenant path, `emailDomains.add`/`list` and `emailSettings.get`."
+  },
+  {
+    "id": "F-TINB2-1",
+    "step": "TINB2S12",
+    "severity": "low",
+    "fix": "Found in the independent isolation review of TINB2 (TINB2S12). inbox.channels.create claims the account's route before its row is written and released it with the channel-blind inbox_route_release when the write (or the claim of a WhatsApp business account's route) failed, so a route released meanwhile by a reconcile run and claimed for another channel of the tenant was released under that channel (its messages then dropped until the daily reconcile). releaseRoute now takes the new channel's id and calls inbox_route_release_channel, which releases the route only while it names that channel, as remove, the reconcile run and the mailbox proof do since TINB2S15a (must-close item 4)."
+  },
+  {
+    "id": "F-TINB2-2",
+    "step": "TINB2S12",
+    "severity": "low",
+    "fix": "Found in the independent isolation review of TINB2 (TINB2S12). Every origin case 9 tried was outside the channel's allowed origins and also not the session's, so the case passed with the session-origin check of isLive left out, and with the allowed-origins check of authed left out (inbox/widget/service.ts). The case now also sends the token from a second origin the channel allows (refused: not the session's), and from the session's own origin once the channel no longer allows it (refused), with the session row unchanged; each check alone left out now fails the case."
+  },
+  {
+    "id": "F-TINB2-3",
+    "step": "TINB2S12",
+    "severity": "low",
+    "fix": "Found in the independent isolation review of TINB2 (TINB2S12). Case 7 accepted inbox_account_unproven or inbox_route_taken for both of B's connections, so with the number check of proveAccount left out (inbox/channels/store.ts) the route claim still refused A's number and the case passed. For B's own business account, which does not list A's number, the case now requires exactly inbox_account_unproven: the proof refuses before any route is tried."
+  },
+  {
+    "id": "F-TINB2-4",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "Found in the independent review of the TINB2 merge (F-3 there), not repaired. A tenant that proved a Page, an Instagram account or a WhatsApp number and lost it (last_error_code connection_revoked) keeps the account's route: while Meta still delivers the account's webhooks to the platform's app, its messages are stored in that tenant, and a tenant that proves the account with its own token is refused inbox_route_taken until the first one removes its channel. The repair needs all of: (1) the holder marks its own route as given up when Meta says its access is gone (a column of platform.inbox_routes and a definer function in the holder's own context, so no tenant's request reads another tenant's channel row), which keeps its inbound messages until someone else proves the account; (2) a second definer function that moves a route so marked to a channel whose account was just proven, called by inbox.channels.create and by a new connection only, never by the daily reconcile; (3) the same for the paired account (pairIssues: a Page and its Instagram account) and for the route whatsapp_account, only when no channel of the holder on that account still works; (4) the way back: a channel with connection_revoked becomes active only after its account is proven again with the kept or a new connection (today the status alone does it), which claims the route again, and the reconcile claims nothing for a channel with that code."
   }
 ]

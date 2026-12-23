@@ -130,7 +130,7 @@ export async function recordConversationKeys(
     [tx.tenantId, identityId, leadId, keys.map((k) => k.kind), keys.map((k) => k.value)],
   );
   // Found in a text: nothing here is verified, whatever the other side's channel.
-  for (const other of otherLeads(await leadsHolding(tx, keys, []), leadId)) {
+  for (const other of otherLeads(await leadsHolding(tx, keys, [], leadId), leadId)) {
     const id = await suggestMerge(tx, {
       leadId,
       otherLeadId: other.leadId,

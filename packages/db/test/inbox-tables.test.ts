@@ -28,6 +28,8 @@ const TABLES = [
   'inbox_lead_assessments',
   'inbox_merge_suggestions',
 ];
+/** The inbox tables of later tracks (TINB2S01, migrations 3610 and 3611), held to the same keys. */
+const LATER_TABLES = ['inbox_widget_sessions', 'inbox_wa_templates'];
 
 /** The factory's valid row of `table` for `tenant`, with `over` set on it. */
 const rowOf = (table: string, tenant: string, over: JsonObject = {}): JsonObject => {
@@ -386,7 +388,7 @@ describe('the unique indexes of the inbox tables', () => {
       expect(
         keys.map((k) => k.table),
         id,
-      ).toEqual([...TABLES].sort());
+      ).toEqual([...TABLES, ...LATER_TABLES].sort());
       for (const k of keys) {
         expect({ key: k.key, fks: k.fks }, `${id}: ${k.table}`).toEqual({
           key: 'tenant_id',
@@ -448,7 +450,14 @@ describe('isolation of the inbox tables', () => {
 // ---------- platform.inbox_routes and platform_api.inbox_route_* ----------
 
 const RUN = newId().replaceAll('-', '').slice(-10);
-const NAMES = ['inbox_route_claim', 'inbox_route_find', 'inbox_route_release', 'inbox_routes_of'];
+/** The four of 3600 and `inbox_route_release_channel` of 3610 (TINB2S15a), held to the same rules. */
+const NAMES = [
+  'inbox_route_claim',
+  'inbox_route_find',
+  'inbox_route_release',
+  'inbox_route_release_channel',
+  'inbox_routes_of',
+];
 const pa = (role: DbRole = 'client') => platformApi(role);
 const sql = (text: string, params: unknown[] = [], role: DbRole = 'migrator') =>
   withConn(role, 'platform', (c) => c.query(text, params));

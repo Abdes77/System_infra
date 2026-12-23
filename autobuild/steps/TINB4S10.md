@@ -12,19 +12,23 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
    (long: run it in the background and wait; `kpi:ai` because TINB4S06 changed the adapter it measures).
    If `git rev-parse --is-shallow-repository` says `true`, first run `git fetch --unshallow origin`:
    on a shallow clone `frozen:reviewed` fails on merge records of other tracks (T10D, TADN-F2).
-   K1: 0 leaks; `tenant tables covered n of n` with `inbox_lead_assessments` and `inbox_merge_suggestions`; the nine new procedures
+   K1: 0 leaks; `tenant tables covered n of n` with `inbox_lead_assessments`, `inbox_merge_suggestions` and `inbox_identity_confirmations`; the nine new procedures
    (`inbox.settings.bindLeads`, `inbox.leads.settings.get`, `.set`, `inbox.leads.assessment.get`,
    `inbox.leads.assessNow`, `inbox.leads.suggestions.list`, `.accept`, `.dismiss`,
-   `inbox.leads.merge`) and the jobs `inbox.leads.assess` and `inbox.leads.merge` covered (2
-   tables, 9 procedures, 2 jobs more than `main`). K2: 100 % with `part-36.test.ts`. K4: passes
-   with tenant `3630` and `3631`.
+   `inbox.leads.merge`) and the jobs `inbox.leads.assess` and `inbox.leads.merge` covered (3
+   tables, 9 procedures, 2 jobs more than `main` with TINB2; TINB4mergeTINB2.md has the counts of the merge). K2: 100 % with `part-36.test.ts`. K4: passes
+   with tenant `3630`, `3631` and `3632` (and TINB2's `3610` to `3617` while they are not on `main`).
 2. `K3_STEP=TINB4S10 K5_STEP=TINB4S10 K6_STEP=TINB4S10 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`:
    not worse than `main` (a K3 reading without a ready record index is "not measured", never a reading).
 3. The track's KPIs, full form, one at a time: `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts`
    (KINB10: at least 95 %, n as TINB4S06 reported), `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts`
    (KINB11: 100 assessments, 0 member values overwritten, 0 duplicate leads), `INBOX_KPI=1 pnpm test
    packages/server/test/inbox/leads/merge.test.ts` (KINB14: 200 people; channel-proven pairs one
-   lead, 0 conversation-only merges, every interrupted merge finished with nothing lost).
+   lead, 0 conversation-only merges, every interrupted merge finished with nothing lost). Then the two
+   of the inbox this track changed: `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-channels.test.ts`
+   (KINB13: every person one lead; it must pass) and KINB1 three times as `TINB4-common.md` section 6 says
+   (recorded with its target; a p95 over 5 s is "missed" and a `FINDINGS:` line with the readings of the
+   merge report beside it, not a reason to stop).
 4. `git diff --stat origin/main -- e2e` is empty (no browser test added; rule 16 and the 2,100 s cap).
 5. `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0;
    no finding of the track open at high.
@@ -48,7 +52,7 @@ times out is simply run again (`autobuild/CHAIN.md` "Keep going"); flaky tests o
 timings near a limit go into the report under `FINDINGS:` for `autobuild/FINDINGS.md`. A failure
 caused by this track's isolation, merge, write or migration code is **not** repaired here (those
 paths are protected for this step): record it as an open finding in `docs/security/findings.json`
-(the track's next number of `F-3630` to `F-3639`, common file section 2) with its
+(the track's next number, `F-TINB4-<n>`, common file section 2) with its
 `docs/HUMAN_TODO.md` item and report the step as not done.
 Other repairs (a flaky wait in a test of this track) are made with a test.
 
@@ -82,9 +86,9 @@ Other repairs (a flaky wait in a test of this track) are made with a test.
 - the full `pnpm verify` exited 0 (the report's `Verify:` line; the gate runs it again) and the
   acceptance command of item 1 exits 0
 - the command of item 2 exits 0, each reading not worse than `main`
-- the three KPI tests of item 3 pass; `git diff --stat origin/main -- e2e` prints nothing
+- the three KPI tests of item 3 and KINB13 pass, KINB1 is measured; `git diff --stat origin/main -- e2e` prints nothing
 - `node tools/checks/frozen.mjs --reviewed` exits 0; every review report of item 6 exists; missing FABLE_OWED rows listed
-- the report has the readings of K1-K7, KINB10, KINB11, KINB14, the verify time, the requirement lines and `FINDINGS:` (or "none")
+- the report has the readings of K1-K7, KINB1, KINB10, KINB11, KINB13, KINB14, the verify time, the requirement lines and `FINDINGS:` (or "none")
 
 ## Out of scope
 

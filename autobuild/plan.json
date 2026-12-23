@@ -29,7 +29,7 @@
     {
       "id": "K1",
       "name": "Isolation",
-      "target": "0 leaks; 2 tables (inbox_lead_assessments, inbox_merge_suggestions), 9 procedures and 2 jobs (inbox.leads.assess, inbox.leads.merge) more than main, all covered",
+      "target": "0 leaks; 3 tables (inbox_lead_assessments, inbox_merge_suggestions, inbox_identity_confirmations), 9 procedures and 2 jobs (inbox.leads.assess, inbox.leads.merge) more than main with TINB2, all covered",
       "how": "pnpm kpi:k1 --gate",
       "step": "TINB4S10"
     },
@@ -43,7 +43,7 @@
     {
       "id": "K4",
       "name": "Upgrade",
-      "target": "passes with tenant 3630 and 3631",
+      "target": "passes with tenant 3630, 3631 and 3632",
       "how": "pnpm kpi:k4 --gate",
       "step": "TINB4S10"
     },
@@ -74,6 +74,13 @@
       "target": "200 people over 2 to 4 leads each: every channel-proven pair one lead after automatic merges; 0 merges of conversation-only pairs; a merge interrupted at each step finishes with nothing lost",
       "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts",
       "step": "TINB4S04"
+    },
+    {
+      "id": "KINB1",
+      "name": "Ingest of the inbox",
+      "target": "webhook to stored record p95 at most 5 s, and the p50 of an inbox.ingest run at most 10 % over the tree before each step that touches it; measured and reported, not a gate",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts --silent=false",
+      "step": "TINB4S10"
     },
     {
       "id": "KE2E",
@@ -360,7 +367,7 @@
         },
         "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S04 '(packages/server/test/inbox/leads/merge\\.test\\.ts)$' 1",
         {
-          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/jobs/registry.test.ts",
+          "cmd": "pnpm test packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/inbox-tables.test.ts packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/jobs/registry.test.ts",
           "timeout_s": 1800
         },
         {
@@ -432,7 +439,20 @@
         "packages/server/test/inbox/ingest.test.ts",
         "packages/server/test/inbox/sweep.test.ts",
         "packages/server/test/isolation/jobs.test.ts",
-        "packages/server/test/procedures/inbox.test.ts"
+        "packages/server/test/procedures/inbox.test.ts",
+        "packages/server/test/inbox/ai",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/inbox/kpi.test.ts",
+        "packages/server/test/inbox/whatsapp",
+        "packages/server/test/inbox/messenger",
+        "packages/server/test/inbox/meta",
+        "packages/server/test/inbox/widget",
+        "packages/server/test/inbox/send",
+        "packages/server/test/inbox/email",
+        "packages/server/test/inbox/media.test.ts",
+        "packages/server/test/inbox/channels-release.test.ts",
+        "packages/server/test/inbox/system-file.test.ts",
+        "packages/server/test/inbox/hooks-timing.test.ts"
       ]
     },
     {
@@ -592,7 +612,8 @@
         "packages/server/test/inbox/leads/leads.test.ts",
         "packages/server/test/inbox/leads/rules.test.ts",
         "packages/server/test/inbox/ai",
-        "packages/server/test/ai"
+        "packages/server/test/ai",
+        "packages/server/test/inbox/leads-channels.test.ts"
       ]
     },
     {
@@ -682,7 +703,8 @@
         "packages/server/test/inbox/ai",
         "packages/server/test/ai",
         "packages/server/test/inbox/sweep.test.ts",
-        "packages/server/test/isolation/jobs.test.ts"
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/server/test/inbox/leads-channels.test.ts"
       ]
     },
     {
@@ -771,7 +793,19 @@
         "packages/server/test/inbox/ai",
         "packages/server/test/ai",
         "packages/server/test/inbox/sweep.test.ts",
-        "packages/server/test/isolation/jobs.test.ts"
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/inbox/kpi.test.ts",
+        "packages/server/test/inbox/whatsapp",
+        "packages/server/test/inbox/messenger",
+        "packages/server/test/inbox/meta",
+        "packages/server/test/inbox/widget",
+        "packages/server/test/inbox/send",
+        "packages/server/test/inbox/email",
+        "packages/server/test/inbox/media.test.ts",
+        "packages/server/test/inbox/channels-release.test.ts",
+        "packages/server/test/inbox/system-file.test.ts",
+        "packages/server/test/inbox/hooks-timing.test.ts"
       ]
     },
     {
@@ -795,7 +829,7 @@
         },
         "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S08 '(packages/server/test/procedures/inbox-leads\\.test\\.ts)$' 1",
         {
-          "cmd": "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts",
+          "cmd": "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts",
           "timeout_s": 1800
         },
         {
@@ -853,7 +887,10 @@
         "packages/server/test/procedures/inbox.test.ts",
         "packages/server/test/procedures/inbox-admin.test.ts",
         "packages/server/test/procedures/inbox-ai.test.ts",
-        "packages/server/test/isolation/procedures.test.ts"
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/inbox/ai/lead-scope.test.ts",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/procedures/inbox-channels-2.test.ts"
       ]
     },
     {
@@ -872,10 +909,10 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/ai packages/permissions/test/matrix/part-36.test.ts packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts",
+          "cmd": "pnpm test packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/server/test/ai packages/permissions/test/matrix/part-36.test.ts packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts",
           "timeout_s": 1800
         },
-        "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 9",
+        "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 11",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -942,7 +979,21 @@
         "packages/server/test/inbox/leads/job.test.ts",
         "packages/server/test/procedures/inbox-leads.test.ts",
         "tools/kpi",
-        "tools/checks"
+        "tools/checks",
+        "packages/server/test/inbox/ai",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/inbox/kpi.test.ts",
+        "packages/server/test/inbox/whatsapp",
+        "packages/server/test/inbox/messenger",
+        "packages/server/test/inbox/meta",
+        "packages/server/test/inbox/widget",
+        "packages/server/test/inbox/send",
+        "packages/server/test/inbox/email",
+        "packages/server/test/inbox/media.test.ts",
+        "packages/server/test/inbox/channels-release.test.ts",
+        "packages/server/test/inbox/system-file.test.ts",
+        "packages/server/test/inbox/hooks-timing.test.ts",
+        "packages/server/test/procedures/inbox-channels-2.test.ts"
       ]
     },
     {
@@ -983,8 +1034,8 @@
           "timeout_s": 3600
         },
         {
-          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts",
-          "timeout_s": 3000
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-channels.test.ts",
+          "timeout_s": 3600
         },
         "test -z \"$(git diff --stat origin/main -- e2e)\"",
         "node tools/checks/frozen.mjs --reviewed",
@@ -1031,7 +1082,10 @@
         "packages/server/test/inbox/leads/labelled.ts",
         "packages/server/test/inbox/leads/write.test.ts",
         "packages/server/test/inbox/leads/merge.test.ts",
-        "autobuild/FABLE_OWED.md"
+        "autobuild/FABLE_OWED.md",
+        "packages/server/test/inbox/ai/lead-scope.test.ts",
+        "packages/server/test/inbox/leads-channels.test.ts",
+        "packages/server/test/inbox/kpi.test.ts"
       ]
     },
     {
