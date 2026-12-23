@@ -75,7 +75,10 @@ export function paceState(rows: PaceRows): PaceState {
       else ends.push(to.endDay);
     }
     const on = campaign.active || campaign.heldBySafety;
-    const most = (on || states.length > 0) && ends.some(open);
+    // A pause in flight keeps a campaign that runs in the sum until it is confirmed. It never makes a
+    // paused one count: else a pause of a paused campaign would let its start pass unjudged, as
+    // "running already".
+    const most = (on || states.includes(true)) && ends.some(open);
     const least = on && !states.includes(false) && ends.every(open);
     if (most && campaign.dailyMinor === null) known = false;
     if (on && open(endDay)) runningMinor += campaign.dailyMinor ?? 0;

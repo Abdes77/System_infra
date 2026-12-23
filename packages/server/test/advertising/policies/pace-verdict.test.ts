@@ -261,6 +261,63 @@ it('a raise in flight counts for the start of its own campaign', () => {
   expect(judgePace(ask(rows, start('b')))).toEqual({ answer: 'waiting', until: iso(NOW + MINUTE) });
 });
 
+it('the step of a raise is measured from the mirror, not from a raise whose end is unknown', () => {
+  // Sent 50 hours ago, so its gap is over; whether the 1,200 ever ran nobody knows.
+  const old = { ...inFlight('a', { dailyMinor: 1200 }), sentAt: iso(NOW - 50 * HOUR), raise: true };
+  const rows = { ...account, changes: [old] };
+  const raise = (toMinor: number) => ({ kind: 'budget', campaignId: 'a', toMinor }) as const;
+  expect(judgePace(ask(rows, raise(1440)))).toEqual({
+    answer: 'refused',
+    pace: 'raise_too_large',
+    largestMinor: 1200,
+  });
+  expect(judgePace(ask(rows, raise(1200)))).toEqual({ answer: 'go_on' });
+});
+
+it('a launch names the end of the gap of a raise as the instant at which more passes', () => {
+  // a was raised 10 hours ago while b was cut: the sum did not change then, so only the gap ends.
+  const raised = {
+    ...inFlight('a', { dailyMinor: 600 }),
+    sentAt: iso(NOW - 10 * HOUR),
+    raise: true,
+  };
+  const rows: PaceRows = {
+    ...account,
+    campaigns: [campaign('a', 600), campaign('b', 400)],
+    changes: [{ ...raised, state: 'applied' }],
+  };
+  const after = [
+    { id: 'a', dailyMinor: 700 },
+    { id: 'b', dailyMinor: 400 },
+  ];
+  expect(judgeLaunch({ pace: paceState(rows).pace, sums: rows.sums, after })).toEqual({
+    code: 'pace_too_large',
+    campaigns: [
+      { id: 'a', wantedMinor: 700, largestMinor: 600 },
+      { id: 'b', wantedMinor: 400, largestMinor: 400 },
+    ],
+    until: iso(NOW + 38 * HOUR),
+  });
+});
+
+it('a pause of a paused campaign does not let its start pass as running already', () => {
+  const campaigns = [campaign('a', 1000), campaign('x', 5000, { active: false })];
+  const refused = { answer: 'refused', pace: 'start_too_large', largestMinor: 200 };
+  expect(judgePace(ask({ ...account, campaigns }, start('x')))).toEqual(refused);
+  // 1,000 + 5,000 is above 1,200 with the pause in flight too: it stops nothing that runs.
+  const rows = { ...account, campaigns, changes: [inFlight('x', { active: false })] };
+  expect(judgePace(ask(rows, start('x')))).toEqual(refused);
+  const { pace } = paceState(rows);
+  const after = [
+    { id: 'a', dailyMinor: 1000 },
+    { id: 'x', dailyMinor: 5000 },
+  ];
+  expect(judgeLaunch({ pace, sums: rows.sums, after })?.campaigns[1]?.largestMinor).toBe(200);
+  // The pause of a campaign that runs still keeps it in the sum, and its return is no start.
+  const running = { ...account, changes: [inFlight('a', { active: false })] };
+  expect(judgePace(ask(running, start('a')))).toEqual({ answer: 'go_on' });
+});
+
 // ---------------------------------------------------------------------------------------------
 // Histories: 20 days of one account, some of them of an account that has run for a month.
 

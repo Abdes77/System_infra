@@ -91,6 +91,25 @@ describe('what no case names', () => {
     expect([state.pace.items[0]?.active, state.settled[0]?.active]).toEqual([true, false]);
   });
 
+  it('does not count a paused campaign as running because a pause of it is in flight', () => {
+    const paused = { ...campaign, active: false };
+    const changes = [{ ...sent, to: { active: false }, raise: false }];
+    const state = paceState({ ...rows, campaigns: [paused], changes });
+    expect([state.pace.items[0]?.active, state.settled[0]?.active]).toEqual([false, false]);
+    expect(state.runningMinor).toBe(0);
+    // Nor does an unknown budget of it count: nothing of it can run.
+    const unknown = { ...paused, dailyMinor: null };
+    expect(paceState({ ...rows, campaigns: [unknown], changes }).known).toBe(true);
+  });
+
+  it('ends the gap of a raise exactly 48 hours after it was sent', () => {
+    const lastRaiseAt = (sentAt: string) =>
+      paceState({ ...rows, changes: [{ ...sent, state: 'applied', sentAt }] }).pace.items[0]
+        ?.lastRaiseAt;
+    expect(lastRaiseAt('2026-12-08T12:00:00.000Z')).toBeNull();
+    expect(lastRaiseAt('2026-12-08T12:00:00.001Z')).toBe('2026-12-08T12:00:00.001Z');
+  });
+
   const broken: [string, Partial<PaceRows>][] = [
     ['today', { today: '10-12-2026' }],
     ['now', { now: '2026-12-10T12:00:00' }],
