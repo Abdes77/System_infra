@@ -1,23 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T19:33:18Z",
   "runner": "016VpDmky8NhL3fXqE3f5RfH",
   "lean": true,
-  "current": {
-    "id": "TUI01S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8d8ead995f84392b089b6dff8ceb3b5db3dc32a2",
-    "issued": false,
-    "issued_at": "2026-12-23T19:33:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI01S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:53:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI01S02": {
       "status": "todo",
@@ -64,5 +59,6 @@
     "TUI01S09"
   ],
   "watchdog": "trig_01JBnXYtz4C8ykBNMfrQ7Kzu",
-  "runner_started_at": "2026-12-23T19:33:20Z"
+  "runner_started_at": "2026-12-23T19:33:20Z",
+  "reason": "take in the briefs with the other tracks' wishes and the regenerated agent files between step 1 and step 2"
 }
