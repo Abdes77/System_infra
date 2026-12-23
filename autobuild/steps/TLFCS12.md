@@ -1,0 +1,92 @@
+# TLFCS12 · Norway's register
+
+## Outcome
+
+For a Norwegian business the platform can ask the state's register which form it has (a limited company, a sole trader), because the law treats them differently. One answer, or null; never a guess.
+
+## Read
+
+- autobuild/SPEC.md Q39.208; packages/egress/src/types.ts; packages/server/src/adapters/egress.ts lines 200 to 250; docs/HOWTO.md "Call an outside system"
+- packages/server/src/finder/catalogue/format.ts, `foldText`; packages/server/test/schedule/calendly-support.ts (a stand-in gate through `setEgressForTests`)
+- The register's own documentation, `https://data.brreg.no/enhetsregisteret/api/dokumentasjon/no/index.html` (it answered 200 on 23 December 2026). Read the page only; **do not call the register itself**.
+
+## Contract
+
+`packages/server/src/finder/catalogue/register.ts`:
+
+```ts
+/** The register's code of the form (`AS`, `ENK`, …), or null: not Norway, not found, more than one, no answer. Never throws. */
+export function registerFormOf(country: string, business: { name: string; postalCode: string | null; number: string | null }): Promise<string | null>;
+```
+
+- Only `NO`; every other country is null without a call. The code goes to TLFK's `legalFormOf({ registerForm })`, which decides what it means; nothing here says "sole trader".
+- `number` (nine digits after spaces are removed, with a correct modulus 11 check digit): one request for that unit. A number that is malformed is not asked; then name and postal code decide.
+- Else name with postal code: one search request, both sent as query values built with `URLSearchParams`. Taken only when exactly one unit has the same folded name and the same postal code (business or postal address). Without a postal code: null, no call.
+- A unit that is deleted, or whose form is missing or not `^[A-ZÆØÅ]{2,10}$`: null.
+- Through `egress()` alone: hosts `['data.brreg.no']`, `timeoutMs` 5,000 for the whole, no redirect, answer at most 262,144 bytes, `GET`, no secret. At most one request per call. An `EgressError`, any other status, text that is not JSON: null.
+- Nothing is logged with the name or number, and nothing is stored here.
+- The paths and field names come from the documentation; the test's answers are written from it with invented units, and name page and day. What the page does not settle is said in the report under `Not confirmed:` and gets a line in docs/HUMAN_TODO.md (written by TLFCS14: hand it over in the report).
+
+## Owns
+
+- packages/server/src/finder/catalogue/register.ts, packages/server/test/finder/catalogue/register.test.ts
+- Not `packages/server/src/finder/catalogue/index.ts` (TLFCS08 and TLFCS09): TLFW imports `register.ts` itself
+
+## Rules of this track
+
+- What wins: design section 9 (quoted here), then `autobuild/SPEC.md`, then this brief. If the code differs from what this
+  brief says about it, do the closest correct thing and write it under `Deviations:`.
+- Tests use stand-ins only. Never run: the import against a real bucket or a hosted database, a hosted migration, a call to
+  Norway's register. Such a command goes to docs/HUMAN_TODO.md. No key is printed or committed.
+- `pnpm check` refuses the words company, companies, contact and deal in code and strings of `packages/*/src` (JSON files
+  are not read): write `business`, `legal_person`, `approach`.
+- The database `erp_test` is shared by every test file. A test that leaves a row in `platform.finder_catalogues` or
+  `platform.finder_changes` holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) while it runs, or
+  works in a transaction that is rolled back.
+- Decisions: lines `- <step id>: ...` at the end of docs/DECISIONS.md under the heading `## Final build, track TLFC` (add the
+  heading at the end of the file if it is missing). No other line of that file changes.
+- No screen, no browser test, no new package beyond what this brief names, no limit raised, no test loosened. Use code of
+  the repository before writing your own (builder rules 14 and 15); the report says what was reused.
+
+## Interfaces
+
+- Used by TLFW. Consumes `foldText` (TLFCS03).
+
+## Commands
+
+First `pg_ctlcluster 16 main start` (already running is fine), then
+`pnpm test packages/server/test/finder`, `node tools/checks/egress-only.mjs`,
+`pnpm exec biome check --write <your files>`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+Last, when every file is final, one full verify to its end, in the background, with the container to itself and nothing
+edited meanwhile (15 to 25 minutes here):
+
+```sh
+mkdir -p .tmp/tlfc; cat > .tmp/tlfc/verify.sh <<'SH'
+L=.tmp/tlfc/verify-$1.log; s=$(date +%s); pnpm verify > $L 2>&1; c=$?
+echo "VERIFY-END exit $c in $(( $(date +%s) - s )) s" >> $L
+SH
+nohup setsid bash .tmp/tlfc/verify.sh TLFCS12 > /dev/null 2>&1 &
+timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tlfc/verify-TLFCS12.log 2>/dev/null; do sleep 10; done'; tail -n 3 .tmp/tlfc/verify-TLFCS12.log
+```
+
+Repeat the last line until `VERIFY-END` shows (delete the log before a new run). Only after `VERIFY-END exit 0` the report
+gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. A red test outside this step: write it
+to the report (file, test, that it passes alone) and run the full verify again; never close on a red run, never touch that
+test.
+
+## Done when
+
+- cases: `SE` makes no call; a good number; a wrong check digit falls back to the name; one match; two matches; same name with another postal code; `æ`, `ø`, `å` and capitals; a deleted unit; 404, 500, a timeout, a redirect, text instead of JSON, an answer over the limit
+- each case checks the request the stand-in saw: host, path, query, method, the policy, and that there was at most one
+- a name with `&`, `#`, `%` and a line break changes only the value of its own query parameter
+- the three phases exit 0, the full verify ran, the report has `Verify: exit 0` and `Not confirmed:`
+
+## For the reviewer
+
+You did not see the work. Compare path, parameters and field names with the register's page yourself. Look for a case that answers a form for the wrong business.
+If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS15
+(this replaces "keep pnpm verify passing" of your prompt).
+
+## Out of scope
+
+- The meaning of a form (TLFK), any other register, storing the answer (TLFW).
