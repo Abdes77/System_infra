@@ -57,6 +57,7 @@ export {
   tenantDomain,
 } from './domain.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
+export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
 export type {
   AppEnv,
   HostInfo,
@@ -105,6 +106,7 @@ export {
   SettingNotEditableError,
   SettingNotFoundError,
 } from './settings-module/index.ts';
+export { publishedConfigOf } from './usage-sweep.ts';
 export {
   DEFAULT_WORKFLOW_LIMITS,
   WORKFLOW_LIMIT_KEYS,

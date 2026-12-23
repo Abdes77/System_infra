@@ -215,7 +215,10 @@ export async function runPass(db: TenantDb, id: string, type: RecordTypeDef): Pr
   let after: PassPosition | null = null;
   do {
     const from: PassPosition | null = after;
-    const batch = await underLock(db, id, (tx, r) => syncBatch(tx, r, type, pass, from));
+    // Typed: a package that type-checks its tests cannot infer this inside the loop.
+    const batch: Awaited<ReturnType<typeof syncBatch>> = await underLock(db, id, (tx, r) =>
+      syncBatch(tx, r, type, pass, from),
+    );
     applied += batch.applied;
     after = batch.next;
   } while (after !== null);

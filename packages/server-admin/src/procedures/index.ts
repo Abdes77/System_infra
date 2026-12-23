@@ -102,6 +102,12 @@ import {
   tenantRestoreStart,
 } from './tenant-restore.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
+import {
+  totalsRollupsCreate,
+  totalsRollupsRebuild,
+  totalsRollupsSetEnabled,
+  totalsRollupsTenant,
+} from './totals-rollups.ts';
 import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
@@ -173,6 +179,12 @@ export const implemented: Tree = {
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
+  totalsRollups: {
+    tenant: totalsRollupsTenant,
+    create: totalsRollupsCreate,
+    rebuild: totalsRollupsRebuild,
+    setEnabled: totalsRollupsSetEnabled,
+  },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,

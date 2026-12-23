@@ -981,6 +981,69 @@ const recordStorage = {
   tenant: adminProcedure('tenants.read').input(tenantId).output(recordStorageTenantSchema),
 };
 
+// The stored totals of one tenant (docs/design/part-32.md 4.3; track TS9B): which definitions it
+// keeps and how they are doing, and adding, rebuilding and switching one off or on by hand. No
+// answer holds a record value, a bucket, a dimension value or a sum.
+export const totalsRollupSchema = z.object({
+  id: z.string(),
+  typeId: z.string(),
+  /** The type's key in the tenant's published configuration; null when it is not in it. */
+  typeKey: z.string().nullable(),
+  /** Field refs: a custom field id or a system field name. */
+  dateField: z.string().nullable(),
+  grain: z.enum(['day', 'hour', 'none']),
+  dims: z.array(z.string()),
+  measures: z.array(z.string()),
+  /** Who made it: the daily plan or staff. */
+  source: z.enum(['plan', 'staff']),
+  state: z.enum(['building', 'live', 'disabled', 'failed']),
+  /** A fixed word saying why it is `disabled` or `failed`. */
+  reason: z.string().nullable(),
+  rowCount: z.number(),
+  memberCount: z.number(),
+  /** ISO times; null: not yet. */
+  syncedAt: z.string().nullable(),
+  checkedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export const totalsRollupsTenantSchema = z.object({
+  /** Whether the tenant has the feature `totals.rollups`. */
+  feature: z.boolean(),
+  /** Oldest first. */
+  rollups: z.array(totalsRollupSchema),
+});
+export type TotalsRollupsTenant = z.infer<typeof totalsRollupsTenantSchema>;
+
+const totalsRollupId = z.object({ tenantId: z.string(), rollupId: z.string() });
+
+const totalsRollups = {
+  tenant: adminProcedure('tenants.read').input(tenantId).output(totalsRollupsTenantSchema),
+  /**
+   * Stores a definition (0 to 4 dimensions, 0 to 10 measured fields), which the background job
+   * builds. A member the record type does not allow, or a limit, is `VALIDATION`; an active equal
+   * definition is `CONFLICT`.
+   */
+  create: adminProcedure('totals.manage')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        typeId: z.string(),
+        dateField: z.string().nullable(),
+        dims: z.array(z.string()),
+        measures: z.array(z.string()),
+      }),
+    )
+    .output(z.object({ id: z.string() })),
+  /** Replaces a rollup by a new one, built again from the records; the answer is the new id. */
+  rebuild: adminProcedure('totals.manage')
+    .input(totalsRollupId)
+    .output(z.object({ id: z.string() })),
+  /** Off: `disabled`, and the daily plan does not undo it. On: rebuilt under a new id. */
+  setEnabled: adminProcedure('totals.manage')
+    .input(totalsRollupId.extend({ enabled: z.boolean() }))
+    .output(z.object({ ok: z.literal(true) })),
+};
+
 // The restore of one tenant to a past moment (docs/design/part-38.md 4.1; track TRST1): a dry run
 // (`preview`) whose report staff read, then the real run of exactly that dry run (`start`). Both
 // only write the run row and queue the staff job `staff.tenant_restore.run`; the tenant's feature
@@ -1688,6 +1751,7 @@ export const adminContract = {
   usage,
   limits,
   recordStorage,
+  totalsRollups,
   emailOps,
   connectorTypes,
   jobs,

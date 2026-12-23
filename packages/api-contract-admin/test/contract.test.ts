@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, rollouts and changeSets', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, rollouts and changeSets', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
@@ -36,6 +36,7 @@ describe('staff contract', () => {
         'overrides',
         'plans',
         'recordStorage',
+        'totalsRollups',
         'rollouts',
         'signin',
         'staff',
@@ -171,6 +172,24 @@ describe('staff roles', () => {
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['jobs.read', 'jobs.manage']));
     expect(STAFF_ROLES.support).toContain('jobs.read');
     expect(STAFF_ROLES.support).not.toContain('jobs.manage');
+  });
+});
+
+describe('the totalsRollups group', () => {
+  it('reads with tenants.read and writes with totals.manage, held by owner only', () => {
+    const json = contractToJson(adminContract).procedures.filter((p) =>
+      p.path.startsWith('totalsRollups.'),
+    );
+    expect(json.map((p) => [p.path, p.meta]).sort()).toEqual(
+      [
+        ['totalsRollups.create', 'totals.manage'],
+        ['totalsRollups.rebuild', 'totals.manage'],
+        ['totalsRollups.setEnabled', 'totals.manage'],
+        ['totalsRollups.tenant', 'tenants.read'],
+      ].map(([path, permission]) => [path, { feature: 'admin.core', permission }]),
+    );
+    expect(STAFF_ROLES.owner).toContain('totals.manage');
+    expect(STAFF_ROLES.support).not.toContain('totals.manage');
   });
 });
 

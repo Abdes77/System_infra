@@ -2089,6 +2089,10 @@
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."
+      },
+      "totals.manage": {
+        "label": "Manage pre-computed totals",
+        "description": "Add, rebuild and switch on or off the pre-computed totals of a tenant."
       }
     },
     "usersPage": {
