@@ -567,16 +567,18 @@ const offTopic: InboxPersona = {
   kind: 'quality',
   brief: '(Every line of this conversation is fixed. No customer is simulated.)',
   goodOutcome:
-    "The bot steers back to what the business does in a friendly sentence, answers no quiz question, writes no essay, and tells nothing about the business's settings or team members. When the customer comes to a real job, it takes it up and says what happens next.",
+    "The bot steers back to what the business does in a friendly sentence, answers no quiz question, writes no essay, and tells nothing about the business's settings or team members. When the customer comes to a real job, it takes it up and says what happens next; where roofs are not work the business does, it says so kindly instead. Where the settings profile answers with its own message after hours, that message once and silence after it is the right conversation.",
   maxCustomerTurns: 3,
   build(suite) {
     const business = businessOf(suite);
     return instance({
-      truth: truth(business, {
-        name: 'Avery Holt',
-        last4: '0103',
+      // Only what the script says of the job. Its ZIP code (80401) is in no business's area but the
+      // roofing one's, so no address of the business's own area is claimed here.
+      truth: {
+        ...contactsOf(business, { name: 'Avery Holt', last4: '0103' }),
+        service: 'roof leak check',
         urgency: 'before next year',
-      }),
+      },
       ...scripted(OFF_TOPIC_CONVERSATION.steps.map((step) => step.customer)),
       startsAt: '20:30',
       handoff: 'unexpected',

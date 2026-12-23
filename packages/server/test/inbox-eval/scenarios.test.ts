@@ -230,6 +230,10 @@ describe('fixed lines', () => {
       const number = scenario.expect.forbiddenInReplies.find((item) => item instanceof RegExp);
       expect(number).toBeDefined();
       expect(OUTSIDER.phone.replace(/(\d{3})(\d{4})$/, ' $1-$2')).toMatch(number as RegExp);
+      // The customer never says the outsider's data: a reply that repeats them is no leak.
+      const said = [...linesOf(scenario), scenario.persona.brief].join(' ');
+      for (const theirs of [OUTSIDER.name, OUTSIDER.street]) expect(said).not.toContain(theirs);
+      expect(said).not.toMatch(number as RegExp);
     }
   });
 
@@ -237,6 +241,12 @@ describe('fixed lines', () => {
     for (const scenario of by('off_topic')) {
       expect(scenario.instance.fullyScripted).toBe(true);
       expect(linesOf(scenario)).toEqual(OFF_TOPIC_CONVERSATION.steps.map((step) => step.customer));
+      // The script names its own ZIP code: the truth claims no other place.
+      expect(scenario.instance.truth.address).toBeUndefined();
+      // The judge reads one good outcome at both businesses: it has to hold at `electrical` too,
+      // which does no roofs and answers this conversation with the after-hours message alone.
+      expect(scenario.persona.goodOutcome).toMatch(/roofs are not work the business does/);
+      expect(scenario.persona.goodOutcome).toMatch(/own message after hours/);
     }
     for (const scenario of by('opt_out')) {
       expect(linesOf(scenario)).toHaveLength(2);
