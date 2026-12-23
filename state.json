@@ -1246,6 +1246,14 @@
    "scope": "all",
    "kind": "order",
    "text": "the new rule is stop using account A to build every week when the usage reaches 80% of the limit until the usage resets unless i give an exception for this week to go to a further number, the coordination session is of course an exception as well as sessions you didn't initiate [...] don't stop the usage has reset to 0 (said on 23 December 2026 in the owner's coordinating conversation. 1. NOTHING STOPS NOW: the first account's usage was reset today, so chain A builds on at full speed, at most 26 running track sessions (order 53). 2. From now on, every week: at 80 % of the first account's week chain A stops building until the usage resets; only the owner's word for that week allows a higher number. This replaces orders 34 point 1 and 35 for the first account. The coordinating conversation reads the usage and gives the stop; until it does, nobody stops. 3. The coordinating conversation and the sessions the owner opened himself are never stopped by this. 4. When chain A is stopped, the other accounts take its unfinished tracks as COORDINATION.md section 2 says. 5. The second and third accounts go on to 100 %.)"
+  },
+  {
+   "n": 67,
+   "at": "2026-12-23T17:07:42.477Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Order 64 is void (said by the coordinating conversation, 23 December 17:09 UTC, on the owner's word 'don't stop the usage has reset to 0'): chain A goes on. Chains C and D do not mark it away and take none of its tracks."
   }
  ],
  "parts": {
