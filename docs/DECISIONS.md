@@ -6307,3 +6307,6 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAS9S05: the name a model sees also loses U+2028, U+2029 and the invisible tag characters (as lines do since TAS9S03) and is cut at 255 characters, the longest an upload may have, so one line always fits into the 8,000 characters and `next` always goes on.
 - TAS9S05: `Infinity` and anything that is no number count as 1 for `from` and `count`; a broken number of at least 1 is rounded down.
 - TAS9S05: a file with lines whose content type is neither text nor table is a `document` for the model, so a reader TAS12 adds for another content type works without a change here; a file whose original is gone, so that it has no hash, is `damaged`.
+- TAS9S06: the runtime keeps its own copy of the 25 MB upload limit, because the server's constant cannot be imported by browser code and the contract (frozen for this step) does not export it.
+- TAS9S06: a redrawn picture keeps the name's stem, cut at 200 characters, plus `.jpg`; a stem with no letter, digit or symbol becomes `picture.jpg`, so the name always fits its type for `files.uploadStart`.
+- TAS9S06: pictures are redrawn with the browser's own `createImageBitmap` and canvas, no package (rule 14: `pica` 10.0.3 resizes only, `browser-image-compression` 2.0.2 was last changed in 2023).

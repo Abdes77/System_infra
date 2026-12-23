@@ -3076,5 +3076,11 @@
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
+  },
+  "assistantFiles": {
+    "error": {
+      "picture_not_openable": "This picture cannot be opened here. Send it as JPEG.",
+      "file_size": "This file is empty or larger than 25 MB."
+    }
   }
 }

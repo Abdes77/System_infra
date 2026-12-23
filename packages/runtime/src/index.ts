@@ -8,10 +8,17 @@ export {
   resolveOperand,
   runAction,
 } from './actions.ts';
+export type {
+  AssistantFilesClient,
+  FileNotPreparedError,
+  PreparedFile,
+} from './assistant/files.ts';
 export * from './data/index.ts';
 // Named here as well: the change feed's listeners for other parts (docs/design/part-06.md 4.1).
 export { onFeed, useFeedSubject } from './data/index.ts';
 export * from './device/index.ts';
+/** Files for the assistant (`prepareFile`, `sendFile`); their code is loaded only when used. */
+export const loadAssistantFiles = () => import('./assistant/files.ts');
 export {
   loadPage,
   type PageSource,
