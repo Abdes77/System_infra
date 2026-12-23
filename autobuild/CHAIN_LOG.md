@@ -402,3 +402,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 23:26 UTC: TAB1 16 of 18: S11 (attacks held on Fable, three small faults repaired), S12: KTB 3 met, KTB 4 missed (25.87 ms of 10), one repair step runs; 854f2429d passed to TAB2 and TAB3.
 - 2026-12-23 23:26 UTC: pull request 181 (repairs 3 with K1) opened, in the lane as a repair.
 - 2026-12-23 23:29 UTC: 181 approved on the second look; main 2caa447f5 (T15P, 90) merged into it, head ff0256d04; GitHub's checks running; 165 at the head.
+- 2026-12-23 23:38 UTC: T11F: both Fable reviews done, no open must; the question about the missing store found a real fault (a deletion day mailed and Stripe cancelled although nothing could be deleted), repaired fd9b8a0c5; last small repairs, then ready.
