@@ -66,7 +66,8 @@ function place(kind: 'Business' | 'Home' | 'Other', i: number) {
           : null;
   // A box stands alone: the order of a box among the other parts is no matter of these files.
   const boxOnly = at !== null && every(i, 16, kind === 'Business' ? 3 : kind === 'Home' ? 5 : 4);
-  return { at, boxOnly, box: boxOnly ? `Box ${200 + i}` : null };
+  const entrance = at && !boxOnly && (i % 3 === 0 || i === 11) ? 'Entrance B' : null;
+  return { at, boxOnly, box: boxOnly ? `Box ${200 + i}` : null, entrance };
 }
 
 function addressColumns(
@@ -83,11 +84,7 @@ function addressColumns(
   return {
     [`${kind} Street`]: [street, [to], part((at) => at.street)],
     [`${kind} Street 2`]: [street2, [to], part((at) => at.suite)],
-    [`${kind} Street 3`]: [
-      street3,
-      [to],
-      part((_, i) => (i % 3 === 0 || i === 11 ? 'Entrance B' : null)),
-    ],
+    [`${kind} Street 3`]: [street3, [to], (i) => text(place(kind, i).entrance)],
     [`${kind} City`]: [city, [to], part((at) => at.city)],
     [`${kind} State`]: [state, [to], part((at) => at.state)],
     [`${kind} Postal Code`]: [postal, [to], part((at) => at.postalCode)],
@@ -99,9 +96,10 @@ function addressColumns(
 const whole =
   (kind: 'Business' | 'Home' | 'Other') =>
   (i: number): string | null => {
-    const { at, box } = place(kind, i);
+    const { at, box, entrance } = place(kind, i);
     if (!at) return null;
-    return box ?? [at.street, `${at.city} ${at.postalCode}`, at.country].join('\n');
+    const town = [at.city, at.state, at.postalCode].filter(Boolean).join(', ');
+    return box ?? [at.street, at.suite, entrance, town, at.country].filter(Boolean).join('\n');
   };
 
 // ---------- every column of the notes ----------
@@ -312,7 +310,8 @@ const COLUMNS: Record<string, Column> = {
   Priority: [
     'Prioritet',
     ['priority'],
-    (i) => choice(only(i % 4 !== 2, i % 9 === 4 ? 'High' : 'Normal')),
+    (i, language) =>
+      choice(only(i % 4 !== 2, i % 9 !== 4 ? 'Normal' : language === 'sv' ? 'Hög' : 'High')),
   ],
   Private: [
     'Privat',
@@ -324,7 +323,10 @@ const COLUMNS: Record<string, Column> = {
   Sensitivity: [
     'Känslighet',
     ['sensitivity'],
-    (i) => choice(only(i % 3 !== 1, isPrivate(i) ? 'Private' : 'Normal')),
+    (i, language) =>
+      choice(
+        only(i % 3 !== 1, !isPrivate(i) ? 'Normal' : language === 'sv' ? 'Privat' : 'Private'),
+      ),
   ],
   Spouse: ['Make maka', null, (i) => only(every(i, 12, 4), person(i, 4))],
   'User 1': ['Användare 1', ['user_1'], (i) => text(only(every(i, 5, 0), `C-${100 + i}`))],
@@ -451,6 +453,8 @@ function outlook(
       file,
       profileTable: web ? 'contacts-web' : 'contacts-classic',
       encode,
+      // One profile table reads both classic orders of columns: the numbers are joined in its order.
+      phoneOrder: web ? undefined : CLASSIC.map(header),
     },
     [...specs(order, language, header), language === 'sv' ? OWN_SV : OWN],
     changes(header, web),

@@ -193,6 +193,9 @@ One table each, all for the profile `outlook-contacts`.
 
 - A row with only a box number in one of the three addresses has no other part of that address, so the order of a box among the parts is not judged.
 - `E-mail Type` is `EX` for the colleague inside Exchange.
+- `more_phones` is joined in the order of the classic form in `google-contacts-outlook` too, whose file has these columns in another order: one profile table reads both.
+- `Priority` and `Sensitivity` have their words in the language of the program: `Hög` and `Privat` in `outlook-contacts-sv`, `High` and `Private` in the English files.
+- The notes know Google's Outlook form only as "reported as a Windows code page"; the file here is UTF-8.
 - `Loyalty card` (`Stamkundskort`) is an invented field of the customer's own.
 
 The note marks the list of Google's Outlook form [M] as a whole: every header of `google-contacts-outlook` is from the notes, marked [M], `Business Country`, `Home Country`, `Business Address`, `Home Address` and `Other Address` among them. The headers of the other four exports are from the note's lists. The file names, the forms of dates, `Sant` and `Falskt` for yes and no in a Swedish file, and the words of categories, priority and sensitivity come from memory.

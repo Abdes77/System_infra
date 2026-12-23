@@ -61,7 +61,7 @@ const sparse = (row: number, n: number, k: number) =>
 const TAG_OPTIONS: Record<string, string> = { VIP: 'vip', Newsletter: 'newsletter' };
 function tags(row: number): Part {
   const names =
-    row % 5 === 0 ? ['VIP'] : client(row) % 7 === 2 ? ['Newsletter', 'Weekly clean'] : [];
+    client(row) % 5 === 0 ? ['VIP'] : client(row) % 7 === 2 ? ['Newsletter', 'Weekly clean'] : [];
   if (names.length === 0) return { cell: null };
   const options = names.map((word) => {
     const known = TAG_OPTIONS[word];

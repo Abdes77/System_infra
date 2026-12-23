@@ -151,13 +151,24 @@ export function addressBook(
     file: string;
     profileTable: string;
     encode?: (content: string) => Uint8Array;
+    /** The headers in the order `more_phones` is joined in, where the file has another order. */
+    phoneOrder?: string[];
   },
   specs: ColumnSpec[],
   changes: Changes,
 ): VendorExport {
-  const { id, profile, language, file, profileTable, encode = utf8 } = about;
+  const { id, profile, language, file, profileTable, encode = utf8, phoneOrder } = about;
   const { columns, drafts } = assemble(CONTACTS, specs, changes);
   spaced(drafts, columns, 'first_name', 'phonetic_name');
+  if (phoneOrder) {
+    const headers = phoneOrder.filter((header) =>
+      columns.some((column) => column.header === header && column.to?.includes('more_phones')),
+    );
+    for (const row of drafts) {
+      const numbers = headers.map((header) => row.cells[header]?.trim() ?? '').filter(Boolean);
+      if (numbers.length > 0) row.values.more_phones = numbers.join(', ');
+    }
+  }
   const name = file.replace(/\.csv$/, '');
   const table = recordTable({ file, name, profileTable, type: 'contact' }, columns, drafts);
   return {
