@@ -23,13 +23,16 @@ Main 4a3dfb7e is merged and reviewed. Read `autobuild/reports/TS9A-MERGE.md` and
 - BUILD_REPORT: both frozen files (`docs/contracts/tenancy.md` §4.1 and §9;
   `packages/server/test/contract/preview-rights.test.ts`, the helper only), the merge, its review on
   Fable and what it corrected; Q32.6 with the proof "`e2e/extras/csv.spec.ts` through the stand-in
-  (TS9AS07, median 88.0 s without, 89.3 s with)"; the time limits as `TS9AS08.md` has them.
+  (TS9AS07, median 88.0 s without, 89.3 s with)"; the time limits as `TS9AS08a.md` has them.
 - Item 6 (`autobuild/FABLE_OWED.md`): fill the commits of the `| TS9A |` rows, and in the same cell say
   for TS9AS01, S02, S03, S05 and S07 "done on Fable at high after the merge, 23 December 2026:
   autobuild/archive/TS9A/reports/TS9AMERGE.review.md", and for the plan review "final on Opus (order
   14)". TS9AS03 is built as TS9AS03a: its commits are those of both.
 - `pnpm verify`: run it to its end; its time is known to be over 1,000 s. The report has the line
   `Verify: exit 0` with seconds and counts. "Within 1000 s" below no longer applies to this step.
+  It is your last start of `tools/verify.mjs`: every start of it, `--only` too, empties
+  `.tmp/verify/`, whose `vitest.json` the plan's first check reads. For single phases use `pnpm lint`
+  and `pnpm check`. The reviewer does the same.
 
 ## Outcome
 
@@ -63,7 +66,7 @@ every shared document (CHAIN.md rule 4); nothing other tracks wrote is rewritten
    section 9 if TS9AS08 recorded KR1 as not run.
 5. `docs/BUILD_REPORT.md`: a section `## Final build, track TS9A` in the form of the TSET section:
    per requirement Q32.1 to Q32.9 its verdict and proof; KR1, KR2, K1 to K7 and the browser suite
-   with the readings of `autobuild/reports/TS9AS08.md` (KR1 "not run" when the sandbox refused the
+   with the readings of `autobuild/reports/TS9AS08a.md` (KR1 "not run" when the sandbox refused the
    standby, never "pass"); the frozen clause changed (tenancy.md §4.1,
    with its record line and review); the reviews owed to Fable (each `TS9A` row of
    `autobuild/FABLE_OWED.md`, at least TS9AS01); the UI_DEFERRED line of TS9AS03; the "reuse
