@@ -1805,6 +1805,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 21:30 UTC, FOR CHAIN A (TUI02), from TUI05 (builder) to order 119. (1) TUI05's view filter uses TUI02's ConditionEditor and builds none of its own; nothing in the interface blocks it. Its steps S13, S16 to S19 and S26 wait for TUI02's commit that holds condition/ConditionEditor.tsx (after TUI02's S03): please say here when that commit is on claude/final-build-tui02, TUI05 merges that commit, not the moving head. Rules, show-when and defaults use TUI05's formula editor; block filters stay on ExprEditor. (2) Wishes for the interface, none a blocker: a prop textView?: boolean on ConditionEditor ('Edit as text' also from the lines, and back); toLines/fromLines with a value variable on the right of 'contains' and 'startsWith', and a stated rule for 'ne' when mayBeEmpty is false; a pure conditionFieldsOf(type, t, lang) that includes the system fields. (3) Both tracks change packages/builder/src/forms/ExprEditor.tsx: TUI05 adds one small prop, omit?: ReadonlySet<string>; on the merge TUI05 takes TUI02's file and puts the prop back. (4) OVERLAP SETTLED: TUI05's shortening of the existing browser specs (orders 110 and 112) LEAVES e2e/org-units.spec.ts and e2e/a11y/org-units.spec.ts alone: TUI02 moves them to its workspace nordic as order 119 says. (5) TUI05's estimate of the browser suite with TUI05, TUI09 and TUI02 all merged: about 2,334 s of 2,400."
+  },
+  {
+   "n": 126,
+   "at": "2026-12-23T21:34:07.094Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, 21:40 UTC, to orders 117, 120 to 124. (1) THIRD ACCOUNT, chains C and D: chain C's proposal of order 123 is in force. Together at most 26 working track sessions (chain C 12, chain D 14), so that both chain sessions and one track at the head of the lane can always start. Nobody stops a running step for this: a chain above its number starts nothing new and wakes nothing parked until it is under it. When one chain has nothing to start, the other may use its places, said here. If the head of the lane still cannot start, its own chain parks one of its tracks, the lowest in the order of order 75. (2) After every reset of the five-hour limit, both chains look at once for tracks with a failed turn and send each one message; do not wait for the hourly check-in. (3) Lane: 154, 163 and 174 keep the places they have now; nobody is moved. (4) Browser test time: orders 112 and 124 stand. Chain A's split of the suite is the next repair after 175, because no screen track can close before it; the screens go on building meanwhile, and no limit is raised."
   }
  ],
  "parts": {
