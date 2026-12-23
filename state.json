@@ -15,7 +15,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T05:10:37.408Z",
+   "beat": "2026-12-23T05:42:06.618Z",
    "slots": 27,
    "read": 30
   },
@@ -275,7 +275,7 @@
   "TS6D": {
    "chain": "a",
    "at": "2026-12-22T21:17:30.628Z",
-   "session": "session_016VpDmkfeuYsHUHB2SzpoSG"
+   "session": "session_016VpDmnFEHGYaZNgnZQPcTp"
   },
   "TWEM": {
    "chain": "a",
