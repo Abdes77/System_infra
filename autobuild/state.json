@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T16:28:03Z",
   "runner": "01Mqro94uQMohiEqPsdmG2dS",
   "lean": true,
-  "current": {
-    "id": "TIMPVMS03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "466fdc6e541ccd2802c90f97b8198f75ae25330e",
-    "issued": false,
-    "issued_at": "2026-12-23T16:57:37Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVMS01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TIMPVMS03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:06:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVMS04": {
       "status": "todo",
