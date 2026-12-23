@@ -1,14 +1,15 @@
 {
- "about": "The tracks of part 49, buying and intake (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-49.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 49, buying and intake (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Design: docs/design/part-49.md, its review: docs/design/part-49-review.md; one spec per track in autobuild/specs/. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has); the numbers after \"B:\" are the requirements of the build report there. Migrations: TBUY1 4900 to 4919, TBUY2 4920 to 4939, TBUY3 4940 to 4959, TBUY4 4960 to 4969, TBUY5 4970 to 4979; 4980 to 4999 are free. Feature keys, all off and in no plan: buying.cases (TBUY1), buying.valuation and buying.market_data (TBUY2), buying.part_payment and buying.settlements (TBUY3), buying.consignment (TBUY4), buying.bill_split (TBUY5). Every track is held by the owner's order 61 until the unit record's interface (part 48: TIP1 and TIP2, and TIP3 for TBUY1, TBUY2 and TBUY5) is in main or in the lane. No whole track is free of part 48. These steps need nothing of it, but stay held by order 61 until the chain lifts it: TBUY1S01, S02, S05, S07; TBUY2S01, S02, S09; TBUY3S01, S03, S04, S05, S08; TBUY4S01, S02; TBUY5S01. Changed against the first cut, with the reasons in section 11 of the design: TBUY1 also needs T15D (columns only the system writes); TBUY2 needs TBUY1 and TIP3 instead of TIP2; TBUY5 also needs TBUY1. TBUY4 uses TSAL4 by events and functions only, never by a migration. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TBUY1",
    "part": 49,
    "name": "The purchase case: offers from sellers matched to wishes, the highest bid calculated from expected price, costs and margin, approval below the margin, and decisions with reasons and a report (B: 05.01, 05.05, 05.06)",
    "needs": [
-    "TIP3"
+    "TIP3",
+    "T15D"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 15,
    "branch": "claude/final-build-tbuy1",
    "priority": 3
   },
@@ -17,7 +18,8 @@
    "part": 49,
    "name": "Market value of a unit with confidence and freshness, comparable units, demand and price outlook, from the company's own sales and from licensed market data behind an adapter with a stand-in (B: 05.02, 05.03, 05.04)",
    "needs": [
-    "TIP2"
+    "TBUY1",
+    "TIP3"
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tbuy2",
@@ -32,7 +34,7 @@
     "T15I",
     "T17I"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 14,
    "branch": "claude/final-build-tbuy3",
    "priority": 3
   },
@@ -44,7 +46,7 @@
     "TBUY3",
     "TSAL4"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 12,
    "branch": "claude/final-build-tbuy4",
    "priority": 3
   },
@@ -53,10 +55,11 @@
    "part": 49,
    "name": "One supplier bill split over several units, the parts always adding up to the bill (B: 05.09)",
    "needs": [
+    "TBUY1",
     "TIP3",
     "T17I"
    ],
-   "steps_estimate": 6,
+   "steps_estimate": 8,
    "branch": "claude/final-build-tbuy5",
    "priority": 3
   }
