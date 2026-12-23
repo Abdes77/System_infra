@@ -16,20 +16,23 @@
 // the sending. All tabs of a browser share one session, and a sign-in in another tab changes it
 // while the connection stays up; so `me.get` is asked again directly before a send, unless it was
 // asked within the last second (`SESSION_FRESH_MS`). Before the first send of each connection
-// `offline.check` is asked as well: a device an admin revoked sends nothing (permissions §5.5).
+// `offline.check` is asked as well, and again before a change that waited in the queue once that
+// answer is a minute old: a device an admin revoked sends nothing it kept (permissions §5.5).
 // Every command goes through `records.create`, `records.update` or `records.remove` under the
 // session's own rights.
 //
 // Fresh (2.8). Each tab keeps the profile's working sets fresh (`createWorksetFreshness`): on the
 // timers of `workset-schedule.ts`, and with each answer of the tenant's change feed (`onFeed`; no
-// poller here).
+// poller here). A change of its own that the server took is checked as one the feed names, so that a
+// start without a connection does not show the record as it was before.
 //
 // The end (2.16; T21CS10a). A grant that is not `active` (the feature gone counts as `unknown`) goes
 // to `applyGrant` of wipe.ts, in every tab (`over`). Revoked by an admin: sending stops first, in
 // every tab, and everything of the profile is wiped. Otherwise the replay goes on, and once no change
 // is left the writer wipes the queue and the grant; a change that needs the user's attention keeps
-// both. An answer counts only when `me.get`, asked after it came, still names this profile
-// (`ownSession`), and so do the rows of a check or a download.
+// both. Nothing is shown from the device from the moment the answer is heard, also when IndexedDB
+// fails the wipe, which is then tried again. An answer counts only when `me.get`, asked after it
+// came, still names this profile (`ownSession`), and so do the rows of a check or a download.
 //
 // Nothing here logs; the offline key goes to `idbQueueStorage` and nowhere else.
 import type { TenantContract } from '@erp/api-contract';
@@ -59,7 +62,7 @@ import {
   readOfflineMessage,
   toWireError,
 } from './channel.ts';
-import type { OfflineCheckAnswer } from './grant.ts';
+import { closeWindow, type OfflineCheckAnswer } from './grant.ts';
 import { idbQueueStorage, isRow } from './idb-queue.ts';
 import type { OfflineRuntime, SubmitAnswer } from './runtime.ts';
 import { createReadSource } from './source.ts';
@@ -86,6 +89,10 @@ const ANSWERS_KEPT = 200;
 
 /** A send begins at most this long after the question whose answer confirmed the session. */
 export const SESSION_FRESH_MS = 1_000;
+/** A change that waited this long is sent only on an answer about the grant that is not older. */
+export const GRANT_FRESH_MS = 60_000;
+/** The device's own changes that landed within this time are checked together. */
+const LANDED_MS = 1_000;
 
 type Client = ContractRouterClient<TenantContract>;
 type Me = Awaited<ReturnType<Client['me']['get']>>;
@@ -384,6 +391,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   let turnedAway = false;
   /** The connection (`epoch`) in which the server last said what becomes of this device's queue. */
   let heardIn = -1;
+  /** When that was. */
+  let heardAt = Number.NEGATIVE_INFINITY;
   /** When the server was asked for the answer that last confirmed the session. */
   let confirmedAt = Number.NEGATIVE_INFINITY;
 
@@ -545,15 +554,17 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   /**
    * Throws unless the server says that the session is the profile of `item`, asked at most
    * `SESSION_FRESH_MS` ago. What remains is that time and the command's own way to the server, which
-   * cannot be told whom the command is meant for. Before the first send of a connection the device's
-   * grant is asked too: an admin may have revoked it meanwhile, and then nothing may go out.
+   * cannot be told whom the command is meant for. Before the first send of a connection, and before a
+   * change that waited when the last answer is old, the device's grant is asked too: an admin may
+   * have revoked it meanwhile, and then nothing may go out.
    */
   async function confirmSession(item: QueueItem, signal?: AbortSignal): Promise<void> {
     checkProfile(item);
     let askedAt = now();
     let me: Me;
     try {
-      if (offline && heardIn !== epoch) {
+      const old = (at: number) => Math.abs(now() - at) >= GRANT_FRESH_MS;
+      if (offline && (heardIn !== epoch || (old(Date.parse(item.madeAt)) && old(heardAt)))) {
         await fresh.askGrant();
         if (stopped || closed || signal?.aborted) throw new DOMException('stopped', 'AbortError');
         checkProfile(item);
@@ -641,6 +652,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
           await queue.settle(seq, outcome);
         } finally {
           readAgain(typeId);
+          checkLanded(typeId, recordId);
         }
       },
     },
@@ -1007,7 +1019,10 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
         try {
           const answer = await within(ms, (signal) => offline.check(input, { signal }));
           // Only the device's own user is ever answered `active`.
-          if (answer.grant.state === 'active') heardIn = asked;
+          if (answer.grant.state === 'active') {
+            heardIn = asked;
+            heardAt = now();
+          }
           return answer;
         } catch (error) {
           if (errorCodeOf(error) !== 'NOT_FOUND') throw error;
@@ -1025,7 +1040,10 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     wipe: () => wipeOnPermissions(profileName),
     onRenewed() {
       // The user may work offline again: what is left stays.
-      if (!closed) leaving = null;
+      if (!closed) {
+        leaving = null;
+        device.shut(false);
+      }
       return device.reread();
     },
     onGrant(grant) {
@@ -1053,7 +1071,35 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     schedule.start();
   }
 
+  /** What the server took of the queue, by type, until the working sets are checked for it. */
+  let landedIds = new Map<string, Set<string>>();
+  function checkLanded(typeId: string, recordId: string): void {
+    if (landedIds.size === 0) {
+      later(() => {
+        const types = [...landedIds].map(([id, ids]) => ({
+          typeId: id,
+          ids: [...ids],
+          partial: false,
+        }));
+        landedIds = new Map();
+        void fresh.onFeedAnswer({ all: false, reset: false, subjects: [], types });
+      }, LANDED_MS);
+    }
+    landedIds.set(typeId, (landedIds.get(typeId) ?? new Set()).add(recordId));
+  }
+
   // ---------- the end ----------
+
+  /** Wipes by `grant`; again later when IndexedDB fails even the last resort. */
+  async function wipe(grant: Refusal, sent = false, tries = 1): Promise<void> {
+    // Allowed again before a later try.
+    if (!leaving) return;
+    try {
+      await applyGrant(profileName, grant, sent);
+    } catch {
+      later(() => void wipe(grant, sent, tries + 1), retryDelay(tries, Math.random));
+    }
+  }
 
   /** Whoever waits for the writer's answer gets one. */
   function dropAsked(): void {
@@ -1074,6 +1120,9 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     }
     leaving = grant;
     heardIn = epoch;
+    heardAt = now();
+    // What is on the device is over now, whatever the wipe below comes to.
+    device.shut(true);
     const all = grant.state === 'revoked' && grant.reason === 'admin';
     if (all) {
       // Nothing more is sent: before the first wait, and before anything is wiped.
@@ -1087,7 +1136,9 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     if (tell) post({ kind: 'over', all });
     // What this tab was writing would land after the wipe.
     if (all) await writing;
-    await applyGrant(profileName, grant);
+    // The grant stays while the queue waits: its window must not open what comes back meanwhile.
+    else await closeWindow(profileName).catch(noop);
+    await wipe(grant);
     if (all) {
       // No writer tells a tab that follows it: what the storage lacks is gone.
       followed = [];
@@ -1106,7 +1157,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       if (over() || !leaving) return;
       closed = true;
       await writing;
-      await applyGrant(profileName, leaving, true);
+      await wipe(leaving, true);
       post({ kind: 'over', all: false });
       await device.reread();
     }).catch(noop);

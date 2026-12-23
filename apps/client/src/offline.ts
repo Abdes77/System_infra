@@ -400,7 +400,9 @@ async function begin(me: Owner, rawKey: string | null | undefined, since: number
     show(next);
     if (before) await stopped(before);
   }
-  if (rawKey) void held?.binding.recheckAll().catch(noop);
+  // Not after a start without a connection (null). Where no copy is kept any more only this answer
+  // says that offline use is over, and on a data saver no timer asks for it.
+  if (rawKey !== null) void held?.binding.recheckAll().catch(noop);
 }
 
 let turn: Promise<void> = Promise.resolve();

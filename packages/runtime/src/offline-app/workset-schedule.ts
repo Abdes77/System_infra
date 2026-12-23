@@ -6,6 +6,10 @@
 // Without the feature `changes.feed`: a re-check every 30 minutes. What failed, or fell due without
 // a connection, is owed: it runs when the connection returns or at the next half hour. On a data
 // saver or a 2G connection the start and the daily download wait for `syncNow`.
+//
+// When the connection returns, what the device kept is re-checked in any case, so that it is not
+// shown again after another loss of the connection without the server's word (permissions §5.5); on
+// a data saver only the grant is asked, which costs nothing and tells of a revocation.
 import type { Connection } from '../offline/connection.ts';
 import { WORKSET_DOWNLOAD_MS, WORKSET_RECHECK_MS, type WorksetFreshness } from './workset.ts';
 
@@ -64,11 +68,23 @@ export function createWorksetSchedule(options: WorksetScheduleOptions): WorksetS
     else fresh.recheckAll().catch(fresh.owe);
   }
 
+  /** The connection is back after it was gone. */
+  function returned(): void {
+    if (fresh.owed() && !savesData()) due();
+    else if (!fresh.resting()) {
+      (savesData() ? fresh.askGrant() : fresh.recheckAll()).catch(fresh.owe);
+    }
+  }
+
   return {
     start() {
+      let away = connection.state() === 'offline';
       ends.push(
         connection.subscribe((state) => {
-          if (state !== 'offline' && fresh.owed()) due();
+          const back = away && state !== 'offline';
+          away = state === 'offline';
+          if (back) returned();
+          else if (!away && fresh.owed()) due();
         }),
       );
       intervals.push(

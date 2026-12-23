@@ -33,6 +33,7 @@ import {
   windowOpen,
   wrapDeviceKey,
 } from '../../src/index.ts';
+import { closeWindow } from '../../src/offline-app/grant.ts';
 import { openRaw, rawKey, rawStores } from '../device/fake-idb.ts';
 
 const TENANT = '0190f400-0000-7000-8000-00000000000a';
@@ -413,6 +414,53 @@ describe('saveStamp', () => {
     const key = await unwrapDeviceKey(PROFILE);
     const sealed = await seal(await importDeviceKey(raw), 'x', 'p');
     expect(key && (await unseal(key, sealed, 'p'))).toBe('x');
+  });
+});
+
+describe('the window on a device whose clock is behind the server’s', () => {
+  // `until` is the server's time: against a clock 300 days behind it would stay open for 303 days.
+  const behind = NOW - 300 * DAY;
+
+  it('ends maxDays after the enrolment by the device’s own clock', async () => {
+    vi.setSystemTime(behind);
+    const { grant } = await enrol(rawKey().raw);
+    expect(grant.stamp.until).toBe(new Date(behind + 3 * DAY).toISOString());
+    expect(windowOpen(grant.stamp, behind + 3 * DAY - 1)).toBe(true);
+    expect(windowOpen(grant.stamp, behind + 3 * DAY)).toBe(false);
+    expect((await storedStamp())?.until).toBe(grant.stamp.until);
+  });
+
+  it('ends maxDays after a re-check too; a clock ahead makes it shorter, never longer', async () => {
+    vi.setSystemTime(behind);
+    await enrol(rawKey().raw);
+    const until = new Date(NOW + 5 * DAY).toISOString();
+    const saved = await saveStamp(PROFILE, active(until), behind + DAY);
+    expect(saved?.until).toBe(new Date(behind + 6 * DAY).toISOString());
+    expect((await saveStamp(PROFILE, active(until), NOW + 4 * DAY))?.until).toBe(until);
+  });
+
+  it('a clock set back before a re-check opens nothing', async () => {
+    await enrol(rawKey().raw);
+    const stamp = await saveStamp(PROFILE, active(UNTIL), NOW - DAY);
+    expect(stamp && windowOpen(stamp, NOW - DAY)).toBe(false);
+  });
+});
+
+describe('closeWindow', () => {
+  it('closes the window until the next active answer; the key, the wrap and the rest stay', async () => {
+    await closeWindow(PROFILE);
+    expect(await rawOffline()).toBeUndefined();
+    await enrol(rawKey().raw);
+    const before = await storedStamp();
+    const { wrap } = (await rawOffline()) as OfflineGrantRow;
+    await closeWindow(PROFILE);
+    const closed = (await storedStamp()) as OfflineStamp;
+    expect(closed).toEqual({ ...before, until: new Date(0).toISOString() });
+    expect(windowOpen(closed, NOW)).toBe(false);
+    expect((await rawOffline())?.wrap).toEqual(wrap);
+    await noteSeen(PROFILE, NOW + 5 * MINUTE);
+    expect((await storedStamp())?.until).toBe(closed.until);
+    expect((await saveStamp(PROFILE, active(UNTIL), NOW + 5 * MINUTE))?.until).toBe(UNTIL);
   });
 });
 

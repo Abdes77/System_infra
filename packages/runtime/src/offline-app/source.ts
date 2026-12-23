@@ -30,6 +30,11 @@ export interface ProfileSource {
   source: OfflineReadSource;
   /** True while the profile has a grant on this device. */
   granted(): boolean;
+  /**
+   * The server ended offline use: from this call on nothing is answered, whatever becomes of the
+   * wipe. With `false` it is allowed again.
+   */
+  shut(ended: boolean): void;
   /** Reads the grant again (another tab, or a re-check, may have renewed or removed it). */
   reread(): Promise<void>;
   stop(): void;
@@ -41,6 +46,8 @@ export async function createReadSource(options: ReadSourceOptions): Promise<Prof
   let grant: OfflineGrant | null = null;
   let told = false;
   let stopped = false;
+  /** The server ended offline use (`shut`). */
+  let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The device copy, opened with the device key of one `wrap`. */
   let copy: { wrap: string; store: Promise<DeviceStore | null> } | null = null;
@@ -58,7 +65,7 @@ export async function createReadSource(options: ReadSourceOptions): Promise<Prof
    */
   function isOpen(): boolean {
     const at = now();
-    if (stopped || !grant || !windowOpen(grant.stamp, at)) return false;
+    if (stopped || ended || !grant || !windowOpen(grant.stamp, at)) return false;
     if (at > Date.parse(grant.stamp.seenAt)) grant = withSeen(grant, new Date(at).toISOString());
     noteSeen(name, at).catch(() => undefined);
     return true;
@@ -137,6 +144,12 @@ export async function createReadSource(options: ReadSourceOptions): Promise<Prof
       scope: () => ({ user: { id: profile.userId }, now: new Date(now()).toISOString() }),
     },
     granted: () => !stopped && grant !== null,
+    shut(value) {
+      ended = value;
+      if (!ended || !told) return;
+      told = false;
+      onChange();
+    },
     reread,
     stop() {
       stopped = true;

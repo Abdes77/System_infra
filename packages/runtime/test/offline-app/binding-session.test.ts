@@ -18,6 +18,9 @@ import {
   startOffline,
 } from '../../src/offline-app/binding.ts';
 import '../device/fake-idb.ts';
+import { idle, watchCrypto } from '../tabs-fakes.ts';
+
+watchCrypto();
 
 const A = { tenantId: 'ten', userId: 'user-a' };
 const TYPE = 'deal';
@@ -40,11 +43,8 @@ async function until(check: () => boolean, what: string): Promise<void> {
   throw new Error(`never: ${what}`);
 }
 
-async function quiet(): Promise<void> {
-  for (let i = 0; i < 80; i += 1) await turn();
-  await new Promise<void>((resolve) => realTimeout(resolve, 10));
-  for (let i = 0; i < 80; i += 1) await turn();
-}
+/** Everything that goes on without the clock has happened. */
+const quiet = idle;
 
 /** Who the cookie of the browser stands for. */
 let session: Session;

@@ -209,6 +209,8 @@ window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-require
 
 /** The longest a sign-out waits for one of its parts: the network or IndexedDB may hang. */
 const WIPE_LIMIT_MS = 2000;
+/** How long the server may take to end the session; after it the device is emptied all the same. */
+const SIGN_OUT_LIMIT_MS = 10_000;
 
 /** `work`, never rejecting and never waited for longer than `WIPE_LIMIT_MS` (then undefined). */
 async function bounded<T>(work: Promise<T>): Promise<T | undefined> {
@@ -316,8 +318,9 @@ export const designDefaultQuery = () =>
 
 // ---------- sign-in (the email-code endpoints of the client instance) ----------
 
-async function post(path: string, body: unknown): Promise<Response> {
+async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   return fetch(path, {
+    ...(signal ? { signal } : {}),
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
     body: JSON.stringify(body),
@@ -336,9 +339,10 @@ export async function verifyCode(email: string, otp: string): Promise<boolean> {
 
 /**
  * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
- * keeps on the device, whether or not the server answered. With unsent changes the user is asked
- * first (`setAskSignOut` in offline.ts): false, and nothing is done, when they decline. `before` runs
- * once it is certain; then the device's enrolment is revoked, best effort, while the session lasts.
+ * keeps on the device, whether or not the server answered (it rejects when it did not). With unsent
+ * changes the user is asked first (`setAskSignOut` in offline.ts): false, and nothing is done, when
+ * they decline. `before` runs once it is certain; then the device's enrolment is revoked, best
+ * effort, while the session lasts.
  */
 export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
   const view = offlineView();
@@ -346,9 +350,12 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   if (held && !(await held.maySignOut())) return false;
   await before?.();
   if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
+  const late = new AbortController();
+  const limit = setTimeout(() => late.abort(), SIGN_OUT_LIMIT_MS);
   try {
-    await post('/api/auth/sign-out', {});
+    await post('/api/auth/sign-out', {}, late.signal);
   } finally {
+    clearTimeout(limit);
     queryClient.clear();
     emitAppEvent('signed-out');
     // The binding first: what it is still writing would land after the wipe.

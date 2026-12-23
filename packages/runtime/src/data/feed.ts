@@ -83,8 +83,10 @@ function emit(answer: FeedAnswer, tenantId: string): void {
 }
 
 /** True when `answer` says `subject` changed: it is listed, or the answer re-reads everything. */
-export const answerNamesSubject = (answer: FeedAnswer, subject: string): boolean =>
-  answer.all || answer.reset || answer.subjects.includes(subject);
+export const answerNamesSubject = (
+  answer: Pick<FeedAnswer, 'all' | 'reset' | 'subjects'>,
+  subject: string,
+): boolean => answer.all || answer.reset || answer.subjects.includes(subject);
 
 /**
  * Calls `onChange` when a feed answer lists `subject` (or tells to re-read everything). Null

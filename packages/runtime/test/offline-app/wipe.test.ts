@@ -9,6 +9,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFeedAnswers, type FeedAnswer } from '../../src/data/feed.ts';
 import { ME_KEY } from '../../src/data/keys.ts';
+import { bootOffline } from '../../src/device/boot-offline.ts';
 import {
   bootDevice,
   bootWithoutCopy,
@@ -29,6 +30,7 @@ import {
   unwrapDeviceKey,
   type WorkingSetPolicy,
   type WorkingSets,
+  windowOpen,
   wipeOnPermissions,
   wipeOnSignOut,
   wipeOnUnauthenticated,
@@ -42,7 +44,9 @@ import {
   startOffline,
 } from '../../src/offline-app/binding.ts';
 import { putRaw, rawKey, rawStores } from '../device/fake-idb.ts';
-import { FakeChannel, FakeLocks } from '../tabs-fakes.ts';
+import { FakeChannel, FakeLocks, idle, watchCrypto } from '../tabs-fakes.ts';
+
+watchCrypto();
 
 const A = { tenantId: 'ten', userId: 'user-a' };
 const B = { tenantId: 'ten', userId: 'user-b' };
@@ -76,9 +80,16 @@ async function until(check: () => boolean | Promise<boolean>, what: string): Pro
 /** Everything that is going to happen now has happened. */
 async function quiet(): Promise<void> {
   for (let round = 0; round < 3; round += 1) {
-    for (let i = 0; i < 60; i += 1) await turn();
-    await pause(5);
+    await idle();
     await vi.advanceTimersByTimeAsync(5);
+  }
+}
+
+/** `ms` go by, and what each second's timers begin has ended before the next one. */
+async function pass(ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 1_000) {
+    await vi.advanceTimersByTimeAsync(1_000);
+    await idle();
   }
 }
 
@@ -508,6 +519,27 @@ describe('offline.check: revoked by an admin', () => {
     expect(await held(OTHER)).toEqual(FULL);
   });
 
+  it('not told by a feed: a change that waited is sent only on a fresh word about the grant', async () => {
+    await seed(A);
+    client.setQueryData(ME_KEY, { tenant: { id: 'ten' }, user: { id: A.userId }, features: [] });
+    onSend = () => {
+      throw apiError('SERVICE_UNAVAILABLE', 503);
+    };
+    await start();
+    await until(() => sent.length === 1, 'the first send failed');
+    await pass(MINUTE);
+    expect(sent.length).toBeGreaterThanOrEqual(3);
+    onSend = () => undefined;
+    sent.length = 0;
+    // Revoked now; the next re-check by itself is up to half an hour away.
+    grant = revoked;
+    await pass(5 * MINUTE);
+    expect((await held()).grant).toBe(0);
+    await quiet();
+    expect(sent).toEqual([]);
+    await expectNoRow();
+  });
+
   it('while the grant cannot be asked nothing is sent', async () => {
     await seed(A);
     failCheck = apiError('SERVICE_UNAVAILABLE', 503);
@@ -608,6 +640,39 @@ describe('offline.check: the end of offline use that keeps the work', () => {
     await binding.queue.discard(left?.seq ?? 0);
     await until(async () => (await held()).grant === 0, 'the grant is gone');
     expect(await held()).toEqual(NOTHING);
+  });
+});
+
+describe('after the end, while a change still needs the user', () => {
+  /** Offline use is over (`not_eligible`); a refused change keeps the grant. */
+  async function over() {
+    await seed(A, 1);
+    onSend = () => {
+      throw apiError('FORBIDDEN', 403);
+    };
+    grant = () => grantOf('not_eligible', 'role' as never);
+    const { binding } = await start();
+    await until(() => binding.queue.items()[0]?.state === 'refused', 'the change was refused');
+    await until(async () => (await held()).copy === 0, 'the rest is gone');
+    await quiet();
+    return binding;
+  }
+
+  it('a wrap that device.open brings back opens the copy to nobody', async () => {
+    const binding = await over();
+    // The user signs in again: `device.open` hands out the key, a copy is written.
+    expect(await wrapDeviceKey(NAME, deviceKeys.get(NAME) as string)).toBe(true);
+    await seedCopy(NAME);
+    const { stamp } = (await loadGrant(NAME)) as NonNullable<Awaited<ReturnType<typeof loadGrant>>>;
+    expect(windowOpen(stamp, Date.now())).toBe(false);
+    expect(await bootOffline(Date.now())).toBeNull();
+    expect(binding.source.open()).toBe(false);
+    expect(await binding.source.stored(['config'])).toBeUndefined();
+    // Allowed again, the next re-check opens the window.
+    grant = () => grantOf('active');
+    await binding.recheckAll();
+    expect(binding.source.open()).toBe(true);
+    expect(await binding.source.stored(['config'])).toEqual({ text: MARKER });
   });
 });
 
@@ -843,6 +908,47 @@ describe('a rate limit', () => {
 });
 
 describe('when IndexedDB fails the wipe', () => {
+  it.each<[string, () => Grant]>([
+    ['revoked by an admin', () => grantOf('revoked', 'admin')],
+    ['unknown', () => grantOf('unknown')],
+  ])(
+    '%s, and the last resort fails too: nothing is shown, and it is wiped again',
+    async (_name, answer) => {
+      await seed(A, 0);
+      const { binding } = await start('offline');
+      expect(binding.source.open()).toBe(true);
+      expect(await binding.source.workingSet(TYPE)).toHaveLength(2);
+      const told = vi.fn();
+      binding.subscribe(told);
+      const real = IDBDatabase.prototype.transaction;
+      vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+        this: IDBDatabase,
+        ...args: Parameters<typeof real>
+      ) {
+        if (args[1] === 'readwrite') throw new DOMException('closing', 'InvalidStateError');
+        return real.apply(this, args);
+      });
+      const refused = vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation(() => {
+        throw new DOMException('no', 'UnknownError');
+      });
+      grant = answer;
+      await expect(binding.recheckAll()).resolves.toMatchObject({
+        grant: { state: grant().state },
+      });
+      await until(() => refused.mock.calls.length > 0, 'the last resort failed');
+      // Still on the device, and shown to nobody.
+      expect((await held()).sets).toBe(2);
+      expect(told).toHaveBeenCalled();
+      expect(binding.source.open()).toBe(false);
+      expect(await binding.source.workingSet(TYPE)).toBeNull();
+      vi.restoreAllMocks();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await until(async () => (await held()).sets === 0, 'wiped by a later try');
+      await quiet();
+      expect(await held()).toEqual(NOTHING);
+    },
+  );
+
   it.each<[string, () => Promise<void>]>([
     ['sign-out', wipeOnSignOut],
     ['UNAUTHENTICATED', wipeOnUnauthenticated],

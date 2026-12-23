@@ -804,6 +804,51 @@ describe('the change feed', () => {
   });
 });
 
+describe('the device’s own changes', () => {
+  it('what the server took is on the device a second later, a removed record is not', async () => {
+    server.put(row('t', 1), row('t', 2));
+    policy = { eligible: true, workingSets: [set('t', 2000, MINE)] };
+    await ended(sets.syncAll(policy, server.types));
+    withFeed();
+    const answered = async (input: { id: string; typeId: string }) => {
+      const now = server.rows.get(input.id);
+      server.put({ ...(now ?? row(input.typeId, 9)), id: input.id, version: 2 });
+      return structuredClone(server.rows.get(input.id));
+    };
+    const { binding } = await started({
+      api: {
+        records: {
+          create: answered,
+          update: answered,
+          remove: async ({ id }: { id: string }) => void server.rows.delete(id),
+        },
+        me: { get: async () => ({ tenant: { id: 'ten' }, user: { id: USER } }) },
+        offline: { check: server.check },
+      } as unknown as OfflineApi,
+    });
+    const change = { typeId: 't', base: 1, values: { name: 'mine' } };
+    for (const submitted of [
+      { ...change, kind: 'update' as const, recordId: 't-0001' },
+      { ...change, kind: 'create' as const, recordId: 't-new' },
+      { kind: 'remove' as const, typeId: 't', recordId: 't-0002', base: 1 },
+    ]) {
+      const done = binding.writes?.submit(submitted);
+      await quiet();
+      expect(await done).toMatchObject({ kind: 'applied' });
+    }
+    const before = server.checks.length;
+    await pass(1000);
+    // One question for all three.
+    expect(server.checks.slice(before).map((c) => c.items.length)).toEqual([3]);
+    const kept = (await ended(sets.rows('t'))) ?? [];
+    expect(kept.map((r) => [r.id, r.version]).sort()).toEqual([
+      ['t-0001', 2],
+      ['t-new', 2],
+    ]);
+    expect(server.lists).toEqual([]);
+  });
+});
+
 describe('the clock', () => {
   it('without the feed everything is re-checked every 30 minutes, with it not', async () => {
     await stored(2);
@@ -818,6 +863,30 @@ describe('the clock', () => {
     withFeed();
     await pass(2 * WORKSET_RECHECK_MS);
     expect(server.checks).toHaveLength(2);
+    expect(server.lists).toEqual([]);
+  });
+
+  it('each return of the connection re-checks everything, also when nothing is owed', async () => {
+    await stored(2);
+    withFeed();
+    const { connection } = await started();
+    connection.set('weak');
+    connection.set('online');
+    await quiet();
+    expect(server.checks).toEqual([]);
+    connection.set('offline');
+    await pass(MINUTE);
+    server.rows.delete('t-0002');
+    connection.set('online');
+    await quiet();
+    expect(server.checks.map((c) => c.items.length)).toEqual([2]);
+    expect(await idsOf()).toEqual(['t-0001']);
+    // On a data saver only the grant is asked: a revocation is heard at the first answer there too.
+    connectionInfo({ saveData: true });
+    connection.set('offline');
+    connection.set('weak');
+    await quiet();
+    expect(server.checks.map((c) => c.items.length)).toEqual([2, 0]);
     expect(server.lists).toEqual([]);
   });
 

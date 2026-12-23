@@ -31,6 +31,7 @@ export const OFFLINE_SEEN_WRITE_MS = 60_000;
 /** A device clock further than this behind `seenAt` closes the window (design 2.5). */
 export const OFFLINE_CLOCK_BACK_MS = 10 * 60_000;
 
+const DAY_MS = 86_400_000;
 const DEVICE_KEY_BYTES = 32;
 /** Bound to a value sealed only to tell whether two device keys are the same one. */
 const SAME_KEY_AAD = 'erp-device-same-key-v1';
@@ -111,6 +112,16 @@ function isTime(value: unknown): value is string {
 
 function isCount(value: unknown): value is number {
   return Number.isInteger(value);
+}
+
+/**
+ * When the window ends on this device: at the server's `until`, and never more than `maxDays` of the
+ * device's own time after the re-check. `until` is the server's time and is compared with the
+ * device's clock: on a device whose clock is behind, the window would else be longer by as much.
+ */
+function windowEnd(until: string, maxDays: number, now: number): string {
+  const end = Math.min(Date.parse(until), now + maxDays * DAY_MS);
+  return Number.isFinite(end) ? iso(end) : until;
 }
 
 /** Exactly the fields of a stamp, or null when `value` is not one. */
@@ -241,10 +252,11 @@ export async function enrollDevice(
       'encrypt',
       'decrypt',
     ]);
-    const now = iso(Date.now());
+    const at = Date.now();
+    const now = iso(at);
     const stamp: OfflineStamp = {
       checkedAt: now,
-      until: answer.until,
+      until: windowEnd(answer.until, answer.maxDays, at),
       maxDays: answer.maxDays,
       seenAt: now,
       permissionsVersion: me.permissionsVersion,
@@ -265,7 +277,7 @@ export async function enrollDevice(
       }
       await req(tx.objectStore(OFFLINE_STORE).put(row));
     });
-    seenKnown.set(profile, Date.parse(now));
+    seenKnown.set(profile, at);
     return { deviceId: row.deviceId, key, wrap: row.wrap, stamp };
   });
   void askPersist();
@@ -285,8 +297,9 @@ export async function loadGrant(profile: string): Promise<OfflineGrant | null> {
 }
 
 /**
- * After an `active` answer of `offline.check`: the stamp takes the answer's `checkedAt`, `until`,
- * `maxDays` and both versions; `seenAt` becomes the larger of the stored one and `now`. Resolves
+ * After an `active` answer of `offline.check`: the stamp takes the answer's `checkedAt`, `until` (as
+ * `windowEnd` bounds it), `maxDays` and both versions; `seenAt` becomes the larger of the stored one
+ * and `now`: a re-check never lowers it, so a clock that was set back cannot make room. Resolves
  * with the new stamp, or null (nothing written) without a grant or for another state.
  */
 export function saveStamp(
@@ -305,7 +318,7 @@ export function saveStamp(
     const written = await update(profile, async (row, stored) => {
       const stamp: OfflineStamp = {
         checkedAt: answer.checkedAt,
-        until,
+        until: windowEnd(until, grant.maxDays, now),
         maxDays: grant.maxDays,
         seenAt: iso(Math.max(Date.parse(stored.seenAt), now)),
         permissionsVersion: answer.permissionsVersion,
@@ -318,6 +331,21 @@ export function saveStamp(
     seenKnown.set(profile, Date.parse(saved.stamp.seenAt));
     return saved.stamp;
   });
+}
+
+/**
+ * Closes the window of `profile` on the device until the next `active` answer of `offline.check`:
+ * the server ended offline use, and only the unsent changes keep the grant. A `wrap` written again
+ * meanwhile (`device.open` knows nothing of the grant) then opens the copy to nobody.
+ */
+export async function closeWindow(profile: string): Promise<void> {
+  checkProfile(profile, 'closeWindow');
+  await serial(profile, () =>
+    update(profile, async (row, stored) => {
+      const stamp: OfflineStamp = { ...stored, until: iso(0) };
+      return { stamp: await seal(row.key, stamp, offlineStampAad(profile)) };
+    }),
+  );
 }
 
 /**

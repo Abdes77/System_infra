@@ -26,6 +26,9 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rawKey, rawStores } from '../../../packages/runtime/test/device/fake-idb.ts';
+import { idle, watchCrypto } from '../../../packages/runtime/test/tabs-fakes.ts';
+
+watchCrypto();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -135,11 +138,19 @@ async function until(check: () => boolean | Promise<boolean>, what: string): Pro
   throw new Error(`never: ${what}`);
 }
 
-/** Everything that is going to happen without the clock has happened. */
+/** What a start loads one after another: offline use, the binding, live.ts. */
+const LOADS_IN_A_ROW = 4;
+
+/**
+ * Everything that is going to happen without the clock has happened: no Web Crypto call is under
+ * way and no code is being loaded. Both take real time, more of it on a busy machine.
+ */
 async function quiet(): Promise<void> {
-  for (let i = 0; i < 60; i += 1) await turn();
-  await new Promise<void>((resolve) => realTimeout(resolve, 10));
-  for (let i = 0; i < 60; i += 1) await turn();
+  for (let i = 0; i < LOADS_IN_A_ROW; i += 1) {
+    await idle();
+    await vi.dynamicImportSettled();
+  }
+  await idle();
 }
 
 // ---------- the app ----------
@@ -321,6 +332,26 @@ describe('T21C 11: signing out with unsent changes', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(await done).toBe(true);
     expect(await filled()).toEqual([]);
+  });
+
+  it('a server that does not answer the sign-out does not keep the device from being emptied', async () => {
+    await started(1);
+    const answered = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation((url, init) => {
+      if (url !== '/api/auth/sign-out') return answered?.(url, init) as Promise<Response>;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      });
+    });
+    const done = expect(app.signOut()).rejects.toMatchObject({ name: 'AbortError' });
+    await quiet();
+    await vi.advanceTimersByTimeAsync(9_999);
+    await quiet();
+    expect(await filled()).toContain('queue');
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    await quiet();
+    expect(Object.values(await rawStores()).flat()).toEqual([]);
   });
 
   it.each([
@@ -516,6 +547,23 @@ describe('the other ends of offline use in the app', () => {
     await until(async () => (await filled()).length === 0, 'everything went');
     expect(fake.api.records.create).toHaveBeenCalledTimes(1);
     expect(onlineManager.isOnline()).toBe(true);
+  });
+
+  it('on a data saver too such a start asks whether offline use is over, with nothing to send', async () => {
+    vi.stubGlobal(
+      'navigator',
+      Object.create(navigator, { connection: { value: { saveData: true } } }),
+    );
+    await seed(0);
+    fake.api.device.open.mockRejectedValue(apiError('SERVICE_UNAVAILABLE', 503));
+    const refusal = { state: 'not_eligible', reason: 'device_memory', until: null, maxDays: 3 };
+    const none = { types: [], same: [], changed: [], checkedAt: new Date().toISOString() };
+    fake.api.offline.check.mockResolvedValue({ grant: refusal, ...V, ...none });
+    app = await loadApp();
+    await app.startDevice();
+    expect(await filled()).toContain('offline');
+    app.queryClient.setQueryData(['me'], meOf({ features: ['core'] }) as never);
+    await until(async () => (await filled()).length === 0, 'everything went');
   });
 
   it('somebody else’s me in this page takes the wrap of the profile before, not its queue', async () => {

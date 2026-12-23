@@ -16,7 +16,8 @@
 // window (2.5, 2.6, 2.8; Q21.43); `workset-schedule.ts` says when it runs.
 //
 // The re-check. `recheckAll` sends every stored id with its version to `offline.check`, in slices,
-// one call at a time, and at least one call. What the server does not give back leaves the store,
+// one call at a time, and at least one call; the rows of T13A's entries too (`entries.ts`), because
+// the window it renews is theirs as well. What the server does not give back leaves the store,
 // what it gives back changed replaces the row, and a set whose type changed (its digest or its
 // off-device fields) is deleted before it is downloaded again: its rows may hold what the user no
 // longer sees (permissions §5.3). Only after all of it is stored does an `active` answer renew the
@@ -53,6 +54,7 @@ import { stripRow } from '../device/persist.ts';
 import { deviceDatabase } from '../device/store.ts';
 import { filterHolds } from '../offline/local.ts';
 import type { QueueProfile } from '../offline/queue.ts';
+import { copiedItems, copyOf, patchCopy } from './entries.ts';
 import { loadGrant, type OfflineCheckAnswer, saveStamp } from './grant.ts';
 
 type Client = ContractRouterClient<TenantContract>;
@@ -821,6 +823,9 @@ type CheckItem = CheckInput['items'][number];
 /** The grant as `offline.check` answers it. */
 export type OfflineGrantAnswer = OfflineCheckAnswer['grant'];
 
+/** What an answer of the change feed says of the records; also this device's own changes. */
+export type FeedNews = Pick<FeedAnswer, 'all' | 'reset' | 'types' | 'subjects'>;
+
 /** What a re-check came to: the server's grant (null: the device has none) and the types. */
 export interface CheckedSets {
   grant: OfflineGrantAnswer | null;
@@ -860,7 +865,7 @@ export interface WorksetFreshness {
    */
   recheckAll(): Promise<CheckedSets>;
   /** Brings the sets up to date with an answer of the tenant's change feed; never rejects. */
-  onFeedAnswer(answer: FeedAnswer): Promise<void>;
+  onFeedAnswer(answer: FeedNews): Promise<void>;
   /**
    * Asks for the device's grant alone; one that is not `active` goes to `onGrant` before this
    * resolves. Rejects without an answer for this profile, and without a grant on this device.
@@ -1092,27 +1097,39 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
   /**
    * Checks `items` and stores what the server answered; then deletes the sets of `typeIds` whose
    * type changed. Answers the last answer (null without a grant on this device) and the types that
-   * need a download. Rejects when a check or a write fails, and stores nothing when the session is
-   * not this profile's. Under other rights than a set was downloaded with, every set goes and is to
-   * be downloaded again. `loading`: the types that were being downloaded when the versions of
-   * `items` were read.
+   * need a download. With `copied` the entries of the device copy are checked as well. Rejects when a
+   * check or a write fails, and stores nothing when the session is not this profile's. Under other
+   * rights than a set was downloaded with, every set goes and is to be downloaded again. `loading`:
+   * the types that were being downloaded when the versions of `items` were read.
    */
   async function check(
     items: readonly CheckItem[],
     typeIds: readonly string[],
     loading: readonly string[] = [],
+    copied = false,
   ): Promise<Checked> {
     const stale = new Set<string>();
     const ask = options.check;
     const grant = ask ? await loadGrant(name) : null;
     if (!ask || !grant) return { answer: null, stale, moved: false };
     const heard: { slice: CheckItem[]; answer: OfflineCheckAnswer }[] = [];
+    const heardOfCopy: OfflineCheckAnswer[] = [];
     let answer: OfflineCheckAnswer | null = null;
     for (const slice of slicesOf(items)) {
       alive();
       answer = await ask({ deviceId: grant.deviceId, items: slice }, CHECK_TIMEOUT_MS);
       if (answer.grant.state !== 'active') break;
       heard.push({ slice, answer });
+    }
+    const copy = copied && answer?.grant.state === 'active' ? await copyOf(name, answer) : null;
+    const inCopy = copy ? copiedItems(copy) : [];
+    if (inCopy.length > 0) {
+      for (const slice of slicesOf(inCopy)) {
+        alive();
+        answer = await ask({ deviceId: grant.deviceId, items: slice }, CHECK_TIMEOUT_MS);
+        if (answer.grant.state !== 'active') break;
+        heardOfCopy.push(answer);
+      }
     }
     if (!answer) return { answer, stale, moved: false };
     // One question for all of it: the answers may be another user's (a sign-in in another tab).
@@ -1126,7 +1143,8 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
       return { answer, stale, moved: false };
     }
     const { permissionsVersion } = answer;
-    const versions = [...heard.map((h) => h.answer.permissionsVersion), seen];
+    const answers = [...heard.map((h) => h.answer), ...heardOfCopy];
+    const versions = [...answers.map((a) => a.permissionsVersion), seen];
     if (versions.some((v) => v !== undefined && v !== permissionsVersion)) {
       // The rights changed between the answers: they do not belong together. Asked again later.
       if (seen !== undefined && (await holdsOldRights(seen))) await dropSets();
@@ -1134,6 +1152,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
       throw new OfflineError();
     }
     rights = permissionsVersion;
+    if (copy) await patchCopy(copy, answer.types, heardOfCopy, alive);
     if (await holdsOldRights(permissionsVersion)) {
       await dropSets();
       const stale = new Set(answer.types.map((type) => type.typeId));
@@ -1181,7 +1200,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
       waiting = null;
       alive();
       const typeIds = (await sets?.typeIds()) ?? [];
-      const { answer, stale } = await check(await storedItems(typeIds), typeIds);
+      const { answer, stale } = await check(await storedItems(typeIds), typeIds, [], true);
       if (answer?.grant.state !== 'active') return { answer, stale };
       for (const typeId of typeIds) {
         alive();
@@ -1318,7 +1337,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
     if (!refused) owed = true;
   }
 
-  async function onFeedAnswer(answer: FeedAnswer): Promise<void> {
+  async function onFeedAnswer(answer: FeedNews): Promise<void> {
     if (!options.check || stopped || refused) return;
     const everything = answer.all || answer.reset;
     const named = new Map<string, Set<string>>();

@@ -281,7 +281,9 @@ beforeEach(async () => {
   call('config.resolved').mockResolvedValue(resolved(2));
   call('branding.get').mockResolvedValue({ name: 'Fresh Acme', logoUrl: null });
   call('offline.policy').mockResolvedValue({ eligible: true, workingSets: [] });
-  call('offline.check').mockImplementation(async () => ({
+  // The user reads the type here as in the answer of `device.open`: the re-check takes away the rows
+  // of a type it does not name.
+  call('offline.check').mockImplementation(async (input) => ({
     grant: {
       state: 'active',
       reason: null,
@@ -289,8 +291,8 @@ beforeEach(async () => {
       maxDays: 3,
     },
     ...V,
-    types: [],
-    same: [],
+    types: [{ typeId: TASK, digest: DIGEST, offDevice: [] }],
+    same: [{ typeId: TASK, ids: (input as { items: { id: string }[] }).items.map((i) => i.id) }],
     changed: [],
     checkedAt: new Date().toISOString(),
   }));
