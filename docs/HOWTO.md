@@ -184,9 +184,12 @@ The standby copies rows, not structure (`docs/RUNBOOK.md`, "Set up the standby")
 
 ```sql
 alter table tenant.things add column seen_at timestamptz;
+-- For a platform table. On a tenant table leave this update out: it changes no row (see below).
 update tenant.things set seen_at = now();
 alter table tenant.things alter column seen_at set default now();
 ```
+
+On a tenant table the `update` of a migration changes no row and raises no error: `tenant_fn.protect` forces row security on `erp_migrator` too, and a migration has no tenant. `pnpm check:migrations` cannot see that. There the migration only adds the column and sets the default, and an online step ("Add an online step") fills the existing rows with `forEachTenant` on the primary; the standby gets them by the copy.
 
 ## Add an online step
 
