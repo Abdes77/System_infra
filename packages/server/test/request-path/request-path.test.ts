@@ -352,6 +352,10 @@ describe('tenant state and features (items 6 and 7)', () => {
         if (p.meta.lockExempt) expect(res.status, p.name).not.toBe(402);
         else expect(res.status, p.name).toBe(402);
       }
+      // The session outlived the walk, so no answer above was a dead session's.
+      const me = await app.as(session, host).call('me.get');
+      expect(me.status).toBe(200);
+      expect((me.data as { locked: boolean }).locked).toBe(true);
     },
   );
 
