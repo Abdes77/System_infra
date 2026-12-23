@@ -228,6 +228,43 @@ describe('the grounds of the rows of files and inbox', () => {
   });
 });
 
+describe('the grounds of the rows of notifications, portal users and schedule', () => {
+  const groundsOf = (path: string, output: unknown) => {
+    const rule = ruleOf(path);
+    if (rule?.class !== 'read') throw new Error(`${path} is no read row`);
+    return typeof rule.grounds === 'function' ? rule.grounds(output, {}) : rule.grounds;
+  };
+
+  it('name the records of the items, users and bookings answered', () => {
+    const items = [
+      { typeId: A, recordId: R1 },
+      { typeId: null, recordId: null },
+      { typeId: B, recordId: R2 },
+    ];
+    expect(groundsOf('notifications.list', { items })).toEqual({ [A]: [R1], [B]: [R2] });
+    // The id of a record is in the answer also when its label is hidden.
+    const users = [{ record: { typeId: A, id: R1, label: null } }, { record: null }];
+    expect(groundsOf('portalUsers.list', { users })).toEqual({ [A]: [R1] });
+    expect(
+      groundsOf('schedule.bookings.upcoming', { rows: [{ typeId: B, id: R3, values: {} }] }),
+    ).toEqual({ [B]: [R3] });
+  });
+
+  // A rendered page, free times made of bookings, and a working set's filter that can name a
+  // record.
+  it('are overflow where the output does not name every record', () => {
+    for (const path of [
+      'print.preview',
+      'print.emailPreview',
+      'schedule.slots',
+      'offline.policy',
+      'offline.settingsGet',
+    ]) {
+      expect(groundsOf(path, {}), path).toBe('overflow');
+    }
+  });
+});
+
 describe('the rows whose second call does more than the first', () => {
   // `safe` lets a killed call run again by itself (docs/design/part-46.md D10).
   it('are never repeated: they send, count, or reach what came after the first call', () => {
@@ -244,6 +281,18 @@ describe('the rows whose second call does more than the first', () => {
       'inbox.test.receive',
       'knowledge.items.create',
       'knowledge.sources.crawl',
+      // every notification of the caller, also one that came after the first call
+      'notifications.markRead',
+      'notifications.test',
+      // a unit without a code is created again
+      'org.unitSave',
+      'portalUsers.invite',
+      'portalUsers.resendInvitation',
+      // also ends a session started after the first call
+      'portalUsers.sessionsEnd',
+      'members.invite',
+      // counts the version of the settings up
+      'schedule.settings.bind',
     ]) {
       const rule = ruleOf(path);
       expect(rule !== undefined && 'repeat' in rule && rule.repeat, path).toBe('once');

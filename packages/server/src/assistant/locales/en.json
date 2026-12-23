@@ -159,6 +159,134 @@
           "pin": "Pin or unpin a knowledge fact"
         },
         "search": "Search the knowledge base"
+      },
+      "limits": {
+        "status": "Show the fair-use limits"
+      },
+      "me": {
+        "get": "Show who is signed in"
+      },
+      "members": {
+        "list": "List members and invitations",
+        "invite": "Invite a member",
+        "remove": "Remove a member",
+        "revokeInvitation": "Withdraw an invitation",
+        "setRoles": "Set the roles of a member"
+      },
+      "money": {
+        "context": "Show the money setup",
+        "currencies": {
+          "list": "List currencies",
+          "set": "Choose the currencies"
+        },
+        "entities": {
+          "list": "List legal entities",
+          "create": "Create a legal entity",
+          "setArchived": "Archive or restore a legal entity",
+          "setDefault": "Set the default legal entity",
+          "update": "Change a legal entity"
+        },
+        "rates": {
+          "list": "List manual exchange rates",
+          "table": "Show the exchange rates of a day",
+          "remove": "Delete an exchange rate",
+          "set": "Set an exchange rate"
+        }
+      },
+      "notifications": {
+        "defaultsGet": "Show the notification defaults",
+        "list": "List my notifications",
+        "prefsGet": "Show my notification settings",
+        "archive": "Archive notifications",
+        "markRead": "Mark notifications as read",
+        "prefsSet": "Change my notification settings",
+        "defaultsSet": "Change the notification defaults",
+        "test": "Send me a test notification"
+      },
+      "offline": {
+        "devices": "List my offline devices",
+        "devicesAll": "List all offline devices",
+        "policy": "Show whether I can work offline",
+        "settingsGet": "Show the offline settings",
+        "deviceRevoke": "Revoke an offline device",
+        "settingsSet": "Change the offline settings",
+        "workingSetRemove": "Stop keeping a record type offline",
+        "workingSetSet": "Keep records offline"
+      },
+      "org": {
+        "groupsList": "List groups",
+        "membershipGet": "Show the units and groups of a member",
+        "unitsList": "List organisation units",
+        "groupMembersSet": "Set the members of a group",
+        "groupSave": "Create or change a group",
+        "membershipSet": "Set the units and groups of a member",
+        "unitSave": "Create or change an organisation unit"
+      },
+      "people": {
+        "list": "Find people"
+      },
+      "portalDomains": {
+        "list": "List portal domains",
+        "remove": "Remove a portal domain",
+        "request": "Add a portal domain",
+        "verify": "Verify a portal domain"
+      },
+      "portalSettings": {
+        "get": "Show the portal settings",
+        "set": "Change the portal settings"
+      },
+      "portalUsers": {
+        "list": "List portal users",
+        "disable": "Disable a portal user",
+        "enable": "Enable a portal user",
+        "invite": "Invite a portal user",
+        "remove": "Delete a portal user",
+        "resendInvitation": "Send a portal invitation again",
+        "sessionsEnd": "Sign out a portal user",
+        "update": "Change a portal user"
+      },
+      "print": {
+        "emailPreview": "Preview an email template",
+        "outputGet": "Show one of my files",
+        "outputList": "List my files",
+        "preview": "Preview a document",
+        "templates": "List print templates",
+        "outputAttach": "Attach a file to a record",
+        "render": "Create a PDF"
+      },
+      "reports": {
+        "export": "Export a report"
+      },
+      "schedule": {
+        "bookings": {
+          "upcoming": "List upcoming bookings"
+        },
+        "settings": {
+          "get": "Show the scheduling settings",
+          "bind": "Set up scheduling",
+          "set": "Change the scheduling settings"
+        },
+        "slots": "Find free meeting times",
+        "book": "Book a meeting",
+        "cancel": "Cancel a meeting",
+        "calendly": {
+          "connect": "Connect Calendly",
+          "disconnect": "Disconnect Calendly"
+        }
+      },
+      "settings": {
+        "module": {
+          "get": "Show module settings",
+          "reset": "Reset a module setting",
+          "set": "Change a module setting"
+        }
+      },
+      "staffAccess": {
+        "list": "List support sign-ins"
+      },
+      "workflowHooks": {
+        "list": "List workflow webhooks",
+        "remove": "Remove a workflow webhook"
       }
     }
   }

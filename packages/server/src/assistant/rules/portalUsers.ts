@@ -1,0 +1,61 @@
+// The rows of `portalUsers` (packages/api-contract/src/contract/portal-users.ts).
+// People outside the workspace and their access.
+import type { TenantContract } from '@erp/api-contract';
+import { groundsOf, mergeGrounds, rowGrounds } from './grounds.ts';
+import { defineRules } from './registry.ts';
+
+type PortalUsers = TenantContract['portalUsers'];
+
+defineRules('portalUsers', {
+  list: {
+    class: 'read',
+    about: 'Lists the people invited to the customer portal, with status and linked record.',
+    words: ['customers', 'clients', 'external'],
+    grounds: groundsOf<PortalUsers['list']>((output) =>
+      mergeGrounds(...output.users.map((user) => rowGrounds(user.record))),
+    ),
+  },
+  disable: {
+    class: 'always',
+    about: 'Stops a portal user from signing in and ends their sessions.',
+    words: ['block', 'customer', 'access'],
+    repeat: 'safe',
+  },
+  enable: {
+    class: 'always',
+    about: 'Lets a disabled portal user sign in again.',
+    words: ['unblock', 'customer', 'access'],
+    repeat: 'safe',
+  },
+  invite: {
+    class: 'always',
+    about:
+      'Invites a person outside the workspace to the customer portal and sends them the invitation.',
+    words: ['add customer', 'client', 'access'],
+    repeat: 'once',
+  },
+  remove: {
+    class: 'always',
+    about: 'Deletes a portal user with their sessions. Use it only when the user asks.',
+    words: ['remove customer', 'client', 'access'],
+    repeat: 'safe',
+  },
+  resendInvitation: {
+    class: 'always',
+    about: 'Sends the invitation again to a portal user who has not signed in yet.',
+    words: ['resend', 'customer'],
+    repeat: 'once',
+  },
+  sessionsEnd: {
+    class: 'always',
+    about: 'Ends every session of one portal user, who has to sign in again.',
+    words: ['log out', 'customer', 'sessions'],
+    repeat: 'once',
+  },
+  update: {
+    class: 'always',
+    about: 'Changes the name, email or linked record of a portal user; a new email signs them out.',
+    words: ['edit customer', 'access'],
+    repeat: 'safe',
+  },
+});
