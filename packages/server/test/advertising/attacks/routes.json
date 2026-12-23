@@ -158,8 +158,8 @@
     {
       "id": "A1-13",
       "title": "A reconnect between the closing commit and the release",
-      "given": "T1 closes its connected account a3 (google, 1000000003). Its claim ids were read before the closing commit.",
-      "attempt": "After that commit and before releaseRoutes T1 connects the same account again; a second account of T1 also takes the Page 700001 that a3 used.",
+      "given": "T1 closes its connected account a5 (meta, account 5000000005), whose identity is the Page 700001. The claim ids of both routes were read before the closing commit.",
+      "attempt": "After that commit and before releaseRoutes T1 connects the account 5000000005 again; a second connected Meta account of T1 also takes the Page 700001.",
       "expect": [
         "releaseRoutes changes neither route",
         "both are held by T1 under the new claim ids",
@@ -246,6 +246,20 @@
       ],
       "why": "Two holders are a mistake that only a person can judge. Taking the route back by itself would be the very attack.",
       "step": "TADSS20a"
+    },
+    {
+      "id": "A1-20",
+      "title": "Disconnecting while a create is in doubt",
+      "given": "T1 has the connected Google account a3 (1000000003) without an active campaign. The create_campaign c5 is unknown since 5 minutes: the platform may have made it.",
+      "attempt": "T1 calls accounts.disconnect; T2 calls accounts.connect for the same external id. Then c5 is found not made and set to failed, T1 calls disconnect again, and T2 connects at once and 121 seconds after the release.",
+      "expect": [
+        "after the first disconnect a3 is not closed, its route is held and c5 is still unknown, not cancelled",
+        "T2 gets account_in_use",
+        "after the second disconnect a3 is closed and the route released",
+        "T2 at once: account_in_use; after 121 seconds: it gets the account"
+      ],
+      "why": "No campaign is active, but one may appear: with the account closed nobody would find it, and it would stand in an account that T2 owns by then. The hold of a released route is 120 seconds.",
+      "step": "TADSS11b"
     }
   ]
 }

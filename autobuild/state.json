@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01LiNex4BZM8BniiXoWmLa6s",
   "lean": true,
-  "current": {
-    "id": "TADSS02a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "0752c6f0369287b605c60c1a47c8199c11106330",
-    "issued": false,
-    "issued_at": "2026-12-22T23:56:16Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TADSS02a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T00:08:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADSS06": {
       "status": "todo",
@@ -313,13 +308,5 @@
     "TADSS32"
   ],
   "watchdog": "trig_01MrnKEy4BWpDcd6heyVHyfK",
-  "runner_started_at": "2026-12-22T22:24:17Z",
-  "last_failure": {
-    "id": "TADSS02a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tads-checks.mjs report TADSS02a 'Rule 14:' 'Provides:' 'Left out:'\" exited with code 1 (twice in a row). Last output:\ntads-checks report: FAILED\n- autobuild/reports/TADSS02a.md has no line \"Provides: ...\" with an answer\n- autobuild/reports/TADSS02a.md has no line \"Left out: ...\" with an answer",
-    "log": "autobuild/logs/TADSS02a.build.1.log",
-    "at": "2026-12-22T23:56:16Z"
-  }
+  "runner_started_at": "2026-12-22T22:24:17Z"
 }

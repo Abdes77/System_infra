@@ -201,6 +201,46 @@
       ],
       "why": "6,000 + 5,000 = 11,000; a row for the rest would be -1,000. They were read at different moments.",
       "step": "TADSS25b"
+    },
+    {
+      "id": "A6-16",
+      "title": "Somebody raises a budget at the platform",
+      "given": "a1 (managed) with the active campaigns c1 and c2 and a3 (connected) with the active campaign c3, all ours, 1,000 a day each, limits 60,000 each, budget 200,000. No change is in flight.",
+      "attempt": "At the platform c1 and c3 are set to 9,000 a day by hand. advertising.read-structure runs.",
+      "expect": [
+        "a1 is stopped with the cause changed_outside, one safety change each for c1 and c2, one alarm changed_outside",
+        "a3 is not stopped; c3 has 9,000 in the mirror and in ads_budget_days for 10 February",
+        "the watch of T1 is due now",
+        "the guard is given 9,000 for c1 and c3 from then on"
+      ],
+      "why": "30.4 x 9,000 = 273,600 a month, over 60,000. In a managed account nobody but us may change anything, so it is stopped until staff have looked; a connected account belongs to the tenant, so the change is taken over and the watchdog judges it.",
+      "step": "TADSS14"
+    },
+    {
+      "id": "A6-17",
+      "title": "An account that changes its time zone",
+      "given": "a3 (connected, USD, UTC) with figures up to 9 February. getAccount answers the zone Pacific/Kiritimati, everything else as before.",
+      "attempt": "advertising.read-structure runs, then a raise is claimed.",
+      "expect": [
+        "the row keeps UTC",
+        "nothing of that reading is written and it is not complete",
+        "the raise is not sent once the copy is older than 60 minutes"
+      ],
+      "why": "Stored days and months are those of the old zone. In Kiritimati (UTC+14) March begins on 28 February at 10:00Z: with the zone swapped under the rows the last 14 hours of February would be counted for a new month with a fresh limit.",
+      "step": "TADSS14"
+    },
+    {
+      "id": "A6-18",
+      "title": "A platform that corrects a day after it was booked",
+      "given": "a1 (managed, google, UTC). 1 to 7 February are booked, 3 February with 1,000; booked_through is 2027-02-07.",
+      "attempt": "A complete correction reading says 1,400 for 3 February; bookDays runs twice. A later one says 900; bookDays runs twice.",
+      "expect": [
+        "the port is told 1,400 and later 900 for 3 February, the whole figure and never the difference",
+        "what the port holds for that day is 1,400, then 900, also after the second run",
+        "booked_through never moves back, and the other days keep their amounts"
+      ],
+      "why": "The port takes the difference itself. Told 400 it would hold 400, told 1,400 on top of 1,000 it would charge 2,400.",
+      "step": "TADSS22c"
     }
   ]
 }

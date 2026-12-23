@@ -74,6 +74,17 @@ const MUST_TRY: Readonly<Record<string, readonly string[]>> = {
   'the name or amount of another tenant': ['A9-1', 'A9-6', 'A9-9'],
   'a notification, an event, a job payload': ['A9-5', 'A9-6'],
   'a log line, an audit row': ['A9-3', 'A9-4', 'A9-10'],
+  // Found by the review of this step.
+  'a disconnect while a create is in doubt': ['A1-20'],
+  'going on after a stop for what somebody else paused': ['A3-28'],
+  'a paid raise of the budget overtaken by a cut': ['A3-29'],
+  'a first start without money': ['A3-30'],
+  'a ceiling lowered under the budget': ['A3-31'],
+  'an undo that is a raise': ['A4-21'],
+  'a raise without the approval of the mode approve': ['A5-17'],
+  'a budget raised at the platform': ['A6-16'],
+  'an account that changes its zone or currency': ['A6-13', 'A6-17'],
+  'a day corrected after it was booked': ['A6-18'],
 };
 
 describe('the attack cases', () => {

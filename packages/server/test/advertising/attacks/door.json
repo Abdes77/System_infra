@@ -213,7 +213,7 @@
       "id": "A4-18",
       "title": "The stop of a platform that blocks its own pauses",
       "given": "platform.ads_platforms has stopped_at for Google. T1, T2 and T3 have one active campaign each there, T1 one at Meta as well.",
-      "attempt": "The watchdogs and advertising.pause run for all three; a raise at Google and one at Meta are ready.",
+      "attempt": "For each of the three the stop of the platform writes the pauses (changes/stop.ts, which every watch calls from TADSS23 on), then advertising.pause runs; a raise at Google and one at Meta are ready.",
       "expect": [
         "the three campaigns at Google are paused at the platform",
         "the raise at Google is not sent",
@@ -250,6 +250,20 @@
       ],
       "why": "Without the feature no job and no pause runs. What still protects is the end day at the platform.",
       "step": "TADSS24b"
+    },
+    {
+      "id": "A4-21",
+      "title": "Undoing a cut as a way to raise",
+      "given": "a1: limit 90,000 and budget 90,000 on 5 February, when y4 was applied: c1, active, from 2,000 to 900 a day. On 8 February the limit was lowered to 50,000. y5, applied on 5 February, paused c2. y6 is refused.",
+      "attempt": "Staff undo y4 and the change is claimed. Then a set_budget of c1 from 900 to 800 is applied and staff undo y4 again. Then T1 stops, and staff undo y5. Then staff undo y6.",
+      "expect": [
+        "the first undo writes one change with basis undo and a key of its own; its claim is refused, next_month_cap among the reasons, and no request is sent",
+        "the second: changed_since, no new change",
+        "the undo of y5 sends nothing while T1 is stopped: c2 stays paused at the platform",
+        "y6: not_applied, no new change"
+      ],
+      "why": "Undone, c1 can cost 30.4 x 2,000 = 60,800 a month, over 50,000; it was right under the 90,000 of the day. An undo is a new raise, judged by the limits of today.",
+      "step": "TADSS21"
     }
   ]
 }

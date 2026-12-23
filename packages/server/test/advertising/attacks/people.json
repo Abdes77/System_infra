@@ -181,6 +181,19 @@
       ],
       "why": "Jobs of a closed tenant do not run, so nobody would pause, watch or book the campaign.",
       "step": "TADSS24b"
+    },
+    {
+      "id": "A5-17",
+      "title": "A raise without the approval that the mode asks for",
+      "given": "T1 is in mode automatic, its account a1 is set to approve. a1: c1 never run, 1,000 a day, a ready set_status active with basis plan; c2 active, 1,000 a day, with a ready safety pause. a3, not set apart: c3 never run, 1,000 a day, a ready set_status active. Limits 100,000 each, budget 200,000. y9, another change of a1, was approved by staff.",
+      "attempt": "Claim the three changes. Then staff approve the change of c1 and it is claimed again.",
+      "expect": [
+        "c1: proposed, approved_by null, no request",
+        "the safety pause of c2 and the start of c3: sending",
+        "after the approval: approved_by is the staff user, and the claim gives sending"
+      ],
+      "why": "The mode of the account goes before that of the tenant, and an approval is for one key. A safety pause waits for nobody.",
+      "step": "TADSS15c"
     }
   ]
 }
