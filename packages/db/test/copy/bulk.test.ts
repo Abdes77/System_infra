@@ -37,6 +37,7 @@ import {
   sameRows,
   sameTenant,
   seedEveryTable,
+  withOneCatalog,
 } from './kit.ts';
 
 const pair = copyPair('bulk');
@@ -88,21 +89,6 @@ async function copyOne(
   const onBatch = async (batch: CopiedBatch) => void batches.push(batch);
   expect(await copyTable({ ...pair, tenantId, table, onBatch, ...options })).toBe(true);
   return batches;
-}
-
-/** The side with a catalog that is read once: for a case that starts a copy again and again. */
-function withOneCatalog(side: CopySide): CopySide {
-  let catalog: Promise<Row[]> | undefined;
-  const lanes = side.lanes.map(
-    (lane): SqlRunner => ({
-      query(text, params) {
-        if (!text.includes('"uniqueIndexes"')) return lane.query(text, params);
-        catalog ??= lane.query(text, params);
-        return catalog as never;
-      },
-    }),
-  );
-  return { ...side, lanes };
 }
 
 /** No wait, and a clock that stands still but for the sleeps. */
@@ -552,13 +538,21 @@ describe('a stale row of the target that holds a unique value', () => {
 
   // A holder is looked up in its index. Compared pair by pair, a full batch can take minutes: such a
   // case runs into its time limit.
-  it.each([
+  const full = [
     ['tenant.integration_connections', (i: number) => ({ key: `k${i}` })],
     [
       'tenant.schedule_holds',
       (i: number) => ({ command_id: ids[i], created_by: i % 2 ? ids[0] : null }),
     ],
-  ] as const)('a full batch of %s finds its holders by the index', async (name, values) => {
+  ] as const;
+  it.each([
+    ...full.map(([name, values]) => [name, 'no statistics', values] as const),
+    ...full.map(([name, values]) => [name, 'statistics from before it came', values] as const),
+  ])('a full batch of %s finds its holders by the index, with %s', async (name, known, values) => {
+    if (known !== 'no statistics') {
+      await addMany(pair.target, name, newTenantId(), BATCH_ROWS, values);
+      await pair.target.lane.query(`analyze ${name}`);
+    }
     const tenantId = newTenantId();
     for (const side of [pair.source, pair.target]) {
       await addMany(side, name, tenantId, BATCH_ROWS, values);

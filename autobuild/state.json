@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmnFEHGYaZNgnZQPcTp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6DS05",
+    "phase": "review",
+    "attempt": 2,
+    "base": "6f19851ae735dc670a6344c9b86f0f22c79b98a5",
+    "issued": false,
+    "issued_at": "2026-12-23T08:26:44Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -34,7 +43,7 @@
     },
     "TS6DS05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TS6DS06": {
       "status": "todo",
@@ -160,5 +169,13 @@
   ],
   "watchdog": "trig_01YVoRo9fCHkjd1BAXVs35NJ",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-23T06:15:20Z"
+  "taken_over_at": "2026-12-23T06:15:20Z",
+  "last_failure": {
+    "id": "TS6DS05",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TS6DS05.md; autobuild/steps/TS6DS06.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-23T08:26:44Z"
+  }
 }

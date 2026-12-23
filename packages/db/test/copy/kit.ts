@@ -5,9 +5,11 @@
 import type postgres from 'postgres';
 import { beforeAll, expect } from 'vitest';
 import type { Row, SqlRunner } from '../../src/contract.ts';
+import { readHorizon } from '../../src/copy/catchup.ts';
 import { MOVE_POLICIES, type TableName } from '../../src/copy/policies.ts';
 import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
 import { quoteIdent } from '../../src/migrate.ts';
+import { pollUntil } from '../../src/testing.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type ScratchDb,
@@ -62,6 +64,49 @@ export function copyPair(name: string): CopyPair {
     pair.target = await side('target');
   }, SCRATCH_TIMEOUT_MS);
   return pair;
+}
+
+/**
+ * The side with a catalog that is read once, for a case that starts a copy or a round again and
+ * again; with `tables`, that catalog has only those.
+ */
+export function withOneCatalog(side: CopySide, tables?: readonly TableName[]): CopySide {
+  let catalog: Promise<Row[]> | undefined;
+  const lanes = side.lanes.map(
+    (lane): SqlRunner => ({
+      query(text, params) {
+        if (!text.includes('"uniqueIndexes"')) return lane.query(text, params);
+        catalog ??= lane
+          .query<{ name: TableName }>(text, params)
+          .then((all) => all.filter(({ name }) => !tables || tables.includes(name)));
+        return catalog as never;
+      },
+    }),
+  );
+  return { ...side, lanes };
+}
+
+/** Gives a tenant its platform row in the side's database, so that `tenantDbFor` finds it there. */
+export function registerTenant(side: TestSide, tenantId: string): void {
+  side.db.psql(
+    `insert into platform.plans (key, name) values ('testing', 'Testing') on conflict do nothing;
+     insert into platform.tenants (id, name, subdomain, region, database_id, plan_key)
+       select '${tenantId}', 'Test', 't${tenantId.replaceAll('-', '').slice(-14)}', region, id, 'testing'
+         from platform.databases where id = 'main'`,
+  );
+}
+
+/**
+ * Resolves once every transaction that has a number now has ended, so a round names all that was
+ * committed before the call. The horizon belongs to the whole cluster: another test file's open
+ * transaction holds it back, so a test waits here, at most `timeoutMs`.
+ */
+export async function horizonPassed(lane: SqlRunner, timeoutMs = 20_000): Promise<void> {
+  const [row] = await lane.query<{ next: string }>(
+    'select pg_snapshot_xmax(pg_current_snapshot())::text as next',
+  );
+  const next = BigInt(row?.next as string);
+  await pollUntil(async () => (await readHorizon(lane)) >= next, timeoutMs);
 }
 
 /** Every table a move copies, in name order. */

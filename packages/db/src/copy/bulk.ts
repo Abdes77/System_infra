@@ -40,15 +40,18 @@ export interface Throttle {
   sleep?: (ms: number) => Promise<unknown>;
 }
 
-interface CopyOptions {
+interface ReadOptions {
   source: CopySide;
-  target: CopySide;
   tenantId: string;
   /** Fewer rows per batch than `BATCH_ROWS`. */
   batchRows?: number;
   throttle?: Throttle;
   /** Stops the copy before its next batch. */
   signal?: AbortSignal;
+}
+
+interface CopyOptions extends ReadOptions {
+  target: CopySide;
 }
 
 export interface CopiedBatch {
@@ -58,11 +61,17 @@ export interface CopiedBatch {
   rows: number;
 }
 
-export interface CopyTableOptions extends CopyOptions {
+export interface ReadTableOptions extends ReadOptions {
   /** From `copiedTables`. */
   table: CatalogTable;
   /** The last saved position; left out, the table is read from its start. */
   after?: string;
+  /** An SQL condition on the table's columns: only the rows it holds for are read. */
+  only?: string;
+}
+
+export interface CopyTableOptions extends Omit<ReadTableOptions, 'only'>, CopyOptions {
+  table: CatalogTable;
   /** Called when the batch is committed on the target. */
   onBatch: (batch: CopiedBatch) => Promise<void>;
 }
@@ -84,15 +93,16 @@ export interface CopyTenantOptions extends CopyOptions {
   save: (progress: CopyProgress) => Promise<void>;
 }
 
-const laneOf = (side: CopySide): SqlRunner => {
+export const laneOf = (side: CopySide): SqlRunner => {
   const [lane] = side.lanes;
   if (!lane) throw new TypeError(`bulk copy: database "${side.databaseId}" has no lane`);
   return lane;
 };
 
-const tableSql = (table: CatalogTable): string => table.name.split('.').map(quoteIdent).join('.');
+export const tableSql = (table: CatalogTable): string =>
+  table.name.split('.').map(quoteIdent).join('.');
 
-const policyOf = (name: TableName): MovePolicy | undefined =>
+export const policyOf = (name: TableName): MovePolicy | undefined =>
   Object.hasOwn(MOVE_POLICIES, name) ? MOVE_POLICIES[name] : undefined;
 
 // ---------- the tables ----------
@@ -149,12 +159,13 @@ function parsePosition(table: CatalogTable, after: string): string[] {
   return position;
 }
 
-/** The statement that reads the tenant's rows after a position, in key order. */
+/** The statement that reads the tenant's rows after a position (`only` those), in key order. */
 export function keysetRead(
   table: CatalogTable,
   tenantId: string,
   after: string | undefined,
   limit: number,
+  only?: string,
 ): { text: string; params: string[] } {
   // Qualified: `order by "id"` alone would mean the text of the select list, and use no index.
   const key = keyOf(table).map((name) => `t.${quoteIdent(name)}`);
@@ -167,6 +178,7 @@ export function keysetRead(
   if (after !== undefined) {
     where += key.length > 0 ? ` and (${key.join(', ')}) > (${values.join(', ')})` : ' and false';
   }
+  if (only !== undefined) where += ` and (${only})`;
   const order = key.length > 0 ? ` order by ${key.join(', ')}` : '';
   return {
     text: `select ${textColumns(table)} from ${tableSql(table)} t where ${where}${order} limit ${limit}`,
@@ -187,42 +199,122 @@ const ACTIVE = `
    where datname = current_database() and backend_type = 'client backend'
      and state = 'active' and usename <> current_user`;
 
+/** Keeps to a throttle: reads wait for a quiet source, and take the time their rows may take. */
+export interface Pace {
+  /**
+   * Runs `fn` in a `readTenant` of the source, once at most `maxActive` other backends work there.
+   * Nothing when `signal` stopped the wait; `fn` has not run then.
+   */
+  read<T>(
+    lane: SqlRunner,
+    tenantId: string,
+    fn: (tx: SqlRunner) => Promise<T>,
+  ): Promise<{ value: T } | undefined>;
+  /** Waits until as much time went by since the last read began as `rows` rows may take. */
+  rest(rows: number): Promise<void>;
+}
+
+export function paceOf(throttle: Throttle = {}, signal?: AbortSignal): Pace {
+  const { rowsPerSecond = 20_000, maxActive = 20 } = throttle;
+  const { clock = () => performance.now(), sleep = delay } = throttle;
+  if (!(rowsPerSecond > 0) || !(maxActive >= 0)) {
+    throw new TypeError('bulk copy: the throttle needs rowsPerSecond above 0 and maxActive from 0');
+  }
+  let started = clock();
+  return {
+    async read(lane, tenantId, fn) {
+      while (!signal?.aborted) {
+        started = clock();
+        const result = await readTenant(lane, tenantId, async (tx) => {
+          const [others] = await tx.query<{ active: number }>(ACTIVE);
+          return Number(others?.active) <= maxActive ? { value: await fn(tx) } : undefined;
+        });
+        if (result) return result;
+        await sleep(PAUSE_MS);
+      }
+      return undefined;
+    },
+    async rest(rows) {
+      let left = (rows / rowsPerSecond) * 1_000 - (clock() - started);
+      for (; left > 0 && !signal?.aborted; left -= PAUSE_MS) await sleep(Math.min(left, PAUSE_MS));
+    },
+  };
+}
+
+/** The most rows of one batch of a table: `batchRows`, or fewer by its policy. */
+export function batchLimit(table: CatalogTable, batchRows = BATCH_ROWS): number {
+  const limit = Math.min(batchRows, policyOf(table.name)?.batchRows ?? BATCH_ROWS, BATCH_ROWS);
+  if (!(limit >= 1)) throw new TypeError('bulk copy: a batch has at least one row');
+  return limit;
+}
+
 /**
- * One batch, or nothing while more than `maxActive` other backends work in the source. A cursor,
- * because all its rows must be of one moment: of two moments they could hold one unique value twice.
+ * The rows of a statement in batches of at most `limit` rows and about `BATCH_SIZE`. A cursor,
+ * because all its rows must be of one moment: of two moments they could hold one unique value
+ * twice. One at a time per transaction; a caller that stops early ends the transaction.
  */
-function readBatch(
-  lane: SqlRunner,
-  tenantId: string,
-  table: CatalogTable,
-  { after, limit, maxActive }: { after: string | undefined; limit: number; maxActive: number },
-): Promise<{ rows: TextRow[]; last: boolean } | undefined> {
-  const { text, params } = keysetRead(table, tenantId, after, limit);
-  return readTenant(lane, tenantId, async (tx) => {
-    const [others] = await tx.query<{ active: number }>(ACTIVE);
-    if (!(Number(others?.active) <= maxActive)) return undefined;
-    await tx.query(`declare copy_batch no scroll cursor for ${text}`, params);
+export async function* cursorBatches(
+  tx: SqlRunner,
+  { text, params }: { text: string; params: readonly string[] },
+  limit: number,
+): AsyncGenerator<{ rows: TextRow[]; last: boolean }, void> {
+  await tx.query(`declare copy_batch no scroll cursor for ${text}`, params);
+  for (let last = false; !last; ) {
     const rows: TextRow[] = [];
     let size = 0;
     let ask = Math.min(FIRST_FETCH, limit);
-    while (ask > 0) {
+    while (ask > 0 && !last) {
       const fetched = await tx.query<TextRow>(`fetch forward ${ask} from copy_batch`);
       for (const row of fetched) {
         rows.push(row);
         size += sizeOf(row);
       }
-      if (fetched.length < ask) return { rows, last: true };
+      last = fetched.length < ask;
       const fitting = Math.ceil(((BATCH_SIZE - size) * rows.length) / size);
       ask = Math.min(limit - rows.length, ask * FETCH_GROWTH, fitting);
     }
-    return { rows, last: false };
-  });
+    yield { rows, last };
+  }
+  await tx.query('close copy_batch');
+}
+
+/**
+ * Reads the tenant's rows of one table after `after`, batch by batch in key order, on the first
+ * lane of `source`; every batch is one transaction, which has ended when `handle` gets the rows and
+ * the position after them. `handle` answers how many rows it copied, for the rate. True when the
+ * table is read to its end, false when `signal` stopped it before.
+ */
+export async function readTable(
+  options: ReadTableOptions,
+  handle: (rows: TextRow[], after: string) => Promise<number>,
+): Promise<boolean> {
+  const { source, tenantId, table, only, signal } = options;
+  const lane = laneOf(source);
+  const pace = paceOf(options.throttle, signal);
+  const limit = batchLimit(table, options.batchRows);
+  let after = options.after;
+  for (;;) {
+    const statement = keysetRead(table, tenantId, after, limit, only);
+    const read = await pace.read(lane, tenantId, async (tx) => {
+      const { value } = await cursorBatches(tx, statement, limit).next();
+      return value ?? { rows: [], last: true };
+    });
+    if (!read) return false;
+    const { rows, last } = read.value;
+    const end = rows.at(-1);
+    if (end) {
+      after = JSON.stringify(keyOf(table).map((name) => end[name]));
+      // Each batch takes at least the time its rows may take, so the rate holds over all tables.
+      await pace.rest(await handle(rows, after));
+    }
+    if (last) return true;
+  }
 }
 
 // ---------- writing ----------
 
-/** A select of the rows in `$1` (from `statements`), each column in its own type. */
-function typedRows(table: CatalogTable): string {
+/** A select of the rows in `$1`, a JSON array of `TextRow`s, each column in its own type. */
+export function typedRows(table: CatalogTable): string {
   const names = table.columns.map((c) => quoteIdent(c.name));
   const values = table.columns.map((c, i) => `r.${names[i]}::${c.type} as ${names[i]}`);
   const texts = names.map((name) => `${name} text`);
@@ -244,7 +336,9 @@ function insertSql(table: CatalogTable): string {
  * written row looks up its holder in the index itself, because a join of the two sides compared
  * every pair of rows: minutes for one conflict in a full batch. Both `offset 0` are needed: the
  * inner one keeps the order of the join, the other casts the values first, since under row-level
- * security a condition with a cast in it does not reach the index.
+ * security a condition with a cast in it does not reach the index. And `is true` keeps the list of
+ * holders a hash, made once: with statistics from before the tenant came, the planner expects one
+ * row of the tenant and would look all holders up again for each.
  */
 function removeHoldersSql(table: CatalogTable, index: CatalogUniqueIndex): string {
   // Each side is a select from one table, where the index's own expressions mean what they say.
@@ -270,11 +364,11 @@ function removeHoldersSql(table: CatalogTable, index: CatalogUniqueIndex): strin
   );
   const keyOfSide = (side: string) => key.map((_, i) => `${side}.p${i}`).join(', ');
   return `delete from ${tableSql(table)}
-    where (${key.join(', ')}) in (
+    where ((${key.join(', ')}) in (
       select ${keyOfSide('held')}
         from (select ${columns} from (${typedRows(table)}) b${where} offset 0) new
         cross join lateral (select * from (${holders.join(' union all ')}) h offset 0) held
-       where (${keyOfSide('held')}) <> (${keyOfSide('new')}))`;
+       where (${keyOfSide('held')}) <> (${keyOfSide('new')}))) is true`;
 }
 
 /** The rows in statements of a bounded size: one text of a whole table may be too long. */
@@ -336,40 +430,14 @@ export async function writeRows(
  * side. True when the table is read to its end, false when `signal` stopped it before.
  */
 export async function copyTable(options: CopyTableOptions): Promise<boolean> {
-  const { source, target, tenantId, table, onBatch, signal } = options;
-  const [from, to] = [laneOf(source), laneOf(target)];
-  const { rowsPerSecond = 20_000, maxActive = 20 } = options.throttle ?? {};
-  const { clock = () => performance.now(), sleep = delay } = options.throttle ?? {};
-  if (!(rowsPerSecond > 0) || !(maxActive >= 0)) {
-    throw new TypeError('bulk copy: the throttle needs rowsPerSecond above 0 and maxActive from 0');
-  }
-  const limit = Math.min(
-    options.batchRows ?? BATCH_ROWS,
-    policyOf(table.name)?.batchRows ?? BATCH_ROWS,
-    BATCH_ROWS,
-  );
-  if (!(limit >= 1)) throw new TypeError('bulk copy: a batch has at least one row');
-  let after = options.after;
-  while (!signal?.aborted) {
-    const started = clock();
-    const batch = await readBatch(from, tenantId, table, { after, limit, maxActive });
-    if (!batch) {
-      await sleep(PAUSE_MS);
-      continue;
-    }
-    const { rows, last } = batch;
-    const end = rows.at(-1);
-    if (end) {
-      await writeTenant(to, tenantId, (tx) => writeRows(tx, table, rows));
-      after = JSON.stringify(keyOf(table).map((name) => end[name]));
-      await onBatch({ table: table.name, after, rows: rows.length });
-      // Each batch takes at least the time its rows may take, so the rate holds over all tables.
-      let left = (rows.length / rowsPerSecond) * 1_000 - (clock() - started);
-      for (; left > 0 && !signal?.aborted; left -= PAUSE_MS) await sleep(Math.min(left, PAUSE_MS));
-    }
-    if (last) return true;
-  }
-  return false;
+  const { target, onBatch, ...read } = options;
+  const { tenantId, table } = read;
+  const to = laneOf(target);
+  return readTable(read, async (rows, after) => {
+    await writeTenant(to, tenantId, (tx) => writeRows(tx, table, rows));
+    await onBatch({ table: table.name, after, rows: rows.length });
+    return rows.length;
+  });
 }
 
 /**
