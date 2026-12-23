@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T09:37:27.383Z",
+   "beat": "2026-12-23T09:38:51.111Z",
    "slots": 40,
    "read": 34
   },
@@ -815,6 +815,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-23T09:24:11.414Z"
+  },
+  {
+   "pr": 151,
+   "track": "T09F",
+   "branch": "claude/final-build-t09f-a",
+   "chain": "a",
+   "deploy": "tenant migrations 0950_import_schedules.sql and 0952_imports_schedule_idx.sql, additive (the index is built concurrently), run by CI's migrate job; no new variable, no start-up check",
+   "at": "2026-12-23T09:38:51.111Z"
   }
  ],
  "laneHeadSince": "2026-12-23T08:47:48.473Z",
