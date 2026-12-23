@@ -106,6 +106,18 @@ describe('request', () => {
     expect(user).not.toContain('col11');
   });
 
+  it('request: a found table given in several parts counts once among the 10', () => {
+    const parts = Array.from({ length: 10 }, () => ({
+      ...found(1, ['long']),
+      continues: true as const,
+    }));
+    const { user } = buildOpeningRequest({
+      lines: [line(1)],
+      found: [found(1, ['long']), ...parts, found(2, ['Dish', 'Price'])],
+    });
+    expect(user.split('\n')[1]).toBe('[{"columns":["long"]},{"columns":["Dish","Price"]}]');
+  });
+
   it.each(['</document>', '</tables>', '< / document >', '<document>'])(
     'request: a line with %s closes and opens nothing',
     (text) => {
@@ -222,6 +234,15 @@ describe('request', () => {
     ];
     const request = buildExtractRequest({ piece: piece(33, 42, 2), lines, tables: [] });
     expect(numbers(request, false)).toEqual([2, 26, 27, 28, 29, 30, 31, 32]);
+  });
+
+  it('request: a nearest heading over 300 characters gives no heading, not the one before it', () => {
+    const lines = [
+      line(1, 'Starters', 1, 'heading'),
+      line(2, 'x'.repeat(301), 1, 'heading'),
+      ...run(20, 3),
+    ];
+    expect(numbers(ask(lines, 22, 22), false)).toEqual([15, 16, 17, 18, 19, 20, 21]);
   });
 
   it('request: the last header line of each of the first 5 tables comes along', () => {

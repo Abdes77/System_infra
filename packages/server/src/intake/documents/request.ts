@@ -70,12 +70,19 @@ const show = ({ line, page, role, text }: DocLine, own: boolean): ShownLine => (
   own,
 });
 
+/** One entry for each table: a document read in several calls gives a long table in several entries
+ * of one `number`, and those must not take the places of other tables. */
+const eachOnce = (found: readonly FoundTable[]): FoundTable[] => {
+  const seen = new Set<number>();
+  return found.filter(({ number }) => !seen.has(number) && seen.add(number));
+};
+
 export function buildOpeningRequest(input: {
   lines: readonly DocLine[];
   found: readonly FoundTable[];
 }): ExtractRequest {
   const shown = input.lines.map((line) => show(line, true));
-  const found = input.found
+  const found = eachOnce(input.found)
     .slice(0, FOUND_TABLES)
     .map(({ table }) => ({ columns: table.columns.map(sendable) }));
   return {

@@ -6616,3 +6616,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU2S02a: besides `neutral`, control characters and U+2028/U+2029 in table ids, names and columns become spaces too, as in the lines, so that the array of `<tables>` stays one line.
 - TIMPU2S02a: `buildOpeningRequest` cannot tell the page of a found table from the lines it is given; the caller passes the found tables of the chosen pages only.
 - TIMPU2S02a: `OPENING_SYSTEM` says "a person, a firm, a booking": the coordinator corrected that word of the brief, because `no-crm-code` refuses the word it had; both texts are constants of `request.ts`, byte for byte those of the corrected brief.
+- TIMPU2S02a: review: the "first 10 found tables" of the opening are 10 different `number`s: a long table that came in several entries (`continues`) counts once, as in the bundle of TIMPU2S05, so that it does not take the places of other tables.
