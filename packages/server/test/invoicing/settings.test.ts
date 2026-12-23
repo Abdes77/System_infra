@@ -1,19 +1,26 @@
 // The invoicing settings of a legal entity (T15IS11a, docs/design/part-15.md 3.3 and 4.6): the
 // defaults without a row, set and get, every refusal with its path and code and nothing written,
 // one audit row and one event per write, and the races: two sets at one version, the first row
-// made twice, and a set beside an archive in both orders, each order forced with a held lock.
+// made twice, and a set beside an archive in both orders, each order forced with a held lock. Then
+// the procedures `invoicing.settings.get` and `.set` on top (T15IS11b), through the API: who may
+// call them, the bounds of the contract and each refusal as its code.
+
+import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
+import { purgeTenant, withConn } from '@erp/db/testing';
 import type { LegalEntity } from '@erp/records/entities';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { InvoicingConflict, InvoicingNotFound } from '../../src/invoicing/errors.ts';
 import {
   type InvoicingSettings,
   type InvoicingSettingsPatch,
   invoicingSettingsOf,
   setInvoicingSettings,
 } from '../../src/invoicing/settings.ts';
-import { setEntityArchived } from '../../src/money/entities.ts';
-import { objectOf } from '../procedures/support.ts';
+import { MoneyEntityNotFound, setEntityArchived } from '../../src/money/entities.ts';
+import { testApp } from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
+import { type Member, objectOf } from '../procedures/support.ts';
 import {
   errorOf,
   type InvoicingWorkspace,
@@ -24,6 +31,26 @@ import {
   TENANT_PAGE,
   whileHeld,
 } from './support.ts';
+
+/** What the settings functions throw instead of running, while a test sets it. */
+const fault = vi.hoisted(() => ({ error: null as Error | null }));
+vi.mock('../../src/invoicing/settings.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/invoicing/settings.ts')>();
+  const faulty =
+    <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      if (fault.error) throw fault.error;
+      return fn(...args);
+    };
+  return {
+    ...real,
+    invoicingSettingsOf: faulty(real.invoicingSettingsOf),
+    setInvoicingSettings: faulty(real.setInvoicingSettings),
+  };
+});
+afterEach(() => {
+  fault.error = null;
+});
 
 let a: InvoicingWorkspace;
 let b: InvoicingWorkspace;
@@ -517,5 +544,252 @@ describe('races', () => {
     expect(await refused(() => set(entity, { paymentTermsDays: 8 }, 2))).toEqual([
       { path: 'legalEntityId', code: 'archived' },
     ]);
+  });
+});
+
+describe('invoicing.settings.* through the API', () => {
+  const GET = 'invoicing.settings.get';
+  const SET = 'invoicing.settings.set';
+  /** A workspace of these cases alone: they switch its feature off and let its payment run late. */
+  let own: InvoicingWorkspace;
+  beforeAll(async () => {
+    own = await invoicingWorkspace();
+  }, 120_000);
+  afterAll(async () => {
+    if (own) await purgeTenant(own.ws.tenantId);
+  });
+
+  interface Refusal {
+    code?: string;
+    data?: { reason?: string; issues?: unknown };
+  }
+  /** Calls as a member of `w`; an app made here reads the tenant's state anew. */
+  const client = (m: Member, w: InvoicingWorkspace = a) => {
+    const as = testApp().as(m.session, w.ws.host);
+    return async (path: string, input?: unknown) => {
+      const { status, data } = await as.call(path, input);
+      return { status, data: data as InvoicingSettings & Refusal };
+    };
+  };
+
+  it('a member reads the defaults, an admin sets, and the member reads what was set', async () => {
+    const entity = await a.addEntity();
+    const legalEntityId = entity.id;
+    const member = client(a.ws.members.viewer);
+    const admin = client(a.ws.members.admin);
+    expect(await member(GET, { legalEntityId })).toEqual({
+      status: 200,
+      data: { legalEntityId, ...DEFAULTS, version: 0, updatedAt: null },
+    });
+    const patch = {
+      paymentTermsDays: 20,
+      accounts: [{ kind: 'iban', account: 'SE45 5000 0000 0583 9825 7466', bic: 'ESSESESS' }],
+      ocr: true,
+      peppolId: '0088:7300010000001',
+      printPageId: TENANT_PAGE,
+      emailPageId: null,
+      footer: { en: 'Thank you' },
+    };
+    const saved = await admin(SET, { legalEntityId, patch });
+    expect(saved).toEqual({
+      status: 200,
+      data: {
+        legalEntityId,
+        ...patch,
+        accounts: [{ kind: 'iban', account: 'SE4550000000058398257466', bic: 'ESSESESS' }],
+        version: 1,
+        updatedAt: expect.any(String),
+      },
+    });
+    expect(await member(GET, { legalEntityId })).toEqual(saved);
+    const { audit } = await traceOf(entity);
+    expect(audit.map((x) => x.actor_user_id)).toEqual([a.ws.members.admin.userId]);
+  });
+
+  it("a member's set is FORBIDDEN and writes nothing", async () => {
+    const entity = await a.addEntity();
+    for (const role of ['sales', 'viewer', 'limited'] as const) {
+      const res = await client(a.ws.members[role])(SET, {
+        legalEntityId: entity.id,
+        patch: { ocr: true },
+      });
+      expect([res.status, res.data.code], role).toEqual([403, 'FORBIDDEN']);
+    }
+    expect(await traceOf(entity)).toEqual(NOTHING);
+  });
+
+  it('with the feature off both are NOT_FOUND, for an admin too', async () => {
+    const legalEntityId = own.entity.id;
+    await overrideFeatures(own.ws.tenantId, { 'invoicing.core': false });
+    try {
+      const admin = client(own.ws.members.admin, own);
+      for (const [path, input] of [
+        [GET, { legalEntityId }],
+        [SET, { legalEntityId, patch: { ocr: true } }],
+      ] as const) {
+        const res = await admin(path, input);
+        expect([res.status, res.data.code], path).toEqual([404, 'NOT_FOUND']);
+      }
+    } finally {
+      await overrideFeatures(own.ws.tenantId, { 'invoicing.core': true });
+    }
+    expect(await traceOf(own.entity, own)).toEqual(NOTHING);
+  });
+
+  it('in a read-only workspace the read answers and the set is TENANT_READ_ONLY', async () => {
+    const legalEntityId = own.entity.id;
+    /** The day the unpaid period began, `days` back; null for a paid workspace. */
+    const overdue = (days: number | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+           values ($1::uuid, now() - make_interval(days => $2::int), now())
+           on conflict (tenant_id) do update
+             set past_due_since = excluded.past_due_since, updated_at = now()`,
+          [own.ws.tenantId, days],
+        ),
+      );
+    // Read-only from day 14, shut from day 30.
+    await overdue(15);
+    try {
+      const admin = client(own.ws.members.admin, own);
+      expect(await admin(GET, { legalEntityId })).toMatchObject({
+        status: 200,
+        data: { legalEntityId, version: 0 },
+      });
+      const res = await admin(SET, { legalEntityId, patch: { ocr: true } });
+      expect([res.status, res.data.code]).toEqual([402, 'TENANT_READ_ONLY']);
+    } finally {
+      await overdue(null);
+    }
+    expect(await traceOf(own.entity, own)).toEqual(NOTHING);
+  });
+
+  it("an unknown, a malformed and another tenant's entity are NOT_FOUND, alike", async () => {
+    const admin = client(a.ws.members.admin);
+    const answers = [];
+    for (const legalEntityId of [newId(), b.entity.id, 'E1', '']) {
+      answers.push(
+        await admin(GET, { legalEntityId }),
+        await admin(SET, { legalEntityId, patch: { ocr: true } }),
+      );
+    }
+    expect(answers[0]).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
+    for (const res of answers) expect(res).toEqual(answers[0]);
+  });
+
+  it('a refusal of the rules is VALIDATION with its issues, a stale version CONFLICT with its reason', async () => {
+    const entity = await a.addEntity();
+    const legalEntityId = entity.id;
+    const admin = client(a.ws.members.admin);
+    const issuesOf = async (patch: unknown) => {
+      const res = await admin(SET, { legalEntityId, patch });
+      expect([res.status, res.data.code], JSON.stringify(patch)).toEqual([422, 'VALIDATION']);
+      return res.data.data?.issues;
+    };
+    // The bounds of the contract lie above the limits of the rules, so these reach the rules.
+    const account = { kind: 'bankgiro', account: '5050-1055' };
+    expect(await issuesOf({ paymentTermsDays: 366 })).toEqual([
+      { path: 'patch.paymentTermsDays', code: 'out_of_range' },
+    ]);
+    expect(await issuesOf({ accounts: [account, account, account, account] })).toEqual([
+      { path: 'patch.accounts', code: 'too_many' },
+    ]);
+    expect(await issuesOf({ footer: { sv: '\u{1F9FE}'.repeat(1001) } })).toEqual([
+      { path: 'patch.footer.sv', code: 'too_long' },
+    ]);
+    expect(await issuesOf({ printPageId: 'deals', peppolId: 'x' })).toEqual([
+      { path: 'patch.peppolId', code: 'invalid_peppol_id' },
+      { path: 'patch.printPageId', code: 'unknown_page' },
+    ]);
+    expect(await traceOf(entity)).toEqual(NOTHING);
+
+    await set(entity, { ocr: true });
+    for (const version of [{}, { expectedVersion: 0 }, { expectedVersion: 2 }]) {
+      const res = await admin(SET, { legalEntityId, ...version, patch: { ocr: false } });
+      expect([res.status, res.data.code, res.data.data]).toEqual([
+        409,
+        'CONFLICT',
+        { reason: 'stale_version' },
+      ]);
+    }
+    await setEntityArchived(a.ctx, { id: entity.id, archived: true });
+    const archived = await admin(SET, { legalEntityId, expectedVersion: 1, patch: { ocr: false } });
+    expect(archived.data.data?.issues).toEqual([{ path: 'legalEntityId', code: 'archived' }]);
+    expect((await admin(GET, { legalEntityId })).data).toMatchObject({ ocr: true, version: 1 });
+  });
+
+  it('the contract refuses an unknown member and an input past its bounds, writing nothing', async () => {
+    const entity = await a.addEntity();
+    const legalEntityId = entity.id;
+    const admin = client(a.ws.members.admin);
+    const languages = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [`en-x${String(i).padStart(3, '0')}`, 'Thanks']),
+      );
+    const account = { kind: 'bankgiro', account: '5050-1055' };
+    const refusedInputs: [string, unknown][] = [
+      [GET, undefined],
+      [GET, { legalEntityId, extra: 1 }],
+      [GET, { legalEntityId: 'x'.repeat(101) }],
+      [SET, { legalEntityId: 'x'.repeat(101), patch: { ocr: true } }],
+      [SET, { legalEntityId }],
+      [SET, { legalEntityId, patch: { ocr: true }, extra: 1 }],
+      [SET, { legalEntityId, patch: { ocr: true }, expectedVersion: -1 }],
+      // The sender belongs to the deliveries (T15S): it cannot be set here.
+      ...[
+        { senderId: 'mine' },
+        { version: 5 },
+        { paymentTermsDays: '30' },
+        { accounts: [{ ...account, kind: 'cash' }] },
+        { accounts: [{ ...account, owner: 'me' }] },
+        { accounts: [{ ...account, account: '1'.repeat(101) }] },
+        { accounts: [{ ...account, bic: 'X'.repeat(101) }] },
+        { accounts: Array.from({ length: 21 }, () => account) },
+        { peppolId: 'x'.repeat(201) },
+        { printPageId: 'x'.repeat(101) },
+        { emailPageId: 'x'.repeat(101) },
+        { footer: { en: 'x'.repeat(4001) } },
+        { footer: { ['x'.repeat(36)]: 'x' } },
+        { footer: languages(51) },
+      ].map((patch): [string, unknown] => [SET, { legalEntityId, patch }]),
+    ];
+    for (const [path, input] of refusedInputs) {
+      const res = await admin(path, input);
+      expect(res.status, JSON.stringify(input)?.slice(0, 200)).toBe(400);
+    }
+    expect(await traceOf(entity)).toEqual(NOTHING);
+    // The control: as many languages as the contract allows.
+    const most = await admin(SET, { legalEntityId, patch: { footer: languages(50) } });
+    expect(most.status, JSON.stringify(most.data)).toBe(200);
+    expect(Object.keys(most.data.footer)).toHaveLength(50);
+  });
+
+  it('each error class is answered as its code, any other error as an internal one', async () => {
+    const legalEntityId = (await a.addEntity()).id;
+    const admin = client(a.ws.members.admin);
+    const issues = [{ path: 'patch.ocr', code: 'invalid_value' }];
+    const cases: [Error, number, string, unknown][] = [
+      [new InvoicingNotFound('a private reason'), 404, 'NOT_FOUND', undefined],
+      [new MoneyEntityNotFound(), 404, 'NOT_FOUND', undefined],
+      [new InvoicingConflict('stale_version'), 409, 'CONFLICT', { reason: 'stale_version' }],
+      [new ValidationError(issues), 422, 'VALIDATION', { issues }],
+      [new Error('a private reason'), 500, 'INTERNAL_SERVER_ERROR', undefined],
+    ];
+    for (const [error, status, code, data] of cases) {
+      for (const [path, input] of [
+        [GET, { legalEntityId }],
+        [SET, { legalEntityId, patch: { ocr: true } }],
+      ] as const) {
+        fault.error = error;
+        const res = await admin(path, input);
+        expect([res.status, res.data.code, res.data.data], `${path} ${error}`).toEqual([
+          status,
+          code,
+          data,
+        ]);
+        expect(JSON.stringify(res.data)).not.toContain('private');
+      }
+    }
   });
 });
