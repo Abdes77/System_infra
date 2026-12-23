@@ -50,6 +50,13 @@ let far: Tenant;
 let undoKinds: () => void;
 const reports: string[] = [];
 
+/**
+ * The one moment the planted tests are counted back from. A clock read for each of their times puts a
+ * millisecond between them, the days no longer divide evenly and the forecast needs a day more.
+ */
+const MOMENT = new Date();
+const ago = (days: number) => daysAgo(days, MOMENT);
+
 type Total = [goal: string, version: string, n: number, sum: number, squares: number, hits: number];
 async function plant(t: Tenant, over: Partial<TestRow>, totals: readonly Total[]): Promise<void> {
   const id = await plantTest(t, { goals: [CHOSEN], ...over });
@@ -75,7 +82,7 @@ beforeAll(async () => {
     [a, 1],
     [far, 9],
   ] as const) {
-    const over = { ...endedAt(daysAgo(10)), startedAt: daysAgo(40), intakeUntil: daysAgo(20) };
+    const over = { ...endedAt(ago(10)), startedAt: ago(40), intakeUntil: ago(20) };
     // 20 of 100 chose, in 20 days with 200 units; the other tenant has nine times as many units.
     await plant(t, over, [
       ['chosen_1d', 'a', 100 * times, 20 * times, 20 * times, 20 * times],
@@ -89,9 +96,9 @@ beforeAll(async () => {
     ]);
   }
   const loud: Total[] = [['chosen_1d', 'a', 900, 900, 900, 900]];
-  await plant(a, { ...endedAt(daysAgo(181)), startedAt: daysAgo(200) }, loud);
+  await plant(a, { ...endedAt(ago(181)), startedAt: ago(200) }, loud);
   await plant(a, {}, loud);
-  await plant(a, { ...endedAt(daysAgo(10)), kind: 'standin.tenant.no_gate' }, loud);
+  await plant(a, { ...endedAt(ago(10)), kind: 'standin.tenant.no_gate' }, loud);
 });
 beforeEach(() => {
   reports.length = 0;
@@ -130,8 +137,8 @@ describe('the baseline of a tenant', () => {
       unitsPerDay: expect.closeTo(10, 4),
       littleHistory: false,
     };
-    expect(await tenantBaselineOf(a.db, KIND, 'any', { now: new Date() })).toEqual(want);
-    expect(await tenantBaselineOf(far.db, KIND, 'any', { now: new Date() })).toEqual({
+    expect(await tenantBaselineOf(a.db, KIND, 'any', { now: MOMENT })).toEqual(want);
+    expect(await tenantBaselineOf(far.db, KIND, 'any', { now: MOMENT })).toEqual({
       ...want,
       n: 900,
       unitsPerDay: expect.closeTo(90, 4),
@@ -143,9 +150,9 @@ describe('the baseline of a tenant', () => {
     // Totals that are handed in say nothing of that, so there all 20 days count.
     const late = goal('late_14d');
     const over = {
-      ...endedAt(daysAgo(10)),
-      startedAt: daysAgo(30),
-      intakeUntil: daysAgo(-30),
+      ...endedAt(ago(10)),
+      startedAt: ago(30),
+      intakeUntil: ago(-30),
       goals: [late],
     };
     const measured = measuredKinds().tenant.key;
@@ -153,13 +160,13 @@ describe('the baseline of a tenant', () => {
       await plant(a, { ...over, kind }, [['late_14d', 'a', 60, 6, 6, 6]]);
     }
     const perDay = async (kind: string) =>
-      (await tenantBaselineOf(a.db, kind, 'any', { now: new Date(), goal: late })).unitsPerDay;
+      (await tenantBaselineOf(a.db, kind, 'any', { now: MOMENT, goal: late })).unitsPerDay;
     expect(await perDay(measured)).toBeCloseTo(10, 4);
     expect(await perDay(KIND)).toBeCloseTo(3, 4);
   });
 
   it('is zero without a test that ended, and refuses a kind of the platform', async () => {
-    const now = new Date(Date.now() - 300 * 86_400_000);
+    const now = new Date(ago(300));
     expect(await tenantBaselineOf(a.db, KIND, 'any', { now })).toMatchObject({
       n: 0,
       mean: 0,

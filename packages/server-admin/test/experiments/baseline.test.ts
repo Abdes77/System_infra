@@ -299,7 +299,12 @@ const ORDER = goal('order_value', {
   uncutBaseline: 500,
   currency: 'EUR',
 });
-const ago = (days: number, now = Date.now()) => new Date(now - days * DAY).toISOString();
+/**
+ * The one moment the planted tests are counted back from. A clock read for each of their times puts a
+ * millisecond between them, the days no longer divide evenly and the forecast needs a day more.
+ */
+const MOMENT = new Date();
+const ago = (days: number) => new Date(MOMENT.getTime() - days * DAY).toISOString();
 const ended = (from: number, intakeUntil: number, to: number): Partial<TestRow> => ({
   state: 'ended',
   outcome: 'stopped',
@@ -375,7 +380,7 @@ describe('the baseline of every other goal, and the forecast of a start', () => 
   it('reads mean and spread from version a of the ended tests of the kind', async () => {
     // 100 units, 25 of them 2000: mean 500, 1,000,000 less 250,000 is 750,000, its root the spread.
     // 40 + 80 + 60 + 120 = 300 units in 10 and 20 days.
-    const got = await baselineOf(KIND.key, 'any', { now: new Date(), goal: ORDER });
+    const got = await baselineOf(KIND.key, 'any', { now: MOMENT, goal: ORDER });
     expect(got).toEqual({
       n: 100,
       mean: 500,
@@ -396,19 +401,19 @@ describe('the baseline of every other goal, and the forecast of a start', () => 
       ['late_14d', 'a', 'units', 30, 3, 3, 3],
       ['late_14d', 'b', 'units', 30, 3, 3, 3],
     ]);
-    const got = await baselineOf(KIND.key, 'any', { now: new Date(), goal: late });
+    const got = await baselineOf(KIND.key, 'any', { now: MOMENT, goal: late });
     expect(got).toMatchObject({ n: 30, unitsPerDay: expect.closeTo(10, 8) });
   });
 
   it('asks for the winner goal of the kind when none is named, and only in its own home', async () => {
     // No test of this kind measured `chosen_1d`.
-    expect(await baselineOf(KIND.key, 'any', { now: new Date() })).toMatchObject({
+    expect(await baselineOf(KIND.key, 'any', { now: MOMENT })).toMatchObject({
       n: 0,
       hitShare: 0,
       unitsPerDay: 0,
       littleHistory: true,
     });
-    await expect(baselineOf('nobody', 'any', { now: new Date() })).rejects.toMatchObject({
+    await expect(baselineOf('nobody', 'any', { now: MOMENT })).rejects.toMatchObject({
       code: 'unknown_kind',
     });
   });
