@@ -259,12 +259,14 @@ describe('shutdown', () => {
     const turns = async () => {
       for (let i = 0; i < 20; i++) await new Promise<void>((r) => setImmediate(r));
     };
+    expect(AFTER_ANSWER_GRACE_MS).toBe(10_000);
     for (const finishes of [true, false]) {
       const { server, port } = await listen(echo);
       const client = await new Client(port).idleAfter();
       client.socket.write(get('/last'));
       const closed = once(server, 'close');
       const events: string[] = [];
+      server.once('close', () => events.push('closed'));
       let finish = () => {};
       const stopping = shutdown(server, undefined, () => {
         events.push('work');
@@ -276,16 +278,16 @@ describe('shutdown', () => {
       expect(client.received.endsWith('answer /last')).toBe(true);
       await closed;
       await turns();
-      expect(events).toEqual(['work']);
+      expect(events).toEqual(['closed', 'work']);
       if (finishes) finish();
       else {
         vi.advanceTimersByTime(AFTER_ANSWER_GRACE_MS - 1);
         await turns();
-        expect(events).toEqual(['work']);
+        expect(events).toEqual(['closed', 'work']);
         vi.advanceTimersByTime(1);
       }
       await stopping;
-      expect(events).toEqual(['work', 'stopped']);
+      expect(events).toEqual(['closed', 'work', 'stopped']);
     }
   });
 
