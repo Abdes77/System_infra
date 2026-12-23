@@ -18,7 +18,7 @@
     "Q15.133": "Posting never guesses: each refusal at its place, an unavailable provider leaves a waiting draft without a number, an expired calculation is made again",
     "Q15.134": "The job invoicing.taxRetry posts due waits as the user or role that asked, with the rights checked again; back-off to 6 hours, 48 attempts or 14 days, then failed with an event; an edited draft ends its wait",
     "Q15.135": "The job invoicing.taxRecord records the provider transaction after posting and reverses it for a credit note; repeat-safe",
-    "Q15.136": "finance.taxProvider.get and .set for admins, only for a company whose pack uses the provider; the feature finance.taxProvider is off",
+    "Q15.136": "finance.taxProvider.get and .set for admins, only for a company whose pack uses the provider; the feature finance.tax_provider is off",
     "Q15.137": "A draft says tax pending and never calls the provider; a quote does, at most finance.taxQuotesPerDay per tenant and day",
     "Q15.138": "The workflow step invoicing.post treats waiting_tax_provider as success, or T15W's spec takes the line",
     "Q15.139": "K1 cases for both jobs, both tables and both procedures; K2: customize for the account, the action post at the request and again at the retry",
@@ -88,7 +88,7 @@
     },
     {
       "step": "T15US05",
-      "waits_for": "T15D steps T15DS01 to T15DS05; T15I step T15IS01",
+      "waits_for": "T15D steps T15DS01, T15DS02 and T15DS04 (registry of typed tables, migration 1514; numbering of 23 December); T15I step T15IS01a",
       "check": "git cat-file -e HEAD:packages/db/migrations/tenant/1512_invoicing_tables.sql && git cat-file -e HEAD:packages/records/src/model/typed-tables/invoicing.ts && git cat-file -e HEAD:packages/db/test/documents/guards.test.ts && git cat-file -e HEAD:templates/crm/objects/invoice.json && git cat-file -e HEAD:templates/crm/objects/invoice_line.json && git cat-file -e HEAD:templates/crm/objects/invoice_tax.json && git cat-file -e HEAD:templates/crm/objects/product.json",
       "who": "the orchestrating session; see autobuild/PLAN_NOTES.md"
     },

@@ -21,7 +21,7 @@ step, run
 | --- | --- |
 | T15US01, 02, 03, 10, 13, 14 | nothing outside this track, once T15P (6af45bae0) and T14K (491485be2) are in the branch |
 | T15US04 | T15K: T15KS03, T15KS06 |
-| T15US05 | T15D: T15DS01 to T15DS05; T15I: T15IS01 |
+| T15US05 | T15D: T15DS01, 02, 04; T15I: T15IS01a |
 | T15US06 | T15I: T15IS04, T15IS05; T15K: T15KS03 to T15KS05 |
 | T15US07 | T15I: T15IS03, T15IS06, T15IS13 (with T12D's `store.allows`) |
 | T15US08 | T15I: T15IS08 |
@@ -62,7 +62,7 @@ and the suite still has to run to its end with 0 leaks.
 ## Points only the owner could settle, with the default that is built
 
 1. A buyer without a country on a US company's invoice counts as a buyer in the US.
-2. With `finance.taxProvider` off, a US company cannot post invoices (it is refused, never posted without tax). Credit notes
+2. With `finance.tax_provider` off, a US company cannot post invoices (it is refused, never posted without tax). Credit notes
    of invoices already taxed by the provider still post.
 3. A US credit note holds only lines of the invoice it credits, with that invoice's tax.
 4. Tax quotes on drafts: 2,000 per workspace and day, changeable per workspace. Posting is never limited.

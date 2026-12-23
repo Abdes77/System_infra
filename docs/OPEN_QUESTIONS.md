@@ -82,7 +82,7 @@ Nothing waits for these; the default is built.
 Nothing waits for these; the default is built.
 
 - **C15U-1. Does a customer without a country, on an invoice of a US company, count as a customer in the US?** Default: yes. The state and postal code are then still required, so no tax is guessed.
-- **C15U-2. May a US company post invoices while the connection to the tax service (`finance.taxProvider`) is switched off?** Default: no, posting is refused, because the invoice would go out without a calculated tax. A credit note for an invoice that already has its tax can still be posted.
+- **C15U-2. May a US company post invoices while the connection to the tax service (`finance.tax_provider`) is switched off?** Default: no, posting is refused, because the invoice would go out without a calculated tax. A credit note for an invoice that already has its tax can still be posted.
 - **C15U-3. What may a credit note of a US company contain?** Default: only lines of the invoice it corrects, with the tax of that invoice. The other way, a free credit note, would need a tax calculation of its own.
 - **C15U-4. How many times a day may a workspace ask for the tax of an invoice that is still a draft?** (Each question costs money at the tax service.) Default: 2,000 per workspace and day, and it can be changed per workspace. Posting an invoice is never limited.
 - **C15U-5. What happens when someone changes a draft while it waits for the tax service?** Default: the waiting ends without a message, and the person posts the changed invoice again.
