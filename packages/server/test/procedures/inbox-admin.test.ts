@@ -19,14 +19,17 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { seedTemplate } from '../../../../tools/seed/templates.mjs';
 import { setMailSocketForTests } from '../../src/adapters/mail-socket.ts';
 import {
+  type ChannelRow,
   channelStoreHooks,
   createChannel,
+  readChannel,
   recordChannelTest,
+  verifyChannel,
 } from '../../src/inbox/channels/store.ts';
 import { MAX_CHANNELS_PER_TENANT } from '../../src/inbox/limits.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { type LocalMailServer, startLocalMailServer } from '../inbox/email/mail-server.ts';
-import { grantFeatures } from '../inbox/support.ts';
+import { deliverVerification, grantFeatures } from '../inbox/support.ts';
 import { unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
 
@@ -60,6 +63,7 @@ const PROCEDURES = [
   'inbox.channels.update',
   'inbox.channels.remove',
   'inbox.channels.test',
+  'inbox.channels.verify',
   'inbox.test.receive',
 ];
 
@@ -445,11 +449,32 @@ describe('inbox.channels: mailboxes', () => {
     expect(codesOf(withSettings.data)).toEqual(['invalid_setting']);
   });
 
-  it('adds a mailbox, tests it against the real servers, re-seals a kept password for new settings, and never carries it to another host', async () => {
+  it('adds a mailbox, proves it, tests it against the real servers, re-seals a kept password for new settings, and never carries it to another host', async () => {
     mail.use();
+    const since = Date.now();
     const channel = await create(emailInput());
     expect(channel.externalId).toBe(mail.address.toLowerCase());
     expect(channel.secretNames).toEqual(['imapPassword', 'smtpPassword']);
+    // The mailbox is proven before its address is held (TINB2S16): unverified, no route, and
+    // nothing (not even the administrator) activates it.
+    expect(channel.status).toBe('unverified');
+    expect(await findRoute('email', channel.externalId)).toBeNull();
+    const activate = await call('inbox.channels.update', {
+      id: channel.id,
+      expectedVersion: 1,
+      status: 'active',
+    });
+    expect(activate.status).toBe(422);
+    expect(issuesOf(activate.data)).toEqual([{ path: 'status', code: 'inbox_unverified' }]);
+    const pending = await call('inbox.channels.verify', { id: channel.id });
+    expect(pending.status, JSON.stringify(pending.data)).toBe(200);
+    expect(pending.data).toEqual({ state: 'pending' });
+    // The verification message reaches the mailbox: the check finds it and claims the route.
+    const proof = await deliverVerification(channel.externalId, since, (raw) => mail.deliver(raw));
+    planted.push(/\[([A-Za-z0-9_-]{22})\]/.exec(proof.subject)?.[1] as string);
+    const verified = await call('inbox.channels.verify', { id: channel.id });
+    expect(verified.data).toEqual({ state: 'verified' });
+    expectNoSecret(verified.data);
     expect(await findRoute('email', channel.externalId)).toEqual({
       tenantId: ws.tenantId,
       channelId: channel.id,
@@ -528,6 +553,8 @@ describe('inbox.channels: mailboxes', () => {
     const trail = await trailOf(ws, channel.id);
     expect(trail.audit.map((r) => r.action)).toEqual([
       'inbox.channels.create',
+      'inbox.channels.verify',
+      'inbox.channels.verify',
       'inbox.channels.test',
       'inbox.channels.update',
       'inbox.channels.test',
@@ -538,7 +565,7 @@ describe('inbox.channels: mailboxes', () => {
       kind: 'email',
       secretNames: ['imapPassword', 'smtpPassword'],
     });
-    expect(trail.audit[4]?.detail).toMatchObject({ secretsSet: ['smtpPassword'] });
+    expect(trail.audit[6]?.detail).toMatchObject({ secretsSet: ['smtpPassword'] });
     expectNoSecret(trail);
   });
 
@@ -550,14 +577,18 @@ describe('inbox.channels: mailboxes', () => {
     );
     expect(res.status).toBe(422);
     expect(issuesOf(res.data)).toEqual([{ path: 'kind', code: 'feature_off' }]);
+    // Every kind is managed since TINB2S10: a widget needs `inbox.widget`, which this tenant lacks.
     const widget = await call('inbox.channels.create', testInput({ kind: 'widget' }), other);
-    expect(issuesOf(widget.data)).toEqual([{ path: 'kind', code: 'unknown_kind' }]);
+    expect(issuesOf(widget.data)).toEqual([{ path: 'kind', code: 'feature_off' }]);
   });
 
   it('answers feature_off to update, test and remove of a stored mailbox when the tenant lacks inbox.email, and changes nothing', async () => {
-    // A mailbox stored the way `create` stores it, in a tenant that has no `inbox.email`.
+    // A mailbox stored and proven the way `create` and its proof store it (TINB2S16), in a
+    // tenant that has no `inbox.email`.
     const actor = { userId: null, staffId: null, requestId: 'inbox-admin-test' };
-    const stored = await createChannel(getTenantDb(other.tenantId), actor, {
+    const db = getTenantDb(other.tenantId);
+    const since = Date.now();
+    const stored = await createChannel(db, actor, {
       kind: 'email',
       name: 'Stored mailbox',
       externalId: `stored-${newId()}@acme.test`,
@@ -565,6 +596,10 @@ describe('inbox.channels: mailboxes', () => {
       secrets: { imapPassword: mail.password, smtpPassword: mail.password },
     });
     accounts.push({ tenantId: other.tenantId, kind: 'email', externalId: stored.externalId });
+    mail.use();
+    await deliverVerification(stored.externalId, since, (raw) => mail.deliver(raw));
+    const proven = await verifyChannel(db, actor, (await readChannel(db, stored.id)) as ChannelRow);
+    expect(proven).toBe('verified');
     const calls: [string, Record<string, unknown>][] = [
       ['inbox.channels.update', { id: stored.id, expectedVersion: 1, name: 'Renamed' }],
       ['inbox.channels.test', { id: stored.id }],
@@ -586,7 +621,18 @@ describe('inbox.channels: mailboxes', () => {
     });
     expect((await trailOf(other, stored.id)).audit.map((r) => r.action)).toEqual([
       'inbox.channels.create',
+      'inbox.channels.verify',
     ]);
+  });
+});
+
+describe('inbox.channels.verify', () => {
+  it('answers verified for a test channel (it needs no proof) and NOT_FOUND for an unknown id', async () => {
+    const channel = await create(testInput());
+    const res = await call('inbox.channels.verify', { id: channel.id });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual({ state: 'verified' });
+    expect((await call('inbox.channels.verify', { id: newId() })).status).toBe(404);
   });
 });
 

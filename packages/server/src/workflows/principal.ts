@@ -105,11 +105,14 @@ async function rolePrincipal(
   const published = await publishedConfig(db.tenantId);
   if (!published) throw new RunFailure('role_gone');
   const { effective } = published;
-  const roles = rolesOf(effective, [roleId]);
+  // One schema of the published stack: the role's tag rules are expanded with it and the store
+  // reads with it (design part 12, 2.12).
+  const schema = toSchemaView(effective);
+  const roles = rolesOf(effective, [roleId], () => schema);
   if (roles.length === 0) throw new RunFailure('role_gone');
   const policy = buildServicePolicy(roles);
   const actor: Actor = { userId: null, staffId: null, requestId };
-  const store = createRecordStore({ db, schema: toSchemaView(effective), policy, actor });
+  const store = createRecordStore({ db, schema, policy, actor });
   return { kind: 'role', userId: null, roleId, store, policy, actor };
 }
 

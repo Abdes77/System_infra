@@ -183,6 +183,13 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // Whether the staff member of a support hand-off may still sign in (migration 1204, T12GS01):
+  // an id of another kind, A's or B's, names no hand-off and answers false; it changes nothing.
+  handoff_staff_allowed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   usage_add: {
     args: [
       {
@@ -838,6 +845,22 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The channel-checked release (TINB2S15a, migration 3610): B's tenant id with A's account, A's
+  // tenant id with B's account, or B's channel id in place of A's: no row of B's matches, so B's
+  // route is never released by A.
+  inbox_route_release_channel: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-route-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+    ],
+  },
   // The webhook finds the route by the provider's account id alone (design D4), read from the
   // unproven body only to find the route and the secret, like `email_send_find`: B's account
   // answers B's tenant and channel, nothing else; the routes of a tenant are listed by its id, as
@@ -855,6 +878,28 @@ export const functions: PlatformInputs = {
     trusted: ['tenantId'],
   },
   inbox_routes_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // Type moves (TS10AS02, migration 3300). The world plants for each tenant a row of its own type
+  // with a staff request. The report trusts the tenant id (as `usage_add`), so only ids of B that
+  // name no tenant replace A's: nothing is written. B's type id under A's tenant id writes a row
+  // of A (no request column) and leaves B's row as it was. The settings and the requests are read
+  // by the tenant id the server passes, as `inbox_routes_of` lists the routes (tenancy.md §3).
+  record_type_move_report: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'jsonb',
+        value: (t) => [{ typeId: t.typeId, state: 'flagged', ddlPending: false, liveCount: 1 }],
+        id: 'typeId',
+        swap: ['typeId', ...FOREIGN],
+      },
+    ],
+  },
+  record_type_moves_for: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
@@ -1152,6 +1197,16 @@ export const functions: PlatformInputs = {
       },
     ],
     trusted: ['tenantId'],
+  },
+  // The registry of tenant databases (track TS6A, migration 3000). `databases_list` takes no
+  // argument and answers database rows only (ids, kinds, hosts, regions, states), nothing of any
+  // tenant. `database_endpoint` answers the caller's own sealed credential of a database id; A's
+  // tenant id rides in that argument, which names no database, so each swap answers null.
+  databases_list: { args: [] },
+  database_endpoint: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
