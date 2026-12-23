@@ -5,6 +5,7 @@ import { ForbiddenError, ValidationError } from '@erp/db';
 import { SpeechUnavailableError } from '../adapters/speech.ts';
 import { previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { speak } from '../voice/speak.ts';
 import { transcribe } from '../voice/transcribe.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
@@ -13,20 +14,34 @@ function refuseStaffAndPreview(ctx: TenantContext): void {
   if (ctx.session.supportStaffId || previewAsked(ctx.headers)) throw new ForbiddenError();
 }
 
+/** Runs a call for the member; a provider that does not answer becomes an error of the contract. */
+function voiced<T>(
+  context: Parameters<typeof tenantContext>[0],
+  errors: Parameters<typeof mapped>[0] & {
+    AI_UNAVAILABLE: (o: { data: { reason: 'config' | 'provider' } }) => Error;
+  },
+  run: (ctx: TenantContext) => Promise<T>,
+): Promise<T> {
+  return mapped(errors, async () => {
+    const ctx = tenantContext(context);
+    refuseStaffAndPreview(ctx);
+    try {
+      return await run(ctx);
+    } catch (error) {
+      if (!(error instanceof SpeechUnavailableError)) throw error;
+      if (error.reason === 'language') {
+        throw new ValidationError([{ path: 'lang', code: 'voice_language' }]);
+      }
+      throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
+    }
+  });
+}
+
 export const voice = {
   transcribe: impl.voice.transcribe.handler(({ input, context, errors, signal }) =>
-    mapped(errors, async () => {
-      const ctx = tenantContext(context);
-      refuseStaffAndPreview(ctx);
-      try {
-        return await transcribe(ctx, input, signal);
-      } catch (error) {
-        if (!(error instanceof SpeechUnavailableError)) throw error;
-        if (error.reason === 'language') {
-          throw new ValidationError([{ path: 'lang', code: 'voice_language' }]);
-        }
-        throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
-      }
-    }),
+    voiced(context, errors, (ctx) => transcribe(ctx, input, signal)),
+  ),
+  speak: impl.voice.speak.handler(({ input, context, errors, signal }) =>
+    voiced(context, errors, (ctx) => speak(ctx, input, signal)),
   ),
 };

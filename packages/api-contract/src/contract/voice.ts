@@ -1,5 +1,6 @@
-// `voice`: speech for the signed-in member (docs/design/part-46.md 4.4, Q46.72). The server sends
-// the sound to the speech provider and answers the text; it keeps neither.
+// `voice`: speech for the signed-in member (docs/design/part-46.md 4.4, Q46.72 and Q46.73). The
+// server sends the sound to the speech provider and answers the text, or the text and answers the
+// sound; it keeps neither.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -10,6 +11,8 @@ const voiced = { feature: 'assistant.voice', scope: 'tenant' } as const;
  * lets the handler say `sound_long`; the whole request stays under the body limit of 2 MiB.
  */
 const AUDIO_MAX_CHARS = 2_010_000;
+/** The longest `text` spoken, in characters (code points: an emoji is one). */
+const TEXT_MAX_CHARS = 1_500;
 
 export const voice = {
   /**
@@ -39,4 +42,24 @@ export const voice = {
         kept: z.boolean(),
       }),
     ),
+  /**
+   * An MP3 (base64) of a text. The text is only ever words to say: markup in it is read out, not
+   * followed. Characters XML forbids and outer spaces are left out. `lang` is the language to
+   * speak, else the member's own, else English. Each 15 characters count as a second, together with
+   * the seconds heard.
+   *
+   * `VALIDATION` has one issue: `voice_text_empty` (path `text`, nothing left to say),
+   * `voice_language` (`lang`) or `voice_day` (`voice`). The other errors are those of `transcribe`.
+   */
+  speak: procedure({ ...voiced, effect: 'spend', quota: 'voice.seconds_month' })
+    .input(
+      z.object({
+        text: z
+          .string()
+          .min(1)
+          .refine((text) => [...text].length <= TEXT_MAX_CHARS, { message: 'too_long' }),
+        lang: z.string().max(35).optional(),
+      }),
+    )
+    .output(z.object({ audio: z.string(), contentType: z.literal('audio/mpeg') })),
 };

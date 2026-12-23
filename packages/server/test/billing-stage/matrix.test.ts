@@ -154,6 +154,7 @@ describe('the classification of the contract', () => {
       'billing.checkout',
       'knowledge.sources.add',
       'knowledge.sources.crawl',
+      'voice.speak',
       'voice.transcribe',
     ];
     for (const name of reads) expect(effectOf[name], name).toBe('read');

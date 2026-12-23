@@ -1,6 +1,7 @@
 // What speech may cost (track TAS3, Q46.75): the seconds of one person in a day and those of the
 // workspace in a month. Heard and spoken seconds count together.
 import { voiceDaySecondsOf } from '@erp/config';
+import { ValidationError } from '@erp/db';
 import { countDailyKey, fillDailyKey } from '../ai-limit.ts';
 import { checkQuota, defineQuota } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
@@ -19,8 +20,23 @@ const FILL_STEP = 3600;
 
 const dayKey = (ctx: TenantContext): string => `voice-seconds:${ctx.tenant.id}:${ctx.user.id}`;
 
+/**
+ * Counts the seconds of one call before the provider is asked, and the call itself: first the
+ * month's quota (`QUOTA_EXCEEDED`), then the person's day (`voice_day`). Whatever happens to the
+ * call afterwards, the day keeps them. Answers the time whose day was counted.
+ */
+export async function countVoice(ctx: TenantContext, seconds: number): Promise<Date> {
+  await checkVoiceMonth(ctx, seconds);
+  const at = new Date();
+  if (!(await takeVoiceDay(ctx, seconds, at))) {
+    throw new ValidationError([{ path: 'voice', code: 'voice_day' }]);
+  }
+  ctx.usage?.add('voice_requests', 1);
+  return at;
+}
+
 /** Throws `QUOTA_EXCEEDED` when these seconds pass the month's quota (`observe` only counts it). */
-export function checkVoiceMonth(ctx: TenantContext, seconds: number): Promise<void> {
+function checkVoiceMonth(ctx: TenantContext, seconds: number): Promise<void> {
   return checkQuota(
     { tenantId: ctx.tenant.id, limits: ctx.limits, usage: ctx.usage },
     VOICE_SECONDS_MONTH.key,
@@ -29,7 +45,7 @@ export function checkVoiceMonth(ctx: TenantContext, seconds: number): Promise<vo
 }
 
 /** Takes the seconds from the person's day, all or none; false when they no longer fit. */
-export async function takeVoiceDay(ctx: TenantContext, seconds: number, at: Date) {
+async function takeVoiceDay(ctx: TenantContext, seconds: number, at: Date) {
   const limit = voiceDaySecondsOf(ctx.limits);
   // A single second through `countDailyKey` would be the plain count of calls, which also counts
   // a refused one.

@@ -7,12 +7,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
-import { Parser } from 'htmlparser2';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as adapters from '../../src/adapters/index.ts';
 import * as speech from '../../src/adapters/speech.ts';
 import { ssmlOf } from '../../src/voice/ssml.ts';
 import { VOICES, voiceOf } from '../../src/voice/voices.ts';
+import { parsedSsml } from '../voice/support.ts';
 
 const { EU_SPEECH_REGIONS, SpeechUnavailableError, setSpeechForTests, speechAdapter } = speech;
 
@@ -669,23 +669,6 @@ describe('the voices', () => {
 describe('ssmlOf', () => {
   const voice = VOICES[0] as (typeof VOICES)[number];
 
-  /** Every element in order and the text inside the voice, as an XML parser reads them. */
-  function parsed(ssml: string) {
-    const elements: { name: string; attributes: Record<string, string> }[] = [];
-    let text = '';
-    const parser = new Parser(
-      {
-        onopentag: (name, attributes) => elements.push({ name, attributes: { ...attributes } }),
-        ontext: (part) => {
-          text += part;
-        },
-      },
-      { xmlMode: true, decodeEntities: true },
-    );
-    parser.end(ssml);
-    return { elements, text };
-  }
-
   it('a hostile text stays the text of the one voice element', () => {
     for (const [given, kept] of [
       ['Hello', 'Hello'],
@@ -701,7 +684,7 @@ describe('ssmlOf', () => {
       ['😀 مرحبا å', '😀 مرحبا å'],
       ['', ''],
     ] as const) {
-      const { elements, text } = parsed(ssmlOf(given, voice));
+      const { elements, text } = parsedSsml(ssmlOf(given, voice));
       expect(elements, given).toEqual([
         {
           name: 'speak',

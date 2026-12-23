@@ -10,18 +10,30 @@ import {
   SpeechUnavailableError,
   setSpeechForTests,
 } from '../../src/adapters/speech.ts';
-import { addOrganizationMember, createSupportSession } from '../../src/auth/index.ts';
-import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
+import { addOrganizationMember } from '../../src/auth/index.ts';
+import { type QuotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { writeUserSettings } from '../../src/notifications/prefs.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { UsageCounters } from '../../src/usage.ts';
 import { transcribe } from '../../src/voice/transcribe.ts';
-import { sql } from '../auth/support.ts';
 import { setLimits } from '../email/tenant-support.ts';
-import { inChange, redeemedSupportHandoff } from '../notifications/support.ts';
+import { inChange } from '../notifications/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
-import { crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
+import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+import {
+  forgetSeconds as forget,
+  issue,
+  DAY_LIMIT as LIMIT,
+  type Refusal,
+  type Sender,
+  type SendOptions,
+  sendVoice,
+  setMonthSeconds,
+  storedSeconds,
+  supportSender,
+  usageNotes,
+} from './calls.ts';
 import { base64, fixture, wav } from './support.ts';
 
 type Asked = Parameters<SpeechAdapter['transcribe']>[0];
@@ -32,16 +44,6 @@ interface Answer {
   seconds: number;
   kept: boolean;
 }
-interface Refusal {
-  code: string;
-  data?: { issues?: unknown; reason?: string; key?: string; used?: number; limit?: number };
-}
-interface Result<T> {
-  status: number;
-  data: T;
-}
-
-const LIMIT = 'voice.user_day_seconds';
 const HELLO: Said = { text: 'Hello there.', locale: 'en-US', seconds: 0 };
 
 let ws: Workspace;
@@ -51,79 +53,26 @@ const asked: Asked[] = [];
 let says: (i: Asked) => Promise<Said>;
 let was: QuotaUsageCache;
 
-/** The usage written by the requests of `app()`, by metric. */
-let used: Record<string, number>;
-/** A fresh app: it reads the workspace's limits and features again. */
-const app = () =>
-  testApp({
-    usage: async (batch) => {
-      for (const { metric, value } of batch) used[metric] = (used[metric] ?? 0) + value;
-    },
-  });
-/** What speech counted, without the other metrics of a request. */
-const voiceUsed = () =>
-  Object.fromEntries(Object.entries(used).filter(([metric]) => metric.includes('voice')));
+const { app, voiceUsed, clear } = usageNotes();
 
 const soundOf = (seconds: number) => ({ audio: base64(wav(seconds)), contentType: 'audio/wav' });
 
-async function send<T = Answer>(
-  m: Pick<Member, 'session'> | null,
-  input: unknown,
-  o: { on?: Workspace; app?: ReturnType<typeof app>; headers?: object; signal?: AbortSignal } = {},
-): Promise<Result<T>> {
-  const { host } = o.on ?? ws;
-  const res = await (o.app ?? app()).fetch(
-    new Request(`https://${host}/api/rpc/voice/transcribe`, {
-      method: 'POST',
-      headers: {
-        origin: `https://${host}`,
-        'content-type': 'application/json',
-        ...(m ? { cookie: m.session.cookie } : {}),
-        ...o.headers,
-      },
-      body: JSON.stringify({ json: input }),
-      ...(o.signal ? { signal: o.signal } : {}),
-    }),
-  );
-  return { status: res.status, data: ((await res.json()) as { json: T }).json };
-}
+const send = <T = Answer>(m: Sender, input: unknown, o: SendOptions & { on?: Workspace } = {}) =>
+  sendVoice<T>('transcribe', o.on ?? ws, m, input, { ...o, app: o.app ?? app() });
 
-/** The one issue of a `VALIDATION`. */
-async function issue(sent: Promise<Result<Refusal>>): Promise<unknown> {
-  const { status, data } = await sent;
-  expect({ status, code: data.code }, JSON.stringify(data)).toEqual({
-    status: 422,
-    code: 'VALIDATION',
-  });
-  const issues = data.data?.issues as unknown[];
-  expect(issues).toHaveLength(1);
-  return issues[0];
-}
-
-/** The seconds stored for a person today; 0 without a row. */
-async function stored(m: { userId: string }, tenantId = ws.tenantId): Promise<number> {
-  const day = new Date().toISOString().slice(0, 10);
-  const rows = await sql('select value from auth.verification where identifier = $1', [
-    `rate-limit:voice-seconds:${tenantId}:${m.userId}:${day}`,
-  ]);
-  return Number(rows[0]?.value ?? 0);
-}
-const forget = (tenantId: string) =>
-  sql('delete from auth.verification where identifier like $1', [
-    `rate-limit:voice-seconds:${tenantId}:%`,
-  ]);
+const stored = (m: { userId: string }, tenantId = ws.tenantId) => storedSeconds(m, tenantId);
 
 beforeAll(async () => {
   [ws, other] = await Promise.all([crmWorkspace(), crmWorkspace()]);
   await Promise.all(
     [ws, other].map((w) => overrideFeatures(w.tenantId, { 'assistant.voice': true })),
   );
-  was = setQuotaUsage(quotaUsageCache({ read: async () => [] }));
+  was = setMonthSeconds(null);
 }, 120_000);
 
 beforeEach(async () => {
   asked.length = 0;
-  used = {};
+  clear();
   says = async () => HELLO;
   setSpeechForTests({
     transcribe: (i) => {
@@ -238,11 +187,9 @@ describe('what is refused, before anything is sent or counted', () => {
 
   it('a support session and any preview: FORBIDDEN, also for a sound that is none', async () => {
     const m = ws.members.sales;
-    const handoff = await redeemedSupportHandoff(m.userId, ws.tenantId);
-    const support = await createSupportSession(m.userId, ws.tenantId, handoff.id, handoff.staffId);
-    const session = { ...m.session, cookie: support.setCookie.split(';')[0] as string };
+    const support = await supportSender(m, ws.tenantId);
     for (const input of [soundOf(1), { audio: '!', contentType: '' }]) {
-      const res = await send<Refusal>({ session }, input);
+      const res = await send<Refusal>(support, input);
       expect([res.status, res.data.code]).toEqual([403, 'FORBIDDEN']);
       for (const who of [m, ws.members.admin]) {
         for (const preview of ['1', 'live']) {
@@ -409,7 +356,7 @@ describe("a person's day", () => {
     says = async () => ({ ...HELLO, seconds: 121 });
     expect((await send(ws.members.sales, soundOf(1))).status).toBe(200);
     await forget(ws.tenantId);
-    used = {};
+    clear();
     says = async () => ({ ...HELLO, seconds: 121.01 });
     const res = await send<Refusal>(ws.members.sales, soundOf(1));
     expect(res.data.data?.issues).toEqual([{ path: 'audio', code: 'sound_long' }]);
@@ -438,20 +385,13 @@ describe("a person's day", () => {
 
 describe("the workspace's month", () => {
   const KEY = 'voice.seconds_month';
-  const today = () => new Date().toISOString().slice(0, 10);
-  const spoken = (monthSum: number) =>
-    setQuotaUsage(
-      quotaUsageCache({
-        read: async () => [{ metric: 'voice_seconds', latest: 0, latestDay: today(), monthSum }],
-      }),
-    );
   afterEach(() => {
-    setQuotaUsage(quotaUsageCache({ read: async () => [] }));
+    setMonthSeconds(null);
   });
 
   it('enforce: refused when these seconds pass it, before the day is counted', async () => {
     await setLimits(ws.tenantId, { [KEY]: 100, 'limits.enforce': 1 });
-    spoken(97);
+    setMonthSeconds(97);
     const res = await send<Refusal>(ws.members.sales, soundOf(4));
     expect([res.status, res.data.code]).toEqual([402, 'QUOTA_EXCEEDED']);
     expect(res.data.data).toEqual({ key: KEY, used: 97, limit: 100 });
@@ -467,7 +407,7 @@ describe("the workspace's month", () => {
 
   it('observe: only counted', async () => {
     await setLimits(ws.tenantId, { [KEY]: 100, 'limits.enforce': 0 });
-    spoken(97);
+    setMonthSeconds(97);
     vi.spyOn(console, 'log').mockImplementation(() => {});
     expect((await send(ws.members.sales, soundOf(4))).status).toBe(200);
     expect(voiceUsed()).toEqual({
@@ -480,7 +420,7 @@ describe("the workspace's month", () => {
 
   it('no value: no quota', async () => {
     await setLimits(ws.tenantId, { 'limits.enforce': 1 });
-    spoken(1_000_000);
+    setMonthSeconds(1_000_000);
     expect((await send(ws.members.sales, soundOf(4))).status).toBe(200);
   });
 });

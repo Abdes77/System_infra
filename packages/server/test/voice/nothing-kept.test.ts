@@ -1,6 +1,7 @@
-// Nothing of a sound or its text is kept (TAS3S03b, Q46.76). A marker is planted in the sound (which
-// travels as base64), one in the text the provider hears, one in what a failing provider says and
-// throws, and the provider's key is one too. The calls go through the app and the real adapter; only
+// Nothing of a sound or its text is kept (TAS3S03b, Q46.76), nor of a text to speak (TAS3S04). A
+// marker is planted in the sound (which travels as base64), one in the text the provider hears, one
+// in the text it is to speak, one in what a failing provider says and throws, and the provider's key
+// is one too. The calls go through the app and the real adapter; only
 // `fetch` is a stand-in. Then every form of every marker is looked for in the error answers, the
 // console, stdout and stderr, the reports of errors, every row of the workspace and every table of
 // every other schema. Each sink first shows that it is live: a canary, plain and inside the base64
@@ -30,6 +31,7 @@ const canaryRun = newId().replaceAll('-', '').slice(-12);
 const MARKERS = {
   sound: `tas3-sound-${run}/+=&?`,
   heard: `tas3-heard-${run}/+=&?`,
+  spoken: `tas3-spoken-${run}/+=&?`,
   failure: `tas3-failure-${run}/+=&?`,
   key: `tas3-key-${run}/+=&?`,
 };
@@ -53,8 +55,13 @@ function soundWith(value: string, seconds = 2): Uint8Array {
 const bodyOf = (sound: Uint8Array, more: object = {}) =>
   JSON.stringify({ json: { audio: base64(sound), contentType: 'audio/wav', ...more } });
 const SOUND = soundWith(MARKERS.sound);
+const speakBody = (text: unknown, more: object = {}) => JSON.stringify({ json: { text, ...more } });
+const SPOKEN = speakBody(`Say ${MARKERS.spoken} now.`);
 /** What a sink would hold that kept a whole request: the marker only inside base64. */
 const CANARY_BODY = bodyOf(soundWith(CANARY));
+
+/** Begins as an MP3 frame. */
+const MP3 = new Uint8Array([0xff, 0xf3, 0x64, 0xc4, 0x00, 0x80, 0xfe, 0xff]);
 
 const consoleLines: string[] = [];
 const streamWrites: string[] = [];
@@ -63,8 +70,8 @@ const envelopes: string[] = [];
 /** The errors it was handed, whole: with their causes and data, and before anything is scrubbed. */
 const reported: string[] = [];
 const errorAnswers: string[] = [];
-/** What the provider was sent. */
-const sent: { url: string; key: string | null; sound: string }[] = [];
+/** What the provider was sent: the sound, or the request to speak. */
+const sent: { url: string; key: string | null; body: string }[] = [];
 let provider: () => Response | Promise<Response>;
 
 let ws: Workspace;
@@ -83,9 +90,13 @@ interface Sent {
   text: string;
   code: string | undefined;
 }
-async function call(body: string, signal?: AbortSignal): Promise<Sent> {
+async function call(
+  body: string,
+  signal?: AbortSignal,
+  name: 'transcribe' | 'speak' = 'transcribe',
+): Promise<Sent> {
   const res = await app.fetch(
-    new Request(`https://${ws.host}/api/rpc/voice/transcribe`, {
+    new Request(`https://${ws.host}/api/rpc/voice/${name}`, {
       method: 'POST',
       headers: {
         origin: `https://${ws.host}`,
@@ -106,6 +117,8 @@ async function call(body: string, signal?: AbortSignal): Promise<Sent> {
   };
 }
 
+const speak = (body: string, signal?: AbortSignal) => call(body, signal, 'speak');
+
 beforeAll(async () => {
   captureOutput('tas3-canary', consoleLines, streamWrites);
   ws = await crmWorkspace();
@@ -117,11 +130,12 @@ beforeAll(async () => {
   vi.stubEnv('AZURE_SPEECH_REGION', 'swedencentral');
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
-    const file = (init as { body: FormData }).body.get('audio') as File;
+    const body = init?.body;
+    const file = body instanceof FormData ? (body.get('audio') as File) : null;
     sent.push({
       url,
       key: new Headers(init?.headers).get('Ocp-Apim-Subscription-Key'),
-      sound: Buffer.from(await file.arrayBuffer()).toString('latin1'),
+      body: file ? Buffer.from(await file.arrayBuffer()).toString('latin1') : String(body),
     });
     return provider();
   });
@@ -140,7 +154,7 @@ afterAll(() => {
   setQuotaUsage(was);
 });
 
-describe('nothing of the sound or the text is kept', () => {
+describe('nothing of a sound or a text is kept', () => {
   it('a sound is heard: the markers were in flight, and the text is in this answer only', async () => {
     const body = bodyOf(SOUND);
     // The body holds the sound's marker in base64 alone, at each of the three positions.
@@ -156,11 +170,28 @@ describe('nothing of the sound or the text is kept', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]?.url).toContain('swedencentral.api.cognitive.microsoft.com');
     expect(sent[0]?.key).toBe(MARKERS.key);
-    expect(sent[0]?.sound).toContain(MARKERS.sound);
+    expect(sent[0]?.body).toContain(MARKERS.sound);
+  });
+
+  it('a text is spoken: the marker was in flight, and the answer holds the sound only', async () => {
+    expect(leaks(SPOKEN)).toContain('spoken (plain)');
+    sent.length = 0;
+    provider = () => new Response(MP3);
+    const res = await speak(SPOKEN);
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.text)).toEqual({
+      json: { audio: base64(MP3), contentType: 'audio/mpeg' },
+    });
+    expect(leaks(res.text)).toEqual([]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.url).toContain('swedencentral.tts.speech.microsoft.com');
+    expect(sent[0]?.key).toBe(MARKERS.key);
+    expect(sent[0]?.body).toContain(`Say ${MARKERS.spoken.replace('&', '&amp;')} now.`);
   });
 
   it('a provider that fails in every way: its words are in no answer', async () => {
-    const words = `${MARKERS.failure} ${MARKERS.key} ${base64(SOUND)}`;
+    // It says back what it was sent.
+    const words = `${MARKERS.failure} ${MARKERS.key} ${base64(SOUND)} ${SPOKEN}`;
     const failures: [string, () => Response | Promise<Response>][] = [
       ['a refusal', () => new Response(words, { status: 400 })],
       ['a failure', () => new Response(words, { status: 500, statusText: MARKERS.failure })],
@@ -171,17 +202,24 @@ describe('nothing of the sound or the text is kept', () => {
     for (const [what, answer] of failures) {
       sent.length = 0;
       provider = answer;
-      const res = await call(bodyOf(SOUND));
-      expect([res.status, res.code], what).toEqual([503, 'AI_UNAVAILABLE']);
-      expect(sent.length, what).toBeGreaterThan(0);
+      for (const res of [await call(bodyOf(SOUND)), await speak(SPOKEN)]) {
+        expect([res.status, res.code], what).toEqual([503, 'AI_UNAVAILABLE']);
+      }
+      for (const host of ['.api.cognitive.', '.tts.speech.']) {
+        expect(sent.filter((s) => s.url.includes(host)).length, what).toBeGreaterThan(0);
+      }
     }
     // Cancelled while the provider works.
-    const cancel = new AbortController();
-    provider = () => {
-      cancel.abort(new Error(words));
-      return heard(MARKERS.heard);
+    const cancelled = async (send: typeof speak, body: string, answer: () => Response) => {
+      const cancel = new AbortController();
+      provider = () => {
+        cancel.abort(new Error(words));
+        return answer();
+      };
+      expect((await send(body, cancel.signal)).status).toBe(503);
     };
-    expect((await call(bodyOf(SOUND), cancel.signal)).status).toBe(503);
+    await cancelled(call, bodyOf(SOUND), () => heard(MARKERS.heard));
+    await cancelled(speak, SPOKEN, () => new Response(MP3));
   });
 
   it('a text that is not given out, and input that is refused', async () => {
@@ -214,12 +252,24 @@ describe('nothing of the sound or the text is kept', () => {
     for (const [what, body, code] of refused) {
       expect((await call(body)).code, what).toBe(code);
     }
+    const { spoken } = MARKERS;
+    const notSpoken: [string, string, string][] = [
+      ['a language that is none', speakBody(spoken, { lang: spoken.slice(0, 35) }), 'VALIDATION'],
+      ['1,501 characters', speakBody(spoken.padEnd(1501, ' x')), 'BAD_REQUEST'],
+      ['a wrong type', speakBody([spoken], { [spoken]: spoken }), 'BAD_REQUEST'],
+      ['a language too long', speakBody(spoken, { lang: spoken.repeat(3) }), 'BAD_REQUEST'],
+      ['a body cut off in the text', SPOKEN.slice(0, -10), 'BAD_REQUEST'],
+      ['a body broken after the marker', SPOKEN.replace(' now', '" now'), 'BAD_REQUEST'],
+    ];
+    for (const [what, body, code] of notSpoken) {
+      expect((await speak(body)).code, what).toBe(code);
+    }
     expect(sent).toEqual([]);
   });
 
   it('a fault of our own in the middle of a call is reported without it', async () => {
     /** The request path reads the usage first, then the handler, which gets `message`. */
-    const failsWith = async (message: string) => {
+    const failsWith = async (message: string, send = () => call(bodyOf(SOUND))) => {
       let reads = 0;
       const read = async () => {
         reads += 1;
@@ -228,13 +278,14 @@ describe('nothing of the sound or the text is kept', () => {
       };
       setQuotaUsage(quotaUsageCache({ read, ttlMs: 0 }));
       const at = [envelopes.length, reported.length] as const;
-      const res = await call(bodyOf(SOUND));
+      const res = await send();
       setQuotaUsage(quotaUsageCache({ read: async () => [] }));
       expect([res.status, reads]).toEqual([500, 2]);
       expect([envelopes.length - at[0], reported.length - at[1]]).toEqual([1, 1]);
       return { envelope: envelopes[at[0]] as string, error: reported[at[1]] as string };
     };
     await failsWith('no usage');
+    await failsWith('no usage', () => speak(SPOKEN));
     // Live: a text that an error holds is in the envelope. The envelope hides long base64 by itself
     // (`scrubSecrets`), so it would not show a sound; the error as it was handed over does.
     const plain = await failsWith(CANARY);
@@ -246,11 +297,12 @@ describe('nothing of the sound or the text is kept', () => {
   });
 
   it('error answers, reports and output: 0 occurrences', () => {
-    expect(errorAnswers.length).toBeGreaterThanOrEqual(18);
+    expect(errorAnswers.length).toBeGreaterThanOrEqual(32);
     expect(errorAnswers.flatMap(leaks)).toEqual([]);
-    // Each 503 and 500 was handed to the reporter: six failures of the provider, three of our own.
-    expect(envelopes).toHaveLength(9);
-    expect(reported).toHaveLength(9);
+    // Each 503 and 500 was handed to the reporter: six failures of the provider each
+    // way, four of our own.
+    expect(envelopes).toHaveLength(16);
+    expect(reported).toHaveLength(16);
     expect([...envelopes, ...reported].flatMap(leaks)).toEqual([]);
 
     // Live: each stream shows the canary, plain and as the body of a request.

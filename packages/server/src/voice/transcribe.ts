@@ -9,7 +9,7 @@ import { decodeBase64 } from '../connectors/secret-box.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { readUserSettings } from '../notifications/prefs.ts';
 import { pickText } from '../notifications/render.ts';
-import { checkVoiceMonth, fillVoiceDay, measuredSeconds, takeVoiceDay } from './limits.ts';
+import { countVoice, fillVoiceDay, measuredSeconds } from './limits.ts';
 import { MAX_SOUND_SECONDS, readSound, SOUND_GRACE_SECONDS, SoundError } from './sound.ts';
 import { type Voice, voiceOf } from './voices.ts';
 
@@ -42,11 +42,8 @@ export async function transcribe(
     throw error instanceof SoundError ? refusal('audio', error.code) : error;
   });
   const voice = await languageOf(ctx, input.lang);
-  await checkVoiceMonth(ctx, sound.seconds);
-  const at = new Date();
-  if (!(await takeVoiceDay(ctx, sound.seconds, at))) throw refusal('voice', 'voice_day');
+  const at = await countVoice(ctx, sound.seconds);
 
-  ctx.usage?.add('voice_requests', 1);
   const heard = await speechAdapter().transcribe({
     audio,
     contentType: sound.contentType,
@@ -68,7 +65,7 @@ export async function transcribe(
 }
 
 /** The language named, else the member's own, else English. An unknown one is refused if named. */
-async function languageOf(ctx: TenantContext, lang: string | undefined): Promise<Voice> {
+export async function languageOf(ctx: TenantContext, lang: string | undefined): Promise<Voice> {
   if (lang !== undefined) {
     const named = voiceOf(lang);
     if (!named) throw refusal('lang', 'voice_language');
