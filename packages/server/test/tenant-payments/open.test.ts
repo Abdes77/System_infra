@@ -133,13 +133,18 @@ const trace = async (p: Made) => {
       where tenant_id = $1::uuid and action = 'payments.open' and object_id = $2`,
     [p.t.tenantId, p.paymentId],
   );
+  // What was written with the payment itself (its start, its first look) has the time of its row.
   const events = await asMigrator<{ topic: string; payload: unknown }>(
     p.t.tenantId,
-    `select topic, payload from tenant.outbox
-      where tenant_id = $1::uuid and payload->>'paymentId' = $2 and topic <> 'payments.started'
+    `with made as (
+       select created_at from tenant.payments where tenant_id = $1::uuid and id = $2::text::uuid)
+     select topic, payload from tenant.outbox
+      where tenant_id = $1::uuid and payload->>'paymentId' = $2
+        and created_at > (select created_at from made)
      union all
      select topic, payload from tenant.outbox_v2
-      where tenant_id = $1::uuid and payload->>'paymentId' = $2 and topic <> 'payments.started'`,
+      where tenant_id = $1::uuid and payload->>'paymentId' = $2
+        and created_at > (select created_at from made)`,
     [p.t.tenantId, p.paymentId],
   );
   return { audit: audit.map((row) => row.detail), events };

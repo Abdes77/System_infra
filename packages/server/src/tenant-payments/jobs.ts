@@ -1,0 +1,40 @@
+// The jobs of tenant payments (autobuild/SPEC.md Q45.906, Q45.909; ./look.ts): `payments.look`,
+// queued with each payment and by each look for the next one, and the schedule `payments.daily`.
+// Listed in `registerServerJobs()` (`../jobs/index.ts`); a second call changes nothing.
+//
+// Their feature is `core`, never `payments.tenant`: the runner skips a job whose feature is off and
+// counts it as done, and the running payments of a tenant that was switched off would never be
+// looked at again. A tenant that never took a payment has no `payments.look`, and `payments.daily`
+// costs it two reads.
+import { defineJob, defineSchedule, jobByName } from '@erp/jobs';
+import { lookAgain, lookDaily } from './look.ts';
+import { isId, PAYMENTS_LOOK_JOB } from './prepare.ts';
+
+export { PAYMENTS_LOOK_JOB };
+export const PAYMENTS_DAILY_JOB = 'payments.daily';
+const DAILY_EVERY_SECONDS = 86_400;
+
+/** Registers the jobs in this process. */
+export function registerPaymentJobs(): void {
+  if (!jobByName(PAYMENTS_LOOK_JOB)) {
+    defineJob({
+      name: PAYMENTS_LOOK_JOB,
+      queue: 'automation',
+      feature: 'core',
+      handler: async (ctx) => {
+        // The id alone, and it is looked up among the payments of the run's own tenant.
+        const { paymentId } = (ctx.event?.payload ?? {}) as { paymentId?: unknown };
+        if (isId(paymentId)) await lookAgain(ctx, paymentId);
+      },
+    });
+  }
+  if (!jobByName(PAYMENTS_DAILY_JOB)) {
+    const daily = defineJob({
+      name: PAYMENTS_DAILY_JOB,
+      queue: 'automation',
+      feature: 'core',
+      handler: (ctx) => lookDaily(ctx),
+    });
+    defineSchedule({ name: PAYMENTS_DAILY_JOB, job: daily, everySeconds: DAILY_EVERY_SECONDS });
+  }
+}

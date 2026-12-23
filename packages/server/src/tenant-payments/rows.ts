@@ -39,7 +39,11 @@ export async function lockPayment(tx: TenantWriteTx, paymentId: string): Promise
 // ---- alarms ----
 
 /** What a person has to look at; stored as `alarm_code` of the payment. */
-export type PaymentAlarmCode = 'session_mismatch' | 'session_refused' | 'amount_mismatch';
+export type PaymentAlarmCode =
+  | 'session_mismatch'
+  | 'session_refused'
+  | 'amount_mismatch'
+  | 'payment_stuck';
 
 /**
  * Sets the alarm of a payment in the transaction; false when it has this one already. After the

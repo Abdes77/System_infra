@@ -105,7 +105,7 @@ async function storeFacts(tx: TenantWriteTx, f: PaymentFacts): Promise<PaymentRo
 }
 
 /** The purpose of a payment whose handler has to run; without it nothing may be stored. */
-function purposeOf(payment: PaymentRow): PaymentPurpose {
+export function purposeOf(payment: PaymentRow): PaymentPurpose {
   const purpose = paymentPurpose(payment.purpose);
   if (purpose === undefined) {
     throw new Error(`payments: the purpose "${payment.purpose}" is not known in this process`);

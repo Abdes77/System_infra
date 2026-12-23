@@ -14,6 +14,7 @@ import {
   writeEvent,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { enqueueJob } from '@erp/jobs';
 import { tenantOrigin } from '../domain.ts';
 import { MAXIMUM_MINOR, MINIMUM_MINOR, sumOfLines } from './amounts.ts';
 import { localEnvironment } from './config.ts';
@@ -27,6 +28,10 @@ export const PAY_PATH = '/api/pay';
 const OPENS_HOURS = 22;
 /** The page itself ends later, so that one made in the last minute still has the hour it needs. */
 const EXPIRES_HOURS = 23;
+/** The job that asks the provider about one payment (./look.ts); the worker knows it by this name. */
+export const PAYMENTS_LOOK_JOB = 'payments.look';
+/** By then a payment that was paid at once is worked off by its event. */
+const FIRST_LOOK_MINUTES = 31;
 const MAX_TOKENS = 10;
 const MAX_LINES = 100;
 const MAX_URL_LENGTH = 2000;
@@ -40,6 +45,9 @@ const refused = (path: string, code: string) => new ValidationError([{ path, cod
 // ---- the input ----
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/** One of our ids. */
+export const isId = (value: unknown): value is string =>
+  typeof value === 'string' && UUID.test(value);
 const LOOPBACK = /^(127(\.\d{1,3}){3}|\[::1\]|(.+\.)?localhost)$/;
 
 /** A text the database can hold and the provider takes: not blank, no NUL, no half character. */
@@ -80,7 +88,7 @@ function checkedInput(input: PreparePaymentInput): CheckedInput {
     fault('purpose', 'unknown_purpose');
   }
   if (!isText(referenceId, 200)) fault('referenceId', 'invalid');
-  if (typeof commandId !== 'string' || !UUID.test(commandId)) fault('commandId', 'invalid_id');
+  if (!isId(commandId)) fault('commandId', 'invalid_id');
   if (typeof automaticTax !== 'boolean') fault('automaticTax', 'invalid');
   const email = input.email === '' ? null : input.email;
   if (email !== null && !isText(email, 320)) fault('email', 'invalid');
@@ -170,15 +178,17 @@ async function insertPayment(
   accountId: string,
 ): Promise<string | null> {
   const id = newId();
-  const rows = await tx.query(
+  const [row] = await tx.query<{ look_at: Date }>(
     `insert into tenant.payments
        (tenant_id, id, purpose, reference_id, command_id, amount_minor, currency, lines, email,
-        automatic_tax, success_url, cancel_url, account_id, opens_until, expires_at, state)
+        automatic_tax, success_url, cancel_url, account_id, opens_until, expires_at, look_at,
+        state)
      values ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6::bigint, $7, $8::jsonb, $9, $10::boolean,
              $11, $12, $13, now() + make_interval(hours => $14::int),
-             now() + make_interval(hours => $15::int), 'started')
+             now() + make_interval(hours => $15::int),
+             date_trunc('milliseconds', now()) + make_interval(mins => $16::int), 'started')
      on conflict (tenant_id, command_id) do nothing
-     returning id`,
+     returning look_at`,
     [
       tx.tenantId,
       id,
@@ -195,13 +205,16 @@ async function insertPayment(
       accountId,
       OPENS_HOURS,
       EXPIRES_HOURS,
+      FIRST_LOOK_MINUTES,
     ],
   );
-  if (rows.length === 0) return null;
+  if (row === undefined) return null;
   await writeEvent(tx, {
     topic: 'payments.started',
     payload: { paymentId: id, purpose: i.purpose, referenceId: i.referenceId },
   });
+  // The first look, stored with the payment: from here on one job is always to come.
+  await enqueueJob(tx, PAYMENTS_LOOK_JOB, { paymentId: id }, { runAt: row.look_at });
   return id;
 }
 

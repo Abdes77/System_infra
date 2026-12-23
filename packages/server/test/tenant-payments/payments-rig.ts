@@ -98,7 +98,7 @@ export interface OutboxEvent {
   topic: string;
   payload: Record<string, unknown>;
 }
-/** What the payment left in the outbox after it was opened, in order of its ids. */
+/** What the payment left in the outbox after it was opened, its queued looks aside, by id. */
 export const outboxOf = (p: Started): Promise<OutboxEvent[]> =>
   asMigrator<OutboxEvent>(
     p.t.tenantId,
@@ -106,7 +106,8 @@ export const outboxOf = (p: Started): Promise<OutboxEvent[]> =>
        select id, topic, payload from tenant.outbox where tenant_id = $1::uuid
        union all
        select id, topic, payload from tenant.outbox_v2 where tenant_id = $1::uuid) o
-      where payload->>'paymentId' = $2 and topic not in ('payments.started', 'payments.opened')
+      where payload->>'paymentId' = $2
+        and topic not in ('payments.started', 'payments.opened', 'job.payments.look')
       order by id`,
     [p.t.tenantId, p.paymentId],
   );
