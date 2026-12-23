@@ -1,10 +1,11 @@
 // The watchdog (design 4.6 and 14.5; Q41.123): which accounts must be paused now, and when to look again.
 //
 // The guard counts on every platform keeping its month or week; the watchdog does not. It adds to what is
-// known what a day can cost on every day that a look sees too late, or that begins before the next look and
-// the pause after it work. `readingOf` has these figures of an account, `Cap` is one of the three limits
-// with all that counts against it, and `verdictOf` answers. Budgets, broken data and the worst cases are
-// those of `spend.ts` and `funds.ts`, `tooOld` is that of the guard; there is no second formula here.
+// known what a day can cost on every day that a look sees too late, or that begins before the next look, a pause
+// on its way to the platform and the time until it works are over. `readingOf` has these figures of an account,
+// `Cap` is one of the three limits with all that counts against it, and `verdictOf` answers. Budgets, broken data
+// and the worst cases are those of `spend.ts` and `funds.ts`, `tooOld` is that of the guard; there is no second
+// formula here.
 import { addDays, dayStart, daysBetween, localDayAt } from './calendar.ts';
 import { CAPABILITIES } from './capabilities.ts';
 import { beginsOverADayAfter, fundsNeeded, inTotalCurrency, monthTotal } from './funds.ts';
@@ -20,6 +21,7 @@ import {
   readAccount,
   readOn,
   roundUp,
+  WAY_MINUTES,
 } from './spend.ts';
 
 export interface WatchVerdict {
@@ -76,7 +78,8 @@ function touchedDays(now: number, account: GuardAccount, book: AccountBook, minu
   const { platform, timeZone, figuresReadAt } = account;
   const { figureDelayMinutes, spend } = CAPABILITIES[platform];
   const readAt = figuresReadAt === null ? now : Math.min(Date.parse(figuresReadAt), now);
-  const until = now + (minutes + spend.effectMinutes) * MINUTE_MS;
+  // a pause is a change too, and may be as long on its way
+  const until = now + (minutes + WAY_MINUTES + spend.effectMinutes) * MINUTE_MS;
   // `localDayAt` says the day the clock shows, which can be one that is over (TADKS08, docs/DECISIONS.md)
   let last = localDayAt(until, timeZone);
   while (dayStart(addDays(last, 1), timeZone) <= until) last = addDays(last, 1);

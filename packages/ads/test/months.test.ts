@@ -24,6 +24,7 @@ import {
   NEAR_ZONES,
   old,
   openLedger,
+  watchBefore,
   weigh,
   worstCase,
 } from './month-inputs.ts';
@@ -61,7 +62,7 @@ function openThisMonth(input: GuardInput, account: GuardAccount, item: GuardItem
 /** With the change counted, applied or not, its item can cost something this month (Q41.118). */
 function canCost(input: GuardInput): boolean {
   const [change] = input.changes as [GuardInput['changes'][0]];
-  return [input, applied(input, change)].some(({ accounts }) => {
+  return [input, ...applied(input, change)].some(({ accounts }) => {
     const account = accounts.find(({ id }) => id === change.accountId) as GuardAccount;
     const { action } = change;
     const item = account.items.find((one) => 'objectId' in action && one.id === action.objectId);
@@ -187,11 +188,11 @@ describe('watchSpend at a month end', () => {
           monthEndInput(FAR_ZONES, false),
           fc.constantFrom(-1, 0, 0, 1000, 5000, 200_000),
           (near, far, above) => {
-            const at = (input: GuardInput) => {
+            const at = (input: GuardInput, before: typeof old.watchSpend) => {
               // near what counts for the total in the code before: known and what could come in 15 minutes
               const loose = { ...input, total: { ...input.total, limitMinor: 1_000_000_000 } };
               const rate = Number(input.total.rates.EUR ?? 1);
-              const counted = old.watchSpend(loose).map((verdict, n) => {
+              const counted = before(loose).map((verdict, n) => {
                 const isEuro = input.accounts[n]?.currency === 'EUR';
                 return Math.ceil(
                   (verdict.knownMinor + verdict.couldComeMinor) * (isEuro ? rate : 1),
@@ -200,15 +201,15 @@ describe('watchSpend at a month end', () => {
               const limitMinor = Math.max(0, counted.reduce((a, b) => a + b, 0) + above);
               return { ...input, total: { ...input.total, limitMinor } };
             };
-            const close = at(near);
+            const close = at(near, old.watchSpend);
             const verdicts = is.watchSpend(close);
             expectStrictEqual(verdicts, old.watchSpend(close));
             for (const { verdict } of verdicts) {
               if (verdict === 'pause') seen.paused += 1;
               else seen[verdict] += 1;
             }
-            const apart = at(far);
-            const [later, was] = [is.watchSpend(apart), old.watchSpend(apart)];
+            const apart = at(far, watchBefore);
+            const [later, was] = [is.watchSpend(apart), watchBefore(apart)];
             for (const [n, { verdict }] of later.entries()) {
               const before = was[n]?.verdict ?? 'pause';
               const isMilder = !(RANK[verdict] >= RANK[before]);

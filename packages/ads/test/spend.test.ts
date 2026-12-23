@@ -220,8 +220,9 @@ describe('stricter than the text of Q41.113 (docs/DECISIONS.md, TADKS10)', () =>
     const flight = { ...input, inFlight: [flying('google', move)] };
     // the 1st 2,000, the 2nd 2,000 before the change + 30 x 1,000
     expect(costOf(flight, 'this')).toBe(34_000n);
-    // half an hour earlier it works on the 1st: 2,000 + 31 x 1,000
-    expect(costOf({ ...flight, now: '2027-01-01T23:15:00Z' }, 'this')).toBe(33_000n);
+    // at 23:15 as well, because it can be 60 minutes on its way; an hour earlier it works on the 1st: 2,000 + 31 x 1,000
+    expect(costOf({ ...flight, now: '2027-01-01T23:15:00Z' }, 'this')).toBe(34_000n);
+    expect(costOf({ ...flight, now: '2027-01-01T22:15:00Z' }, 'this')).toBe(33_000n);
   });
 
   it('Meta: a change that may work after the midnight of a Sunday', () => {
@@ -441,7 +442,7 @@ describe.each(PLATFORMS)('%s', (platform) => {
         const then = localDayAt(Date.parse(now), zone);
         const readAt = account.figuresReadAt;
         fc.pre(monthOf(then) === monthOf(today) && (readAt === null || readAt <= input.now));
-        const works = localDayAt(Date.parse(input.now) + effectMinutes * 60_000, zone);
+        const works = localDayAt(Date.parse(input.now) + (60 + effectMinutes) * 60_000, zone);
         const start = (day: string) =>
           period.kind === 'week' ? weekStart(day, period.startsOn) : monthOf(day);
         fc.pre(period.kind === 'month' || start(works) === start(today));

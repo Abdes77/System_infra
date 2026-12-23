@@ -77,12 +77,13 @@ export function endDayChange(input: StateInput, accountId: string, toDay: string
   return changeOf(accountId, action, { platform: accountIn(input, accountId).platform });
 }
 
-/** The state after one change of a listed item, sent and confirmed now. */
-export function afterChange(input: StateInput, { accountId, action }: Change): StateInput {
+/** The state after one change of a listed item, sent now, at the platform `way` minutes later. */
+export function afterChange(input: StateInput, { accountId, action }: Change, way = 0): StateInput {
+  const confirmedAt = new Date(Date.parse(input.now) + way * 60_000).toISOString();
   const accounts = input.accounts.map((account) => {
     if (account.id !== accountId) return account;
     const { platform, timeZone } = account;
-    const at = { sentAt: input.now, confirmedAt: input.now, platform, timeZone };
+    const at = { sentAt: input.now, confirmedAt, platform, timeZone };
     const items = account.items.map((item) =>
       'objectId' in action && item.id === action.objectId ? itemAfter(item, action, at) : item,
     );
@@ -99,8 +100,11 @@ export function everyBudget(input: StateInput, accountId: string, endDay?: strin
     const change = budgetChange(input, accountId, minor);
     if (moneyAgainst(input, change).length > 0) return false;
     if (endDay === undefined) return true;
-    const after = afterChange(input, change);
-    return moneyAgainst(after, endDayChange(after, accountId, endDay)).length === 0;
+    // both looks of Q41.119
+    return [0, 60].every((way) => {
+      const after = afterChange(input, change, way);
+      return moneyAgainst(after, endDayChange(after, accountId, endDay)).length === 0;
+    });
   });
 }
 

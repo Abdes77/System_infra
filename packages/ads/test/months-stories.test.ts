@@ -3,7 +3,7 @@
 // calendar month ends over the total by what the guard allowed (Q41.114; `story-guard.ts`), nor by what the
 // watchdog let run (Q41.123; `story-watch.ts`).
 import { describe, expect, it } from 'vitest';
-import { now as is, old, toldTwice } from './month-inputs.ts';
+import { now as is, old, toldTwice, watchBefore } from './month-inputs.ts';
 import { guardStory, isSameGuard } from './story-guard.ts';
 import { isSameWatch, watchStory } from './story-watch.ts';
 
@@ -36,10 +36,13 @@ describe('stories with Kiritimati and Pago Pago', () => {
     (part) => {
       const seeds = Array.from({ length: 21 }, (_, n) => 21 * part + n + 1);
       const told = seeds.map((seed) =>
-        toldTwice(is.watchSpend, old.watchSpend, isSameWatch, (watch) => ({
-          seed,
-          ...watchStory(seed, watch),
-        })),
+        toldTwice(
+          is.watchSpend,
+          watchBefore,
+          isSameWatch,
+          (watch) => ({ seed, ...watchStory(seed, watch) }),
+          true,
+        ),
       );
       const now = told.map((one) => one.now);
       expect(now.filter(({ isOver }) => isOver).map(({ seed }) => seed)).toEqual([]);

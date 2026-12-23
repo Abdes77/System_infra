@@ -157,7 +157,7 @@
   },
   {
     "name": "Google at 22:50",
-    "why": "80 % is known, so 15 minutes: 22:50 + 15 + 30 is 23:35, today only: 1,100.",
+    "why": "80 % is known, so 15 minutes: 22:50 + 15 + 60 for a pause on its way + 30 is 00:35, so tomorrow is touched: 1,100 + 2,000 = 3,100.",
     "tags": ["near", "midnight"],
     "input": {
       "now": "2027-01-20T22:50:00Z",
@@ -228,7 +228,7 @@
         "verdict": "near",
         "cause": null,
         "knownMinor": 48000,
-        "couldComeMinor": 1100,
+        "couldComeMinor": 3100,
         "nextCheckMinutes": 15
       }
     ]
@@ -1195,7 +1195,7 @@
   },
   {
     "name": "Amazon: within the base interval it could pass",
-    "why": "Figures of 19 January 23:00, 23.5 hours old. 47,000 is under 80 % and the worst case, 31 x 1,900 = 58,900, fits: base 60. From the 18th 23:00 to 23:45 three days of 3,800 are 11,400: 58,400 fits. With 60 minutes it is 00:30, a fourth day: 62,200 is over 60,000: near.",
+    "why": "Figures of 19 January 23:00, 23.5 hours old. 47,000 is under 80 % and the worst case, 31 x 1,900 = 58,900, fits: base 60. From the 18th 23:00 to 22:30 + 15 + 60 on its way + 60 = 00:45 four days of 3,800 are 15,200: 62,200 is over 60,000 already before the next look: pause.",
     "tags": ["near", "interval-15", "midnight"],
     "input": {
       "now": "2027-01-20T22:30:00Z",
@@ -1259,10 +1259,10 @@
     "expected": [
       {
         "accountId": "acc",
-        "verdict": "near",
-        "cause": null,
+        "verdict": "pause",
+        "cause": "limit",
         "knownMinor": 47000,
-        "couldComeMinor": 11400,
+        "couldComeMinor": 15200,
         "nextCheckMinutes": 15
       }
     ]

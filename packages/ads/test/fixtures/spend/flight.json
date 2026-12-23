@@ -492,7 +492,7 @@
   },
   {
     "name": "Google: a raise in flight that works before midnight",
-    "why": "With an end day, 10 February. 23:29 + 30 minutes is still January (Q41.113, state B): 5,000; February min(84,000, 45,600). End: 5,000 + 30,000.",
+    "why": "With an end day, 10 February. 23:29 + 30 minutes is still January, but it may be 60 minutes on its way first, and then it works on 1 February (Q41.113, state B): January 2,000 + 3,000 = 5,000; February min(84,000, 45,600) + 2 x 1,500 = 48,600. End: 5,000 + 3,000 + 30,000 = 38,000.",
     "tags": ["flight-budget-month", "month-edge"],
     "input": {
       "now": "2027-01-31T23:29:00Z",
@@ -542,7 +542,7 @@
         }
       ]
     },
-    "expected": { "acc": { "minor": 5000, "nextMinor": 45600, "untilEndMinor": 35000 } }
+    "expected": { "acc": { "minor": 5000, "nextMinor": 48600, "untilEndMinor": 38000 } }
   },
   {
     "name": "Google: a start and a raise in flight",

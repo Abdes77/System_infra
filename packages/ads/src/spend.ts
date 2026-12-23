@@ -28,6 +28,12 @@ import type { AdsPlatform } from './model.ts';
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 
+/**
+ * The longest time in minutes that a change is on its way, from its verdict until the platform has it (Q41.110,
+ * decision 30). A change that was not sent by then is judged anew, which is the caller's duty.
+ */
+export const WAY_MINUTES = 60;
+
 // ---------- what a change starts anew, page by page (each read on 22 December 2026) ----------
 
 /**
@@ -429,7 +435,7 @@ interface AccountFrame extends Frame {
   today: number;
   /** The first day since `from` that is not settled (Q41.111, 1). */
   open: number;
-  /** The last local day on which a change in flight can start to work. */
+  /** The last local day on which a change in flight can start to work: today or tomorrow. */
   worksBy: number;
 }
 
@@ -602,7 +608,10 @@ function clockOf(input: SpendInput, account: GuardAccount): Clock {
     frame,
     today: positionOf(frame, today),
     open: settledAt === null ? null : firstOpen(start, settledAt, rule.settleHours, zone),
-    worksBy: positionOf(frame, localDayAt(now + rule.effectMinutes * MINUTE_MS, zone)),
+    worksBy: positionOf(
+      frame,
+      localDayAt(now + (WAY_MINUTES + rule.effectMinutes) * MINUTE_MS, zone),
+    ),
   };
   if (clocks.size >= MAX_CLOCKS) clocks.clear();
   clocks.set(key, clock);

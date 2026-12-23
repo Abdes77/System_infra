@@ -140,8 +140,10 @@ describe('largestBudget with an end day', () => {
     if (!every.includes(true)) return;
     const change = budgetChange(input, 'a', most);
     expect(moneyAgainst(input, change)).toStrictEqual([]);
-    const after = afterChange(input, change);
-    expect(moneyAgainst(after, endDayChange(after, 'a', endDay))).toStrictEqual([]);
+    for (const way of [0, 60]) {
+      const after = afterChange(input, change, way);
+      expect(moneyAgainst(after, endDayChange(after, 'a', endDay))).toStrictEqual([]);
+    }
   }
   const ahead = fc.integer({ min: 0, max: 35 });
 

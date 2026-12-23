@@ -14,6 +14,8 @@ import { iso, PLATFORMS } from './spend-items.ts';
 
 let isOld = false;
 let isTurned = false;
+/** The minutes on the way that the watchdog counts for a pause. */
+let way = 60;
 
 /** What `funds.ts` answers, noted when it is not `usual`; the old sum always takes `usual`. */
 const noted =
@@ -35,10 +37,17 @@ vi.doMock('../src/funds.ts', async (original) => {
     beginsOverADayAfter: noted(funds.beginsOverADayAfter, false),
   };
 });
+vi.doMock('../src/spend.ts', async (original) => ({
+  ...(await original<typeof import('../src/spend.ts')>()),
+  get WAY_MINUTES() {
+    return way;
+  },
+}));
 const { guardChanges, openLedger, weigh } = await import('../src/guard.ts');
 const { watchSpend } = await import('../src/watch.ts');
 const { worstCase } = await import('../src/funds.ts');
 vi.doUnmock('../src/funds.ts');
+vi.doUnmock('../src/spend.ts');
 
 export { openLedger, weigh, worstCase };
 
@@ -54,6 +63,17 @@ const asked =
     }
   };
 
+const withoutWay =
+  <Input, Answer>(ask: (input: Input) => Answer) =>
+  (input: Input): Answer => {
+    way = 0;
+    try {
+      return ask(input);
+    } finally {
+      way = 60;
+    }
+  };
+
 /** The guard and the watchdog as they are. */
 export const now = {
   guardChanges: asked(guardChanges, false),
@@ -64,6 +84,11 @@ export const old = {
   guardChanges: asked(guardChanges, true),
   watchSpend: asked(watchSpend, true),
 };
+/**
+ * That old watchdog with 0 minutes on the way for a pause (Q41.123): the 60 minutes cover clocks 25 hours apart,
+ * so with them no month end is found that needs the days to its end.
+ */
+export const watchBefore = withoutWay(old.watchSpend);
 
 // ---------- generated inputs ----------
 
@@ -135,14 +160,22 @@ function accountAt(id: string, timeZone: string, at: number): fc.Arbitrary<Guard
 
 type SpendInput = Omit<GuardInput, 'changes' | 'approved'>;
 
-/** One change of an item, applied. */
-export function applied<Input extends SpendInput>(input: Input, change: Change): Input {
+/** One change of an item, applied, in both looks of Q41.119: at the platform at once and after 60 minutes. */
+export const applied = <Input extends SpendInput>(input: Input, change: Change): Input[] =>
+  [0, 60].map((minutes) => appliedAfter(input, change, minutes));
+
+function appliedAfter<Input extends SpendInput>(
+  input: Input,
+  change: Change,
+  minutes: number,
+): Input {
   const { action, accountId } = change;
   if (!('objectId' in action)) return input;
   const accounts = input.accounts.map((account) => {
     if (account.id !== accountId) return account;
     const { platform, timeZone } = account;
-    const at = { sentAt: input.now, confirmedAt: input.now, platform, timeZone };
+    const confirmedAt = iso(Date.parse(input.now) + minutes * MINUTE);
+    const at = { sentAt: input.now, confirmedAt, platform, timeZone };
     const items = account.items.map((one: GuardItem) =>
       one.id === action.objectId ? itemAfter(one, action, at) : one,
     );
@@ -162,15 +195,18 @@ let latest: { accounts: GuardInput['accounts']; action: Change['action']; costs:
  */
 export function costsWith(input: SpendInput, change: Change): Figures {
   if (latest?.accounts === input.accounts && latest.action === change.action) return latest.costs;
-  const [before, after] = [input, applied(input, change)].map((one) => judgedCosts(one, worstCase));
-  const costs: Figures = Object.fromEntries(
-    Object.entries(before ?? {}).map(([id, was]) => {
-      const is = after?.[id];
-      if (!was || !is) return [id, null];
-      const minor = Math.max(was.minor, is.minor);
-      return [id, { minor, nextMinor: Math.max(was.nextMinor, is.nextMinor) }];
-    }),
-  );
+  const costs = [input, ...applied(input, change)]
+    .map((one): Figures => judgedCosts(one, worstCase))
+    .reduce((before, after) =>
+      Object.fromEntries(
+        Object.entries(before).map(([id, was]) => {
+          const is = after[id];
+          if (!was || !is) return [id, null];
+          const minor = Math.max(was.minor, is.minor);
+          return [id, { minor, nextMinor: Math.max(was.nextMinor, is.nextMinor) }];
+        }),
+      ),
+    );
   latest = { accounts: input.accounts, action: change.action, costs };
   return costs;
 }
@@ -254,20 +290,22 @@ export function monthEndInput(
 /**
  * A story told with both sums. Up to the first answer that `isSame` tells apart it is one story, so till then
  * the old sum is asked for the same input, and only where the new one came to a point at which the old one
- * goes another way: else both run the same code on the same data.
+ * goes another way: else both run the same code on the same data. `isOther`: the old one can answer otherwise
+ * at every point.
  */
 export function toldTwice<Input, Answer, Told>(
   now: (input: Input) => Answer,
   old: (input: Input) => Answer,
   isSame: (a: Answer, b: Answer) => boolean,
   tell: (ask: (input: Input) => Answer) => Told,
+  isOther = false,
 ): { now: Told; old: Told } {
   const before: Answer[] = [];
   let isOne = true;
   const told = tell((input) => {
     const answer = now(input);
     if (isOne) {
-      const was = isTurned ? old(input) : answer;
+      const was = isTurned || isOther ? old(input) : answer;
       before.push(was);
       isOne = isSame(was, answer);
     }

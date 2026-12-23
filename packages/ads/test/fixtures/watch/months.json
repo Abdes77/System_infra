@@ -1,7 +1,7 @@
 [
   {
     "name": "Kiritimati leaves January, one over",
-    "why": "09:20 UTC is 23:20 on the 31st in Kiritimati and 22:20 on the 30th in Pago Pago. In 15 and 30 minutes, at 10:05, it is February in Kiritimati, and the clocks are 25 hours apart: for the total Pago Pago counts up to the last day of January (Q41.123). Known 36,000 + 22,000 = 58,000; the 30th 2,000 - 2,000, the 31st 2,000: 60,000. Over 59,999: pause; what the account itself could spend by then stays 0. In Kiritimati nothing runs: near.",
+    "why": "09:20 UTC is 23:20 on the 31st in Kiritimati and 22:20 on the 30th in Pago Pago. In 15 + 60 + 30 minutes, at 11:05, it is February in Kiritimati, and the clocks are 25 hours apart: for the total Pago Pago counts up to the last day of January (Q41.123); by then its own 31st has begun too. Known 36,000 + 22,000 = 58,000; the 30th 2,000 - 2,000, the 31st 2,000: 60,000. Over 59,999: pause; the account itself could spend the 2,000 by then. In Kiritimati nothing runs: near.",
     "tags": ["two-months-far", "total", "month-end"],
     "input": {
       "now": "2027-01-31T09:20:00Z",
@@ -179,14 +179,14 @@
         "verdict": "pause",
         "cause": "total",
         "knownMinor": 22000,
-        "couldComeMinor": 0,
+        "couldComeMinor": 2000,
         "nextCheckMinutes": 15
       }
     ]
   },
   {
     "name": "Kiritimati leaves January, it fits exactly",
-    "why": "09:20 UTC is 23:20 on the 31st in Kiritimati and 22:20 on the 30th in Pago Pago. In 15 and 30 minutes, at 10:05, it is February in Kiritimati, and the clocks are 25 hours apart: for the total Pago Pago counts up to the last day of January (Q41.123). Known 36,000 + 22,000 = 58,000; the 30th 2,000 - 2,000, the 31st 2,000: 60,000. Equal to the total of 60,000; near, because 58,000 is over 80 % of it.",
+    "why": "09:20 UTC is 23:20 on the 31st in Kiritimati and 22:20 on the 30th in Pago Pago. In 15 + 60 + 30 minutes, at 11:05, it is February in Kiritimati, and the clocks are 25 hours apart: for the total Pago Pago counts up to the last day of January (Q41.123); by then its own 31st has begun too. Known 36,000 + 22,000 = 58,000; the 30th 2,000 - 2,000, the 31st 2,000: 60,000. Equal to the total of 60,000; near, because 58,000 is over 80 % of it.",
     "tags": ["two-months-far", "near", "month-end"],
     "input": {
       "now": "2027-01-31T09:20:00Z",
@@ -364,14 +364,14 @@
         "verdict": "near",
         "cause": null,
         "knownMinor": 22000,
-        "couldComeMinor": 0,
+        "couldComeMinor": 2000,
         "nextCheckMinutes": 15
       }
     ]
   },
   {
     "name": "Ten minutes before Kiritimati is looked at with February",
-    "why": "09:10 UTC and 45 minutes is 09:55: the midnight of Kiritimati, 10:00 UTC, is not touched, so the 31st of Pago Pago does not count yet. 58,000 + 0 is within 59,999; near, because it is over 80 %. The next look is in time.",
+    "why": "09:10 UTC and 15 + 60 + 30 minutes is 10:55: the midnight of Kiritimati, 10:00 UTC, is touched, so for the total the 31st of Pago Pago counts, where it is still the 30th then: 58,000 + 2,000 = 60,000 is over 59,999: pause (Q41.123). In Kiritimati nothing runs: near.",
     "tags": ["two-months-far", "near"],
     "input": {
       "now": "2027-01-31T09:10:00Z",
@@ -546,8 +546,8 @@
       },
       {
         "accountId": "pag",
-        "verdict": "near",
-        "cause": null,
+        "verdict": "pause",
+        "cause": "total",
         "knownMinor": 22000,
         "couldComeMinor": 0,
         "nextCheckMinutes": 15

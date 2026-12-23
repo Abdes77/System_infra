@@ -5,7 +5,7 @@
 // `weigh` says what one more change does to that, `judge` goes through the rules, and `count` adds the
 // change when it is allowed. `spend.ts` works out what an item costs, `item.ts` what it is after a change
 // and `funds.ts` the sums; there is no second formula here.
-import { addDays, dayStart, isDay } from './calendar.ts';
+import { addDays, dayStart, isDay, localDayAt } from './calendar.ts';
 import { CAPABILITIES } from './capabilities.ts';
 import type { Change, ChangeAction } from './change.ts';
 import { convertUp } from './convert.ts';
@@ -37,6 +37,7 @@ import {
   readItem,
   roundUp,
   type SpendRange,
+  WAY_MINUTES,
 } from './spend.ts';
 
 const MINUTE_MS = 60_000;
@@ -171,8 +172,9 @@ const RANGES: readonly JudgedRange[] = ['this', 'next', 'nextAsItIs', 'end'];
 const NO_RANGES: ItemFigures['ranges'] = { this: null, next: null, nextAsItIs: null, end: null };
 const MALFORMED = itemFigures(NO_RANGES, ['malformed']);
 /**
- * The most looks one item may have. A list with one change of each kind makes less than 20; one that makes
- * more is not worked out, and counts as data that cannot be computed: nothing is raised on it.
+ * The most looks one item may have. A list with one change of each kind makes less than 20, and less than 50 when
+ * each of them may work today or tomorrow; one that makes more than this is not worked out, and counts as data that
+ * cannot be computed: nothing is raised on it.
  */
 const MAX_VARIANTS = 256;
 const NOTHING: ItemCost = { settled: 0n, open: 0n };
@@ -547,6 +549,29 @@ function isSameLook(a: Look, b: Look): boolean {
   );
 }
 
+/**
+ * What an item may look like after a change that is sent now (Q41.119): the platform has it at once, or only
+ * after the longest time on the way. One look when both work on the same day, because then they cost the same.
+ */
+export function looksAfter(
+  item: GuardItem,
+  action: ChangeAction,
+  {
+    now,
+    platform,
+    timeZone,
+  }: Pick<GuardInput, 'now'> & Pick<GuardAccount, 'platform' | 'timeZone'>,
+): GuardItem[] {
+  const after = (confirmedAt: string) =>
+    itemAfter(item, action, { sentAt: now, confirmedAt, platform, timeZone });
+  const atOnce = after(now);
+  const arrives = Date.parse(now) + WAY_MINUTES * MINUTE_MS;
+  const effect = CAPABILITIES[platform].spend.effectMinutes * MINUTE_MS;
+  const isSameDay =
+    localDayAt(Date.parse(now) + effect, timeZone) === localDayAt(arrives + effect, timeZone);
+  return isSameDay ? [atOnce] : [atOnce, after(new Date(arrives).toISOString())];
+}
+
 /** What an item may look like now, and that after the change; equal looks once. */
 function withApplied(
   { input: { now, inFlight } }: Ledger,
@@ -554,7 +579,7 @@ function withApplied(
   item: GuardItem,
   action: ChangeAction,
 ): readonly Look[] {
-  const at = { sentAt: now, confirmedAt: now, platform, timeZone };
+  const at = { now, platform, timeZone };
   // a start in flight may have worked before the change: then the old budget is in force on its day
   const mayRun = inFlight.map(named).some((change) => {
     const { action: sent } = change;
@@ -576,8 +601,8 @@ function withApplied(
     if (!all.some((one) => isSameLook(one, look))) all.push(look);
   };
   for (const { item: look } of before) {
-    add(itemAfter(look, action, at));
-    if (mayRun) add(itemAfter({ ...look, status: 'active' }, action, at));
+    looksAfter(look, action, at).forEach(add);
+    if (mayRun) looksAfter({ ...look, status: 'active' }, action, at).forEach(add);
   }
   return all;
 }
@@ -657,10 +682,10 @@ function raises(
   const [item] = target.items;
   if (book === undefined || step === null || item === undefined) return false;
   const { platform, timeZone } = book.account;
-  const after = itemAfter(item, action, { sentAt: now, confirmedAt: now, platform, timeZone });
+  const after = looksAfter(item, action, { now, platform, timeZone });
   const before = book.alone.get(step.id) ?? figuresOf(book, step.id, [item], []);
   book.alone.set(step.id, before);
-  return costsMore(before, figuresOf(book, step.id, [after], []));
+  return costsMore(before, figuresOf(book, step.id, after, []));
 }
 
 /** What a change does with everything in flight and every change counted so far. */

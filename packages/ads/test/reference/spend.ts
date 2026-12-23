@@ -419,7 +419,8 @@ function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[
   let open = [account.from, firstOf(today)].sort()[0] as string;
   while (isSettled(open)) open = dayAfter(open);
   const settled = (day: string): boolean => day < open;
-  const worksOn = localDay(now + effectMinutes * MINUTE, account.timeZone);
+  // up to 60 minutes on its way to the platform, and then until it works
+  const worksOn = localDay(now + (60 + effectMinutes) * MINUTE, account.timeZone);
   const total = { this: 0n, next: 0n, end: 0n };
   for (const item of items) {
     const named = inFlight.filter((a) => {

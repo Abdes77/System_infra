@@ -73,7 +73,8 @@ function figures(input: SpendInput, costs: Costs, accountId: string): WorstCase 
 const startsAnew = ({ action, platform }: Change): boolean =>
   action.kind === 'set_budget' || (action.kind === 'set_end_day' && platform === 'google');
 
-function withChange(input: SpendInput, change: Change): SpendInput {
+/** With the change applied, at the platform `way` minutes after it was judged. */
+function withChange(input: SpendInput, change: Change, way: number): SpendInput {
   const { action, accountId } = change;
   const sent = { ...input, inFlight: [...input.inFlight, change] };
   if (action.kind === 'create_campaign') return sent;
@@ -94,7 +95,7 @@ function withChange(input: SpendInput, change: Change): SpendInput {
     item.id === action.objectId
       ? referenceItemAfter(item, action, {
           sentAt: input.now,
-          confirmedAt: input.now,
+          confirmedAt: new Date(Date.parse(input.now) + way * 60_000).toISOString(),
           platform: account.platform,
           timeZone: account.timeZone,
         })
@@ -167,10 +168,10 @@ describe('the cases of the guard', () => {
   it.each(alone.map((o) => [`${o.name}, change ${o.at + 1}`, o] as const))(
     '%s: the figures are the reference',
     (_name, { input, change, verdict }) => {
-      const costs = higher(
-        judgedCosts(input, referenceWorstCase),
-        judgedCosts(withChange(input, change), referenceWorstCase),
-      );
+      // both looks of Q41.119: the platform has it at once, or after 60 minutes
+      const costs = [0, 60]
+        .map((way) => judgedCosts(withChange(input, change, way), referenceWorstCase))
+        .reduce(higher, judgedCosts(input, referenceWorstCase));
       expect(verdict?.worstCase).toStrictEqual(figures(input, costs, change.accountId));
     },
   );

@@ -108,12 +108,12 @@ describe('a day that comes twice', () => {
         spend: [],
         items: account.items.map((item) => ({ ...item, endDay: '2010-11-20', days: [] })),
       }));
-      // over the total of 1, so what can come in 15 minutes and the 30 of a pause
+      // over the total of 1, so what can come in 15 minutes, 60 of a pause on its way and the 30 until it works
       const total = { ...input.total, limitMinor: 1 };
       return watchSpend({ ...input, now, accounts, total }).map((v) => v.couldComeMinor);
     };
-    expect(at('2010-11-07T01:44:59Z')).toEqual([2000]);
-    expect(at('2010-11-07T01:45:00Z')).toEqual([4000]);
+    expect(at('2010-11-07T00:44:59Z')).toEqual([2000]);
+    expect(at('2010-11-07T00:45:00Z')).toEqual([4000]);
     // 02:45 UTC is 23:15 on the 6th once more
     expect(at('2010-11-07T02:00:00Z')).toEqual([4000]);
   });

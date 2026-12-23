@@ -12,6 +12,7 @@ import {
   type GuardItem,
   type GuardReason,
   type Ledger,
+  looksAfter,
   openLedger,
   raisingReasons,
   sumsOf,
@@ -154,8 +155,9 @@ function greedySpend(
  * whole number from 1 to 28. Where a moved end day starts nothing anew it is `largestDaily`.
  *
  * That holds for a campaign alone in its account whose budget is not changed in that month, and for a move early
- * enough on a day to work on the same day. The total and the funds are not looked at. It knows no other account:
- * a start or a move in the hours in which the tenant's accounts are in two months is held by the guard.
+ * enough on a day to work on the same day, 60 minutes on its way counted. The total and the funds are not looked
+ * at. It knows no other account: a start or a move in the hours in which the tenant's accounts are in two months
+ * is held by the guard.
  */
 export function largestMovableDaily(input: {
   platform: AdsPlatform;
@@ -246,7 +248,8 @@ const changeOf = ({ id, platform }: GuardAccount, action: ChangeAction): Change 
  * so for it alone the whole week or month counts (Q41.111, 4d and 5d), and the next higher budget can cost less.
  * That is known of `itemAfter`: `previousMaxMinor` less the budget goes down, or is never below 0, as the budget
  * goes up; so the budgets for which it is over 0, 0, and below 0 are three parts, and inside each a higher budget
- * never costs less. A start in flight gives a second look of the item, and with it more cuts.
+ * never costs less. A start in flight gives a second look of the item, and a change that may work only tomorrow
+ * another one (Q41.119), and with each of them there are more cuts.
  *
  * The budget the item has is a part of its own: sent again it counts the whole week or month and a day more
  * (Q41.112), which can be dearer than the next higher one. `itemAfter` answers it by another rule, so the parts
@@ -264,19 +267,25 @@ function partsOf(
     if (account === undefined || item.id !== objectId) continue;
     const { platform, timeZone } = account;
     for (const status of [item.status, 'active'] as const) {
-      const over = (toMinor: number): number => {
+      const oversOf = (toMinor: number): number[] => {
         const action = { kind: 'set_budget', objectId, fromMinor: 0, toMinor } as const;
-        const at = { sentAt: now, confirmedAt: now, platform, timeZone };
-        const { since } = itemAfter({ ...item, status, edits: [] }, action, at);
-        return (since?.previousMaxMinor ?? 0) - toMinor;
+        const looks = looksAfter({ ...item, status, edits: [] }, action, {
+          now,
+          platform,
+          timeZone,
+        });
+        return looks.map(({ since }) => (since?.previousMaxMinor ?? 0) - toMinor);
       };
       const present = item.dailyMinor ?? -1;
       for (const [low, end] of [
         [0, Math.min(present - 1, high)],
         [present + 1, high],
       ] as const) {
-        starts.add((largest(low, end, (minor) => over(minor) > 0) ?? low - 1) + 1);
-        starts.add((largest(low, end, (minor) => over(minor) >= 0) ?? low - 1) + 1);
+        for (const n of oversOf(0).keys()) {
+          const over = (minor: number) => oversOf(minor)[n] as number;
+          starts.add((largest(low, end, (minor) => over(minor) > 0) ?? low - 1) + 1);
+          starts.add((largest(low, end, (minor) => over(minor) >= 0) ?? low - 1) + 1);
+        }
       }
       starts.add(Math.max(present, 0));
       starts.add(present + 1);
@@ -285,23 +294,34 @@ function partsOf(
   return [...starts].filter((start) => start <= high).sort((a, b) => b - a);
 }
 
-/** The state once the platform has confirmed the budget; of a campaign that is only being made, sent. */
-function withBudget(input: GuardInput, change: Change, toMinor: number, canRead: boolean) {
+/**
+ * The states there can be once the platform has confirmed the budget, one for each look of the item (Q41.119); of
+ * a campaign that is only being made, the state with the budget sent.
+ */
+function withBudget(
+  input: GuardInput,
+  change: Change,
+  toMinor: number,
+  canRead: boolean,
+): GuardInput[] {
   const { accountId, platform, action } = change;
   const { objectId } = action as Extract<ChangeAction, { kind: 'set_budget' }>;
   const account = input.accounts.find(({ id }) => id === accountId) as GuardAccount;
   if (!account.items.some(({ id }) => id === objectId)) {
-    return { ...input, inFlight: [...input.inFlight, change] };
+    return [{ ...input, inFlight: [...input.inFlight, change] }];
   }
   const { timeZone } = account;
-  const at = { sentAt: input.now, confirmedAt: input.now, platform, timeZone };
-  const items = account.items.map((item) => {
-    if (item.id !== objectId) return item;
-    // `itemAfter` throws for a zone or an instant that is none
-    return canRead ? itemAfter(item, action, at) : { ...item, dailyMinor: toMinor };
+  // as in every account that can be read, one item has the id
+  const item = account.items.find(({ id }) => id === objectId) as GuardItem;
+  // `itemAfter` throws for a zone or an instant that is none
+  const looks = canRead
+    ? looksAfter(item, action, { now: input.now, platform, timeZone })
+    : [{ ...item, dailyMinor: toMinor }];
+  return looks.map((look) => {
+    const items = account.items.map((one) => (one.id === objectId ? look : one));
+    const accounts = input.accounts.map((one) => (one === account ? { ...account, items } : one));
+    return { ...input, accounts };
   });
-  const accounts = input.accounts.map((one) => (one === account ? { ...account, items } : one));
-  return { ...input, accounts };
 }
 
 /**
@@ -312,7 +332,7 @@ function withBudget(input: GuardInput, change: Change, toMinor: number, canRead:
  * Without `endDay` the end day of a campaign at Google with this budget cannot be moved in the same month. With
  * it, both changes fit when they are made on one day: first the budget, and once that is confirmed the end day.
  * The answer with `endDay` can be lower than the largest, never higher, where the move raises nothing with a higher
- * budget only: seldom, for an item with a lifetime budget too, or at Google in the last minutes of a day.
+ * budget only: seldom, for an item with a lifetime budget too, or at Google in the last 90 minutes of a day.
  *
  * While the tenant's accounts are in two months, the total of an account that is still in the older one is not
  * known, and the answer is the largest budget that raises nothing: often lower than the present one, and 0 at
@@ -351,9 +371,10 @@ export function largestBudget(
     const change = budgetOf(toMinor);
     if (!fitsMoney(ledger, change)) return false;
     if (endDay === undefined) return true;
-    const after = openLedger(withBudget(whole, change, toMinor, canRead));
     const move = { kind: 'set_end_day', objectId, fromDay: null, toDay: endDay } as const;
-    return fitsMoney(after, changeOf(account, move));
+    return withBudget(whole, change, toMinor, canRead).every((after) =>
+      fitsMoney(openLedger(after), changeOf(account, move)),
+    );
   };
   // The end day it has, sent again, brings an amount rounded up to a whole one, and that counts twice in the cost
   // (`previousMaxMinor`, Q41.112): of two budgets next to each other the higher one can cost a unit less. Among
@@ -401,11 +422,11 @@ function endingOn(now: string, { account, running }: Payer, item: GuardItem, day
     fromDay: item.endDay,
     toDay: day,
   } as const;
-  const at = { sentAt: now, confirmedAt: now, platform, timeZone };
-  // a start in flight may have worked before the move, or not, as the guard counts it
+  // a start in flight may have worked before the move, or not, and the move may work only tomorrow, as the guard
+  // counts it
   const looks: GuardItem[] =
     item.status === 'active' ? [item] : [item, { ...item, status: 'active' }];
-  return looks.map((look) => itemAfter(look, move, at));
+  return looks.flatMap((look) => looksAfter(look, move, { now, platform, timeZone }));
 }
 
 /** The changes in flight, with the campaigns among them that may run ending on `day`. */
@@ -436,11 +457,14 @@ function costUntil({ now, inFlight }: StateInput, payer: Payer, day: string): Ac
   const cost = costWith(usual);
   if (cost.figures === null) return cost;
   let { untilEndMinor } = cost.figures;
-  for (const [n, [, other]] of looks.entries()) {
-    if (other === undefined) continue;
-    const { figures } = costWith(usual.with(n, other));
-    if (figures === null) return { figures, missing: ['malformed'] };
-    untilEndMinor += Math.max(0, figures.untilEndMinor - cost.figures.untilEndMinor);
+  for (const [n, [, ...others]] of looks.entries()) {
+    let more = 0;
+    for (const other of others) {
+      const { figures } = costWith(usual.with(n, other));
+      if (figures === null) return { figures, missing: ['malformed'] };
+      more = Math.max(more, figures.untilEndMinor - cost.figures.untilEndMinor);
+    }
+    untilEndMinor += more;
   }
   return { figures: { ...cost.figures, untilEndMinor }, missing: [] };
 }
@@ -457,7 +481,9 @@ function costUntil({ now, inFlight }: StateInput, payer: Payer, day: string): Ac
  * than the funds as they are. It judges one move after another, so it can refuse one campaign a later end day while
  * another still ends after the day given: first the moves to an earlier day, then, once they are confirmed, the
  * others. A campaign that ends on the day given already needs no move, and at Google a move to the same day can
- * cost more than was counted. Funds have no month, so it is no matter that accounts may be in two of them.
+ * cost more than was counted. On the other platforms it is not counted that a move to today may work only tomorrow:
+ * nobody is given a later day by that, and the guard judges the move. Funds have no month, so it is no matter that
+ * accounts may be in two of them.
  */
 export function fundedUntil(input: Omit<GuardInput, 'changes' | 'approved'>): string | null {
   const { accounts, funds } = input;

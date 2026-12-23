@@ -1,0 +1,3686 @@
+[
+  {
+    "name": "On the way, Google: a raise that can work tomorrow is over the limit",
+    "why": "2,000 a day read to the 3rd, the 4th 2,000. 22:30 + 60 + 30 minutes is the 6th (Q41.119, the later look): the 5th 2 x 5,000, `previousMaxMinor` 1,000 + 5,000 / 2 = 3,500, from the 6th 2 x 5,000 + 26 x 5,000 (5c): 6,000 + 2,000 + 10,000 + 140,000 = 158,000, over 155,000. Next month 30.4 x 5,000. Funds: 158,000 + 9 days of 10,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-05T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 155000,
+          "figuresReadAt": "2027-01-05T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 2000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-09",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "28dd9082c682778cd5f473c115d7b40e48272c2adb846776dadb21ee8b6b0cd3",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 5000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-05"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "28dd9082c682778cd5f473c115d7b40e48272c2adb846776dadb21ee8b6b0cd3",
+        "verdict": "refused",
+        "reasons": ["month_cap"],
+        "worstCase": {
+          "accountMinor": 158000,
+          "accountNextMinor": 152000,
+          "totalMinor": 158000,
+          "totalNextMinor": 152000,
+          "fundsNeededMinor": 248000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: the same raise a minute earlier fits",
+    "why": "22:29 + 90 minutes is still the 5th, so both looks (Q41.119) are one: 6,000 + 2,000 and from the 5th 2 x 5,000 + 27 x 5,000 (5c) = 153,000, within 155,000. Next month 30.4 x 5,000. Funds: 153,000 + 9 days of 10,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-05T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 155000,
+          "figuresReadAt": "2027-01-05T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 2000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-09",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "28dd9082c682778cd5f473c115d7b40e48272c2adb846776dadb21ee8b6b0cd3",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 5000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-05"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "28dd9082c682778cd5f473c115d7b40e48272c2adb846776dadb21ee8b6b0cd3",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 153000,
+          "accountNextMinor": 152000,
+          "totalMinor": 153000,
+          "totalNextMinor": 152000,
+          "fundsNeededMinor": 243000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: a raise that can work on 1 February",
+    "why": "22:30 + 90 minutes is 1 February (Q41.119): `previousMaxMinor` = 1,000 + 2,000 x 2.4 / 2 = 3,400, so February 2 x 3,400 + 28 x 2,000 = 62,800 (5c). January 2,000 + 4,000. Funds: 6,000 + 10 days of 4,000 = 46,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 6000,
+          "accountNextMinor": 62800,
+          "totalMinor": 6000,
+          "totalNextMinor": 62800,
+          "fundsNeededMinor": 46000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: a raise that works on 31 January",
+    "why": "22:29 + 90 minutes is 31 January, one look (Q41.119): February 30.4 x 2,000 = 60,800. January 2,000 + 4,000. Funds: 6,000 + 10 days of 4,000 = 46,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 6000,
+          "accountNextMinor": 60800,
+          "totalMinor": 6000,
+          "totalNextMinor": 60800,
+          "fundsNeededMinor": 46000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: a small cut that can work tomorrow",
+    "why": "2,000 a day read to the 8th. 22:30 + 90 minutes is the 11th (Q41.119): `previousMaxMinor` = 1,000 + 950 / 2 = 1,475; 16,000 + 2,000 + 2,000 + 2 x 1,475 + 21 x 950 = 42,900. As it is 30,400, so it is raising. Next month 30,400 without the cut. Funds: 42,900 + 10 days of 1,900 = 61,900.",
+    "tags": ["raise-budget-cost", "on-the-way"],
+    "input": {
+      "now": "2027-01-10T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-10T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-04",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-05",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-06",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-07",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-08",
+              "minor": 2000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b4596d20eff0eac4303e86be7e40aa5bd70b7249c9b3a11fe120d32478b76a86",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 950
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-10"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b4596d20eff0eac4303e86be7e40aa5bd70b7249c9b3a11fe120d32478b76a86",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 42900,
+          "accountNextMinor": 30400,
+          "totalMinor": 42900,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 61900
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: the same small cut a minute earlier",
+    "why": "2,000 a day read to the 8th. 22:29 + 90 minutes is the 10th (Q41.119): 16,000 + 2,000 + 2 x 1,000 + 22 x 950 = 40,900 (5c). Next month 30,400 without the cut. Funds: 40,900 + 10 days of 1,900 = 59,900.",
+    "tags": ["raise-budget-cost", "on-the-way"],
+    "input": {
+      "now": "2027-01-10T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-10T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-04",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-05",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-06",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-07",
+              "minor": 2000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-08",
+              "minor": 2000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b4596d20eff0eac4303e86be7e40aa5bd70b7249c9b3a11fe120d32478b76a86",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 950
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-10"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b4596d20eff0eac4303e86be7e40aa5bd70b7249c9b3a11fe120d32478b76a86",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 40900,
+          "accountNextMinor": 30400,
+          "totalMinor": 40900,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 59900
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: a cut becomes raising when it can work tomorrow",
+    "why": "1,000 a day read to the 8th; as it is January costs 30,400. 22:30 + 90 minutes is the 11th: `previousMaxMinor` = 1,000 + 800 / 2 = 1,400; 8,000 + 2,000 + 2,000 + 2 x 1,400 + 21 x 800 = 31,600, more than before, so it is raising (Q41.120, both looks) and over 31,000. Funds without the cut: 30,400 + 10 days of 2,000 = 50,400.",
+    "tags": ["raise-budget-cost", "on-the-way"],
+    "input": {
+      "now": "2027-01-10T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 31000,
+          "figuresReadAt": "2027-01-10T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-04",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-05",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-06",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-07",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-08",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "3db7048f8f30279ab0578a30aed162fd04cd2389f97a938bffa0792bb6cddc7b",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 800
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-10"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "3db7048f8f30279ab0578a30aed162fd04cd2389f97a938bffa0792bb6cddc7b",
+        "verdict": "refused",
+        "reasons": ["month_cap"],
+        "worstCase": {
+          "accountMinor": 31600,
+          "accountNextMinor": 30400,
+          "totalMinor": 31600,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: the same cut a minute earlier raises nothing",
+    "why": "1,000 a day read to the 8th; as it is January costs 30,400. 22:29 + 90 minutes is the 10th: 8,000 + 2,000 + 2 x 1,000 + 22 x 800 = 29,600, less than before (Q41.120), so it is allowed and 30,400 counts. Funds without the cut: 30,400 + 10 days of 2,000 = 50,400.",
+    "tags": ["raise-budget-cost", "on-the-way"],
+    "input": {
+      "now": "2027-01-10T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 31000,
+          "figuresReadAt": "2027-01-10T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-04",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-05",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-06",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-07",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-08",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "3db7048f8f30279ab0578a30aed162fd04cd2389f97a938bffa0792bb6cddc7b",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 800
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-10"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "3db7048f8f30279ab0578a30aed162fd04cd2389f97a938bffa0792bb6cddc7b",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 30400,
+          "accountNextMinor": 30400,
+          "totalMinor": 30400,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 50400
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Microsoft: a raise that can work on 1 February",
+    "why": "22:00 + 60 + 60 minutes is 1 February (Q41.119): February 2 x 2,000 + 28 x 2,000 = 60,000 (5c). January 2,000 + 4,000. Funds: 6,000 + 10 days of 4,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "microsoft",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 6000,
+          "accountNextMinor": 60000,
+          "totalMinor": 6000,
+          "totalNextMinor": 60000,
+          "fundsNeededMinor": 46000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Microsoft: a raise that works on 31 January",
+    "why": "21:59 + 120 minutes is 31 January (Q41.119): February 28 x 2,000 = 56,000. January 2,000 + 4,000. Funds: 6,000 + 10 days of 4,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T21:59:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T21:59:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "microsoft",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 6000,
+          "accountNextMinor": 56000,
+          "totalMinor": 6000,
+          "totalNextMinor": 56000,
+          "fundsNeededMinor": 46000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Amazon: a raise that can work on 1 February",
+    "why": "22:00 + 120 minutes is 1 February (Q41.119), and in a month with a change only the day counts (5e): 28 x 4,000 = 112,000. January 3 x 2,000 + 4,000. Funds: 10,000 + 10 days of 4,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "amazon",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "amazon",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 10000,
+          "accountNextMinor": 112000,
+          "totalMinor": 10000,
+          "totalNextMinor": 112000,
+          "fundsNeededMinor": 50000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Amazon: a raise that works on 31 January",
+    "why": "21:59 + 120 minutes is 31 January (Q41.119): February 28 x 2,000 = 56,000. January 3 x 2,000 + 4,000. Funds: 10,000 + 10 days of 4,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T21:59:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "amazon",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T21:59:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "amazon",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 10000,
+          "accountNextMinor": 56000,
+          "totalMinor": 10000,
+          "totalNextMinor": 56000,
+          "fundsNeededMinor": 50000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Meta: a raise that can work in the next week",
+    "why": "Since Sunday the 10th. Saturday 22:30 + 90 minutes is Sunday (Q41.119): the 14th to the 16th 1,750 + 1,750 + 3,500 = 7,000; the week of the 17th 1.75 x 2,000 + 7.25 x 2,000 = 18,000 (4c); the next 14,500; the 31st 3,500: 43,000. February 4 x 14,500 + 3,500. Funds: 7,000 + 18,000 + 2 x 14,500 + 4 x 3,500 = 68,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-16T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-16T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "08ee68e90ebc71ec9a8d00a122e8704b6ce910b8ed75238fdb0a54d99d65511d",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "08ee68e90ebc71ec9a8d00a122e8704b6ce910b8ed75238fdb0a54d99d65511d",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 43000,
+          "accountNextMinor": 61500,
+          "totalMinor": 43000,
+          "totalNextMinor": 61500,
+          "fundsNeededMinor": 68000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Meta: a raise that works on Saturday",
+    "why": "Since Sunday the 10th. Saturday 22:29 + 90 minutes is Saturday (Q41.119): 7,000 + 14,500 + 14,500 + 3,500 = 39,500. February 4 x 14,500 + 3,500. Funds: 7,000 + 3 x 14,500 + 4 x 3,500 = 64,500.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-16T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-16T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "08ee68e90ebc71ec9a8d00a122e8704b6ce910b8ed75238fdb0a54d99d65511d",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "08ee68e90ebc71ec9a8d00a122e8704b6ce910b8ed75238fdb0a54d99d65511d",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 39500,
+          "accountNextMinor": 61500,
+          "totalMinor": 39500,
+          "totalNextMinor": 61500,
+          "fundsNeededMinor": 64500
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, TikTok: a raise that can work in the next week",
+    "why": "Since Sunday the 17th. Saturday 22:00 + 120 minutes is Sunday (Q41.119): the 21st to the 23rd 1,250 + 1,250 + 2,500 = 5,000; in the week of a change only the day counts (4e): 7 x 2,500; the 31st 2,500: 25,000. February 4 x 14,000 + 2,500. Funds: 5,000 + 17,500 + 14,000 + 4 x 2,500 = 46,500. Refused because 2,000 is under the smallest budget of TikTok.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-23T22:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-23T22:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "2f1e5c4f6764045baad7d98bd789618d615cbd54fb64c956eb708820b50f2978",
+          "accountId": "acc",
+          "platform": "tiktok",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-23"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "2f1e5c4f6764045baad7d98bd789618d615cbd54fb64c956eb708820b50f2978",
+        "verdict": "refused",
+        "reasons": ["below_minimum"],
+        "worstCase": {
+          "accountMinor": 25000,
+          "accountNextMinor": 58500,
+          "totalMinor": 25000,
+          "totalNextMinor": 58500,
+          "fundsNeededMinor": 46500
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, TikTok: a raise that works on Saturday",
+    "why": "Since Sunday the 17th. Saturday 21:59 + 120 minutes is Saturday (Q41.119): 5,000 + 7 x 2,000 + 2,500 = 21,500. February 4 x 14,000 + 2,500. Funds: 5,000 + 2 x 14,000 + 4 x 2,500 = 43,000. Refused because 2,000 is under the smallest budget of TikTok.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-23T21:59:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "tiktok",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-23T21:59:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "2f1e5c4f6764045baad7d98bd789618d615cbd54fb64c956eb708820b50f2978",
+          "accountId": "acc",
+          "platform": "tiktok",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-23"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "2f1e5c4f6764045baad7d98bd789618d615cbd54fb64c956eb708820b50f2978",
+        "verdict": "refused",
+        "reasons": ["below_minimum"],
+        "worstCase": {
+          "accountMinor": 21500,
+          "accountNextMinor": 58500,
+          "totalMinor": 21500,
+          "totalNextMinor": 58500,
+          "fundsNeededMinor": 43000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, LinkedIn: a raise that can work in the next week",
+    "why": "Without an end day, which is why it is refused; since Monday the 18th. Sunday 22:00 + 120 minutes is Monday (Q41.119): the 22nd to the 24th 2,000 + 2,000 + 4,000 = 8,000; in the week of a change only the day counts (4e): 7 x 4,000: 36,000. The dearest month is 35 x 2,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-24T22:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-24T22:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "9d1ac67c4fde792d3115cc34a45f22722c66f0f70b7f017f70f5738f597390b1",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-24"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "9d1ac67c4fde792d3115cc34a45f22722c66f0f70b7f017f70f5738f597390b1",
+        "verdict": "refused",
+        "reasons": ["no_end_day"],
+        "worstCase": {
+          "accountMinor": 36000,
+          "accountNextMinor": 70000,
+          "totalMinor": 36000,
+          "totalNextMinor": 70000,
+          "fundsNeededMinor": null
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, LinkedIn: a raise that works on Sunday",
+    "why": "Without an end day, which is why it is refused; since Monday the 18th. Sunday 21:59 + 120 minutes is Sunday (Q41.119): 8,000 + 7 x 2,000 = 22,000. The dearest month is 35 x 2,000.",
+    "tags": ["raise-budget", "on-the-way"],
+    "input": {
+      "now": "2027-01-24T21:59:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "linkedin",
+          "origin": "connected",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-24T21:59:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": null,
+              "days": [
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "9d1ac67c4fde792d3115cc34a45f22722c66f0f70b7f017f70f5738f597390b1",
+          "accountId": "acc",
+          "platform": "linkedin",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-24"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "9d1ac67c4fde792d3115cc34a45f22722c66f0f70b7f017f70f5738f597390b1",
+        "verdict": "refused",
+        "reasons": ["no_end_day"],
+        "worstCase": {
+          "accountMinor": 22000,
+          "accountNextMinor": 70000,
+          "totalMinor": 22000,
+          "totalNextMinor": 70000,
+          "fundsNeededMinor": null
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: a raise and then an end day, both can work on 1 February",
+    "why": "The raise: as alone, February 62,800. The end day is the second new start on the item, so it is in flight too. The highest look has both on 1 February (Q41.119): `previousMaxMinor` 3,400 and 2,000 x 2.4 / 2 more = 5,800; 2 x 5,800 + 28 x 2,000 = 67,600, over 60,800 + 4,000 in flight. January 2,000 + 4,000. Funds: with the end day in flight 6,000 + 10 x 4,000 + 4,000 = 50,000.",
+    "tags": ["two-raises", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        },
+        {
+          "key": "34cc84695797393e148b8f2d7e2cc2b6723a9a7f927781ccf40c2bbe148c2d72",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": "2027-02-10",
+            "toDay": "2027-02-08"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 6000,
+          "accountNextMinor": 62800,
+          "totalMinor": 6000,
+          "totalNextMinor": 62800,
+          "fundsNeededMinor": 46000
+        }
+      },
+      {
+        "key": "34cc84695797393e148b8f2d7e2cc2b6723a9a7f927781ccf40c2bbe148c2d72",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 6000,
+          "accountNextMinor": 67600,
+          "totalMinor": 6000,
+          "totalNextMinor": 67600,
+          "fundsNeededMinor": 50000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: a raise and then an end day, both work on 31 January",
+    "why": "22:29 + 90 minutes is 31 January for both (Q41.119): February 30.4 x 2,000 = 60,800, in flight too. January 2,000 + 4,000. Funds: 6,000 + 10 days of 4,000.",
+    "tags": ["two-raises", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [],
+      "changes": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        },
+        {
+          "key": "34cc84695797393e148b8f2d7e2cc2b6723a9a7f927781ccf40c2bbe148c2d72",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": "2027-02-10",
+            "toDay": "2027-02-08"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 6000,
+          "accountNextMinor": 60800,
+          "totalMinor": 6000,
+          "totalNextMinor": 60800,
+          "fundsNeededMinor": 46000
+        }
+      },
+      {
+        "key": "34cc84695797393e148b8f2d7e2cc2b6723a9a7f927781ccf40c2bbe148c2d72",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 6000,
+          "accountNextMinor": 60800,
+          "totalMinor": 6000,
+          "totalNextMinor": 60800,
+          "fundsNeededMinor": 46000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: a cut raises by its later look alone, hidden by an end day in flight",
+    "why": "1,000 a day read to the 8th, and an end day of 12 February in flight, which counts a new start of the month: 8,000 + 2,000 + 2 x 1,000 + 31 x 1,000 = 43,000, over 42,000 with the cut and without it. Taken alone, 22:30 + 90 minutes is the 11th: 8,000 + 2,000 + 2,000 + 2 x 1,400 + 21 x 800 = 31,600 is more than the 30,400 before, so it is raising (Q41.120, both looks). Next month 30,400. Funds: 43,000 + 12 days of 2,000 = 67,000.",
+    "tags": ["raise-budget-cost", "on-the-way"],
+    "input": {
+      "now": "2027-01-10T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 42000,
+          "figuresReadAt": "2027-01-10T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-04",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-05",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-06",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-07",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-08",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "d279a0a1dbf685eb678213f40c1d63532f1e3a4811e530949bb32781a9eb769b",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": "2027-02-10",
+            "toDay": "2027-02-12"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-10"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "changes": [
+        {
+          "key": "3db7048f8f30279ab0578a30aed162fd04cd2389f97a938bffa0792bb6cddc7b",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 800
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-10"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "3db7048f8f30279ab0578a30aed162fd04cd2389f97a938bffa0792bb6cddc7b",
+        "verdict": "refused",
+        "reasons": ["month_cap"],
+        "worstCase": {
+          "accountMinor": 43000,
+          "accountNextMinor": 30400,
+          "totalMinor": 43000,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 67000
+        }
+      }
+    ]
+  },
+  {
+    "name": "On the way, Google: the cut hidden by an end day in flight raises nothing a minute earlier",
+    "why": "1,000 a day read to the 8th, and an end day of 12 February in flight, which counts a new start of the month: 8,000 + 2,000 + 2 x 1,000 + 31 x 1,000 = 43,000, over 42,000 with the cut and without it. Taken alone, 22:29 + 90 minutes is the 10th: 8,000 + 2,000 + 2 x 1,000 + 22 x 800 = 29,600 is less than the 30,400 before, so it raises nothing (Q41.120) and is allowed. Next month 30,400. Funds: 43,000 + 12 days of 2,000 = 67,000.",
+    "tags": ["raise-budget-cost", "on-the-way"],
+    "input": {
+      "now": "2027-01-10T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 42000,
+          "figuresReadAt": "2027-01-10T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "c",
+              "day": "2027-01-01",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-02",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-03",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-04",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-05",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-06",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-07",
+              "minor": 1000
+            },
+            {
+              "itemId": "c",
+              "day": "2027-01-08",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "d279a0a1dbf685eb678213f40c1d63532f1e3a4811e530949bb32781a9eb769b",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": "2027-02-10",
+            "toDay": "2027-02-12"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-10"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "changes": [
+        {
+          "key": "3db7048f8f30279ab0578a30aed162fd04cd2389f97a938bffa0792bb6cddc7b",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 800
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-10"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ],
+      "approved": []
+    },
+    "expected": [
+      {
+        "key": "3db7048f8f30279ab0578a30aed162fd04cd2389f97a938bffa0792bb6cddc7b",
+        "verdict": "allowed",
+        "reasons": [],
+        "worstCase": {
+          "accountMinor": 43000,
+          "accountNextMinor": 30400,
+          "totalMinor": 43000,
+          "totalNextMinor": 30400,
+          "fundsNeededMinor": 67000
+        }
+      }
+    ]
+  }
+]
