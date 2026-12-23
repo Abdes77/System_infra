@@ -116,7 +116,7 @@ whole numbers, `hits` may be fractions and are cut to `tries`.
 
 Checked for this spec with 6,000 simulated tests for each of five click rates between 0.5 and 10 %,
 looked at daily from day 7 to 28: two equal texts got a winner in 2.2 to 2.7 %; part 43's design
-measured 2.2 to 2.9 %. It is a sketch; KAD29 is the proof.
+measured 2.2 to 2.9 %. It is a sketch; KAD39 is the proof.
 
 ### What the tracks beside it do with ads
 
@@ -154,13 +154,16 @@ measured 2.2 to 2.9 %. It is a sketch; KAD29 is the proof.
 | `advertising/planner/{causes,stages}.ts`; new file `planner/challenge.ts` | the cause `challenge` (Q41.1808), agreed with the chain session under difference 3 | TSI6 later |
 | `advertising/planner/texts.ts` (its callers) | `earlier` from lessons (Q41.1816): one call | TSI6 later |
 | `advertising/planner/refresh.ts` | an ad in an open try, or a decided loser, is not refreshed (Q41.1817): one line | none known |
-| `advertising/changes/claim.ts` | one call for the basis `test`, beside TADP's `paceVerdict`: it can only refuse (Q41.1815) | TADP, TADI |
+| `advertising/changes/claim.ts` | one call for the basis `test`, beside TADP's `paceVerdict`: it can only refuse (Q41.1815); the place is agreed by TADS (TADSS15c) | TADP, TADI |
+| `advertising/changes/journal.ts` | its typed lists: the waiting reason `last_ad`, the cancel reasons `overtaken` (TADP may have brought it) and `tests_off`; they extend the closed lists of TADS Q41.1150. **Asked of TADS** | TADP, TADI |
 | the closed list of files that may import the engine (check `experiments-imports`, TAB1 Q43.114) | our files | part 43, TSI tracks |
 | `packages/server/package.json`, `.dependency-cruiser.cjs`, `pnpm-lock.yaml` | the line of `@erp/ads-signals`, when TADP has not brought it yet | TADP: the same line |
 | `advertising/sync/figures.ts` | `ads_due_put(tenant_id, 'tests', now)` beside TADP's line for `decide` | TADP |
 | `advertising/{jobs,index}.ts`, the place where part 43's kinds are registered | one line each | all |
 | `packages/workflow/src/events.ts` and its lists in tests and `docs/WORKFLOWS.md` | the topic `advertising.test.decided` (Q41.1820), when TADV is in `main` | TADV |
 | `packages/config/src/features.ts`; `packages/db/src/{tenant-tables,ads-lists}.ts`, `src/schema/tenant.ts`, `test/{tenant-rows.ts,client-role.extras.json}`; the two staff indexes | one line or entry each | all |
+
+The line in `sync/figures.ts` is agreed too (TADSS22b).
 
 Never edited: `packages/ads*`, `packages/experiment*`, `packages/server/src/experiments/`,
 `advertising/{transport,plans,policies,results,leads}/`, the rest of `advertising/changes/`,
@@ -189,9 +192,10 @@ Paths without a folder are below `packages/server/src/advertising/tests/`. "Alar
 `ads_objects`, `b` null until it exists), `b_key`, `source` (`pair`, `challenge`, `staff`),
 `language`, `metric` (`leads`, `clicks`), `asked_at`, `test_id`, `first_day`, `state` (`asked`,
 `testing`, `done`), `outcome`, `better` (`a`, `b`, null), `difference numeric(12,6)`, `text_a
-jsonb`, `text_b jsonb` (each at most 32 KiB), `wanted jsonb` (`{ no: <number>, resume: <ad id> |
-null, pause: <ad id> | null }`), `wanted_at`, `carried_out_at`, `ended_at`. Unique `(tenant_id,
-ad_group_id)` where `state` is not `done`; index `(tenant_id, platform, ended_at)`.
+jsonb`, `text_b jsonb` (each at most 32 KiB), `wanted jsonb` (`{ no: <number>, why: 'outcome' |
+'staff_version' | 'rejected', resume: <ad id> | null, pause: <ad id> | null }`), `wanted_at`,
+`carried_out_at`, `ended_at`. Unique `(tenant_id, ad_group_id)` where `state` is not `done`; index
+`(tenant_id, platform, ended_at)`.
 
 It holds no verdict of a running test, no totals and no statistics: those are the engine's.
 `tenant.ads_tests` of design 7 is not made.
@@ -207,7 +211,9 @@ their test names every value of every track.
 **Q41.1803 `kind.ts`.** `defineTestKind` with the values quoted above and:
 - one goal: key `result_per_view`, `measure: 'rate'`, `better: 'more'`, `role: 'winner'`; `minDays`
   7, `maxDays` 32: the figures begin on the day after the start, 28 days of them, and three days for
-  the last to settle;
+  the last to settle. The same 32 is the last day everywhere: `verdictOfRates` hands the test's own
+  `maxDays` to `compareRates` in place of its default of 28 (TADXS01 checks it), and Q41.1812 uses
+  it;
 - `shares` `{ a: 8000, b: 2000 }`: a word only, because the platform decides who sees what
   (`delivery: 'outside'`) and `verdictOfRates` does not read them. Not half and half: the engine's
   limit `test_share_most` lets a test of the AI give challengers at most 20 %, and
@@ -258,8 +264,12 @@ nothing.
 `platform_leads` for each view) when the group had at least 40 of them in the 28 days and Q41.1806
 holds for that rate; else `clicks` when it holds for them; else `too_few`. Leads for each view and
 not for each click, so that a text that draws many people who then leave does not win. The figures
-are this platform's only (A21). A target of TADC counts customers and not leads: TADXS01 checks in
-each wire that `platform_leads` does not hold them; where it does, that platform uses `clicks`.
+are this platform's only (A21). **TADC sends `qualified` and `won` results back, and a platform may
+count them among its leads**: Google does for `qualified` (`metrics.conversions` holds what it bids
+on), Meta may for a result without a lead id (event `Lead`). They come days later and count one
+person twice. So in an account that **ever had** a result target of TADC the metric is `clicks` at
+Google and Meta, and an open test on `leads` ends `stopped`, `leads_mixed`, on the day the first
+target is made there; TADXS01 checks the other wires and says which join them.
 
 **Q41.1808 The next try.** `choose.ts`, pure, in the daily job, at most one new try for each account
 and day, and as many open ones as `policyOf('ads.text').limits` allow (3 while it has no value):
@@ -305,21 +315,25 @@ many open, switched off, a fact): tried again the next day. Not started 14 days 
 - **A day counts** when it is `first_day` or later, **both** ads have a row with at least one view,
   and both rows' `read_at` is later than the end of that day in the account's zone plus
   `settleHours`. So a day read too early, not read at this level, or on which one ad did not run
-  counts for neither. When `figuresOf` does not give `read_at`, TADXS01 names the query.
+  counts for neither. When `figuresOf` does not give it, TADXS01 names the query (TADS agreed to
+  give it, `readAt`, TADSS25b).
 - The sums are made afresh each time over all days that count, so corrected days are right. `leads`
   are cut to whole numbers. `putTenantTotals` with `source` the account's id and `seq` the last day
   that counts, then `tickTenantTest`. Not after an outcome, and not in `watching`.
 - **Nothing is handed in before 7 days count.** The engine counts calendar days from the start and
   looks every hour; without totals it cannot decide on four.
-- After 28 days that count no further day is added. On the engine's last day the test ends there,
-  `undecided` when either ad has under 200 views: `compareRates` alone would wait for ever.
+- After 28 days that count no further day is added.
+- **The daily job ends a test that has no verdict after `maxDays` days itself**: `stopTenantTest`,
+  outcome `undecided`, code `last_day`. The engine looks again "only when totals changed" (TAB2
+  Q43.204), so on its last day it may say nothing, and with under 200 views on one side
+  `compareRates` would wait for ever.
 
 **Q41.1812 A winner by clicks must not lose leads.** `leads-worse.ts`, pure, only for the metric
 `clicks` and only for `b`, once the totals handed in make `b` the winner by `compareRates`; before
 that the fact is false. It is true when `b` has at least 5 leads fewer than it would have had at
 `a`'s leads for each view (`a`'s leads × `b`'s views ÷ `a`'s views; never the bare counts, because
 the platform does not show both equally often) **and** `compareRates` over leads for each view says
-that `a` is better with `{ minTries: 200, minHits: 10, minDays: 7, maxDays: 28, z: 1.64, sameWithin:
+that `a` is better with `{ minTries: 200, minHits: 10, minDays: 7, maxDays: 32, z: 1.64, sameWithin:
 0.1 }`. The low `z` is meant: this only stops a winner and never names one. The engine then refuses
 `b`. If it leaves the test open after that, the next daily job ends it, `stopped`, `refused`.
 
@@ -327,10 +341,10 @@ that `a` is better with `{ minTries: 200, minHits: 10, minDays: 7, maxDays: 28, 
 outcome `stopped` and the code. **While `running` or `waits`:** `ad_changed` (one of the ads was
 replaced, removed, rejected, or lost the approval; a text whose fact was archived is replaced by
 TADA), `paused_long` (no day counted for 7 days in a row after the first), `plan_changed` (the group
-or one of the ads is not in the running version), `mode_suggest`, `advertising_off`, `feature_off`.
-**In `watching`** only `ad_changed` and `plan_changed`, and only for the winner: the loser is paused
-by us, and that is no reason. The try keeps `better` then. A test is never stopped for how its
-figures look.
+or one of the ads is not in the running version), `mode_suggest`, `leads_mixed` (Q41.1807),
+`advertising_off`, `feature_off`. **In `watching`** only `ad_changed` and `plan_changed`, and only
+for the winner: the loser is paused by us, and that is no reason. The try keeps `better` then. A
+test is never stopped for how its figures look.
 
 **Q41.1814 What an outcome does.** Exactly one ad of the pair goes on, unless the test was stopped.
 
@@ -353,11 +367,11 @@ transaction. The job (`moves.ts`, queue `automation`):
    days alarm `test_move_waits`.
 4. `carried_out_at` when the mirror shows both.
 
-The basis is `{ kind: 'test', testId: '<try id>:<no>' }`, also where no test was ever made. A repeat
-of the same wish has the same key and adds nothing. When its change ended `failed`, `refused` or
-`cancelled` and the wish still stands, the job writes the wish again with the next `no`, at most
-once a day and 14 times, then alarm. TADXS01 checks that TADS takes such an id; if it asks for a
-bare id, a new `newId()` is stored for each `no`.
+The basis is `{ kind: 'test', testId: '<try id>:<no>' }` (agreed by TADS, TADSS15b), also where no
+test was ever made. A repeat of the same wish has the same key and adds nothing. When its change
+ended `failed`, `refused` or `cancelled` and the wish still stands, the job writes the wish again
+with the next `no`, at most once a day and 14 times, then alarm. TADXS01 checks that the merged code
+takes such an id.
 
 **The claim asks once more, and can only refuse.** What was right when it was proposed may be wrong
 when it is sent: a proposal waits for staff up to 14 days, and an undo can overtake a pause.
@@ -365,14 +379,27 @@ when it is sent: a proposal waits for staff up to 14 days, and an undo can overt
 its locks, after `guardChanges` allowed; its answer has no member that allows anything:
 - the try's `wanted` has not this `no`, this ad and this status any more: `cancelled`, `overtaken`;
 - the feature or the kind is off: `cancelled`, `tests_off`;
+- a `resume` that `mend.ts` wished (`wanted.why` says so): **all its conditions below are asked
+  again**, from the mirror by a structure read of the last 60 minutes; one no longer holds:
+  `cancelled`, `overtaken`;
 - a pause: the group has no **other** ad that is active, `approved` and without an open pause, by a
   structure read of the last 60 minutes (older: `waiting`, `stale`, and a read is queued):
   `waiting`, `last_ad`, looked at again after 6 hours.
 
-**So no change of this track leaves a group without a running ad.** One case is left: staff launch a
-version that holds the loser and not the winner. The kernel pauses the winner and does not start the
-loser. The daily job finds a group whose listed ads are all paused, one of them by this track, and
-wishes that one active again, with the alarm `test_move_waits`: at most 26 hours.
+**So no change of this track leaves a group without a running ad.** Others can: `mend.ts`, in the
+daily job, looks at groups whose running ads are all gone and in which a `done` try paused one ad.
+**It never switches on what a person switched off** (TADS Q41.1161). It acts in two cases only, and
+in both only when the loser's own `paused_by` is `policy` and the pause is this track's:
+- **Staff launched a version that holds the loser and not the winner.** All of these hold: the
+  winner's `paused_by` is `plan`; that pause came after `carried_out_at`; the running version lists
+  the loser and does not list the winner. The loser is wished active again: at most 26 hours.
+- **The platform rejected the winner** (`review` `rejected`) and nobody paused it. The loser is
+  wished active again when it is in the running version and `checkAdText` passes it with today's
+  facts; else the group stays empty.
+
+In every other case, a winner paused by a person at the platform, by staff or by `safety` among
+them, nothing is switched on. When a group is found empty and no person paused its ads, the alarm
+`test_group_empty` gives staff a task, once for each time it became empty.
 
 - `before` and `after` are `{ active: [<ad ids>] }`. `undo` answers `changed_since` when `b` is not
   active any more, when `a` was removed or paused by somebody else, **when the running plan version
@@ -382,8 +409,8 @@ wishes that one active again, with the alarm `test_move_waits`: at most 26 hours
   anything: a test lists the action kinds this folder makes, `set_status` for ads only.
 - In mode `approve` both are proposals for staff.
 - A later launch of the plan must not switch the loser on: the basis `test` leaves `paused_by`
-  `policy` in the mirror, and the kernel starts again only what `plan` paused. TADXS01 checks how
-  TADS maps it; a mapping to `plan` stops the step.
+  `policy` in the mirror, and the kernel starts again only what `plan` paused. TADS agreed to it
+  (TADSS16, TADSS18b); TADXS01 checks the merged code, and a mapping to `plan` stops the step.
 
 ### Learning
 
@@ -453,9 +480,10 @@ part 43's procedures and are not built again.
 | `tests.stop` | `advertising.manage` | `{ tenantId, tryId, keep: 'a' \| 'b' }`: ends the test `stopped`, `by_staff`; the other ad is paused by Q41.1815 |
 | `tests.worked` | `advertising.read` | Q41.1818 |
 
-**Q41.1824 Alarms and keeping.** New codes: `test_move_waits`, `tests_waiting` (a winner waits for
-staff longer than 7 days: the list of `ads.text` is not confirmed). Ids and codes only, each at most
-once a day for a tenant. Tries `done` are deleted after 25 months, with TADS's daily slice.
+**Q41.1824 Alarms and keeping.** New codes: `test_move_waits`, `test_group_empty`, `tests_waiting`
+(a winner waits for staff longer than 7 days: the list of `ads.text` is not confirmed). Ids and
+codes only, each at most once a day for a tenant. Tries `done` are deleted after 25 months, with
+TADS's daily slice.
 
 **Q41.1825 Exports.** `advertising/index.ts` gains `earlierFor`, `underTest`, `workedAcross` and the
 engine functions of the staff procedures. The folder imports none of `sendWire`, `callWire`,
@@ -464,7 +492,7 @@ reads the imports.
 
 ### Proof
 
-**Q41.1826 KAD29: no decision without enough data.** `node tools/kpi/ads-tests.mjs --only KAD29
+**Q41.1826 KAD39: no decision without enough data.** `node tools/kpi/ads-tests.mjs --only KAD39
 [--tests <n>] [--seed <n>] [--plant <name>|all] [--gate]`. (a) 10,000 generated tests through the
 pure functions, day by day, with rates of 0.2 to 10 %, uneven delivery (the platform prefers one ad
 by up to 9 to 1, also changing it by day), late and corrected figures: a winner with under 7 settled
@@ -476,23 +504,25 @@ in another order: the same outcome. A look that was missed may change the day an
 test, never the bounds of (a): a tenth of the looks is left out in a second series. Planted:
 `unsettled_days`, `start_without_enough`, `count_from_before`, `clicks_as_tries`, `sum_twice`.
 
-**Q41.1827 KAD30: one change, and never an empty group.** `--only KAD30`: 1,000 runs with `SIGKILL`
+**Q41.1827 KAD40: one change, and never an empty group.** `--only KAD40`: 1,000 runs with `SIGKILL`
 at a random point (after the try, between creating and starting, before and after the totals, in
 `apply`, between two moves), two workers in a quarter, refusals by the guard, ads rejected or
 replaced meanwhile, launches of the planner and of staff in between, an undo while the pause is
 proposed, waiting or on its way, a tenant stop and proposals that run out: two open tests in a group
 0, a change made twice 0, an outcome neither carried out nor named by an alarm 0, a moment in which
-a group that had a running ad has none 0 (the case of staff's version: at most 26 hours, counted
-apart), a loser switched on by a later launch 0, `set_budget` or any other raising change but
-`resume` 0. Planted: `pause_before_resume`, `apply_calls_twice`, `loser_in_plan`, `key_per_run`,
-`no_claim_check`, `old_wish_wins`.
+**a change of this track** took the last running ad of a group 0 (gaps made by staff's version or by
+the platform's rejection are counted apart: mended within 26 hours where Q41.1815 allows it, else
+with an alarm), an ad switched on whose rival or itself a person had paused 0, a loser switched on
+by a later launch 0, `set_budget` or any other raising change but `resume` 0. Planted:
+`pause_before_resume`, `apply_calls_twice`, `loser_in_plan`, `key_per_run`, `no_claim_check`,
+`old_wish_wins`, `mend_after_person`, `mend_not_asked_again`.
 
-**Q41.1828 KAD31 and KAD32: size, pages, off.** `--only KAD31`: 5,000 tenants with 5 accounts and 20
+**Q41.1828 KAD41 and KAD42: size, pages, off.** `--only KAD41`: 5,000 tenants with 5 accounts and 20
 ad groups each, 3 open tests in 1,000 of them: all daily runs end within 3 hours of their figures
 with one worker; at most 15 statements for a tenant without an open test; each statement by an index
 that starts with `tenant_id`. **The normal pages: nothing.** No procedure of a tenant page, no
 block, no bundle and no middleware changes; statement counts of `records.list` and the home page
-equal with the track on and off, p95 at most 1.05 ×. `--only KAD32`: the key of one tenant off and
+equal with the track on and off, p95 at most 1.05 ×. `--only KAD42`: the key of one tenant off and
 the switch for all, with tests in each state: `apply` or a move after 60 seconds: 0; ads paused or
 started because of it: 0.
 
@@ -500,9 +530,11 @@ started because of it: 0.
 code: an ad, group, try or test of tenant B in each procedure, job and payload; ads of two groups or
 accounts in `tests.start`; a lesson of Meta asked for Google; a lesson with an archived price; a
 platform's figure for a foreign ad; a headline that is an instruction to the AI (it is data in
-`earlier`); a plan staff saved between question and answer; 10^15 views; staff with `read` only.
-`isolation-inputs/advertising-tadx.ts`, `isolation-jobs/advertising-tadx.ts`, the staff matrix.
-Documents: `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Why is this ad group not tested"),
+`earlier`); a plan staff saved between question and answer; a person who pauses the winner at the
+platform, before and after a launch, and while a mend waits for approval; a rejected winner approved
+again meanwhile; a winner rejected with a loser whose price was archived; 10^15 views; staff with
+`read` only. `isolation-inputs/advertising-tadx.ts`, `isolation-jobs/advertising-tadx.ts`, the staff
+matrix. Documents: `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Why is this ad group not tested"),
 `docs/RUNBOOK.md` (a winner waits; a move waits), `docs/DECISIONS.md`, `docs/BUILD_REPORT.md`,
 `docs/HUMAN_TODO.md` `41-TADX-1`: **confirm the list of limits of `ads.text` once** (5 minutes, in
 part 43's staff procedure `limits.save`); until then every winner waits for staff.
@@ -511,10 +543,10 @@ part 43's staff procedure `limits.save`); until then every winner waits for staf
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KAD29 decided too early; a winner between equal texts; a better text found | 0; ≤ 5 %; ≥ 75 %; each planted fault found | `node tools/kpi/ads-tests.mjs --only KAD29 --gate`; `… --plant all --gate` |
-| KAD30 killed or run twice: changes twice, outcomes lost, groups without an ad | 0 each in 1,000 runs; each planted fault found | `… --only KAD30 --gate`; `… --plant all --gate` |
-| KAD31 5,000 tenants; pages not slowed | within 3 hours with one worker; equal statements; p95 ≤ 1.05 × | `… --only KAD31 --gate` |
-| KAD32 switched off, one tenant and all | 0 changes after 60 seconds | `… --only KAD32 --gate` |
+| KAD39 decided too early; a winner between equal texts; a better text found | 0; ≤ 5 %; ≥ 75 %; each planted fault found | `node tools/kpi/ads-tests.mjs --only KAD39 --gate`; `… --plant all --gate` |
+| KAD40 killed or run twice: changes twice, outcomes lost, groups without an ad | 0 each in 1,000 runs; each planted fault found | `… --only KAD40 --gate`; `… --plant all --gate` |
+| KAD41 5,000 tenants; pages not slowed | within 3 hours with one worker; equal statements; p95 ≤ 1.05 × | `… --only KAD41 --gate` |
+| KAD42 switched off, one tenant and all | 0 changes after 60 seconds | `… --only KAD42 --gate` |
 | KAD8 plans that break a rule reach the platform (TADA's, run again) | 0 | `node tools/kpi/ads-planner.mjs --only KAD8 --gate` |
 | K1, K2 | pass, not worse | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 | K4, K6 | not worse than at the start | `pnpm kpi:k4 --gate`, `pnpm kpi:k6 --gate` |
@@ -633,10 +665,10 @@ all of TAB2, TAB3, TADA, TADP and TADC.
 | TADXS06 | The kind and the platform's lists | build | `kind.ts`, `4171`, registration. Proven by `T`, `pnpm test packages/db` | needs | `opus` high | Opus | Q41.1802, 1803 |
 | TADXS07 | A challenger run | build | `planner/challenge.ts`, its cause and stage; the comparison of the two versions; `earlier` and `underTest` in TADA's calls. Proven by `pnpm test packages/server/test/advertising/planner`, KAD8 | needs | `opus` high | Opus (can a run change anything but one ad and the ads left out?) | Q41.1809, 1816, 1817 |
 | TADXS08 | The daily job | build | `job.ts`: starting, figures, ending early; kills as fixed cases. Proven by `T` | needs | `opus` high | Opus | Q41.1810, 1811, 1813, 1819, 1821 |
-| TADXS09 | Carrying out and going back | build | `apply.ts`, `moves.ts`, `claim-check.ts` and its call in the claim. Proven by `T`, `node tools/kpi/ads-server.mjs --only KAD2 --gate` | needs | `opus` high | **Fable**: can an outcome, an undo or a repeat switch an ad on without the claim and the guard, after a stop, or in mode `approve` or `suggest`; can a version act that the engine dropped, refused or returned? Files: `apply.ts`, `moves.ts`, `claim-check.ts`, the call in `changes/claim.ts`, `kind.ts` | Q41.1814, 1815 |
+| TADXS09 | Carrying out and going back | build | `apply.ts`, `moves.ts`, `mend.ts`, `claim-check.ts` and its call in the claim. Proven by `T`, `node tools/kpi/ads-server.mjs --only KAD2 --gate` | needs | `opus` high | **Fable**: can an outcome, an undo or a repeat switch an ad on without the claim and the guard, after a stop, after a person paused it or its rival, or in mode `approve` or `suggest`; can a version act that the engine dropped, refused or returned? Files: `apply.ts`, `moves.ts`, `mend.ts`, `claim-check.ts`, the call in `changes/claim.ts`, `kind.ts` | Q41.1814, 1815 |
 | TADXS10 | Switches, staff, what worked, event | build | Q41.1818, Q41.1820, the four staff procedures, alarms, keeping, exports. Proven by `T`, `pnpm test packages/server-admin packages/workflow`, `pnpm kpi:k2 --gate` | needs | `opus` high | **Fable**: can staff with `read` only, or with an ad or try of another tenant, start or stop a test? Files: the contract and handlers of `tests.*`, `4170` | Q41.1818, 1820, 1822 to 1825 |
 | TADXS11 | Isolation and hardening | harden | Isolation files, more attack cases, by an agent that did not see the work. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `T` | needs | `opus` high | Opus | Q41.1829 |
-| TADXS12 | KAD29 to KAD32, acceptance | accept | `tools/kpi/ads-tests.mjs` with planted faults, in two parts when longer than the limit; `THIRD_PARTY.md` if anything was copied, `pnpm check:licences`, `pnpm accept:run --only verify,check:selftest --strict`, K1, K2, K4, K6 against the start. Proven by the commands | needs | `opus` high | Opus (plants a fault of its own) | Q41.1826 to 1828 |
+| TADXS12 | KAD39 to KAD42, acceptance | accept | `tools/kpi/ads-tests.mjs` with planted faults, in two parts when longer than the limit; `THIRD_PARTY.md` if anything was copied, `pnpm check:licences`, `pnpm accept:run --only verify,check:selftest --strict`, K1, K2, K4, K6 against the start. Proven by the commands | needs | `opus` high | Opus (plants a fault of its own) | Q41.1826 to 1828 |
 | TADXS13 | Documents | docs | Documents of Q41.1829, screens, `docs/KPI_LOG.md`. Proven by `node tools/verify.mjs --only check` | needs | `sonnet` medium | none | Q41.1829 |
 
 **Order.** Free: TADXS02, then TADXS03, TADXS04 and TADXS05, two at a time. Then TADXS01, TADXS06,
