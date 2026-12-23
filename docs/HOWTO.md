@@ -1451,6 +1451,8 @@ Every procedure of `packages/api-contract` has one row that says how the assista
      could know goes into `IDS_SHOWN` of `assistant/card.ts`, with the reason.
    - `card` (`write`, `always`): only when the plain card, one line per member, does not say enough
      (`rules/records.ts`). A member that is not in the `used` it answers gets its line anyway.
+     A member whose null means the most (every role, no limit) needs `nullMeans` of
+     `rules/types.ts`: the plain card says "nothing" for a null.
    - `why` (`never`): one line, at most 160 characters; `page`: the route of
      `apps/client/src/router.tsx` where the user does it, when there is one.
    - `covers` belongs to `records.create` and `records.update` only.

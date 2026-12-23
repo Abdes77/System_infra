@@ -50,6 +50,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** What an input needs to be there; the other rows' `prepare` changes nothing a card reads. */
 const PREPARED = ['emailSenders.update', 'schedule.book', 'portalUsers.update'];
 
+/** The members of those inputs whose null is a word on the card: it means the most, not nothing. */
+const NULL_WORDS: Record<string, string> = {
+  'schedule.settings.set.rules.maxPerDay': 'unlimited',
+  'offline.workingSetSet.filter': 'all',
+};
+
 /** Asked again at every request. */
 const roles = createRoleCache({ ttlMs: 0 });
 const app = testApp({ roles });
@@ -328,14 +334,17 @@ describe('the card of every row that saves', () => {
       }
       for (const [at, value] of leaves(without(input))) {
         const name = at.join('.');
-        if (typeof value !== 'string') {
+        if (value === null && `${path}.${name}` in NULL_WORDS) {
+          const word = NULL_WORDS[`${path}.${name}`];
+          if (!shown.includes(word as never)) wrong.push(`${path}: ${name} is not ${word}`);
+        } else if (typeof value !== 'string') {
           if (!shown.includes(value as never)) wrong.push(`${path}: ${name} is not there`);
         } else if (!UUID.test(value)) {
           // A slot is shown as its time, a mention by the person's name.
           const text = value
             .replace(/@\[[^\]]+\]/, '@Anna Berg')
             .replace(/^(.*T\d\d:\d\d)Z$/, '$1');
-          const there = shown.some((v) => typeof v === 'string' && (v.includes(text) || v === ''));
+          const there = shown.some((v) => typeof v === 'string' && v.includes(text));
           const option = path.startsWith('records.');
           if (!there && !option) wrong.push(`${path}: ${name} ${value} is not there`);
         }
@@ -442,6 +451,11 @@ describe('what a card never leaves out', () => {
     // An id nobody told of names something nobody can judge.
     const hides = { hostname: 'a.example', target: newId() };
     expect(await cardOf(owner, 'domains.verify', hides)).toEqual(HIDDEN);
+    // Also under a name that every object of the language has.
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      const input = JSON.parse(`{"hostname":"a.example","${name}":"${newId()}"}`);
+      expect(await cardOf(owner, 'domains.verify', input), name).toEqual(HIDDEN);
+    }
   });
 
   it('a member that the card of its row forgets', async () => {
@@ -469,6 +483,26 @@ describe('what a card never leaves out', () => {
     expect(shownAt(card, 'maxDaysAhead')).toBe(14);
     expect(shownAt(card, 'monday')).toEqual(['09:00–16:00']);
     expect(shownAt(card, 'sunday')).toEqual([]);
+  });
+
+  it('that an empty member means everybody, every record or no limit', async () => {
+    const settings = { allowed: true, maxDays: 3 };
+    const all = await cardOf(owner, 'offline.settingsSet', { ...settings, roleIds: null });
+    expect(shownAt(all, 'role')).toBe('everyone');
+    expect(statementOf(all, 'en')).toContain('Role everyone');
+    // Nobody: the opposite.
+    const none = await cardOf(owner, 'offline.settingsSet', { ...settings, roleIds: [] });
+    expect(shownAt(none, 'role')).toEqual([]);
+    expect(rowsOf(none)).toHaveLength(3);
+    const set = { typeId: w.shared.sharedTypeId, filter: null, maxRows: 5 };
+    const kept = await cardOf(owner, 'offline.workingSetSet', set);
+    expect(shownAt(kept, 'filter')).toBe('all');
+    expect(rowsOf(kept)).toHaveLength(3);
+    const rules = { maxPerDay: null };
+    const open = await cardOf(owner, 'schedule.settings.set', { rules });
+    expect(shownAt(open, 'maxPerDay')).toBe('unlimited');
+    const two = await cardOf(owner, 'schedule.settings.set', { rules: { maxPerDay: 2 } });
+    expect(shownAt(two, 'maxPerDay')).toBe(2);
   });
 
   it('members of the hours of a day that are no hours', async () => {
@@ -628,6 +662,11 @@ describe('the sentence', () => {
     expect(said(null)).toBe('nothing.');
     expect(said([])).toBe('nothing.');
     expect(said(['a', 'b, c'])).toBe('a, “b, c”.');
+    // A text that reads like the server's word for an empty field, or for yes and no, is no such word.
+    expect(said('nothing')).toBe('“nothing”.');
+    expect(said(['Nothing'])).toBe('“Nothing”.');
+    expect(said('yes')).toBe('“yes”.');
+    expect(said('NO')).toBe('“NO”.');
     // What is no day, no moment and no currency is a text like any other.
     expect(said('2027-02-31', { type: 'date' })).toBe('2027-02-31.');
     expect(said('soon. To be deleted', { type: 'date' })).toBe('“soon. To be deleted”.');

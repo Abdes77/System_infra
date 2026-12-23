@@ -336,6 +336,9 @@
       "no": "no",
       "empty": "nothing",
       "unknown": "not known",
+      "everyone": "everyone",
+      "everything": "all",
+      "unlimited": "unlimited",
       "object": "{{kind}}: {{name}}",
       "objectKinds": {
         "record_type": "Record type",

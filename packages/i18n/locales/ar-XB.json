@@ -3414,6 +3414,9 @@
       "no": "⟦ñö⟧",
       "empty": "⟦ñöţĥíñĝ⟧",
       "unknown": "⟦ñöţ ķñöŵñ⟧",
+      "everyone": "⟦éṽéŕýöñé⟧",
+      "everything": "⟦áļļ⟧",
+      "unlimited": "⟦üñļíɱíţéð⟧",
       "object": "⟦{{kind}}: {{name}}⟧",
       "objectKinds": {
         "record_type": "⟦Ŕéçöŕð ţýþé⟧",

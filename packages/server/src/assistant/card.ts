@@ -141,6 +141,9 @@ async function otherRows(
   input: unknown,
 ): Promise<CardRow[]> {
   const rows: CardRow[] = [];
+  /** What the ids of a member name; not what every object has under a name like `constructor`. */
+  const told = (member: string): IdKind | undefined =>
+    Object.hasOwn(ids, member) ? ids[member] : undefined;
 
   const labelOf = (place: Place, kind?: IdKind): Pick<CardRow, 'label' | 'labelKey'> => {
     if (!place.below && members.has(place.member)) {
@@ -155,7 +158,7 @@ async function otherRows(
 
   /** What an id is called; null for an id that is shown as it is. Without a name: no card. */
   async function nameAt(id: string, place: Place): Promise<Named | null> {
-    const kind = place.below?.kind ?? ids[place.member];
+    const kind = place.below?.kind ?? told(place.member);
     const found = kind ? await reader.named(kind, id, place.below?.beside ?? place.beside) : null;
     if (found) return found;
     const at = place.below ? place.below.from : place.member;
@@ -166,11 +169,11 @@ async function otherRows(
   }
   const isId = (value: unknown, place: Place): value is string =>
     typeof value === 'string' &&
-    (isUuid(value) || (!place.below && Object.hasOwn(ids, place.member)));
+    (isUuid(value) || (!place.below && told(place.member) !== undefined));
 
   async function add(value: unknown, place: Place): Promise<void> {
     if (used.has(place.member)) return;
-    const kind = place.below?.kind ?? ids[place.member];
+    const kind = place.below?.kind ?? told(place.member);
     if (Array.isArray(value) && !value.some((each) => typeof each === 'object')) {
       const texts: string[] = [];
       for (const each of value) {
@@ -211,11 +214,11 @@ async function otherRows(
     const places = entries.map(([name, value]) => {
       // `written`: a name with a dot in it is no way to a member below another.
       const member = at ? `${at.member}.${written(name)}` : written(name);
-      const kind = ids[`${member}.**`];
+      const kind = told(`${member}.**`);
       return { name, value, member, below: at?.below ?? (kind && { kind, from: member, beside }) };
     });
     // What something is comes before what is said of it, whatever order the input has.
-    const first = (member: string) => (Object.hasOwn(ids, member) ? 0 : 1);
+    const first = (member: string) => (told(member) ? 0 : 1);
     places.sort((a, b) => first(a.member) - first(b.member));
     for (const { name, value, member, below } of places) {
       if (!at && SAYS_NOTHING.includes(name) && members.has(name)) continue;
@@ -301,11 +304,14 @@ const LINE_BREAK = '⏎';
 
 /**
  * A text of the data in the sentence. All but a single word stands in quotation marks that no text
- * can hold itself, so what a record is called cannot pass for the server's own words.
+ * can hold itself, so what a record is called cannot pass for the server's own words; so does a
+ * single word that is one of `ownWords`.
  */
-function quoted(text: string): string {
+function quoted(text: string, ownWords: readonly string[] = []): string {
   const line = visible(text).replaceAll('\n', LINE_BREAK).replace(/[“”]/g, '"');
-  return /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}@._+/\u0027\u2019-]*[\p{L}\p{M}\p{N}])?$/u.test(line)
+  const isOwn = ownWords.some((word) => word.toLowerCase() === line.toLowerCase());
+  return !isOwn &&
+    /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}@._+/\u0027\u2019-]*[\p{L}\p{M}\p{N}])?$/u.test(line)
     ? line
     : `“${line}”`;
 }
@@ -321,7 +327,9 @@ const isMoment = (text: string): boolean => {
 function spoken({ value, type }: CardRow, lang: string): string {
   const own = (key: string) => assistantText(`assistant.card.${key}`, lang);
   if (value === null || (Array.isArray(value) && value.length === 0)) return own('empty');
-  if (Array.isArray(value)) return value.map(quoted).join(', ');
+  // A text "nothing" is not an empty field.
+  const ownWords = ['empty', 'yes', 'no'].map(own);
+  if (Array.isArray(value)) return value.map((each) => quoted(each, ownWords)).join(', ');
   if (typeof value === 'boolean') return own(value ? 'yes' : 'no');
   if (typeof value === 'number') return formatNumber(value, lang);
   if (typeof value === 'object') {
@@ -334,7 +342,7 @@ function spoken({ value, type }: CardRow, lang: string): string {
   if (type === 'dateTime' && DATE_TIME.test(value) && isMoment(value)) {
     return `${formatDateTime(value, lang, 'UTC')} UTC`;
   }
-  return quoted(value);
+  return quoted(value, ownWords);
 }
 
 const keyOf = (key: string): string => key.replace(':', '.');

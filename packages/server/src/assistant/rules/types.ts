@@ -144,6 +144,22 @@ export type CardOf = (
   input: unknown,
   tools: CardTools,
 ) => Promise<{ rows: CardRow[]; used: string[] } | 'hidden'>;
+/**
+ * A row for a member whose null means the most, not nothing (every role, every record, no limit):
+ * `nulls` holds the members and the key of the word for it below `assistant.card`.
+ */
+export const nullMeans =
+  (nulls: Readonly<Record<string, { label: string; word: string }>>): CardOf =>
+  async (_ctx, input, tools) => {
+    const rows: CardRow[] = [];
+    const used: string[] = [];
+    for (const [member, { label, word }] of Object.entries(nulls)) {
+      if ((input as Record<string, unknown>)[member] !== null) continue;
+      rows.push({ labelKey: `assistant:card.${label}`, value: tools.own(word) });
+      used.push(member);
+    }
+    return { rows, used };
+  };
 /** The index of the permit's change that covers this call, or null. */
 export type CoversOf = (permit: Permit | null, input: unknown) => number | null;
 

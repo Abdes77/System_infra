@@ -1,6 +1,7 @@
 // The rows of `offline` (packages/api-contract/src/contract/offline.ts).
 // A working set's filter can hold the id of a record.
 import { defineRules } from './registry.ts';
+import { nullMeans } from './types.ts';
 
 defineRules('offline', {
   devices: {
@@ -43,6 +44,8 @@ defineRules('offline', {
     words: ['no internet', 'app', 'access'],
     repeat: 'once',
     ids: { roleIds: 'role' },
+    // `[]` is nobody.
+    card: nullMeans({ roleIds: { label: 'role', word: 'everyone' } }),
   },
   workingSetRemove: {
     class: 'always',
@@ -58,6 +61,7 @@ defineRules('offline', {
     words: ['sync', 'download', 'filter'],
     repeat: 'safe',
     ids: { typeId: 'type', 'filter.**': 'filter' },
+    card: nullMeans({ filter: { label: 'filter', word: 'everything' } }),
   },
   enroll: {
     class: 'never',

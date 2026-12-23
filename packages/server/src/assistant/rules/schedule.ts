@@ -22,8 +22,9 @@ const isHours = (value: unknown): value is { open: string; close: string } => {
 };
 
 /** One row per day with its opening hours; whatever else is in the rules follows by its name. */
-const hoursCard: CardOf = async (_ctx, input) => {
-  const { weekly } = (input as { rules?: { weekly?: Record<string, unknown> } }).rules ?? {};
+const hoursCard: CardOf = async (_ctx, input, tools) => {
+  const { weekly, maxPerDay } =
+    (input as { rules?: { weekly?: Record<string, unknown>; maxPerDay?: unknown } }).rules ?? {};
   const rows: CardRow[] = [];
   const used: string[] = [];
   for (const day of DAYS) {
@@ -32,6 +33,10 @@ const hoursCard: CardOf = async (_ctx, input) => {
     const value = hours.map(({ open, close }) => `${open}–${close}`);
     rows.push({ labelKey: `assistant:card.${day}`, value });
     used.push(`rules.weekly.${day}`);
+  }
+  if (maxPerDay === null) {
+    rows.push({ labelKey: 'assistant:card.maxPerDay', value: tools.own('unlimited') });
+    used.push('rules.maxPerDay');
   }
   return { rows, used };
 };
