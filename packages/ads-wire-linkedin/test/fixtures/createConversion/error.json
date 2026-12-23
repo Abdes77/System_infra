@@ -1,0 +1,32 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page names the status and the text; the form of the body is that of the error page.",
+  "ctx": {},
+  "input": {
+    "name": "Qualified [ij90]",
+    "kind": "qualified"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "status": 400,
+      "message": "365 is not an available post-click window selection. Available: [1, 7, 28, 30, 90]"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "400",
+      "message": "365 is not an available post-click window selection. Available: [1, 7, 28, 30, 90]",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

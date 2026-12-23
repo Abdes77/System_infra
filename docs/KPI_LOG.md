@@ -1726,6 +1726,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADNS09 | KAD6 | signals part: 0 of 10000 cases differ in 5 ways of repeating and 4 runs of the golden file (seed 4106); 1415 of 1415 fixed cases; 0 disagreements with the reference; 0 of 10000 splits break a promise | target met |
 | 2026-12-22 | TADNS09 | K6 | navigation p95 82.2 ms; shell 317.61 kB gzip | target met; visited p95 82.2 ms, hovered p95 46.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADN | K6 | navigation p95 86 ms; shell 319.67 kB gzip | target met; visited p95 86 ms, hovered p95 62.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TADLS15 | K6 | navigation p95 75.2 ms; shell 319.71 kB gzip | target met; visited p95 75.2 ms, hovered p95 47 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
+| 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
+| 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TIMPS1S09a | KIMP17 | 0 runs for 1000 imported records; 1000 with `setsOff` `workflows`; 1000 for 1000 made without the ledger in between | target met; written through the store, 10 workspaces; `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/mark.slow.test.ts` |

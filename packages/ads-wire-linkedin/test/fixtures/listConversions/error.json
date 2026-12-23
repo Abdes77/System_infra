@@ -1,0 +1,32 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page names the status, the word and the text; the form of the body is that of the error page.",
+  "ctx": {},
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "status": 403,
+      "code": "USER_NOT_AUTHORIZED",
+      "message": "User should have access to the ad account provided in the request and/or the required permissions."
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "USER_NOT_AUTHORIZED",
+      "message": "User should have access to the ad account provided in the request and/or the required permissions.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

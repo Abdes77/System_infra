@@ -29,6 +29,9 @@ no run hangs for ever; and nothing the undo or the mark still needs is deleted e
 
 ## Interfaces
 
+- **From TIMPS1S09b and its review**: `settleRun` with `done: false` and nothing written or refused means that rows wait for a
+  cancelled import: come back later (`again` with some seconds), never loop. An import that `records.import.sweep` ended as
+  expired while a slice still wrote is not waited for: let the sweep settle a run only some minutes after its import ended.
 - From the review of TIMPS1S06a (its report, "For S10a"): a run cut off at 20 s on its last attempt stays `running` until the
   sweep sends its event again; and a run that waited in a `restricted` or `shut` workspace for more than 8 days has an old
   `progress_at` with its next slice still to come. So the sweep sends the event of a stuck run again first, and fails it as
