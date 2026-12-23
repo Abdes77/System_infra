@@ -7,16 +7,27 @@
 // T08CS01) is checked by `workflowObjectBodySchema`, the body schema of `@erp/workflow`; its formulas
 // and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser. What of a
 // body needs `access.rules` (T12CS06) is in `./access-rules`. The kind `view` (part 9, T09BS01) is
-// checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names.
+// checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names. The delegation
+// rule on publish and rollback (T12DS06) is `roleDelegationIssues` in `./delegation-check`. The kind
+// `data_source` (part 9, T09FS01) is checked by `dataSourceObjectBodySchema`; what its input and
+// pointers are read with is in `./data-source`, who is given one is `dataSourceKept`.
 
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
+export { isJsonPointer, PARAM_PLACEHOLDER, paramNames } from './data-source.ts';
+export {
+  addedTypeIds,
+  type RoleDelegationInput,
+  type RoleDelegationIssue,
+  roleDelegationIssues,
+} from './delegation-check.ts';
 export { planUpgrade } from './diff.ts';
 export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
 export * from './features.ts';
 export {
   changeIssues,
   conditionFields,
+  dataSourceObjectBodySchema,
   effectiveConfig,
   isPatchEntry,
   migrateConfigDoc,
@@ -46,8 +57,15 @@ export {
 } from './merge.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
-export { resolveConfig } from './resolve.ts';
+export { dataSourceKept, previewsDraftSources, resolveConfig } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
+export {
+  expandedRoleDef,
+  liveRoleDef,
+  type RoleSchemas,
+  type RoleSource,
+  roleDefChanged,
+} from './role-compare.ts';
 export {
   checkerFor,
   resetWorkflowCheckCache,

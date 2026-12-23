@@ -2500,18 +2500,18 @@ describe('probeScreen', () => {
           measure: COUNT,
           filter: { v: 1, root: { op, left: { field }, right: { value } } },
         });
-      const root = {
-        ...note(),
-        children: [
-          figure('contains', NAME, 'a\u0000b'),
-          figure('gte', close, '0000-01-01'),
-          figure('gte', close, '2026-01-01'),
-        ],
-      };
-      const screen = accepted(checkScreen(admin, { title: 'x', root }));
+      const check = (...children: unknown[]) =>
+        checkScreen(admin, { title: 'x', root: { ...note(), children } });
+      const screen = accepted(
+        check(figure('contains', NAME, 'a\u0000b'), figure('gte', close, '2026-01-01')),
+      );
       expect(await probeScreen(admin, screen)).toEqual({
-        issues: [0, 1].map((i) => ({ path: `root.children.${i}`, code: 'query_refused' })),
+        issues: [{ path: 'root.children.0', code: 'query_refused' }],
       });
+      // The year 0000, which the database does not have either, is refused by the check itself.
+      expect(said(check(figure('gte', close, '0000-01-01')))).toEqual([
+        ['root.children.0.settings.filter', 'filter'],
+      ]);
     });
   });
 });

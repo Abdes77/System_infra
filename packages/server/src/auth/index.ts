@@ -10,7 +10,7 @@ import {
   SUPPORT_SESSION_SECONDS,
   workspaceOf,
 } from './instance.ts';
-import { routerOver } from './router.ts';
+import { type BeforeLibrary, routerOver } from './router.ts';
 import { deployedMethods } from './signin-methods.ts';
 import { survivesMethodCut } from './signin-policy.ts';
 import {
@@ -36,6 +36,7 @@ export {
   carriedSignin,
   createHandoffSession,
   createSupportSession,
+  deleteHandoffSession,
   founderProof,
   HANDOFF_SECONDS,
   type HandoffRefusal,
@@ -61,6 +62,8 @@ export {
  * null for an instance of every hostname (the shared one among them).
  */
 export const authWorkspaceOf = workspaceOf;
+export { cancelInvitation, writeInvitationCancelled } from './changes.ts';
+export { clearLeftRoles, NoMember } from './left-roles.ts';
 export {
   countSeats,
   findMember,
@@ -74,8 +77,11 @@ export {
   MemberError,
   type MemberRefusal,
   type MemberRow,
+  moveInvitation,
+  openInvitationsBy,
   removeMember,
   revokeInvitation,
+  tenantMember,
   type UserTenant,
   userNames,
   userTenants,
@@ -100,6 +106,7 @@ export {
   type SigninPolicyRow,
   satisfies,
   survivesMethodCut,
+  tenantFeaturesOf,
 } from './signin-policy.ts';
 export { assertSigninConfig } from './signin-providers.ts';
 export {
@@ -149,9 +156,10 @@ export function createAuth(deps?: AuthDeps): ClientAuth {
 /**
  * The router mounted at /api/auth: an allow-listed route reaches the library on the hosts it is
  * allowed on, while its sign-in method is on and accepted by the host's policy; the rest get 404.
+ * `beforeLibrary` may answer such a request before the library sees it (the app's network check).
  */
-export function authRouter(auth?: ClientAuth): AuthRouter {
-  return routerOver(() => auth ?? sharedAuth());
+export function authRouter(auth?: ClientAuth, beforeLibrary?: BeforeLibrary): AuthRouter {
+  return routerOver(() => auth ?? sharedAuth(), beforeLibrary);
 }
 
 /**

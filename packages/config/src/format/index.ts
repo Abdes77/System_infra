@@ -8,6 +8,7 @@ export {
   actionSchema,
   bodySchemas,
   configDocShape,
+  dataSourceObjectBodySchema,
   entryHeadSchema,
   localizedTextSchema,
   pageHeadSchema,

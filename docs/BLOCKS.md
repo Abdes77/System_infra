@@ -148,6 +148,15 @@ to three record types by a date or date-time field in a month, week or agenda vi
   drawn by `packages/runtime/src/render/ModalHost.tsx`). The block emits its event as before;
   nothing in the block decides between a page, a drawer and a modal.
 
+## Outside rows
+
+A block reads rows of an outside system through a data source of the configuration, never through a connection:
+
+- `useDataSource(dataSourceId)` gives `{ id, key, name, params, columns }`, or null when the user is not given it.
+- `useDataSourceRows(dataSourceId, params)` gives `status`, `columns`, `rows` (one list of cells per row, in the order of `columns`), `truncated`, `fetchedAt`, `error` and `refetch`. It does not poll. A block that calls it names the feature `datasources.core`.
+
+The block `datasource.table` is not built (`autobuild/UI_DEFERRED.md`).
+
 ## What a screen may hold
 
 A screen (`ScreenDoc`, `docs/ARCHITECTURE.md`, "Screens made of blocks") holds only these eight blocks, each only while its feature is on. Which settings it takes is the block's own schema; `SCREEN_REFS` adds what each refers to.

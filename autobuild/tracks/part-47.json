@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 10,
    "branch": "claude/final-build-tup1",
-   "priority": 3
+   "priority": 6
   },
   {
    "id": "TUP2",
@@ -19,7 +19,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tup2",
-   "priority": 3
+   "priority": 6
   },
   {
    "id": "TUP3",
@@ -30,7 +30,7 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-tup3",
-   "priority": 3
+   "priority": 6
   }
  ]
 }

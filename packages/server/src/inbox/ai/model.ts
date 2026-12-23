@@ -9,6 +9,10 @@
 // and the model is not asked. Each turn that reached the model writes one `ai_requests` and its
 // tokens as `ai_tokens`, also when the model failed.
 //
+// A turn in a website chat, which anyone may open, is first counted against the website chats' own
+// part of that allowance (`WIDGET_AI_SHARE`, the counter `inbox-widget-ai:<tenant id>:<UTC day>`);
+// past it the turn ends the same way, and the rest of the allowance stays for everyone else.
+//
 // The turn goes to the tenant's route (`routeOf` of the runtime's features, as `ai.ask` and the
 // knowledge extraction do; T13C's third closing merge): a tenant with `ai.route_eu` is served on
 // the eu route or not at all, never on the default route. The reply job passes the route it read
@@ -27,9 +31,11 @@ import {
   type StepsMessage,
 } from '../../adapters/model.ts';
 import { routeOf } from '../../ai/route.ts';
-import { countDaily, DEFAULT_DAILY_REQUESTS } from '../../ai-limit.ts';
+import { countDaily, countDailyKey, DEFAULT_DAILY_REQUESTS } from '../../ai-limit.ts';
 import { type RuntimeReader, runtimeReader } from '../../middleware/tenant-state.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter, writeUsage } from '../../usage.ts';
+import type { ChannelKind } from '../channels/contract.ts';
+import { WIDGET_AI_SHARE } from '../limits.ts';
 
 /** The most model steps of one turn; the last may not call a tool. */
 export const INBOX_MAX_STEPS = 6;
@@ -67,6 +73,8 @@ export const inboxModelHooks: {
 export interface InboxModelTurnInput {
   tenantId: string;
   task: InboxAiTask;
+  /** The channel of the conversation the turn answers. */
+  channelKind?: ChannelKind;
   system: string;
   messages: StepsMessage[];
   /** The turn's tools (`turnTools`), each with its `execute`. */
@@ -94,6 +102,13 @@ export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelS
   const tenant = await tenantAi(input.tenantId);
   const { limit } = tenant;
   const route = input.route ?? tenant.route;
+  const chats = Math.ceil(limit * WIDGET_AI_SHARE);
+  if (
+    input.channelKind === 'widget' &&
+    !(await countDailyKey(`inbox-widget-ai:${input.tenantId}`, chats, at))
+  ) {
+    throw new InboxAiLimitError(input.tenantId, chats);
+  }
   if (!(await countDaily(input.tenantId, limit, at))) {
     throw new InboxAiLimitError(input.tenantId, limit);
   }
