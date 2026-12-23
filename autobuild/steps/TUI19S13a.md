@@ -1,0 +1,79 @@
+# TUI19S13a · apps/workspace: the staff workspace app with its server entry
+
+Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
+
+Depends on: TUI19S11, TUI19S12.
+Requirements: QU19.10, QU19.16. The row for `autobuild/FABLE_OWED.md` stands in SPEC section 11: repeat it in your report under "For the chain session:".
+
+## Gate note
+
+The gate does not run `pnpm verify` itself (`autobuild/CHAIN_C.md`, difference 8). It runs the checks below, `--only typecheck`, `--only lint`, `--only check` of `node tools/verify.mjs`, and holds the verify line of your report against the log and the test record of the run. You run the full verify **once**, last, when the step's own tests pass; it takes up to 50 minutes on a loaded machine. Code changed after it began: it does not count, run it again.
+
+1. `eval "$(node autobuild/steps/tui19-checks.mjs start TUI19S13a)"` (log `.tmp/TUI19S13a-verify.log`, record `.tmp/TUI19S13a-vitest.json`)
+2. Repeat until it prints `exit <code> in <n> s`: `for i in $(seq 1 17); do tail -n 1 .tmp/TUI19S13a-verify.log | grep -qE '^exit [0-9]+ in' && break; sleep 30; done; tail -n 1 .tmp/TUI19S13a-verify.log`
+3. `exit 0`: exactly one line `Verify: exit 0`. `exit 1` counts only when nothing but tests is red and every red case is a **time limit of the test runner**. Run each such file alone, three times (`pnpm test <file>`). Passes 3 of 3, or its cause is known: `Verify: exit 1, time limits under load only: <path>, <path>` with every red file by its whole path and nothing behind it,
+   and per file one line in `docs/DECISIONS.md`: `- TUI19S13a: <path> hit its time limit under load, 3 of 3 alone.` or `- TUI19S13a: <path>, known cause: <cause>.`
+   Red under load before (TUI08's baseline): `packages/server/test/inbox/send/window.test.ts` (5 s limit), `packages/permissions/test/matrix/delegation.test.ts`, `packages/ads-wire-tiktok/test/harden/answers.test.ts`.
+   A red assertion never passes, also when it is about a duration (`packages/ads-wire-tiktok/test/harden/files.test.ts`: "less than a second"): repair what this step caused; what it did not cause: verify once more on a quieter machine, and if it stays, `STATUS: BLOCKED` with the proof.
+
+**Reviewer:** if the build's line is the `exit 1` form, read the log and write `Log read: no red case is an assertion`. If you changed code (anything but `autobuild/`, `docs/`, `*.md`), run the full verify again with `eval "$(node autobuild/steps/tui19-checks.mjs start TUI19S13a review)"` (log `.tmp/TUI19S13a-review-verify.log`) and write your own `Verify:` line after the same rules. Changed no code: no second verify. You did not see the work and judge it from code and tests alone.
+
+The checks of this step:
+- `pnpm --filter @erp/workspace build`
+- `pnpm test --project browser apps/workspace`
+- `pg_ctlcluster 16 main start >/dev/null 2>&1; flock /tmp/erp-test.lock pnpm test packages/server/test/workspace packages/server/test/isolation/workspace.test.ts`
+- `pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/checks/deploy-build.mjs`
+- `node tools/checks/deploy-config.mjs && node tools/checks/layout.mjs`
+- `pnpm check:selftest`
+
+**At the same time:** split slow commands into parts that do not depend on each other and start them together in one tool call, as far as 4 CPUs, 15 GB and the shared database bear it without unreliable results. Typecheck, lint and tests of `apps/*`, `packages/ui`, `packages/i18n`, `packages/blocks*` (no database) may run beside each other.
+One after the other: two runs on the databases `erp_test*` (`packages/server*`, `packages/db`, `pnpm verify`, `kpi:*`), two browser runs, and any two of `--only check`, `bundle:report`, a browser run (they share `apps/client/dist`). Other worktrees build too: `flock /tmp/erp-test.lock` before database runs, `flock /tmp/erp-e2e.lock` before browser runs. Your own check and measuring scripts end within about a minute, unless a reliable reading needs longer. Every test and check still runs as often as before, the slow ones too.
+
+**Rules that hold in every step:** git only to read, never `autobuild/ab.mjs`, never `playwright install`, every server you start is stopped. No limit raised, nothing skipped, retried or loosened. A server procedure proven missing: `STATUS: BLOCKED` with the proof, not built.
+The sentences of SPEC "Decisions" marked (S13a) go to the end of `docs/DECISIONS.md` as they stand; other defaults you take get a line each. After a change of the catalog: `pnpm i18n:test-language`.
+Report: `autobuild/reports/TUI19S13a.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`, at its end `## Closing block` with `Deviations:`, `Plan changes needed:`, `Browser seconds:` (as the check printed them, or "none") and `For the chain session:`; "none" where there is nothing. Later steps read only this block.
+
+## Outcome
+
+The staff's own workspace has an app at an address of its own, and it answers for nobody else.
+
+## Read
+
+- autobuild/SPEC.md: QU19.10, section 5 with its table of checks, Decisions 13 to 15
+- docs/design/part-19.md 2.35 to 2.38, 4.5; packages/server/src/middleware/workspace.ts, packages/server/src/app.ts lines 60 to 130; docs/HOWTO.md lines 249 to 282 ("Build a workspace host")
+- apps/client/{package.json,index.html,vite.config.ts,tailwind.ts,tsconfig.json,vercel.json,server/**}
+- tools/checks/{layout,deploy-config,deploy-build,lib}.mjs with their fixtures; tools/build/functions.mjs; tools/dev/{lib,vite-app,stack}.mjs; .dependency-cruiser.cjs lines 1 to 20 and 185 to 262
+
+## Owns
+
+- apps/workspace/** (new)
+- tools/checks/{layout,deploy-config,deploy-build}.mjs and new cases in their fixtures, as the table in SPEC section 5 says; .dependency-cruiser.cjs: the folder and what it may import
+- tools/dev/workspace.mjs, two ports in tools/dev/lib.mjs, `dev:workspace` in package.json, pnpm-lock.yaml (workspace links only), .env.example
+- tools/build/functions.mjs only where it names the apps
+- lines at the end of docs/DECISIONS.md; packages/i18n/locales/ar-XB.json only through `pnpm i18n:test-language`
+
+## Do not change
+
+- What the checks prove today for the client, the console and the portal; the shared stack; every other app's config and `vercel.json`.
+- What the step's `protect` list in autobuild/plan.json holds; other steps' files (SPEC section 7); under `autobuild/` nothing but your report.
+
+## Interfaces
+
+- Files, server entry and headers: as SPEC section 5 fixes them. `src/main.tsx` calls `mountClientApp({ root, register: registerWorkspaceBlocks, kind: "workspace" })`; `src` holds `main.tsx`, `index.ts`, `marker.ts` and nothing else.
+- Catalogs: `vite.config.ts` calls the client's config and takes the plugin named `erp-locales`; it fails with a clear message when there is none. No copy, no change of the client.
+- `server/hosted.ts` without `WORKSPACE_HOST` or `WORKSPACE_TENANT_HOST`: 503 `workspace-not-configured` on every path; a wrong sign-in configuration is refused as in the client. No cron.
+- Ports `workspaceApp: 5175`, `workspaceApi: 3005`; `node tools/dev/workspace.mjs [--target e2e]` starts app and API, says when both answer, ends both on SIGTERM.
+- deploy-build: `/api/health` 200 at the workspace host, 404 at another; the function holds no file of the four staff packages.
+
+## Done when
+
+- `pnpm verify` was run as the gate note says, and its one line stands in the report
+- tests in apps/workspace/test (the file begins with `// @vitest-environment node`, no database): 503 on every path without each name, 404 at another host, no other host's name in an answer. That it answers for the tenant is proven by deploy-build and by S14
+- deploy-config and deploy-build fail for each new fixture for its own reason: a missing `X-Robots-Tag`, a cron, a rule for `sw.js`, a file of a staff package in the function
+- a test that uses the support of packages/server/test/workspace registers `afterAll(removeSupportStaff)`
+- `pnpm dev:workspace` answers at `work.localhost:5175` and leaves no process behind (show both in the report)
+- `en.json` is served in `dev` and stands in `dist`
+
+## Out of scope
+
+- check:markers and the import bans (S13b). A browser suite (S14). A hosting project: docs/HUMAN_TODO.md gets its entry in S16.

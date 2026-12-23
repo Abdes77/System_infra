@@ -1,0 +1,75 @@
+# TUI19S10a · Waves and change sets in the browser
+
+Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
+
+Depends on: TUI19S06, TUI19S07.
+Requirements: QU19.4, QU19.5, QU19.6, QU19.14, QU19.17, QU19.18.
+
+## Gate note
+
+The gate does not run `pnpm verify` itself (`autobuild/CHAIN_C.md`, difference 8). It runs the checks below, `--only typecheck`, `--only lint`, `--only check` of `node tools/verify.mjs`, and holds the verify line of your report against the log and the test record of the run. You run the full verify **once**, last, when the step's own tests pass; it takes up to 50 minutes on a loaded machine. Code changed after it began: it does not count, run it again.
+
+1. `eval "$(node autobuild/steps/tui19-checks.mjs start TUI19S10a)"` (log `.tmp/TUI19S10a-verify.log`, record `.tmp/TUI19S10a-vitest.json`)
+2. Repeat until it prints `exit <code> in <n> s`: `for i in $(seq 1 17); do tail -n 1 .tmp/TUI19S10a-verify.log | grep -qE '^exit [0-9]+ in' && break; sleep 30; done; tail -n 1 .tmp/TUI19S10a-verify.log`
+3. `exit 0`: exactly one line `Verify: exit 0`. `exit 1` counts only when nothing but tests is red and every red case is a **time limit of the test runner**. Run each such file alone, three times (`pnpm test <file>`). Passes 3 of 3, or its cause is known: `Verify: exit 1, time limits under load only: <path>, <path>` with every red file by its whole path and nothing behind it,
+   and per file one line in `docs/DECISIONS.md`: `- TUI19S10a: <path> hit its time limit under load, 3 of 3 alone.` or `- TUI19S10a: <path>, known cause: <cause>.`
+   Red under load before (TUI08's baseline): `packages/server/test/inbox/send/window.test.ts` (5 s limit), `packages/permissions/test/matrix/delegation.test.ts`, `packages/ads-wire-tiktok/test/harden/answers.test.ts`.
+   A red assertion never passes, also when it is about a duration (`packages/ads-wire-tiktok/test/harden/files.test.ts`: "less than a second"): repair what this step caused; what it did not cause: verify once more on a quieter machine, and if it stays, `STATUS: BLOCKED` with the proof.
+
+**Reviewer:** if the build's line is the `exit 1` form, read the log and write `Log read: no red case is an assertion`. If you changed code (anything but `autobuild/`, `docs/`, `*.md`), run the full verify again with `eval "$(node autobuild/steps/tui19-checks.mjs start TUI19S10a review)"` (log `.tmp/TUI19S10a-review-verify.log`) and write your own `Verify:` line after the same rules. Changed no code: no second verify.
+
+The checks of this step:
+- `pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10a-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json`
+- `node autobuild/steps/tui19-checks.mjs seconds 33 .tmp/TUI19S10a-browser.json`
+- `node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10a-browser.json alerts change-sets change-set waves waves-new wave`
+- `node autobuild/steps/tui19-checks.mjs pictures 1500 alerts change-sets change-set waves waves-new wave wave-take-back`
+- `node autobuild/steps/tui19-checks.mjs lazy waves wave change-sets change-set`
+
+**At the same time:** split slow commands into parts that do not depend on each other and start them together in one tool call, as far as 4 CPUs, 15 GB and the shared database bear it without unreliable results. Typecheck, lint and tests of `apps/*`, `packages/ui`, `packages/i18n`, `packages/blocks*` (no database) may run beside each other.
+One after the other: two runs on the databases `erp_test*` (`packages/server*`, `packages/db`, `pnpm verify`, `kpi:*`), two browser runs, and any two of `--only check`, `bundle:report`, a browser run (they share `apps/client/dist`). Other worktrees build too: `flock /tmp/erp-test.lock` before database runs, `flock /tmp/erp-e2e.lock` before browser runs. Your own check and measuring scripts end within about a minute, unless a reliable reading needs longer. Every test and check still runs as often as before, the slow ones too.
+
+**Rules that hold in every step:** git only to read, never `autobuild/ab.mjs`, never `playwright install`, every server you start is stopped. No limit raised, nothing skipped, retried or loosened. A server procedure proven missing: `STATUS: BLOCKED` with the proof, not built.
+The sentences of SPEC "Decisions" marked (S10a) go to the end of `docs/DECISIONS.md` as they stand; other defaults you take get a line each. After a change of the catalog: `pnpm i18n:test-language`.
+Report: `autobuild/reports/TUI19S10a.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`, at its end `## Closing block` with `Deviations:`, `Plan changes needed:`, `Browser seconds:` (as the check printed them, or "none") and `For the chain session:`; "none" where there is nothing. Later steps read only this block.
+
+## Outcome
+
+A change set goes through a real server into a template, out to a customer in waves and back again, at desktop and phone width, in both languages, and the staff journey stays within 33 s.
+
+## Read
+
+- autobuild/SPEC.md: section 8, QU19.14, QU19.17, QU19.18, Decisions 16 to 18
+- e2e/{care-pages,plan-pages,db,helpers}.ts, e2e/a11y/staff-care.spec.ts, e2e/admin/helpers.ts, .env.e2e (names only)
+- packages/server-admin/src/fleet/rollouts/tick.ts (`runRolloutTick` and its options)
+- the blocks "Closing block" of the reports TUI19S02b, S05a, S05b, S06, S07
+
+## Owns
+
+- e2e/a11y/staff-care.spec.ts (its part "change sets and waves"), tools/e2e/rollout-tick.ts, new helpers in e2e/care-pages.ts and functions in e2e/db.ts
+- docs/pictures/TUI19/{waves,waves-new,wave,wave-take-back,change-sets,change-set}-*.jpg
+- defects in the files of TUI19S05a, S05b, S06 and S07, each named in the report
+- lines at the end of docs/DECISIONS.md; packages/i18n/locales/ar-XB.json only through `pnpm i18n:test-language`
+
+## Do not change
+
+- Existing browser tests, limits, `scan.ts`, the stack. No skip, retry, `waitForTimeout` or excluded rule.
+- What the step's `protect` list in autobuild/plan.json holds; other steps' files (SPEC section 7); under `autobuild/` nothing but your report.
+
+## Interfaces
+
+- `tools/e2e/rollout-tick.ts <rolloutId>`: refuses any database but `erp_e2e`; ticks this one upgrade by its id with a cursor of its own until it is no longer open or 20 s are over. No other fleet work runs.
+- The change set and the waves use a template of their own and one chosen customer of their own (`unique()`), so that no other suite in the same database sees them. What the tests write they remove or leave closed.
+- If the time does not fit: SPEC section 8 gives the order in which room is found; no name leaves the list. Still too long: `STATUS: BLOCKED` with the measured seconds of each state and journey.
+
+## Done when
+
+- `pnpm verify` was run as the gate note says, and its one line stands in the report
+- the journey does what its row in SPEC section 8 says; it passes three times in a row by one run with `--repeat-each=3`
+- the five named states of this part are scanned without a serious or critical finding
+- the keyboard alone opens, fills and closes the drawer and one confirmation, and the focus comes back
+- at most 33 s for the whole journey so far, by the record, and the seconds of each `test.step` in the report; the twelve pictures looked at by you: no cut text, nothing overlapping
+- "Plan changes needed:" stands in the report
+
+## Out of scope
+
+- Health, list, restore (S10b). The workspace app (S14).

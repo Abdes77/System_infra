@@ -6,10 +6,8 @@
   "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
-    "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "requirements": {
     "QU19.1": "Alerts page: list with filters, the alert of a mail link, acknowledge, run and history of the isolation check",
@@ -28,23 +26,24 @@
     "QU19.14": "Phone width, keyboard, screen reader; no serious or critical accessibility finding in English and ar-XB",
     "QU19.15": "Texts from the catalog, logical directions, tokens; menu entries, routes and main button each in one place",
     "QU19.16": "No right computed in a screen, nothing done by opening a page, every change confirmed; staff code stays in the staff packages",
-    "QU19.17": "Browser time of the whole track at most 90 s; first load of the client app held; staff pages in chunks of their own",
+    "QU19.17": "Browser time of the whole track planned at 60 s (board order 112), measured, the excess asked for before it is built; first load of the client app held; staff pages in chunks of their own",
     "QU19.18": "Pictures of every screen in its main states, desktop and phone width",
-    "QU19.19": "Documents, deferred rows and owner tasks follow the code"
+    "QU19.19": "Documents, deferred rows and owner tasks follow the code",
+    "QU19.20": "Every page is a container and a view that gets data, callbacks and link targets by props, ready to become a block"
   },
   "kpis": [
     {
       "id": "KU1",
       "name": "Browser time added by the track",
-      "target": "<= 90 s, test:e2e < 2,400 s, test:a11y < 600 s",
-      "how": "list reporter seconds in the reports of S10 and S14; pnpm accept:run --only test:e2e --strict and --only test:a11y --strict",
+      "target": "<= 60 s, or what the chain session allows for the staff workspace (SPEC section 8); test:e2e < 2,400 s, test:a11y < 600 s",
+      "how": "the JSON record of Playwright for the two specs in one run (TUI19S14); pnpm accept:run --only test:e2e --strict and --only test:a11y --strict",
       "step": "TUI19S15"
     },
     {
       "id": "KU2",
       "name": "Accessibility findings",
-      "target": "0 serious or critical on 9 screens, 2 widths, 2 languages",
-      "how": "e2e/a11y/{staff-care,staff-waves,staff-restore,workspace}.spec.ts",
+      "target": "0 serious or critical in the 13 named states of SPEC section 8",
+      "how": "tui19-checks.mjs scans on the record of the two specs (TUI19S14), test:a11y (TUI19S15)",
       "step": "TUI19S15"
     },
     {
@@ -110,115 +109,22 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Other steps and track TUI20 build on this component, and it widens an import rule and a check, so opus at high with an opus review.",
+      "why": "Other steps and track TUI20 build on these parts, it widens an import rule and splits a block of the customers' bundle across packages, so opus at high with an opus review.",
       "depends_on": [],
       "covers": [
         "QU19.11",
         "QU19.13",
-        "QU19.15"
+        "QU19.15",
+        "QU19.20"
       ],
       "checks": [
         "node autobuild/steps/tui19-checks.mjs report TUI19S01",
         {
-          "cmd": "pnpm test --project browser packages/blocks-staff packages/i18n",
+          "cmd": "pnpm test --project browser packages/blocks-staff packages/blocks packages/i18n",
           "timeout_s": 600
         },
         {
-          "cmd": "pnpm check:selftest",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/designs",
-        "autobuild/kit",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "packages/db/migrations",
-        "packages/db/online",
-        "packages/server/src",
-        "packages/server-admin/src",
-        "packages/api-contract/src",
-        "packages/api-contract-admin/src",
-        "packages/config/src/features.ts",
-        "packages/ui/src/layout",
-        "packages/ui/src/styles.css",
-        "templates",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        "vitest.config.ts",
-        "tools/kpi",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/e2e-gate-allow.json",
-        "e2e/a11y/scan.ts",
-        "apps/admin/src/views/tenants/plan.tsx",
-        "autobuild/UI_DEFERRED.md",
-        "tools/accept",
-        "apps/client/src/views/shell.tsx",
-        "apps"
-      ],
-      "skip_verify": true
-    },
-    {
-      "id": "TUI19S02",
-      "title": "Alerts: list, acknowledge, run the isolation check; the places for routes, menu and page parts",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The first page fixes the places and patterns six later steps copy, so opus at high; reviewed because a page can pass its tests and still mislead.",
-      "depends_on": [
-        "TUI19S01"
-      ],
-      "covers": [
-        "QU19.1",
-        "QU19.13",
-        "QU19.14",
-        "QU19.15",
-        "QU19.16"
-      ],
-      "checks": [
-        "node autobuild/steps/tui19-checks.mjs report TUI19S02",
-        {
-          "cmd": "pnpm test --project browser apps/admin/test/alerts.test.tsx apps/admin/test/care-parts.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tui19-checks.mjs lazy alerts",
+          "cmd": "node autobuild/steps/tui19-checks.mjs shell TUI19S01 0.5",
           "timeout_s": 300
         },
         {
@@ -284,9 +190,207 @@
         "tools/accept",
         "tools/checks",
         "apps/client/src/views/shell.tsx",
+        "apps"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI19S02a",
+      "title": "Page parts shared with TUI08, the confirmation that names customers, the faked staff API",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, signatures fixed by another track's brief and tests named, so sonnet at medium; reviewed by opus because seven steps use it.",
+      "depends_on": [
+        "TUI19S01"
+      ],
+      "covers": [
+        "QU19.13",
+        "QU19.15",
+        "QU19.16"
+      ],
+      "checks": [
+        "node autobuild/steps/tui19-checks.mjs report TUI19S02a",
+        {
+          "cmd": "pnpm test --project browser apps/admin/test/page-parts.test.tsx apps/admin/test/care-confirm.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "apps/admin/src/views/tenants/plan.tsx",
+        "autobuild/UI_DEFERRED.md",
+        "tools/accept",
+        "tools/checks",
+        "apps/client/src/views/shell.tsx",
+        "apps/client",
+        ".dependency-cruiser.cjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI19S02b",
+      "title": "Alerts: the first page, the places for routes and menu, the first browser part",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first page fixes the places and patterns eight later steps copy, on the screen and in the browser, so opus at high; reviewed because a page can pass its tests and still mislead.",
+      "depends_on": [
+        "TUI19S02a"
+      ],
+      "covers": [
+        "QU19.1",
+        "QU19.13",
+        "QU19.14",
+        "QU19.15",
+        "QU19.16",
+        "QU19.17",
+        "QU19.18",
+        "QU19.20"
+      ],
+      "checks": [
+        "node autobuild/steps/tui19-checks.mjs report TUI19S02b",
+        {
+          "cmd": "pnpm test --project browser apps/admin/test/alerts.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy alerts",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/routes/alerts",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S02b-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/tui19-checks.mjs seconds 9 .tmp/TUI19S02b-browser.json",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S02b-browser.json alerts",
+        "node autobuild/steps/tui19-checks.mjs pictures 300 alerts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "apps/admin/src/views/tenants/plan.tsx",
+        "autobuild/UI_DEFERRED.md",
+        "tools/accept",
+        "tools/checks",
+        "apps/client/src/views/shell.tsx",
         "apps/client",
         ".dependency-cruiser.cjs",
-        "packages/blocks-staff/src/workspace"
+        "packages/blocks-staff",
+        "e2e/admin",
+        ".env.e2e"
       ],
       "skip_verify": true
     },
@@ -299,12 +403,13 @@
       "effort": "medium",
       "why": "One package, one procedure, parts and tests named, so sonnet at medium; an opus review because the tab frame is shared with another track.",
       "depends_on": [
-        "TUI19S02"
+        "TUI19S02b"
       ],
       "covers": [
         "QU19.2",
         "QU19.13",
-        "QU19.14"
+        "QU19.14",
+        "QU19.20"
       ],
       "checks": [
         "node autobuild/steps/tui19-checks.mjs report TUI19S03",
@@ -313,9 +418,10 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tui19-checks.mjs lazy health",
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy health care-part:metric-chart",
           "timeout_s": 300
         },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/views/care/health",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -393,13 +499,14 @@
       "effort": "medium",
       "why": "One package, inputs and outputs exist, tests named: sonnet at medium, with an opus review of the call count.",
       "depends_on": [
-        "TUI19S02"
+        "TUI19S02b"
       ],
       "covers": [
         "QU19.3",
         "QU19.13",
         "QU19.14",
-        "QU19.17"
+        "QU19.17",
+        "QU19.20"
       ],
       "checks": [
         "node autobuild/steps/tui19-checks.mjs report TUI19S04",
@@ -407,6 +514,11 @@
           "cmd": "pnpm test --project browser apps/admin/test/tenants-health.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n",
           "timeout_s": 600
         },
+        {
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy figures",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/views/care/figures",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -476,31 +588,129 @@
       "skip_verify": true
     },
     {
-      "id": "TUI19S05",
-      "title": "Upgrades in waves: list, create, preview report",
+      "id": "TUI19S05a",
+      "title": "Upgrades in waves: the list and the form",
       "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One package, five procedures with fixed inputs, tests named: sonnet at medium; an opus review of form and report.",
+      "why": "One package, one list and one form with fixed limits and named tests: sonnet at medium; an opus review of what the form promises.",
       "depends_on": [
-        "TUI19S02"
+        "TUI19S02b"
       ],
       "covers": [
         "QU19.4",
         "QU19.13",
-        "QU19.14"
+        "QU19.14",
+        "QU19.20"
       ],
       "checks": [
-        "node autobuild/steps/tui19-checks.mjs report TUI19S05",
+        "node autobuild/steps/tui19-checks.mjs report TUI19S05a",
         {
           "cmd": "pnpm test --project browser apps/admin/test/waves.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n",
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tui19-checks.mjs lazy waves wave",
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy waves",
           "timeout_s": 300
         },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/routes/waves",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "apps/admin/src/views/tenants/plan.tsx",
+        "autobuild/UI_DEFERRED.md",
+        "tools/accept",
+        "tools/checks",
+        "apps/client/src/views/shell.tsx",
+        "apps/client",
+        ".dependency-cruiser.cjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI19S05b",
+      "title": "Upgrades in waves: the page of one upgrade with its report",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page that reads two procedures, with every code and word given: sonnet at medium; an opus review of the report.",
+      "depends_on": [
+        "TUI19S05a"
+      ],
+      "covers": [
+        "QU19.4",
+        "QU19.13",
+        "QU19.14",
+        "QU19.20"
+      ],
+      "checks": [
+        "node autobuild/steps/tui19-checks.mjs report TUI19S05b",
+        {
+          "cmd": "pnpm test --project browser apps/admin/test/wave.test.tsx apps/admin/test/waves.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy wave",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/routes/waves",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -578,19 +788,25 @@
       "effort": "high",
       "why": "Actions on many customers with other people and a server loop acting at the same time, so opus at high and an opus review.",
       "depends_on": [
-        "TUI19S05"
+        "TUI19S05b"
       ],
       "covers": [
         "QU19.5",
         "QU19.11",
-        "QU19.16"
+        "QU19.16",
+        "QU19.20"
       ],
       "checks": [
         "node autobuild/steps/tui19-checks.mjs report TUI19S06",
         {
-          "cmd": "pnpm test --project browser apps/admin/test/waves-control.test.tsx apps/admin/test/waves.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n",
+          "cmd": "pnpm test --project browser apps/admin/test/waves-control.test.tsx apps/admin/test/wave.test.tsx apps/admin/test/waves.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n",
           "timeout_s": 600
         },
+        {
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy wave care-part:phase-progress",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/routes/waves",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -668,12 +884,14 @@
       "effort": "medium",
       "why": "One package with a schema that checks the input and tests named: sonnet at medium; an opus review of what applying says and does.",
       "depends_on": [
-        "TUI19S05"
+        "TUI19S05a"
       ],
       "covers": [
         "QU19.6",
         "QU19.13",
-        "QU19.14"
+        "QU19.14",
+        "QU19.16",
+        "QU19.20"
       ],
       "checks": [
         "node autobuild/steps/tui19-checks.mjs report TUI19S07",
@@ -685,6 +903,7 @@
           "cmd": "node autobuild/steps/tui19-checks.mjs lazy change-sets change-set",
           "timeout_s": 300
         },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/routes/change-sets",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -754,13 +973,116 @@
       "skip_verify": true
     },
     {
+      "id": "TUI19S10a",
+      "title": "Waves and change sets in the browser",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "It joins four steps with the real server and a tick from outside under a time budget and repairs what does not fit, so opus at high and an opus review.",
+      "depends_on": [
+        "TUI19S06",
+        "TUI19S07"
+      ],
+      "covers": [
+        "QU19.4",
+        "QU19.5",
+        "QU19.6",
+        "QU19.14",
+        "QU19.17",
+        "QU19.18"
+      ],
+      "checks": [
+        "node autobuild/steps/tui19-checks.mjs report TUI19S10a",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10a-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
+          "timeout_s": 600
+        },
+        "node autobuild/steps/tui19-checks.mjs seconds 33 .tmp/TUI19S10a-browser.json",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10a-browser.json alerts change-sets change-set waves waves-new wave",
+        "node autobuild/steps/tui19-checks.mjs pictures 1500 alerts change-sets change-set waves waves-new wave wave-take-back",
+        {
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy waves wave change-sets change-set",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "apps/admin/src/views/tenants/plan.tsx",
+        "autobuild/UI_DEFERRED.md",
+        "tools/accept",
+        "tools/checks",
+        "apps/client/src/views/shell.tsx",
+        "apps/client",
+        ".dependency-cruiser.cjs",
+        ".env.e2e",
+        "e2e/admin"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI19S08",
       "title": "Restore a customer: allow it, choose the moment, preview, report",
       "milestone": "M4",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The report decides whether a person dares to replace the data of a customer; its words need judgment, so opus at high with an opus review.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, nothing runs at the same time, every sentence of report and refusal is given below and the tests are named: sonnet at medium, with an opus review of guard and report.",
       "depends_on": [
         "TUI19S03"
       ],
@@ -768,7 +1090,8 @@
         "QU19.7",
         "QU19.13",
         "QU19.14",
-        "QU19.16"
+        "QU19.16",
+        "QU19.20"
       ],
       "checks": [
         "node autobuild/steps/tui19-checks.mjs report TUI19S08",
@@ -780,6 +1103,7 @@
           "cmd": "node autobuild/steps/tui19-checks.mjs lazy restore",
           "timeout_s": 300
         },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/views/care/restore",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -862,7 +1186,8 @@
       "covers": [
         "QU19.8",
         "QU19.11",
-        "QU19.16"
+        "QU19.16",
+        "QU19.20"
       ],
       "checks": [
         "node autobuild/steps/tui19-checks.mjs report TUI19S09",
@@ -870,6 +1195,11 @@
           "cmd": "pnpm test --project browser apps/admin/test/tenant-restore-run.test.tsx apps/admin/test/tenant-restore.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n",
           "timeout_s": 600
         },
+        {
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy restore care-part:phase-progress",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/tui19-checks.mjs views apps/admin/src/views/care/restore",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -939,27 +1269,23 @@
       "skip_verify": true
     },
     {
-      "id": "TUI19S10",
-      "title": "The staff pages in the browser: three journeys, accessibility, pictures",
+      "id": "TUI19S10b",
+      "title": "Health, customer list and restore in the browser; all staff pages together",
       "milestone": "M4",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "It joins eight screens with the real server under a tight time budget and repairs what does not fit, so opus at high and an opus review.",
+      "why": "It joins eight screens with the real server and the old staff suites in one database under a time budget, so opus at high and an opus review.",
       "depends_on": [
         "TUI19S03",
         "TUI19S04",
-        "TUI19S06",
-        "TUI19S07",
-        "TUI19S09"
+        "TUI19S09",
+        "TUI19S10a"
       ],
       "covers": [
         "QU19.1",
         "QU19.2",
         "QU19.3",
-        "QU19.4",
-        "QU19.5",
-        "QU19.6",
         "QU19.7",
         "QU19.8",
         "QU19.14",
@@ -967,19 +1293,21 @@
         "QU19.18"
       ],
       "checks": [
-        "node autobuild/steps/tui19-checks.mjs report TUI19S10",
+        "node autobuild/steps/tui19-checks.mjs report TUI19S10b",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts e2e/a11y/staff-waves.spec.ts e2e/a11y/staff-restore.spec.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10b-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts e2e/a11y/admin.spec.ts e2e/admin --reporter=list,json",
+          "timeout_s": 1800
+        },
+        "node autobuild/steps/tui19-checks.mjs seconds 52 .tmp/TUI19S10b-browser.json e2e/a11y/staff-care.spec.ts",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-browser.json alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && CARE_FULL=1 PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10b-full-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
           "timeout_s": 600
         },
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-full-browser.json alerts-full change-sets-full change-set-full waves-full waves-new-full wave-full tenants-full health-full restore-full restore-start-full restore-run-full wave-take-back-full",
+        "node autobuild/steps/tui19-checks.mjs pictures 2600 alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run wave-take-back",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; flock /tmp/erp-e2e.lock pnpm test:e2e e2e/admin e2e/a11y/admin.spec.ts",
-          "timeout_s": 1200
-        },
-        "node autobuild/steps/tui19-checks.mjs seconds 68 TUI19S10",
-        "node autobuild/steps/tui19-checks.mjs pictures 32 2560",
-        {
-          "cmd": "node autobuild/steps/tui19-checks.mjs lazy alerts health waves wave change-sets change-set restore",
+          "cmd": "node autobuild/steps/tui19-checks.mjs lazy alerts health figures waves wave change-sets change-set restore care-part:phase-progress care-part:metric-chart",
           "timeout_s": 300
         },
         {
@@ -1059,7 +1387,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It splits the start of the customers' app, which must behave as before; what staff can reach depends on it, so opus at high and an independent opus review.",
+      "why": "It splits the start of the customers' app, whose order protects the device copy and the service worker, so opus at high and an opus review.",
       "depends_on": [],
       "covers": [
         "QU19.9",
@@ -1069,16 +1397,20 @@
       "checks": [
         "node autobuild/steps/tui19-checks.mjs report TUI19S11",
         {
-          "cmd": "pnpm test --project browser apps/client/test/app-entry.test.tsx apps/client/test/main-host-kind.test.ts apps/client/test/device-preload.test.ts apps/client/test/page-data-warm-start.test.tsx",
+          "cmd": "pnpm test --project browser apps/client/test/app-entry.test.tsx apps/client/test/main-host-kind.test.ts apps/client/test/device-preload.test.ts apps/client/test/page-data-warm-start.test.tsx packages/i18n",
           "timeout_s": 600
         },
         {
-          "cmd": "pnpm bundle:report && node autobuild/steps/tui19-checks.mjs shell 320.3",
+          "cmd": "node autobuild/steps/tui19-checks.mjs shell TUI19S11 0.5",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; flock /tmp/erp-e2e.lock pnpm test:pwa",
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/client.spec.ts",
-          "timeout_s": 600
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; flock /tmp/erp-e2e.lock pnpm test:e2e e2e/device e2e/smoke.spec.ts e2e/signin.spec.ts e2e/a11y/client.spec.ts",
+          "timeout_s": 1200
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1149,7 +1481,8 @@
         "apps/client/src/router.tsx",
         "apps/client/src/page-data.ts",
         "apps/client/src/device.ts",
-        "apps/client/src/pwa"
+        "apps/client/src/pwa",
+        "apps/client/test/main-host-kind.test.ts"
       ],
       "skip_verify": true
     },
@@ -1160,7 +1493,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One small block after a pattern that stands, with its tests named: sonnet at medium, an opus review of the import borders.",
+      "why": "One small block after a pattern that stands, in one package plus its texts, with its tests named: sonnet at medium, an opus review of the import borders.",
       "depends_on": [
         "TUI19S01"
       ],
@@ -1173,10 +1506,6 @@
         "node autobuild/steps/tui19-checks.mjs report TUI19S12",
         {
           "cmd": "pnpm test --project browser packages/blocks-staff packages/blocks packages/i18n apps/admin",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pnpm bundle:report && node autobuild/steps/tui19-checks.mjs shell 320.8",
           "timeout_s": 600
         },
         {
@@ -1244,18 +1573,19 @@
         "apps/client/src/views/shell.tsx",
         "apps",
         ".dependency-cruiser.cjs",
+        "packages/blocks",
         "packages/blocks-staff/src/progress"
       ],
       "skip_verify": true
     },
     {
-      "id": "TUI19S13",
-      "title": "apps/workspace: the staff workspace app and the check of what it may contain",
+      "id": "TUI19S13a",
+      "title": "apps/workspace: the staff workspace app with its server entry",
       "milestone": "M5",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A new app, its server entry and the border between staff and customers across many packages: opus at high, with an independent opus review.",
+      "why": "A new app and a server entry that decides which customer answers at an address and signs people in there: opus at high, with an independent opus review.",
       "depends_on": [
         "TUI19S11",
         "TUI19S12"
@@ -1265,14 +1595,10 @@
         "QU19.16"
       ],
       "checks": [
-        "node autobuild/steps/tui19-checks.mjs report TUI19S13",
+        "node autobuild/steps/tui19-checks.mjs report TUI19S13a",
         {
-          "cmd": "pnpm check:markers",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pnpm check:selftest",
-          "timeout_s": 600
+          "cmd": "pnpm --filter @erp/workspace build",
+          "timeout_s": 300
         },
         {
           "cmd": "pnpm test --project browser apps/workspace",
@@ -1283,8 +1609,16 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node tools/checks/deploy-build.mjs",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/checks/deploy-build.mjs",
           "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/deploy-config.mjs && node tools/checks/layout.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm check:selftest",
+          "timeout_s": 120
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1351,22 +1685,119 @@
         "apps/client",
         "apps/admin",
         "packages/blocks-staff",
+        "packages/blocks",
         "tools/dev/stack.mjs",
+        "tools/checks/markers.mjs",
+        ".env.e2e"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI19S13b",
+      "title": "The check, both ways, of what each bundle may contain",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It draws the border between staff and customers across packages and bundles, where a gap shows nothing: opus at high, with an independent opus review.",
+      "depends_on": [
+        "TUI19S13a"
+      ],
+      "covers": [
+        "QU19.10",
+        "QU19.16"
+      ],
+      "checks": [
+        "node autobuild/steps/tui19-checks.mjs report TUI19S13b",
+        {
+          "cmd": "pnpm check:markers",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:selftest",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "apps/admin/src/views/tenants/plan.tsx",
+        "autobuild/UI_DEFERRED.md",
+        "tools/accept",
+        "apps/client/src/views/shell.tsx",
+        "apps",
+        "packages",
+        "tools/dev",
+        "tools/build",
         ".env.e2e"
       ],
       "skip_verify": true
     },
     {
       "id": "TUI19S14",
-      "title": "The staff workspace in the browser",
+      "title": "The staff workspace in the browser, and the time of the whole track",
       "milestone": "M5",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Two apps, sign-in by code and the builder in one journey within 22 s: opus at high, with an opus review.",
+      "why": "Two apps, sign-in by code and the builder in one journey within a tight budget: opus at high, with an opus review.",
       "depends_on": [
-        "TUI19S10",
-        "TUI19S13"
+        "TUI19S10b",
+        "TUI19S13b"
       ],
       "covers": [
         "QU19.12",
@@ -1375,13 +1806,19 @@
         "QU19.18"
       ],
       "checks": [
-        "node autobuild/steps/tui19-checks.mjs report TUI19S14",
+        "node autobuild/steps/tui19-checks.mjs report TUI19S14 --if-code",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/workspace.spec.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S14-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts e2e/a11y/workspace.spec.ts --reporter=list,json",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/tui19-checks.mjs seconds 60 .tmp/TUI19S14-browser.json e2e/a11y/staff-care.spec.ts e2e/a11y/workspace.spec.ts",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S14-browser.json alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run workspace-sign-in workspace-note",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && CARE_FULL=1 PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S14-full-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/workspace.spec.ts --reporter=list,json",
           "timeout_s": 600
         },
-        "node autobuild/steps/tui19-checks.mjs seconds 90 TUI19S10 TUI19S14",
-        "node autobuild/steps/tui19-checks.mjs pictures 36 3072",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S14-full-browser.json workspace-sign-in-full workspace-note-full",
+        "node autobuild/steps/tui19-checks.mjs pictures 3000 alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run wave-take-back workspace-sign-in workspace-note",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1446,6 +1883,7 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/admin",
+        "apps/client",
         ".dependency-cruiser.cjs",
         ".env.e2e",
         "tools/dev/stack.mjs"
@@ -1459,7 +1897,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "It runs listed commands and writes down what they say, repairing nothing, so sonnet at medium; an opus review judges the readings.",
+      "why": "It runs listed commands and writes down what they say, repairing nothing, so sonnet at medium; commands prove it, so it has no review, and the reviewer of TUI19S16 holds its tables against the records.",
       "depends_on": [
         "TUI19S14"
       ],
@@ -1481,22 +1919,11 @@
         "QU19.15",
         "QU19.16",
         "QU19.17",
-        "QU19.18"
+        "QU19.18",
+        "QU19.20"
       ],
       "checks": [
-        "node autobuild/steps/tui19-checks.mjs accepted TUI19S15",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
+        "node autobuild/steps/tui19-checks.mjs report TUI19S15",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
           "timeout_s": 3000
@@ -1505,11 +1932,15 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict",
           "timeout_s": 900
         },
-        "node tools/accept/run.mjs --floor",
         {
-          "cmd": "pnpm check:selftest",
-          "timeout_s": 600
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:pwa --strict",
+          "timeout_s": 300
         },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 300
+        },
+        "node tools/accept/run.mjs --floor",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1522,15 +1953,12 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K6_STEP=TUI19S15 pnpm kpi:k6 --gate",
           "timeout_s": 900
         },
+        "node autobuild/steps/tui19-checks.mjs catalog",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/e2e-gate.mjs --reviewed",
-        "node autobuild/steps/tui19-checks.mjs seconds 90 TUI19S10 TUI19S14",
-        "node autobuild/steps/tui19-checks.mjs pictures 36 3072"
+        "node autobuild/steps/tui19-checks.mjs pictures 3000 alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run wave-take-back workspace-sign-in workspace-note"
       ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
+      "review": null,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -1591,7 +2019,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writing from reports with every place named, so sonnet at medium; an opus review compares the text with the code.",
+      "why": "Writing from reports with every place named, so sonnet at medium; an opus review compares the text with the code and the acceptance with its records.",
       "depends_on": [
         "TUI19S15"
       ],
@@ -1601,8 +2029,8 @@
       "checks": [
         "grep -q 'TUI19' docs/ARCHITECTURE.md && grep -qF 'PhaseProgress' docs/HOWTO.md && grep -qF 'TUI19' docs/BUILD_REPORT.md && grep -qF 'WORKSPACE_TENANT_HOST' docs/HUMAN_TODO.md || { echo 'a document lacks its part'; exit 1; }",
         "n=$(grep -c 'Built: TUI19' autobuild/UI_DEFERRED.md); test \"$n\" -eq 7 || { echo \"$n of 7 rows are marked\"; exit 1; }",
-        "n=$(grep -c \"^- TUI19 plan: \" docs/DECISIONS.md); test \"$n\" -eq 18 || { echo \"$n of 18 lines of the plan are in docs/DECISIONS.md\"; exit 1; }",
-        "for l in 'For the chain session:' 'Deploy:' 'Browser seconds: 0'; do grep -qF \"$l\" autobuild/reports/TUI19S16.md || { echo \"the report lacks the line $l\"; exit 1; }; done",
+        "n=$(grep -c \"^- TUI19 plan: \" docs/DECISIONS.md); test \"$n\" -ge 21 || { echo \"$n of 21 lines of the plan are in docs/DECISIONS.md\"; exit 1; }",
+        "for l in 'For the chain session:' 'Deploy:' 'Catalog growth:'; do grep -qF \"$l\" autobuild/reports/TUI19S16.md || { echo \"the report lacks the line $l\"; exit 1; }; done",
         "node tools/checks/findings.mjs --report",
         {
           "cmd": "node tools/verify.mjs --only check",
