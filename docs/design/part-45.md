@@ -74,7 +74,7 @@ Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit 
 | D14 | The shop is bound to a record type (name, price, description, picture), like bookings are | `product` comes with T15I; a second product table would be a double |
 | D15 | A model writes texts and chooses; arithmetic makes colours readable; code checks each claim against the fact it names | A site with an invented certificate is a legal problem of the tenant |
 | D16 | Reviews and quotes appear only word for word from a fact | Invented reviews are forbidden by EU consumer law |
-| D17 | A tenant that does not pay keeps its site while access is *restricted*, **but shop and booking take nothing new then**, and loses it when access is *shut*. What only ends, gives back or hands over (pause, refund, cancel an order or a booking, mark as sent, a withdrawal) stays allowed in both | The stages of REQUIREMENTS section 9; "only some features keep working" allows it. While restricted the admin's changes are refused, so a site that went on selling would take money its owner could not give back. Open point C45-6 |
+| D17 | A tenant that does not pay keeps its site while access is *restricted*, **but shop and booking take nothing new then**, and loses it when access is *shut*. What only ends, gives back or hands over (pause, refund, cancel an order or a booking, accept an order whose sum differs, mark as sent, a withdrawal, accept or discard an entry) stays allowed in both | The stages of REQUIREMENTS section 9; "only some features keep working" allows it. While restricted the admin's changes are refused, so a site that went on selling would take money its owner could not give back. Open point C45-6 |
 | D18 | Beacons go into a small working table without audit and are folded into visits by a job, which writes with one `commitChange` for many | One audit row per page view would bury the audit log. This changes clause 5.1 of `docs/contracts/tenancy.md`, which names the only exceptions (none covers it): one more is named there, with a line in `docs/DECISIONS.md` and an independent review |
 | D19 | Finding a business on the web by itself needs a search provider; until there is one, the addresses come from the old site's own links and from the tenant | No provider is in use; a paid one is the owner's choice. Open point C45-5 |
 | D20 | `apps/site` uses the app's database role and holds **no key** of a payment provider, a model, a connection or the sign-in, only the one that signs its own tickets, baskets and pay addresses, each under a label of its own; a payment is opened by the client app, on the tenant's own workspace host, from the stored row | Forms, consent, bookings and orders need the whole write path. Rejected: a role of its own, which would need rights on every table of that path in each later track |
@@ -137,7 +137,7 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 4506 | `tenant.site_outcomes` | `id`, `site_id`, `version_id`, `page_key`, `section_id`, `via`, `source_id` (unique together), `kind`, `at`, `visitor_id`, `type_id`, `record_id`, `lead_type_id`, `lead_record_id` (the lead the outcome belongs to, for all three kinds), `amount_minor`, `currency`, `landing`, `consent`, `state`, `customer_at`, `customer_minor`, `customer_currency` | TWS1 |
 | tenant 4507 | `tenant.site_images` | `id`, `sha256`, `width`, `height`, `sizes`, `source`, `source_url` | TWS1 |
 | tenant 4508 | `tenant.site_flags` | what the look at suspicious sites found in a version: `id`, `site_id`, `version_id`, `codes`, `source` (`saved`, `nightly`), `at`; insert only | TWS1 |
-| tenant 4510 | `tenant.site_entries` | what a form received: `id`, `site_id`, `version_id`, `section_id`, `kind`, `reference`, `answers`, `state`, `visitor_id`, `landing`, `consent`, `type_id`, `record_id`, `outcome_id`, `error_code` | TWS8 |
+| tenant 4510 | `tenant.site_entries` | what a form received: `id`, `site_id`, `version_id`, `section_id`, `kind`, `reference`, `answers`, `state`, `suspect`, `visitor_id`, `landing`, `consent`, `type_id`, `record_id`, `outcome_id`, `error_code` | TWS8 |
 | tenant 4520 to 4524 | `tenant.site_visitors`, `site_consents`, `site_beacons` (working rows, `transient`), `site_visits`, `site_days` | section 7 | TWS3 |
 | platform 4530 | `platform.payment_accounts` | `account_id` (key), `tenant_id`, `state`; one open account a tenant | TWS9 |
 | tenant 4531 to 4533 | `tenant.payments`, `payment_events`, `payment_refunds` | section 8; the columns in Q45.903, with `pay_token_hash`, `pay_until`, `lines`, `received_minor`, `refunded_minor` | TWS9 |
@@ -371,7 +371,7 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 
 **From the AI**: a claim without a fact, an instruction in a crawled page, an internal fact in a public text: sections 6 and 10, KWS14, KWS17, KWS19.
 
-**Independent reviews** (`docs/REQUIREMENTS.md` section 12). Isolation and permissions, Fable by COORDINATION section 13 point 1: TWS1 (host, yes), TWS5 (audiences), TWS18 (the door), TWS8 (a system writer), TWS2, TWS3 (visitor, the unaudited working table), TWS12. Money, point 2: TWS9, TWS10, TWS15. Guards of tests and automations, point 3: TWS6, TWS14. The others: Opus at high effort.
+**Independent reviews** (`docs/REQUIREMENTS.md` section 12). Isolation and permissions, Fable by COORDINATION section 13 point 1: TWS1 (host, yes), TWS5 (audiences), TWS18 (the door), TWS8 (a system writer), TWS2, TWS3 (visitor, the unaudited working table), TWS12. Money, point 2: TWS9, TWS10, TWS15, and TWS13 where it adds to what leaves for the advertising platforms. Guards of tests and automations, point 3: TWS6, TWS14. The others: Opus at high effort.
 
 ## 14. Feature keys (all start off)
 
@@ -436,6 +436,12 @@ In `docs/OPEN_QUESTIONS.md` as C45-1 to C45-8, each with the default that is bui
 - Stripe: connected accounts of companies in the EU under a platform account registered in the United States: the live check of 12.TWS9-1; until it passes `payments.tenant` stays off.
 - The references to Swedish law: the lawyer of 12.TWS3-1 and 12.TWS10-1.
 - TADC's `customerOf` and its way in for a paid sale: step S01 of TWS13.
+- Whether Stripe keeps idempotency keys apart for each connected account, and how the methods that pay later behave: TWS9 S01, in the live check of 12.TWS9-1.
+- Whether `ads_results.type_id` can hold the fixed word `site.sale`: TWS13 S01, else its migration widens it.
+- In which hosting project the jobs run: a job of the project `site` has no `WITHDRAW_LINK_KEY`, so the mail of an order must be a job of `client`: TWS10 S06.
+- Whether error reports and request logs carry the path of a request: TWS9 S04, by the test of Q45.908.
+- Whether the units of part 43 keep a visitor's id after consent was taken back: TWS6 S04, which then adds its line to `onConsentBack`.
+- The law on withdrawing before anything is paid: the lawyer of 12.TWS10-1.
 - Whether 15 kB is enough for the scripts of all parts: the size check of TWS7 (Q45.708) at each part; if not, booking and shop become files of their own, loaded on their pages.
 
 ## 19. Decided by default (lines for `docs/DECISIONS.md`, written by the tracks)

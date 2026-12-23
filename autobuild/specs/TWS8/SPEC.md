@@ -17,7 +17,7 @@ The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
 
 ```ts
 export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number; usedBy: 'door' | 'caller' }
-export interface Ticket { id: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; door: the one DoorRule.name it opens
+export interface Ticket { id: string; command: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; command: the command id of what is sent, the ticket's own id, or that of the used ticket it replaces; door: the one DoorRule.name it opens
 export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
   | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
   | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
@@ -26,7 +26,7 @@ export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promi
 
 Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
 Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id last of all and answers a second sending with `confirm` and a fresh ticket. `usedBy: 'caller'` only where the
-caller writes a row whose command id is the ticket's id in its own change (form, booking, order): the second sending then gets the first answer.
+caller writes a row whose command id is `ticket.command` in its own change (form, booking, order): the second sending then gets the first answer.
 Counting strangers: `countDoor(key, rule)` of the same folder, never `countRequest`, whose rows lie in the table of the sign-in.
 
 What a stranger sends is stored first (`packages/server/src/sites/entries/`, TWS8):

@@ -16,7 +16,7 @@ The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
 
 ```ts
 export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number; usedBy: 'door' | 'caller' }
-export interface Ticket { id: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; door: the one DoorRule.name it opens
+export interface Ticket { id: string; command: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; command: the command id of what is sent, the ticket's own id, or that of the used ticket it replaces; door: the one DoorRule.name it opens
 export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
   | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
   | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
@@ -25,7 +25,7 @@ export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promi
 
 Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
 Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id last of all and answers a second sending with `confirm` and a fresh ticket. `usedBy: 'caller'` only where the
-caller writes a row whose command id is the ticket's id in its own change (form, booking, order): the second sending then gets the first answer.
+caller writes a row whose command id is `ticket.command` in its own change (form, booking, order): the second sending then gets the first answer.
 Counting strangers: `countDoor(key, rule)` of the same folder, never `countRequest`, whose rows lie in the table of the sign-in.
 
 ## Rules that hold for every step
@@ -58,7 +58,7 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
 - **Q45.1204 A look before going online.** `siteRisk(doc)`, in code: words and questions that ask for codes, sign-in or bank details, names of protected brands (banks, authorities, large services; a list as data), addresses that look like them, links to hosts on the list of bad ones. It runs when a version is saved (`setRiskCheck`, TWS1), so that the trigger, the go-live path, the private link and the picker of tests all respect it; without it no site can go live (Q45.104).
   **A nightly job** looks again at every live version and every version in a test, spread over the night, with the lists of that day, and writes a new row of `site_flags` if something is found. A live site flagged that way stays online and staff are told at once: a changed list must not take an honest company off the web by itself; one press stops it. A challenger in a test is not shown any more. A flagged version waits (`site_waits_for_staff`) until `staff.sites.clear` adds `staff_cleared` (as `erp_admin`, which the trigger of TWS1 asks for), and staff are told; everything else goes online at the
   tenant's yes without anybody.
-- **Q45.1205 Reports.** "Report this site" in the footer of every site → `/_s/report` through the door → platform 4565 `platform.site_reports` (`id`, `tenant_id`, `site_id`, `page`, `reason`, `text`, `state`); three reports from different addresses in a day raise an alarm. The reporter's e-mail is optional and deleted after 90 days.
+- **Q45.1205 Reports.** "Report this site" in the footer of every site → `/_s/report` through the door → platform 4565 `platform.site_reports` (`id`, `command_id` unique, `tenant_id`, `site_id`, `page`, `reason`, `text`, `state`); three reports from different addresses in a day raise an alarm. The reporter's e-mail is optional and deleted after 90 days.
 - **Q45.1206 Watching.** The rate of errors, slow pages, robots refused and failed entries per site goes to the existing monitoring; an alarm for all, not per tenant.
 - **Q45.1209 The owner's own website on the main domain.** `docs/REQUIREMENTS.md` section 3 puts "the website" there, and every surface refuses a name at or under `appDomain()` (`custom-domains.ts`). `staff.sites.giveMainDomain({ siteId, on })` (a permission of its own, a fresh sign-in, an audit row) gives **exactly** `appDomain()` and `www.` before it, nothing else under it, to one site of the tenant with the entitlement
   `staff` (tenant one), through `platform_api.site_domain_give_main`, which `erp_admin` alone may call and which checks the tenant itself. `reserved()` of the three surfaces stays as it is, so no tenant can ask for these names. The site still needs its yes. The app (`app.`) and the staff console (`admin.`) share the registrable domain, so this is the one exception to D1: a test of S02 proves that neither sets a cookie for the whole domain and that nothing of this site reaches them.

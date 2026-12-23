@@ -89,3 +89,27 @@ By an agent (Opus, high) that had not seen the repairs, at `190e2972f`: all four
 | 3 | should: the sale did not fit TADC's table; one set of columns for two facts; a second form left no trace; `suspect` and `held` shared one state | TWS13 Q45.1301, Q45.1305; `via` and `source_id` of an outcome; TWS8 Q45.803, Q45.804 |
 | 4 | should: the ticket was used up before the sum; KWS9 (e) could pass without testing | TWS18 Q45.1801, Q45.1802, KWS9 |
 | | contradictions: TADC's spec, suspect entries and outcomes, accepting a differing sum, the origin of a chat | TWS13; TWS8 Q45.804; TWS9 Q45.912 and TWS10 Q45.1008; TWS3 Q45.308 |
+
+## Third review (23 December 2026)
+
+On Fable, of the last repairs above (`9a0b876fa`), by an agent that had not seen the work. Verdict: "yes after the must-findings"; the derived pay token is sound and tenant isolation is not weakened. 2 must, 13 should; all accepted.
+
+| # | Finding | Repaired |
+| --- | --- | --- |
+| M1 | Taking consent back had to change rows its track does not have, and could be overtaken | `visitorNow` (one lock for writing a trace and for taking back) and the list `onConsentBack`: TWS1 block and S05, TWS3 Q45.308, Q45.309; one line and one case each in TWS8 (KWS8) and TWS17 (KWS28); the shop keeps no visitor of its own, its case is in KWS21 |
+| M2 | Nothing said what a payment does after a withdrawal | Withdrawn or cancelled by the company stays so; the money is noted, no sale, listed as to pay back; `accept` refuses: TWS10 Q45.1005, Q45.1007, Q45.1008, KWS21 |
+| S1 | Nothing called the mail at `waiting` | `waiting(tx, p)`: TWS9 Q45.905, TWS10 Q45.1005 |
+| S2 | "No orders while mail is held" was no check | `outsideMail`, asked by the POST of the order and by the page; what a suppressed address means: TWS10 Q45.1012 |
+| S3 | The site app cannot know the key of the withdrawal link | Saving the shop's binding in the client app refuses without it; no handler fails: TWS10 Q45.1007 |
+| S4 | The pay token's key had no label; other callers; repeats; two outdated lines | TWS9 Q45.904; TWS10 Q45.1004; TWS1 Q45.112; design D20, sections 11 and 13 |
+| S5 | A race in which consent is copied after it was taken back | Closed by M1: every writer asks `visitorNow` under the lock of the visitor's row, so neither the reader's 60 seconds nor a job's old copy counts |
+| S6 | Mail before payment could reach strangers | Three a day an address: TWS10 Q45.1012; design section 13 |
+| S7 | TWS9 does need others | Needs TWS1 and TWS18, S01 to S03 early: tracks file, spec, section 15 |
+| S8 | TWS13 read the shop's tables; its reviews did not match | It reads the outcome; S01 and S05 are reviewed on Fable |
+| S9 | Refunds: the key at Stripe, after 24 hours, the total | TWS9 Q45.907 |
+| S10 | A double press made two reports | The fresh ticket carries the first id as `command`: TWS18 Q45.1802, KWS9 (d) |
+| S11 | What `lockExempt` on `schedule.cancel` opens | TWS2 Q45.208 and its review; C45-6; D17 |
+| S12 | No selling in a trial was not recorded | C45-8; section 19; TWS10 defaults; TWS2 Q45.205 |
+| S13 | Small contradictions | TWS10 block, Q45.1005, Q45.1007, S12, "Owns"; TWS18 Q45.1803; section 4; TWS3 Q45.312; TWS9 Q45.908 |
+
+What the reviewer could not check stands in section 18 of the design, each with the track that proves it.

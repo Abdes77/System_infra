@@ -26,7 +26,7 @@ The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
 
 ```ts
 export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number; usedBy: 'door' | 'caller' }
-export interface Ticket { id: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; door: the one DoorRule.name it opens
+export interface Ticket { id: string; command: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; command: the command id of what is sent, the ticket's own id, or that of the used ticket it replaces; door: the one DoorRule.name it opens
 export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
   | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
   | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
@@ -35,7 +35,7 @@ export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promi
 
 Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
 Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id last of all and answers a second sending with `confirm` and a fresh ticket. `usedBy: 'caller'` only where the
-caller writes a row whose command id is the ticket's id in its own change (form, booking, order): the second sending then gets the first answer.
+caller writes a row whose command id is `ticket.command` in its own change (form, booking, order): the second sending then gets the first answer.
 Counting strangers: `countDoor(key, rule)` of the same folder, never `countRequest`, whose rows lie in the table of the sign-in.
 
 What a stranger sends is stored first (`packages/server/src/sites/entries/`, TWS8):
@@ -132,7 +132,7 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.204 Stored first.** `storeEntry` with kind `booking`, `hold: true`, `reference` = the slot and the token's hash; then `bookOffered`; then in one change `recordSiteOutcome` (`booking`, the booking record), with place and visitor from the entry, and `releaseEntry(tx, entryId, outcomeId)`, whose job writes the lead into that outcome. A job looks at entries held for over 2 minutes: if that token holds that slot
   (`callerBookings` by the hash) the entry is finished, else it is closed as `failed`. A cancelled booking, by whomever, takes its outcome back (`changeSiteOutcome`, on the event `schedule.cancel` or the name the code uses).
 - **Q45.205 Confirmation** by `sendTenantMail` to the address given, with a link to cancel; at most one a booking and three a day an address (`countDoor`). The link holds the visitor's token after `#`, so that it reaches no log, and a page that sends it only after a press. The page after the booking shows the same confirmation with the same link. While mail to outsiders is held or paused (a trial; `outsideMail`, TWS10, or the same check here if this track is first), a booking is still taken: the page says that no mail will come and to keep the link, and the company is told (open point C45-8).
-- **Q45.208 The company can cancel.** `schedule.cancel` (`packages/api-contract/src/contract/schedule.ts`) gets `lockExempt: true`: it only ends something, and a visitor must hear of it. The one change to that file; a test asks it in `restricted` and `shut`.
+- **Q45.208 The company can cancel.** `schedule.cancel` (`packages/api-contract/src/contract/schedule.ts`) gets `lockExempt: true`: it only ends something, and a visitor must hear of it. The one change to that file; a test asks it in `restricted` and `shut`. **It is a change to permissions**: `LOCK_EXEMPT_FEATURES` (`middleware/allowance.ts`) is made of the features of all exempt procedures, so `schedule.core` is then kept for every restricted tenant, also where a read-only policy left it out. Its other procedures stay under the stage (reads in `restricted`, nothing in `shut`); the tests of `packages/server/test/billing-stage` prove it. The same holds for `sites.core` and `sites.forms` by the marks of Q45.115.
 - **Q45.207 In `restricted`** (`siteMode` of TWS1, Q45.115) `/_s/book/times` and `/_s/book` take nothing new and the part shows the contact details; `/_s/book/cancel` goes on. The mail names the company's phone and e-mail, so that a booking can also be cancelled when the site is not there.
 - **Q45.206 Refusals** become plain sentences from the catalog; a slot taken meanwhile shows new times and keeps what was typed.
 
@@ -149,7 +149,7 @@ With `sites.booking` on, visitors book themselves; the booking stands in the cal
 
 ## Independent review
 
-**Fable, high** (strangers write into the calendar): another visitor's booking by id, token or link; mail to strangers; how many times one can block.
+**Fable, high** (strangers write into the calendar): another visitor's booking by id, token or link; mail to strangers; how many times one can block; the mark `lockExempt` on `schedule.cancel` and what it keeps open for a restricted or shut tenant.
 
 ## Frozen clauses changed
 

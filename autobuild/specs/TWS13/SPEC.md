@@ -55,8 +55,8 @@ export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?
 - **Q45.1301 Customers.** Followed by the pair `lead_type_id`, `lead_record_id` of an outcome, for all three kinds. When TADC's rule says that lead became a customer, **one** outcome of the lead gets `customer_at`, `customer_minor`, `customer_currency` by `changeSiteOutcome`: the one whose id is the source key of the origin TADC chose (the newest origin with a platform before the win), else the newest outcome before the win.
   Taken back when the deal is no longer won. Once per lead and win.
 - **Q45.1305 A paid sale is a result by itself.** Who has paid is a customer, without a deal in the CRM: for an outcome `sale` the customer is read from the outcome itself (`at`, `amount_minor` less what is refunded, not taken back). `customer_at`, `customer_minor` and `customer_currency` are written for deals only (Q45.1301), also when the deal's outcome is a `sale`; so a deal undone never touches a payment, and neither overwrites the other. For advertising it is one result `won` for its lead: this track calls
-  `resultFromSale(tx, { typeId, recordId, key, at, minor, currency })` and `resultTakenBack(tx, { key })` with the order's id as `key`, asked of TADC (design section 20). TADC's own checks (origin, consent, age, limits) then decide whether anything leaves. **What it must do in TADC's tables**: `ads_results` is unique on type, record and kind, so the row stands for the **order** (a fixed type word `site.order`, the order's id), never for the lead, else a lead's second order would be lost; the lead stands in `ads_result_links`; `event_key` is the row's own `newId()`; the claim, which reads a sale's record again and skips what is not won, gets a branch for `site.order` that reads
-  the order's state instead. If `main` has no such function, this track adds it in TADC's folder with a migration of its own block, keeping TADC's checks. In the figures a person with a sale and a won deal is one customer with two amounts, told apart.
+  `resultFromSale(tx, { typeId, recordId, key, at, minor, currency })` and `resultTakenBack(tx, { key })` with the outcome's id as `key`, asked of TADC (design section 20). TADC's own checks (origin, consent, age, limits) then decide whether anything leaves. **What it must do in TADC's tables**: `ads_results` is unique on type, record and kind, so the row stands for the **outcome of the sale** (a fixed type word `site.sale`, the outcome's id), never for the lead, else a lead's second order would be lost; the lead stands in `ads_result_links`; `event_key` is the row's own `newId()`; the claim, which reads a sale's record again and skips what is not won, gets a branch for `site.sale` that reads
+  the outcome instead (taken back or not, the amount less refunds). This track reads `tenant.site_outcomes` only and never the shop's tables. If `main` has no such function, this track adds it in TADC's folder with a migration of its own block, keeping TADC's checks. In the figures a person with a sale and a won deal is one customer with two amounts, told apart.
 - **Q45.1302 Where from.** `sites.originOf({ typeId, recordId })`: the first visit, landing page, campaign and outcome of a record the caller may read; click ids never.
 - **Q45.1303 Figures.** `sites.figures({ siteId, from, to, by: 'day' | 'page' | 'version' | 'campaign' })`: visits, leads, bookings, sales, customers, amounts by currency, always with the share of visitors who gave consent, since the visits are only theirs. Under 5 visitors a campaign's line is joined with "other".
 - **Q45.1304 For advertising**: leads and customers per campaign for the tenant's report of part 41, by TADC's own way; nothing is sent twice.
@@ -74,7 +74,7 @@ Admins can ask what their site brought; the screen waits.
 
 ## Independent review
 
-Opus, high; the reading of a record's origin by an agent told to reach what the caller may not see; if Q45.1305 is built here, that part on **Fable, high** (what leaves for a platform, consent).
+**Fable, high** (what leaves for a platform, and consent: Q45.1305); the reading of a record's origin by an agent told to reach what the caller may not see. If TADC brought the functions of Q45.1305, Opus at high effort is enough.
 
 ## Frozen clauses changed
 
@@ -99,8 +99,8 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TWS13S01 | Customers | build | the job on TADC's rule, paid sales | opus, high | opus, high | Q45.1301, Q45.1305 |
+| TWS13S01 | Customers | build | the job on TADC's rule, paid sales | opus, high | fable, high | Q45.1301, Q45.1305 |
 | TWS13S02 | Where from | build | the procedure | sonnet, medium | opus, high | Q45.1302 |
 | TWS13S03 | Figures | build | the procedure, 5,000 tenants | sonnet, medium | opus, high | Q45.1303, Q45.1304 |
 | TWS13S04 | Measuring | test | KWS13 | opus, high | opus, high | KPIs |
-| TWS13S05 | Independent review and acceptance | accept | documents | opus, high | opus, high | all |
+| TWS13S05 | Independent review and acceptance | accept | documents | opus, high | fable, high | all |
