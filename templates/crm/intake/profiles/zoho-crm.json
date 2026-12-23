@@ -45,6 +45,7 @@
           ["shipping city"],
           ["shipping state"],
           ["shipping code"],
+          ["currency", "currency code", "currency iso code"],
           ["shipping country"]
         ],
         "fileNames": ["accounts"]
@@ -397,7 +398,7 @@
               "kind": "money",
               "decimal": ".",
               "currency": {
-                "fixed": ""
+                "column": "currency"
               }
             },
             "onError": "skip_value"
@@ -407,7 +408,7 @@
               "newField": {
                 "key": "industry_detail",
                 "type": "text",
-                "label": "SIC code"
+                "label": "Industry detail"
               }
             },
             "from": {
@@ -511,6 +512,9 @@
           ["other city"],
           ["other state"],
           ["other zip"],
+          ["unsubscribed mode"],
+          ["unsubscribed time"],
+          ["full name"],
           ["other country"]
         ],
         "fileNames": ["contacts"]
@@ -604,7 +608,7 @@
               "newField": {
                 "key": "notes",
                 "type": "longText",
-                "label": "Description"
+                "label": "Notes"
               }
             },
             "from": {
@@ -880,8 +884,8 @@
             },
             "transform": {
               "kind": "boolean",
-              "trueValues": ["true"],
-              "falseValues": ["false"]
+              "trueValues": ["true", "yes", "1"],
+              "falseValues": ["false", "no", "0"]
             },
             "onError": "skip_value"
           },
@@ -1038,6 +1042,18 @@
           ["city"],
           ["state"],
           ["zip code"],
+          ["currency", "currency code", "currency iso code"],
+          ["unsubscribed mode"],
+          ["unsubscribed time"],
+          ["full name"],
+          ["is converted"],
+          ["converted date time"],
+          ["converted account id"],
+          ["converted account"],
+          ["converted contact id"],
+          ["converted contact"],
+          ["converted deal id"],
+          ["converted deal"],
           ["country"]
         ],
         "fileNames": ["leads"]
@@ -1349,7 +1365,7 @@
               "kind": "money",
               "decimal": ".",
               "currency": {
-                "fixed": ""
+                "column": "currency"
               }
             },
             "onError": "skip_value"
@@ -1385,8 +1401,8 @@
             },
             "transform": {
               "kind": "boolean",
-              "trueValues": ["true"],
-              "falseValues": ["false"]
+              "trueValues": ["true", "yes", "1"],
+              "falseValues": ["false", "no", "0"]
             },
             "onError": "skip_value"
           },
@@ -1454,6 +1470,95 @@
               "kind": "text"
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "converted",
+                "type": "boolean",
+                "label": "Converted"
+              }
+            },
+            "from": {
+              "column": "is converted"
+            },
+            "transform": {
+              "kind": "boolean",
+              "trueValues": ["true", "yes", "1"],
+              "falseValues": ["false", "no", "0"]
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "converted_at",
+                "type": "date",
+                "label": "Converted date"
+              }
+            },
+            "from": {
+              "column": "converted date time"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd HH:mm:ss"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "converted_company",
+                "type": "reference",
+                "label": "Converted account"
+              }
+            },
+            "from": {
+              "column": "converted account id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "accounts",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "converted_contact",
+                "type": "reference",
+                "label": "Converted contact"
+              }
+            },
+            "from": {
+              "column": "converted contact id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "contacts",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "converted_deal",
+                "type": "reference",
+                "label": "Converted opportunity"
+              }
+            },
+            "from": {
+              "column": "converted deal id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "deals",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
           }
         ]
       }
@@ -1461,10 +1566,10 @@
     {
       "id": "deals",
       "recognise": {
-        "required": [["record id"], ["deal name", "potential name"], ["stage"]],
+        "required": [["record id"], ["deal name", "potential name"], ["stage"], ["closing date"]],
         "optional": [
-          ["deal owner id"],
-          ["deal owner"],
+          ["deal owner id", "potential owner id"],
+          ["deal owner", "potential owner"],
           ["created by id"],
           ["created by"],
           ["modified by id"],
@@ -1476,7 +1581,6 @@
           ["description"],
           ["amount"],
           ["currency", "currency code", "currency iso code"],
-          ["closing date"],
           ["account name id"],
           ["account name"],
           ["contact name id"],
@@ -1820,6 +1924,22 @@
               "kind": "text"
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "contact name"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "contacts",
+              "by": {
+                "column": "full name"
+              }
+            },
+            "onError": "skip_value"
           }
         ]
       }
@@ -2113,6 +2233,22 @@
               "zone": ""
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "contact name"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "contacts",
+              "by": {
+                "column": "full name"
+              }
+            },
+            "onError": "skip_value"
           }
         ]
       }
@@ -2277,7 +2413,7 @@
     {
       "id": "products",
       "recognise": {
-        "required": [["record id"], ["product name"], ["product code"]]
+        "required": [["record id"], ["product name"], ["product code"], ["product owner"]]
       },
       "leaveOut": true,
       "reason": "A price list: the CRM template has no record type for products."

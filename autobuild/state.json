@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T12:23:30Z",
   "runner": "01Mqro99SZDWfXDwid4Cu8oW",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPPS09a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "54fff393cf94135e5f48088c404e5bd154874f0a",
+    "issued": false,
+    "issued_at": "2026-12-23T22:33:15Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPPS01": {
       "status": "done",
@@ -88,7 +97,7 @@
     },
     "TIMPPS09a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPPS02b": {
       "status": "done",
@@ -146,6 +155,5 @@
   ],
   "watchdog": "trig_01Vmxn8FATkPMLvUM4za5U18",
   "runner_started_at": "2026-12-22T12:23:33Z",
-  "taken_over_at": "2026-12-23T12:50:42Z",
-  "reason": "one open point of the 07a review into the brief of 09a"
+  "taken_over_at": "2026-12-23T12:50:42Z"
 }

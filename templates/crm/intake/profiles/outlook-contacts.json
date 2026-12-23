@@ -673,7 +673,7 @@
               "newField": {
                 "key": "notes",
                 "type": "longText",
-                "label": "Description"
+                "label": "Notes"
               }
             },
             "from": {
@@ -747,8 +747,8 @@
             },
             "transform": {
               "kind": "boolean",
-              "trueValues": ["true", "sant"],
-              "falseValues": ["false", "falskt"]
+              "trueValues": ["true", "yes", "sant", "ja"],
+              "falseValues": ["false", "no", "falskt", "nej"]
             },
             "onError": "skip_value"
           },
@@ -1542,7 +1542,7 @@
               "newField": {
                 "key": "notes",
                 "type": "longText",
-                "label": "Description"
+                "label": "Notes"
               }
             },
             "from": {

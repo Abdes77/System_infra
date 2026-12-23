@@ -77,6 +77,18 @@
           ["event 2 label"],
           ["event 2 value"],
           ["custom field 2 label"],
+          ["relation 3 label"],
+          ["relation 3 value"],
+          ["relation 4 label"],
+          ["relation 4 value"],
+          ["relation 5 label"],
+          ["relation 5 value"],
+          ["event 3 label"],
+          ["event 3 value"],
+          ["event 4 label"],
+          ["event 4 value"],
+          ["event 5 label"],
+          ["event 5 value"],
           ["custom field 2 value"]
         ]
       },
@@ -228,7 +240,7 @@
               "newField": {
                 "key": "notes",
                 "type": "longText",
-                "label": "Description"
+                "label": "Notes"
               }
             },
             "from": {
@@ -691,6 +703,18 @@
           ["event 2 type"],
           ["event 2 value"],
           ["custom field 2 type"],
+          ["relation 3 type"],
+          ["relation 3 value"],
+          ["relation 4 type"],
+          ["relation 4 value"],
+          ["relation 5 type"],
+          ["relation 5 value"],
+          ["event 3 type"],
+          ["event 3 value"],
+          ["event 4 type"],
+          ["event 4 value"],
+          ["event 5 type"],
+          ["event 5 value"],
           ["custom field 2 value"]
         ]
       },
@@ -914,7 +938,7 @@
               "newField": {
                 "key": "notes",
                 "type": "longText",
-                "label": "Description"
+                "label": "Notes"
               }
             },
             "from": {

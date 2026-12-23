@@ -17,7 +17,23 @@
           ["person phone"],
           ["person phone work"],
           ["person phone mobile"],
-          ["person label"]
+          ["person organization id"],
+          ["person email home"],
+          ["person email other"],
+          ["person phone home"],
+          ["person phone other"],
+          ["person job title"],
+          ["person postal address"],
+          ["person notes"],
+          ["person marketing status"],
+          ["person last activity date"],
+          ["person birthday"],
+          ["person first name"],
+          ["person last name"],
+          ["person person created"],
+          ["person update time"],
+          ["person visible to"],
+          ["person label", "person labels"]
         ]
       },
       "object": {
@@ -192,6 +208,163 @@
               "by": "email"
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "company"
+            },
+            "from": {
+              "column": "person organization id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "organizations",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_2",
+                "type": "email",
+                "label": "Secondary email"
+              }
+            },
+            "from": {
+              "column": "person email home"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_3",
+                "type": "email",
+                "label": "Third email"
+              }
+            },
+            "from": {
+              "column": "person email other"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "home_phone",
+                "type": "phone",
+                "label": "Home phone"
+              }
+            },
+            "from": {
+              "column": "person phone home"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "other_phone",
+                "type": "phone",
+                "label": "Other phone"
+              }
+            },
+            "from": {
+              "column": "person phone other"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "job_title"
+            },
+            "from": {
+              "column": "person job title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address",
+                "type": "longText",
+                "label": "Address"
+              }
+            },
+            "from": {
+              "column": "person postal address"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "notes",
+                "type": "longText",
+                "label": "Notes"
+              }
+            },
+            "from": {
+              "column": "person notes"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_opt_out",
+                "type": "boolean",
+                "label": "Email opt out"
+              }
+            },
+            "from": {
+              "column": "person marketing status"
+            },
+            "transform": {
+              "kind": "boolean",
+              "trueValues": ["Unsubscribed", "No consent", "Archived"],
+              "falseValues": ["Subscribed"]
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "last_activity",
+                "type": "date",
+                "label": "Last activity"
+              }
+            },
+            "from": {
+              "column": "person last activity date"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd"
+            },
+            "onError": "skip_value"
           }
         ]
       }
@@ -200,7 +373,28 @@
       "id": "organizations",
       "recognise": {
         "required": [["organization name"], ["organization address"], ["organization owner"]],
-        "optional": [["organization id"], ["organization label"]]
+        "optional": [
+          ["organization id"],
+          ["organization organization created"],
+          ["organization update time"],
+          ["organization visible to"],
+          ["organization website"],
+          ["organization industry"],
+          ["organization number of employees"],
+          ["organization annual revenue"],
+          ["organization last activity date"],
+          ["organization apartment suite no of address"],
+          ["organization house number of address"],
+          ["organization street road name of address"],
+          ["organization district sublocality of address"],
+          ["organization city town village locality of address"],
+          ["organization state county of address"],
+          ["organization region of address"],
+          ["organization country of address"],
+          ["organization zip postal code of address"],
+          ["organization full combined address of address"],
+          ["organization label", "organization labels"]
+        ]
       },
       "object": {
         "source": "organizations",
@@ -280,6 +474,108 @@
               "by": "email"
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "website"
+            },
+            "from": {
+              "column": "organization website"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "industry"
+            },
+            "from": {
+              "column": "organization industry"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {
+                "Technology": {
+                  "optionId": "technology"
+                },
+                "Finance": {
+                  "optionId": "finance"
+                },
+                "Healthcare": {
+                  "optionId": "healthcare"
+                },
+                "Retail": {
+                  "optionId": "retail"
+                },
+                "Manufacturing": {
+                  "optionId": "manufacturing"
+                },
+                "Education": {
+                  "optionId": "education"
+                },
+                "Other": {
+                  "optionId": "other"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "employees",
+                "type": "number",
+                "label": "Number of employees"
+              }
+            },
+            "from": {
+              "column": "organization number of employees"
+            },
+            "transform": {
+              "kind": "number",
+              "decimal": "."
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "annual_revenue",
+                "type": "money",
+                "label": "Annual revenue"
+              }
+            },
+            "from": {
+              "column": "organization annual revenue"
+            },
+            "transform": {
+              "kind": "money",
+              "decimal": ".",
+              "currency": {
+                "fixed": ""
+              }
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "last_activity",
+                "type": "date",
+                "label": "Last activity"
+              }
+            },
+            "from": {
+              "column": "organization last activity date"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd"
+            },
+            "onError": "skip_value"
           }
         ]
       }
@@ -290,19 +586,36 @@
         "required": [["deal title"], ["deal value"], ["deal stage"]],
         "optional": [
           ["deal id"],
-          ["deal currency", "currency", "currency code", "currency iso code"],
+          [
+            "deal currency",
+            "currency",
+            "currency code",
+            "currency iso code",
+            "deal currency of value"
+          ],
           ["deal pipeline"],
           ["deal status"],
           ["deal owner"],
           ["deal won time"],
           ["deal lost time"],
           ["deal lost reason"],
-          ["deal label"],
+          ["deal label", "deal labels"],
           ["deal expected close date"],
           ["deal source channel"],
           ["organization name"],
           ["person name"],
-          ["deal add time"]
+          ["deal update time"],
+          ["deal visible to"],
+          ["deal organization id"],
+          ["deal organization"],
+          ["deal contact person id"],
+          ["deal contact person"],
+          ["deal probability"],
+          ["deal last activity date"],
+          ["deal weighted value"],
+          ["deal currency of weighted value"],
+          ["deal deal closed on"],
+          ["deal add time", "deal deal created"]
         ]
       },
       "object": {
@@ -553,6 +866,96 @@
               }
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "company"
+            },
+            "from": {
+              "column": "deal organization id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "organizations",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "company"
+            },
+            "from": {
+              "column": "deal organization"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "organizations",
+              "by": {
+                "column": "organization name"
+              }
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "deal contact person id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "people",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "deal contact person"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "people",
+              "by": {
+                "column": "person name"
+              }
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "probability"
+            },
+            "from": {
+              "column": "deal probability"
+            },
+            "transform": {
+              "kind": "number",
+              "decimal": "."
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "last_activity",
+                "type": "date",
+                "label": "Last activity"
+              }
+            },
+            "from": {
+              "column": "deal last activity date"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd"
+            },
+            "onError": "skip_value"
           }
         ]
       },
@@ -579,9 +982,9 @@
           ["activity priority"],
           ["activity note"],
           ["deal id"],
-          ["deal title"],
-          ["organization name"],
-          ["person name"],
+          ["deal title", "activity deal"],
+          ["organization name", "activity organization"],
+          ["person name", "activity contact person"],
           ["activity duration"],
           ["activity add time"]
         ]
@@ -938,6 +1341,14 @@
       },
       "leaveOut": true,
       "reason": "A price list: the CRM template has no record type for products."
+    },
+    {
+      "id": "projects",
+      "recognise": {
+        "required": [["project title"], ["project phase"]]
+      },
+      "leaveOut": true,
+      "reason": "Projects: the CRM template has no record type for them."
     }
   ]
 }

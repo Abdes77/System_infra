@@ -208,7 +208,9 @@ A profile is data: `profiles/<id>.json`, in the format of `profileSchema` of `@e
 - A table `Left out | Reason` of the tables that must not become records.
 - `Limits:` with what the plan format cannot say for this system.
 
-"memory" in `From` means that no page of the notes has the name. The notes are in `docs/design/part-40-vendors/`; a name they mark [M] comes from a third party or from memory and was not seen at the vendor.
+A column nobody names in a table a profile knows is not left alone: in a workspace that allows new fields the rules make one of it. That is right for the customer's own columns and wrong for a birthday, so private columns are named here even when the notes lack them.
+
+"memory" in `From` means that no page of the notes has the name. Such a name is a further alias, a column of its own or a second choice for a field; it never goes before a name of the notes. The notes are in `docs/design/part-40-vendors/`; a name they mark [M] comes from a third party or from memory and was not seen at the vendor.
 
 
 ## hubspot
@@ -241,6 +243,23 @@ A table is known by `Record ID` and, for contacts, last name, e-mail, telephone 
 | `Last contacted` | | `last_contacted` | memory |
 | `Associated Company IDs` | | `company` | `hubspot.md` 2.3, marked [M] |
 | `Associated Company` | | none: duplicate | `hubspot.md` 2.3, marked [M] |
+| `Unsubscribed from all email` | | `email_opt_out` | memory |
+| `Primary Associated Company ID` | | `company` | memory |
+| `Salutation` | | `salutation` | memory |
+| `Fax number` | | `fax` | memory |
+| `Website URL` | | `website` | memory |
+| `Preferred language` | | `language` | memory |
+| `Last activity date` | | `last_activity` | memory |
+| `Date of birth` | | none: private | memory |
+| `Gender` | | none: private | memory |
+| `Marital status` | | none: private | memory |
+| `Relationship status` | | none: private | memory |
+| `Military status` | | none: private | memory |
+| `School` | | none: private | memory |
+| `Degree` | | none: private | memory |
+| `Field of study` | | none: private | memory |
+| `Graduation date` | | none: private | memory |
+| `Last modified date` | | none: system | memory |
 | `Create date` | | none: system | `hubspot.md` 2.3 |
 
 ### companies
@@ -264,6 +283,9 @@ A table is known by `Record ID` and, for contacts, last name, e-mail, telephone 
 | `Country/Region` | | `address` | `hubspot.md` 2.3 |
 | `Description` | | `description` | `hubspot.md` 2.3 |
 | `Owner` | `Company owner` | `owner`, `ownerId` | `hubspot.md` 2.3; `Company owner` marked [M] |
+| `Type` | | `company_type` | memory |
+| `Last activity date` | | `last_activity` | memory |
+| `Last modified date` | | none: system | memory |
 | `Create date` | | none: system | `hubspot.md` 2.3 |
 
 ### deals
@@ -286,6 +308,13 @@ A table is known by `Record ID` and, for contacts, last name, e-mail, telephone 
 | `Associated Company` | | none: duplicate | `hubspot.md` 2.3, marked [M] |
 | `Associated Contact` | | none: duplicate | memory |
 | `Deal probability` | | none: scale | `hubspot.md` 2.3 |
+| `Is closed won` | | `stage` | memory |
+| `Is closed lost` | | `stage` | memory |
+| `Next step` | | `next_step` | memory |
+| `Last activity date` | | `last_activity` | memory |
+| `Amount in company currency` | | none: duplicate | memory |
+| `Weighted amount` | | none: duplicate | memory |
+| `Last modified date` | | none: system | memory |
 | `Create date` | | none: system | `hubspot.md` 2.3 |
 
 ### leads
@@ -327,13 +356,17 @@ A table is known by `Record ID` and, for contacts, last name, e-mail, telephone 
 | `products` | A price list: the CRM template has no record type for products. |
 | `line-items` | Lines of sales and quotes: without their quote they belong to no record of the CRM template. |
 | `quotes` | Quotes: their export has no lines, and a quote of the CRM template numbers itself and is made of lines. |
+| `property-definitions` | The list of all properties: it describes the fields of the old system and holds no record. |
 
-The headers of the tables left out: `Name`, `SKU`, `Unit price`, `Unit cost`, `Billing frequency`, `Product type`, `Quantity`, `Unit discount` and `Net price` come from `hubspot.md` 2.3; those of tickets and quotes, and which columns products and line items share, come from memory.
+The headers of the tables left out: `Name`, `SKU`, `Unit price`, `Unit cost`, `Billing frequency`, `Product type`, `Quantity`, `Unit discount` and `Net price` come from `hubspot.md` 2.3; those of tickets and quotes, and which columns products and line items share, come from memory. The list of all properties, which the note advises to ask for, is known by `Internal name`, its group and `Options`; the exact headers come from memory.
 
 - `Website URL` fills `website`; without that column the domain name does.
-- A stage or an industry becomes an option of the template only when the word is the same; `Closed won` is `won`, `Closed lost` is `lost`. Every other word becomes a new option. `Task status` fills `done` (only `Completed` is done) and keeps its word in `status`.
+- A stage or an industry becomes an option of the template only when the word is the same; `Closed won` is `won`, `Closed lost` is `lost`. Every other word becomes a new option. `Is closed won` and `Is closed lost` (from memory) decide before the stage does, so a won sale in a stage with a name of the customer's own is won. `Task status` fills `done` (only `Completed` is done) and keeps its word in `status`.
 - An owner is found by the e-mail address. An export that writes names instead leaves the column open.
 - Notes, calls, e-mails and meetings are in no export of this system.
+- `Unsubscribed from all email` fills `email_opt_out`. The subscriptions to single kinds of mail have a column each with a name of the customer's own; the rules make fields of them.
+- The company is found by `Associated Company IDs`; `Primary Associated Company ID` is read only in a file without that column.
+- The date of birth, gender, marital, relationship and military status and the schooling are private and are not imported. An export of all properties has many more columns than the note lists; each filled one that nobody names becomes a new field.
 
 Limits:
 
@@ -360,7 +393,23 @@ A table is known by columns of its own object: for people, name, organization an
 | `Person - Phone - Work` | | `phone` | memory |
 | `Person - Phone - Mobile` | | `mobile_phone` | memory |
 | `Person - Organization` | | `company` | `pipedrive.md` "Column headers", marked [M] |
-| `Person - Label` | | `tags` | `pipedrive.md` "Column headers", marked [M] |
+| `Person - Label` | `Person - Labels` | `tags` | `pipedrive.md` "Column headers", marked [M]; `Person - Labels` memory |
+| `Person - Organization ID` | | `company` | memory |
+| `Person - Email - Home` | | `email_2` | memory |
+| `Person - Email - Other` | | `email_3` | memory |
+| `Person - Phone - Home` | | `home_phone` | memory |
+| `Person - Phone - Other` | | `other_phone` | memory |
+| `Person - Job title` | | `job_title` | memory |
+| `Person - Postal address` | | `address` | memory |
+| `Person - Notes` | | `notes` | memory |
+| `Person - Marketing status` | | `email_opt_out` | memory |
+| `Person - Last activity date` | | `last_activity` | memory |
+| `Person - Birthday` | | none: private | memory |
+| `Person - First name` | | none: duplicate | memory |
+| `Person - Last name` | | none: duplicate | memory |
+| `Person - Person created` | | none: system | memory |
+| `Person - Update time` | | none: system | memory |
+| `Person - Visible to` | | none: system | memory |
 | `Person - Owner` | | `owner`, `ownerId` | memory |
 
 ### organizations
@@ -370,7 +419,25 @@ A table is known by columns of its own object: for people, name, organization an
 | `Organization - ID` | | `sourceId` | memory |
 | `Organization - Name` | | `name` | `pipedrive.md` "Column headers", marked [M] |
 | `Organization - Address` | | `address` | memory |
-| `Organization - Label` | | `tags` | memory |
+| `Organization - Label` | `Organization - Labels` | `tags` | memory |
+| `Organization - Organization created` | | none: system | memory |
+| `Organization - Update time` | | none: system | memory |
+| `Organization - Visible to` | | none: system | memory |
+| `Organization - Website` | | `website` | memory |
+| `Organization - Industry` | | `industry` | memory |
+| `Organization - Number of employees` | | `employees` | memory |
+| `Organization - Annual revenue` | | `annual_revenue` | memory |
+| `Organization - Last activity date` | | `last_activity` | memory |
+| `Organization - Apartment/suite no of Address` | | none: duplicate | memory |
+| `Organization - House number of Address` | | none: duplicate | memory |
+| `Organization - Street/road name of Address` | | none: duplicate | memory |
+| `Organization - District/sublocality of Address` | | none: duplicate | memory |
+| `Organization - City/town/village/locality of Address` | | none: duplicate | memory |
+| `Organization - State/county of Address` | | none: duplicate | memory |
+| `Organization - Region of Address` | | none: duplicate | memory |
+| `Organization - Country of Address` | | none: duplicate | memory |
+| `Organization - ZIP/Postal code of Address` | | none: duplicate | memory |
+| `Organization - Full/combined address of Address` | | none: duplicate | memory |
 | `Organization - Owner` | | `owner`, `ownerId` | memory |
 
 ### deals
@@ -380,7 +447,7 @@ A table is known by columns of its own object: for people, name, organization an
 | `Deal - ID` | | `sourceId` | `pipedrive.md` "Column headers", marked [M] |
 | `Deal - Title` | | `name` | `pipedrive.md` "Column headers", marked [M] |
 | `Deal - Value` | | `amount` | `pipedrive.md` "Column headers", marked [M] |
-| `Deal - Currency` | `Currency`, `Currency code`, `Currency ISO code` | `currency` | `pipedrive.md` "Column headers", marked [M]; the other names memory |
+| `Deal - Currency` | `Currency`, `Currency code`, `Currency ISO code`, `Deal - Currency of Value` | `currency` | `pipedrive.md` "Column headers", marked [M]; the other names memory; `Deal - Currency of Value` memory |
 | `Deal - Pipeline` | | `pipeline` | `pipedrive.md` "Column headers", marked [M] |
 | `Deal - Stage` | | `stage` | `pipedrive.md` "Column headers", marked [M] |
 | `Deal - Status` | | `stage` | `pipedrive.md` "Column headers", marked [M] |
@@ -388,12 +455,23 @@ A table is known by columns of its own object: for people, name, organization an
 | `Deal - Won time` | | `won_at` | `pipedrive.md` "Column headers", marked [M] |
 | `Deal - Lost time` | | `lost_at` | memory |
 | `Deal - Lost reason` | | `lost_reason` | memory |
-| `Deal - Label` | | `tags` | memory |
+| `Deal - Label` | `Deal - Labels` | `tags` | memory |
 | `Deal - Expected close date` | | `expected_close` | `pipedrive.md` "Column headers", marked [M] |
 | `Deal - Source Channel` | | `lead_source` | `pipedrive.md` "Column headers", marked [M] |
 | `Organization - Name` | | `company` | `pipedrive.md` "Column headers", marked [M] |
 | `Person - Name` | | `contact` | `pipedrive.md` "Column headers", marked [M] |
-| `Deal - Add time` | | none: system | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Update time` | | none: system | memory |
+| `Deal - Visible to` | | none: system | memory |
+| `Deal - Organization ID` | | `company` | memory |
+| `Deal - Organization` | | `company` | memory |
+| `Deal - Contact person ID` | | `contact` | memory |
+| `Deal - Contact person` | | `contact` | memory |
+| `Deal - Probability` | | `probability` | memory |
+| `Deal - Last activity date` | | `last_activity` | memory |
+| `Deal - Weighted value` | | none: duplicate | memory |
+| `Deal - Currency of Weighted value` | | none: duplicate | memory |
+| `Deal - Deal closed on` | | none: duplicate | memory |
+| `Deal - Add time` | `Deal - Deal created` | none: system | `pipedrive.md` "Column headers", marked [M]; `Deal - Deal created` memory |
 
 ### activities
 
@@ -409,9 +487,9 @@ A table is known by columns of its own object: for people, name, organization an
 | `Activity - Priority` | | `priority` | memory |
 | `Activity - Note` | | `description` | memory |
 | `Deal - ID` | | `deal` | memory |
-| `Deal - Title` | | `deal` | memory |
-| `Organization - Name` | | `company` | memory |
-| `Person - Name` | | `contact` | memory |
+| `Deal - Title` | `Activity - Deal` | `deal` | memory |
+| `Organization - Name` | `Activity - Organization` | `company` | memory |
+| `Person - Name` | `Activity - Contact person` | `contact` | memory |
 | `Activity - Duration` | | none: scale | memory |
 | `Activity - Add time` | | none: system | memory |
 
@@ -431,13 +509,17 @@ A table is known by columns of its own object: for people, name, organization an
 | Left out | Reason |
 | --- | --- |
 | `products` | A price list: the CRM template has no record type for products. |
+| `projects` | Projects: the CRM template has no record type for them. |
 
-Both headers of the table left out come from memory, by the pattern of the others.
+The headers of the tables left out come from memory, by the pattern of the others. Without its entry the rules would make interactions of the projects.
 
 - `Person - Email - Work` and `Person - Phone - Work` are taken when the plain column is not in the file.
 - `Deal - Status` decides the stage of a deal that is won or lost; an open one has the word of its stage. A stage becomes an option of the template only when the word is the same, every other a new option. Deleted deals keep their stage too.
-- Organizations and people are linked by name, since these files have no id of them. Of two with one name none is linked. A deal is linked by its id, without that column by its title.
+- Organizations and people are linked by the name columns of the notes. Only a file without them is read by `Deal - Organization ID`, `Deal - Contact person ID` or `Person - Organization ID`, or by the names in `Deal - Organization` and `Deal - Contact person`, all from memory. Of two with one name none is linked. A deal is linked by its id, without that column by its title.
 - An owner or user is found by the e-mail address. An export that writes names instead leaves the column open.
+- `Person - Marketing status` fills `email_opt_out`: only `Subscribed` may be written to. `No consent` and `Archived` count as opted out, because the vendor sends them no marketing either. The words come from memory.
+- The parts of an address (`… of Address`) say the same as `Organization - Address`. A birthday is private and is not imported.
+- Leads are in no table of this profile: the note knows none of their headers. They go to the rules.
 - A due time and a location of an activity are named by no page and go through the rules, like a field of the customer's own.
 
 Limits:
@@ -450,7 +532,7 @@ Limits:
 
 No real export file was available. The headers are the API names of the full backup (Data Export), the same in every language. The labels of a report export are no aliases: such a file has no ids and another form of dates, and the Swedish labels of the note (2.5) are guesses for reports.
 
-A table is known by `SystemModstamp` and columns of its own object, so a list of people from elsewhere is none of them. Three of these columns keep out tables that look alike: `MailingCity` the users and campaign members (both may have `LastName` and `AccountId`), `Website` the quotes and orders (both have `Name` and `BillingCity`), `IsPrivate` the posts of the feed (`Title`, `Body`, `ParentId`). An export made without one of them is not recognised and goes to the rules.
+A table is known by `SystemModstamp` and columns of its own object, so a list of people from elsewhere is none of them. Three of these columns keep out tables that look alike: `MailingCity` the users and campaign members (both may have `LastName` and `AccountId`), `Website` the quotes and orders (both have `Name` and `BillingCity`), `IsPrivate` the posts of the feed (`Title`, `Body`, `ParentId`). An export made without one of them is not recognised and goes to the rules. Opportunities also need `IsWon`, which every full backup has: with `IsClosed` alone each won sale would be read as lost. Campaigns, campaign members and quotes need `SystemModstamp` too, events `WhoId` and `WhatId`, and cases `AccountId`, so that a calendar or a list of cases from elsewhere is not taken for this system; users are known by `Username` and `IsActive` alone.
 
 ### accounts
 
@@ -498,6 +580,17 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `IsPersonAccount` | | `is_person` | `salesforce.md` 2.4, marked [M] |
 | `PersonEmail` | | `email` | `salesforce.md` 2.4, marked [M] |
 | `FirstName` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
+| `Site` | | `site` | memory |
+| `Rating` | | `rating` | memory |
+| `AccountNumber` | | `account_number` | memory |
+| `Ownership` | | `ownership` | memory |
+| `TickerSymbol` | | `ticker_symbol` | memory |
+| `Sic` | | none: duplicate | memory |
+| `MiddleName` | | none: duplicate | memory |
+| `Suffix` | | none: duplicate | memory |
+| `PersonBirthdate` | | none: private | memory |
+| `PersonGenderIdentity` | | none: private | memory |
+| `PersonPronouns` | | none: private | memory |
 | `LastName` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
 
 ### contacts
@@ -556,6 +649,10 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `RecordTypeId` | | none: system | `salesforce.md` 2.4, marked [M] |
 | `MasterRecordId` | | none: system | `salesforce.md` 2.4 |
 | `Jigsaw` | | none: system | `salesforce.md` 2.4 |
+| `GenderIdentity` | | none: private | memory |
+| `Pronouns` | | none: private | memory |
+| `MiddleName` | | `first_name` | memory |
+| `Suffix` | | `name_suffix` | memory |
 | `CurrencyIsoCode` | | none: system | `salesforce.md` 2.4, marked [M] |
 
 ### leads
@@ -607,6 +704,10 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
 | `RecordTypeId` | | none: system | `salesforce.md` 2.4, marked [M] |
 | `MasterRecordId` | | none: system | `salesforce.md` 2.4 |
+| `GenderIdentity` | | none: private | memory |
+| `Pronouns` | | none: private | memory |
+| `MiddleName` | | `name` | memory |
+| `Suffix` | | `name` | memory |
 | `Jigsaw` | | none: system | `salesforce.md` 2.4 |
 
 ### opportunities
@@ -721,12 +822,17 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `campaigns` | Marketing campaigns: the CRM template has no record type for them. |
 | `campaign-members` | Who was in which campaign: without campaigns it belongs to no record of the CRM template. |
 | `quotes` | Quotes: they are not taken over, and a quote of the CRM template numbers itself and is made of lines. |
+| `individuals` | Privacy records of people who are contacts or leads too: as records they would be the same people again. |
+| `groups` | Groups and queues of the users of the old system: neither companies nor people. |
 
-The headers that recognise the tables left out, and the reasons to leave them out, rest on memory of the API for campaigns, campaign members and quotes.
+The headers that recognise the tables left out, and the reasons to leave them out, rest on memory of the API for campaigns, campaign members, quotes, individuals and groups.
 
 - `IsWon` decides the stage of an opportunity first, then `IsClosed` (lost); else `StageName` does.
 - A task is done by `IsClosed`, without it by the word `Completed` in `Status`.
 - Times of day are UTC.
+- `MiddleName` and `Suffix` (from memory) are there only when the company switched them on; a middle name joins the first name.
+- Birth dates, gender identity and pronouns are private and are not imported, those of person accounts included.
+- `HasOptedOutOfFax` of a lead and the opt-outs of a person account (`PersonHasOptedOutOfEmail`, `PersonDoNotCall`) have no field of their own here; the rules make one of them.
 
 Limits:
 
@@ -740,7 +846,7 @@ Limits:
 
 No real export file was available. The headers are the field labels in English; a customer who renamed a field, or whose account is in another language, exports other headers, and no label was translated.
 
-A table is known by `Record Id` and columns of its own module: accounts, leads and tasks by the name column of their owner, contacts by `Account Name` (HubSpot has a `Contact owner` too). No `.id` column is needed, since the note could not confirm their headers.
+A table is known by `Record Id` and columns of its own module: accounts, leads and tasks by the name column of their owner, contacts by `Account Name` (HubSpot has a `Contact owner` too), deals by `Stage` and `Closing Date`, which this system demands of every deal. No `.id` column is needed, since the note could not confirm their headers.
 
 ### accounts
 
@@ -783,6 +889,7 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Shipping City` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
 | `Shipping State` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
 | `Shipping Code` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Currency` | `Currency Code`, `Currency ISO Code` | `currency` | memory |
 | `Shipping Country` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
 
 ### contacts
@@ -835,6 +942,9 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Other City` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
 | `Other State` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
 | `Other Zip` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Unsubscribed Mode` | | none: duplicate | memory |
+| `Unsubscribed Time` | | none: duplicate | memory |
+| `Full Name` | | none: duplicate | memory |
 | `Other Country` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
 
 ### leads
@@ -877,6 +987,18 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `City` | | `address` | `zoho-crm.md` 2.4, marked [M] |
 | `State` | | `address` | `zoho-crm.md` 2.4, marked [M] |
 | `Zip Code` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Currency` | `Currency Code`, `Currency ISO Code` | `currency` | memory |
+| `Unsubscribed Mode` | | none: duplicate | memory |
+| `Unsubscribed Time` | | none: duplicate | memory |
+| `Full Name` | | none: duplicate | memory |
+| `Is Converted` | | `converted` | memory |
+| `Converted Date Time` | | `converted_at` | memory |
+| `Converted Account.id` | | `converted_company` | memory |
+| `Converted Account` | | none: duplicate | memory |
+| `Converted Contact.id` | | `converted_contact` | memory |
+| `Converted Contact` | | none: duplicate | memory |
+| `Converted Deal.id` | | `converted_deal` | memory |
+| `Converted Deal` | | none: duplicate | memory |
 | `Country` | | `address` | `zoho-crm.md` 2.4, marked [M] |
 
 ### deals
@@ -884,8 +1006,8 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | Column | Aliases | Goes to | From |
 | --- | --- | --- | --- |
 | `Record Id` | | `sourceId` | `zoho-crm.md` 2.4, marked [M] |
-| `Deal Owner.id` | | `owner`, `ownerId` | `zoho-crm.md` 2.4, marked [M] |
-| `Deal Owner` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Deal Owner.id` | `Potential Owner.id` | `owner`, `ownerId` | `zoho-crm.md` 2.4, marked [M]; `Potential Owner.id` memory |
+| `Deal Owner` | `Potential Owner` | none: duplicate | `zoho-crm.md` 2.4, marked [M]; `Potential Owner` memory |
 | `Created By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
 | `Created By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
 | `Modified By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
@@ -902,7 +1024,7 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Account Name.id` | | `company` | `zoho-crm.md` 2.4, marked [M] |
 | `Account Name` | | `company` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
 | `Contact Name.id` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
-| `Contact Name` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Name` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
 | `Stage` | | `stage` | `zoho-crm.md` 2.4, marked [M] |
 | `Type` | | `deal_type` | `zoho-crm.md` 2.4, marked [M] |
 | `Probability (%)` | | `probability` | `zoho-crm.md` 2.4, marked [M] |
@@ -935,7 +1057,7 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Subject` | | `title` | `zoho-crm.md` 2.4, marked [M] |
 | `Due Date` | | `due` | `zoho-crm.md` 2.4, marked [M] |
 | `Contact Name.id` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
-| `Contact Name` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Name` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
 | `Related To.id` | | `deal`, `company` | `zoho-crm.md` 2.4, marked [M] |
 | `Related To` | | `deal`, `company` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
 | `Status` | | `done`, `status` | `zoho-crm.md` 2.4, marked [M] |
@@ -973,21 +1095,24 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 
 The headers that recognise the tables left out come from the note (2.4) or, for `Vendor Name` with `Vendor Owner`, from its pattern for every module.
 
-- A link is made by the `.id` column; without it by the name, where the file of the other module has a column with that name. Contacts have no column with the whole name, so a `Contact Name` alone links nothing.
-- An export without `Record Id`, without the owner of accounts, leads or tasks, or without the account of contacts is not recognised and goes to the rules.
+- A link is made by the `.id` column; without it by the name, where the file of the other module has a column with that name. A `Contact Name` alone finds the person only when the file of contacts has a `Full Name` (from memory).
+- An export without `Record Id`, without the owner of accounts, leads or tasks, without the account of contacts or without the closing date of deals is not recognised and goes to the rules.
+- `Email Opt Out` is read as `true` or `false`, from memory also as `yes`, `no`, `1` and `0`. `Unsubscribed Mode` and `Unsubscribed Time` only say how and when.
+- With several currencies in use an annual revenue has its `Currency` beside it too (from memory).
 
 Limits:
 
 - mixed-ids: `Related To.id` of a task and `Parent ID` of a note may name records of several modules; each link is tried, and the notices of those that find nothing are false alarms.
 - split-parent: when a module that links point at comes in several files, those links are not made and stay open.
 - missing-required: a contact without a last name, a lead or account without a name, a deal without a name or stage, a task without a subject and a note without title and content are refused by the store.
+- row-filter: an export that holds converted leads brings them in again beside their contact; the field `converted` marks them.
 - currency: an export without a `Currency` column takes the currency of the workspace.
 
 ## jobber
 
 No real export file was available. The headers are those two other projects wrote down from the client file (the note, 2.3); Jobber itself publishes no list. The headers of its import are further names, since old files get reshaped to them.
 
-The client file is known by `J-ID`, `Is Company?` and `Last Name`. A file in the form of the import has no `J-ID` and is not recognised. The reports of the system (quotes, jobs, visits, invoices) are other files and no part of this profile.
+The client file is known by `J-ID`, `Is Company?` and `Last Name`. A file in the form of the import has no `J-ID` and is not recognised. The reports of the system (quotes, requests, jobs, visits, invoices, clients) have a client's name, e-mail address and telephone number on every row and are left out; the note has their headers from help pages, not from a file.
 
 ### clients
 
@@ -1031,6 +1156,16 @@ The client file is known by `J-ID`, `Is Company?` and `Last Name`. A file in the
 | `Billing Country` | | `billing_address` | `jobber.md` 2.3 |
 | `Account Balance` | | `account_balance` | `jobber.md` 2.3, a header of its import |
 | `Note` | | `notes` | `jobber.md` 2.3, a header of its import |
+
+| Left out | Reason |
+| --- | --- |
+| `quotes` | The quotes report: a quote of the CRM template numbers itself and is made of lines, and its clients are in the client file. |
+| `requests` | The requests report: the CRM template has no record type for requests, and its clients are in the client file. |
+| `one-off-jobs` | The report of one-off jobs: the CRM template has no record type for jobs, and its clients are in the client file. |
+| `recurring-jobs` | The report of recurring jobs: the CRM template has no record type for jobs, and its clients are in the client file. |
+| `visits` | The visits report: the CRM template has no record type for visits, and its clients are in the client file. |
+| `invoices` | The invoices report: the CRM template has no record type for invoices, and its clients are in the client file. |
+| `clients-report` | The clients report: figures of the clients of the client file, who would come in a second time. |
 
 - Every client becomes a contact, a company too: `is_company` marks it, `company_name` has its name. The note says that `Company Name` may hold door codes or other remarks.
 - `Title` is a form of address and never the job title.
@@ -1125,6 +1260,18 @@ The newer set is known by `First Name`, `Last Name`, `File As` and `Labels`, the
 | `Event 2 - Label` | | none: private | `google-contacts.md` 2.3, by its numbering |
 | `Event 2 - Value` | | none: private | `google-contacts.md` 2.3, by its numbering |
 | `Custom Field 2 - Label` | | `custom_fields` | `google-contacts.md` 2.3, by its numbering |
+| `Relation 3 - Label` | | none: private | memory |
+| `Relation 3 - Value` | | none: private | memory |
+| `Relation 4 - Label` | | none: private | memory |
+| `Relation 4 - Value` | | none: private | memory |
+| `Relation 5 - Label` | | none: private | memory |
+| `Relation 5 - Value` | | none: private | memory |
+| `Event 3 - Label` | | none: private | memory |
+| `Event 3 - Value` | | none: private | memory |
+| `Event 4 - Label` | | none: private | memory |
+| `Event 4 - Value` | | none: private | memory |
+| `Event 5 - Label` | | none: private | memory |
+| `Event 5 - Value` | | none: private | memory |
 | `Custom Field 2 - Value` | | `custom_fields` | `google-contacts.md` 2.3, by its numbering |
 
 ### contacts-old
@@ -1224,9 +1371,21 @@ The newer set is known by `First Name`, `Last Name`, `File As` and `Labels`, the
 | `Event 2 - Type` | | none: private | `google-contacts.md` 2.4, by its numbering, marked [M] |
 | `Event 2 - Value` | | none: private | `google-contacts.md` 2.4, by its numbering, marked [M] |
 | `Custom Field 2 - Type` | | `custom_fields` | `google-contacts.md` 2.4, by its numbering |
+| `Relation 3 - Type` | | none: private | memory |
+| `Relation 3 - Value` | | none: private | memory |
+| `Relation 4 - Type` | | none: private | memory |
+| `Relation 4 - Value` | | none: private | memory |
+| `Relation 5 - Type` | | none: private | memory |
+| `Relation 5 - Value` | | none: private | memory |
+| `Event 3 - Type` | | none: private | memory |
+| `Event 3 - Value` | | none: private | memory |
+| `Event 4 - Type` | | none: private | memory |
+| `Event 4 - Value` | | none: private | memory |
+| `Event 5 - Type` | | none: private | memory |
+| `Event 5 - Value` | | none: private | memory |
 | `Custom Field 2 - Value` | | `custom_fields` | `google-contacts.md` 2.4, by its numbering |
 
-- The numbered groups are named as far as the note's list goes: five e-mails and telephones, two of each other group, one chat address and one organisation. A higher number goes to the rules.
+- The numbered groups are named as far as the note's list goes: five e-mails and telephones, two of each other group, one chat address and one organisation. Relations and events are named to five, from memory, because they are private. A higher number goes to the rules.
 - An address comes from `Formatted`; in a file without that column, or with nothing in it, it is joined from its parts. The choice is made for the file, not for each row.
 - `Labels` and `Group Membership` stay text: as tags the system group `* myContacts` would become an option on everybody.
 - Labels of several e-mails, telephones, addresses or websites are joined in the order of their numbers; an empty one leaves no gap.
@@ -1414,7 +1573,7 @@ Both are known by `First Name`, `Last Name` and `E-mail Address`, the classic fo
 - A box number is joined between the street and the city. The whole address of Google's form is read only when the file has none of its parts, or nothing in them.
 - `Categories` are divided at `;`. The note expects a comma on a computer with American settings: there several categories become one tag.
 - A path inside Exchange (`/o=…`) is no e-mail address and an issue of its row.
-- The words `Sant` and `Falskt` of a Swedish `Private` come from memory.
+- The words `Sant`, `Falskt`, `Ja` and `Nej` of a Swedish `Private` come from memory, `Yes` and `No` too.
 - Birthday, anniversary, children, spouse, gender, government id, hobby and schools are private and are not imported.
 
 Limits:

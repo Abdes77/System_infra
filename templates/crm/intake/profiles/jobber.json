@@ -408,7 +408,7 @@
               "newField": {
                 "key": "notes",
                 "type": "longText",
-                "label": "Description"
+                "label": "Notes"
               }
             },
             "from": {
@@ -421,6 +421,62 @@
           }
         ]
       }
+    },
+    {
+      "id": "quotes",
+      "recognise": {
+        "required": [["quote"], ["client name"], ["drafted date"], ["changes requested date"]]
+      },
+      "leaveOut": true,
+      "reason": "The quotes report: a quote of the CRM template numbers itself and is made of lines, and its clients are in the client file."
+    },
+    {
+      "id": "requests",
+      "recognise": {
+        "required": [["client name"], ["assessment date"], ["quote s"], ["job s"]]
+      },
+      "leaveOut": true,
+      "reason": "The requests report: the CRM template has no record type for requests, and its clients are in the client file."
+    },
+    {
+      "id": "one-off-jobs",
+      "recognise": {
+        "required": [["job"], ["client name"], ["visits assigned to"], ["online booking"]]
+      },
+      "leaveOut": true,
+      "reason": "The report of one-off jobs: the CRM template has no record type for jobs, and its clients are in the client file."
+    },
+    {
+      "id": "recurring-jobs",
+      "recognise": {
+        "required": [["job title"], ["client name"], ["billing type"], ["automatic invoicing"]]
+      },
+      "leaveOut": true,
+      "reason": "The report of recurring jobs: the CRM template has no record type for jobs, and its clients are in the client file."
+    },
+    {
+      "id": "visits",
+      "recognise": {
+        "required": [["job"], ["visit title"], ["visit completed"]]
+      },
+      "leaveOut": true,
+      "reason": "The visits report: the CRM template has no record type for visits, and its clients are in the client file."
+    },
+    {
+      "id": "invoices",
+      "recognise": {
+        "required": [["invoice"], ["client name"], ["marked paid date"], ["days to paid"]]
+      },
+      "leaveOut": true,
+      "reason": "The invoices report: the CRM template has no record type for invoices, and its clients are in the client file."
+    },
+    {
+      "id": "clients-report",
+      "recognise": {
+        "required": [["client"], ["sent quotes"], ["sent invoices"], ["conversion rate"]]
+      },
+      "leaveOut": true,
+      "reason": "The clients report: figures of the clients of the client file, who would come in a second time."
     }
   ]
 }

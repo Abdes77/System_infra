@@ -32,6 +32,23 @@
           ["last contacted"],
           ["associated company ids"],
           ["associated company"],
+          ["unsubscribed from all email"],
+          ["primary associated company id"],
+          ["salutation"],
+          ["fax number"],
+          ["website url"],
+          ["preferred language"],
+          ["last activity date"],
+          ["date of birth"],
+          ["gender"],
+          ["marital status"],
+          ["relationship status"],
+          ["military status"],
+          ["school"],
+          ["degree"],
+          ["field of study"],
+          ["graduation date"],
+          ["last modified date"],
           ["create date"]
         ]
       },
@@ -266,6 +283,119 @@
               "by": "sourceId"
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "email_opt_out",
+                "type": "boolean",
+                "label": "Email opt out"
+              }
+            },
+            "from": {
+              "column": "unsubscribed from all email"
+            },
+            "transform": {
+              "kind": "boolean",
+              "trueValues": ["true", "yes", "1"],
+              "falseValues": ["false", "no", "0"]
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "company"
+            },
+            "from": {
+              "column": "primary associated company id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "companies",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "salutation",
+                "type": "text",
+                "label": "Salutation"
+              }
+            },
+            "from": {
+              "column": "salutation"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "fax",
+                "type": "phone",
+                "label": "Fax"
+              }
+            },
+            "from": {
+              "column": "fax number"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website",
+                "type": "url",
+                "label": "Website"
+              }
+            },
+            "from": {
+              "column": "website url"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "language",
+                "type": "text",
+                "label": "Language"
+              }
+            },
+            "from": {
+              "column": "preferred language"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "last_activity",
+                "type": "date",
+                "label": "Last activity"
+              }
+            },
+            "from": {
+              "column": "last activity date"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd HH:mm"
+            },
+            "onError": "skip_value"
           }
         ]
       }
@@ -293,6 +423,9 @@
           ["state region"],
           ["postal code"],
           ["country region"],
+          ["type"],
+          ["last activity date"],
+          ["last modified date"],
           ["description"]
         ]
       },
@@ -506,6 +639,41 @@
               "by": "email"
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "company_type",
+                "type": "choice",
+                "label": "Type"
+              }
+            },
+            "from": {
+              "column": "type"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "last_activity",
+                "type": "date",
+                "label": "Last activity"
+              }
+            },
+            "from": {
+              "column": "last activity date"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd HH:mm"
+            },
+            "onError": "skip_value"
           }
         ]
       }
@@ -527,6 +695,13 @@
           ["associated company"],
           ["associated contact"],
           ["deal probability"],
+          ["is closed won"],
+          ["is closed lost"],
+          ["next step"],
+          ["last activity date"],
+          ["amount in company currency"],
+          ["weighted amount"],
+          ["last modified date"],
           ["create date"]
         ]
       },
@@ -737,9 +912,62 @@
               "by": "sourceId"
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "next_step",
+                "type": "text",
+                "label": "Next step"
+              }
+            },
+            "from": {
+              "column": "next step"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "last_activity",
+                "type": "date",
+                "label": "Last activity"
+              }
+            },
+            "from": {
+              "column": "last activity date"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd HH:mm"
+            },
+            "onError": "skip_value"
           }
         ]
-      }
+      },
+      "override": [
+        {
+          "to": "stage",
+          "by": "is closed won",
+          "map": {
+            "1": "won",
+            "true": "won",
+            "yes": "won"
+          }
+        },
+        {
+          "to": "stage",
+          "by": "is closed lost",
+          "map": {
+            "1": "lost",
+            "true": "lost",
+            "yes": "lost"
+          }
+        }
+      ]
     },
     {
       "id": "leads",
@@ -1127,6 +1355,14 @@
       },
       "leaveOut": true,
       "reason": "Quotes: their export has no lines, and a quote of the CRM template numbers itself and is made of lines."
+    },
+    {
+      "id": "property-definitions",
+      "recognise": {
+        "required": [["internal name"], ["group name", "group"], ["options"]]
+      },
+      "leaveOut": true,
+      "reason": "The list of all properties: it describes the fields of the old system and holds no record."
     }
   ]
 }

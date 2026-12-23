@@ -49,6 +49,17 @@
           ["ispersonaccount"],
           ["personemail"],
           ["firstname"],
+          ["site"],
+          ["rating"],
+          ["accountnumber"],
+          ["ownership"],
+          ["tickersymbol"],
+          ["sic"],
+          ["middlename"],
+          ["suffix"],
+          ["personbirthdate"],
+          ["persongenderidentity"],
+          ["personpronouns"],
           ["lastname"]
         ],
         "fileNames": ["account"]
@@ -305,7 +316,7 @@
               "newField": {
                 "key": "industry_detail",
                 "type": "text",
-                "label": "SIC code"
+                "label": "Industry detail"
               }
             },
             "from": {
@@ -388,6 +399,90 @@
               "kind": "email"
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "site",
+                "type": "text",
+                "label": "Account site"
+              }
+            },
+            "from": {
+              "column": "site"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "rating",
+                "type": "choice",
+                "label": "Rating"
+              }
+            },
+            "from": {
+              "column": "rating"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "account_number",
+                "type": "text",
+                "label": "Account number"
+              }
+            },
+            "from": {
+              "column": "accountnumber"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "ownership",
+                "type": "choice",
+                "label": "Ownership"
+              }
+            },
+            "from": {
+              "column": "ownership"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "ticker_symbol",
+                "type": "text",
+                "label": "Ticker symbol"
+              }
+            },
+            "from": {
+              "column": "tickersymbol"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
           }
         ]
       }
@@ -445,6 +540,10 @@
           ["recordtypeid"],
           ["masterrecordid"],
           ["jigsaw"],
+          ["genderidentity"],
+          ["pronouns"],
+          ["middlename"],
+          ["suffix"],
           ["currencyisocode"]
         ],
         "fileNames": ["contact"]
@@ -494,7 +593,8 @@
               "fieldKey": "first_name"
             },
             "from": {
-              "column": "firstname"
+              "columns": ["firstname", "middlename"],
+              "join": " "
             },
             "transform": {
               "kind": "text"
@@ -702,7 +802,7 @@
               "newField": {
                 "key": "notes",
                 "type": "longText",
-                "label": "Description"
+                "label": "Notes"
               }
             },
             "from": {
@@ -873,6 +973,22 @@
               "format": "yyyy-MM-dd"
             },
             "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "name_suffix",
+                "type": "text",
+                "label": "Name suffix"
+              }
+            },
+            "from": {
+              "column": "suffix"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
           }
         ]
       }
@@ -923,6 +1039,10 @@
           ["lastactivitydate"],
           ["recordtypeid"],
           ["masterrecordid"],
+          ["genderidentity"],
+          ["pronouns"],
+          ["middlename"],
+          ["suffix"],
           ["jigsaw"]
         ],
         "fileNames": ["lead"]
@@ -958,7 +1078,7 @@
               "fieldKey": "name"
             },
             "from": {
-              "columns": ["firstname", "lastname"],
+              "columns": ["firstname", "middlename", "lastname", "suffix"],
               "join": " "
             },
             "transform": {
@@ -1386,12 +1506,11 @@
     {
       "id": "opportunities",
       "recognise": {
-        "required": [["systemmodstamp"], ["stagename"], ["name"]],
+        "required": [["systemmodstamp"], ["stagename"], ["name"], ["iswon"]],
         "optional": [
           ["id"],
           ["accountid"],
           ["contactid"],
-          ["iswon"],
           ["isclosed"],
           ["amount"],
           ["currencyisocode", "currency", "currency code", "currency iso code"],
@@ -2190,7 +2309,7 @@
     {
       "id": "cases",
       "recognise": {
-        "required": [["casenumber"]]
+        "required": [["casenumber"], ["accountid"]]
       },
       "leaveOut": true,
       "reason": "Support cases: the CRM template has no record type for them."
@@ -2198,7 +2317,7 @@
     {
       "id": "events",
       "recognise": {
-        "required": [["startdatetime"], ["enddatetime"]]
+        "required": [["startdatetime"], ["enddatetime"], ["whoid"], ["whatid"]]
       },
       "leaveOut": true,
       "reason": "Calendar events: they are not taken over as records."
@@ -2206,7 +2325,7 @@
     {
       "id": "campaigns",
       "recognise": {
-        "required": [["numberofleads"], ["numberofcontacts"]]
+        "required": [["systemmodstamp"], ["numberofleads"], ["numberofcontacts"]]
       },
       "leaveOut": true,
       "reason": "Marketing campaigns: the CRM template has no record type for them."
@@ -2214,7 +2333,7 @@
     {
       "id": "campaign-members",
       "recognise": {
-        "required": [["campaignid"], ["hasresponded"]]
+        "required": [["systemmodstamp"], ["campaignid"], ["hasresponded"]]
       },
       "leaveOut": true,
       "reason": "Who was in which campaign: without campaigns it belongs to no record of the CRM template."
@@ -2222,10 +2341,26 @@
     {
       "id": "quotes",
       "recognise": {
-        "required": [["quotenumber"], ["opportunityid"]]
+        "required": [["systemmodstamp"], ["quotenumber"], ["opportunityid"]]
       },
       "leaveOut": true,
       "reason": "Quotes: they are not taken over, and a quote of the CRM template numbers itself and is made of lines."
+    },
+    {
+      "id": "individuals",
+      "recognise": {
+        "required": [["systemmodstamp"], ["hasoptedoutprocessing"], ["shouldforget"]]
+      },
+      "leaveOut": true,
+      "reason": "Privacy records of people who are contacts or leads too: as records they would be the same people again."
+    },
+    {
+      "id": "groups",
+      "recognise": {
+        "required": [["systemmodstamp"], ["doessendemailtomembers"], ["doesincludebosses"]]
+      },
+      "leaveOut": true,
+      "reason": "Groups and queues of the users of the old system: neither companies nor people."
     }
   ]
 }
