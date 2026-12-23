@@ -13,20 +13,23 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmBrqnrxWmiYARHWgR",
   "requirements": {
-    "Q45.901": "Platform 4530 payment_accounts: one connected account per tenant, account id unique, states open, ready, limited, closed; reached through platform_api.payment_account_* only",
-    "Q45.902": "payments.account.get, connect, disconnect with grant customize, connect with a fresh sign-in; Stripe's pages collect everything; an account never moves to another tenant",
-    "Q45.903": "Tenant tables payments (4531) and payment_events (4532) with states started, paid, expired, refunded, partly_refunded, disputed",
-    "Q45.904": "preparePayment writes the row in the caller's change and calls nobody; /api/pay/<token> opens one page at Stripe for it, also when opened twice; amounts whole and at least Stripe's minimum",
-    "Q45.905": "POST /api/hooks/payments: signature, account to tenant, payment of that tenant, one commitChange with event id, state and effect; late, repeated and swapped events end in the same state; amount and currency must match",
+    "Q45.901": "Platform 4530 payment_accounts: account id is the key, closed rows stay, at most one row a tenant that is not closed; reached through platform_api.payment_account_* only",
+    "Q45.902": "payments.account.get, connect, disconnect with grant customize, connect with a fresh sign-in; the platform creates the account and stores its id before it asks for Stripe's pages; ready only when it may take payments and pay out; an account never moves to another tenant",
+    "Q45.903": "Tenant tables payments (4531), payment_events (4532) and payment_refunds (4533) with the columns of the spec; states started, waiting, paid, expired, differs, partly_refunded, refunded; dispute beside the state",
+    "Q45.904": "preparePayment writes the row in the caller's change and calls nobody; the pay address is derived, on the tenant's own host, the same for the same command; three refusals; one page at Stripe from the stored row; a sentence and the way back otherwise; strangers are counted",
+    "Q45.905": "POST /api/hooks/payments: signature, account to tenant, payment of that tenant, one commitChange with event id, state and handler; changes only along the table of events; money that came in wins over expired",
     "Q45.906": "A job asks Stripe about payments started for over 30 minutes and once a day about yesterday's",
-    "Q45.907": "refundPayment never gives back more than was paid, also with two calls at once; grant customize and a fresh sign-in",
-    "Q45.908": "No card data, key or full event in logs, audit rows or answers; no platform fee is sent",
-    "Q45.909": "Switched off for a tenant: no new payment starts, events of running ones are still worked off"
+    "Q45.907": "refundPayment never gives back more than came in, also with two calls at once and after a crash; payment_refunds asked, done, failed; refunded_minor is Stripe's total and nothing else; grant customize and a fresh sign-in",
+    "Q45.908": "No card data, key, pay token or full event in logs, audit rows or answers; the pay route is logged under its pattern with no-referrer and no-store; no platform fee is sent",
+    "Q45.909": "Switched off for a tenant: no new payment starts, events of running ones are still worked off, refunds and acceptPayment go on without asking the feature or the billing stage",
+    "Q45.910": "Every price goes to Stripe with the tax inside it, with Stripe Tax on or off; proven in three countries",
+    "Q45.911": "A payment nobody opened ends after pay_until, with the purpose's expired, under the lock of the row",
+    "Q45.912": "acceptPayment turns differs into paid with the purpose's paid; grant customize and a fresh sign-in by the caller's procedure"
   },
   "kpis": [
     {
       "id": "KWS20",
-      "name": "Money: 1,000 histories with repeated, late, missing, swapped and foreign events and killed processes",
+      "name": "Money: 1,000 histories with repeated, late, missing, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ, and killed processes",
       "target": "0 paid without effect, 0 effect without payment, 0 use of another tenant's account, 0 refunded beyond what was paid",
       "how": "node tools/kpi/payments.mjs --only KWS20 --gate",
       "step": "TWS9S08b"
@@ -68,7 +71,7 @@
     },
     {
       "id": "M3",
-      "title": "Money back, proof and acceptance"
+      "title": "Money back, the repaired spec, proof and acceptance"
     }
   ],
   "steps": [
@@ -545,6 +548,229 @@
       "skip_verify": true
     },
     {
+      "id": "TWS9S11",
+      "title": "The account, and tax inside every price, by the repaired spec",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Section 13: which tenant an account belongs to is tenant isolation, across database, server and stand-in; a mistake is not caught by later code, so the review is on Fable.",
+      "depends_on": [
+        "TWS9S08"
+      ],
+      "covers": [
+        "Q45.901",
+        "Q45.902",
+        "Q45.910"
+      ],
+      "checks": [
+        "! grep -rln 'payment_account_owners' packages tools apps --include=*.ts --include=*.sql --include=*.json --include=*.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/db/test/payment-accounts.test.ts packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/tenant-payments packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete tools/stripe-mock tools/kpi/test/payments.test.ts",
+          "timeout_s": 1800
+        },
+        "for w in 'Tests changed:' 'Not confirmed:'; do grep -q \"^$w\" autobuild/reports/TWS9S11.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+        "git diff --quiet HEAD -- docs/contracts 'packages/*/test/contract/*' && test -z \"$(git status --porcelain -- docs/contracts 'packages/*/test/contract/*')\" || { echo 'a frozen contract file changed: none is expected in this track'; exit 1; }",
+        "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
+        "node autobuild/steps/tws9-verified.mjs TWS9S11",
+        {
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check' 'node tools/kpi/payments.mjs --only KWS20 --histories 150 --dry --gate'",
+          "timeout_s": 1200
+        },
+        "git diff --quiet HEAD -- autobuild/kpi.json docs/KPI_LOG.md || { echo 'the dry run recorded a reading'; exit 1; }"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS9S12",
+      "title": "Starting a payment and the pay address, by the repaired spec",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A derived token, a transaction boundary, a race with the end of a payment and what a stranger may learn, decided together; the pay address is on the list of the spec's Fable review.",
+      "depends_on": [
+        "TWS9S11"
+      ],
+      "covers": [
+        "Q45.903",
+        "Q45.904",
+        "Q45.908",
+        "Q45.909",
+        "Q45.911"
+      ],
+      "checks": [
+        "for f in packages/server/src/tenant-payments/pay-token.ts packages/server/src/tenant-payments/seams.ts; do test -s \"$f\" || { echo \"missing $f\"; exit 1; }; done",
+        "! grep -rln 'payment_tokens\\|opens_until' packages tools --include=*.ts --include=*.sql --include=*.json --include=*.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/db/test/payments-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security packages/server/test/tenant-payments packages/server/test/isolation/tables.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/request-path/route-limiter.test.ts packages/server/test/procedures/payments.test.ts tools/kpi/test/payments.test.ts",
+          "timeout_s": 1800
+        },
+        "for w in 'Tests changed:' 'Seams:' 'UI deferred:'; do grep -q \"^$w\" autobuild/reports/TWS9S12.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+        "git diff --quiet HEAD -- docs/contracts 'packages/*/test/contract/*' && test -z \"$(git status --porcelain -- docs/contracts 'packages/*/test/contract/*')\" || { echo 'a frozen contract file changed: none is expected in this track'; exit 1; }",
+        "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
+        "node autobuild/steps/tws9-verified.mjs TWS9S12",
+        {
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check' 'node tools/kpi/payments.mjs --only KWS20 --histories 150 --dry --gate'",
+          "timeout_s": 1200
+        },
+        "git diff --quiet HEAD -- autobuild/kpi.json docs/KPI_LOG.md || { echo 'the dry run recorded a reading'; exit 1; }"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS9S13",
+      "title": "States and events, by the repaired spec",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The state machine, its database check, the order of looks and the handlers share one set of rules and decide that money counts as paid; the review is on Fable (section 13, point 2).",
+      "depends_on": [
+        "TWS9S12"
+      ],
+      "covers": [
+        "Q45.903",
+        "Q45.905",
+        "Q45.906",
+        "Q45.908",
+        "Q45.909"
+      ],
+      "checks": [
+        "test -s packages/server/src/tenant-payments/notices.ts",
+        "! grep -rln 'dispute_count\\|dispute_state' packages tools --include=*.ts --include=*.sql --include=*.json --include=*.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/db/test/payments-tables.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/tenant-payments packages/server/test/procedures/payments.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/notifications packages/server/test/jobs packages/api-contract tools/stripe-mock tools/kpi/test/payments.test.ts",
+          "timeout_s": 1800
+        },
+        "for w in 'Tests changed:' 'UI deferred:'; do grep -q \"^$w\" autobuild/reports/TWS9S13.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+        "git diff --quiet HEAD -- docs/contracts 'packages/*/test/contract/*' && test -z \"$(git status --porcelain -- docs/contracts 'packages/*/test/contract/*')\" || { echo 'a frozen contract file changed: none is expected in this track'; exit 1; }",
+        "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
+        "node autobuild/steps/tws9-verified.mjs TWS9S13",
+        {
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check' 'node tools/kpi/payments.mjs --only KWS20 --histories 150 --dry --gate'",
+          "timeout_s": 1200
+        },
+        "git diff --quiet HEAD -- autobuild/kpi.json docs/KPI_LOG.md || { echo 'the dry run recorded a reading'; exit 1; }"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS9S14",
+      "title": "Refunds and accepting a differing sum, by the repaired spec",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Money leaves an account under concurrency and crashes, and an acceptance makes money count; the review is on Fable (section 13, point 2).",
+      "depends_on": [
+        "TWS9S13"
+      ],
+      "covers": [
+        "Q45.903",
+        "Q45.905",
+        "Q45.907",
+        "Q45.909",
+        "Q45.912"
+      ],
+      "checks": [
+        "for f in packages/server/src/tenant-payments/accept.ts packages/server/test/tenant-payments/accept.test.ts; do test -s \"$f\" || { echo \"missing $f\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/db/test/payments-tables.test.ts packages/server/test/tenant-payments packages/server/test/procedures/payments.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/billing-stage packages/server/test/notifications packages/api-contract tools/stripe-mock tools/kpi/test/payments.test.ts",
+          "timeout_s": 1800
+        },
+        "for w in 'Tests changed:' 'UI deferred:'; do grep -q \"^$w\" autobuild/reports/TWS9S14.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+        "git diff --quiet HEAD -- docs/contracts 'packages/*/test/contract/*' && test -z \"$(git status --porcelain -- docs/contracts 'packages/*/test/contract/*')\" || { echo 'a frozen contract file changed: none is expected in this track'; exit 1; }",
+        "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
+        "node autobuild/steps/tws9-verified.mjs TWS9S14",
+        {
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check' 'node tools/kpi/payments.mjs --only KWS20 --histories 150 --dry --gate'",
+          "timeout_s": 1200
+        },
+        "git diff --quiet HEAD -- autobuild/kpi.json docs/KPI_LOG.md || { echo 'the dry run recorded a reading'; exit 1; }"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TWS9S15",
+      "title": "KWS20: the new kinds of history",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Real processes, kills and two sets of books over a larger state machine; it changes no product code and is itself proven by faults put in, so Opus reviews it.",
+      "depends_on": [
+        "TWS9S14"
+      ],
+      "covers": [
+        "Q45.905",
+        "Q45.906",
+        "Q45.907",
+        "Q45.912"
+      ],
+      "checks": [
+        "test -z \"$(git status --porcelain -- packages apps)\" || { echo 'this step changes no product code'; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/payments.test.ts",
+          "timeout_s": 600
+        },
+        "for w in 'Found:' 'Time:'; do grep -q \"^$w\" autobuild/reports/TWS9S15.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+        "git diff --quiet HEAD -- docs/contracts 'packages/*/test/contract/*' && test -z \"$(git status --porcelain -- docs/contracts 'packages/*/test/contract/*')\" || { echo 'a frozen contract file changed: none is expected in this track'; exit 1; }",
+        "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
+        "node autobuild/steps/tws9-verified.mjs TWS9S15",
+        {
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check' 'node tools/kpi/payments.mjs --only KWS20 --histories 150 --dry --gate'",
+          "timeout_s": 1200
+        },
+        "git diff --quiet HEAD -- autobuild/kpi.json docs/KPI_LOG.md || { echo 'the dry run recorded a reading'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps"
+      ]
+    },
+    {
       "id": "TWS9S08b",
       "title": "Measuring: the full run of KWS20, and proof that it can fail",
       "milestone": "M3",
@@ -553,19 +779,25 @@
       "effort": "high",
       "why": "The first time all parts run together at size: finding the cause of a difference and repairing code that moves money needs judgment, not typing.",
       "depends_on": [
-        "TWS9S08"
+        "TWS9S15"
       ],
       "covers": [
         "Q45.904",
         "Q45.905",
         "Q45.906",
         "Q45.907",
-        "Q45.909"
+        "Q45.909",
+        "Q45.911",
+        "Q45.912"
       ],
       "checks": [
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/payments.mjs --only KWS20 --gate",
-          "timeout_s": 900
+          "timeout_s": 1200
         },
         "node -e 'const k = require(\"./autobuild/kpi.json\").KWS20; if (!k || k.pass !== true) { console.error(\"KWS20 does not pass\"); process.exit(1); }'",
         "node tools/checks/kpi-log.mjs KWS20 && grep -q '\"kpi:payments\"' tools/accept/suites.json",
@@ -577,18 +809,10 @@
         "for w in 'Found:' 'Mistakes caught:' 'Room:'; do grep -q \"^$w\" autobuild/reports/TWS9S08b.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
         "git diff --quiet HEAD -- docs/contracts 'packages/*/test/contract/*' && test -z \"$(git status --porcelain -- docs/contracts 'packages/*/test/contract/*')\" || { echo 'a frozen contract file changed: none is expected in this track'; exit 1; }",
         "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
-        "node --input-type=module -e 'import fs from \"node:fs\"; import { execSync } from \"node:child_process\"; const bad = []; const rep = fs.readFileSync(\"autobuild/reports/TWS9S08b.md\", \"utf8\"); if (!/^Verify: exit 0/m.test(rep)) bad.push(\"the report lacks the line Verify: exit 0\"); const f = \".tmp/tws9/verify-TWS9S08b\"; const j = JSON.parse(fs.readFileSync(f + \".json\", \"utf8\")); if (!/^VERIFY-END exit 0 in/m.test(fs.readFileSync(f + \".log\", \"utf8\"))) bad.push(\"the log does not end with VERIFY-END exit 0\"); if (!j.success || j.numFailedTests || j.numFailedTestSuites) bad.push(\"failed tests in the full verify: \" + j.numFailedTests); if (j.testResults.length < 1300) bad.push(\"not a full run: \" + j.testResults.length + \" test files\"); if (!fs.existsSync(\"autobuild/reports/TWS9S08b.review.md\")) for (const l of execSync(\"git status --porcelain -uall -- packages apps tools\", { encoding: \"utf8\" }).split(\"\\n\").filter(Boolean)) { const p = l.slice(3).split(\" -> \").pop().replaceAll(\"\\\"\", \"\"); if (fs.existsSync(p) && fs.statSync(p).mtimeMs > j.startTime) bad.push(p + \" changed after the full verify started: run it again\"); } if (bad.length) { console.error(bad.join(\"; \")); process.exit(1); }'",
+        "node autobuild/steps/tws9-verified.mjs TWS9S08b",
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 1200
         }
       ],
       "review": {
@@ -617,35 +841,34 @@
         "Q45.906",
         "Q45.907",
         "Q45.908",
-        "Q45.909"
+        "Q45.909",
+        "Q45.910",
+        "Q45.911",
+        "Q45.912"
       ],
       "checks": [
         "for f in packages/server/test/isolation/payments.test.ts packages/permissions/test/matrix/part-45-payments.test.ts; do test -s \"$f\" || { echo \"missing $f\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
         {
           "cmd": "mkdir -p .tmp/tws9; rm -f .tmp/tws9/gate-S09.json; pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec vitest run packages/server/test/isolation/payments.test.ts packages/permissions/test/matrix/part-45-payments.test.ts packages/server/test/tenant-payments --reporter=default --reporter=json --outputFile.json=.tmp/tws9/gate-S09.json && node --input-type=module -e 'import fs from \"node:fs\"; const j = JSON.parse(fs.readFileSync(\".tmp/tws9/gate-S09.json\", \"utf8\")); const bad = []; if (j.numFailedTests || j.numFailedTestSuites || !j.success) bad.push(\"failed tests: \" + j.numFailedTests); const of = (f) => j.testResults.filter((r) => r.name.endsWith(f)).flatMap((r) => r.assertionResults).filter((a) => a.status === \"passed\"); const n = new Set(of(\"/isolation/payments.test.ts\").map((a) => /^TWS9 attack (\\d+):/.exec(a.title)?.[1]).filter(Boolean)).size; if (n < 12) bad.push(\"only \" + n + \" attacks passed\"); const m = of(\"/matrix/part-45-payments.test.ts\").length; if (m < 96) bad.push(\"only \" + m + \" matrix cases passed\"); if (bad.length) { console.error(bad.join(\"; \")); process.exit(1); }'",
           "timeout_s": 1200
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,kpi:k2,kpi:payments --strict",
-          "timeout_s": 1500
+          "timeout_s": 2400
         },
         "node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --report && node tools/checks/findings.mjs --closed TWS9S09",
         "grep -q \"^## Payments by a tenant's own customers (track TWS9)\" docs/THREAT_MODEL.md",
         "for w in 'Attacks:'; do grep -q \"^$w\" autobuild/reports/TWS9S09.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
         "git diff --quiet HEAD -- docs/contracts 'packages/*/test/contract/*' && test -z \"$(git status --porcelain -- docs/contracts 'packages/*/test/contract/*')\" || { echo 'a frozen contract file changed: none is expected in this track'; exit 1; }",
         "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
-        "node --input-type=module -e 'import fs from \"node:fs\"; import { execSync } from \"node:child_process\"; const bad = []; const rep = fs.readFileSync(\"autobuild/reports/TWS9S09.md\", \"utf8\"); if (!/^Verify: exit 0/m.test(rep)) bad.push(\"the report lacks the line Verify: exit 0\"); const f = \".tmp/tws9/verify-TWS9S09\"; const j = JSON.parse(fs.readFileSync(f + \".json\", \"utf8\")); if (!/^VERIFY-END exit 0 in/m.test(fs.readFileSync(f + \".log\", \"utf8\"))) bad.push(\"the log does not end with VERIFY-END exit 0\"); if (!j.success || j.numFailedTests || j.numFailedTestSuites) bad.push(\"failed tests in the full verify: \" + j.numFailedTests); if (j.testResults.length < 1300) bad.push(\"not a full run: \" + j.testResults.length + \" test files\"); if (!fs.existsSync(\"autobuild/reports/TWS9S09.review.md\")) for (const l of execSync(\"git status --porcelain -uall -- packages apps tools\", { encoding: \"utf8\" }).split(\"\\n\").filter(Boolean)) { const p = l.slice(3).split(\" -> \").pop().replaceAll(\"\\\"\", \"\"); if (fs.existsSync(p) && fs.statSync(p).mtimeMs > j.startTime) bad.push(p + \" changed after the full verify started: run it again\"); } if (bad.length) { console.error(bad.join(\"; \")); process.exit(1); }'",
+        "node autobuild/steps/tws9-verified.mjs TWS9S09",
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'",
+          "timeout_s": 1200
         }
       ],
       "review": {
@@ -673,6 +896,10 @@
         "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TWS9' | head -1); test -n \"$base\" && git diff --quiet \"$base\" -- e2e && test -z \"$(git status --porcelain -- e2e)\" || { echo 'e2e changed since the plan'; exit 1; }",
         "node tools/checks/findings.mjs --schema && node tools/accept/run.mjs --floor",
         "for w in 'K1:' 'K2:' 'K3:' 'K4:' 'K5:' 'K6:' 'K7:' 'KWS20:' 'Browser:' 'Not verified:' 'Deploy:' 'Deleted files:'; do grep -q \"^$w\" autobuild/reports/TWS9S10.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; S=$(date +%s); pnpm verify; R=$?; echo \"pnpm verify exit $R in $(( $(date +%s) - S )) s\"; exit $R",
           "timeout_s": 2400
@@ -720,7 +947,7 @@
         "test \"$(grep -cxF \"## Payments by a tenant's own customers (track TWS9)\" docs/RUNBOOK.md)\" = 1 || { echo \"docs/RUNBOOK.md lacks its section\"; exit 1; }",
         "test \"$(grep -cxF \"## Final build, track TWS9\" docs/BUILD_REPORT.md)\" = 1 || { echo \"docs/BUILD_REPORT.md lacks its section\"; exit 1; }",
         "test \"$(grep -cxF \"### Track TWS9 (tenant payments), added by TWS9S10b\" autobuild/UI_DEFERRED.md)\" = 1 || { echo \"autobuild/UI_DEFERRED.md lacks its section\"; exit 1; }",
-        "for w in preparePayment payments.look payments.daily payments.refund.send STRIPE_CONNECT_SECRET_KEY; do awk '$0==\"## Tenant payments (track TWS9)\"{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF -- \"$w\" || { echo \"docs/ARCHITECTURE.md: the section lacks $w\"; exit 1; }; done",
+        "for w in preparePayment payments.look payments.daily payments.refund.send payments.tell acceptPayment seams.ts SITES_SIGNING_KEY STRIPE_CONNECT_SECRET_KEY; do awk '$0==\"## Tenant payments (track TWS9)\"{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF -- \"$w\" || { echo \"docs/ARCHITECTURE.md: the section lacks $w\"; exit 1; }; done",
         "grep -q 'KWS20' docs/BUILD_REPORT.md && grep -q '(from TWS9)' docs/HUMAN_TODO.md && ! grep -q 'in the project `client` only, never in `site`' docs/HUMAN_TODO.md && grep -q 'api/hooks/payments' docs/HUMAN_TODO.md",
         "test -z \"$(node tools/checks/report.mjs --extras 2>&1 | grep '^  ' | grep -v 'no row for suite kpi:ai')\" || { node tools/checks/report.mjs --extras; exit 1; }",
         "git diff --numstat HEAD -- docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",

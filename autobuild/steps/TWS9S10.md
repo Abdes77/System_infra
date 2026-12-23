@@ -16,7 +16,7 @@ Every command that decides whether the track is finished has run once on the fin
 ## Rules of this track
 
 - No call to a real provider, no real key; no key, token or customer's address in a document or a report.
-- Tracks TWS5, TWS7 and TWS18 are built at the same time on other branches: add own lines and sections, change only what "Owns" names.
+- Other tracks are built at the same time on other branches: add own lines and sections, change only what "Owns" names.
 - Decisions: lines `- TWS9S10: ...` at the end of the section `## Final build, track TWS9` of docs/DECISIONS.md.
 
 
@@ -25,7 +25,7 @@ Every command that decides whether the track is finished has run once on the fin
 Each suite runs **once**, recorded by `accept:run`. The gate does not run them again: it reads docs/acceptance/suites.json and wants `pass`, later than the newest code commit. Run in this order, one at a time (they start and stop their own servers), in the background when over ten minutes, with nothing else beside them:
 
 ```sh
-git fetch origin main:refs/remotes/origin/main; pg_ctlcluster 16 main start; pnpm db:setup && pnpm db:migrate
+git fetch origin main:refs/remotes/origin/main; pg_ctlcluster 16 main start; pnpm db:setup && node autobuild/steps/tws9-db.mjs
 pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed
 pnpm accept:run --only kpi:k1,kpi:k2,kpi:payments
 K4_STEP=TWS9S10 pnpm accept:run --only kpi:k4     # the track adds migrations
@@ -37,7 +37,7 @@ pnpm accept:run --only test:e2e                   # about 36 minutes
 - A suite that fails: read its `tail`. A fault of the machine (PostgreSQL stopped, a port in use) → repair that and run the suite again. A failure the track caused → `STATUS: BLOCKED` with the output; it is repaired by a step of its own.
 - A K3 reading without a ready record index (`node tools/kpi/k3-ready.mjs`) is written down as "not measured", never as a reading. K3, K5, K6 and K7 are compared with `git show origin/main:autobuild/kpi.json`; this track touches none of their paths. A reading that is worse is taken once more alone; both numbers go into the report.
 
-The report has one line per KPI (`K1:` to `K7:`, `KWS20:`) with reading, target and, for K3 and K5 to K7, the reading of `main`; `Browser:` (passed tests); `Not verified:` (everything of item 12.TWS9-1); `Deploy:` with the variables `STRIPE_CONNECT_SECRET_KEY` (client and worker) and `STRIPE_CONNECT_WEBHOOK_SECRET` (client), none needed to start, no start-up check, and the migrations 4530 to 4533 (and 4534 when it exists); `Deleted files:` with the output of `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'`, which must be empty.
+The report has one line per KPI (`K1:` to `K7:`, `KWS20:`) with reading, target and, for K3 and K5 to K7, the reading of `main`; `Browser:` (passed tests); `Not verified:` (everything of item 12.TWS9-1, and the two seams of `seams.ts` while TWS18's `countDoor` and TWS1's lookup are not in: until then no payment can start on a hosted deployment); `Deploy:` with the variables `STRIPE_CONNECT_SECRET_KEY` (client and worker) and `STRIPE_CONNECT_WEBHOOK_SECRET` (client), `SITES_SIGNING_KEY` (the project `site` alone, when TWS1 makes it), none needed to start, no start-up check, and the migrations 4530 to 4533; `Deleted files:` with the output of `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'`, which must be empty.
 
 ## Done when
 
