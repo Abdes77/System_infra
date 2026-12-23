@@ -6355,3 +6355,37 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAB7S07: the engine of KTB6 takes a touched `never` limit from the `touch` the guard answers, no longer from its own record of what was asked: that record hid a guard that loses a touch.
 - TAB7S07: eight planted faults were added (now 24), each one the judge did not see before the review, with its shortest history in `test/histories.json`; the seed, the number of histories and the limits are as they were.
 - TAB7S07: (Review F) a total whose sum is too large to be squared is held to "`n · squares` not below `sum²`" by division (`squares / sum` against `sum / n`): both products overflowed, compared as equal, and the spread came out as 0, so 1,000 units with a sum of 1e156 and squares of 1e306 were a winner beyond doubt that the AI applied. Rules section 2 already asks for this refusal; no answer changes for a sum below 1.3e154, and figures of that size that do fit are still read.
+- TAB7S08: [S1] design 7.2 had no way to say that the winner is watched (Q43.703); `VerdictInput` got the required member `watching`, and while it is true the caller passes only the winner and only figures begun since it came into use, because older figures would hide a worse one.
+- TAB7S08: [S2] `forecast` could not know the minimum of 100 values other than zero; its input got the optional `hitShare` (without it the least share the mean and spread allow, so the forecast is never too short) and `challengers` (default 1).
+- TAB7S08: [S3] design 7.2 left `MoveInput` open; it is written in the track's rules with `dropped`, `off`, `offMs`, the winner's key, the return code and the refusals, because Q43.709 needs them (time stands still while switched off, a dropped version is never applied).
+- TAB7S08: [S4] whether `VerdictInput.challengers` keeps dropped versions was open; it holds those not dropped, and the number at the start is the larger of its length and the keys other than `a` with a share in `stages`, so a drop does not loosen the error.
+- TAB7S08: [S5] the unit of `shares` was open; they are weights in any unit and only their proportion counts, so percent and basis points both work.
+- TAB7S08: [S6] how `Verdict.drop` numbers goals and repeats was open; 0 is the winner goal, `i + 1` is `guards[i]`, and a challenger is listed once with the first goal that shows it worse.
+- TAB7S08: [S7] the variance of the lead divides by `t`, not `t − 1`, and with no units lead and bounds are 0 and `enough` is false, so the figures are defined at every look.
+- TAB7S08: [S8] `uncutLead` when the second total has other units than the first was open; it is null, because the two were not read together and null names no winner, which is safe.
+- TAB7S08: [S9] `leadOf` with measure `rate` was open; it throws, because rates have no draw and are answered by `verdictOfRates`.
+- TAB7S08: [S10] what a broken split carries with it was open; the verdict is `broken` with empty `drop` and `leads`, because no figure of such a test can be trusted.
+- TAB7S08: [S11] whether a second ahead challenger takes the place of the largest that fails its checks was open; it does not, and while one is ahead the answer is never `no_difference`.
+- TAB7S08: [S12] whether `no_difference` needs `enough` was open; it does, else a test in which nothing happened yet would be called equal.
+- TAB7S08: [S13] the lead for rates was open; `verdictOfRates` gives no leads, because the lead of design 5.2 does not hold for rates.
+- TAB7S08: [S14] what the forecast's `share` and `unitsPerDay` count was open; the challenger's share of the units of the two versions compared and the units per day that get one of these two.
+- TAB7S08: [S15] an act that no limit names is refused as `unknown_act` of kind `fact_missing`, so that a forgotten spec never allows anything.
+- TAB7S08: [S16] the code of a limit per currency is `<code>:<currency>` in the answer, in `waived` and in `missingCodes`, so that all three speak of the same thing.
+- TAB7S08: [S17] with several refusals the order is a broken `never`, a broken `most`, a missing fact, a missing limit, and within one sort the order of the specs, so the answer does not depend on chance.
+- TAB7S08: [S18] when a challenger and then `a` are both refused, `touch` names the challenger, because the first refusal is the one to act on.
+- TAB7S08: [S19] a `limitsRev` lower than the test's pauses as a higher one does, because what was read does not belong together.
+- TAB7S08: [S20] in `watching`, a winner that is dropped or missing makes `a` the version in use, by rule 2 of design 5.7.
+- TAB7S08: [S21] the end after 14 days stands before the warning after a staff apply, else a warning would keep the test open for ever; a broken split returns a winner applied by the AI or the kind, because it makes the watch blind.
+- TAB7S08: [S22] design 7.2 left the return type of `nextMove` and the input of `forecast` without names; they are `Move` and `ForecastInput`, so that they can be exported.
+- TAB7S08: [S23] a verdict older than a drop may still name the dropped version as winner; `nextMove` then stays.
+- TAB7S08: [S24] refusals where `refused` is above `acts` (units counted) count `acts` as `refused`, and a row without one of `a` under the same code throws, else a store that keeps only refusals would switch the rule off unseen.
+- TAB7S08: [S25] whether `'skip'` also skips a missing fact was open; the fact and the currency are looked at first and refuse under `'skip'` too, as design 7.2 says a missing fact always refuses.
+- TAB7S08: [S26] with no currency in use a limit per currency counts as missing under its bare code, because a price without any floor is not a complete list.
+- TAB7S08: [S27] a `readAt` up to 10,000 ms after `now` counts as fresh (the difference of two clocks), more pauses.
+- TAB7S08: [S28] a staff value of the wrong type refuses a challenger also when the limit is waived, because staff wrote a limit and nobody knows which.
+- TAB7S08: [S29] the forecast did not know how many challengers a test has, which needs more units each; `ForecastInput.challengers` divides the error.
+- TAB7S08: [S30] a return code is answered before any other member is checked, so that a bad figure never holds up an undo.
+- TAB7S08: the limits of the KTB5 row "largest tenth pays 40 % less" are the design's measured values plus 2 points for chance, read with 12,000 runs: the row states the limit of the method and is not a pass of it.
+- TAB7S08: steps S01 to S06b and their reviews ran no full `pnpm verify`, as the track's spec says one full verify ends the track.
+- TAB7S08: at 80/20 with three guard goals of which more is better, equal versions were dropped in 3.70 % (share of 5 %) and 3.97 % (share of 20 %) of 3,000 runs, so the 3.75 % of design 5.6 does not hold there; the KPI row has no limit and the design needs that exception.
+- TAB7S08: Review F (the independent review of the guard, TAB7S07) ran on Fable, so no line was added to `autobuild/FABLE_OWED.md`; no frozen case was corrected by any reviewer (the reviews added cases and tests).
