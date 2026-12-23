@@ -53,3 +53,7 @@ Permissions: `experiments.read` (owner and `support`), `experiments.manage`, `ex
 ## Out of scope
 
 - `report`, `forecast`, `kinds.*`, `limits.*`, `decide`, `undo`, `proposals.*`. No review follows this step: TAB1S11 reviews it.
+
+## Added after the build, for the reviewer
+
+- `authDb` and `platformApi` share one small pool per process (4 connections, no time limit). Code inside an open transaction that asks for a second connection of that pool can hang for ever when four callers do it at once, and PostgreSQL sees no deadlock. Look for such a place in this step's handlers and in `noteStaffRead`; repair it by taking the reads or calls one after the other, with a case of at least 8 calls at once. TAB3 adds a helper `platformApiIn(tx)`: do not build it here.
