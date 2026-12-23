@@ -797,5 +797,32 @@ check-in it created itself).
   sessions are archived. T14F merged main b97228fc (head 4d0c750e, quick checks pass) and has
   its independent review running. T15DS04 is being built; nobody is woken yet. Lane: 156
   (repair of main) at the head, then 122, 154, 155, **158 (T14F) fifth**.
+- 23 December 2026, 17:35 UTC: orders 61 to 69 read. **Order 61 (the owner's plan of 23
+  December, pull request 159)**: chain C is the home of parts 49 (buying and intake, TBUY1 to
+  5), 53 (financing and money, TFIN1 to 7), 55 (rental and storage, TRNT1 to 5) and 57
+  (figures, TFIG1 to 5) and designs them first; all their tracks are held until each design is
+  in the lane, and none is released before part 48's unit record (chain A) is in main or in the
+  lane. Decision: one design session for the four parts (four designer agents side by side,
+  one pull request with documents only, branch `claude/parts-49-53-55-57-design` from
+  `claude/fervent-bell-si90zv`): session_01Mqro99TxYgCg66TaoSsSfa, **refused at 17:23 for a
+  place and archived**; it gets the next free place (unarchive, one message). Orders 64 and 67:
+  chain A is not away (its usage was reset); nobody takes its tracks. Order 66: the first
+  account stops at 80 % of its week from now on; the second and third go to 100 %.
+  **T15P**: the repair reported ready (head 44d27a75: verify exit 0 with 72,588 passed, e2e 190,
+  both reviews PASS; quick checks repeated by the chain session, no migration, nothing deleted,
+  no frozen contract changed). Pull request 90 is out of draft with a new description, **the
+  hold of 21 December is lifted** (a missing STRIPE_TAX_API_KEY leaves the provider off), and
+  it is number 8 in the lane; its session is parked and archived, woken with "at the head,
+  merge main". **TADC** parked at 16:35 (TADCS05b built and reviewed, its gate waits for pull
+  requests 124 and 132 in main; head 844662d4 on the copy), archived. **TADY** started at 16:36
+  in TADC's place (14 of 27, one line of 12 steps). **T17O**: T15DS04 is on T15D's branch since
+  16:35, but its start was refused at 17:21 and 17:23; archived again, second in line after the
+  design session. **Main 7e474636 (T14K)**: e2e green, verify red on five time-limit tests the
+  merge does not touch (kpi runSuite, ai-eval/builder, request-path 402, inbox/send/window
+  KINB5, tiktok createAdGroup), so migrate and deploy were skipped and migration 1420 is not
+  on the hosting; the failed job was re-run once at 17:29 (no second re-run). **T14F**: its
+  merge of main b97228fc is reviewed (head 48146dd3, K1 0 leaks of 2,782, K2 19,007 of
+  19,007); it prepares the merge of 7e474636 too, with the kpi repair 43b7ef9c; one comment on
+  pull request 158 about the red verify of the superseded head (two tests outside the track).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
