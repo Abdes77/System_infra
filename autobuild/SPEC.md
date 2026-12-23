@@ -49,7 +49,8 @@ answer or take over, and book a meeting. A member with the grant `customize` set
 9. `setStatus('closed')` is a mark on the record; a new message does not open it again.
 10. In the CRM template the role Sales may change only records it owns, and conversations made by the inbox
     have no owner: Sales reads, sends, retries and books, and gets `FORBIDDEN` for state, assignee,
-    take-over and drafts. The type-level right in the resolved configuration says "allowed", so only the
+    take-over and drafts. The rule reaches the browser with its condition (`{ allow: true, when }`, here "the owner is me"); the screen
+    evaluates it for the row as `packages/runtime/src/print/printPage.ts` does, and shows such a control read-only from the start; where it cannot be evaluated the
     refusal tells. The same holds for the lead (Sales cannot assign one, not even to itself) and for a booking it
     does not own (made by a colleague, the AI or Calendly: no cancel). The rights are **not** changed by this
     track (section 8, D3).
@@ -62,7 +63,10 @@ answer or take over, and book a meeting. A member with the grant `customize` set
 
 13. A `commandId` that is known answers the first attempt, whatever the new input says: `send` gives back the
     first message, `book` books the **first** time, also after a refusal of the record. So an id belongs to one
-    unchanged input: any answered refusal and any change of the input makes a new id.
+    unchanged input: any answered refusal and any change of the input makes a new id. **Only a refusal that names its cause is one**
+    (`VALIDATION`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `UNAUTHENTICATED`, `SIGNIN_REQUIRED`, `TENANT_LOCKED`, `TENANT_READ_ONLY`, `RATE_LIMITED`,
+    `QUOTA_EXCEEDED`, `NETWORK_NOT_ALLOWED`, `REFRESH_REQUIRED`). A 5xx, `TENANT_BUSY`, `SERVICE_UNAVAILABLE`, `TENANT_MOVING` or an unknown code
+    counts as no answer: the message may be queued already and the sweep sends it, the hold of a booking may stand.
 14. No read gives the AI state of a conversation: the record's `ai_state` is a mirror that may be missing or old.
     A hold is for the whole lead; `release` may still answer `paused`.
 15. `openPage` unmounts the page that was left; a block may not use the browser's storage.
@@ -104,7 +108,8 @@ answer or take over, and book a meeting. A member with the grant `customize` set
 - **QU17.3 Fresh without cost.** The cache keys are not under `records` (that prefix is copied to the device;
   customers' messages are not); their second part is the tenant, so the feed's `all` and `reset` reach them by
   `ofTenant` and nobody else does it again. Only the **newest page** of the list and of the open timeline is ever polled, by a query of its
-  own that is merged by id with the older pages; older pages, `conversations.list`, the lead and `replyOptions` are read on
+  own that is merged by id with the older pages (a row pushed off its end is kept, a row missing inside its range is dropped, a newest page that shares no
+  row with the one before starts again at the top); older pages, `conversations.list`, the lead and `replyOptions` are read on
   opening, after the member's own change, and when the newest page or the feed shows a change.
   - Without the feed: the newest page every 30 s. With the feed: a change of the lead, conversation, message or booking
     type (`onFeed`) reads it, and once more after 5 s (one timer, changes meanwhile fall into it); beside that every 60 s,
@@ -206,7 +211,8 @@ title as `h1`; the lead's name is an `h2` in the block; day separators are no he
   Calendly and must be cancelled there. `FORBIDDEN` says who can cancel, `NOT_FOUND` reads the list again. At 100 rows a line says that later ones are in the calendar. States as in QU17.7.
 - **QU17.21 Calendar.** The template's page "Meetings" has as root a `text` block with children (as `docs/BLOCKS.md` shows): the block, and below it the
   existing block `calendar` over `schedule_booking`: start, end, title, colour by status, without cancelled ones, `allowMove` false (a move does not
-  check the free times), `open` bound to a drawer page "Meeting" with the existing block `detail`. Nothing new is built for it. Without
+  check the free times), `open` bound to a drawer page "Meeting" with the block `meetings` and its optional setting
+  `bookingId`, which shows that one booking with "Cancel" (the block `detail` always offers "Edit", which would skip the free times). Without
   `calendar.view` (in no plan today) the calendar is not there and the list alone stands.
 ### Settings, Scheduling: `/settings/scheduling` (grant `customize`; boards 21 v2, 25)
 
@@ -237,11 +243,11 @@ title as `h1`; the lead's name is an `h2` in the block; day separators are no he
   (the timeline is a `log` that announces new messages, not the whole list); texts from the catalog namespaces
   `inbox` and `meetings`; colours by tokens; start and end; no new part where `@erp/ui` has one. A chip or
   segmented control that is missing is made inside the block, not in `packages/ui`.
-- **QU17.28** In the browser, with a seeded workspace: (1) a customer writes on the test channel, the member finds the lead, reads, answers, the
-  answer is delivered; (2) state, assignee and the filter; (3) hours are set, a meeting is booked from the lead and cancelled; (4) the same
-  conversation at phone width. Accessibility scans of the list, the conversation, meetings and settings, in both languages. The closed window, templates, AI drafts, files,
-  lost answers and refusals are proven by component tests with the real data layer over a stand-in client, and the server's own tests. Pictures of each screen at
-  desktop and phone width in the step reports' folder for the owner's page.
+- **QU17.28** In the browser, with a seeded workspace, few and long journeys (order 109): (1) a customer writes on the test channel, the
+  member finds the lead, reads, answers, sees it delivered, changes state and assignee, books a meeting from the lead and cancels it; (2) a long conversation:
+  older messages keep the place, a new one does not pull down; at phone width; (3) Settings, Scheduling: hours are set. Accessibility scans of the list, the conversation, meetings and
+  settings in one journey in both languages. The closed window, templates, AI drafts, files, lost answers and refusals are proven by component tests with the
+  real data layer over a stand-in client, and the server's own tests. Pictures of each screen at desktop and phone width for the owner's page.
 
 ## 4. KPIs
 
@@ -249,12 +255,12 @@ title as `h1`; the lead's name is an `h2` in the block; day separators are no he
 | --- | --- | --- | --- |
 | K1 | Isolation | 0 leaks, the new procedure covered | `pnpm kpi:k1 --gate` |
 | K2 | Permission matrix | 100 %, the new procedure in it | `pnpm kpi:k2 --gate` |
-| K6 | First load of the client, navigation | at most 350 kB gzip, p95 at most 150 ms; the blocks are lazy chunks, the shell grows by at most 4 kB gzip | `pnpm bundle:report`, `pnpm kpi:k6` |
+| K6 | First load of the client, navigation | at most 350 kB gzip, p95 at most 150 ms; the blocks are lazy chunks, the shell grows by at most 4 kB gzip over the 321.26 kB measured on this branch before the first step | `pnpm bundle:report`, `pnpm kpi:k6` |
 | KU17.1 | Reads of an open screen, nothing happening, a minute | list: 2 `leads.list` without the feed, 1 with it; conversation: 2 `leads.timeline` without, 1 with it; meetings: 2 and 1 `bookings.upcoming`; nothing else; 0 in a hidden tab; the same with 500 messages loaded | unit test with fake time over the data layer |
 | KU17.2 | One press, one message | 0 doubled in 200 sends with a lost answer | unit test over the data layer, and the server's own test of `commandId` |
 | KU17.3 | A long conversation | 500 messages loaded: typing in the reply box re-renders no message | render-count test |
 | KU17.4 | `replyOptions` | p95 at most 150 ms with 200 templates and 1,000 tenants of data in the test database, no sequential scan | timing in its own test script |
-| KE2E | Browser suite | at most 7 new tests, scans included, and 120 s together of the suite's 2,400 s (last reading 2,103 s, scans included), of which at most 60 s of the scans' 600 s (last 372 s); floors raised by what is added | `pnpm test:e2e`, `pnpm test:a11y` |
+| KE2E | Browser suite | at most 4 new tests, scans included, and 80 s together of the suite's 2,400 s (last reading 2,103 s, scans included; every screen track shares the 297 s left), of which at most 40 s of the scans' 600 s (last 372 s); the seconds are measured and written in the report; floors raised by what is added | `pnpm test:e2e`, `pnpm test:a11y` |
 
 At 5,000 tenants an open screen costs what KU17.1 says and nothing else runs. Nothing here is a job. Off for one
 workspace: the keys `inbox.core`, `schedule.core`, `inbox.ai.reply`, by plan or override, without a deployment.
@@ -347,3 +353,5 @@ person; changing a booking's time; the notifications page; live typing signs.
   for menu entries and `...504000` to `...504999` for block nodes, so that they cannot meet.
 - **TUI18 (chain C).** The AI's state and drafts inside a conversation are here; the AI's settings, the channels and "connect the inbox" are there.
 - **TUI06 (chain C).** Touches none of this track's files. Its `convertMoney` goes into `figure`, `chart`, `board`, `list`.
+- **Order 104** (TUI01's answer, 23 December, 20:14 UTC): this track registers its own Settings entry with `registerShellEntries` and puts the page in
+  `apps/client/src/screens/settings.scheduling.tsx` once the shell is in main; until then one route in `router.tsx`. "Book a meeting" then uses `MainAction`. TUI01's part B builds `/inbox?n=<id>`.
