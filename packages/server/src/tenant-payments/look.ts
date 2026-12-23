@@ -404,9 +404,19 @@ const markLooked = (ctx: JobContext, paymentId: string) =>
   });
 
 /**
+ * The provider did not answer, so the others are not asked either and the queue repeats the run.
+ * An answer that cannot be read may come back for one payment every time: after the last attempt
+ * it is that payment's own failure, or no younger one would be compared while it is there.
+ */
+const holdsUpAll = (ctx: JobContext, error: unknown): boolean =>
+  error instanceof PaymentProviderError &&
+  error.kind === 'unavailable' &&
+  !(ctx.lastAttempt && error.code === 'bad_answer');
+
+/**
  * The daily run of a tenant: its account, then looks that are overdue, then its payments of the
  * last three days, whatever their state, each once a day. A slice of each; `again` while there is
- * more. A provider that does not answer fails the run, which the queue repeats.
+ * more. A provider that does not answer fails the run, which the queue repeats (`holdsUpAll`).
  */
 export async function lookDaily(ctx: JobContext): Promise<JobResult> {
   const began = performance.now();
@@ -429,8 +439,7 @@ export async function lookDaily(ctx: JobContext): Promise<JobResult> {
       // Its own next look, if it has one, stays as it is.
       await compare(ctx, provider, payment, false);
     } catch (error) {
-      const silent = error instanceof PaymentProviderError && error.kind === 'unavailable';
-      if (silent || isTheRuns(ctx, error)) throw error;
+      if (isTheRuns(ctx, error) || holdsUpAll(ctx, error)) throw error;
       await markLooked(ctx, payment.id);
       await tell(ctx, error, payment.id);
     }

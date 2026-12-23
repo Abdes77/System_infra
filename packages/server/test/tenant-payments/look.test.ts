@@ -20,9 +20,14 @@ import {
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
+import { PaymentProviderError } from '../../src/tenant-payments/errors.ts';
 import { PAYMENTS_DAILY_JOB, PAYMENTS_LOOK_JOB } from '../../src/tenant-payments/jobs.ts';
 import { lookAgain, lookDaily } from '../../src/tenant-payments/look.ts';
-import { setPaymentProviderForTests } from '../../src/tenant-payments/provider/index.ts';
+import {
+  type PaymentProvider,
+  paymentProvider,
+  setPaymentProviderForTests,
+} from '../../src/tenant-payments/provider/index.ts';
 import { lockPayment } from '../../src/tenant-payments/rows.ts';
 import { inChange } from '../inbox/support.ts';
 import { asMigrator } from '../schedule/support.ts';
@@ -764,6 +769,39 @@ describe('payments.daily', () => {
     expect(await storedPayment(p as Started)).toMatchObject({ looked_at: null });
     expect(await daily(t)).toBe('done');
     expect(readSessions()).toHaveLength(2);
+  });
+
+  it('an answer nobody can read, every time: the last attempt goes on with the others', async () => {
+    const t = await newShop();
+    const [bad, good] = (await openedMany(t, 2)) as [Started, Started];
+    const { session_id: unreadable } = await storedPayment(bad);
+    const { session_id: readable } = await storedPayment(good);
+    await rig.during(() => rig.connect.paySession(readable as string));
+    const real = paymentProvider({ budgetMs: 6_000 }) as PaymentProvider;
+    const asked: string[] = [];
+    setPaymentProviderForTests({
+      ...real,
+      readPayment: async (i) => {
+        asked.push(i.sessionId);
+        if (i.sessionId !== unreadable) return real.readPayment(i);
+        throw new PaymentProviderError('unavailable', 'bad_answer', 'readPayment');
+      },
+    });
+    // Until then the run is repeated, as for any answer that did not come.
+    expect(await daily(t)).toBe('failed');
+    expect(await storedPayment(bad)).toMatchObject({ looked_at: null });
+    expect(asked).toEqual([unreadable]);
+    expect(await daily(t, true)).toBe('done');
+    expect(asked).toEqual([unreadable, unreadable, readable]);
+    expect(await effectsOf(good)).toEqual(PAID_ONCE);
+    expect(await storedPayment(bad)).toMatchObject({
+      state: 'started',
+      looked_at: expect.any(Date),
+    });
+    expect(told()).toHaveLength(1);
+    expect(told()[0]).toContain(bad.paymentId);
+    // Its own look is still to come.
+    expect(await toCome(bad)).toHaveLength(1);
   });
 
   it('starts none after 10 seconds, and goes on in the next run', async () => {
