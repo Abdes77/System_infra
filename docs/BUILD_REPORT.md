@@ -4473,6 +4473,8 @@ Open notes (`autobuild/FINDINGS.md`):
 
 Reviews: TKNW2S01 to TKNW2S09 (the steps above) were each reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TKNW2S*.review.md`); the whole track was reviewed on Fable at `high` (`autobuild/reports/TKNW2-fable.review.md`), so no row is owed in `autobuild/FABLE_OWED.md`. They repaired three medium findings in the playbook rules (F-3710 to F-3712, all closed). No leak between tenants and no missing permission check was found.
 
+More exactly: F-3710 was found and repaired by the attack step TKNW2S08 itself, F-3711 by its review and F-3712 by the Fable review. The Fable review ran within TKNW2S08, so it covers the code of the whole track; TKNW2S09 and TKNW2S10 came after it and changed records and documents only. The reviewers of TKNW2S01, S06, S07 and S08 had opened the report of the step before its diff, against their brief, and say so in their reviews: those four did not see the work being made, but were not blind to its claims. The Fable review formed its findings before it opened any report.
+
 Deviations from the track's spec: the generation runs in the staff worker's own runner loop instead of a staff job (a job runs inside a tenant and is cut at 20 s); a workspace's segment comes from the inbox setting `playbook.trade` instead of a `segment` row among the overrides.
 
 Not verified: no live model call and no live web search were made, so no playbook has been researched by the real model and it is not confirmed that the provider accepts the strict schema of `submit_playbook` (`docs/HUMAN_TODO.md` 9.TKNW2-1). No screen exists (`autobuild/UI_DEFERRED.md`).

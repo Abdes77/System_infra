@@ -6644,6 +6644,8 @@ Track TKNW2 (design part 37) puts a business's facts into the AI replies and add
 
 The staff worker runs it in a loop of its own (`startPlaybookRunner`, `playbooks/runner.ts`): every 30 s it claims one `generating` row under a lease of 600 s, longer than the call's timeout of 480 s; a lost lease starts again from the stored brief, at most 3 attempts; at most 3 generations are open at once. It is not a staff job, because a job is cut at 20 s and runs inside a tenant, and it is not part of the fleet tick or the cron route, whose budgets are seconds while a research call takes minutes. So without the worker nothing is generated. It stops with `FLEET_TICKS=off`, and without `ANTHROPIC_API_KEY` and `AI_MODEL` it says once that it is off. The log holds codes, counts and, for a failed call, the error's class and status.
 
+"Off" means that no model is asked, not that rows wait: without the two variables a pass still claims a waiting row and ends it `failed` with `playbook_search_unavailable`. Only with `FLEET_TICKS=off`, or without the worker, does a row stay `generating`. A call that failed or ran out of time (`playbook_model_failed`) goes back to a later pass within the 3 attempts; every other failure code ends the row at once.
+
 **Procedures.** Staff (`packages/server-admin/src/procedures/playbooks.ts`; each write has one staff audit row in its transaction, without document text) and tenant (`packages/server/src/procedures/knowledge.ts`):
 
 | Procedure | Feature or staff permission | Grant | Input -> output |
@@ -6657,6 +6659,8 @@ The staff worker runs it in a loop of its own (`startPlaybookRunner`, `playbooks
 | `knowledge.playbook.reset` | `knowledge.playbooks` | `customize` | `section` -> `{ section, reset }` |
 
 **Segment and use.** The workspace's segment is `tradeSegment` of the inbox setting `playbook.trade`; no row and no procedure input names it. `playbookFor(tenantId, segment)` (`packages/server/src/knowledge/playbooks.ts`) answers the published playbook of the segment with the tenant's valid overrides, or null; overrides are checked again on every read, and one that breaks a rule is skipped. With `knowledge.playbooks` on, the reply engine gives that one snapshot to the prompt and to the guard; when it is null, or the feature is off, the built-in placeholder of the trade is used, without overrides. Price norms reach the model only with `playbook.usePriceNorms`. The feature key `knowledge.playbooks` starts off.
+
+`tradeSegment` makes the trade a slug and maps the other names of a built-in trade to its slug ("roofers" is `roofing`, "electrician" is `electrical`). A name that makes no valid slug ("Heating & cooling") has no segment, so the workspace stays on a built-in placeholder.
 
 ## Dated audit log and outbox (track T11A)
 
