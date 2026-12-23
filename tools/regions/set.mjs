@@ -1,0 +1,205 @@
+// pnpm regions:set --id <id> --open true|false [--target <t>]
+// pnpm regions:set --list [--target <t>]
+// Opens or closes a region for new tenants (docs/design/part-31.md 2.15, requirement Q31.42, step
+// TS7BS11): one update of `platform.regions.open` as the migrator, on the environment's platform
+// database (or `--target <t>`, as `pnpm db:databases`). It needs the platform URL only, no key. A
+// region that could not take a tenant is not opened: `platform.tenants_place` (3002) would refuse
+// every signup there with NO_DATABASE.
+// No output holds a URL or a password: every refusal is fixed text with ids of the table, and any
+// other error is scrubbed before it is shown. Exits 0 on success, 1 with one line otherwise.
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { commandEnv, DbEnvError } from '../../packages/db/src/env.ts';
+import { connect } from '../../packages/db/src/migrate.ts';
+import { CONTROL_PLANE_REGION } from '../../packages/db/src/regions.ts';
+import { passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
+
+const USAGE =
+  'usage: pnpm regions:set --id <id> --open true|false [--target <t>] | --list [--target <t>]';
+
+/** A refusal with a fixed sentence; never holds a value the operator typed. */
+export class RegionsError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'RegionsError';
+  }
+}
+
+const OPTIONS = {
+  id: { type: 'string' },
+  open: { type: 'string' },
+  list: { type: 'boolean' },
+  target: { type: 'string' },
+};
+
+/**
+ * Reads the command line: `{ list: true, target }` or `{ list: false, id, open, target }`. Throws
+ * `RegionsError` on an unknown, repeated or missing option, on a value that is not one, and on an
+ * argument that holds a URL; no sentence repeats what was typed.
+ */
+export function parseRegionsArgs(argv) {
+  if (argv.length === 0) throw new RegionsError(USAGE);
+  if (argv.some((a) => a.includes('://'))) {
+    throw new RegionsError(`a URL was given as an argument; this command takes none; ${USAGE}`);
+  }
+  let parsed;
+  try {
+    parsed = parseArgs({ args: argv, options: OPTIONS, strict: true, tokens: true });
+  } catch (e) {
+    throw new RegionsError(`the command line is not valid: ${e?.code ?? 'unknown'}; ${USAGE}`);
+  }
+  const { values, tokens } = parsed;
+  const names = tokens.filter((t) => t.kind === 'option').map((t) => t.name);
+  const repeated = names.find((name, i) => names.indexOf(name) !== i);
+  if (repeated) throw new RegionsError(`--${repeated} is given more than once; ${USAGE}`);
+  if (values.list) {
+    if (values.id !== undefined || values.open !== undefined) {
+      throw new RegionsError(`--list takes neither --id nor --open; ${USAGE}`);
+    }
+    return { list: true, target: values.target };
+  }
+  if (!values.id) throw new RegionsError(`--id is missing; ${USAGE}`);
+  if (values.open === undefined) throw new RegionsError(`--open is missing; ${USAGE}`);
+  if (values.open !== 'true' && values.open !== 'false') {
+    throw new RegionsError('--open must be true or false');
+  }
+  return { list: false, id: values.id, open: values.open === 'true', target: values.target };
+}
+
+/**
+ * The platform URL of the migrator. Not `loadDbEnv`, which also asks for the URL of the tenant
+ * database `main`: this command reaches none.
+ */
+function platformUrlFrom(vars) {
+  const url = vars.MIGRATOR_PLATFORM_DATABASE_URL || vars.PLATFORM_DATABASE_URL;
+  if (url) return url;
+  throw new DbEnvError('MIGRATOR_PLATFORM_DATABASE_URL or PLATFORM_DATABASE_URL is not set');
+}
+
+/** Every region, `eu` first, with the ids of the databases a new tenant of it can be placed on. */
+export async function listRegions(sql) {
+  const rows = await sql.unsafe(
+    `select r.id, r.serving_region, r.open, r.hosting_region,
+            array(select d.id from platform.databases d
+                   where d.region = r.id and d.kind = 'shared' and d.state = 'active'
+                     and d.accepts_new
+                   order by d.id) as accepting
+       from platform.regions r
+      order by r.id <> $1, r.id`,
+    [CONTROL_PLANE_REGION],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    servingRegion: r.serving_region,
+    open: r.open,
+    hostingRegion: r.hosting_region,
+    accepting: [...r.accepting],
+  }));
+}
+
+/** One line per region. */
+export function formatRegionList(rows) {
+  return rows.map((r) =>
+    [
+      r.id,
+      `serving=${r.servingRegion}`,
+      `open=${r.open ? 'yes' : 'no'}`,
+      `hosting=${r.hostingRegion ?? '-'}`,
+      `accepting_databases=${r.accepting.join(',') || '-'}`,
+    ].join(' '),
+  );
+}
+
+/**
+ * Sets `open` of one region in one transaction; resolves to whether it changed. The region's row is
+ * locked first, so two runs wait for each other. Opening reads a database that takes new tenants
+ * `for share`, the condition of rule 3 of `platform.tenants_place`: a database being closed at the
+ * same moment is waited for and then no longer counts, and none closes before the commit. A region
+ * that is open already is checked all the same, so "already open" is never said of one whose
+ * signups fail.
+ */
+export async function setRegionOpen(sql, { id, open }) {
+  return await sql.begin(async (tx) => {
+    const [region] = await tx.unsafe(
+      'select id, serving_region, open from platform.regions where id = $1 for update',
+      [id],
+    );
+    if (!region) {
+      const known = (await listRegions(tx)).map((r) => r.id).join(', ');
+      throw new RegionsError(`no region has that id; the regions are ${known}`);
+    }
+    if (region.serving_region !== region.id) {
+      throw new RegionsError(
+        `region ${region.id} is served by ${region.serving_region}; it has no signup of its own`,
+      );
+    }
+    if (!open && region.id === CONTROL_PLANE_REGION) {
+      throw new RegionsError(`region ${region.id} stays open: every deployment needs it`);
+    }
+    if (open) {
+      const [database] = await tx.unsafe(
+        `select d.id from platform.databases d
+          where d.region = $1 and d.kind = 'shared' and d.state = 'active' and d.accepts_new
+          order by d.id limit 1 for share`,
+        [region.id],
+      );
+      if (!database) {
+        const already = region.open ? ' (it is open already, so every signup there fails)' : '';
+        throw new RegionsError(
+          `no shared database of region ${region.id} takes new tenants; create one with pnpm db:create, then open it with pnpm db:databases set${already}`,
+        );
+      }
+    }
+    if (region.open === open) return false;
+    await tx.unsafe('update platform.regions set open = $2 where id = $1', [region.id, open]);
+    return true;
+  });
+}
+
+/** What the command prints after `setRegionOpen`. */
+export function formatChange({ id, open }, changed) {
+  if (!changed) return [`region ${id} is already ${open ? 'open' : 'closed'}`];
+  if (!open) {
+    return [`region ${id} is closed: tenants there go on working, only new ones are refused`];
+  }
+  return [
+    `region ${id} is open for new tenants; before people sign up, all of this must be true:`,
+    '- the jobs, the staff jobs and the nightly copies (BACKUP_DATABASES=registry) reach its database (docs/RUNBOOK.md)',
+    `- its client project is deployed with APP_REGION=${id} (docs/RUNBOOK.md, "Open the North American region")`,
+    `- HOSTING_PROJECT_ID_${id.toUpperCase()} and HOSTING_API_TOKEN are set on the EU client project and the admin project`,
+  ];
+}
+
+/**
+ * Runs the command; resolves to its exit code. `io` has `stdout` and `stderr` (objects with
+ * `write(text)`; default the process streams). `env` is the process environment.
+ */
+export async function main(argv, io = {}, env = process.env) {
+  const stdout = io.stdout ?? process.stdout;
+  const stderr = io.stderr ?? process.stderr;
+  let secrets = [];
+  let sql;
+  try {
+    const args = parseRegionsArgs(argv);
+    const url = platformUrlFrom(commandEnv(args.target, env));
+    secrets = passwordsOf(url);
+    sql = connect(url);
+    const lines = args.list
+      ? formatRegionList(await listRegions(sql))
+      : formatChange(args, await setRegionOpen(sql, args));
+    for (const line of lines) stdout.write(`${line}\n`);
+    return 0;
+  } catch (e) {
+    // A refused connection has no message of its own, only a code.
+    const message = (e instanceof Error && e.message) || e?.code || 'failed';
+    const line = e instanceof RegionsError ? message : scrubUrlText(message, secrets);
+    stderr.write(`regions:set: ${line.split('\n')[0]}\n`);
+    return 1;
+  } finally {
+    if (sql) await sql.end({ timeout: 5 }).catch(() => {});
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exit(await main(process.argv.slice(2)));
+}

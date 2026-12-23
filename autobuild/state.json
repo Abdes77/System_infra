@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS7BS11",
+    "phase": "review",
+    "attempt": 1,
+    "base": "aa9894be464d0110b5e268ab8c0430e40612a9ac",
+    "issued": false,
+    "issued_at": "2026-12-23T15:02:15Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS7BS01": {
       "status": "done",
@@ -96,7 +105,7 @@
     },
     "TS7BS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS7BS12": {
       "status": "done",
@@ -172,6 +181,5 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z",
-  "reason": "between steps: add the open point of TS7BS13's review to autobuild/steps/TS7BS16b.md, then resume"
+  "runner_started_at": "2026-12-22T23:48:11Z"
 }
