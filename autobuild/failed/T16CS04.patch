@@ -1,0 +1,784 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index ff681b5d8..963c1fed2 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2258,6 +2258,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `money` (feature `money.entities`, grant `customize`) | `entities.list`, `entities.create`, `entities.update`, `entities.setArchived`, `entities.setDefault` |
+ | `money` (feature `money.currencies`) | `currencies.list`, `rates.table` (any member, read; design part 14, 4.3) |
+ | `money` (feature `money.currencies`, grant `customize`) | `currencies.set`, `rates.list`, `rates.set`, `rates.remove` (`rates.list` reads, the others change; design part 14, 4.3) |
++| `inventory` (feature `inventory.core`) | `warehouses.list` (any member, read: every org unit of kind `warehouse`, archived ones too, with its settings; `legalEntityId` and `version` null until it is set up; design part 16, 4.3) |
++| `inventory` (feature `inventory.core`, grant `customize`) | `warehouses.set` (change: sets a warehouse up, or changes its legal entity, `allowNegative` and address with `expectedVersion`; `VALIDATION` `not_warehouse`, `archived_unit`, `unknown_entity`, `archived_entity`, `warehouse_in_use`, `too_long`, `invalid_value`; `CONFLICT` reason `version`; design part 16, 4.3) |
+ | `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again) |
+ | `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
+ | `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
+diff --git a/packages/api-contract/src/contract/index.ts b/packages/api-contract/src/contract/index.ts
+index 77c3c704a..0bf9b428f 100644
+--- a/packages/api-contract/src/contract/index.ts
++++ b/packages/api-contract/src/contract/index.ts
+@@ -18,6 +18,7 @@ import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions
+ import { files } from './files.ts';
+ import { formulas } from './formulas.ts';
+ import { inbox } from './inbox.ts';
++import { inventory } from './inventory.ts';
+ import { knowledge } from './knowledge.ts';
+ import { limits } from './limits.ts';
+ import { me } from './me.ts';
+@@ -77,6 +78,7 @@ export const contract = {
+   offline,
+   files,
+   inbox,
++  inventory,
+   limits,
+   schedule,
+   knowledge,
+diff --git a/packages/api-contract/src/contract/inventory.ts b/packages/api-contract/src/contract/inventory.ts
+new file mode 100644
+index 000000000..52686c725
+--- /dev/null
++++ b/packages/api-contract/src/contract/inventory.ts
+@@ -0,0 +1,23 @@
++// `inventory`: stock in warehouses (docs/design/part-16.md 4.3). Everything needs the feature
++// `inventory.core` (else NOT_FOUND). Every member lists the warehouses; changing their settings
++// needs the grant `customize` (else FORBIDDEN).
++import { procedure } from '../meta.ts';
++import {
++  warehouseListSchema,
++  warehouseSchema,
++  warehouseSetInputSchema,
++} from '../schemas/inventory.ts';
++
++const member = { feature: 'inventory.core', scope: 'tenant' } as const;
++const admin = { feature: 'inventory.core', scope: 'tenant', grant: 'customize' } as const;
++
++export const inventory = {
++  warehouses: {
++    /** Every org unit of kind `warehouse`, set up or not, archived ones too. */
++    list: procedure({ ...member, effect: 'read' }).output(warehouseListSchema),
++    /** `CONFLICT` (reason `version`) when `expectedVersion` is not the stored version. */
++    set: procedure({ ...admin, effect: 'change' })
++      .input(warehouseSetInputSchema)
++      .output(warehouseSchema),
++  },
++};
+diff --git a/packages/api-contract/src/schemas/index.ts b/packages/api-contract/src/schemas/index.ts
+index cb51fc8a9..e795afd81 100644
+--- a/packages/api-contract/src/schemas/index.ts
++++ b/packages/api-contract/src/schemas/index.ts
+@@ -1,5 +1,6 @@
+ // The Zod forms of the shared types, for handlers and clients that validate on their own.
+ export * from './config.ts';
++export * from './inventory.ts';
+ export * from './money.ts';
+ export * from './records.ts';
+ export * from './schedule.ts';
+diff --git a/packages/api-contract/src/schemas/inventory.ts b/packages/api-contract/src/schemas/inventory.ts
+new file mode 100644
+index 000000000..b20dcf60a
+--- /dev/null
++++ b/packages/api-contract/src/schemas/inventory.ts
+@@ -0,0 +1,31 @@
++// The Zod forms of part 16's stock types (docs/design/part-16.md 4.3): the warehouse and the input
++// of `inventory.warehouses.set`. The rule checks (the unit is a live warehouse, the entity is known
++// and live, the length of the address) stay in the server (`packages/server/src/inventory`).
++import { z } from 'zod';
++
++/** An org unit of kind `warehouse`; `legalEntityId` and `version` are null until it is set up. */
++export const warehouseSchema = z.object({
++  orgUnitId: z.string(),
++  code: z.string().nullable(),
++  name: z.record(z.string(), z.string()),
++  archived: z.boolean(),
++  legalEntityId: z.string().nullable(),
++  allowNegative: z.boolean(),
++  address: z.string(),
++  version: z.number().int().nullable(),
++});
++
++export const warehouseListSchema = z.object({ warehouses: z.array(warehouseSchema) });
++
++export const warehouseSetInputSchema = z.strictObject({
++  orgUnitId: z.string(),
++  legalEntityId: z.string(),
++  allowNegative: z.boolean(),
++  /** At most 1,000 characters, else `VALIDATION` `too_long`; absent keeps the stored address. */
++  address: z.string().optional(),
++  /** The `version` the caller read; absent for a warehouse that is not set up yet. */
++  expectedVersion: z.number().int().optional(),
++});
++
++export type Warehouse = z.infer<typeof warehouseSchema>;
++export type WarehouseSetInput = z.infer<typeof warehouseSetInputSchema>;
+diff --git a/packages/api-contract/test/contract.test.ts b/packages/api-contract/test/contract.test.ts
+index 0987fe7a2..3271bdb2b 100644
+--- a/packages/api-contract/test/contract.test.ts
++++ b/packages/api-contract/test/contract.test.ts
+@@ -198,7 +198,7 @@ describe('tenant contract', () => {
+ });
+ 
+ describe('feature keys', () => {
+-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email and inbox.test, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities and money.currencies, then the builder help key ai.builder, re-exported unchanged from @erp/config', () => {
++  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email and inbox.test, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities and money.currencies, then the builder help key ai.builder, then the stock key inventory.core, re-exported unchanged from @erp/config', () => {
+     expect(FEATURES).toBe(CONFIG_FEATURES);
+     expect(FEATURES.map((f) => f.key)).toEqual([
+       'core',
+@@ -264,6 +264,7 @@ describe('feature keys', () => {
+       'money.entities',
+       'money.currencies',
+       'ai.builder',
++      'inventory.core',
+     ]);
+     for (const f of FEATURES) {
+       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
+diff --git a/packages/config/src/features.ts b/packages/config/src/features.ts
+index fa93592c0..c95405826 100644
+--- a/packages/config/src/features.ts
++++ b/packages/config/src/features.ts
+@@ -307,6 +307,10 @@ export const FEATURES = [
+     description:
+       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
+   },
++  {
++    key: 'inventory.core',
++    description: 'Stock in warehouses: stock moves, balances, the stock ledger, reorder levels',
++  },
+ ] as const satisfies readonly FeatureInfo[];
+ 
+ export type FeatureKey = (typeof FEATURES)[number]['key'];
+diff --git a/packages/permissions/test/matrix/part-16.test.ts b/packages/permissions/test/matrix/part-16.test.ts
+new file mode 100644
+index 000000000..ae753cf51
+--- /dev/null
++++ b/packages/permissions/test/matrix/part-16.test.ts
+@@ -0,0 +1,118 @@
++// K2, part 16 (docs/design/part-16.md section 5, "K2 cases"). Case 1: `inventory.warehouses.set`
++// called by a member without `customize` is FORBIDDEN and answers the admin; every `inventory.*`
++// procedure with the feature off is NOT_FOUND, for an admin too; the member procedures answer a
++// plain member. The steps of part 16 that add procedures add a row to `ADMIN_ROWS` or
++// `MEMBER_ROWS`. Two workspaces on the CRM template, each with a default legal entity and one
++// warehouse not set up: `granted`, with `inventory.core` on through an override, and `bare`,
++// without it (the key is in no plan). The server's test helpers are imported by relative path.
++import { saveOrgUnit } from '@erp/permissions/server';
++import { ensureDefaultEntity } from '@erp/records/entities';
++import { beforeAll, describe, expect, it } from 'vitest';
++import { listWarehouses } from '../../../server/src/inventory/warehouses.ts';
++import { testApp } from '../../../server/src/testing.ts';
++import { overrideFeatures } from '../../../server/test/permissions/support.ts';
++import {
++  answer,
++  crmWorkspace,
++  type Member,
++  ROLE_NAMES,
++  type Workspace,
++} from '../../../server/test/procedures/support.ts';
++
++/** A workspace of this file and the ids a valid call needs. */
++interface K2Workspace extends Workspace {
++  entityId: string;
++  warehouseId: string;
++}
++interface Row {
++  path: string;
++  /** A call the admin of the workspace may make (valid in `granted`). */
++  input?: (ws: K2Workspace) => unknown;
++}
++
++/** The stored version of the workspace's warehouse; undefined while it is not set up. */
++const versionOf = async (ws: K2Workspace): Promise<number | undefined> =>
++  (await listWarehouses(ws.db)).find((x) => x.orgUnitId === ws.warehouseId)?.version ?? undefined;
++
++/** The procedures behind `customize` (design 4.3, "admin"). */
++const ADMIN_ROWS: Row[] = [
++  {
++    path: 'inventory.warehouses.set',
++    input: async (ws) => ({
++      orgUnitId: ws.warehouseId,
++      legalEntityId: ws.entityId,
++      allowNegative: true,
++      expectedVersion: await versionOf(ws),
++    }),
++  },
++];
++
++/** The procedures every member may call (design 4.3, "member"). */
++const MEMBER_ROWS: Row[] = [{ path: 'inventory.warehouses.list' }];
++
++const app = testApp();
++const seedActor = { userId: null, staffId: null, requestId: 'k2-part-16-seed' };
++let granted: K2Workspace;
++let bare: K2Workspace;
++
++async function workspace(on: boolean): Promise<K2Workspace> {
++  const ws = await crmWorkspace();
++  if (on) await overrideFeatures(ws.tenantId, { 'inventory.core': true });
++  const entity = await ensureDefaultEntity(ws.db, seedActor, { name: 'K2 company' });
++  const unit = await saveOrgUnit(ws.db, seedActor, {
++    parentId: null,
++    kind: 'warehouse',
++    code: 'K2',
++    name: { en: 'K2 warehouse' },
++  });
++  return { ...ws, entityId: entity.id, warehouseId: unit.id };
++}
++
++beforeAll(async () => {
++  [granted, bare] = await Promise.all([workspace(true), workspace(false)]);
++}, 180_000);
++
++const call = async (ws: K2Workspace, m: Member, row: Row) =>
++  answer<{ code?: string }>(app.as(m.session, ws.host).call(row.path, await row.input?.(ws)));
++
++/** The members of a workspace whose roles do not hold `customize`. */
++const plainMembers = (ws: K2Workspace): Member[] =>
++  ROLE_NAMES.filter((r) => r !== 'admin').map((r) => ws.members[r]);
++
++describe('part 16 K2 case 1: who may call the stock procedures', () => {
++  it.each(ADMIN_ROWS.map((r) => [r.path, r] as const))(
++    'part 16 K2 case 1: %s without customize is FORBIDDEN, with it it answers',
++    async (_path, row) => {
++      const before = await listWarehouses(granted.db);
++      for (const m of plainMembers(granted)) {
++        const res = await call(granted, m, row);
++        expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(403);
++        expect(res.data.code, m.role).toBe('FORBIDDEN');
++      }
++      expect(await listWarehouses(granted.db), 'a refusal writes nothing').toEqual(before);
++      const own = await call(granted, granted.members.admin, row);
++      expect(own.status, JSON.stringify(own.data)).toBe(200);
++    },
++  );
++
++  it.each([...ADMIN_ROWS, ...MEMBER_ROWS].map((r) => [r.path, r] as const))(
++    'part 16 K2 case 1: %s with inventory.core off is NOT_FOUND, for an admin too',
++    async (_path, row) => {
++      for (const m of [bare.members.admin, ...plainMembers(bare)]) {
++        const res = await call(bare, m, row);
++        expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(404);
++        expect(res.data.code, m.role).toBe('NOT_FOUND');
++      }
++    },
++  );
++
++  it.each(MEMBER_ROWS.map((r) => [r.path, r] as const))(
++    'part 16 K2 case 1: %s answers a plain member',
++    async (_path, row) => {
++      for (const m of plainMembers(granted)) {
++        const res = await call(granted, m, row);
++        expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(200);
++      }
++    },
++  );
++});
+diff --git a/packages/server/src/procedures/index.ts b/packages/server/src/procedures/index.ts
+index ed9721f64..f072db725 100644
+--- a/packages/server/src/procedures/index.ts
++++ b/packages/server/src/procedures/index.ts
+@@ -17,6 +17,7 @@ import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions
+ import { files } from './files.ts';
+ import { formulas } from './formulas.ts';
+ import { inbox } from './inbox.ts';
++import { inventory } from './inventory.ts';
+ import { knowledge } from './knowledge.ts';
+ import { limits } from './limits.ts';
+ import { me } from './me.ts';
+@@ -69,6 +70,7 @@ export const procedures = {
+   files,
+   formulas,
+   inbox,
++  inventory,
+   limits,
+   schedule,
+   knowledge,
+diff --git a/packages/server/src/procedures/inventory.ts b/packages/server/src/procedures/inventory.ts
+new file mode 100644
+index 000000000..f62ac0770
+--- /dev/null
++++ b/packages/server/src/procedures/inventory.ts
+@@ -0,0 +1,55 @@
++// `inventory` (docs/design/part-16.md 4.3): the warehouses every member lists and admins set up.
++// The request path has already checked the feature `inventory.core` (else NOT_FOUND) and, for
++// `warehouses.set`, the grant `customize` (else FORBIDDEN) from the procedure's `meta`. The
++// handlers only map: the rules live in `../inventory/warehouses.ts`, and what those refuse becomes
++// the contract's code (`VALIDATION` with issues, `CONFLICT` with `reason`), as `money.*` does.
++import type { schemas } from '@erp/api-contract';
++import { ValidationError } from '@erp/db';
++import {
++  listWarehouses,
++  saveWarehouse,
++  type Warehouse,
++  WarehouseConflict,
++} from '../inventory/warehouses.ts';
++import type { RequestContext } from '../middleware/context.ts';
++import { tenantContext } from '../middleware/context.ts';
++import { impl } from './base.ts';
++
++type Raise = Record<string, (options?: { data?: unknown }) => Error>;
++
++/** Typed, so `tsc` proves that the server's `Warehouse` fits `warehouseSchema`. */
++const warehouseJson = (warehouse: Warehouse): schemas.Warehouse => warehouse;
++
++/** What the warehouse functions need, from the procedure context. */
++function callContext(context: RequestContext): Parameters<typeof saveWarehouse>[0] {
++  const t = tenantContext(context);
++  return { db: t.db, actor: t.actor };
++}
++
++/** Runs a handler and raises the contract error for what the warehouse functions refused. */
++async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
++  const raise = errors as Raise;
++  try {
++    return await run();
++  } catch (error) {
++    if (error instanceof WarehouseConflict) {
++      throw raise.CONFLICT?.({ data: { reason: error.reason } });
++    }
++    if (error instanceof ValidationError) {
++      throw raise.VALIDATION?.({ data: { issues: error.issues } });
++    }
++    throw error;
++  }
++}
++
++export const inventory = {
++  warehouses: {
++    list: impl.inventory.warehouses.list.handler(async ({ context }) => ({
++      warehouses: (await listWarehouses(callContext(context).db)).map(warehouseJson),
++    })),
++
++    set: impl.inventory.warehouses.set.handler(({ input, context, errors }) =>
++      mapped(errors, async () => warehouseJson(await saveWarehouse(callContext(context), input))),
++    ),
++  },
++};
+diff --git a/packages/server/src/testing.ts b/packages/server/src/testing.ts
+index a897fe2a4..f50a73f4a 100644
+--- a/packages/server/src/testing.ts
++++ b/packages/server/src/testing.ts
+@@ -87,6 +87,7 @@ export interface PortalTestApp {
+ // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
+ // A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*` and `access.rules`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities` and `money.currencies` of part 14).
+ // `ai.builder` of part 13 (builder help) is off unless granted: a test grants it by override.
++// `inventory.*` of part 16 (stock) is in no plan: a test grants it by override.
+ const TENANT_FEATURES = FEATURE_KEYS.filter(
+   (key) =>
+     key !== 'admin.core' &&
+@@ -133,7 +134,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
+     key !== 'ai.route_eu' &&
+     key !== 'money.entities' &&
+     key !== 'money.currencies' &&
+-    key !== 'ai.builder',
++    key !== 'ai.builder' &&
++    !key.startsWith('inventory.'),
+ );
+ 
+ /**
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 92ce17343..349f5df6e 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -144,7 +144,7 @@ describe('the classification of the contract', () => {
+       inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
+       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
+       signin.devices money.context money.entities.list money.currencies.list
+-      money.rates.list money.rates.table`.split(/\s+/);
++      money.rates.list money.rates.table inventory.warehouses.list`.split(/\s+/);
+     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+     // 4.3), and a crawl of a website (it reads pages and asks the model).
+     const spends = [
+diff --git a/packages/server/test/billing/support.ts b/packages/server/test/billing/support.ts
+index 0d6521137..8cb3f7fb0 100644
+--- a/packages/server/test/billing/support.ts
++++ b/packages/server/test/billing/support.ts
+@@ -38,6 +38,7 @@ export async function ensureStandardPlan(): Promise<void> {
+     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
+     // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6 too; `ai.route_eu` is switched on per tenant; `money.entities` and `money.currencies` are granted by override).
+     // `ai.builder` (builder help, part 13) is granted by override.
++    // `inventory.*` (stock, part 16) is granted by override.
+     for (const key of FEATURE_KEYS.filter(
+       (k) =>
+         k !== 'admin.core' &&
+@@ -84,7 +85,8 @@ export async function ensureStandardPlan(): Promise<void> {
+         k !== 'ai.route_eu' &&
+         k !== 'money.entities' &&
+         k !== 'money.currencies' &&
+-        k !== 'ai.builder',
++        k !== 'ai.builder' &&
++        !k.startsWith('inventory.'),
+     )) {
+       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+         key,
+diff --git a/packages/server/test/isolation-inputs/inventory.ts b/packages/server/test/isolation-inputs/inventory.ts
+new file mode 100644
+index 000000000..ffa275a75
+--- /dev/null
++++ b/packages/server/test/isolation-inputs/inventory.ts
+@@ -0,0 +1,18 @@
++// Isolation inputs of part 16 (docs/design/part-16.md section 5): the procedures of `inventory.*`
++// for the generated suite of the tenant API (isolation/procedures.test.ts), with tenant B's
++// warehouse and legal entity in place of A's. The cases of their own are in
++// isolation/part-16.test.ts. Later steps of part 16 add their procedures here.
++import type { ProcedureInputs } from './types.ts';
++
++export const procedures: ProcedureInputs = {
++  'inventory.warehouses.list': { input: () => undefined, swap: {} },
++  'inventory.warehouses.set': {
++    input: (t) => ({
++      orgUnitId: t.warehouseUnitId,
++      legalEntityId: t.entityId,
++      allowNegative: false,
++      expectedVersion: t.warehouseVersion,
++    }),
++    swap: { warehouseUnitId: 'warehouseUnitId', entityId: 'entityId' },
++  },
++};
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 6bd94c01c..f3ebb6a1c 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -198,6 +198,13 @@ export interface TenantIds {
+    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
+    */
+   manualRateDay: string;
++  /**
++   * An org unit of kind `warehouse` of this tenant alone, set up with `entityId`
++   * (`tenant.inventory_warehouses`); its name and address hold the sentinel.
++   */
++  warehouseUnitId: string;
++  /** Read again before every call: the settings `version` of `warehouseUnitId`. */
++  warehouseVersion: number;
+ }
+ export type IdKind = keyof TenantIds;
+ 
+diff --git a/packages/server/test/isolation/part-16.test.ts b/packages/server/test/isolation/part-16.test.ts
+new file mode 100644
+index 000000000..b3bf683a0
+--- /dev/null
++++ b/packages/server/test/isolation/part-16.test.ts
+@@ -0,0 +1,123 @@
++// K1, part 16 (docs/design/part-16.md section 5). Case 1: the tables of the stock core have row
++// factories and row-level security, so the table-driven suite (tables.test.ts) proves A cannot
++// read, insert, update or delete B's rows. Case 2: `inventory.warehouses.set` in A with B's org
++// unit is `not_warehouse`, with B's legal entity `unknown_entity`, each the answer of an id nobody
++// holds, and B's rows stay as they were; `inventory.warehouses.list` in A names no unit of B. The
++// inputs of the generated suite are in packages/server/test/isolation-inputs/inventory.ts; later
++// steps of part 16 add their cases here, on the same world.
++import './faults.ts';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { beforeAll, describe, expect, it, vi } from 'vitest';
++import { listWarehouses, type Warehouse } from '../../src/inventory/warehouses.ts';
++import { testApp } from '../../src/testing.ts';
++import { callAs } from './api.ts';
++import { tenantRows } from './registry.ts';
++import { changed, createWorld, fingerprint, leaksOf, refresh, type World } from './world.ts';
++
++vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
++  (await import('./faults.ts')).sessionModule(await importOriginal()),
++);
++vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
++  (await import('./faults.ts')).handoffModule(await importOriginal()),
++);
++
++const app = testApp();
++/** One world for the cases that need one, built once. */
++let built: Promise<World> | undefined;
++const theWorld = (): Promise<World> => {
++  built ??= createWorld(app);
++  return built;
++};
++
++const STOCK_TABLES = [
++  'inventory_warehouses',
++  'rt_stock_balance',
++  'rt_stock_entry',
++  'rt_stock_reorder',
++];
++
++describe('part 16: the tables of the stock core', () => {
++  it('part 16 case 1: each has a row factory and row-level security, so the table suite covers it', async () => {
++    for (const name of STOCK_TABLES) expect(tenantRows[name], name).toBeTypeOf('function');
++    // tables.test.ts takes its tables from the catalog of schema `tenant`.
++    const catalog = await withConn('migrator', 'tenant', (c) =>
++      c.query(
++        `select c.relname::text as name, c.relrowsecurity as rls
++           from pg_class c join pg_namespace n on n.oid = c.relnamespace
++          where n.nspname = 'tenant' and c.relkind in ('r', 'p') and c.relname = any($1::text[])
++          order by c.relname`,
++        [STOCK_TABLES],
++      ),
++    );
++    expect(catalog).toEqual(STOCK_TABLES.map((name) => ({ name, rls: true })));
++  });
++});
++
++describe('part 16: the warehouse procedures with ids of another tenant', () => {
++  let w: World;
++  beforeAll(async () => {
++    w = await theWorld();
++  }, 180_000);
++
++  /** A call as A's owner on A's host. */
++  const asA = (path: string, input?: unknown) =>
++    callAs(app, { host: w.a.ids.host, cookie: w.a.owner.cookie }, path, input);
++  const setInput = (over: Record<string, unknown> = {}) => ({
++    orgUnitId: w.a.ids.warehouseUnitId,
++    legalEntityId: w.a.ids.entityId,
++    allowNegative: true,
++    address: 'k1 taken over',
++    expectedVersion: w.a.ids.warehouseVersion,
++    ...over,
++  });
++
++  it.each([
++    ['org unit', 'orgUnitId', 'warehouseUnitId', 'not_warehouse'],
++    ['legal entity', 'legalEntityId', 'entityId', 'unknown_entity'],
++  ] as const)(
++    "part 16 case 2: inventory.warehouses.set in A with B's %s is refused and B's rows are unchanged",
++    async (_name, member, id, code) => {
++      await refresh(w.a);
++      await refresh(w.b);
++      const before = await fingerprint(w.b);
++      const listBefore = await listWarehouses(w.b.db);
++      expect(listBefore.map((x) => x.orgUnitId)).toEqual([w.b.ids.warehouseUnitId]);
++      const ownBefore = await listWarehouses(w.a.db);
++
++      const sent = w.b.ids[id];
++      const answer = await asA('inventory.warehouses.set', setInput({ [member]: sent }));
++      expect(answer.status, JSON.stringify(answer.data)).toBe(422);
++      expect(answer.data).toMatchObject({
++        code: 'VALIDATION',
++        data: { issues: [{ path: member, code }] },
++      });
++      expect(leaksOf(answer.data, w.b, [sent])).toEqual([]);
++      // The answer of an id nobody holds is the same.
++      const nobody = await asA('inventory.warehouses.set', setInput({ [member]: newId() }));
++      expect(nobody).toEqual(answer);
++
++      expect(await listWarehouses(w.b.db), "B's warehouses").toEqual(listBefore);
++      expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
++      expect(await listWarehouses(w.a.db), "A's warehouses").toEqual(ownBefore);
++
++      // The control: the same call with A's own ids is answered, so the refusal above is the
++      // tenant boundary's and not the input's.
++      const own = await asA('inventory.warehouses.set', setInput());
++      expect(own.status, JSON.stringify(own.data)).toBe(200);
++      expect((own.data as Warehouse).orgUnitId).toBe(w.a.ids.warehouseUnitId);
++    },
++  );
++
++  it('part 16 case 2: inventory.warehouses.list in A names no unit of B', async () => {
++    const answer = await asA('inventory.warehouses.list');
++    expect(answer.status, JSON.stringify(answer.data)).toBe(200);
++    expect(leaksOf(answer.data, w.b), 'B in the answer').toEqual([]);
++    // The control: A's own warehouse is there with its entity, and nothing else.
++    const { warehouses } = answer.data as { warehouses: Warehouse[] };
++    expect(warehouses.map((x) => [x.orgUnitId, x.legalEntityId])).toEqual([
++      [w.a.ids.warehouseUnitId, w.a.ids.entityId],
++    ]);
++    expect(warehouses[0]?.name).toEqual({ en: `${w.a.sentinel} warehouse` });
++  });
++});
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index ca453c4ec..c6632a138 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -24,7 +24,7 @@
+ // settings row, an invited portal user, and an active one signed in on the tenant's portal host
+ // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
+ // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
+-// its own (T14ES05, T14ES06).
++// its own (T14ES05, T14ES06), and a warehouse of its own, set up with that entity (T16CS04).
+ import { createHash } from 'node:crypto';
+ import { mkdtempSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+@@ -60,6 +60,7 @@ import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
+ import { queueOutbound } from '../../src/inbox/outbound.ts';
+ import { inboxRecords } from '../../src/inbox/records.ts';
+ import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
++import { saveWarehouse } from '../../src/inventory/warehouses.ts';
+ import { setRate } from '../../src/money/manual-rates.ts';
+ import { commitNotify } from '../../src/notifications/notify.ts';
+ import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
+@@ -942,6 +943,22 @@ async function buildTenant(
+       note: `${sentinel} rate`,
+     },
+   );
++  // A warehouse of the tenant alone, set up with that entity, its address holding the sentinel.
++  const warehouseUnit = await saveOrgUnit(db, actor, {
++    parentId: null,
++    kind: 'warehouse',
++    code: `${sentinel}w`,
++    name: en(`${sentinel} warehouse`),
++  });
++  const warehouse = await saveWarehouse(
++    { db, actor },
++    {
++      orgUnitId: warehouseUnit.id,
++      legalEntityId: entity.id,
++      allowNegative: false,
++      address: `${sentinel} dock`,
++    },
++  );
+ 
+   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
+   const notified = await commitNotify(db, actor, {
+@@ -1234,6 +1251,8 @@ async function buildTenant(
+     entityId: entity.id,
+     entityVersion: entity.version,
+     manualRateDay: plan.manualRate.day,
++    warehouseUnitId: warehouse.orgUnitId,
++    warehouseVersion: warehouse.version ?? 1,
+     notificationId,
+     pushEndpoint,
+     pushSubscriptionId: subscribed.id,
+@@ -1306,6 +1325,7 @@ async function buildTenant(
+       ids.orgUnitId,
+       ids.groupId,
+       ids.entityId,
++      ids.warehouseUnitId,
+       ids.notificationId,
+       ids.pushEndpoint,
+       ids.pushSubscriptionId,
+@@ -1550,6 +1570,10 @@ export async function refresh(t: Tenant): Promise<void> {
+       'select version from tenant.knowledge_items where id = $1::uuid',
+       [t.ids.knowledgeItemId],
+     );
++    const warehouses = await c.query(
++      'select version from tenant.inventory_warehouses where org_unit_id = $1::uuid',
++      [t.ids.warehouseUnitId],
++    );
+     await c.query('commit');
+     if (!rows[0]) return [];
+     return [
+@@ -1560,6 +1584,7 @@ export async function refresh(t: Tenant): Promise<void> {
+         scheduleVersion: schedule[0]?.version,
+         knowledgeSourceVersion: knowledgeSources[0]?.version,
+         knowledgeItemVersion: knowledgeItems[0]?.version,
++        warehouseVersion: warehouses[0]?.version,
+       },
+     ];
+   });
+@@ -1574,6 +1599,7 @@ export async function refresh(t: Tenant): Promise<void> {
+   t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
+   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
+   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
++  t.ids.warehouseVersion = Number(row.warehouseVersion ?? 1);
+   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
+   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
+   t.ids.orgUnitVersion = unit?.version ?? 1;
+diff --git a/packages/server/test/procedures/inventory.test.ts b/packages/server/test/procedures/inventory.test.ts
+new file mode 100644
+index 000000000..4c501a58a
+--- /dev/null
++++ b/packages/server/test/procedures/inventory.test.ts
+@@ -0,0 +1,111 @@
++// `inventory.warehouses.*` (step T16CS04, docs/design/part-16.md 4.3) end to end through
++// `testApp`: the answer of each procedure, a `VALIDATION` with its issues and a `CONFLICT` with
++// its reason, as the client sees them. The rules themselves are tested with the server module
++// (test/inventory/warehouses.test.ts), the grant and the feature key with the permission matrix
++// (packages/permissions/test/matrix/part-16.test.ts).
++import { saveOrgUnit } from '@erp/permissions/server';
++import { ensureDefaultEntity } from '@erp/records/entities';
++import { beforeAll, describe, expect, it } from 'vitest';
++import type { Warehouse } from '../../src/inventory/warehouses.ts';
++import { testApp } from '../../src/testing.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { answer, crmWorkspace, type Member, type Workspace } from './support.ts';
++
++interface Refusal {
++  code: string;
++  data: unknown;
++}
++
++const seedActor = { userId: null, staffId: null, requestId: 'procedures-inventory-seed' };
++const app = testApp();
++let ws: Workspace;
++let entityId: string;
++
++beforeAll(async () => {
++  ws = await crmWorkspace();
++  await overrideFeatures(ws.tenantId, { 'inventory.core': true });
++  entityId = (await ensureDefaultEntity(ws.db, seedActor, { name: 'Stock Co' })).id;
++}, 180_000);
++
++const call = <T>(m: Member, path: string, input?: unknown) =>
++  answer<T>(app.as(m.session, ws.host).call(path, input));
++const set = <T = Warehouse>(input: Record<string, unknown>) =>
++  call<T>(ws.members.admin, 'inventory.warehouses.set', {
++    legalEntityId: entityId,
++    allowNegative: false,
++    ...input,
++  });
++const list = async (m: Member): Promise<Warehouse[]> => {
++  const res = await call<{ warehouses: Warehouse[] }>(m, 'inventory.warehouses.list');
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  return res.data.warehouses;
++};
++const unitOf = async (kind: string, code: string | null): Promise<string> =>
++  (await saveOrgUnit(ws.db, seedActor, { parentId: null, kind, code, name: { en: 'North' } })).id;
++
++describe('inventory.warehouses', () => {
++  it('set answers the warehouse, and list shows it to a plain member before and after', async () => {
++    const id = await unitOf('warehouse', 'N1');
++    const bare = {
++      orgUnitId: id,
++      code: 'N1',
++      name: { en: 'North' },
++      archived: false,
++      legalEntityId: null,
++      allowNegative: false,
++      address: '',
++      version: null,
++    };
++    expect(await list(ws.members.viewer)).toContainEqual(bare);
++
++    const first = await set({ orgUnitId: id, allowNegative: true, address: 'Dock 1' });
++    expect(first.status, JSON.stringify(first.data)).toBe(200);
++    const stored = { ...bare, legalEntityId: entityId, allowNegative: true, address: 'Dock 1' };
++    expect(first.data).toEqual({ ...stored, version: 1 });
++
++    // Without `address` the stored one stays.
++    const second = await set({ orgUnitId: id, expectedVersion: 1 });
++    expect(second.status, JSON.stringify(second.data)).toBe(200);
++    expect(second.data).toEqual({ ...stored, allowNegative: false, version: 2 });
++    expect(await list(ws.members.viewer)).toContainEqual(second.data);
++  });
++
++  it('list answers warehouses only, one without a code too', async () => {
++    const plain = await unitOf('warehouse', null);
++    const branch = await unitOf('branch', 'BR');
++    const units = await list(ws.members.sales);
++    expect(units.find((x) => x.orgUnitId === plain)?.code).toBeNull();
++    expect(units.map((x) => x.orgUnitId)).not.toContain(branch);
++  });
++
++  it('set refuses with VALIDATION and the issues of the server, the length of the address too', async () => {
++    const branch = await set<Refusal>({ orgUnitId: await unitOf('branch', 'BR2') });
++    expect(branch.status).toBe(422);
++    expect(branch.data.code).toBe('VALIDATION');
++    expect(branch.data.data).toEqual({ issues: [{ path: 'orgUnitId', code: 'not_warehouse' }] });
++
++    const orgUnitId = await unitOf('warehouse', 'LONG');
++    const long = await set<Refusal>({ orgUnitId, address: 'x'.repeat(1001) });
++    expect(long.status).toBe(422);
++    expect(long.data.code).toBe('VALIDATION');
++    expect(long.data.data).toEqual({ issues: [{ path: 'address', code: 'too_long' }] });
++    const most = await set({ orgUnitId, address: 'x'.repeat(1000) });
++    expect(most.status, JSON.stringify(most.data)).toBe(200);
++  });
++
++  it('set refuses a stale version with CONFLICT and the reason version', async () => {
++    const orgUnitId = await unitOf('warehouse', 'C1');
++    expect((await set({ orgUnitId })).status).toBe(200);
++    // Without a version (as for a first save) and with one the row does not hold.
++    for (const expectedVersion of [undefined, 7]) {
++      const res = await set<Refusal>({ orgUnitId, allowNegative: true, expectedVersion });
++      expect(res.status).toBe(409);
++      expect(res.data.code).toBe('CONFLICT');
++      expect(res.data.data).toEqual({ reason: 'version' });
++    }
++    expect((await list(ws.members.admin)).find((x) => x.orgUnitId === orgUnitId)).toMatchObject({
++      allowNegative: false,
++      version: 1,
++    });
++  });
++});

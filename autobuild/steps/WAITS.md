@@ -4,7 +4,7 @@ T16C starts early. This branch has T16V (`@erp/stock`), T12B, T12C, T14C, T14E, 
 T15T. It does **not** have T15I (invoices) and, through it, T15D (typed tables, document guards, system rows,
 posting numbers, periods), T15K, T12D, T14F, T14N and T14K. State read on 23 December 2026.
 
-**Four steps can be built now: T16CS02a, T16CS06a, T16CS05, T16CS04.** Every other step waits until the
+**Four steps can be built now: T16CS02a, T16CS06a, T16CS05, T16CS04b.** Every other step waits until the
 orchestrator has merged T15D and T15I (T12D, T14F, T14N come with them) into this branch, with an independent review of the
 merge. "Source" says where the name was read: **code** = on the track's own branch, **spec** = in its spec or
 design only, so the builder compares with the merged code first.
@@ -14,7 +14,7 @@ design only, so the builder compares with the merged code first.
 | T16CS02a | no: now | | | |
 | T16CS06a | no: now | | | |
 | T16CS05 | no: now | | | |
-| T16CS04 | no: now | | | |
+| T16CS04a, T16CS04b | no: now | | | |
 | T16CS01 | yes | T15D | T15DS03 (Q15.42, Q15.43): `TypedTableDef`, `typedTable`; T15DS05 (Q15.45): `documents.ts`, `SystemCtx`, `insertSystemRows` | spec |
 | | | T12D | `actionRule` (`packages/records/src/store/actions.ts`), for `allowsInChange` | code |
 | T16CS02b | yes | T15D | T15DS01 (Q15.40): `tenant_fn.document_guard`, `document_line_guard`; T15DS02 (Q15.41): `period_open`, periods table; T15DS03, T15DS04 (Q15.42 to Q15.44): registry, refusals of the store | spec |
@@ -47,9 +47,9 @@ keep both sides and take the numbers from the tests. T16CS21 also waits for `mai
 
 | Spec | Plan | Why split |
 | --- | --- | --- |
-| T16CS02 | T16CS02a (1600, 1602, 1603), T16CS02b (1601, registry); the key went to T16CS04, the dependency rule to T16CS06a | only 1601 needs T15D's guard functions |
-| T16CS04 | T16CS04 (key, group, two warehouse procedures); each `moves.*` procedure comes with its handler in T16CS06b, T16CS07a, T16CS08, T16CS10 | the isolation suite calls every contract procedure |
-| T16CS05 | T16CS05 (module), its handlers in T16CS04 | handlers need the contract |
+| T16CS02 | T16CS02a (1600, 1602, 1603), T16CS02b (1601, registry); the key went to T16CS04b, the dependency rule to T16CS06a | only 1601 needs T15D's guard functions |
+| T16CS04b | T16CS04b (key, group, two warehouse procedures); each `moves.*` procedure comes with its handler in T16CS06b, T16CS07a, T16CS08, T16CS10 | the isolation suite calls every contract procedure |
+| T16CS05 | T16CS05 (module), its handlers in T16CS04b | handlers need the contract |
 | T16CS06 | T16CS06a (pure amounts), T16CS06b (context, preview) | the arithmetic needs no record type |
 | T16CS07 | T16CS07a (posting), T16CS07b (creating moves and lines from code) | two risks, two reviews |
 | T16CS20 | none: its K3 comparison and the K4 proof (migrations applied under load) are in T16CS21, after `main` is merged | what is measured is what ships |
@@ -64,7 +64,7 @@ cluster of its own. `docs/DECISIONS.md` is the one shared file: lines are append
 | Together | Owned files, no overlap |
 | --- | --- |
 | T16CS02a with T16CS06a | `packages/db/**`, `docs/contracts/tenancy.md`, `tools/contract-frozen.json` · `packages/server/src/inventory/plan-input.ts` and its test, `.dependency-cruiser.cjs`, `packages/server/package.json`, `pnpm-lock.yaml` |
-| T16CS06a with T16CS05 or T16CS04 | as above · T16CS05: `inventory/warehouses.ts` and its test; T16CS04: contract, key, handlers, isolation and matrix files, `isolation/world.ts`, `isolation-inputs/types.ts` |
+| T16CS06a with T16CS05 or T16CS04b | as above · T16CS05: `inventory/warehouses.ts` and its test; T16CS04b: contract, key, handlers, isolation and matrix files, `isolation/world.ts`, `isolation-inputs/types.ts` |
 | T16CS06b with T16CS15 | `inventory/{context,preview}.ts`, contract, handler and input files, `isolation/world.ts`, `isolation-inputs/types.ts` · `templates/crm/objects/roles.json`, `crm-template.test.ts`, `packages/config/test/templates` |
 | T16CS16 with T16CS07b or T16CS08 | `packages/server-admin/test/inventory-upgrade.test.ts` · `inventory/{post,reverse}.ts`, contract, handler, input, world and frozen files |
 | T16CS09 with T16CS10 | `inventory/{reorder,post}.ts`, `jobs/index.ts`, `isolation-jobs/inventory.ts`, frozen files · `inventory/count.ts`, contract, handler and input files, `isolation/world.ts`, `isolation-inputs/types.ts` |
@@ -87,7 +87,7 @@ The second attempt of a Sonnet step runs on Opus at high.
 ## Validation warnings, answered
 
 - "the last step should be kind accept": the documents come after the acceptance, as the track's order asks.
-- "milestone M1 / M2 has 4 / 5 steps but no integrate step": M1 ends with T16CS04, which runs its tables, module, contract
+- "milestone M1 / M2 has 4 / 5 steps but no integrate step": M1 ends with T16CS04b, which runs its tables, module, contract
   and permission suites together; M2 is tables, types, roles and one measurement, without behaviour of their own. T16CS18 integrates
   the whole track.
 

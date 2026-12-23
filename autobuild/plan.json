@@ -130,7 +130,7 @@
       "T16CS02a",
       "T16CS06a",
       "T16CS05",
-      "T16CS04"
+      "T16CS04b"
     ],
     "waits": "every other step: T15D and T15I (with T12D, T15K, T14F, T14N) merged into this branch by the orchestrator, with an independent review of the merge",
     "table": "autobuild/steps/WAITS.md"
@@ -141,7 +141,7 @@
         "T16CS02a",
         "T16CS06a"
       ],
-      "then": "T16CS06a may also run beside T16CS05 or T16CS04"
+      "then": "T16CS06a may also run beside T16CS05 or T16CS04b"
     },
     {
       "steps": [
@@ -446,7 +446,63 @@
       }
     },
     {
-      "id": "T16CS04",
+      "id": "T16CS04a",
+      "title": "Stock card index test independent of the index's size",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One test case in one package, the cause and the repair are known; independent review on opus.",
+      "depends_on": [
+        "T16CS05"
+      ],
+      "covers": [
+        "Q16.11"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/inventory-tables.test.ts",
+          "timeout_s": 600
+        },
+        "grep -qF 'enable_sort' packages/db/test/inventory-tables.test.ts",
+        "grep -q '^- T16CS04a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS04a:'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/db/src",
+        "packages/db/migrations",
+        "packages/records",
+        "packages/server",
+        "docs/contracts",
+        "docs/design",
+        "docs/acceptance",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "tools",
+        "templates",
+        "apps",
+        "e2e"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T16CS04b",
       "title": "Feature key inventory.core and the two warehouse procedures",
       "milestone": "M1",
       "kind": "build",
@@ -454,7 +510,7 @@
       "effort": "high",
       "why": "Crosses contract, configuration, server and the isolation and permission suites, so opus at high with an independent review.",
       "depends_on": [
-        "T16CS05"
+        "T16CS04a"
       ],
       "covers": [
         "Q16.12",
@@ -477,8 +533,8 @@
           "cmd": "pnpm test packages/server/test/isolation/part-16.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/org-units.test.ts packages/permissions/test/matrix/part-16.test.ts",
           "timeout_s": 1200
         },
-        "grep -q '^- T16CS04:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS04:'; exit 1; }",
-        "grep -q '^Verify: exit 0' autobuild/reports/T16CS04.md || { echo 'autobuild/reports/T16CS04.md lacks the line Verify: exit 0'; exit 1; }",
+        "grep -q '^- T16CS04b:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS04b:'; exit 1; }",
+        "grep -q '^Verify: exit 0' autobuild/reports/T16CS04b.md || { echo 'autobuild/reports/T16CS04b.md lacks the line Verify: exit 0'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1012,7 +1068,7 @@
       "why": "Crosses contract and server and decides what a caller may learn from a preview, so opus at high.",
       "depends_on": [
         "T16CS03",
-        "T16CS04",
+        "T16CS04b",
         "T16CS06a"
       ],
       "covers": [
