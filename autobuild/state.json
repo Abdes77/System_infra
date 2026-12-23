@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "63f81444a4c10e770644d62adfe659618ec8596f",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T02:49:23Z"
   },
   "steps": {
@@ -159,7 +159,7 @@
     "TS6AS12",
     "TS6AS13"
   ],
-  "watchdog": "trig_01GEmooSeNtKv1ofAj7M6RpH",
+  "watchdog": null,
   "runner_started_at": "2026-12-17T20:41:17Z",
-  "taken_over_at": "2026-12-22T16:16:06Z"
+  "taken_over_at": "2026-12-23T03:00:06Z"
 }
