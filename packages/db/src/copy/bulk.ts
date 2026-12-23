@@ -278,6 +278,11 @@ export async function* cursorBatches(
   await tx.query('close copy_batch');
 }
 
+// A batch reads on in the primary key from the position before. With old statistics the planner may
+// expect few rows of the tenant, and would read and sort all that are left for every batch.
+const IN_KEY_ORDER = `select set_config('enable_sort', 'off', true),
+  set_config('enable_incremental_sort', 'off', true)`;
+
 /**
  * Reads the tenant's rows of one table after `after`, batch by batch in key order, on the first
  * lane of `source`; every batch is one transaction, which has ended when `handle` gets the rows and
@@ -296,6 +301,7 @@ export async function readTable(
   for (;;) {
     const statement = keysetRead(table, tenantId, after, limit, only);
     const read = await pace.read(lane, tenantId, async (tx) => {
+      await tx.query(IN_KEY_ORDER);
       const { value } = await cursorBatches(tx, statement, limit).next();
       return value ?? { rows: [], last: true };
     });

@@ -5,6 +5,7 @@
 import type postgres from 'postgres';
 import { beforeAll, expect } from 'vitest';
 import type { Row, SqlRunner } from '../../src/contract.ts';
+import type { Throttle } from '../../src/copy/bulk.ts';
 import { readHorizon } from '../../src/copy/catchup.ts';
 import { MOVE_POLICIES, type TableName } from '../../src/copy/policies.ts';
 import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
@@ -123,6 +124,34 @@ export async function insertRow(tx: SqlRunner, table: TableName, row: Row): Prom
      select ${columns} from jsonb_populate_record(null::${into}, $1::text::jsonb)
      on conflict do nothing`,
     [JSON.stringify(row)],
+  );
+}
+
+/** The throttle of a test: no waiting. */
+export const FAST: Throttle = { rowsPerSecond: Number.POSITIVE_INFINITY };
+
+/** A new row of a table, from `tenantRows`, without the rows it depends on. */
+export function newRow(table: TableName, tenantId: string): Row {
+  const factory = tenantRows[table.slice('tenant.'.length)];
+  if (!factory) throw new Error(`${table} has no row in tenant-rows.ts`);
+  return factory(tenantId).row;
+}
+
+/** Inserts rows of one tenant that all have the same columns, in one statement. */
+export async function addRows(
+  side: CopySide,
+  table: TableName,
+  rows: readonly Row[],
+): Promise<void> {
+  const [first] = rows;
+  if (!first) return;
+  const columns = Object.keys(first).map(quoteIdent).join(', ');
+  await writeTenant(side.lanes[0] as SqlRunner, first.tenant_id as string, (tx) =>
+    tx.query(
+      `insert into ${table} (${columns})
+       select ${columns} from jsonb_populate_recordset(null::${table}, $1::text::jsonb)`,
+      [JSON.stringify(rows)],
+    ),
   );
 }
 
