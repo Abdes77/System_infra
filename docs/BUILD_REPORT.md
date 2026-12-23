@@ -4468,7 +4468,7 @@ Track TADW added `packages/ads-text`, which checks the text of an ad (the limits
 | TADWS13 | Acceptance run | done |
 | TADWS14 | Documents | done |
 
-| Command | Result (from `autobuild/reports/TADWS13.md`) |
+| Command | Result (from `autobuild/archive/TADW/reports/TADWS13.md`) |
 | --- | --- |
 | `pnpm verify` | the full run of the TADWS13 builder, in place of the `verify` suite that the acceptance gate leaves out (`autobuild/CHAIN_C.md` differences 5 and 8): exit 0 in 1214 s, 1545 test files (1519 passed, 26 skipped), 59723 tests (59675 passed, 48 skipped, 0 failed) |
 | `node tools/verify.mjs --only typecheck` | exit 0, 40 of 40 tasks |
@@ -4511,6 +4511,6 @@ The track adds no security finding to `docs/security/findings.json`. These are t
 - Medium (TADWS12): a request may hold up to about 2.3 million characters; the provider would refuse or charge for it. The limits are fixed by the requirement and by `input.test.ts`.
 - Low (TADWS12): the checker does not find two words written as one that no list holds as a phrase, a phrase broken by a comma or full stop, misspellings that are no doubled letter, a misspelled or partly written brand, a proven claim turned round by a word before it, or "link in bio", "DM us" and "💯"; "Lic 5550142" in a name passes as a licence number.
 - Low (TADWS12b): the prompt does not name the words of credentials; some credentials are not found ("EPA registered", "master electrician", "certificado" outside the listed phrases), some harmless lines are refused ("Bonded leather sofas") and pass only when proven whole, and nine ordinary pairs such as "trust ed" are exempt.
-- Low (review of TADWS12, `autobuild/reports/TADWS12.review.md`): claims in a third language in Latin letters pass ("gratuit", "kostenlos"), as do a word over three lines, an address over two lines, "dot pizza", "since mcmxcviii", "No.l", "phree", "bezt" and "🏆" or "✅" on Meta, and a copy of the prompt in pieces of six words or fewer or mostly of its quoted examples; some rare ordinary phrases are refused in doubt ("Superior work boots", "Our snap peas", "In Congress Park"); thousands of headlines, more than any platform takes, can take up to about 360 ms to be refused.
+- Low (review of TADWS12, `autobuild/archive/TADW/reports/TADWS12.review.md`): claims in a third language in Latin letters pass ("gratuit", "kostenlos"), as do a word over three lines, an address over two lines, "dot pizza", "since mcmxcviii", "No.l", "phree", "bezt" and "🏆" or "✅" on Meta, and a copy of the prompt in pieces of six words or fewer or mostly of its quoted examples; some rare ordinary phrases are refused in doubt ("Superior work boots", "Our snap peas", "In Congress Park"); thousands of headlines, more than any platform takes, can take up to about 360 ms to be refused.
 
 For the next tracks: a claim of one bare word lifts nothing, so `facts.proven` has to hold "licensed plumber" or "licensed and insured", in the wording the ad will use; and the first try stands at its floor of 57, so a further word that costs a brief needs a new round of recording.
