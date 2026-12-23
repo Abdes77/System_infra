@@ -189,7 +189,7 @@ export async function draftInvoice(
   entityId: string,
   over: JsonObject = {},
 ): Promise<string> {
-  const row = {
+  const row: JsonObject = {
     ...(tenantRows.rt_invoice?.(tenantId).row as JsonObject),
     legal_entity_id: entityId,
     issue_date: DAY,

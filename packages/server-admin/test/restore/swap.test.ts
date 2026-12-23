@@ -13,7 +13,9 @@
 // - Q: Q38.16, a source failing with a URL and the reason; then its records moving to the split
 //   table after the check (`records_copying` at the swap);
 // - U: its record layout changed to another settled one after the check (`changed_since:
-//   storage_state` at the swap, after the rows were replaced and rolled back).
+//   storage_state` at the swap, after the rows were replaced and rolled back);
+// - V: a posted invoice from before the point; another posted, or it paid, after the check, before
+//   and while the swap runs (`changed_since:rt_invoice` at the swap).
 // Captures and copies are dropped in `afterAll`.
 import {
   applyDraftOps,
@@ -29,6 +31,7 @@ import {
   getTenantDb,
   type JsonObject,
   restoreStagePut,
+  type SqlRunner,
   TENANT_TABLES,
   type TenantTableInfo,
 } from '@erp/db';
@@ -41,6 +44,12 @@ import { createRecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  closedInvoice,
+  documentWrite,
+  must,
+  newEntity,
+} from '../../../db/test/documents/support.ts';
 import { formatCursor } from '../../../server/src/feed/cursor.ts';
 import { changesSince } from '../../../server/src/feed/since.ts';
 import {
@@ -71,6 +80,7 @@ import {
   snapshotRows,
   stagePages,
   stateDiff,
+  targetOf,
   tenantState,
 } from './swap-support.ts';
 
@@ -113,6 +123,7 @@ let r: RestoreTestTenant;
 let t: RestoreTestTenant;
 let q: RestoreTestTenant;
 let u: RestoreTestTenant;
+let v: RestoreTestTenant;
 let takenAt: Date;
 let at: Date;
 let captures: string[] = [];
@@ -121,6 +132,9 @@ let bBefore: Awaited<ReturnType<typeof tenantState>>;
 
 /** R's import, `running` at the restore point. */
 const R_IMPORT = newId();
+
+/** V's posted invoice, there at the restore point. */
+let vInvoice = '';
 
 /** A's prepared rows and what the configuration looked like. */
 const A = {
@@ -369,7 +383,7 @@ beforeAll(async () => {
   await kit.cleanUp();
   txLimitBefore = process.env.TENANT_TX_LIMIT_MS;
   // The staff member and the tenants are independent of each other: made side by side.
-  [staff, a, b, r, t, q, u] = await Promise.all([
+  [staff, a, b, r, t, q, u, v] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('a'),
     seedRestoreTenant('b'),
@@ -377,6 +391,7 @@ beforeAll(async () => {
     seedRestoreTenant('t'),
     seedRestoreTenant('q'),
     seedRestoreTenant('u'),
+    seedRestoreTenant('v'),
   ]);
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
@@ -384,7 +399,7 @@ beforeAll(async () => {
   // Before the capture: a row in every restore and kept table of every tenant (each tenant's
   // rows in a transaction of its own, the tenants side by side).
   await Promise.all(
-    [a, b, r, t, q, u].map((tenant) =>
+    [a, b, r, t, q, u, v].map((tenant) =>
       fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
     ),
   );
@@ -423,11 +438,16 @@ beforeAll(async () => {
     );
   });
 
+  vInvoice = await onTenant(v.tenantId, async (query) => {
+    const entity = await newEntity({ query }, v.tenantId);
+    return (await closedInvoice({ query }, v.tenantId, entity)).invoice;
+  });
+
   captures = await kit.capture(takenAt);
 
   // After the capture: another row in every restore and kept table of every tenant.
   await Promise.all(
-    [a, b, r, t, q, u].map((tenant) =>
+    [a, b, r, t, q, u, v].map((tenant) =>
       fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
     ),
   );
@@ -1071,6 +1091,127 @@ describe('a record layout change between the check and the swap', () => {
   );
 });
 
+describe('an invoice written between the check and the end of the swap', () => {
+  /** One client transaction of V: `write`, then (once `hold` is done) the commit. */
+  const asClient = async (
+    write: (c: SqlRunner) => Promise<void>,
+    hold: (c: SqlRunner) => Promise<void> = async () => {},
+  ) =>
+    withConn('client', await targetOf(v.tenantId), async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [v.tenantId]);
+      await write(c);
+      await hold(c);
+      await c.query('commit');
+    });
+  const pay = async (c: SqlRunner) => {
+    await documentWrite(c, true);
+    await must(
+      c,
+      `update tenant.rt_invoice set paid_amount = 777, paid_amount_currency = 'SEK'
+        where id = $1::uuid`,
+      [vInvoice],
+    );
+  };
+  const post = async (c: SqlRunner) => {
+    await closedInvoice(c, v.tenantId, await newEntity(c, v.tenantId));
+  };
+  /** Waits until another transaction (the swap) waits for this one. */
+  const swapWaits = async (c: SqlRunner) => {
+    await pollUntil(async () => {
+      const [row] = await c.query<{ n: number }>(
+        `select count(*)::int as n from pg_stat_activity
+          where pg_backend_pid() = any(pg_blocking_pids(pid))`,
+      );
+      return Number(row?.n) > 0;
+    }, 60_000);
+  };
+  const invoicesOf = (state: Awaited<ReturnType<typeof tenantState>>) =>
+    [...state].filter(([key]) => /^(rt_invoice|document_renders)/.test(key));
+
+  it.each([
+    {
+      what: 'posted before the swap begins',
+      start: async (runId: string) => {
+        await asClient(post);
+        return runToEnd(runId);
+      },
+    },
+    {
+      what: 'paid by a transaction the swap finds open',
+      start: async (runId: string) => {
+        let ended: Promise<RestoreRun> | undefined;
+        await asClient(pay, async (c) => {
+          ended = runToEnd(runId);
+          await swapWaits(c);
+        });
+        return ended as Promise<RestoreRun>;
+      },
+    },
+    {
+      // The swap has read the invoices and waits for a record, which it replaces before them.
+      what: 'posted while the swap replaces the tables before it',
+      start: async (runId: string) => {
+        let ended: Promise<RestoreRun> | undefined;
+        await asClient(
+          async (c) => {
+            await post(c);
+            const rows = await c.query('select id from tenant.files for update');
+            expect(rows.length).toBeGreaterThan(0);
+          },
+          async (c) => {
+            ended = runToEnd(runId);
+            await swapWaits(c);
+          },
+        );
+        return ended as Promise<RestoreRun>;
+      },
+    },
+  ])(
+    'V: an invoice $what refuses the swap, no invoice lost or rewound',
+    async ({ start }) => {
+      const runId = await realRun(v);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const before = await tenantState(v.tenantId);
+      try {
+        const ended = await start(runId);
+        expect([ended.state, ended.errorCode, ended.swappedAt]).toEqual([
+          'failed',
+          'changed_since:rt_invoice',
+          null,
+        ]);
+        const after = await tenantState(v.tenantId);
+        const diff = stateDiff(before, after);
+        expect(diff.removed.filter((k) => !k.startsWith('restore_stage|'))).toEqual([]);
+        // What the client wrote is there: a new invoice with its rows, or the payment.
+        const wrote = [...diff.added.map(([key]) => key), ...diff.changed];
+        expect(wrote.filter((k) => k.startsWith('rt_invoice|'))).toHaveLength(1);
+        expect(await appliedEntries(v.tenantId, runId)).toEqual([]);
+        expect(await stagePages(v.tenantId, runId)).toBe(0);
+        await expectFailedEntries(v, runId, 'changed_since:rt_invoice');
+      } finally {
+        // As at the restore point again, for the next case.
+        const kept = new Set(invoicesOf(before).map(([key]) => key));
+        const added = invoicesOf(await tenantState(v.tenantId)).filter(([key]) => !kept.has(key));
+        await onTenant(v.tenantId, async (qv) => {
+          for (const [key] of added) {
+            const [table = '', id] = key.split('|');
+            await qv(`delete from tenant.${table} where id = $1::uuid`, [
+              (JSON.parse(String(id)) as string[])[1],
+            ]);
+          }
+          await qv(
+            `update tenant.rt_invoice set paid_amount = 12345, paid_amount_currency = 'SEK'
+              where id = $1::uuid`,
+            [vInvoice],
+          );
+        });
+      }
+    },
+    RUN_CASE_MS,
+  );
+});
+
 describe('B, never run', () => {
   it('keeps every row of every tenant table: key, xmin and hash', async () => {
     const diff = stateDiff(bBefore, await tenantState(b.tenantId));
@@ -1079,6 +1220,6 @@ describe('B, never run', () => {
   });
 
   it('the stage of every tenant is empty after done, failed and cancelled', async () => {
-    for (const tenant of [a, b, r, t, q, u]) expect(await stagePages(tenant.tenantId)).toBe(0);
+    for (const tenant of [a, b, r, t, q, u, v]) expect(await stagePages(tenant.tenantId)).toBe(0);
   });
 });

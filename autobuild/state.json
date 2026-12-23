@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
-  "current": {
-    "id": "T15DS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "059e28a556d22eab1714e4c92ae63abaecaa8620",
-    "issued": false,
-    "issued_at": "2026-12-23T08:46:59Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15DS01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "T15DS02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:03:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15DS03": {
       "status": "todo",
@@ -93,5 +88,6 @@
     "T15DS14"
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
-  "runner_started_at": "2026-12-23T07:22:03Z"
+  "runner_started_at": "2026-12-23T07:22:03Z",
+  "reason": "note for S11's reviewer"
 }
