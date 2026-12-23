@@ -1,7 +1,9 @@
 // The platform home of the figures as the stories see it: tests and units planted as the owner of the tables,
-// measured by src/experiments/measure.ts; totals are handed in through totals.ts.
+// measured by src/experiments/measure.ts; totals are handed in through totals.ts, reports and kept verdicts come from
+// report.ts. What no code of the engine does yet, a drop, is written to the row.
 import { type AuthDb, authDb, type Row, type SqlRunner } from '@erp/db';
 import { withConn } from '@erp/db/testing';
+import type { VersionKey } from '@erp/experiments';
 import { TEST_COLUMNS, type TestRow, testRowOf } from '@erp/server/experiments';
 import { dying } from '../../../server/test/experiments/faulty-db.ts';
 import {
@@ -9,13 +11,29 @@ import {
   measuredKinds,
   useMeasuredKinds,
 } from '../../../server/test/experiments/measured-kinds.ts';
-import { plannedRows } from '../../../server/test/experiments/planted-tests.ts';
-import { storedPlatformTest } from '../../../server/test/experiments/platform-tests.ts';
-import { measurePlatformSlice, putPlatformTotals } from '../../src/experiments/index.ts';
-import type { FiguresHome, PlannedUnit, TotalRow } from './figure-stories/home.ts';
+import {
+  droppedRow,
+  plannedRows,
+  type StoredEvent,
+} from '../../../server/test/experiments/planted-tests.ts';
+import {
+  changePlatformTest,
+  storedPlatformTest,
+} from '../../../server/test/experiments/platform-tests.ts';
+import {
+  keepVerdict,
+  measurePlatformSlice,
+  putPlatformTotals,
+  readPlatformTest,
+  reportOf,
+  stopPlatformTest,
+} from '../../src/experiments/index.ts';
+import type { FiguresHome, KeptVerdict, PlannedUnit, TotalRow } from './figure-stories/home.ts';
 import { deleteTests } from './platform-home.ts';
 
 const KEYS = ['a', 'b', 'c', 'd'] as const;
+/** Why the stories end a test. */
+export const STOPPED = { outcome: 'stopped', code: 'by_hand' } as const;
 
 const asOwner = <R extends Row>(text: string, params: unknown[]): Promise<R[]> =>
   withConn('migrator', 'platform', (c) => c.query<R>(text, params));
@@ -77,6 +95,30 @@ export function totalsOf(testId: string): Promise<TotalRow[]> {
   );
 }
 
+/** The events of a test, the oldest first. */
+export const eventsOf = async (testId: string): Promise<StoredEvent[]> =>
+  (
+    await authDb('admin').query<Omit<StoredEvent, 'at'> & { at: Date }>(
+      `select event, detail, origin, at from platform.experiment_events
+        where test_id = $1::uuid order by at, id`,
+      [testId],
+    )
+  ).map((row) => ({ ...row, at: row.at.toISOString() }));
+
+/** The details of the events of one name, for the members `kept` and `keptVerdicts` of either home. */
+export const detailsOf = <T>(events: readonly StoredEvent[], name: string): T[] =>
+  events.filter(({ event }) => event === name).map(({ detail }) => detail as T);
+
+/** Drops a version of a test, past the moves. */
+export async function dropVersion(testId: string, key: VersionKey, now: Date): Promise<void> {
+  const test = await readPlatformTest(authDb('admin'), testId);
+  await changePlatformTest(testId, droppedRow(test as TestRow, key, now));
+}
+
+/** Deletes the units of a test. The step `purge-units` would take those of other files' tests too. */
+export const deleteUnits = (testId: string) =>
+  asOwner('delete from platform.experiment_units where test_id = $1::uuid', [testId]);
+
 /** Deletes tests with everything of them. */
 export async function deleteFigures(ids: readonly string[]): Promise<void> {
   await asOwner('delete from platform.experiment_totals where test_id = any($1::uuid[])', [ids]);
@@ -105,7 +147,7 @@ export function meeting(count: number): () => Promise<void> {
   };
 }
 
-export type FiguresPlatformHome = FiguresHome & {
+export type FiguresPlatformHome = Required<FiguresHome> & {
   /** Takes the kinds, and the tests that were opened here, away again. */
   close(): Promise<void>;
 };
@@ -173,6 +215,21 @@ export function figuresPlatformHome(): FiguresPlatformHome {
         [testId, unit],
       );
       return row ? { goalsDone: row.done, dueAt: row.due?.toISOString() ?? null } : null;
+    },
+
+    report: (testId, now) => reportOf(testId, { now }),
+    async keep(testId, now) {
+      await keepVerdict(testId, now);
+    },
+    kept: async (testId) => detailsOf(await eventsOf(testId), 'split_counts'),
+    keptVerdicts: async (testId) => detailsOf<KeptVerdict>(await eventsOf(testId), 'verdict'),
+    drop: dropVersion,
+    end: (testId, now) =>
+      authDb('admin').transaction((tx) =>
+        stopPlatformTest(tx, testId, STOPPED, { origin: 'kind' }, now),
+      ),
+    async forget(testId) {
+      await deleteUnits(testId);
     },
 
     async close() {

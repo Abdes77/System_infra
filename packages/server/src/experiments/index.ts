@@ -90,6 +90,19 @@ export {
 export { startForecast } from './start-forecast.ts';
 export { purgeTenantUnits } from './steps/purge-units.ts';
 export {
+  countsToKeep,
+  type FiguresColumns,
+  type FiguresEvent,
+  type FiguresPlan,
+  figuresPlan,
+  refusedReading,
+  type SplitCounts,
+  type StoredFigures,
+  splitCountsOf,
+  storedFiguresOf,
+  storedReport,
+} from './stored-figures.ts';
+export {
   askedGoal,
   BASELINE_DAYS,
   type BaselineOptions,
@@ -101,6 +114,12 @@ export {
   unitDays,
 } from './tenant-baseline.ts';
 export { dueTenantTests, measureTenantSlice } from './tenant-measure.ts';
+export {
+  keepTenantVerdict,
+  openTenantForVerdict,
+  tenantFiguresOf,
+  tenantReportOf,
+} from './tenant-report.ts';
 export {
   createTenantTest,
   readTenantTest,

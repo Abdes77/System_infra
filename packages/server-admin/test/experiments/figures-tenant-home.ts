@@ -1,10 +1,19 @@
 // The tenant home of the figures as the stories see it: tests and units of one tenant planted as the owner of
-// the tables, measured by packages/server/src/experiments/tenant-measure.ts. The change of a slice is handed
-// in, so a process that dies in it needs no mock.
+// the tables, measured by packages/server/src/experiments/tenant-measure.ts, its reports and kept verdicts from
+// tenant-report.ts. The change of a slice is handed in, so a process that dies in it needs no mock.
 import { type Actor, commitChange, getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
-import { measureTenantSlice, putTenantTotals } from '@erp/server/experiments';
+import {
+  keepTenantVerdict,
+  measureTenantSlice,
+  purgeTenantUnits,
+  putTenantTotals,
+  readTenantTest,
+  stopTenantTest,
+  type TestRow,
+  tenantReportOf,
+} from '@erp/server/experiments';
 import { dying } from '../../../server/test/experiments/faulty-db.ts';
 import {
   answerMeasured,
@@ -12,15 +21,18 @@ import {
   useMeasuredKinds,
 } from '../../../server/test/experiments/measured-kinds.ts';
 import {
+  changeTenantTest,
+  droppedRow,
   plantPlanned,
   plantTest,
+  tenantEvents,
   tenantTotals,
   tenantUnit,
 } from '../../../server/test/experiments/planted-tests.ts';
-import type { FiguresHome } from './figure-stories/home.ts';
-import { meeting, storyTest } from './figures-platform-home.ts';
+import type { FiguresHome, KeptVerdict } from './figure-stories/home.ts';
+import { detailsOf, meeting, STOPPED, storyTest } from './figures-platform-home.ts';
 
-export type FiguresTenantHome = FiguresHome & {
+export type FiguresTenantHome = Required<FiguresHome> & {
   /** Takes the kinds, and everything of the tenant, away again. */
   close(): Promise<void>;
 };
@@ -76,6 +88,25 @@ export function figuresTenantHome(tenant: TestTenant): FiguresTenantHome {
     totals: (testId) => tenantTotals(tenant, testId),
     put: (testId, input) => putTenantTotals(db, actor, { testId, ...input }),
     unit: (testId, unit) => tenantUnit(tenant, testId, unit),
+
+    report: (testId, now) => tenantReportOf(db, testId, now),
+    async keep(testId, now) {
+      await keepTenantVerdict(db, commitChange, actor, testId, now);
+    },
+    kept: async (testId) => detailsOf(await tenantEvents(tenant, testId), 'split_counts'),
+    keptVerdicts: async (testId) =>
+      detailsOf<KeptVerdict>(await tenantEvents(tenant, testId), 'verdict'),
+    async drop(testId, key, now) {
+      const test = await readTenantTest(db, testId);
+      await changeTenantTest(tenant, testId, droppedRow(test as TestRow, key, now));
+    },
+    end: (testId, now) => stopTenantTest(db, actor, testId, STOPPED, { now }),
+    async forget(testId) {
+      // The step of the hourly job, 31 days after the end.
+      const test = await readTenantTest(db, testId);
+      const later = new Date(Date.parse(test?.endedAt ?? '') + 31 * 86_400_000);
+      await purgeTenantUnits(db, (change) => commitChange(db, change), later);
+    },
 
     async close() {
       undoKinds();

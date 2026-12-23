@@ -2,6 +2,7 @@
 export { baselineOf } from './baseline.ts';
 export { closeTenantTests } from './close.ts';
 export { dueTests, measurePlatformSlice } from './measure.ts';
+export { figuresOf, keepVerdict, openForVerdict, reportOf } from './report.ts';
 export {
   createPlatformTest,
   readPlatformTest,

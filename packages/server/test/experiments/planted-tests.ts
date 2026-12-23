@@ -3,6 +3,7 @@
 import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import type { Json, Stage, VersionKey } from '@erp/experiments';
 import { columnsOf, readTenantTest, type TestRow } from '@erp/server/experiments';
 import type {
   PlannedUnit,
@@ -128,6 +129,55 @@ export const tenantTotals = (t: Where, testId: string): Promise<TotalRow[]> =>
       order by goal, stage, version, source`,
     [t.tenantId, testId],
   );
+
+/** Writes other values into the row of a tenant's test, past the moves. */
+export async function changeTenantTest(
+  t: Where,
+  testId: string,
+  over: Partial<TestRow>,
+): Promise<void> {
+  const { names, marks, params } = columnsOf(over, 2);
+  await asTenantOwner(
+    t,
+    `update tenant.experiments set ${names.map((name, i) => `${name} = ${marks[i]}`).join(', ')}
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [t.tenantId, testId, ...params],
+  );
+}
+
+/**
+ * What a drop changes in the row of a test, as track TAB3 will write it (design part 43, 5.6): the version, and a
+ * stage in which its share is at `a`.
+ */
+export function droppedRow(test: TestRow, key: VersionKey, now: Date): Partial<TestRow> {
+  const at = now.toISOString();
+  const last = test.stages.at(-1) as Stage;
+  const { a = 0, [key]: share = 0 } = last.shares;
+  return {
+    versions: test.versions.map((version) =>
+      version.key === key ? { ...version, droppedAt: at, dropCode: 'worse:0' } : version,
+    ),
+    stages: [
+      ...test.stages,
+      { no: last.no + 1, from: at, shares: { ...last.shares, a: a + share, [key]: 0 } },
+    ],
+    rev: test.rev + 1,
+  };
+}
+
+/** An event of a test as the software tests read it. */
+export type StoredEvent = { event: string; detail: Json; origin: string; at: string };
+
+/** The events of a tenant's test but the planted `created`, the oldest first. */
+export const tenantEvents = async (t: Where, testId: string): Promise<StoredEvent[]> =>
+  (
+    await asTenantOwner<Omit<StoredEvent, 'at'> & { at: Date }>(
+      t,
+      `select event, detail, origin, at from tenant.experiment_events
+        where tenant_id = $1::uuid and test_id = $2::uuid and event <> 'created' order by at, id`,
+      [t.tenantId, testId],
+    )
+  ).map((row) => ({ ...row, at: row.at.toISOString() }));
 
 /** How far a unit of a tenant's test is; null: there is no such row. */
 export async function tenantUnit(

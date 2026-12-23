@@ -319,6 +319,11 @@ function liveReading(input: ReadingInput): Reading {
     const state = complete ? 'undecided' : 'too_early';
     verdict = { ...verdict, state, winner: null, leadsDiffer: false };
   }
+  // Of a version that has nothing to compare yet the rules say 0, which would look like an answer.
+  const leads: Verdict['leads'] = Object.fromEntries(
+    Object.entries(verdict.leads).filter(([, lead]) => lead.units > 0),
+  );
+  verdict = { ...verdict, leads };
   return { verdict, days: daysOf(input), complete, missing, tooManyMissing };
 }
 
@@ -359,7 +364,7 @@ function read(input: ReadingInput): Reading & { settledUntil: string | null } {
   if (closed === null || (closed.event === 'verdict' && hasUnits)) {
     return { ...live, settledUntil: settledUntilOf(input) };
   }
-  // Written by `closingDetail`, or by the tick as the four members of a verdict.
+  // Written by `closingDetail`, or as `verdictDetail` by the tick.
   const detail = closed.detail as unknown as Closed;
   const verdict: Verdict = { ...keptOf(detail), leads: live.verdict.leads };
   return closed.event === 'figures_closed'
@@ -379,19 +384,18 @@ export function readingOf(input: ReadingInput): Reading {
   return reading;
 }
 
+/** What an event `verdict` holds (F15). No leads: they are worked out anew, and an event is short. */
+export const verdictDetail = ({ state, winner, drop, leadsDiffer }: Verdict) => ({
+  state,
+  winner,
+  drop: drop.map(({ key, goal }) => ({ key, goal })),
+  leadsDiffer,
+});
+
 /** What `figures_closed` holds: worked out from the figures, whatever `closed` says. */
 export function closingDetail(input: ReadingInput): Json {
   const { verdict, days, complete } = liveReading(input);
-  const { state, winner, drop, leadsDiffer } = verdict;
-  return {
-    state,
-    winner,
-    drop: drop.map(({ key, goal }) => ({ key, goal })),
-    leadsDiffer,
-    days,
-    complete,
-    settledUntil: settledUntilOf(input),
-  };
+  return { ...verdictDetail(verdict), days, complete, settledUntil: settledUntilOf(input) };
 }
 
 /** What the figures still wait for: the first that holds. */
