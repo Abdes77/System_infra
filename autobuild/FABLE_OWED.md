@@ -247,6 +247,12 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T20A | T20AS12 | second look at the independent review of the portal user procedures (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS12.review.md` |
 | T20A | T20AS14 | second look at the independent isolation review of the portal suite and K1 coverage (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS14.review.md` |
 | T20A | T20AS15 | the end-to-end Fable review of the portal sign-in and session flow (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS15.review.md` |
+| TS9A | TS9AS01 | independent review of the reporting option of `getTenantDb` (a second pool into tenant data, the role rule, the one prologue, the read-only refusal, tenancy.md §4.1), which the spec gave to Fable at high; done on Opus at high by an agent that did not see the work; Fable second look owed | commits: `103a12062`, `75c5cc388` (review); done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | TS9AS02 | independent review (section 12, the read path into tenant data: the fallback, the recovery-conflict and connection reruns) done on Opus at high; Fable second look owed | commits: `f38868bfe`, `ff3eca600` (review); done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | TS9AS03 | independent review (section 12, records read on the reporting copy under the caller's policy: the CSV export) done on Opus at high; Fable second look owed | commits: `5e04a7e63`, `1a7f224e6` (review), built as TS9AS03a; done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | TS9AS05 | independent review (section 12, tenant isolation: the K1 cases of the reporting copy and any repair) done on Opus at high; Fable second look owed | commits: `9bbbbf464`, `d4f955134` (review); done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | TS9AS07 | whole-track second look (section 12, tenant isolation of the reporting copy, the combined diff), done on Opus at high | commits: `88fb9ed19`, `184be0ea3` (review); done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | plan review | completeness and architecture critic of the plan (run on Opus at high) | autobuild/archive/TS9A/PLAN_REVIEW.md; final on Opus (order 14) |
 
 ## Track T06A: live updates (the change feed)
 
@@ -337,6 +343,13 @@ code).
 | T14E | T14ES09 | independent review of the store option `moneyCounts` (record store, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14ES09'`: 65b98917a, a9e7b21e5 |
 | T14E | T14ES10 | independent review of totals in one currency: `convert`, `convertedTotals`, K2 case 2 (permissions; done on Opus at high) | `git log --oneline --grep '^T14ES10'`: 3085942bf, 4a7507a03 |
 | T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |
+| TADL | TADLS04 | second look at the address helpers, the credential placeholder and `accountOf` (review done on Opus at high) | `git log --oneline --grep '^TADLS04'`: c104bd50c, 115e16ce4 |
+| TADL | TADLS07 | second look at targeting (who is reached with a customer's money) (review done on Opus at high) | `git log --oneline --grep '^TADLS07'`: f224d03fe, 5faa9b052 |
+| TADL | TADLS07b | second look at `createCampaign`, `createAdGroup` and the bids (money: budget, end, bid) (review done on Opus at high) | `git log --oneline --grep '^TADLS07b'`: 4634822d2, c6857122c |
+| TADL | TADLS08 | second look at the upload address check (the token leaves only to LinkedIn) and `createAd` (review done on Opus at high) | `git log --oneline --grep '^TADLS08'`: 2fde5e17f, 506c73391 |
+| TADL | TADLS09 | second look at `setStatus`, `setBudget`, `setBid` and `setEndDay` (money: a change that is lost or misread) (review done on Opus at high) | `git log --oneline --grep '^TADLS09'`: 8d87485e5, db188d53d |
+| TADL | TADLS11 | second look at the signature check of `leadHook` and the reading of leads (secrets, personal data) (review done on Opus at high) | `git log --oneline --grep '^TADLS11'`: cd5f75754, 246eae389 |
+| TADL | TADLS12 | second look at hashing and the proof that no plain personal data leaves (review done on Opus at high) | `git log --oneline --grep '^TADLS12'`: 9a713b765, 63e2e19aa |
 
 
 ## Track TADF: wire package for Meta

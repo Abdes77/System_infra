@@ -313,7 +313,7 @@
       "id": "S096:test-packages/blocks/test/chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "S096",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -371,7 +371,7 @@
       "id": "S098:test-packages/blocks/test/print",
       "command": "pnpm test packages/blocks/test/print",
       "step": "S098",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -576,6 +576,12 @@
       "id": "kpi:ai",
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
+      "timeout": 120
+    },
+    {
+      "id": "test:replica",
+      "command": "pnpm test:replica",
+      "step": "TS9AS04",
       "timeout": 120
     }
   ]

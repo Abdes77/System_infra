@@ -14,8 +14,8 @@
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2116.3,
-    "at": "2026-12-22T07:16:44.511Z",
+    "seconds": 1979,
+    "at": "2026-12-23T06:00:29.856Z",
     "counts": {
       "passed": 190,
       "failed": 0,
@@ -23,7 +23,7 @@
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a29c9b-b754-771d-a6c4-a2769e36f914\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a29c9b-b754-771d-a6c4-a2769e36f914\",\"key\":\"db.concurrent\"}\nK5_RESULT {\"signupMs\":3746,\"provisionMs\":2391}\n  ✓  177 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.9s)\n  ✓  178 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.3s)\n  ✓  179 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.4s)\n  ✓  180 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (967ms)\n  ✓  181 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (3.6s)\n  ✓  182 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.5s)\n  ✓  183 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.4s)\n  ✓  184 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (1.2s)\n  ✓  185 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (8ms)\n  ✓  186 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (946ms)\n  ✓  187 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (202ms)\n  ✓  188 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (312ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  189 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (5.9s)\n  ✓  190 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (1.4s)\n\n  190 passed (35.1m)"
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a17c-6784-7314-82da-cdf2aa99edfa\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a17c-6784-7314-82da-cdf2aa99edfa\",\"key\":\"db.concurrent\"}\nK5_RESULT {\"signupMs\":2554,\"provisionMs\":546}\n  ✓  177 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.7s)\n  ✓  178 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.0s)\n  ✓  179 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (930ms)\n  ✓  180 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (585ms)\n  ✓  181 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.3s)\n  ✓  182 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.0s)\n  ✓  183 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.0s)\n  ✓  184 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (748ms)\n  ✓  185 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (4ms)\n  ✓  186 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (597ms)\n  ✓  187 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (128ms)\n  ✓  188 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (179ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  189 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (3.3s)\n  ✓  190 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (765ms)\n\n  190 passed (32.9m)"
   },
   {
     "id": "test:a11y",
@@ -64,8 +64,8 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 49.1,
-    "at": "2026-12-22T12:33:13.563Z",
+    "seconds": 26.6,
+    "at": "2026-12-23T06:00:56.463Z",
     "tail": "selftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest ok: 203 fixtures of 37 checks"
   },
   {
@@ -92,10 +92,10 @@
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 68.7,
-    "at": "2026-12-22T06:31:29.616Z",
+    "seconds": 51.3,
+    "at": "2026-12-23T06:01:47.729Z",
     "kpi": "K2",
-    "tail": "> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-02jOzY/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.5 s (closed 40, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-02jOzY/report.json\nK2: 100% (13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223))"
+    "tail": "> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-9XvFIi/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.2 s (closed 50, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-9XvFIi/report.json\nK2: 100% (13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223))"
   },
   {
     "id": "kpi:k3",
@@ -443,8 +443,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 1,
-    "at": "2026-12-22T08:14:52.942Z",
+    "seconds": 0.8,
+    "at": "2026-12-23T06:01:48.502Z",
     "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
   },
   {
@@ -453,7 +453,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-22T08:14:52.991Z",
+    "at": "2026-12-23T06:01:48.530Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
@@ -746,5 +746,14 @@
     "seconds": 9.9,
     "at": "2026-12-22T00:59:07.820Z",
     "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
+  },
+  {
+    "id": "test:replica",
+    "command": "pnpm test:replica",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 22.5,
+    "at": "2026-12-23T06:02:11.036Z",
+    "tail": "replica: started in 13.9 s\nreplica: running on port 5434 (in recovery)\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 2.6 s (closed 0, deleted 0 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  06:02:03\n   Duration  4.43s (tests 94%, import 4%, transform 2%)\n\nreplica: stopped"
   }
 ]

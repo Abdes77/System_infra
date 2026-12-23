@@ -40,7 +40,10 @@ const skipPending = process.env.ERP_CONTRACT === '1' ? [] : pending.flatMap((p) 
 // Slow tests (`*.slow.test.ts`, minutes each) stay out of `pnpm test` and `pnpm verify`;
 // ERP_SLOW_TESTS=1 collects them.
 const skipSlow = process.env.ERP_SLOW_TESTS === '1' ? [] : ['**/*.slow.test.{ts,tsx}'];
-const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow];
+// Tests against the local hot standby (`*.replica.test.ts`) need `pnpm db:replica`; only
+// `pnpm test:replica` collects them (ERP_REPLICA_TESTS=1), so `pnpm test` skips nothing.
+const skipReplica = process.env.ERP_REPLICA_TESTS === '1' ? [] : ['**/*.replica.test.{ts,tsx}'];
+const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow, ...skipReplica];
 
 // Connection URLs and the rest of the local test environment.
 // `pnpm test:split` (ERP_TEST_ENV=split) uses three databases: .env.test.split.
@@ -512,8 +515,8 @@ function isolationOf(file: string): { reasons: string[]; undone: string[] } {
 /**
  * The node test files that exist now (paths relative to the root), with the exclusions applied:
  * `*.test.ts(x)` under the node packages and `tools/`, without node_modules, `.git`, the slow
- * tests and the pending contract tests (the include and exclude of the node projects, matched
- * by hand: this runs whenever the configuration loads).
+ * tests, the standby tests and the pending contract tests (the include and exclude of the node
+ * projects, matched by hand: this runs whenever the configuration loads).
  */
 export function nodeTestFiles(): string[] {
   const out: string[] = [];
@@ -532,6 +535,7 @@ export function nodeTestFiles(): string[] {
       else if (
         /\.test\.tsx?$/.test(e.name) &&
         !(skipSlow.length > 0 && /\.slow\.test\.tsx?$/.test(e.name)) &&
+        !(skipReplica.length > 0 && /\.replica\.test\.tsx?$/.test(e.name)) &&
         !(skipPending.length > 0 && pending.some((p) => rel === p || rel.startsWith(`${p}/`)))
       ) {
         out.push(rel);

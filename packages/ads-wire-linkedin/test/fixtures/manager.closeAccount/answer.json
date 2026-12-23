@@ -1,0 +1,22 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"A successful response returns a 204 No Content HTTP status code.\"",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "accountId": "510000002"
+  },
+  "response": {
+    "status": 204,
+    "headers": {}
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "ok": true
+    }
+  }
+}

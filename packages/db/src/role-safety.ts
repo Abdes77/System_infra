@@ -26,7 +26,11 @@ const ORDER: UnsafeDbRoleReason[] = [
   'platform-privilege',
 ];
 
-async function unsafeReason(
+/**
+ * Why the role that `url` connects as is unsafe for `kind`, or null. Internal to this package:
+ * `assertSafeDbRole` and the identity check of a reporting copy (reporting.ts) call it.
+ */
+export async function unsafeReason(
   url: string,
   kind: 'client' | 'admin',
 ): Promise<UnsafeDbRoleReason | null> {

@@ -82,6 +82,7 @@ export {
   pingDb,
   platformApi,
 } from './platform-api.ts';
+export { type ReportingState, reportingState } from './reporting.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';

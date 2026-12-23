@@ -90,6 +90,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
+| test:replica | `pnpm test:replica` | pass | 22.5 | the reporting copy on a real local hot standby, KR1 (track TS9A; reading of `docs/acceptance/suites.json` of 23 December 2026) |
 | records:slow | `ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts` | pass | 73.1 | KS3, the guard's timing and the index fill at volume (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | rehearse:split | `pnpm rehearse:split` | pass | 277.8 | KS1, the split of the records layout under load in the upgrade rehearsal (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
@@ -4374,6 +4375,61 @@ shell 319.67 kB, target met; higher than main's last recorded reading, but nothi
 Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
 were used.
 
+## Final build, track TADL
+
+`@erp/ads-wire-linkedin` was built: LinkedIn's Marketing API, version 202611, in the form of the shared ad
+wire contract (`wire.ts`, a byte copy of design sections 14.1 and 14.2): 23 operations, 5 manager
+operations, the reader of lead notifications and a note with page, day and state for each
+(`docs/ARCHITECTURE.md`, "LinkedIn ads wire"; how to move to a new version: `docs/HOWTO.md`). It builds
+requests and reads answers and sends nothing. Nothing changes for people using the app: no app or package
+imports it, and there is no table, procedure, job, feature key or screen. TADL2 binds it.
+
+Deploy: nothing
+
+| Step | What | State |
+| --- | --- | --- |
+| TADLS01 | Read the vendor's pages | done |
+| TADLS02 | Package, contract, constants | done |
+| TADLS03 | Fixture format, harness, accounts and structure | done |
+| TADLS03b | Fixtures of the two creates | done |
+| TADLS04 | Addresses, errors, `accountOf` | done |
+| TADLS05 | Accounts and pages | done |
+| TADLS06 | Structure and `findByMarker` | done |
+| TADLS07 | Targeting and `findTargets` | done |
+| TADLS07b | Bids, create campaign and create ad group | done |
+| TADLS08 | Ads and images | done |
+| TADLS09 | Status, budget, bid, end day | done |
+| TADLS10 | Figures | done |
+| TADLS11 | Lead forms, leads, notification | done |
+| TADLS12 | Results with hashing | done |
+| TADLS13 | Manager operations | done |
+| TADLS14 | Harden (eight defects found and repaired) | done |
+| TADLS15 | Licences, acceptance, documents | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADLS15, to its end) | exit 0 in 1619 s: 1521 test files, 57270 tests (57222 passed, 0 failed, 48 skipped, none of them in this package) |
+| `pnpm check:licences` | exit 0, 809 packages; no file was copied |
+| `node autobuild/archive/TADL/steps/tadl-checks.mjs tests results-generated.test.ts parse-never-throws.test.ts` | exit 0, 1638 tests of the package passed |
+| `node autobuild/archive/TADL/steps/tadl-checks.mjs kad14`, `limit`, `clean` | exit 0 each |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 75.2 ms, shell 319.71 kB gzip |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD14 operations with a build, an answer and an error fixture, each naming page and date | 100 % (28 of 28) | 28 of 28 | met |
+| Plain personal data in a request | 0 cases | 0 of 2400 | met |
+| Exceptions of `parse` | 0 of 5,000 cases | 0 of 5000 | met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB; now: 75.2 ms, 319.71 kB (target <= 150 ms, <= 350 kB; main reads 319.67 kB) | target met; the shell is 2.46 kB larger than at the start in reading, from `main` merged in meanwhile and not from the package: nothing imports it and the client build holds no trace of it |
+
+The gate's `verify` suite of `pnpm accept:run` is stopped at 1,000 s and a full run takes longer on this
+container, so the builder's full run stands in its place (`docs/DECISIONS.md`, `TADLS15`).
+
+Not verified: no call to LinkedIn was made, and no account or app exists. 11 operation notes and 36 of the
+151 fixtures are `confirmed: false`: shapes that no page of LinkedIn shows whole (`docs/HUMAN_TODO.md`,
+line 41-TADL-1). `pnpm test:e2e` and GitHub's checks were not run here; the track session runs them at
+closing. The second looks of TADLS04, 07, 07b, 08, 09, 11 and 12 ("Fable owed") are still to be made.
+
 ## Final build, track TADF
 
 Track TADF added `packages/ads-wire-meta` (`@erp/ads-wire-meta`): pure functions that write the requests to
@@ -4435,3 +4491,81 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track TS9A
+
+Track TS9A built the reporting copy for heavy reads (part 32, work group S9): the option
+`{ copy: 'reporting' }` of `getTenantDb`, `reportingState` with the proof of a copy, the fallback and
+rerun, the CSV export reading the copy, `pnpm db:reporting status`, a local hot standby with the suite
+`test:replica`, and `pnpm perf:csv`. No migration, no online step, no feature key and no screen.
+Without a configured copy nothing changes. Design: `docs/ARCHITECTURE.md`, "Reporting copy (track
+TS9A)"; operating: `docs/RUNBOOK.md`; using it: `docs/HOWTO.md`.
+
+Requirements of `autobuild/archive/TS9A/SPEC.md`:
+
+| Requirement | Verdict | Proof |
+| --- | --- | --- |
+| Q32.1 the option | met | `packages/db/test/reporting.test.ts`; TS9AS01 |
+| Q32.2 where a reporting read runs | met | `packages/db/test/reporting.test.ts`, `reporting-identity.test.ts`, `reporting-cap.test.ts` |
+| Q32.3 lag and fallback | met | `packages/db/test/reporting-fallback.test.ts`, `reporting.replica.test.ts` (lag limit) |
+| Q32.4 read only by construction | met | `packages/db/test/reporting.test.ts`, `reporting-cap.test.ts`; K1 case 2 |
+| Q32.5 isolation | met | `packages/server/test/isolation/reporting-copy.test.ts`; `pnpm kpi:k1 --gate` |
+| Q32.6 the CSV export reads the copy | met | `packages/server/test/csv/csv-reporting.test.ts`, `csv-reporting-store.test.ts`; `e2e/extras/csv.spec.ts` through the stand-in (TS9AS07, median 88.0 s without, 89.3 s with) |
+| Q32.7 operator command | met | `tools/db/reporting.test.ts`; `pnpm db:reporting status` prints `no reporting copy is configured` in a plain shell |
+| Q32.8 a real standby | met | `pnpm test:replica` passed on the local hot standby; nothing was refused |
+| Q32.9 measured and written down | met | `pnpm perf:csv` (KR2), `docs/HUMAN_TODO.md` (2.TS9A-1, 5.TS9A-1, 9.TS9A-1, 9.TS9A-2), these documents |
+
+Readings of TS9AS08a (`autobuild/archive/TS9A/reports/TS9AS08a.md`; rows in `docs/KPI_LOG.md`, labelled TS9AS08):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks, 2518 cases; tenant tables 96 of 96, procedures 225 of 225, jobs 49 of 49 | 0 leaks | pass |
+| K2 | 100 % (13003 of 13003) | 100 % | pass |
+| KR1 reads on a real standby | the suite passes | suite passes | pass |
+| KR2 CSV export of 50,000 rows | main p50 6165.2 ms, reporting p50 6305.1 ms, +2 % (the later row of TS9AS08a: -1 %) | at most 20 % slower | pass |
+| K3 | list p95 28.9 ms, grouped total 425.3 ms (start 25.2 ms and 458.2 ms) | not worse than at the start | pass |
+| K4 | 0 failed of 5114 requests; 1534 job events, 0 lost, 0 twice | 0 failed, 0 lost | pass |
+| K5 | signup 4.71 s (start 5.63 s) | not worse | pass |
+| K6 | navigation p95 63.8 ms, shell 319.71 kB (start 54.5 ms and 319.71 kB; within the margins) | not worse | pass |
+| K7 | 100 % (69 of 69) | not lower | pass |
+| Browser suite | 190 passed, 0 failed, 0 flaky, 0 skipped | all pass, none skipped | pass |
+
+The start commit of K3 to K7 is main 4a3dfb7e. Time limits: `pnpm verify` exited 0 in 1023 s (1535
+test files passed, 26 skipped; 59311 tests passed, 48 skipped), over its 1000 s limit (1053 s in an
+earlier attempt), run directly and not as a suite, so it is not passed within its limit; the limit is
+not raised. `kpi:k1` was not run as a suite; `pnpm kpi:k1 --gate` took 146 s. Every suite run through
+`accept:run` was inside its limit.
+
+Frozen files changed, both with a record line in `docs/DECISIONS.md` and an independent review
+(`autobuild/archive/TS9A/reports/TS9AMERGE.review.md`): `docs/contracts/tenancy.md` (§4.1, the sentence of design
+part 32, section 6, row TS9A; §9, the test helpers) and
+`packages/server/test/contract/preview-rights.test.ts` (the helper `reads` only: an export's `asOf`
+is checked to be an instant and left out of the comparison).
+
+The merge: main 4a3dfb7e was merged once (merge `53c6ad42`, `autobuild/archive/TS9A/reports/TS9A-MERGE.md`). Its
+review on Fable (`autobuild/archive/TS9A/reports/TS9AMERGE.review.md`) found and corrected: a promoted standby was
+used as a caught-up copy (high); a copy was accepted when only one side could read the cluster
+identifier; tests added for the lag limit and for each part of the proof of a copy, which no test had
+proven; a copy reached at the database's own address shared what is kept per database.
+
+Reviews: TS9AS01, S02, S03 (built as TS9AS03a), S05 and the whole-track review S07 were done on Opus
+at high by agents that did not see the work, and then on Fable at high after the merge
+(`autobuild/FABLE_OWED.md`, the `TS9A` rows). The plan review is final on Opus.
+That the review after the merge ran on Fable was confirmed at closing from the reviewer's own session
+record; the trailer of its commit (`d2bd47b12`) names the session that committed, not the reviewer.
+
+Deferred UI (owner rule 16, `autobuild/UI_DEFERRED.md`): TS9AS03, the CSV export dialog may show
+"Data as of <asOf>" from the `asOf` of `records.exportCsv`.
+
+Reuse instead of port (`docs/DECISIONS.md`): TS9AS01 reused `inTenantTransaction`, `poolOfUrl`,
+`urlsNamed`, `poolProbe` and the role-safety check; TS9AS02 the command shape of
+`tools/db/storage.mjs`, `commandEnv` and `reportingState`; TS9AS03 the record store; TS9AS04 the
+opt-in exclusion of `vitest.config.ts` and `tools/db/lib.mjs`; TS9AS06 the harness of
+`tools/perf/writes.ts` and the seed SQL of `tools/perf/seed.ts`.
+
+Not verified: no hosted read replica exists (`docs/HUMAN_TODO.md`, the TS9A items); whether `erp_client`
+can run `pg_control_system()` there is for the first hosted run.
+After the merge `pnpm test:split` and `pnpm test:legacy` were not run as a whole, only their reporting,
+export and store tests (`autobuild/archive/TS9A/reports/TS9A-MERGE.md`). Before it `pnpm test:split` failed 3 tests
+of `packages/server/test/health/ready-route.test.ts`, a file from main that this track did not change;
+that file still fails the same number under split (review of TS9AS09).

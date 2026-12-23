@@ -1,0 +1,95 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: `state` PUBLISHED on creation; the page's sample sends DRAFT and the schema calls the field read-only. The questions stand in the order of the fields.",
+  "ctx": {},
+  "input": {
+    "name": "Quote [gh78]",
+    "marker": "gh78",
+    "headline": "Get a free quote",
+    "description": "We call you back within a day.",
+    "privacyUrl": "https://example.com/privacy",
+    "thankYouUrl": "https://example.com/thanks",
+    "fields": ["message", "email"],
+    "notify": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/leadForms",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "owner": {
+        "sponsoredAccount": "urn:li:sponsoredAccount:510000001"
+      },
+      "name": "Quote [gh78]",
+      "state": "PUBLISHED",
+      "creationLocale": {
+        "country": "US",
+        "language": "en"
+      },
+      "hiddenFields": [],
+      "content": {
+        "headline": {
+          "localized": {
+            "en_US": "Get a free quote"
+          }
+        },
+        "description": {
+          "localized": {
+            "en_US": "We call you back within a day."
+          }
+        },
+        "questions": [
+          {
+            "name": "message",
+            "question": {
+              "localized": {
+                "en_US": "Message"
+              }
+            },
+            "questionDetails": {
+              "textQuestionDetails": {
+                "maxResponseLength": 300
+              }
+            }
+          },
+          {
+            "name": "email",
+            "question": {
+              "localized": {
+                "en_US": "Email address"
+              }
+            },
+            "questionDetails": {
+              "textQuestionDetails": {}
+            },
+            "predefinedField": "EMAIL"
+          }
+        ],
+        "legalInfo": {
+          "privacyPolicyUrl": "https://example.com/privacy"
+        },
+        "postSubmissionInfo": {
+          "message": {
+            "localized": {
+              "en_US": "Thank you. We will be in touch."
+            }
+          },
+          "callToAction": {
+            "callToActionLabel": "VISIT_COMPANY_WEBSITE",
+            "callToActionTarget": {
+              "landingPageUrl": "https://example.com/thanks"
+            }
+          }
+        }
+      }
+    }
+  }
+}
