@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:24:32Z",
   "runner": "016VpDmmfq6pRV3EiFMQnfkD",
   "lean": true,
@@ -90,16 +90,20 @@
       "review": "applied"
     },
     "T09ES08b": {
-      "status": "todo",
+      "status": "skipped",
       "attempts": 0,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "reason": "depends on T09ES08c, which was not built"
     },
     "T09ES08c": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "blocked",
+      "attempts": 1,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "partial_work": "autobuild/failed/T09ES08c.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. The change is made and is correct, but the \"Done when\" command does not pass: `pnpm test:e2e e2e/admin/operations.spec.ts`",
+      "blocked_at": "2026-12-23T17:14:11Z"
     }
   },
   "known": [
@@ -120,12 +124,11 @@
   "runner_started_at": "2026-12-22T02:24:36Z",
   "taken_over_at": "2026-12-23T09:55:16Z",
   "last_failure": {
-    "id": "T09ES08b",
+    "id": "T09ES08c",
     "phase": "build",
     "attempt": 1,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only test:e2e --strict\n\nfail       2129.5 s  test:e2e\naccept: not passed: test:e2e\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/T09ES08b.build.1.log",
-    "at": "2026-12-23T17:03:37Z"
-  },
-  "reason": "correct T09ES08b: a browser test must know the new queue"
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09ES08c.md) says:\nThe change is made and is correct, but the \"Done when\" command does not pass: `pnpm test:e2e e2e/admin/operations.spec.ts`\nfails at line 22, above the changed lines, in 5 of 5 runs (tests 2 and 3 pass). This step may not change that line.\n\n## What is in the tree\n\n- `e2e/admin/operations.spec.ts`: 6 to 7, plus one assertion that the queue table has a row `webhooks`. Nothing else differs from HEAD.\n- `docs/DECISIONS.md`: one `- T09ES08c:` line at the end.\n\nStep 1 confirmed by reading the code: `QUEUE_NAMES` of `packages/db/src/queue.ts` is six work queues (`webhooks` among them) and `dead`.\n`stats()` returns one entry with numbers for each, `jobs.overview` adds them up, and `overview.tsx` draws each with its raw name,\nwaiting, running and oldest age (or the `operations.none` text). No name needs a catalog text.\n\n## Done when\n\n1. `pnpm test:e2e e2e/admin/operations.spec.ts` passes, every test run: **does not hold**.\n\n       x 1 operations.spec.ts:13 owner: workers, queues and failures; Retry and Discard\n       ok 2 support ...   ok 3 the sidebar leads ...\n       > 22 |   await expect(page.locator('[data-worker-kind=\"worker\"]').first()).toBeVisible();\n       1 failed, 2 passed\n\n   The ",
+    "log": null,
+    "at": "2026-12-23T17:14:11Z"
+  }
 }

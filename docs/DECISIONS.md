@@ -6049,3 +6049,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - T09ES08b: `S098:test-packages/blocks/test/print` lowered from 120 to 60 s (measured 1.9 s through `accept:run --strict`), to make room for `webhooks`.
 - T09ES08b: `S097:test:contract-packages/db/test/contract/client-role.test.ts` lowered from 120 to 60 s (measured 6.1 s), to make room for `webhooks`.
 - T09ES08b: `S096:test-packages/blocks/test/chat` lowered from 120 to 90 s (measured 3.7 s), only by the 30 s `webhooks` still needed; no limit raised.
+- T09ES08c: e2e/admin/operations.spec.ts (track T02A's test) now expects seven queue rows and names `webhooks`: T09ES01b added that work queue (six work queues and `dead`), the page was right and the test out of date.
