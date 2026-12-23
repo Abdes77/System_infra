@@ -93,7 +93,7 @@ beforeAll(async () => {
   );
 }, SPAWN_TIMEOUT);
 
-/** A reader that asks for the address of a host while it reads. */
+/** A reader that asks for the address of a host, connects and sends a packet while it reads. */
 async function goOut(): Promise<void> {
   const reader = new URL('./fixtures/goes-out.ts', import.meta.url).href;
   const runner = watchedRunner(['--import', reader]);
@@ -134,7 +134,11 @@ describe('an attack', () => {
   });
 
   it('would be seen going out, also by a reader that catches the error', () => {
-    expect(wentOut).toEqual([['dns.lookup']]);
+    expect(wentOut).toEqual([['dns.lookup', 'net.Socket.connect', 'dgram.Socket.send']]);
+  });
+
+  it('of slow pages costs three processes, over two calls', () => {
+    expect(ends.get('PDF: four slow pages')?.watched).toHaveLength(3);
   });
 });
 
@@ -156,8 +160,21 @@ const CASES: Record<string, { bytes: Uint8Array; hint?: 'text' | 'eml' }> = {
   // 8 by 8 pixels of three bytes in seven passes, with a byte before each of their 15 rows.
   'in passes': { bytes: png(8, 8, deflateSync(Buffer.alloc(207)), { inPasses: true }) },
   'in passes and cut off': { bytes: png(8, 8, deflateSync(Buffer.alloc(100)), { inPasses: true }) },
+  // One byte a pixel, and the byte before each row.
+  'of greys': { bytes: png(20, 20, deflateSync(Buffer.alloc(420)), { kind: 0 }) },
+  'of greys and cut off': { bytes: png(20, 20, deflateSync(Buffer.alloc(399)), { kind: 0 }) },
+  // Two bytes for the nine pixels of a row, and the byte before it.
+  'of black and white': { bytes: png(9, 20, deflateSync(Buffer.alloc(60)), { kind: 0, bits: 1 }) },
+  'of black and white and cut off': {
+    bytes: png(9, 20, deflateSync(Buffer.alloc(57)), { kind: 0, bits: 1 }),
+  },
   'one message of a mailbox': { bytes: utf8(ENVELOPE + MAIL) },
   'a mailbox': { bytes: utf8(`${ENVELOPE}${MAIL}\n${ENVELOPE}${MAIL}`) },
+  'a mailbox behind a blank line': { bytes: utf8(`\n${ENVELOPE}${MAIL}\n${ENVELOPE}${MAIL}`) },
+  'a mailbox behind a mark': { bytes: utf8(`\ufeff${ENVELOPE}${MAIL}\n${ENVELOPE}${MAIL}`) },
+  'a mailbox in UTF-16': {
+    bytes: new Uint8Array(Buffer.from(`\ufeff${ENVELOPE}${MAIL}\n${ENVELOPE}${MAIL}`, 'utf16le')),
+  },
   'a mailbox given as an e-mail': {
     bytes: utf8(`${ENVELOPE}${MAIL}\n${ENVELOPE}${MAIL}`),
     hint: 'eml',
@@ -204,6 +221,13 @@ describe('a document of the kind an attack is made of', () => {
     expect(results['in passes and cut off']).toEqual(no('corrupt'));
   });
 
+  it('so is a PNG of greys, whose missing rows would be black', () => {
+    expect(documentOf('of greys').format).toBe('image');
+    expect(documentOf('of black and white').format).toBe('image');
+    expect(results['of greys and cut off']).toEqual(no('corrupt'));
+    expect(results['of black and white and cut off']).toEqual(no('corrupt'));
+  });
+
   it('a message with the line of a mailbox above it is an e-mail; a mailbox is no document', () => {
     expect(documentOf('one message of a mailbox')).toEqual({
       format: 'eml',
@@ -211,6 +235,9 @@ describe('a document of the kind an attack is made of', () => {
       notices: hidden(6),
     });
     expect(results['a mailbox']).toEqual(no('unknown_format'));
+    expect(results['a mailbox behind a blank line']).toEqual(no('unknown_format'));
+    expect(results['a mailbox behind a mark']).toEqual(no('unknown_format'));
+    expect(results['a mailbox in UTF-16']).toEqual(no('unknown_format'));
     expect(results['a mailbox given as an e-mail']).toEqual(no('unknown_format'));
     expect(documentOf('a mailbox given as a text').format).toBe('text');
     expect(documentOf('a text that begins like one').format).toBe('text');

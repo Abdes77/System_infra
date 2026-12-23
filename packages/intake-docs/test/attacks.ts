@@ -223,13 +223,13 @@ function picturePage(width: number, height: number, data: Buffer): Uint8Array {
 
 // ---------- pictures ----------
 
-/** A PNG that says it has this size, with these pixels, packed. `kind`: 2 for colours, 6 for colours
- * that can be see-through. */
+/** A PNG that says it has this size, with these pixels, packed. `kind`: 0 for greys, 2 for colours, 6
+ * for colours that can be see-through; `bits` of each number of a pixel. */
 export function png(
   width: number,
   height: number,
   pixels: Uint8Array,
-  { kind = 2, inPasses = false } = {},
+  { kind = 2, bits = 8, inPasses = false } = {},
 ): Uint8Array {
   const chunk = (name: string, data: Uint8Array) => {
     const body = Buffer.concat([latin1(name), data]);
@@ -238,7 +238,7 @@ export function png(
     sum.writeUInt32BE(crc32(body));
     return Buffer.concat([length, body, sum]);
   };
-  const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, kind, 0, 0, inPasses ? 1 : 0]);
+  const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, bits, kind, 0, 0, inPasses ? 1 : 0]);
   head.writeUInt32BE(width, 0);
   head.writeUInt32BE(height, 4);
   return new Uint8Array(

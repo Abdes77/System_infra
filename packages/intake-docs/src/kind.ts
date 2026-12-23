@@ -53,13 +53,14 @@ export async function kindOf(bytes: Uint8Array, hint?: 'text' | 'html' | 'eml'):
     // model. What is no text shows in the bytes.
   }
   if (!isText(bytes, mark)) return UNKNOWN;
-  // The parser would read the first of several messages and say nothing of the others.
-  if ((hint ?? 'eml') === 'eml' && isMailbox(bytes)) return UNKNOWN;
-  if (hint) return { format: hint };
   // A character cut in two at the end of the sample does no harm here.
   const start = new TextDecoder(mark ?? 'utf-8')
     .decode(bytes.subarray(0, SAMPLE_BYTES))
     .trimStart();
+  // The parser would read the first of several messages and take the others for its text, with
+  // what is hidden in them.
+  if ((hint ?? 'eml') === 'eml' && ENVELOPE.test(start) && isMailbox(bytes, mark)) return UNKNOWN;
+  if (hint) return { format: hint };
   if (startsAsHtml(start)) return { format: 'html' };
   return { format: startsAsMail(start, bytes.length > SAMPLE_BYTES) ? 'eml' : 'text' };
 }
@@ -93,18 +94,23 @@ function startsAsHtml(start: string): boolean {
   return tag !== undefined && TAGS.has(tag.toLowerCase());
 }
 
-/** The line a mailbox (mbox) has above each message: `From ann@example.com Mon Jan  5 10:00:00 2026`. */
-const ENVELOPE = /^From \S+ [^\r\n]*\d\d:\d\d[^\r\n]*(?:\r\n|\r|\n)/;
+/** The line a mailbox (mbox) has above each message: `From ann@example.com Mon Jan  5 10:00:00 2026`.
+ * The time is looked for once: a line of many times would else be gone through for each of them. */
+const ENVELOPE = /^From \S+ (?=[^\r\n]*\d\d:\d\d)[^\r\n]*(?:\r\n|\r|\n)/;
 
-/** A mailbox with more than one message. */
-function isMailbox(bytes: Uint8Array): boolean {
-  const all = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
+/** A mailbox with more than one message. Its first line that is not empty is an `ENVELOPE`. */
+function isMailbox(bytes: Uint8Array, mark: Mark | null): boolean {
+  const all =
+    mark === 'utf-16le' || mark === 'utf-16be'
+      ? Buffer.from(decodeText(bytes).text)
+      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
   const isEnvelope = (at: number) => {
     const lines = all.toString('latin1', at, at + 400);
     const end = ENVELOPE.exec(lines)?.[0].length;
     return end !== undefined && /^[!-9;-~]+:/.test(lines.slice(end));
   };
-  if (!isEnvelope(0)) return false;
+  // A byte order mark and blank lines can stand before it.
+  if (!isEnvelope(all.indexOf('From '))) return false;
   for (let at = all.indexOf('\nFrom '); at >= 0; at = all.indexOf('\nFrom ', at + 1)) {
     // Behind an empty line only, and looked at by its bytes first: there can be millions.
     const before = all[at - 1] === 13 ? all[at - 2] : all[at - 1];

@@ -104,8 +104,9 @@ function hasAllPixels(bytes: Uint8Array): boolean {
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const [width, height] = [data.getUint32(16), data.getUint32(20)];
   const bits = data.getUint8(24) * (CHANNELS[data.getUint8(25)] ?? 0);
-  // A byte before each row says how it is packed.
-  let missing = height + Math.ceil((width * height * bits) / 8);
+  // Each row begins with a byte that says how it is packed, and ends with a whole byte. A picture in
+  // passes has no fewer: each of its rows is whole rows of some of them.
+  let missing = height * (1 + Math.ceil((width * bits) / 8));
   const unpack = new Unzlib((chunk) => {
     missing -= chunk.length;
   });
@@ -130,8 +131,10 @@ function isWhole(bytes: Uint8Array, image: Image): boolean {
   if (startsWith(bytes, JPEG)) return hasLastRow(image);
   if (startsWith(bytes, PNG)) {
     const hasEnd = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).includes('IEND');
-    // One that comes in passes (byte 28) has a last row after the first of them.
-    return hasEnd && ((bytes[28] === 0 && hasLastRow(image)) || hasAllPixels(bytes));
+    // One that comes in passes (byte 28) has a last row after the first of them, and in one of greys
+    // (byte 25) the canvas shows what is missing as black.
+    const lastRowTells = bytes[25] !== 0 && bytes[28] === 0;
+    return hasEnd && ((lastRowTells && hasLastRow(image)) || hasAllPixels(bytes));
   }
   // A GIF ends with `;`.
   return !startsWith(bytes, GIF) || bytes.findLast((byte) => byte !== 0) === 0x3b;
