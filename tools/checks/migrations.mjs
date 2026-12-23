@@ -4,10 +4,17 @@
 // table. Indexes on a table created in the same file are allowed: the runner wraps each file in
 // one transaction (a file whose first lines hold `-- erp:no-transaction` is the one exception,
 // and squawk then assumes no transaction around it).
+//
+// It also fails on a new column of an existing table whose default is made on the spot (`now()`,
+// `gen_random_uuid()`, a sequence, an identity): the primary and the standby each fill their rows
+// by themselves, replication sends nothing of it, and the two keep different values unseen. An
+// `update` of that column later in the same file is copied, so it passes; the check cannot see
+// whether that update reaches every row. Nor does it see SQL inside a dollar-quoted body, a
+// default that calls a function of our own, or a string such as 'now' cast to a time.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { finish, repoRoot } from './lib.mjs';
+import { finish, lineOf, repoRoot } from './lib.mjs';
 
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
 const squawk = join(repoRoot, 'node_modules', '.bin', 'squawk');
@@ -23,6 +30,53 @@ const banned = {
   'renaming-table': 'renames a table',
 };
 
+// In main before this check and before any standby existed: a pair is migrated first and then
+// filled by the copy, so these two do no harm. Never add a new file here.
+const exempt = new Set([
+  'packages/db/migrations/platform/0104_launch_domain_safety.sql requested_at',
+  'packages/db/migrations/platform/1200_staff_roles_data.sql updated_at',
+]);
+
+// Comments, strings and dollar-quoted bodies; a quoted name is matched first and kept.
+const unread =
+  /"[^"]*"|--[^\n]*|\/\*[\s\S]*?\*\/|(\$(?:[a-z_]\w*)?\$)[\s\S]*?\1|\be'(?:\\[\s\S]|[^'\\])*'|'[^']*'/gi;
+const perSide =
+  /\b(?:(?:now|(?:clock|statement|transaction)_timestamp|timeofday|random|random_normal|gen_random_(?:uuid|bytes)|uuid_generate_v(?:1|1mc|4|7)|uuidv[47]|nextval|txid_current|pg_current_xact_id)\s*\(|(?:current_(?:timestamp|date|time)|localtime|localtimestamp)\b)/;
+const ownSequence =
+  /^(?:big|small)?serial[248]?\b|\bgenerated\s+(?:always|by\s+default)\s+as\s+identity\b/;
+const newColumn =
+  /^[\s*]*(?:add\s+(?:column\s+|(?!(?:constraint|primary|unique|foreign|check|exclude)\b))(?:if\s+not\s+exists\s+)?|alter\s+(?:column\s+)?(?=[\w$]+\s+add\s+generated\b))([\w$]+)\s+([\s\S]*)/;
+// Where the next constraint of the column starts, its default has ended.
+const nextConstraint = /\b(?:constraint|check|references|unique|primary|generated|not\s+null)\b/;
+
+// The columns a file adds to an existing table that each side of a standby pair fills by itself.
+function columnsPerSide(text) {
+  const sql = text
+    .replace(unread, (m) => (m[0] === '"' ? m.slice(1, -1) : m.replace(/[^\n]/g, ' ')))
+    .toLowerCase();
+  const found = [];
+  const alters = /\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w$.]+)([^;]*)/g;
+  for (const { 0: statement, 1: table, 2: actions, index } of sql.matchAll(alters)) {
+    const end = index + statement.length;
+    const named = `${table.replace(/[$.]/g, '\\$&')}(?![\\w$.])`;
+    const created = `\\bcreate\\s+(?:\\w+\\s+){0,2}table\\s+(?:if\\s+not\\s+exists\\s+)?${named}`;
+    if (new RegExp(created).test(sql.slice(0, index))) continue;
+    let at = end - actions.length;
+    for (const action of actions.split(/,(?=\s*(?:add|alter|drop)\b)/)) {
+      const [, column, rest] = newColumn.exec(action) ?? [];
+      const line = lineOf(sql, at + action.search(/[^\s*]/));
+      at += action.length + 1;
+      if (!column) continue;
+      const value = /\bdefault\b([\s\S]*)/.exec(rest)?.[1].split(nextConstraint)[0] ?? '';
+      if (!ownSequence.test(rest) && !perSide.test(value)) continue;
+      const c = column.replaceAll('$', '\\$');
+      const updated = `\\bupdate\\s+(?:only\\s+)?${named}(?:[\\s*]+\\w+){0,2}[\\s*]+set\\b(?:[^;]*?,)?\\s*(?:${c}|\\((?:[^()]*,)?\\s*${c}\\s*(?:,[^()]*)?\\))\\s*=`;
+      if (!new RegExp(updated).test(sql.slice(end))) found.push({ line, table, column });
+    }
+  }
+  return found;
+}
+
 const errors = [];
 const files = [];
 for (const kind of ['platform', 'tenant']) {
@@ -35,6 +89,12 @@ for (const kind of ['platform', 'tenant']) {
 
 for (const rel of files) {
   const text = readFileSync(join(root, rel), 'utf8');
+  for (const { line, table, column } of columnsPerSide(text)) {
+    if (exempt.has(`${rel} ${column}`)) continue;
+    errors.push(
+      `${rel}:${line}: column ${column} of ${table} fills itself differently on the primary and the standby: add it without a default, update every row, then set the default`,
+    );
+  }
   const noTransaction = /^\s*-- erp:no-transaction\s*$/m.test(
     text.split('\n').slice(0, 5).join('\n'),
   );
