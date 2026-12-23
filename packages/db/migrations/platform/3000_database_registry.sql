@@ -24,6 +24,10 @@ alter table platform.databases
   add constraint databases_max_tenants_check check (max_tenants > 0),
   add constraint databases_max_bytes_check check (max_bytes > 0),
   add constraint databases_provider_ref_check check (jsonb_typeof(provider_ref) = 'object');
+-- The rows that exist get their times by an update, which logical replication copies: a default made
+-- on the spot fills them on the primary and on its standby apart (docs/design/part-31.md 2.4,
+-- `pnpm check:migrations`).
+update platform.databases set created_at = now(), updated_at = now();
 
 -- The connection URL of each (database, role), sealed with AES-256-GCM (design 2.2; sealing is
 -- `packages/db/src/seal.ts`). The migrator owns the table and reads it directly. erp_admin gets
