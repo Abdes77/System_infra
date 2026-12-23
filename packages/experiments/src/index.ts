@@ -3,6 +3,13 @@
 // extension and uses only erasable TypeScript, so plain `node` loads it by type stripping.
 export { checkTest } from './check.ts';
 export { drawArm } from './draw.ts';
+export {
+  drawTestUnit,
+  type PageAnswer,
+  type PageArm,
+  pageArm,
+  type TestUnit,
+} from './page.ts';
 export { nextState } from './state.ts';
 export type {
   Draw,

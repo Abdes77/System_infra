@@ -1,23 +1,27 @@
 // The home of one tenant as the stories of the guard see it (track TAB3): the tests are rows of the
 // tenant, moved by packages/server/src/experiments/tenant-store.ts; the staff's list is the
 // platform's. What both homes share is in platform-guard-home.ts.
-import { type Actor, getTenantDb, type TestTenant } from '@erp/db';
+import { type Actor, commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
+import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
 import type { Key, LimitSpec } from '@erp/experiment-rules';
-import type { Stage, TestInput } from '@erp/experiments';
+import type { Draw, Stage, TestInput } from '@erp/experiments';
 import {
   type By,
   type Confirm,
   columnsOf,
   createTenantTest,
+  forgetOpenTests,
+  noteTenantUnits,
   readTenantTest,
   replaceTenantDraft,
   setTenantShares,
   startTenantTest,
   type TestRow,
+  tenantArmFor,
 } from '@erp/server/experiments';
 import { recheckStep } from '../../../server/src/experiments/steps/recheck.ts';
+import { dbFaults } from '../../../server/test/experiments/faulty-db.ts';
 import { jobContext } from '../../../server/test/experiments/job-context.ts';
 import {
   asTenantOwner,
@@ -38,6 +42,7 @@ function actsAs(by: By): { actor: Actor; opts: { by?: 'ai' | 'kind' | 'watch' } 
 
 export class TenantGuardHome extends StoredGuardHome {
   readonly name = 'tenant';
+  override readonly hasFresh = false;
   private readonly own;
 
   constructor(private readonly tenant: TestTenant) {
@@ -107,7 +112,12 @@ export class TenantGuardHome extends StoredGuardHome {
     }));
   }
 
-  protected plant = (over: Partial<TestRow>) => plantTest(this.tenant, over);
+  /** The process that is asked next has not read the tests before this one was there. */
+  protected plant = async (over: Partial<TestRow>) => {
+    const id = await plantTest(this.tenant, over);
+    forgetOpenTests(this.tenant.tenantId);
+    return id;
+  };
   protected change = (id: string, over: Partial<TestRow>) => {
     const { names, marks, params } = columnsOf(over, 2);
     return asTenantOwner(
@@ -131,6 +141,86 @@ export class TenantGuardHome extends StoredGuardHome {
     );
   protected forget = async () => {
     await deleteIndexRows([this.tenant.tenantId]);
+    await withConn('migrator', 'platform', (c) =>
+      c.query('delete from platform.experiment_switches where tenant_id = $1::uuid', [
+        this.tenant.tenantId,
+      ]),
+    );
     await purgeTenant(this.tenant.tenantId);
+  };
+
+  /** The stage a caller keeps beside each unit; no story has a second test about one subject. */
+  private readonly stages = new Map<string, number>();
+  private keyOf = ({ kind, subject }: Pick<TestRow, 'kind' | 'subject'>, unit: string) =>
+    JSON.stringify([kind, subject, unit]);
+  /** The database of the tenant as an ask has it: away while nothing can be read. */
+  private readonly asked = (): TenantDb =>
+    dbFaults.unreadable
+      ? { ...this.own, read: () => Promise.reject(new Error('the tenant is away')) }
+      : this.own;
+
+  /** Without the feature: this tenant loses it for one ask of a process that has read nothing. */
+  private async withoutFeature<T>(fn: () => Promise<T>): Promise<T> {
+    const { tenantId } = this.tenant;
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenant_overrides set features = features - 'experiments.core'
+          where tenant_id = $1::uuid`,
+        [tenantId],
+      ),
+    );
+    this.setSeam();
+    try {
+      return await fn();
+    } finally {
+      await grantTenantFeature(tenantId, 'experiments.core');
+      this.setSeam();
+    }
+  }
+
+  /** Asks as a server of the tenant does: it keeps the stage, and notes the unit after the answer. */
+  protected async ask({ feature, fresh, ...ask }: Home.Ask): Promise<Home.Answer> {
+    if (fresh) throw new Error('nobody can ask for a read made now');
+    if (feature === false) return this.withoutFeature(() => this.ask(ask));
+    const { tenantId } = this.tenant;
+    const { unit } = ask;
+    const kept = unit === null ? undefined : this.stages.get(this.keyOf(ask, unit));
+    const arm = await tenantArmFor(this.asked(), { ...ask, tenantId, stage: kept });
+    const { testId, counts, stage } = arm;
+    if (unit !== null && testId !== null && counts !== null && stage !== null) {
+      const { stored } = await this.note(testId, { unit, version: counts, stage });
+      for (const row of stored) this.stages.set(this.keyOf(ask, unit), row.stage);
+    }
+    return { give: arm.version, counts, why: arm.why };
+  }
+  protected switchTenant = (off: boolean) =>
+    this.putSwitch(`tenant:${this.tenant.tenantId}`, off, this.tenant.tenantId);
+  /** In a change of the caller's own. */
+  private note = (testId: string, row: { unit: string; version: Key; stage: number }) =>
+    commitChange(this.own, {
+      actor: actsAs({ origin: 'staff', staffId: this.staffId }).actor,
+      action: 'experiments.story_note',
+      object: { kind: 'experiment', id: testId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) =>
+        noteTenantUnits(tx, testId, [{ ...row, seenAt: this.at() }], { now: new Date(this.now()) }),
+      audit: () => ({}),
+      events: () => [{ topic: 'experiments.story_note', payload: {} }],
+    });
+  protected unitsOf = (id: string) =>
+    asTenantOwner(
+      this.tenant,
+      'select * from tenant.experiment_units where tenant_id = $1::uuid and test_id = $2::uuid',
+      [this.tenant.tenantId, id],
+    );
+  protected plantUnit = async (id: string, unit: string, { version, stage, share }: Draw) => {
+    this.stages.set(this.keyOf((await this.stored(id)) as TestRow, unit), stage);
+    await asTenantOwner(
+      this.tenant,
+      `insert into tenant.experiment_units (tenant_id, test_id, unit, version, stage, share, seen_at)
+       values ($1::uuid, $2::uuid, $3, $4, $5, $6, now())`,
+      [this.tenant.tenantId, id, unit, version, stage, share],
+    );
   };
 }

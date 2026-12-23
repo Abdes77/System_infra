@@ -321,6 +321,8 @@ describe('@erp/server/experiments', () => {
       'startTenantTest',
       'stopMove',
       'stopTenantTest',
+      'tenantArmFor',
+      'tenantArmsFor',
       'tenantOff',
       'tenantWork',
       'testKind',

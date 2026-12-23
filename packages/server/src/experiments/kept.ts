@@ -12,7 +12,7 @@ import { codeOf } from './index-row.ts';
 export type Kept<T extends object> = T & { readonly readAt: string };
 
 /** How long an answer is given before it is read again, counted from the begin of its read. */
-const KEPT_MS = 10_000;
+export const KEPT_MS = 10_000;
 /** One cache keeps so many answers; the one asked for longest ago goes first. */
 const MAX_KEPT = 1_000;
 

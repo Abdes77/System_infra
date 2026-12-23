@@ -60,6 +60,7 @@ export {
 export { commitStaffRead, STAFF_READ_ACTION } from './staff-read.ts';
 export { purgeTenantUnits } from './steps/purge-units.ts';
 export { type RecheckHome, recheckTests } from './steps/recheck.ts';
+export { tenantArmFor, tenantArmsFor } from './tenant-arm.ts';
 export {
   createTenantTest,
   readTenantTest,

@@ -15,7 +15,7 @@ const FEATURE = 'experiments.core';
 const participation = keptReads<{ takesPart: boolean }>();
 
 /** Whether this one has it; kept and answered as `openTests` does it. */
-const tenantTakesPart = (tenantId: string, opts: ReadOpts) =>
+export const tenantTakesPart = (tenantId: string, opts: ReadOpts) =>
   participation(
     tenantId.toLowerCase(),
     {

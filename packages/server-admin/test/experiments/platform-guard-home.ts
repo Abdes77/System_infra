@@ -2,14 +2,14 @@
 // home of the platform. They have the base members and the groups `list` and `start`, over the
 // functions of src/experiments, and `recheck`, the step of their tick; the home of a tenant is
 // tenant-guard-home.ts. What a story puts into
-// a state directly is written by SQL as the owner of the tables, past every rule. The platform has
-// the group `arm` too, over `armFor`; its faults need a test file that wires faulty-db.ts. Whoever
+// a state directly is written by SQL as the owner of the tables, past every rule. The group `arm` is
+// here as far as both homes have it; its faults need a test file that wires faulty-db.ts. Whoever
 // connects a further group adds it here: `apply`, `watch`.
 import { authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { Key, Origin } from '@erp/experiment-rules';
-import { drawArm, type Json, type Stage, type TestInput } from '@erp/experiments';
+import { type Draw, drawArm, type Json, type Stage, type TestInput } from '@erp/experiments';
 import {
   armFor,
   type By,
@@ -101,7 +101,8 @@ export interface PlacedRecord {
 /** A home whose tests are rows; the kinds and the staff's list are the same for both. */
 export abstract class StoredGuardHome implements Home.GuardHome {
   abstract readonly name: Exclude<Home.HomeName, 'memory'>;
-  readonly hasFresh = true;
+  /** `armFor` takes `fresh`; a tenant's own things are asked without it. */
+  readonly hasFresh: boolean = true;
   protected readonly db = authDb('admin');
   protected readonly staffId = newId();
   private readonly by: By = { origin: 'staff', staffId: this.staffId };
@@ -361,12 +362,95 @@ export abstract class StoredGuardHome implements Home.GuardHome {
     },
   };
 
+  private isAllOff = false;
+  /**
+   * The clock of this home is the one of all that a process keeps. The switch `all` is a word of this
+   * home and never a row: it would switch off the files that run beside this one. Set again, the
+   * process has read nothing.
+   */
+  protected readonly setSeam = () =>
+    policySeamForTests({
+      clock: this.now,
+      off: async (kind, tenantId) =>
+        this.isAllOff || (await platformApi().experiment_off(kind, tenantId)),
+    });
+  private readonly undoSeam = this.setSeam();
+
+  protected abstract ask(ask: Home.Ask): Promise<Home.Answer>;
+  protected abstract unitsOf(id: string): Promise<readonly Record<string, unknown>[]>;
+  protected abstract switchTenant(off: boolean): Promise<void>;
+  /** Notes a unit past every rule. */
+  protected abstract plantUnit(id: string, unit: string, draw: Draw): Promise<unknown>;
+  protected async putSwitch(scope: string, off: boolean, tenantId: string | null = null) {
+    await asOwner(
+      `insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
+       values ($1, $2::uuid, $3, 'a story says so', $4::uuid)
+       on conflict (scope) do update set off = excluded.off`,
+      [scope, tenantId, off, this.staffId],
+    );
+  }
+  arm: Home.ArmGroup = {
+    ask: (ask) => this.ask(ask),
+    // The list of tests an ask has read is its own until it ends, as that of a process is.
+    askTogether: (asks) => Promise.all(asks.map((ask) => this.ask(ask))),
+    unitFor: async (id, version) => {
+      const test = await this.testOf(id);
+      if (!test.stages.at(-1)?.shares[version]) throw new Error(`nobody is drawn into ${version}`);
+      let unit = `visitor:${newId()}`;
+      while (drawArm(test, unit).version !== version) unit = `visitor:${newId()}`;
+      // Such a test draws nobody any more: who has a version in it came while it ran.
+      if (test.state === 'waits') await this.plantUnit(id, unit, drawArm(test, unit));
+      return unit;
+    },
+    noted: async (id, unit) =>
+      (await this.unitsOf(id)).filter((row) => row.unit === unit).map((row) => row.version as Key),
+    switchOff: async (scope, off) => {
+      if (scope === 'all') this.isAllOff = off;
+      else if (scope === 'tenant') await this.switchTenant(off);
+      else await this.putSwitch(`kind:${scope.kind}`, off);
+    },
+    // In the past also for the clock of the database, which a story cannot move.
+    endIntake: async (id) =>
+      void (await this.change(id, { intakeUntil: new Date(Date.now() - 1).toISOString() })),
+    unreadable: async (fn) => {
+      dbFaults.unreadable = 'fails';
+      await fn().finally(() => {
+        dbFaults.unreadable = false;
+      });
+    },
+    touches: async (id) => {
+      const rows = await asOwner(
+        `select version, code, sum(count)::int as count from platform.experiment_touches
+          where test_id = $1::uuid group by version, code order by version, code`,
+        [id],
+      );
+      return rows as unknown as { version: Key; code: string; count: number }[];
+    },
+    reportFails: async (fn) => {
+      dbFaults.touch = async () => {
+        throw new Error('a touch cannot be reported');
+      };
+      await fn().finally(() => {
+        dbFaults.touch = null;
+      });
+    },
+  };
+
   /** Takes the kinds, with their rows and tests, away again. The rows of the families stay. */
   async close(): Promise<void> {
     const kinds = [...this.kinds.keys()];
     for (const kind of kinds) removeTestKindForTests(kind);
+    this.undoSeam();
+    await asOwner('delete from platform.experiment_switches where scope = any($1::text[])', [
+      kinds.map((kind) => `kind:${kind}`),
+    ]);
     await this.forget();
-    for (const table of ['experiment_applies', 'experiment_limit_history', 'experiment_kinds']) {
+    for (const table of [
+      'experiment_applies',
+      'experiment_limit_history',
+      'experiment_kinds',
+      'experiment_touches',
+    ]) {
       await asOwner(`delete from platform.${table} where kind = any($1::text[])`, [kinds]);
     }
   }
@@ -425,92 +509,22 @@ export class PlatformGuardHome extends StoredGuardHome {
         ...[JSON.stringify(one.before), JSON.stringify(one.after), one.by, one.staffId, one.at],
       ],
     );
-  protected forget = async () => {
-    this.undoSeam();
-    const kinds = [...this.kinds.keys()];
-    await asOwner('delete from platform.experiment_touches where kind = any($1::text[])', [kinds]);
-    await asOwner('delete from platform.experiment_switches where scope = any($1::text[])', [
-      kinds.map((kind) => `kind:${kind}`),
-    ]);
-    await deleteTests(this.tests);
-  };
+  protected forget = () => deleteTests(this.tests);
 
-  private isAllOff = false;
-  /**
-   * The clock of this home is the one of all that a process keeps. The switch `all` is a word of this
-   * home and never a row: it would switch off the files that run beside this one.
-   */
-  private readonly undoSeam = policySeamForTests({
-    clock: this.now,
-    off: async (kind, tenantId) =>
-      this.isAllOff || (await platformApi().experiment_off(kind, tenantId)),
-  });
-
-  private async ask({ feature, ...ask }: Home.Ask): Promise<Home.Answer> {
+  protected async ask({ feature, ...ask }: Home.Ask): Promise<Home.Answer> {
     // A company nobody knows has no feature.
     const company = feature === false ? { tenantId: newId() } : {};
     const { version, counts, why } = await armFor({ ...ask, ...company });
     return { give: version, counts, why };
   }
-  arm: Home.ArmGroup = {
-    ask: (ask) => this.ask(ask),
-    // The list of tests an ask has read is its own until it ends, as that of a process is.
-    askTogether: (asks) => Promise.all(asks.map((ask) => this.ask(ask))),
-    unitFor: async (id, version) => {
-      const test = await this.stored(id);
-      if (!test?.stages.at(-1)?.shares[version]) throw new Error(`nobody is drawn into ${version}`);
-      let unit = `visitor:${newId()}`;
-      while (drawArm(test, unit).version !== version) unit = `visitor:${newId()}`;
-      if (test.state === 'waits') {
-        // Such a test draws nobody any more: who has a version in it came while it ran.
-        const { stage, share } = drawArm(test, unit);
-        await asOwner(
-          `insert into platform.experiment_units (test_id, unit, version, stage, share, seen_at)
-           values ($1::uuid, $2, $3, $4, $5, now())`,
-          [id, unit, version, stage, share],
-        );
-      }
-      return unit;
-    },
-    noted: async (id, unit) =>
-      (await platformUnits(id)).filter((row) => row.unit === unit).map((row) => row.version as Key),
-    switchOff: async (scope, off) => {
-      if (scope === 'tenant') throw new Error('the platform is no tenant');
-      if (scope === 'all') {
-        this.isAllOff = off;
-        return;
-      }
-      await asOwner(
-        `insert into platform.experiment_switches (scope, off, reason, set_by)
-         values ($1, $2, 'a story says so', $3::uuid)
-         on conflict (scope) do update set off = excluded.off`,
-        [`kind:${scope.kind}`, off, this.staffId],
-      );
-    },
-    // The clock of the database, which a story cannot move, decides whether a test takes units.
-    endIntake: async (id) =>
-      void (await changePlatformTest(id, { intakeUntil: new Date(Date.now() - 1).toISOString() })),
-    unreadable: async (fn) => {
-      dbFaults.unreadable = 'fails';
-      await fn().finally(() => {
-        dbFaults.unreadable = false;
-      });
-    },
-    touches: async (id) => {
-      const rows = await asOwner(
-        `select version, code, sum(count)::int as count from platform.experiment_touches
-          where test_id = $1::uuid group by version, code order by version, code`,
-        [id],
-      );
-      return rows as unknown as { version: Key; code: string; count: number }[];
-    },
-    reportFails: async (fn) => {
-      dbFaults.touch = async () => {
-        throw new Error('a touch cannot be reported');
-      };
-      await fn().finally(() => {
-        dbFaults.touch = null;
-      });
-    },
+  protected switchTenant = async () => {
+    throw new Error('the platform is no tenant');
   };
+  protected unitsOf = platformUnits;
+  protected plantUnit = (id: string, unit: string, { version, stage, share }: Draw) =>
+    asOwner(
+      `insert into platform.experiment_units (test_id, unit, version, stage, share, seen_at)
+       values ($1::uuid, $2, $3, $4, $5, now())`,
+      [id, unit, version, stage, share],
+    );
 }

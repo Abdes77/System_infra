@@ -11,14 +11,15 @@ import {
   type LimitAnswer,
   type StaffLimits,
 } from '@erp/experiment-rules';
-import type { Json, OpenTest, VersionKey } from '@erp/experiments';
+import type { Json, OpenTest, PageAnswer, VersionKey } from '@erp/experiments';
 import { DeadlineError, withinDeadline } from '../deadline.ts';
-import { clockNow, type ReadOpts, reportFailed } from './kept.ts';
+import { clockNow, KEPT_MS, type ReadOpts, reportFailed } from './kept.ts';
 import { type Reader, type TestKind, testKind } from './kinds.ts';
 import type { OpenTests } from './open.ts';
 import { policyFrom, policyOf } from './policy.ts';
 import { droppedOf } from './row.ts';
-import { reportTouch } from './touch.ts';
+import { takesUnitsUntil } from './tenant-units.ts';
+import { reportTouch, type Touch } from './touch.ts';
 
 /** All that one ask loads has to be there after this long, by the real clock. */
 export const ANSWER_MS = 1_500;
@@ -58,10 +59,14 @@ export interface GuardAsk {
 export interface GuardHome {
   read: Reader;
   tests(opts: ReadOpts): Promise<OpenTests>;
+  /** A switch of the home besides that of `policyOf`. */
+  switchedOff?(opts: ReadOpts): Promise<{ off: boolean; readonly readAt?: string }>;
   /** Whether somebody is known who can take part. Asked only while a test is open. */
   takesPart(opts: ReadOpts): Promise<{ takesPart: boolean; readonly readAt?: string }>;
   /** The version the unit has in the test, noted before this ends. Null: it has none and gets none. */
   draw(test: OpenTest, now: Date): Promise<VersionKey | null>;
+  /** Reports a refusal; without it `reportTouch` does, each time. */
+  report?(touch: Touch, now: Date): Promise<unknown>;
 }
 
 type Refusal = Extract<LimitAnswer, { ok: false }>;
@@ -122,21 +127,22 @@ async function look(
 ): Promise<Seen> {
   const tried = <T>(read: Promise<T>): Promise<T | null> =>
     opts().fresh ? read : read.catch(() => null);
-  const [tests, policy] = await Promise.all([
+  const [tests, policy, own] = await Promise.all([
     // The kind that watches itself decides about its tests alone: here only its version in use counts.
     kind.watchedBy === 'kind' ? [] : tried(home.tests(opts())),
     tried(policyOf(kind.key, opts())),
+    home.switchedOff ? tried(home.switchedOff(opts())) : { off: false, readAt: undefined },
   ]);
   const test = tests?.find((t) => t.kind === kind.key && t.subject === subject) ?? null;
   const part = test ? await tried(home.takesPart(opts())) : { takesPart: false };
-  const reads: ({ readAt?: string } | null)[] = [tests as OpenTests | null, policy, part];
+  const reads: ({ readAt?: string } | null)[] = [tests as OpenTests | null, policy, own, part];
   const begun = reads.flatMap((read) => read?.readAt ?? []);
   return {
     open: tests ? test && openOf(test) : UNREAD,
     test,
     // Without the list only the limits of the code hold.
     limits: policy?.limits ?? policyFrom(kind.key, [], []).limits,
-    off: policy?.off ?? false,
+    off: (policy?.off || own?.off) ?? false,
     takesPart: part?.takesPart ?? false,
     readAt: reads.includes(null) ? '' : (begun.sort()[0] ?? ''),
   };
@@ -154,7 +160,26 @@ async function versionsOf(
   return new Map(current ? [['a', current]] : []);
 }
 
-async function run(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<Arm> {
+/** For whom the rules are asked. */
+interface Who {
+  off: boolean;
+  takesPart: boolean;
+  /** The version of the unit; left out while nobody drew it, and set by the draw. */
+  drawn?: VersionKey | null;
+}
+
+/** What one ask has read, and the rules asked with it. */
+interface Opened {
+  seen: Seen;
+  /** The versions an act can be done with; empty when nothing is in use. */
+  versions: ReadonlyMap<VersionKey, Version>;
+  /** The begin of the oldest read as it is now: `''` once something could not be read. */
+  readAt(): string;
+  choose(who: Who): Promise<GuardAnswer>;
+  report(key: VersionKey): Promise<void>;
+}
+
+async function openAsk(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<Opened> {
   const { subject, act, fresh = false } = ask;
   const { read } = home;
   const begun = performance.now();
@@ -164,23 +189,20 @@ async function run(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<Arm>
 
   const seen = await look(kind, subject, home, () => ({ fresh, withinMs: leftForOthers() }));
   const { open, test, limits } = seen;
-  const testId = test?.id ?? null;
   const versions = await withinDeadline(versionsOf(kind, subject, test, read), left());
-  if (versions.size === 0) return nothing(open ? 'paused' : 'no_test');
 
   let { readAt } = seen;
-  let drawn: VersionKey | null | undefined;
   const checked = new Map<VersionKey, LimitAnswer>();
 
   /** Loads the one thing. Without `fresh` one that fails pauses the test, so that the rules give `a`. */
-  const load = async (what: Missing['what']): Promise<void> => {
+  const load = async (what: Missing['what'], who: Who): Promise<void> => {
     if (what === 'draw') {
       try {
         const draw = home.draw(test as OpenTest, new Date(clockNow()));
-        drawn = await withinDeadline(draw, leftForOthers());
+        who.drawn = await withinDeadline(draw, leftForOthers());
       } catch (error) {
         if (fresh) throw error;
-        reportFailed(error, NAME, `a unit of the test ${testId} not drawn`);
+        reportFailed(error, NAME, `a unit of the test ${test?.id} not drawn`);
         readAt = '';
       }
       return;
@@ -210,19 +232,19 @@ async function run(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<Arm>
    * not there yet stops them, is loaded, and they are asked again. So nobody is drawn or noted
    * unless they reach the draw.
    */
-  const choose = async (): Promise<GuardAnswer> => {
+  const choose = async (who: Who): Promise<GuardAnswer> => {
     for (let round = 0; round < ROUNDS; round += 1) {
       try {
         return chooseVersion({
           open,
           now: new Date(clockNow()).toISOString(),
           readAt,
-          off: seen.off,
-          takesPart: seen.takesPart,
+          off: who.off,
+          takesPart: who.takesPart,
           limitsRev: limits.rev,
           draw: () => {
-            if (drawn === undefined) throw new Missing('draw');
-            return drawn;
+            if (who.drawn === undefined) throw new Missing('draw');
+            return who.drawn;
           },
           check: (key) => {
             const answer = checked.get(key);
@@ -232,7 +254,7 @@ async function run(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<Arm>
         });
       } catch (missing) {
         if (!(missing instanceof Missing)) throw missing;
-        await load(missing.what);
+        await load(missing.what, who);
       }
     }
     throw new Error('the guard asked for more than one act has');
@@ -242,19 +264,31 @@ async function run(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<Arm>
   const report = async (key: VersionKey): Promise<void> => {
     try {
       const touch = { kind: kind.key, test, key, answer: checked.get(key) as Refusal };
-      await withinDeadline(reportTouch(read, touch, new Date(clockNow())), left());
+      const now = new Date(clockNow());
+      const reported = home.report ? home.report(touch, now) : reportTouch(read, touch, now);
+      await withinDeadline(reported, left());
     } catch (error) {
       reportFailed(error, NAME, `a touch of the kind "${kind.key}" not counted`);
     }
   };
 
-  let answer = await choose();
+  return { seen, versions, readAt: () => readAt, choose, report };
+}
+
+async function run(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<Arm> {
+  const { seen, versions, choose, report } = await openAsk(kind, ask, home);
+  const testId = seen.test?.id ?? null;
+  if (versions.size === 0) return nothing(seen.open ? 'paused' : 'no_test');
+
+  // One for the whole ask, so that the unit is drawn once.
+  const who: Who = { off: seen.off, takesPart: seen.takesPart };
+  let answer = await choose(who);
   if (answer.touch) {
     // Nothing was given, so `a` was refused too: staff are warned by its touches.
     const refused = new Set([answer.touch.key, ...(answer.give === 'none' ? ['a' as const] : [])]);
     await Promise.all([...refused].map(report));
     // The report took its time, and what was read may be too old by now.
-    answer = await choose();
+    answer = await choose(who);
   }
   const { give, counts, why } = answer;
   const given = give === 'none' ? undefined : versions.get(give);
@@ -268,23 +302,85 @@ async function run(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<Arm>
   };
 }
 
+/** What a page may give that draws by itself: the rules are asked once as each version's unit. */
+async function runForPage(kind: TestKind, ask: GuardAsk, home: GuardHome): Promise<PageAnswer> {
+  const { seen, versions, readAt, choose, report } = await openAsk(kind, ask, home);
+  const { test } = seen;
+  // The rules look at a test only, and a test nobody takes part in is switched off.
+  const who = { off: seen.off || !seen.takesPart, takesPart: true };
+  const answers = async () => {
+    const found = new Map<VersionKey, GuardAnswer>();
+    for (const key of versions.keys()) found.set(key, await choose({ ...who, drawn: key }));
+    return found;
+  };
+
+  const refused = new Set([...(await answers()).values()].flatMap(({ touch }) => touch?.key ?? []));
+  await Promise.all([...refused].map(report));
+  // Again at one time: the facts and the reports took theirs, and what was read may be too old by now.
+  const last = await answers();
+  const inUse = await choose({ ...who, takesPart: false });
+
+  const mayGive = (key: VersionKey) => last.get(key)?.give === key;
+  const allowed = [...versions].flatMap(([version, { ref, content }]) =>
+    mayGive('a') && mayGive(version) ? { version, ref, content } : [],
+  );
+  // Where not even the unit of `a` counts, nobody is drawn.
+  const drawnIn = last.get('a')?.counts ? test : null;
+  const begun = readAt();
+  return {
+    testId: test?.id ?? null,
+    allowed,
+    stages: drawnIn?.stages ?? [],
+    // The version the rules came to, also when a limit refused it.
+    current: inUse.touch?.key ?? (inUse.give === 'none' ? 'a' : inUse.give),
+    newUnitsUntil: drawnIn && takesUnitsUntil(drawnIn),
+    validUntil: new Date(begun === '' ? clockNow() : Date.parse(begun) + KEPT_MS).toISOString(),
+  };
+}
+
+/** The kind of the ask, or null with a report: nobody here can say what is in use, nor what it may do. */
+function kindOf(ask: GuardAsk, home: GuardHome): TestKind | null {
+  const kind = testKind(ask.kind);
+  if (kind?.scope === home.read.scope) return kind;
+  const what = `an act of the kind "${ask.kind}" refused, this process does not know it`;
+  reportFailed(new Error(), `${NAME}:unknown_kind:${ask.kind}`, what);
+  return null;
+}
+
 /**
  * Which version may do this act. It answers within `ANSWER_MS` and a moment, and never rejects:
  * what cannot be read ends at the version in use or, with `fresh`, at `none`. A refusal is reported
  * before the answer. It opens changes of its own: never call it inside an open transaction.
  */
 export async function runGuard(ask: GuardAsk, home: GuardHome): Promise<Arm> {
-  const kind = testKind(ask.kind);
-  if (kind?.scope !== home.read.scope) {
-    // Nobody here can say what is in use, nor what it may do.
-    const what = `an act of the kind "${ask.kind}" refused, this process does not know it`;
-    reportFailed(new Error(), `${NAME}:unknown_kind:${ask.kind}`, what);
-    return nothing('none_allowed');
-  }
+  const kind = kindOf(ask, home);
+  if (!kind) return nothing('none_allowed');
   try {
     return await run(kind, ask, home);
   } catch (error) {
     reportFailed(error, NAME, `an act of the kind "${kind.key}" given nothing`);
     return nothing('paused');
   }
+}
+
+/**
+ * The versions this act may be done with until `validUntil`, for a page that draws among them with
+ * `pageArm`. As `runGuard` it answers in time, never rejects, reports a refusal before the answer and
+ * is never called inside an open transaction. Where nothing may be given `allowed` is empty.
+ */
+export async function runGuardForPage(ask: GuardAsk, home: GuardHome): Promise<PageAnswer> {
+  const kind = kindOf(ask, home);
+  try {
+    if (kind) return await runForPage(kind, ask, home);
+  } catch (error) {
+    reportFailed(error, NAME, `a page of the kind "${ask.kind}" given nothing`);
+  }
+  return {
+    testId: null,
+    allowed: [],
+    stages: [],
+    current: 'a',
+    newUnitsUntil: null,
+    validUntil: new Date(clockNow()).toISOString(),
+  };
 }
