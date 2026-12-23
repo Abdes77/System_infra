@@ -133,7 +133,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'ai.route_eu' &&
     key !== 'money.entities' &&
     key !== 'money.currencies' &&
-    key !== 'ai.builder',
+    key !== 'ai.builder' &&
+    key !== 'assistant.files',
 );
 
 /**

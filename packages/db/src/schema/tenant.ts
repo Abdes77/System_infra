@@ -2127,3 +2127,41 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+/** What the server read from a file given to the assistant, kept for one day (TAS9). */
+export const assistantFiles = tenantSchema.table(
+  'assistant_files',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fileId: uuid('file_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    state: text('state').notNull().default('waiting'),
+    code: text('code'),
+    sha256: text('sha256'),
+    pages: integer('pages'),
+    // One entry `[page, text]` per line; the line number is the index + 1.
+    lines: jsonb('lines'),
+    notices: jsonb('notices').notNull().default([]),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fileId] }),
+    check(
+      'assistant_files_kind_check',
+      sql`${t.kind} in ('picture', 'text', 'table', 'document', 'other')`,
+    ),
+    check('assistant_files_state_check', sql`${t.state} in ('waiting', 'ready', 'unreadable')`),
+    check('assistant_files_code_len', sql`char_length(${t.code}) <= 64`),
+    check('assistant_files_code_check', sql`(${t.code} is not null) = (${t.state} = 'unreadable')`),
+    check('assistant_files_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('assistant_files_pages_check', sql`${t.pages} >= 0`),
+    check('assistant_files_lines_check', sql`jsonb_typeof(${t.lines}) = 'array'`),
+    check('assistant_files_lines_size', sql`octet_length(${t.lines}::text) <= 2000000`),
+    check('assistant_files_notices_check', sql`jsonb_typeof(${t.notices}) = 'array'`),
+    check('assistant_files_notices_size', sql`octet_length(${t.notices}::text) <= 2000`),
+    index('assistant_files_expires_idx').on(t.tenantId, t.expiresAt),
+    index('assistant_files_user_idx').on(t.tenantId, t.userId, t.expiresAt),
+  ],
+);
