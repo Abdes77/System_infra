@@ -51,7 +51,7 @@ import type { HoldCaller } from './holds.ts';
 import { isOffered, keepOffers, type OfferCaller } from './offers.ts';
 import { ScheduleBindingError, scheduleRecords } from './records.ts';
 import { readScheduleSettings, type ScheduleSettings } from './settings.ts';
-import { bookingSpan, type ScheduleSlot, scheduleSlots } from './slots.ts';
+import { BUSY_STATUSES, bookingSpan, type ScheduleSlot, scheduleSlots } from './slots.ts';
 
 export type BookingCaller =
   | {
@@ -128,6 +128,11 @@ export interface Booked {
 export interface Cancelled {
   status: 'cancelled';
   bookings: CallerBooking[];
+}
+export interface Live {
+  status: 'live';
+  /** The caller's live future booking (they hold at most one); null without one. */
+  booking: CallerBooking | null;
 }
 
 const SCHEDULE_FEATURE = 'schedule.core';
@@ -260,7 +265,10 @@ const refused = (code: BookingRefusal, booking?: CallerBooking): Refused => ({
   ...(booking ? { booking } : {}),
 });
 
-function labelOf(reach: Reach, start: Date): string {
+/** What an answered booking is read with. */
+type Reading = Pick<Reach, 'bindings' | 'settings'>;
+
+function labelOf(reach: Reading, start: Date): string {
   const { timeZone } = reach.settings.rules;
   return meetingLabel({
     start,
@@ -270,7 +278,7 @@ function labelOf(reach: Reach, start: Date): string {
   });
 }
 
-function bookingOf(reach: Reach, record: RecordRow): CallerBooking {
+function bookingOf(reach: Reading, record: RecordRow): CallerBooking {
   const span = bookingSpan(record, reach.bindings);
   return {
     bookingId: record.id,
@@ -562,6 +570,40 @@ export async function cancelBookings(
   const bookings: CallerBooking[] = [];
   for (const { id } of own) bookings.push(bookingOf(reach, await cancelOwn(reach, id)));
   return { status: 'cancelled', bookings };
+}
+
+// ---------- read ----------
+
+/**
+ * The live future booking the system made for a lead or a visitor, read now; none for a user, who
+ * reads bookings through their own store.
+ */
+export async function liveBooking(caller: BookingCaller, now: Date): Promise<Live | Refused> {
+  const reach = await reachOf(caller);
+  if (reach === null) return refused('schedule_unavailable');
+  const [own] = await ownBookings(reach, now);
+  return { status: 'live', booking: own ? bookingOf(reach, own) : null };
+}
+
+/**
+ * The booking `bookingId` as `store`, a member's own, gives it now: null when they may not read it
+ * or its status, when it is cancelled or over, or without a bound schedule.
+ */
+export async function bookingSeenBy(
+  db: TenantDb,
+  store: RecordStore,
+  bookingId: string,
+  now: Date,
+): Promise<CallerBooking | null> {
+  if (!UUID.test(bookingId)) return null;
+  const { bindings } = await readScheduleBinding(db);
+  if (bindings === null) return null;
+  const { typeId, fields } = bindings.schedule_booking;
+  const [record] = await store.getMany(typeId, [bookingId]);
+  const status = record?.values[fields.status];
+  if (!record || !(BUSY_STATUSES as readonly unknown[]).includes(status)) return null;
+  const booking = bookingOf({ bindings, settings: await readScheduleSettings(db) }, record);
+  return booking.endsAt !== null && Date.parse(booking.endsAt) <= now.getTime() ? null : booking;
 }
 
 /**
