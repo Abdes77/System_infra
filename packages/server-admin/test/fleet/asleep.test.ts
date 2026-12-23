@@ -11,7 +11,11 @@ import { withConn } from '@erp/db/testing';
 import { type SleepNote, sleepCursor, writeSleepNote } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
-import { JOBS_FAILING_RULE, WORKER_DOWN_RULE } from '../../src/fleet/alert-rules.ts';
+import {
+  DATABASE_WAIT_MS,
+  JOBS_FAILING_RULE,
+  WORKER_DOWN_RULE,
+} from '../../src/fleet/alert-rules.ts';
 import {
   JOBS_QUEUE_IDLE_MS,
   jobsQueueOf,
@@ -44,15 +48,17 @@ interface Fake {
   closed: number;
   /** A use of the queue waits for this. */
   held: Promise<void> | null;
-  /** It was opened, and its database has not answered since. */
-  gone?: boolean;
+  /** It was opened, and its database has not answered since, or refuses with this code. */
+  gone?: boolean | string;
 }
 const fakes = new Map<string, Fake>();
 let opens: string[] = [];
 
 function fakeQueue(databaseId: string, fake: Fake): Queue {
   const answers = () => {
-    if (fake.gone) throw Object.assign(new Error('no answer'), { code: 'ECONNRESET' });
+    if (!fake.gone) return;
+    const code = typeof fake.gone === 'string' ? fake.gone : 'ECONNRESET';
+    throw Object.assign(new Error('no answer'), { code });
   };
   return {
     databaseId,
@@ -293,6 +299,29 @@ describe('the alert rules and a sleeping database', () => {
       { key: 'jobs_failing', subjectId: null, params: { open: 20 } },
     ]);
   });
+
+  it('one that never answers is worker_down after 5 s, and the others are asked meanwhile', async () => {
+    fake(SHARED, { seen: hourAgo() });
+    fake(OTHER, { held: new Promise(() => {}) });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const asked = workerDown([OTHER, SHARED]);
+      const settled = vi.fn();
+      void asked.then(settled);
+      const turns = async (until: () => boolean) => {
+        for (let i = 0; i < 2_000 && !until(); i++) await new Promise((r) => setImmediate(r));
+      };
+      await turns(() => opens.length === 2);
+      expect(opens).toEqual([OTHER, SHARED]);
+      expect(DATABASE_WAIT_MS).toBe(5_000);
+      await vi.advanceTimersByTimeAsync(DATABASE_WAIT_MS - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await asked).toEqual([down(OTHER), down(SHARED)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 interface Overview {
@@ -453,5 +482,54 @@ describe('the jobs procedures and the registry', () => {
     expect(opens).toEqual([BUSY]);
     await elapse();
     expect([busy.closed, shared.closed]).toEqual([2, 0]);
+  });
+
+  it('the queue of a database that is not served any more is closed, that of main and of the others stays', async () => {
+    useFakes();
+    const [main, shared, other] = [fakes.get('main') as Fake, fake(SHARED), fake(OTHER)];
+    const state = (value: string) =>
+      platform('update platform.databases set state = $2 where id = $1', [OTHER, value]);
+    const closed = async () => {
+      await new Promise((done) => setImmediate(done));
+      return [main.closed, shared.closed, other.closed];
+    };
+    try {
+      for (const [n, look] of [
+        () => call('jobs.overview'),
+        // As the fleet tick asks: with the opener of the process, not a seam.
+        () => WORKER_DOWN_RULE.evaluate({ now: new Date(), databaseIds: [SHARED] }),
+      ].entries()) {
+        await state('active');
+        resetRegistryCaches();
+        await call('jobs.overview');
+        expect(await closed()).toEqual([0, 0, n]);
+        await state('disabled');
+        resetRegistryCaches();
+        await look();
+        expect(await closed()).toEqual([0, 0, n + 1]);
+      }
+    } finally {
+      await state('active');
+      resetRegistryCaches();
+    }
+  });
+
+  it('a queue whose database refuses the password is closed, so the next use reads the credential again', async () => {
+    useFakes();
+    const shared = fake(SHARED, { open: 3 });
+    fake(OTHER, { open: 2 });
+    const failures = async () => (await call<Overview>('jobs.overview')).openFailures;
+    expect(await failures()).toBe(5);
+    shared.gone = '28P01';
+    opens = [];
+    expect(await failures()).toBe(2);
+    expect([shared.closed, opens.includes(SHARED)]).toEqual([1, false]);
+    shared.gone = undefined;
+    expect(await failures()).toBe(5);
+    expect(opens.filter((o) => o === SHARED)).toHaveLength(1);
+    // Any other error leaves it open.
+    shared.gone = true;
+    expect(await failures()).toBe(2);
+    expect(shared.closed).toBe(1);
   });
 });

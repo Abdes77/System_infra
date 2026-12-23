@@ -56,8 +56,11 @@ export interface RegistryDatabases {
   setState(id: string, state: DatabaseState): Promise<void>;
   /** Takes the credentials of a database, and its row too unless tenants are in it. */
   forget(id: string): Promise<void>;
-  /** Names a database in the variables of the dispatcher, as an operator does; null takes it out. */
-  nameInEnvironment(id: string, url: string | null): void;
+  /**
+   * Names a database in the variables of the dispatcher, as an operator does: at an address, or `y`
+   * through a counter; null takes it out.
+   */
+  nameInEnvironment(id: string, to: string | Counter | null): void;
   /** While `fn` runs the platform refuses the list of databases. */
   withoutList<T>(fn: () => Promise<T>): Promise<T>;
   /** While `fn` runs every answer about the databases of the registry is held back. */
@@ -166,7 +169,8 @@ export async function createRegistryDatabases(prefix = PREFIX): Promise<Registry
           [id],
         ],
       ]),
-    nameInEnvironment(id, url) {
+    nameInEnvironment(id, to) {
+      const url = to === null || typeof to === 'string' ? to : urlOf('dispatch', to);
       vi.stubEnv(urlKey('dispatch', id), url ?? undefined);
     },
     async withoutList(fn) {

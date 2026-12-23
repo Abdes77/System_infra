@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T21:52:07Z",
   "runner": "016VpDmjoQDKJWxhD1cWgXez",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6CS13",
+    "phase": "review",
+    "attempt": 2,
+    "base": "6e067fad7e8f2a1d0420f8227f42623f7cfd6bc9",
+    "issued": false,
+    "issued_at": "2026-12-23T19:25:38Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6CS01": {
       "status": "done",
@@ -117,7 +126,7 @@
     },
     "TS6CS13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TS6CS14": {
       "status": "todo",
@@ -147,5 +156,13 @@
     "TS6CS15"
   ],
   "watchdog": "trig_01CFe8HFNUtnHDUBGNzLMcfW",
-  "runner_started_at": "2026-12-22T21:52:09Z"
+  "runner_started_at": "2026-12-22T21:52:09Z",
+  "last_failure": {
+    "id": "TS6CS13",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/ts6c-checks.mjs report TS6CS13\" exited with code 1 (twice in a row). Last output:\nts6c-checks report TS6CS13 failed:\n  autobuild/reports/TS6CS13.md has no filled line \"Findings:\" (write \"none\")",
+    "log": "autobuild/logs/TS6CS13.build.1.log",
+    "at": "2026-12-23T19:25:38Z"
+  }
 }

@@ -30,6 +30,9 @@
 //                                   caller keeps the list it has. [] without a call when
 //                                   not configured.
 //
+//   queueMayRunOn(entry)            whether the registry lets a queue run on the database of a row of
+//                                   its list: no restored copy, and active or draining.
+//
 // Opening
 //   openQueue(options?: OpenQueueOptions): Promise<Queue>
 //     pg-boss on one tenant database as `erp_dispatch`, its own `pg` pool of at most 4 connections,
@@ -680,7 +683,7 @@ export function dispatchDatabaseIds(env: Env = process.env): string[] {
 }
 
 /** Whether the registry lets a queue run on a database: no restored copy, and in service. */
-const queueMayRunOn = (entry: DatabaseEntry): boolean =>
+export const queueMayRunOn = (entry: Pick<DatabaseEntry, 'kind' | 'state'>): boolean =>
   entry.kind !== 'restore' && (entry.state === 'active' || entry.state === 'draining');
 
 /** The ids of the environment this process has logged as missing from the registry's list. */

@@ -72,6 +72,8 @@ const REST_WAIT_MS = 30_000;
 /** How often old rows of `jobs.failures` are deleted, and from what age (days). */
 const CLEANUP_EVERY_MS = 60 * 60 * 1000;
 const FAILURE_DAYS = 90;
+/** SQLSTATE invalid_password. */
+const WRONG_PASSWORD = '28P01';
 /** The least time a closing lane gives a query under way (pg-boss's own least grace). */
 export const MIN_CLOSE_MS = 1_000;
 const MAX_LOG_MESSAGE = 300;
@@ -390,6 +392,8 @@ export interface Lane {
    * count as served, so that a drain pass elsewhere tries it.
    */
   serves(): boolean;
+  /** True while its last heartbeat failed because the database refused the password. */
+  refused(): boolean;
   /** Tells the lane its database's `touched_at` as just read; one that differs is activity. */
   touched(touchedAt: number | null): void;
   /**
@@ -428,6 +432,8 @@ export function startLane(
   let closed: Promise<void> | null = null;
   /** When the last heartbeat that landed was sent; null after one that failed. */
   let beatAt: number | null = null;
+  /** Whether the last one failed because the database refused the password. */
+  let refused = false;
   // Activity: when the last was, how many there were, and the jobs that run now.
   let activeAt = 0;
   let stirs = 0;
@@ -498,8 +504,10 @@ export function startLane(
     try {
       await queue.beat({ id, kind, queues, build: as, startedAt });
       beatAt = at;
+      refused = false;
     } catch (error) {
       beatAt = null;
+      refused = (error as { code?: unknown } | null)?.code === WRONG_PASSWORD;
       throw error;
     }
   };
@@ -723,6 +731,7 @@ export function startLane(
     isOpen: () => open !== null,
     serves: () =>
       open !== null && !closing && beatAt !== null && Date.now() - beatAt < BEAT_LOST_MS,
+    refused: () => open !== null && !closing && refused,
     touched(touchedAt) {
       if (touch !== undefined && touchedAt !== touch) {
         touchSeenAt = now();

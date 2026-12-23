@@ -23,8 +23,20 @@
 // `<prefix>.rule.<code>` moves its cursor to the start of the rule's current interval (one
 // statement), so of two ticks at once only one evaluates the rule in that interval.
 import { authDb, type DatabaseEntry, listDatabases } from '@erp/db';
-import { dispatchConfigured, type Queue, queueDatabases, type WorkerKind } from '@erp/db/queue';
-import { isAsleep, readSleepNote, type ServingKind, type SleepNote } from '@erp/jobs';
+import {
+  dispatchConfigured,
+  type Queue,
+  queueDatabases,
+  queueMayRunOn,
+  type WorkerKind,
+} from '@erp/db/queue';
+import {
+  answersWithin,
+  isAsleep,
+  readSleepNote,
+  type ServingKind,
+  type SleepNote,
+} from '@erp/jobs';
 import { pendingCreditMonths } from '../credits/run.ts';
 import {
   fullness,
@@ -33,7 +45,7 @@ import {
   takesNewTenants,
   tenantsPerDatabase,
 } from '../databases/capacity.ts';
-import { jobsQueueOf } from '../procedures/jobs.ts';
+import { closeRefusedQueue, closeUnservedQueues, jobsQueueOf } from '../procedures/jobs.ts';
 import {
   type AlertCondition,
   type AlertDeps,
@@ -44,6 +56,7 @@ import {
   fitsParamKind,
 } from './alerts.ts';
 import { claimSlot } from './cursors.ts';
+import { mapLimit } from './health.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
@@ -66,6 +79,12 @@ export const WATCHED_WORKER_KINDS: readonly WorkerKind[] = ['worker', 'staff'];
 export const WORKER_SEEN_SECONDS = 86_400;
 /** A worker kind is down when none was seen within this window (5 minutes). */
 export const WORKER_DOWN_SECONDS = 300;
+/**
+ * How many databases a rule asks at once, and how long it waits for each: one that hangs counts as
+ * one that cannot be opened. Without the limit the rule never ended and reported nothing at all.
+ */
+const DATABASES_AT_ONCE = 8;
+export const DATABASE_WAIT_MS = 5_000;
 /** `jobs_failing` opens from this many open failures over all tenant databases. */
 export const JOBS_FAILING_OPEN = 20;
 /** `credits_pending`: days after a month's end before a computed, unapplied month alerts. */
@@ -89,21 +108,18 @@ interface Watched {
   unserved: boolean;
 }
 
-const inService = (entry: DatabaseEntry): boolean =>
-  (entry.kind === 'shared' || entry.kind === 'dedicated') &&
-  (entry.state === 'active' || entry.state === 'draining');
-
 /**
  * The databases a database-wide rule looks at: the restriction, else the registry's shared and
  * dedicated ones in service. Rejects when the platform cannot be read.
  */
 async function databasesOf(ctx: AlertRuleContext): Promise<Watched[]> {
   const listed = await listDatabases({ maxAgeMs: 0 });
-  const entries = new Map(listed.filter(inService).map((entry) => [entry.id, entry]));
+  const entries = new Map(listed.filter(queueMayRunOn).map((entry) => [entry.id, entry]));
   // From the list just read; [] without the dispatch URL, which says nothing about a database.
   const served = dispatchConfigured()
     ? new Set((await queueDatabases()).map((database) => database.id))
     : null;
+  if (served && !ctx.queueOf) closeUnservedQueues(served);
   return (ctx.databaseIds ?? [...entries.keys()]).map((id) => {
     const entry = entries.get(id);
     return { id, entry, unserved: entry !== undefined && served !== null && !served.has(id) };
@@ -161,6 +177,7 @@ function unavailable(databaseId: string, error: unknown): void {
   const code = (error as { code?: unknown } | null)?.code;
   const fields = { databaseId, code: typeof code === 'string' ? code : 'internal' };
   console.warn(`alerts.database_unavailable ${JSON.stringify(fields)}`);
+  closeRefusedQueue(databaseId, error);
 }
 
 const fitsDatabaseId = (id: string): boolean => fitsParamKind('databaseId', id);
@@ -226,23 +243,20 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
   async evaluate(ctx) {
     const queueOf = queueOpener(ctx);
     if (!queueOf) return [];
-    const out: AlertCondition[] = [];
     const live = {
       now: ctx.now,
       ...(ctx.workerIds !== undefined ? { ids: ctx.workerIds } : {}),
     };
-    for (const database of await databasesOf(ctx)) {
+    /** What one database adds. */
+    const look = async (database: Watched): Promise<AlertCondition[]> => {
       const databaseId = database.id;
-      if (!fitsDatabaseId(databaseId)) continue;
+      if (!fitsDatabaseId(databaseId)) return [];
       const down = (kind: WorkerKind): AlertCondition => ({
         key: `worker_down:${databaseId}:${kind}`,
         subjectId: databaseId,
         params: { databaseId, kind },
       });
-      if (database.unserved) {
-        out.push(down('worker'));
-        continue;
-      }
+      if (database.unserved) return [down('worker')];
       // The kinds to ask the database about: not the one whose note says that it sleeps.
       const asked: WorkerKind[] = [];
       for (const kind of WATCHED_WORKER_KINDS) {
@@ -252,23 +266,26 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
         if (note && entry && noteStillCounts(serving, note, entry, ctx.now.getTime())) continue;
         asked.push(kind);
       }
-      if (asked.length === 0) continue;
-      const found: AlertCondition[] = [];
-      try {
+      if (asked.length === 0) return [];
+      const ask = async (): Promise<AlertCondition[]> => {
         const queue = await queueOf(databaseId);
+        const found: AlertCondition[] = [];
         for (const kind of asked) {
           // A kind never seen in 24 hours is not watched (a database without that worker).
           if (!(await queue.liveWorker(kind, WORKER_SEEN_SECONDS, live))) continue;
           if (await queue.liveWorker(kind, WORKER_DOWN_SECONDS, live)) continue;
           found.push(down(kind));
         }
-        out.push(...found);
+        return found;
+      };
+      try {
+        return await answersWithin(DATABASE_WAIT_MS, ask());
       } catch (error) {
         unavailable(databaseId, error);
-        out.push(down('worker'));
+        return [down('worker')];
       }
-    }
-    return out;
+    };
+    return (await mapLimit(await databasesOf(ctx), DATABASES_AT_ONCE, look)).flat();
   },
 });
 
@@ -281,24 +298,26 @@ export const JOBS_FAILING_RULE: AlertRule = defineAlertRule({
   async evaluate(ctx) {
     const queueOf = queueOpener(ctx);
     if (!queueOf) return [];
-    let open = 0;
-    for (const database of await databasesOf(ctx)) {
+    /** The open failures of one database. */
+    const count = async (database: Watched): Promise<number> => {
       const { id, entry } = database;
       const note = await noteOf('worker', database);
       const now = ctx.now.getTime();
       if (note && entry && isAsleep(note, { kind: entry.kind, touchedAt: touchOf(entry), now })) {
-        open += note.openFailures;
-        continue;
+        return note.openFailures;
       }
       // `worker_down` reports it.
-      if (database.unserved) continue;
+      if (database.unserved) return 0;
+      const ask = async () => (await queueOf(id)).failures.openCounts(ctx.tenantIds);
       try {
-        const queue = await queueOf(id);
-        open += (await queue.failures.openCounts(ctx.tenantIds)).total;
+        return (await answersWithin(DATABASE_WAIT_MS, ask())).total;
       } catch (error) {
         unavailable(id, error);
+        return 0;
       }
-    }
+    };
+    const counts = await mapLimit(await databasesOf(ctx), DATABASES_AT_ONCE, count);
+    const open = counts.reduce((sum, n) => sum + n, 0);
     return open >= JOBS_FAILING_OPEN
       ? [{ key: 'jobs_failing', subjectId: null, params: { open } }]
       : [];

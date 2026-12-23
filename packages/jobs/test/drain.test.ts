@@ -19,6 +19,7 @@ import {
   withConn,
 } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { firstDatabase } from '../src/drain.ts';
 import {
   type DrainOptions,
   defineJob,
@@ -392,5 +393,31 @@ describe('drainOnce', () => {
 
   it('a database without a dispatch URL throws TypeError', async () => {
     await expect(drain({ databaseIds: ['nowhere'] })).rejects.toBeInstanceOf(TypeError);
+  });
+});
+
+describe('firstDatabase: the turns of a long list', () => {
+  it('with 300 databases and passes that reach 40 of them, none waits longer than half an hour', () => {
+    const [n, reached] = [300, 40];
+    const last = new Array<number>(n).fill(0);
+    let longest = 0;
+    for (let minute = 1; minute <= 2 * n; minute++) {
+      const first = firstDatabase(minute, n);
+      for (let i = 0; i < reached; i++) {
+        const index = (first + i) % n;
+        longest = Math.max(longest, minute - (last[index] as number));
+        last[index] = minute;
+      }
+    }
+    longest = Math.max(longest, ...last.map((minute) => 2 * n - minute));
+    expect(longest).toBeLessThanOrEqual(30);
+  });
+
+  it('each database is the first exactly once in as many minutes as there are databases', () => {
+    expect(firstDatabase(29_000_001, 0)).toBe(0);
+    for (const n of [1, 2, 3, 5, 10, 12, 131, 300]) {
+      const firsts = Array.from({ length: n }, (_, i) => firstDatabase(29_000_001 + i, n));
+      expect(new Set(firsts).size, String(n)).toBe(n);
+    }
   });
 });

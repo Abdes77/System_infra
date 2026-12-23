@@ -19,6 +19,7 @@ export {
 } from './drain.ts';
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
 export {
+  answersWithin,
   BEAT_MS,
   DISPATCH_EVERY_MS,
   parseServesNote,

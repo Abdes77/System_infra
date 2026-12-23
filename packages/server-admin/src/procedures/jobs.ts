@@ -4,7 +4,7 @@
 // connected as `erp_dispatch` (the admin role has no grant there): one queue per tenant database,
 // opened on first use. The databases are those a worker serves (`queueDatabases`, TS6CS10). The
 // queue of a shared database is kept for the process; that of a dedicated one is closed after
-// `JOBS_QUEUE_IDLE_MS` without a use, so that the staff process does not keep it awake, and the
+// `JOBS_QUEUE_IDLE_MS` without a use (and every one once its database is not served any more), so that the staff process does not keep it awake, and the
 // overview does not open one that sleeps. Tenant rows are written as the admin role, through
 // `commitChange` (retry) and `markEventDone` (discard); the tenant and the outbox id always come
 // from the failure row, never from the input.
@@ -146,12 +146,39 @@ async function use<T>(databaseId: string, run: (queue: Queue) => Promise<T>): Pr
 
 function closeIdle(databaseId: string): void {
   if ((idle.get(databaseId)?.uses ?? 1) > 0) return;
+  closeQueueOf(databaseId);
+}
+
+/** Closes the queue of a database and forgets it; the next use opens it anew. */
+function closeQueueOf(databaseId: string): void {
   const open = opened.get(databaseId);
+  timer.clear(idle.get(databaseId)?.timer);
   idle.delete(databaseId);
   opened.delete(databaseId);
   open
     ?.then((queue) => queue.close({ timeoutMs: 1000 }))
     .catch((error) => warn('jobs.queue_close_failed', databaseId, error));
+}
+
+/**
+ * Closes the queues of the databases that are not in `served`, the list just read: an open queue
+ * asks its database something every minute, also of one that was retired. `main` stays.
+ */
+export function closeUnservedQueues(served: ReadonlySet<string>): void {
+  for (const databaseId of [...opened.keys()]) {
+    if (databaseId !== 'main' && !served.has(databaseId)) closeQueueOf(databaseId);
+  }
+}
+
+/** SQLSTATE invalid_password. */
+const WRONG_PASSWORD = '28P01';
+
+/**
+ * Closes a queue whose use failed because the database refused the password: the queue keeps the
+ * one it was opened with, and only a new opening reads a changed credential.
+ */
+export function closeRefusedQueue(databaseId: string, error: unknown): void {
+  if ((error as { code?: unknown } | null)?.code === WRONG_PASSWORD) closeQueueOf(databaseId);
 }
 
 /** A queue whose every call opens the database's queue again when it was closed for idleness. */
@@ -211,6 +238,12 @@ function warn(event: string, databaseId: string | null, error: unknown): void {
   console.warn(`${event} ${JSON.stringify(fields)}`);
 }
 
+/** A database whose queue cannot be opened or read: the line, and its queue when it is refused. */
+function unavailable(databaseId: string, error: unknown): void {
+  warn('jobs.database_unavailable', databaseId, error);
+  closeRefusedQueue(databaseId, error);
+}
+
 /** The databases a worker serves, `main` first; the last list read, or `main`, when that fails. */
 async function databaseList(errors: unknown): Promise<readonly QueueDatabase[]> {
   if (!dispatchConfigured()) {
@@ -218,6 +251,7 @@ async function databaseList(errors: unknown): Promise<readonly QueueDatabase[]> 
   }
   try {
     lastList = await queueDatabases();
+    closeUnservedQueues(new Set(lastList.map(({ id }) => id)));
     return lastList;
   } catch (error) {
     warn('jobs.databases_unlisted', null, error);
@@ -239,7 +273,7 @@ async function readQueues<T>(
     try {
       return [await read(await jobsQueueOf(id))];
     } catch (error) {
-      warn('jobs.database_unavailable', id, error);
+      unavailable(id, error);
       failed.push(error);
       return [];
     }
@@ -441,7 +475,7 @@ export async function failuresAcross(
       sources.push({ queue, c, page: await list(queue, c, limit) });
     } catch (error) {
       if (error instanceof TypeError) throw error; // the cursor
-      warn('jobs.database_unavailable', queue.databaseId, error);
+      unavailable(queue.databaseId, error);
       unread.set(queue.databaseId, error);
     }
   }
@@ -543,7 +577,7 @@ async function findFailure(
       const failure = await queue.failures.get(id);
       if (failure) return { queue, failure };
     } catch (error) {
-      warn('jobs.database_unavailable', queue.databaseId, error);
+      unavailable(queue.databaseId, error);
       failed.push(error);
     }
   }

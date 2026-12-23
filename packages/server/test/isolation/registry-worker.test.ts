@@ -1,12 +1,43 @@
 // K1, what the worker's functions tell (track TS6C; docs/THREAT_MODEL.md, rows CF-TS6C-<n>): the
 // functions of `platform_api` a worker follows the tenant databases with, called as the app roles.
 // A case is named `s6c-<n>:`; later steps of the track add theirs here.
+//
+// The last two (TS6CS13) run the product's worker and drain pass against databases of their own
+// (packages/jobs/test/fixtures/registry-databases.ts): a platform with the tenant database `main`,
+// and the tenant database `y`, which every address reaches through a server that counts connections.
 import './faults.ts';
-import { platformApi, type SqlRunner } from '@erp/db';
+import {
+  commitChange,
+  getTenantDb,
+  type OutboxEvent,
+  platformApi,
+  type SqlRunner,
+  setDbRole,
+  withoutTouch,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type DrainOptions,
+  defineJob,
+  defineSchedule,
+  drainOnce,
+  jobEvent,
+  type StartWorkerOptions,
+  startWorker,
+  type WorkerHandle,
+} from '@erp/jobs';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetRegistryCaches } from '../../../db/src/registry.ts';
+import { endTenantPools } from '../../../db/src/tenant-db.ts';
+import { resetTouches } from '../../../db/src/touch.ts';
 import { superuserOnPlatform } from '../../../db/test/superuser.ts';
+import {
+  type Counter,
+  createRegistryDatabases,
+  type RegistryDatabases,
+  Y,
+} from '../../../jobs/test/fixtures/registry-databases.ts';
 
 const run = newId().replaceAll('-', '').slice(-12);
 
@@ -272,5 +303,245 @@ describe('s6c-3: dispatch_endpoint answers the sealed `dispatch` credential, and
         expect(await code('erp_client', text), text).toBe('ok');
       }
     });
+  });
+});
+
+describe('the worker and the drain pass over the registry', () => {
+  const MINUTE = 60_000;
+  const JOB = 's6ctest.run';
+  const TICK = 's6ctest.tick';
+  let at: RegistryDatabases;
+  let toY: Counter;
+  let a: TestTenant;
+  let clock = 0;
+  /** Every run of a job: what it was asked to do, for whom, and where it really was. */
+  const runs: { tag: string; tenant: string; seesTenant: string; database: string }[] = [];
+  const lines: string[] = [];
+  const workers: WorkerHandle[] = [];
+
+  const ran = (tag: string) => runs.filter((r) => r.tag === tag);
+  const wrote = (event: string) =>
+    lines.filter((l) => l.startsWith(`${event} `) && l.includes(`"databaseId":"${Y}"`)).length;
+  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const until = async (what: string, probe: () => boolean | Promise<boolean>): Promise<void> => {
+    const end = performance.now() + 4_000;
+    while (!(await probe())) {
+      if (performance.now() > end) throw new Error(`${what}: not in time\n${lines.join('\n')}`);
+      await pause(10);
+    }
+  };
+  /** The two sides as their processes run them; `clock` is the time idling is counted by. */
+  const side = (staff: boolean) =>
+    ({
+      role: staff ? 'admin' : 'client',
+      kind: staff ? 'staff' : 'worker',
+      queues: staff ? ['staff'] : ['interactive', 'automation'],
+      dispatch: !staff,
+    }) as const;
+  const start = async (staff = false, options: Partial<StartWorkerOptions> = {}) => {
+    const worker = await startWorker({
+      ...side(staff),
+      build: null,
+      stopGraceMs: 1_000,
+      refreshMs: 30,
+      reopenMs: 40,
+      touchPollMs: 20,
+      dispatchEveryMs: 50,
+      scheduleEveryMs: 50,
+      now: () => clock,
+      ...options,
+    });
+    workers.push(worker);
+    return worker;
+  };
+  const drain = (staff = false, options: Partial<DrainOptions> = {}) =>
+    drainOnce({ ...side(staff), budgetMs: 10_000, workerIds: [], ...options });
+  /** A write of the tenant as the API commits it, with one job per tag. */
+  const write = (tenant: TestTenant, tags: readonly string[]) =>
+    commitChange(getTenantDb(tenant.tenantId), {
+      actor: { userId: null, staffId: newId(), requestId: newId() },
+      action: 's6ctest.queue',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async () => {},
+      audit: () => ({}),
+      events: (): OutboxEvent[] => tags.map((tag) => jobEvent(JOB, { tag })),
+    });
+
+  beforeAll(async () => {
+    at = await createRegistryDatabases('erp_ts6c_isolation_');
+    toY = await at.counter();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(`insert into platform.plans (key, name) values ('s6ctest', 's6ctest')`);
+      await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);
+      await c.query(`insert into platform.plan_features values ('s6ctest', 'core')`);
+    });
+    a = await createTestTenant({ planKey: 's6ctest' });
+    const job = defineJob({
+      name: JOB,
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        const { tag } = (ctx.event?.payload ?? {}) as { tag?: string };
+        const [row] = await ctx.db.read((tx) =>
+          tx.query<{ tenant: string; database: string }>(
+            `select current_setting('app.tenant_id') as tenant, current_database()::text as database`,
+          ),
+        );
+        runs.push({
+          tag: tag ?? 'scheduled',
+          tenant: ctx.tenantId,
+          seesTenant: String(row?.tenant),
+          database: String(row?.database),
+        });
+      },
+    });
+    defineSchedule({ name: TICK, job, everySeconds: 7_200, mayWait: true });
+  }, 60_000);
+
+  beforeEach(() => {
+    clock = Date.now();
+    runs.length = 0;
+    lines.length = 0;
+    resetRegistryCaches();
+    for (const method of ['log', 'warn', 'error'] as const) {
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+        lines.push(args.map(String).join(' '));
+      });
+    }
+  });
+
+  afterEach(async () => {
+    await Promise.all(workers.splice(0).map((w) => w.stop()));
+    setDbRole('client');
+    resetTouches();
+    vi.restoreAllMocks();
+    expect(lines.join('\n')).not.toMatch(/postgres(ql)?:\/\//);
+  });
+
+  afterAll(async () => {
+    await endTenantPools();
+    await at?.drop();
+    resetRegistryCaches();
+  }, 30_000);
+
+  it('s6c-5: no worker, staff worker or drain pass connects to a `restore` database, though a variable names it, a sealed credential exists and its due pointers wait', async () => {
+    // The copy holds what A had to do when it was made: running it would do it a second time.
+    await write(a, ['once']);
+    const pointers = await withConn('dispatch', 'tenant', (c) =>
+      c.query<{ due: unknown }>('select to_jsonb(d) as due from jobs.due d where tenant_id = $1', [
+        a.tenantId,
+      ]),
+    );
+    expect(pointers).toHaveLength(1);
+    const literal = JSON.stringify(pointers[0]?.due).replaceAll("'", "''");
+    at.psql(
+      `insert into jobs.due overriding system value select * from jsonb_populate_record(null::jobs.due, '${literal}')`,
+      at.names.y,
+    );
+    const waiting = () =>
+      at.inY<{ due: unknown }>('select to_jsonb(d) as due from jobs.due d order by 1');
+    const before = await waiting();
+    expect(before).toEqual(pointers);
+
+    await at.register(Y, { kind: 'restore', through: toY });
+    at.nameInEnvironment(Y, toY);
+    try {
+      // The pass and the worker of each side, with the list the platform gives.
+      for (const staff of [false, true]) {
+        setDbRole(staff ? 'admin' : 'client');
+        resetRegistryCaches();
+        await drain(staff);
+        const worker = await start(staff);
+        // Longer than two looks at the list and two openings.
+        await pause(150);
+        await worker.stop();
+        expect(toY.opened(), staff ? 'staff' : 'client').toBe(0);
+      }
+      // Without a list only the variable speaks for it, and that is not enough.
+      setDbRole('client');
+      resetRegistryCaches();
+      await at.withoutList(async () => {
+        await drain();
+        const worker = await start();
+        await pause(150);
+        await worker.stop();
+      });
+      expect(toY.opened()).toBe(0);
+      // A's work ran once, where A is; the pointer in the copy is as it was.
+      expect(ran('once')).toEqual([
+        { tag: 'once', tenant: a.tenantId, seesTenant: a.tenantId, database: at.names.main },
+      ]);
+      expect(await waiting()).toEqual(before);
+
+      // The server does count, and the address is right: as a shared database it is served.
+      await at.register(Y, { kind: 'shared', through: toY });
+      resetRegistryCaches();
+      await drain();
+      expect(toY.opened()).toBeGreaterThan(0);
+      expect(await waiting()).not.toEqual(before);
+    } finally {
+      at.nameInEnvironment(Y, null);
+      await at.inY('delete from jobs.due; delete from jobs.schedules; delete from pgboss.job');
+      await at.forget(Y);
+    }
+  });
+
+  it("s6c-6: pointers written while B's own database slept run once each, as B, in B's database; A's run meanwhile; a schedule of B's database queues nothing for A", async () => {
+    await at.register(Y, { kind: 'dedicated', through: toY });
+    const b = await createTestTenant({ planKey: 's6ctest', database: Y });
+    await platformApi().job_cursor_set('jobs.sleep', JSON.stringify({ all: 'on', off: [] }));
+    await start();
+    await until('y is open', () => wrote('worker.database_opened') === 1);
+    // Its schedule is claimed at the opening, and what that sent has run.
+    await until('the first schedule of y', () =>
+      ran('scheduled').some((r) => r.tenant === b.tenantId),
+    );
+    // The same schedule in `main` may be due as well: A's run of it is no part of the case.
+    const busy = `select 1 from pgboss.job where state in ('created', 'active')`;
+    await until('main is quiet', async () => {
+      return (await withConn('dispatch', 'tenant', (c) => c.query(busy))).length === 0;
+    });
+    clock += 11 * MINUTE;
+    await until('y sleeps', () => wrote('db.sleep') === 1 && wrote('worker.database_closed') === 1);
+    await endTenantPools();
+    runs.length = 0;
+
+    // Three writes of B whose touch was lost, and A's work beside them.
+    const quiet = toY.opened();
+    const direct = async (tag: string) => withoutTouch(Y, () => write(b, [tag]));
+    for (const tag of ['b1', 'b2', 'b3']) await direct(tag);
+    await endTenantPools();
+    const written = toY.opened();
+    expect(written).toBeGreaterThan(quiet);
+    await write(a, ['a1', 'a2']);
+    await until("A's jobs run", () => ran('a1').length + ran('a2').length === 2);
+    // Several looks later B's database has still seen nobody, and B's work waits there.
+    await pause(150);
+    expect([toY.opened(), toY.live(), wrote('db.wake')]).toEqual([written, 0, 0]);
+    expect(runs.map((r) => r.tag).sort()).toEqual(['a1', 'a2']);
+
+    // The schedule of B's database is due when it wakes, by one more write that is noted.
+    await at.inY(`update jobs.schedules set next_run_at = now() - interval '1 minute'`);
+    await write(b, ['b4']);
+    const all = ['a1', 'a2', 'b1', 'b2', 'b3', 'b4', 'scheduled'];
+    await until('it wakes and all of it runs', () => runs.length >= all.length);
+    // Time for a second run of anything, and for a job of the schedule that should not be there.
+    await pause(300);
+    expect(wrote('db.wake')).toBe(1);
+    expect(runs.map((r) => r.tag).sort()).toEqual(all);
+    for (const { tag, ...where } of runs) {
+      const [tenant, database] = tag.startsWith('a')
+        ? [a.tenantId, at.names.main]
+        : [b.tenantId, at.names.y];
+      expect(where, tag).toEqual({ tenant: tenant, seesTenant: tenant, database });
+    }
+    // Neither queue ever held a job of the other database's tenant.
+    const held = `select distinct data->>'tenantId' as tenant from pgboss.job where data ? 'tenantId'`;
+    expect(await at.inY(held)).toEqual([{ tenant: b.tenantId }]);
+    expect(await withConn('dispatch', 'tenant', (c) => c.query(held))).toEqual([
+      { tenant: a.tenantId },
+    ]);
   });
 });

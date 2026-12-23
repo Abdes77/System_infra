@@ -44,6 +44,7 @@ import {
   parseServesNote,
   type ServedDatabase,
   servesCursor,
+  settlesWithin,
 } from './lane.ts';
 import { scrubMessage } from './registry.ts';
 import { RUN_LIMIT_MS, runJob } from './run.ts';
@@ -78,6 +79,10 @@ const NOTE_WAIT_MS = 3_000;
 const REST_WAIT_MS = 5_000;
 const MINUTE_MS = 60_000;
 const CLOSE_MS = 1_000;
+/** One database may take this long to open, and at most half of the time that is left. */
+const OPEN_WAIT_MS = 5_000;
+/** What an opened database gets beside the time that is left: then it counts as hanging. */
+const PASS_SLACK_MS = 2_000;
 const MAX_LOG_MESSAGE = 300;
 
 export interface DrainOptions {
@@ -176,6 +181,33 @@ async function servedByWorker(options: DrainOptions): Promise<ReadonlySet<string
   const ageMs = (options.now?.getTime() ?? Date.now()) - Date.parse(note.at);
   if (ageMs >= DRAIN_LIVE_SECONDS * 1000 || ageMs < -NOTE_AHEAD_MS) return new Set();
   return new Set(note.serves);
+}
+
+const divisor = (a: number, b: number): number => (b === 0 ? a : divisor(b, a % b));
+
+/**
+ * Which of `n` databases the pass of a minute begins with. The step from one minute to the next is
+ * about 0.618 of the list and has no common divisor with its length: each database is the first
+ * once in `n` minutes, and passes that reach only a part of a long list spread over all of it. With
+ * a step of one, a list of 300 of which a pass reaches 40 left a database alone for over 4 hours;
+ * with this one it is some 20 minutes.
+ */
+export function firstDatabase(minute: number, n: number): number {
+  if (n <= 1) return 0;
+  let step = Math.max(1, Math.round(n * 0.618));
+  while (divisor(n, step) !== 1) step++;
+  return ((minute % n) * step) % n;
+}
+
+/** Opens a queue within `ms`; one that opens later is closed again. */
+async function openWithin(ms: number, options: Parameters<typeof openQueue>[0]): Promise<Queue> {
+  const opening = openQueue(options);
+  try {
+    return await answersWithin(ms, opening);
+  } catch (error) {
+    opening.then((queue) => queue.close({ timeoutMs: CLOSE_MS })).catch(() => {});
+    throw error;
+  }
 }
 
 /** The last list of databases this process read. */
@@ -390,7 +422,8 @@ async function restOf(
  * One bounded pass of the worker's job over the tenant databases. A database that a worker of
  * `kind` says it serves, or that is asleep, is left alone without a connection; one with a live
  * heartbeat of `kind` is skipped; none of them logs anything. The pass starts at another database
- * each minute, so none is starved when the budget ends before the list does. Throws `DbEnvError`
+ * each minute (`firstDatabase`), so none is starved when the budget ends before the list does, and
+ * one that hangs is given up, so that the others have their turn. Throws `DbEnvError`
  * when the dispatch URL is not set and `TypeError` for a database id without one; an error inside
  * one database is logged (`drain.error`) and the next database is tried.
  */
@@ -407,7 +440,7 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     (database) => !served.has(database.id),
   );
   const minute = Math.floor((options.now?.getTime() ?? Date.now()) / MINUTE_MS);
-  const first = databases.length > 0 ? minute % databases.length : 0;
+  const first = firstDatabase(minute, databases.length);
   drainId ??= newId();
   const id = drainId;
   const result: DrainResult = { ran: false, dispatched: 0, jobs: 0, failed: 0, ms: 0 };
@@ -505,7 +538,7 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     if (rest?.asleep) continue;
     let queue: Queue | null = null;
     try {
-      queue = await openQueue({
+      queue = await openWithin(Math.min(OPEN_WAIT_MS, left() / 2), {
         databaseId,
         oneTenant: dedicated,
         ...(options.schema === undefined ? {} : { schema: options.schema }),
@@ -513,13 +546,14 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
           ? {}
           : { superviseIntervalSeconds: options.superviseIntervalSeconds }),
       });
-      await pass(queue, rest, dedicated);
+      await answersWithin(left() + PASS_SLACK_MS, pass(queue, rest, dedicated));
       await rest?.end(queue, left());
     } catch (error) {
       logError({ kind, databaseId }, error);
       await rest?.end(null, 0);
     } finally {
-      await queue?.close({ timeoutMs: CLOSE_MS }).catch(() => {});
+      // One that hangs is closed when its connections end; nobody waits for that.
+      if (queue) await settlesWithin(2 * CLOSE_MS, queue.close({ timeoutMs: CLOSE_MS }));
     }
   }
   result.ms = Date.now() - started;

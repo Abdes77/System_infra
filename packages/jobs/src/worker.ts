@@ -20,12 +20,14 @@
 // without its build), lets the running jobs end for up to 25 seconds and closes its queue. A job
 // cut off returns to the queue when it expires. A lost database connection is logged and tried
 // again; it never ends the process.
-import { type DatabaseEntry, type DbRole, listDatabases, platformApi } from '@erp/db';
+import { type DbRole, listDatabases, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
+  dispatchDatabaseIds,
   type QueueDatabase,
   queueDatabases,
+  queueMayRunOn,
   type WorkerKind,
   type WorkQueueName,
 } from '@erp/db/queue';
@@ -158,9 +160,6 @@ export interface WorkerHandle {
 
 /** A database as the worker's list names it; a list of a test knows no touch. */
 type ListedDatabase = ServedDatabase & Partial<Pick<QueueDatabase, 'touchedAt'>>;
-
-/** The states of the registry in which a queue may run on a database (as `queueDatabases`). */
-const SERVED_STATES: readonly DatabaseEntry['state'][] = ['active', 'draining'];
 
 /** What the line of a stray error keeps of a code: the shape the runner keeps (`run.ts`). */
 const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -374,8 +373,16 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     }
     lookFailed = false;
     if (stopping) return true;
-    for (const databaseId of [...wanted.keys()]) {
-      if (!found.has(databaseId)) void closeLane(databaseId);
+    const fromEnvironment = new Set(dispatchDatabaseIds());
+    for (const [databaseId, database] of [...wanted]) {
+      if (!found.has(databaseId)) {
+        void closeLane(databaseId);
+      } else if (lanes.get(databaseId)?.refused() && !fromEnvironment.has(databaseId)) {
+        // The password was changed: only a new opening reads the credential of the registry again.
+        // A variable cannot change while this process runs, so there it would change nothing.
+        void closeLane(databaseId);
+        openLane(database);
+      }
     }
     // A sleeping one that left the list stays closed; one that is in it is the watch's to wake.
     for (const databaseId of [...asleep.keys()]) {
@@ -485,9 +492,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     if (stopping) return;
     watchedAt = Date.now();
     const served = new Map(
-      listed
-        .filter(({ kind: is, state }) => is !== 'restore' && SERVED_STATES.includes(state))
-        .map((entry) => [entry.id.toLowerCase(), entry]),
+      listed.filter(queueMayRunOn).map((entry) => [entry.id.toLowerCase(), entry]),
     );
     sleepers = new Set([...served].filter(([, e]) => sleepAllowed(e, allowed)).map(([key]) => key));
     for (const [databaseId, { touchedAt }] of served) {
