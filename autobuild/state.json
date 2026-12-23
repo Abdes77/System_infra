@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T01:17:39Z",
-  "runner": "01LiNewzk7KuY3ACGs8oSmMk",
-  "lean": true,
+  "runner": "01Mqro96S2shCsja5PFtFwPD",
+  "lean": false,
   "current": {
     "id": "TADCS05b",
     "phase": "build",
     "attempt": 1,
     "base": "94c38022a479c53c7284d9de1e7c4e81ca6a291f",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T03:50:15Z"
   },
   "steps": {
@@ -197,7 +197,8 @@
     "TADCS17a",
     "TADCS17b"
   ],
-  "watchdog": "trig_01BTsnSf4hSN5nFWuPU86E8Q",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T01:17:41Z",
-  "reason": "waits for TADG, TADB, TADI"
+  "reason": "waits for TADG, TADB, TADI",
+  "taken_over_at": "2026-12-23T15:54:40Z"
 }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TADC",
-  "branch": "claude/final-build-tadc",
+  "branch": "claude/final-build-tadc-c",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzk7KuY3ACGs8oSmMk",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96S2shCsja5PFtFwPD",
   "requirements": {
     "Q41.1701": "The tenant tables: results, links, people, looks, kept \"no\", settings, targets (and ties at LinkedIn, import windows); one result of each kind per sale",
     "Q41.1702": "Platform side: the switch, the due kinds, the alarm codes, the two settings for bidding",
