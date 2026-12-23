@@ -1,13 +1,160 @@
 {
- "about": "The tracks of part 39, lead finding, redesigned with advertising (docs/REQUIREMENTS.md section 15; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md). Home: chain E. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-39.md) corrects them in the pull request of its design. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 39, lead finding, one order with advertising (docs/design/part-39.md; docs/REQUIREMENTS.md section 15). Home: chain E. TLFR is the redesign itself: documents only, finished when its pull request is in main. The build tracks after it come from that design; the specs of the same names on branch claude/happy-bell-99l7cl (pull request 50) are void. The design had its Fable review on 22 December 2026 (autobuild/COORDINATION.md, section 13, point 4); none of them starts before it is in main. TLFM needs the changes written in autobuild/specs/part-39/HANDOVER.md, in the tracks of part 41 or made by themselves. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TLFR",
    "part": 39,
-   "name": "Redesign of lead finding together with advertising, run by staff (replaces the design of pull request 50; cuts the part into tracks)",
+   "name": "The redesign itself: design and specs of lead finding together with advertising, no code (replaces the design of pull request 50)",
    "needs": [],
    "steps_estimate": 8,
    "branch": "claude/final-build-tlfr",
+   "priority": 3
+  },
+  {
+   "id": "TLFK",
+   "part": 39,
+   "name": "Lead finding kernel: plan, share, approach guard, law table, letter checker",
+   "needs": [
+    "TLFR"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tlfk",
+   "priority": 3
+  },
+  {
+   "id": "TLFC",
+   "part": 39,
+   "name": "Lead finding: catalogue of businesses from open data",
+   "needs": [
+    "TLFR"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tlfc",
+   "priority": 3
+  },
+  {
+   "id": "TLFG",
+   "part": 39,
+   "name": "Lead finding: approach guard in the database, stops, switches",
+   "needs": [
+    "TLFK",
+    "TLFC"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tlfg",
+   "priority": 3
+  },
+  {
+   "id": "TLFS",
+   "part": 39,
+   "name": "Lead finding: server core",
+   "needs": [
+    "TLFG"
+   ],
+   "steps_estimate": 18,
+   "branch": "claude/final-build-tlfs",
+   "priority": 3
+  },
+  {
+   "id": "TLFM",
+   "part": 39,
+   "name": "Lead finding: the money (share of the advertising budget, holds, booking)",
+   "needs": [
+    "TLFS",
+    "TADS",
+    "TADY"
+   ],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tlfm",
+   "priority": 3
+  },
+  {
+   "id": "TLFW",
+   "part": 39,
+   "name": "Lead finding: reading websites",
+   "needs": [
+    "TLFS",
+    "TLFG"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tlfw",
+   "priority": 3
+  },
+  {
+   "id": "TLFP",
+   "part": 39,
+   "name": "Lead finding: planner",
+   "needs": [
+    "TLFS",
+    "TADA"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tlfp",
+   "priority": 3
+  },
+  {
+   "id": "TLFE",
+   "part": 39,
+   "name": "Lead finding: letters from the tenant's mailbox",
+   "needs": [
+    "TLFG",
+    "TLFW",
+    "TINB2"
+   ],
+   "steps_estimate": 18,
+   "branch": "claude/final-build-tlfe",
+   "priority": 3
+  },
+  {
+   "id": "TLFL",
+   "part": 39,
+   "name": "Lead finding: call list",
+   "needs": [
+    "TLFG",
+    "TLFW"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tlfl",
+   "priority": 3
+  },
+  {
+   "id": "TLFN",
+   "part": 39,
+   "name": "Lead finding: what it brought, and the share by results",
+   "needs": [
+    "TLFE",
+    "TLFM",
+    "TADI"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tlfn",
+   "priority": 3
+  },
+  {
+   "id": "TLFV",
+   "part": 39,
+   "name": "Lead finding: versions that can improve themselves",
+   "needs": [
+    "TLFN",
+    "TLFP",
+    "TSI1"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tlfv",
+   "priority": 3
+  },
+  {
+   "id": "TLFZ",
+   "part": 39,
+   "name": "Lead finding: staff overview, from order to customer, scale",
+   "needs": [
+    "TLFN",
+    "TLFL",
+    "TLFP",
+    "TADP"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tlfz",
    "priority": 3
   }
  ]
