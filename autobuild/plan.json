@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TLFC",
-  "branch": "claude/final-build-tlfc",
+  "branch": "claude/final-build-tlfc-d",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2D176tziq6o9j7uH5",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98oJc1HiNVZxccAcin",
   "requirements": {
     "Q39.201": "First measure: places, shares with website, telephone and confidence, and packed size per open country, on the real release or a labelled sample",
     "Q39.202": "The import: DuckDB, a country at a time, what is left out is counted, resumes after a crash, never touches the active release; the invented catalogue",

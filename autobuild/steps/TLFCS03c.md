@@ -6,7 +6,7 @@ A builder adds up one country, place by place, and writes its index files: `inde
 
 ## Read
 
-- **A draft of this step is already in the working tree** (its note: `/home/user/tlfc-prep/S03/.tmp/draft-note.md`, written for the whole of TLFCS03, now 03a, 03b and 03c). The postal parts are missing in it. Check it against this brief, which is newer, complete it, and run everything yourself; nothing in the note counts as proven.
+- The first session made a draft of this step; it was never pushed and is gone with its machine. Where this brief says what "the draft" has, lacks or measured, read it as part of what you build: write everything from this brief.
 - packages/server/src/finder/catalogue/format.ts (TLFCS03a: types, keys, constants), tools/finder/squares.mjs (TLFCS03b); autobuild/SPEC.md Q39.203, Q39.207
 
 ## Contract

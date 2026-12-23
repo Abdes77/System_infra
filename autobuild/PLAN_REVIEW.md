@@ -91,6 +91,8 @@ The track session starts it after TLFCS15 is closed; at the latest before TLFCS1
 
 Sizes: the draft of TLFCS03 had about 1,690 lines, over the 770 of the spec, so the step is split into TLFCS03a (format), TLFCS03b (squares) and TLFCS03c (index); the draft is cut along the same line. TLFCS10 grows to about 750 (estimate), TLFCS12 gets smaller by the same loop.
 
+Chain D continues the track on `claude/final-build-tlfc-d` from 23 December 2026. The four drafts named above were never pushed and are gone; the briefs of TLFCS03a, 03b, 03c, 07, 11 and 14 say so and are built from their text. The combined review runs on Opus with a line in `autobuild/FABLE_OWED.md`.
+
 ## Warnings of `validate`
 
 

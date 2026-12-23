@@ -6,7 +6,7 @@ The import can put, look at, read and remove the catalogue's files, in a folder 
 
 ## Read
 
-- **A draft of this step is already in the working tree** (made in `/home/user/tlfc-prep/S11`; its note is `/home/user/tlfc-prep/S11/.tmp/draft-note.md`). Take over only `tools/finder/store.mjs`, `tools/finder/test/store.test.ts` and the lines of `.env.example`: its copies of TLFCS03's files are older than what is in the tree. Check it against this brief, which is newer, complete it, and run everything yourself; nothing in the note counts as proven.
+- The first session made a draft of this step; it was never pushed and is gone with its machine. Where this brief says what "the draft" has, lacks or measured, read it as part of what you build: write everything from this brief.
 
 - packages/server/src/finder/catalogue/format.ts, the five key functions; packages/server/src/adapters/object-store.ts lines 218 to 330 (how the app opens the bucket, checksum, `stat`, errors)
 - tools/backup/s3.mjs and tools/backup/test/fake-s3.ts (an S3 driver of a tool, a recording client, errors without key, host or credential: reuse `cleanText` by import if it fits)

@@ -6,7 +6,7 @@ For a Norwegian business the platform can ask the state's register which form it
 
 ## Read
 
-- **A draft of this step is already in the working tree** (made in `/home/user/tlfc-prep/S14`; its note is `/home/user/tlfc-prep/S14/.tmp/draft-note.md`). Take over only `register.ts`, `register.test.ts`, the line in packages/server/package.json and its entry in pnpm-lock.yaml: its copies of TLFCS03's files are older. Its name search does not follow the rule below yet. Check it against this brief, which is newer, complete it, and run everything yourself; nothing in the note counts as proven.
+- The first session made a draft of this step; it was never pushed and is gone with its machine. Where this brief says what "the draft" has, lacks or measured, read it as part of what you build: write everything from this brief.
 
 - autobuild/SPEC.md Q39.208; packages/egress/src/types.ts; packages/server/src/adapters/egress.ts lines 200 to 250; docs/HOWTO.md "Call an outside system"
 - packages/server/src/finder/catalogue/format.ts, `foldText`; packages/server/test/schedule/calendly-support.ts (a stand-in gate through `setEgressForTests`)

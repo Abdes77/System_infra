@@ -1,7 +1,7 @@
 # Combined review of the isolation and permission changes of track TLFC
 
-Not a step of the plan. The track session starts it once, on **Fable at high**, with an agent that did not see the work, after TLFCS15 is closed and before TLFCS17 is started (COORDINATION section 13, point 1; docs/REQUIREMENTS.md section 12). If the account's Fable
-usage of the week is at 70 % or more, it is done on Opus at high at once, `autobuild/FABLE_OWED.md` gets one line (track, the four steps, their commits), and it is done again on Fable after the reset.
+Not a step of the plan. The track session starts it once, on **Opus at high** (chain D's rule of 23 December 2026: no Fable in this session), with an agent that did not see the work, after TLFCS15 is closed and before TLFCS17 is started (COORDINATION section 13, point 1; docs/REQUIREMENTS.md section 12). `autobuild/FABLE_OWED.md`
+gets one line (track, the four steps, their commits); the chain session arranges the Fable review.
 
 ## Outcome
 

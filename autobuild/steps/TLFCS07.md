@@ -7,7 +7,7 @@ nothing can be written, listed, linked to or deleted there through it. **This ch
 
 ## Read
 
-- **A draft of this step is already in the working tree** (made in `/home/user/tlfc-prep/S07`; its note is `/home/user/tlfc-prep/S07/.tmp/draft-note.md`). It is complete but for the full verify and the decision lines. Check it against this brief, which is newer, complete it, and run everything yourself; nothing in the note counts as proven.
+- The first session made a draft of this step; it was never pushed and is gone with its machine. Where this brief says what "the draft" has, lacks or measured, read it as part of what you build: write everything from this brief.
 
 - packages/server/src/adapters/object-store.ts, whole (its first lines state the rule that is opened here); packages/server/src/adapters/index.ts lines 100 to 125
 - packages/server/test/files/object-store.test.ts and support.ts; packages/server/test/isolation/part-03.test.ts, its first 80 lines (how an isolation case is written)
