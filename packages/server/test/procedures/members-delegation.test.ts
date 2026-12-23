@@ -128,7 +128,7 @@ const LESSER = '0190f300-0000-7000-8000-00000000d501';
 const READER = '0190f300-0000-7000-8000-00000000d502';
 /** Manages members and nothing else: covered by the lesser admin. */
 const SECOND = '0190f300-0000-7000-8000-00000000d503';
-/** Publishes, and covers what `x_lesser` reads; `customize` does not imply `manageMembers`. */
+/** Publishes, and reads what `x_lesser` reads; `customize` does not imply `manageMembers`. */
 const PUBLISHER = '0190f300-0000-7000-8000-00000000d504';
 const extra = [
   role(SECOND, 'x_second', { grants: { manageMembers: true }, rules: {} }),
@@ -414,10 +414,12 @@ describe('what a role write judges is read under the lock', () => {
     await assign(owner, [VIEWER]);
     await assign(lesser, [LESSER]);
     await assign(second(), [SECOND]);
-    await assign(publisher(), [PUBLISHER]);
+    // Taking `manageMembers` from x_lesser needs it (T12D repair): the publisher holds the role too.
+    await assign(publisher(), [PUBLISHER, LESSER]);
     await assign(target(), [READER]);
   });
   afterEach(async () => {
+    await assign(publisher(), [PUBLISHER]);
     const live = await getDraft(ws.db);
     const lesserRole = live?.doc.objects.find((o) => o.id === LESSER)?.body as
       | { grants: { manageMembers: boolean } }
@@ -731,6 +733,141 @@ describe('roles and membership, whoever asked and in whatever order', () => {
     await assign(ws.members.sales, [ADMIN]);
     await assign(ws.mover, [READER]);
   }, 60_000);
+
+  // T12D repair, finding 3: an invitation is worth what whoever made it covers now.
+  describe('an invitation whose inviter no longer covers its roles', () => {
+    const inviter = () => ws.members.sales; // holds admin
+    const inviteAs = async (m: Member, roleIds: string[]) => {
+      const email = `${unique('later')}@example.test`;
+      const made = await call(m, 'members.invite', { email, roleIds });
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+      return { email, id: (made.data as unknown as { id: string }).id };
+    };
+    const open = async () => {
+      const list = await call(owner, 'members.list');
+      return (list.data as unknown as { invitations: { id: string }[] }).invitations.map(
+        (i) => i.id,
+      );
+    };
+    /** The audit rows `invitation.cancel` and the events of the tenant, by invitation. */
+    const cancellations = () =>
+      withConn('admin', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+        const rows = await c.query<{ id: string; actor: string; detail: unknown; events: number }>(
+          `select a.object_id as id, a.actor_user_id::text as actor, a.detail,
+                  (select count(*) from tenant.outbox o where o.tenant_id = a.tenant_id
+                     and o.topic = 'invitation.cancel' and o.payload->>'id' = a.object_id)::int
+                    as events
+             from tenant.audit_log a
+            where a.tenant_id = $1::uuid and a.action = 'invitation.cancel'
+              and a.object_kind = 'invitation'`,
+          [ws.tenantId],
+        );
+        await c.query('rollback');
+        return rows;
+      });
+    const row = (i: { id: string; email: string }, actor: string) => ({
+      id: i.id,
+      actor,
+      detail: { email: i.email, reason: 'exceeds_own_rights' },
+      events: 1,
+    });
+    /** The acceptance is refused as for any invitation that is not open; nobody joined. */
+    const refusedFor = async (i: { id: string; email: string }) => {
+      const guest = await signInAs(i.email, ws.host);
+      const res = await accept(guest, i.id);
+      expect([res.status, await res.json()]).toEqual([
+        400,
+        expect.objectContaining({ code: 'INVITATION_NOT_FOUND' }),
+      ]);
+      expect(await memberIds()).not.toContain(guest.userId);
+      expect(await getUserRoleIds(ws.db, guest.userId)).toEqual([]);
+    };
+    const publishRole = async (id: string, body: Record<string, unknown>) => {
+      const before = await getDraft(ws.db);
+      const view = await applyDraftOps(ws.db, seedActor, {
+        expectedRev: before?.rev ?? 0,
+        ops: [{ op: 'update', id, body } as unknown as DraftOp],
+      });
+      await publish(ws.db, seedActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
+    };
+
+    it('is cancelled with the role the inviter loses; one they still cover stays open', async () => {
+      const wide = await inviteAs(inviter(), [ADMIN]);
+      const narrow = await inviteAs(inviter(), [READER]);
+      const bare = await inviteAs(inviter(), []);
+      const others = await inviteAs(owner, [ADMIN]);
+      const before = await writes();
+      const res = await call(owner, 'members.setRoles', {
+        userId: inviter().userId,
+        roleIds: [LESSER],
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect((await open()).sort()).toEqual([narrow.id, bare.id, others.id].sort());
+      expect(await cancellations()).toEqual([row(wide, owner.userId)]);
+      expect(await writes()).toEqual({ audit: before.audit + 1, events: before.events + 1 });
+      await refusedFor(wide);
+      const guest = await signInAs(narrow.email, ws.host);
+      expect((await accept(guest, narrow.id)).status).toBe(200);
+      expect(await getUserRoleIds(ws.db, guest.userId)).toEqual([READER]);
+    });
+
+    it('stays open when the loss of the role is refused', async () => {
+      const wide = await inviteAs(owner, [ADMIN]);
+      await assign(inviter(), [LESSER]);
+      const refused = await call(inviter(), 'members.setRoles', {
+        userId: owner.userId,
+        roleIds: [],
+      });
+      expect([refused.status, issuesOf(refused)]).toEqual([422, exceeds(ADMIN)]);
+      // The library refuses to remove the workspace's owner: the roles come back, nothing is lost.
+      await assign(inviter(), [ADMIN]);
+      expect((await call(inviter(), 'members.remove', { userId: owner.userId })).status).toBe(422);
+      expect(await open()).toEqual([wide.id]);
+      expect(await cancellations()).toEqual([]);
+    });
+
+    it('is cancelled when the inviter is removed, and gives nothing before it is', async () => {
+      const wide = await inviteAs(inviter(), [ADMIN]);
+      const bare = await inviteAs(inviter(), []);
+      const early = await inviteAs(inviter(), [READER]);
+      // Between the end of the membership and the last steps of the removal.
+      gate.afterRemoval = () => refusedFor(early);
+      const res = await call(owner, 'members.remove', { userId: inviter().userId });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(gate.afterRemoval).toBeNull();
+      expect(await open()).toEqual([bare.id]);
+      expect((await cancellations()).map((c) => c.id).sort()).toEqual([wide.id, early.id].sort());
+      await refusedFor(wide);
+    });
+
+    it('gives nothing once a publish made its role wider than the inviter, and is cancelled', async () => {
+      await assign(inviter(), [LESSER]);
+      const made = await inviteAs(inviter(), [READER]);
+      const body = {
+        name: { en: 'x_reader' },
+        grants: { customize: true },
+        rules: { [DEAL]: { read: { allow: true } } },
+      };
+      await publishRole(READER, body);
+      expect(await open()).toEqual([made.id]);
+      const guest = await signInAs(made.email, ws.host);
+      await refusedFor(made);
+      expect(await open()).toEqual([]);
+      expect(await cancellations()).toEqual([row(made, guest.userId)]);
+    });
+
+    it('lost while the invitation is being accepted: the new member gets none of its roles', async () => {
+      const made = await inviteAs(inviter(), [ADMIN]);
+      const guest = await signInAs(made.email, ws.host);
+      gate.afterJoining = () => assign(inviter(), [LESSER]);
+      expect((await accept(guest, made.id)).status).toBe(200);
+      expect(gate.afterJoining).toBeNull();
+      expect(await memberIds()).toContain(guest.userId);
+      expect(await getUserRoleIds(ws.db, guest.userId)).toEqual([]);
+    });
+  });
 
   it('somebody invited again before the removal ended keeps the roles of the new invitation', async () => {
     const target = ws.mover;

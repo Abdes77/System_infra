@@ -1,7 +1,7 @@
 // One way to change tenant data (docs/contracts/tenancy.md §5.1): `commitChange` is the only
 // export of @erp/db that leads to a writable tenant transaction for a caller's code; beside it the
 // outbox-only transactions (`markEventDone`, `settleEvents`, `failEvent`) run fixed statements,
-// and `writeEvent`, `writePointer` and `recordEventDone` only add statements to a transaction
+// and `writeEvent`, `writeAuditEntry`, `writePointer` and `recordEventDone` only add statements to a transaction
 // the caller already holds. The test lists what the package exports and scans its source, so a
 // new export or a second place that opens a transaction fails.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -120,12 +120,16 @@ const ENTRY_FUNCTIONS = [
   'tenantWorkSettingsOf',
   // T11AS03: one fixed update of one outbox row of the given transaction's tenant, v2 then old.
   'updateOutboxRow',
+  // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
+  // for a change recorded with that one or not at all; opens nothing.
+  'writeAuditEntry',
   'writeEvent',
   'writePointer',
 ];
 const WRITE_NAMES = /transaction|write|begin|pool|sql|connect|conn|tenantDbFor/i;
-// The two exports whose name says "write": they take the transaction of commitChange and open none.
-const WRITES_INTO_TX = ['writeEvent', 'writePointer'];
+// The exports whose name says "write": they take the transaction of commitChange and open none.
+// `writeAuditEntry` (T12D repair) joined the first two.
+const WRITES_INTO_TX = ['writeAuditEntry', 'writeEvent', 'writePointer'];
 // The two whose name says "transaction" (T02AS11): the setter of the deadline of the process's
 // later transactions, which opens none, and the error of a transaction past it.
 const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
@@ -194,6 +198,30 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       }
       expect(sent[1]?.params.slice(1, 3)).toEqual([id, 'x.y']);
       expect(sent[2]?.params.slice(1, 3)).toEqual([outboxId, 'x.y']);
+    }
+  });
+
+  it('writeAuditEntry only adds one fixed insert, for the tenant of the given transaction, to it', async () => {
+    const tenantId = '00000000-0000-4000-8000-000000000002';
+    const actor = { userId: null, staffId: null, requestId: 'r' };
+    for (const flag of ['legacy', 'v2'] as const) {
+      testing.useTestLogFlag(flag);
+      const sent: { text: string; params: readonly unknown[] }[] = [];
+      const tx = {
+        tenantId,
+        query: async (text: string, params: readonly unknown[] = []) => {
+          sent.push({ text, params });
+          return [];
+        },
+      };
+      const object = { kind: 'x', id: '1' };
+      await entry.writeAuditEntry(tx, { actor, action: 'x.y', object, detail: { a: 1 } });
+      expect(sent).toHaveLength(1);
+      const table = flag === 'v2' ? 'tenant.audit_log_v2' : 'tenant.audit_log';
+      expect(sent[0]?.text.startsWith(`insert into ${table}\n`)).toBe(true);
+      expect(sent[0]?.text).not.toMatch(/returning|begin|commit|;/i);
+      expect(sent[0]?.params[0]).toBe(tenantId);
+      expect(sent[0]?.params.slice(2)).toEqual([null, null, 'x.y', 'x', '1', '{"a":1}', 'r']);
     }
   });
 

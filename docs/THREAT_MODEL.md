@@ -642,8 +642,8 @@ the data out; an admin who asks about others to learn what is hidden from them.
 
 | Row | Threat | Control | Proof |
 | --- | --- | --- | --- |
-| TD-1 (T12D) | a lesser admin gives somebody, or themselves, a role wider than their own, or strips a greater admin with `members.setRoles`, `members.remove` or a second invitation | every role added **and** every role removed must be covered by the roles the acting member holds in the published configuration (`covers`), else `exceeds_own_rights` and nothing is written; an invitation is checked when it is made; no preview header and no draft takes part; a support session is judged as its member. A member's address and an address with an open invitation cannot be invited again | `packages/server/test/procedures/members-delegation.test.ts`, `packages/server/test/permissions/harden-t12d.test.ts` ("a lesser admin against a greater one") |
-| TD-2 (T12D) | a role is made wider by a publish or a rollback: by its body, a patch over a template role, a restore, a tag or a tag rule removed, a named action added, or `export` left out | under the store's lock every role whose body, expanded with the schema it goes live with, is new or changed must be covered by the publisher (`exceeds_own_rights` at `objects.<id>`), whatever order the draft was made in. One exception: on a record type the same publish creates, that no version ever held and nobody else wrote a record of, `config.edit.data` counts as the four actions | `packages/server/test/procedures/publish-delegation.cases.ts` (both storages), `packages/config/test/publish-delegation.test.ts`, `harden-t12d.test.ts` ("a publish cannot widen a role") |
+| TD-1 (T12D) | a lesser admin gives somebody, or themselves, a role wider than their own, or strips a greater admin with `members.setRoles`, `members.remove` or a second invitation | every role added **and** every role removed must be covered by the roles the acting member holds in the published configuration (`covers`), else `exceeds_own_rights` and nothing is written; an invitation is checked when it is made and again, under the lock, when it is accepted, and is cancelled when its inviter loses what it names (T12D repair); no preview header and no draft takes part; a support session is judged as its member. A member's address and an address with an open invitation cannot be invited again | `packages/server/test/procedures/members-delegation.test.ts`, `packages/server/test/permissions/harden-t12d.test.ts` ("a lesser admin against a greater one") |
+| TD-2 (T12D) | a role is made wider by a publish or a rollback: by its body, a patch over a template role, a restore, a tag or a tag rule removed, a named action added, or `export` left out | under the store's lock every role whose body, expanded with the schema it goes live with, is new or changed must be covered by the publisher (`exceeds_own_rights` at `objects.<id>`), whatever order the draft was made in; so must what a changed or removed role gave before, so nobody strips a greater role by publishing (T12D repair). One exception: on a record type the same publish creates, that no version ever held and nobody else wrote a record of, `config.edit.data` counts as the four actions | `packages/server/test/procedures/publish-delegation.cases.ts` (both storages), `packages/config/test/publish-delegation.test.ts`, `harden-t12d.test.ts` ("a publish cannot widen a role") |
 | TD-3 (T12D) | `covers` takes two different rules for the same | conditions are compared as written, never by meaning: a narrower condition in other words is refused, which is the safe side; variables are compared by name, before they are expanded; links must be the same list; a malformed rule of the actor gives nothing | `packages/permissions/test/matrix/delegation.test.ts` (K2), `packages/permissions/test/harden-t12d.test.ts` (generated roles: a covered role gives its giver no record, action or field they lack) |
 | TD-4 (T12D) | a workspace is left without anybody who manages members: two admins demote each other, or a role loses `manageMembers` in a publish while its last other holder is demoted | `last_admin` on assignment, on removal and on publish, decided under one lock per tenant (`lockRoleAssignments`). The roles of the target and of the actor and the published version are read under it; a role write whose configuration was replaced meanwhile starts again (repaired at T12DS09: before, `members.*` read them before the lock) | `members-delegation.test.ts` ("what a role write judges is read under the lock", "concurrent role writes") |
 | TD-5 (T12D) | a tagged field is shown because the tag rule was not applied, or a computed field gives its inputs away | tag rules become ordinary `fields` entries before the policy is built, with the schema of the same stack, the stricter winning; a computed field carries the tags of everything its formula reads, and every tag when the formula cannot be planned. A role that still carries tag rules, or a malformed map, allows nothing and is covered by nobody | `packages/permissions/test/matrix/tags.test.ts` (K2), `packages/config/test/tag-rules.test.ts`, `packages/permissions/test/harden-t12d.test.ts` |
@@ -658,10 +658,14 @@ What it protects and what it does not:
   the screen or with their own client; `export` stops the product's files, not a determined reader.
 - The delegation rule judges roles, not members: staff publishes and upgrades are no tenant
   principals and are not checked, and a role a publisher covers reaches everybody who holds it.
-- It judges what a role says, not the fields its conditions read: a member with `config.edit.data` and
-  `config.publish` whose own read rule compares a computed field may change that field's formula, and then
-  reads the records whose value is computed anew (tried in the T12DS09 review). Whoever may edit data
-  and publish should be trusted with the fields that conditions name.
+- What a role allows also depends on the fields its conditions read. A member with `config.edit.data` and
+  `config.publish` could make any such field, a plain one included, a computed one whose formula fits
+  their own rule, or change what its formula reads, and read every record. Closed by the T12D repair: a role
+  is refused (`exceeds_own_rights`) when a publish or rollback changes the formula or numbering of a field in
+  one of its conditions, or anything the formula reads at any depth, unless the publisher holds that action on the
+  type without a condition (`changedFieldValues`, `coversChangedConditions`; for a link rule also
+  the read conditions of the linked type). What stays: who may *write* a plain field that a condition names
+  moves records in and out of that condition record by record, so such a field should be `readonly` for them.
 - Someone removed from the workspace never keeps roles, also when another admin gives them some at the same
   moment. Members and roles are in two databases, so the rule is kept by the lock of role assignments
   (`packages/server/src/auth/left-roles.ts`, T12D role writes review): under it `members.setRoles` writes only
@@ -693,6 +697,11 @@ What it protects and what it does not:
   Nothing is live before `builder.publish`, whose delegation check counts a removed tag as a change of the role.
 - "As written" means that two members with the same rule on `user.colleagues` may hand it to each
   other, although it stands for other records for each of them.
+- An invitation lost in the moment between the two looks of its acceptance leaves a member without roles,
+  whom an admin gives roles or removes. Between "roles taken" and the end of a removal an open invitation of the
+  person being removed is open but refused when accepted. Members, invitations and roles are in two databases: when
+  a role write fails after it cancelled an invitation, the invitation is opened again; if the process dies just
+  then it stays cancelled without an audit row, which is the safe side.
 - An open invitation is nobody's right yet, so any member with `manageMembers` may revoke one, also
   one that carries a greater role.
 - `access.explain` tells an admin how many ids a member's variable stands for, how many roles hide

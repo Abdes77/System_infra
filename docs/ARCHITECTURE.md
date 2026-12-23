@@ -1899,8 +1899,8 @@ Since this track there are also named actions, and a fourth file,
   `store.allows(typeId, action, recordId?)` and the `action` of the store's `list` answer them with the
   same conditions and branches as the four actions; a named action always needs `read` too.
 - **Where `export` is checked.** `records.exportCsv`; `print.render`, `print.outputDownload`,
-  `print.outputAttach` and the render job; report files (`packages/server/src/reports/export.ts`).
-  `print.render`, its job and report files ask a store built with `exportAccess` under `actionPolicy`
+  `print.outputAttach` and the render job; `renderEmailTemplate`; report files (`packages/server/src/reports/export.ts`).
+  `print.render`, its job, `renderEmailTemplate` and report files ask a store built with `exportAccess` under `actionPolicy`
   (§2.13); the CSV lists with `action: 'export'`; the other two ask `store.allows`.
   `print.preview` is a read. The browser PDF reads `access.export` of `config.resolved` and prints no
   record where it is refused or opaque; the server cannot tell it from a read.
@@ -1911,9 +1911,13 @@ Since this track there are also named actions, and a fourth file,
   `.fields.<id>`, `.actions.<key>` or `tagRules`).
 - **Where it is checked.** `members.invite`, `members.setRoles` and `members.remove`: every role added
   and every role removed, against the published roles (`exceeds_own_rights` at `roleIds.<id>`; a
-  removed role that is no longer live is free; a support session is judged as its member). Publish and
-  rollback: every new or changed role (`roleDelegationIssues`,
-  `packages/config/src/delegation-check.ts`, at `objects.<id>`), not for the staff API. On a record
+  removed role that is no longer live is free; a support session is judged as its member). An invitation
+  is judged again when it is accepted (`packages/server/src/delegation.ts`, `auth/instance.ts`) and
+  cancelled when its inviter no longer covers its roles (audit row `invitation.cancel` with `reason`
+  `exceeds_own_rights`). Publish and rollback: what every new, changed or removed role gives after and gave
+  before (`roleDelegationIssues`, `packages/config/src/delegation-check.ts`, at `objects.<id>`), and every
+  role with a condition over a field whose formula, or what it reads, the write changes
+  (`changedFieldValues`), not for the staff API. On a record
   type that the same publish creates, that no version ever held and nobody else wrote a record of
   (`neverHeld`, `typesWrittenByOthers`), `config.edit.data` counts as the four actions.
 - **`last_admin`.** Nobody may leave a workspace without a member who holds `manageMembers`: decided on

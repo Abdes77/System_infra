@@ -16,7 +16,7 @@ import {
   publish,
 } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { createRecordStore, type RecordTypeDef } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -24,6 +24,7 @@ import { storageOf, toRows } from '../../../config/src/server/convert.ts';
 import { publishCheck } from '../../src/procedures/builder.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import {
   answer,
   COMPANY,
@@ -84,6 +85,7 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
     const t = () => tenant;
     beforeAll(async () => {
       const ws = await crmWorkspace('standard', extra);
+      await overrideFeatures(ws.tenantId, { 'records.formulas': true });
       if (storage === 'storage 2') {
         await toRows(ws.db);
         expect(await storageOf(ws.db)).toBe(2);
@@ -360,6 +362,59 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
         () => call(t().builder, 'builder.rollback', { toVersion: withWide }),
         [issue(wide)],
       );
+    });
+
+    // T12D repair, finding 2.
+    it('a lesser builder can neither strip nor remove a role wider than their own', async () => {
+      const live = await adminBody();
+      await apply(t().builder, [
+        { op: 'update', id: ROLE_IDS.admin, body: { ...live, grants: {}, rules: {} } },
+      ]);
+      await refused(
+        () => publishAs(t().builder),
+        [issue(ROLE_IDS.admin), issue(ROLE_IDS.admin, 'last_admin')],
+      );
+      await discard();
+      await apply(t().builder, [{ op: 'remove', id: MANAGER }]);
+      await refused(() => publishAs(t().builder), [issue(MANAGER)]);
+      await discard();
+      // A role they cover may be narrowed and removed.
+      const own = newId();
+      const reads = {
+        rules: { [DEAL]: { read: { allow: true } } },
+        tagRules: { secret: 'hidden' },
+      };
+      await apply(t().builder, [addRole(own, 'x_covered', reads)]);
+      await published(() => publishAs(t().builder));
+      await apply(t().builder, [{ op: 'remove', id: own }]);
+      await published(() => publishAs(t().builder));
+    });
+
+    // T12D repair, finding 1: the rule reads the same, the field it compares is made to fit it.
+    it('a formula cannot open the records a condition of their own role holds back', async () => {
+      const [region, regional] = [newId(), newId()];
+      const regionBody = { typeId: COMPANY, name: en('Region'), order: 91, type: 'text' };
+      const north = {
+        v: 1,
+        root: { op: 'eq', left: { field: region }, right: { value: 'north' } },
+      };
+      const member = t().ws.members.sales;
+      const heldBefore = await getUserRoleIds(t().ws.db, member.userId);
+      await apply(t().owner, [
+        { op: 'add', object: { id: region, kind: 'field', key: 'x_region', body: regionBody } },
+        addRole(regional, 'x_regional', {
+          grants: { 'config.edit.data': true, 'config.publish': true },
+          rules: { [COMPANY]: { read: { allow: true, when: north } } },
+        }),
+      ]);
+      await published(() => publishAs(t().owner));
+      await setUserRoles(t().ws.db, seedActor, member.userId, [regional]);
+      const computed = { ...regionBody, computed: { formula: '"north"' } };
+      await apply(member, [{ op: 'update', id: region, body: computed }]);
+      await refused(() => publishAs(member), [issue(regional)]);
+      // The owner reads every company: the same draft is theirs to publish.
+      await published(() => publishAs(t().owner));
+      await setUserRoles(t().ws.db, seedActor, member.userId, heldBefore);
     });
 
     it('a support session is checked as the member it entered', async () => {

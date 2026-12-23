@@ -35,7 +35,7 @@ Use this when a background job or a part of the server needs a PDF or an e-mail 
    A file is an export: a record whose type the person may read but not export (`exportAccess`, `docs/contracts/permissions.md` §3.11) is not in it.
 2. It throws `PrintRenderError` (`print_member_missing`, `print_template_missing`, `print_record_missing`) and `PdfRendererError` (`renderer_missing`, `renderer_refused`, `renderer_failed`, `renderer_timeout`). Let `renderer_failed` and `renderer_timeout` reach the queue so it tries again.
 3. Pass `strict: true` for a document that must be whole (an invoice): a field the person may not see (`print_hidden_field`) or an image that could not be inlined (`print_image_missing`) throws `PrintStrictError` with the field ids instead of printing blank.
-4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient.
+4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient under the same `export` rules as a file.
 5. To keep the file for a person, call `createOutput` inside your change and queue the job `print.render` with the output id (see `procedures/print.ts` for how `print.render` does it); the job writes the file, the audit row and the event, and the person finds it under `print.outputList`. Do not write to `tenant.print_outputs` any other way.
 
 ## How to build a report page

@@ -98,6 +98,12 @@ export interface SetUserRolesOptions {
   decide?: (change: RoleChange) => Promise<RoleDecision>;
   /** The tenant's current members, read just before the write; others never count. */
   memberIds?: readonly string[];
+  /**
+   * Called once after the assignments are written, in the same transaction and still under the
+   * lock, never for a refused change: what must follow from the change with it or not at all. What
+   * it throws undoes the change.
+   */
+  alongside?: (tx: TenantWriteTx, change: { before: string[]; after: string[] }) => Promise<void>;
 }
 
 /** permissions.md §7.3. */
@@ -159,6 +165,7 @@ export async function setUserRoles(
           [tx.tenantId, userId, after],
         );
       }
+      await options.alongside?.(tx, { before, after });
       return { before, after };
     },
     audit: (r) => ({ before: r.before, after: r.after }),

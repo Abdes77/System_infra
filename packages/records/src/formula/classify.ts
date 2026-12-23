@@ -385,3 +385,71 @@ function computeTags(
   }
   return out;
 }
+
+/** A field as far as its values depend on the configuration, and what its formula reads. */
+interface FieldValueOf {
+  text: string;
+  reads: Reads;
+}
+
+const NOTHING_READ: Reads = { fields: new Set(), types: new Set(), opaque: false };
+
+function fieldValuesOf(schema: SchemaView): Map<string, FieldValueOf> {
+  const hasComputed = schema.types.some((t) => t.fields.some((f) => f.computed !== undefined));
+  const plans = hasComputed ? plansOf(schema) : undefined;
+  const targetOf = new Map<string, string | undefined>();
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      if (!targetOf.has(field.id)) targetOf.set(field.id, field.targetTypeId);
+    }
+  }
+  const out = new Map<string, FieldValueOf>();
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      if (out.has(field.id)) continue;
+      const { computed, autoNumber, targetTypeId } = field;
+      // The formula as checked names fields by id: another field under the same key shows there.
+      const plan = computed ? plans?.types.get(type.id)?.computed.get(field.id)?.plan : undefined;
+      out.set(field.id, {
+        text: JSON.stringify([
+          type.id,
+          field.type,
+          computed?.formula ?? null,
+          plan?.ast ?? null,
+          autoNumber ?? null,
+          targetTypeId ?? null,
+        ]),
+        reads: plan === undefined ? NOTHING_READ : readsOf(plan, targetOf),
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * The fields whose value on a record may differ between two schemas although nobody writes the
+ * record (design part 12, 2.13): the field is in one of them only, its formula differs (or the
+ * fields it names do, also by another field taking a key), the store numbers it in another way, its
+ * link leads to another type, or, at any depth, that is so of a field its formula reads. A
+ * formula that does not plan on either side counts by its text; one that reads what this walk
+ * does not know counts as changed once anything has. Pure; safe for the browser (cached plans).
+ */
+export function changedFieldValues(before: SchemaView, after: SchemaView): Set<string> {
+  const was = fieldValuesOf(before);
+  const now = fieldValuesOf(after);
+  const changed = new Set<string>();
+  for (const id of new Set([...was.keys(), ...now.keys()])) {
+    if (was.get(id)?.text !== now.get(id)?.text) changed.add(id);
+  }
+  let grew = changed.size > 0;
+  while (grew) {
+    grew = false;
+    for (const [id, { reads }] of now) {
+      if (changed.has(id)) continue;
+      if (!reads.opaque && ![...reads.fields].some((read) => changed.has(read))) continue;
+      changed.add(id);
+      grew = true;
+    }
+  }
+  return changed;
+}

@@ -2,13 +2,21 @@
 // §7.14, §7.15): a publisher cannot make live a role wider than their own rights, through any
 // order of draft operations or any change of a field's tags. Pure and browser-safe, so the role
 // editor can show the same issues the server refuses with.
-import { covers, grantsOf, type RoleDef, type TypeRule } from '@erp/permissions';
-import type { SchemaView } from '@erp/records/model';
+import {
+  type ChangedConditions,
+  conditionNames,
+  covers,
+  coversChangedConditions,
+  grantsOf,
+  type RoleDef,
+  type TypeRule,
+} from '@erp/permissions';
+import { changedFieldValues, type SchemaView } from '@erp/records/model';
 import type { EffectiveConfig } from './contract.ts';
 import { effectiveConfig, rolesOf, toSchemaView } from './format/stack.ts';
 import { expandedRoleDef, type RoleSource, roleDefChanged } from './role-compare.ts';
 
-/** A role of the write that the publisher does not cover, named at `objects.<role id>`. */
+/** A role of the write, before or after it, that the publisher does not cover, at `objects.<role id>`. */
 export interface RoleDelegationIssue {
   path: string;
   code: 'exceeds_own_rights';
@@ -21,7 +29,8 @@ export interface RoleDelegationInput {
   after: RoleSource;
   /**
    * The ids of the roles the publisher holds in `tenant.user_roles`. `null`: no tenant principal
-   * stands behind the write (neither a user nor staff), so every changed role is refused.
+   * stands behind the write (neither a user nor staff), so every changed role is refused, one
+   * removed or with a condition over a changed field included.
    */
   heldRoleIds: readonly string[] | null;
   /**
@@ -86,14 +95,60 @@ function withNewTypes(
   };
 }
 
+/** A rule of a live role that a change of another object can alter: one with a condition or links. */
+const hasCondition = (rule: unknown): boolean =>
+  typeof rule === 'object' && rule !== null && ('when' in rule || 'via' in rule);
+
 /**
- * Design part 12, 2.13 on publish and rollback. A live role of `after` is **changed** when it is
- * new or `roleDefChanged` (each side expanded with its own schema) says so; a role live only in
- * `before` (removed) is not checked here. Each changed role, its `after` body expanded with
- * `after`'s schema, must be covered (`covers`) by the roles of `heldRoleIds` live in `before`,
- * their `before` bodies expanded with a schema in which each field's tags are the union of its
- * `before` and `after` tags: neither removing a tag nor adding one opens a field to the publisher
- * that their own published tag rule hid. One issue per uncovered role, sorted by path.
+ * What the write changes beneath the conditions of the roles live in `after`: the fields whose
+ * value it may change (`changedFieldValues`), and the links to a type of which some role reads
+ * the records by a condition on such a field. A link rule follows the read rules of every role of
+ * its reader, one step far (design 2.9). `null`: nothing any condition depends on.
+ */
+function changedConditions(
+  after: EffectiveConfig,
+  schemas: { before: () => SchemaView; after: () => SchemaView },
+): ChangedConditions | null {
+  const rules = after.objects.flatMap((o) =>
+    o.kind === 'role' ? Object.entries(o.body.rules) : [],
+  );
+  const conditioned = rules.some(([, rule]) =>
+    [...Object.values(rule), ...Object.values(rule.actions ?? {})].some(hasCondition),
+  );
+  // Most writes: no role has a condition, and neither schema is built for this.
+  if (!conditioned) return null;
+  const fields = changedFieldValues(schemas.before(), schemas.after());
+  if (fields.size === 0) return null;
+  const types = new Set(
+    rules.flatMap(([typeId, rule]) => (conditionNames(rule.read, fields) ? [typeId] : [])),
+  );
+  const links = new Set<string>();
+  for (const type of schemas.after().types) {
+    for (const f of type.fields) {
+      if (f.targetTypeId === undefined) continue;
+      if (types.has(f.targetTypeId) || fields.has(f.id)) links.add(f.id);
+    }
+  }
+  return { fields, links };
+}
+
+/**
+ * Design part 12, 2.13 on publish and rollback. A role is **changed** when it is new, removed or
+ * `roleDefChanged` (each side expanded with its own schema) says so. Refused is:
+ *
+ * - a changed role live in `after` whose `after` body, expanded with `after`'s schema, is not
+ *   covered (`covers`) by the roles of `heldRoleIds` live in `before`, their `before` bodies
+ *   expanded with a schema in which each field's tags are the union of its `before` and `after`
+ *   tags: neither removing a tag nor adding one opens a field to the publisher that their own
+ *   published tag rule hid;
+ * - a changed role live in `before` whose `before` body the same roles do not cover, all of it as
+ *   published (`before`'s schema): a lesser publisher can neither strip nor remove a greater role;
+ * - a role live in `after`, changed or not, with an action whose condition depends on a field whose
+ *   value the write changes (another formula, or other inputs of it), unless the publisher holds
+ *   that action on the type without a condition (`coversChangedConditions`): the body reads the
+ *   same and allows other records. Holding the role itself does not count here.
+ *
+ * One issue per refused role, sorted by path.
  *
  * A record type the write itself creates (`newTypeIds`) holds no record of anyone else, and without
  * an exception nobody could publish a role on it, their own included: a held role that grants
@@ -115,32 +170,51 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
   };
   const schemas = { before: schemaBefore, after: schemaAfter };
 
-  const liveAfter = [
-    ...new Set(after.objects.filter((o) => o.kind === 'role').map((o) => o.id)),
+  const live = [
+    ...new Set(
+      [...before.objects, ...after.objects].filter((o) => o.kind === 'role').map((o) => o.id),
+    ),
   ].sort(byCodeUnit);
-  const changed = liveAfter.filter((id) => roleDefChanged(before, after, id, schemas));
-  if (changed.length === 0) return [];
+  const changed = new Set(live.filter((id) => roleDefChanged(before, after, id, schemas)));
+  const beneath = changedConditions(after, schemas);
+  if (changed.size === 0 && beneath === null) return [];
 
-  let actorRoles: RoleDef[] | null = null;
-  if (input.heldRoleIds !== null) {
+  const { heldRoleIds } = input;
+  let refused: (id: string) => boolean;
+  if (heldRoleIds === null) {
+    refused = (id) => {
+      const target = expandedRoleDef(after, id, schemaAfter);
+      return (
+        changed.has(id) ||
+        (beneath !== null &&
+          target !== undefined &&
+          !coversChangedConditions([], target, beneath).ok)
+      );
+    };
+  } else {
     let union: SchemaView | undefined;
     const added = new Set(addedTypeIds(before, after));
     const created = (input.newTypeIds ?? []).filter((id) => added.has(id));
-    actorRoles = rolesOf(
-      withNewTypes(before, input.heldRoleIds, created),
-      input.heldRoleIds,
-      () => {
-        union ??= unionSchema(schemaBefore(), schemaAfter());
-        return union;
-      },
-    );
-  }
-  const held = actorRoles;
-  return changed
-    .filter((id) => {
-      if (held === null) return true;
+    const held: RoleDef[] = rolesOf(withNewTypes(before, heldRoleIds, created), heldRoleIds, () => {
+      union ??= unionSchema(schemaBefore(), schemaAfter());
+      return union;
+    });
+    const heldBefore: RoleDef[] = rolesOf(before, heldRoleIds, schemaBefore);
+    refused = (id) => {
       const target = expandedRoleDef(after, id, schemaAfter);
-      return target === undefined || !covers(held, target).ok;
-    })
+      if (changed.has(id)) {
+        const prior = expandedRoleDef(before, id, schemaBefore);
+        if (prior !== undefined && !covers(heldBefore, prior).ok) return true;
+        if (target !== undefined && !covers(held, target).ok) return true;
+      }
+      return (
+        beneath !== null &&
+        target !== undefined &&
+        !coversChangedConditions(held, target, beneath).ok
+      );
+    };
+  }
+  return live
+    .filter(refused)
     .map((id) => ({ path: `objects.${id}`, code: 'exceeds_own_rights' as const }));
 }

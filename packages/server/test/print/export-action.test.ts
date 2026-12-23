@@ -17,7 +17,12 @@ import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
-import { PrintRenderError, readOutput, renderDocumentPdf } from '../../src/print/index.ts';
+import {
+  PrintRenderError,
+  readOutput,
+  renderDocumentPdf,
+  renderEmailTemplate,
+} from '../../src/print/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { COMPANY, DEAL, type Member, NAME, objectOf, STAGE } from '../procedures/support.ts';
 import {
@@ -65,6 +70,18 @@ const sheet = printBlock(
       printBlock('print.field', { fieldId: COMPANY_NAME, via: [DEAL_COMPANY] }),
     ],
     footer: [],
+  },
+);
+
+const MAIL = newId();
+const mail = printBlock(
+  'email.document',
+  { typeId: DEAL, subject: { en: 'Deal {= name }' } },
+  {
+    body: [
+      printBlock('print.field', { fieldId: NAME }),
+      printBlock('print.field', { fieldId: COMPANY_NAME, via: [DEAL_COMPANY] }),
+    ],
   },
 );
 
@@ -134,6 +151,7 @@ beforeAll(async () => {
       {},
     ),
     pageWithRoot(SHEET, 'x_export_sheet', sheet, 'Export sheet'),
+    pageWithRoot(MAIL, 'x_export_mail', mail, 'Export mail'),
   ]);
   const m = members();
   await setUserRoles(ws.db, seedActor, m.noDeal.userId, [NO_DEAL_EXPORT]);
@@ -201,6 +219,29 @@ describe('server PDFs need export', () => {
     const full = await pdfAs(plain);
     expect(full.html).toContain(DEAL_NAME);
     expect(full.html).toContain(COMPANY_TEXT);
+  });
+
+  // T12D repair, finding 6: an e-mail leaves the product as a PDF does.
+  it('builds an e-mail from what its person may export, not from what they read', async () => {
+    const { noDeal, noCompany, plain } = members();
+    const mailAs = (m: Member) =>
+      renderEmailTemplate(ws.db, {
+        tenantId: ws.tenantId,
+        userId: m.userId,
+        pageId: MAIL,
+        recordId: deal.id,
+      });
+    await expect(mailAs(noDeal)).rejects.toMatchObject({
+      constructor: PrintRenderError,
+      code: 'print_record_missing',
+    });
+    const without = await mailAs(noCompany);
+    expect(without.subject).toBe(`Deal ${DEAL_NAME}`);
+    for (const body of [without.html, without.text]) {
+      expect(body).toContain(DEAL_NAME);
+      expect(body).not.toContain(COMPANY_TEXT);
+    }
+    expect((await mailAs(plain)).text).toContain(COMPANY_TEXT);
   });
 
   it('refuses outputDownload with FORBIDDEN once the record is no longer exportable', async () => {

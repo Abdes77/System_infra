@@ -61,6 +61,7 @@ export {
  * null for an instance of every hostname (the shared one among them).
  */
 export const authWorkspaceOf = workspaceOf;
+export { cancelInvitation, writeInvitationCancelled } from './changes.ts';
 export { clearLeftRoles, NoMember } from './left-roles.ts';
 export {
   countSeats,
@@ -75,6 +76,8 @@ export {
   MemberError,
   type MemberRefusal,
   type MemberRow,
+  moveInvitation,
+  openInvitationsBy,
   removeMember,
   revokeInvitation,
   tenantMember,

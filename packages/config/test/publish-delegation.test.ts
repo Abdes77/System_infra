@@ -310,11 +310,41 @@ describe('roleDelegationIssues', () => {
     expect(issuesOf(own({ rules: { [T1]: READ }, tagRules: { secret: 'hidden' } }))).toEqual([]);
   });
 
-  it('refuses every changed role without a principal; a removed role is not checked', () => {
+  it('refuses every changed or removed role without a principal', () => {
     expect(issuesOf(withObjects(role(R, 'x_r', R_NARROW)), BEFORE, null)).toEqual(refused(R));
     expect(issuesOf(BEFORE, BEFORE, null)).toEqual([]);
-    const withR = withObjects(role(R, 'x_r', R_WIDE_TYPE));
-    expect(issuesOf(BEFORE, withR)).toEqual([]);
+    expect(issuesOf(BEFORE, withObjects(role(R, 'x_r', R_NARROW)), null)).toEqual(refused(R));
+  });
+
+  // T12D repair, finding 2: what a role gave before counts as well as what it gives after.
+  it('refuses stripping or removing a role wider than the publisher, accepts a covered one', () => {
+    const wide = withObjects(role(R, 'x_r', R_WIDE_TYPE));
+    const narrow = withObjects(role(R, 'x_r', R_NARROW));
+    const empty = withObjects(role(R, 'x_r', { rules: {} }));
+    expect(issuesOf(BEFORE, wide)).toEqual(refused(R));
+    expect(issuesOf(narrow, wide)).toEqual(refused(R));
+    expect(issuesOf(empty, wide)).toEqual(refused(R));
+    const manager = withObjects(role(R, 'x_r', { grants: { manageMembers: true }, rules: {} }));
+    expect(issuesOf(empty, manager)).toEqual(refused(R));
+    expect(issuesOf(BEFORE, narrow)).toEqual([]);
+    expect(issuesOf(empty, narrow)).toEqual([]);
+    // Whoever holds the role covers it.
+    expect(issuesOf(BEFORE, wide, [P, R])).toEqual([]);
+    expect(issuesOf(empty, wide, [P, R])).toEqual([]);
+  });
+
+  it('a tag that hides a field from a role wider than the publisher strips it', () => {
+    const wide = { rules: { [T1]: READ, [T2]: READ }, tagRules: { pii: 'hidden' } };
+    const at = (tags?: string[]) =>
+      stackOf(
+        docOf([
+          ...(PUBLISHED.objects as { id: string }[]).filter((o) => o.id !== T2_NAME),
+          field(T2_NAME, T2, 'x_two_name', 1, tags ? { tags } : {}),
+          role(R, 'x_r', wide),
+        ]),
+      );
+    expect(issuesOf(at(['pii']), at())).toEqual(refused(R));
+    expect(issuesOf(at(['pii']), at(), [P, R])).toEqual([]);
   });
 
   it('judges a role the publisher does not hold, or holds gone, as uncovered', () => {
@@ -507,6 +537,134 @@ describe('roleDelegationIssues', () => {
   });
 });
 
+// ---------- a condition over a field whose value the write changes (T12D repair, finding 1) ----------
+
+describe('a role whose condition names a field with another formula', () => {
+  const REGION = id(31);
+  const AREA = id(32);
+  const INPUT = id(33);
+  const LINK = id(34);
+  const REGION_2 = id(35);
+  const north = (fieldId: string) => ({
+    v: 1,
+    root: { op: 'eq', left: { field: fieldId }, right: { value: 'north' } },
+  });
+  const when = (fieldId: string) => ({ allow: true, when: north(fieldId) });
+  /** T1 with `region` and `input` plain, `area` computed from `input`; T2 with a link to T1. */
+  const world = (body: Record<string, unknown>, over: Record<string, unknown[]> = {}) => {
+    const objects: { id: string }[] = [
+      type(T1, 'x_one'),
+      type(T2, 'x_two'),
+      field(REGION, T1, 'x_region', 1),
+      field(INPUT, T1, 'x_input', 2),
+      field(AREA, T1, 'x_area', 3, { computed: { formula: 'x_input' } }),
+      field(T2_NAME, T2, 'x_two_name', 1),
+      field(LINK, T2, 'x_link', 2, { type: 'reference', targetTypeId: T1 }),
+      role(P, 'x_publisher', { grants: { 'config.edit.data': true }, ...body }),
+    ];
+    return stackOf(docOf(objects.flatMap((o) => (over[o.id] ?? [o]) as { id: string }[])));
+  };
+  const north1 = { computed: { formula: '"north"' } };
+  const regionComputed = { [REGION]: [field(REGION, T1, 'x_region', 1, north1)] };
+  const inputComputed = { [INPUT]: [field(INPUT, T1, 'x_input', 2, north1)] };
+  const change = (body: Record<string, unknown>, over: Record<string, unknown[]>, held = [P]) =>
+    issuesOf(world(body, over), world(body), held);
+
+  it('is refused when the plain field becomes computed, or its formula changes', () => {
+    const own = { rules: { [T1]: { read: when(REGION) } } };
+    expect(change(own, regionComputed)).toEqual(refused(P));
+    const area = { rules: { [T1]: { read: when(AREA) } } };
+    const formula = { [AREA]: [field(AREA, T1, 'x_area', 3, north1)] };
+    expect(change(area, formula)).toEqual(refused(P));
+    // A computed field that becomes a plain one.
+    expect(issuesOf(world(own), world(own, regionComputed))).toEqual(refused(P));
+    // Nested in `and`, `not` and with the operands the other way round.
+    const nested = {
+      v: 1,
+      root: {
+        op: 'and',
+        args: [
+          { op: 'not', arg: { op: 'empty', arg: { field: REGION } } },
+          { op: 'not', arg: { op: 'empty', arg: { field: T2_NAME } } },
+        ],
+      },
+    };
+    expect(
+      change({ rules: { [T1]: { read: { allow: true, when: nested } } } }, regionComputed),
+    ).toEqual(refused(P));
+  });
+
+  it('is refused when what the formula reads changes, at any depth or by another field of its key', () => {
+    const area = { rules: { [T1]: { read: when(AREA) } } };
+    expect(change(area, inputComputed)).toEqual(refused(P));
+    // The formula text stays; the field it names goes and another one takes its key.
+    const taken = { [INPUT]: [field(REGION_2, T1, 'x_input', 2)] };
+    expect(change(area, taken)).toEqual(refused(P));
+  });
+
+  it('is refused for a role the publisher does not hold, and without a principal', () => {
+    const own = { rules: { [T1]: { read: when(REGION) } } };
+    const other = role(R, 'x_r', { rules: { [T1]: { read: when(REGION) } } });
+    const at = (over: Record<string, unknown[]>, body: Record<string, unknown>) =>
+      world(body, { ...over, [T2]: [type(T2, 'x_two'), other] });
+    expect(issuesOf(at(regionComputed, own), at({}, own))).toEqual(refused(P, R));
+    expect(issuesOf(at(regionComputed, own), at({}, own), null)).toEqual(refused(P, R));
+    // Whoever reads every record may change the formula.
+    const all = { rules: { [T1]: { ...READ, actions: { export: { allow: true } } } } };
+    expect(issuesOf(at(regionComputed, all), at({}, all))).toEqual([]);
+  });
+
+  it('is judged per action: each of the four, export and every other named action', () => {
+    const on = (rule: Record<string, unknown>) => change({ rules: { [T1]: rule } }, regionComputed);
+    const yes = { allow: true };
+    expect(on({ read: yes })).toEqual([]);
+    for (const action of ['create', 'update', 'delete']) {
+      expect(on({ read: yes, [action]: when(REGION) }), action).toEqual(refused(P));
+    }
+    expect(on({ read: yes, actions: { export: when(REGION) } })).toEqual(refused(P));
+    expect(on({ read: yes, actions: { approve: when(REGION) } })).toEqual(refused(P));
+    // A rule that does not allow gives nothing.
+    expect(on({ read: yes, update: { allow: false, when: north(REGION) } })).toEqual([]);
+  });
+
+  it('is refused for a rule through a link to a type whose read condition names the field', () => {
+    const linked = {
+      rules: {
+        [T1]: { read: when(REGION) },
+        [T2]: { read: { allow: true, via: [{ field: LINK }] } },
+      },
+    };
+    expect(change(linked, regionComputed)).toEqual(refused(P));
+    // The type read through the link is open to the publisher, the linking one is not.
+    const other = role(R, 'x_r', linked);
+    const own = { rules: { [T1]: READ } };
+    const at = (over: Record<string, unknown[]>, body: Record<string, unknown>) =>
+      world(body, { ...over, [T2]: [type(T2, 'x_two'), other] });
+    expect(issuesOf(at(regionComputed, own), at({}, own))).toEqual(refused(R));
+    const both = { rules: { [T1]: READ, [T2]: READ } };
+    expect(issuesOf(at(regionComputed, both), at({}, both))).toEqual([]);
+  });
+
+  it('leaves a role alone when no field its conditions name changes', () => {
+    const own = { rules: { [T1]: { read: when(REGION) } } };
+    expect(change(own, inputComputed)).toEqual([]);
+    const renamed = field(REGION, T1, 'x_region', 7, { name: en('Region'), indexed: true });
+    expect(change(own, { [REGION]: [renamed] })).toEqual([]);
+    const same = world(own, regionComputed);
+    expect(issuesOf(same, same)).toEqual([]);
+  });
+
+  it('counts a field that the store starts to number', () => {
+    const filled = {
+      v: 1,
+      root: { op: 'not', arg: { op: 'empty', arg: { field: REGION } } },
+    };
+    const own = { rules: { [T1]: { read: { allow: true, when: filled } } } };
+    const numbered = field(REGION, T1, 'x_region', 1, { autoNumber: { prefix: 'N', digits: 3 } });
+    expect(change(own, { [REGION]: [numbered] })).toEqual(refused(P));
+  });
+});
+
 // ---------- generated sequences, against `covers` ----------
 
 /** mulberry32: a small seeded generator, so every run makes the same sequences. */
@@ -559,19 +717,26 @@ function mergedSchema(a: SchemaView, b: SchemaView): SchemaView {
   };
 }
 
-/** The oracle: each live role of `after` new or changed, judged by `covers` asked directly. */
+/**
+ * The oracle: each role new, changed or removed, its bodies on both sides judged by `covers` asked
+ * directly: the one after with the tags of both sides, the one before with its own.
+ */
 function oracle(before: ConfigStack, after: ConfigStack, held: string[]): string[] {
   const was = effectiveConfig(before);
   const now = effectiveConfig(after);
   const schema = mergedSchema(toSchemaView(was), toSchemaView(now));
   const actor: RoleDef[] = rolesOf(was, held, () => schema);
-  const ids = [...new Set(now.objects.filter((o) => o.kind === 'role').map((o) => o.id))].sort();
+  const actorWas: RoleDef[] = rolesOf(was, held, () => toSchemaView(was));
+  const ids = [
+    ...new Set([...was.objects, ...now.objects].filter((o) => o.kind === 'role').map((o) => o.id)),
+  ].sort();
   return refused(
     ...ids.filter((roleId) => {
-      const target = expandedRoleDef(now, roleId) as RoleDef;
+      const target = expandedRoleDef(now, roleId);
       const prior = expandedRoleDef(was, roleId);
-      if (prior !== undefined && canonical(prior) === canonical(target)) return false;
-      return !covers(actor, target).ok;
+      if (canonical(prior ?? null) === canonical(target ?? null)) return false;
+      if (prior !== undefined && !covers(actorWas, prior).ok) return true;
+      return target !== undefined && !covers(actor, target).ok;
     }),
   );
 }
@@ -645,6 +810,16 @@ describe('200 generated sequences', () => {
         { op: 'update', id: P, body: roleBody(randomRole()) as never },
         published,
       );
+      // Half of them have R published too, so a draft may strip or remove a role it did not add.
+      if (n % 2 === 1) {
+        const object = {
+          id: R,
+          kind: 'role',
+          key: `x_${R.slice(-2)}`,
+          body: roleBody(randomRole()),
+        };
+        published = step(published, { op: 'add', object } as never, published);
+      }
       const before = stackOf(published);
       let doc = published;
       const length = 1 + Math.floor(rand() * 8);

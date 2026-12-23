@@ -38,6 +38,7 @@ export {
   TAG_PATTERN,
 } from '../contract.ts';
 export {
+  changedFieldValues,
   effectivePolicy,
   type FormulaPlace,
   formulaReadsHidden,

@@ -222,3 +222,76 @@ export function covers(actorRoles: readonly RoleDef[], target: RoleDef): Delegat
     reasons: [...paths].sort(byCode).map((path) => ({ path, code: EXCEEDS })),
   };
 }
+
+/** What a write of the configuration changes beneath conditions that stay as they are written. */
+export interface ChangedConditions {
+  /** The fields whose value on a record the write may change. */
+  fields: ReadonlySet<string>;
+  /** The link fields that lead to a type whose readable records it may change. */
+  links: ReadonlySet<string>;
+}
+
+/** The raw JSON holds an operand `{ field }` naming one of `fields`, at any depth. */
+function namesField(x: unknown, fields: ReadonlySet<string>): boolean {
+  const stack: unknown[] = [x];
+  const seen = new Set<object>();
+  while (stack.length > 0) {
+    const y = stack.pop();
+    if (!isObject(y) || seen.has(y)) continue;
+    seen.add(y);
+    if (!Array.isArray(y) && Object.hasOwn(y, 'field') && fields.has(y.field as string))
+      return true;
+    stack.push(...Object.values(y));
+  }
+  return false;
+}
+
+/** An allowing rule whose own `when`, or that of one of its branches, names one of `fields`. */
+export function conditionNames(rule: unknown, fields: ReadonlySet<string>): boolean {
+  return allowsRaw(rule) && isObject(rule) && namesField([rule.when, rule.via], fields);
+}
+
+/** An allowing rule with a `via` entry on one of `links`. */
+const followsLink = (rule: unknown, links: ReadonlySet<string>): boolean =>
+  allowsRaw(rule) && isObject(rule) && has(rule, 'via') && namesField(rule.via, links);
+
+/**
+ * Design part 12, 2.13: whether the holder of `actorRoles` may change what `changed` names beneath
+ * the conditions of `target`. An action or named action of the target (`export` without an entry
+ * is its `read`) whose condition names a changed field, or that follows a changed link, allows
+ * other records than before although it reads the same; the actor must then hold that action on the
+ * type without a condition and without `via`. Holding the target itself, or the same condition,
+ * does not count. The reasons are named and sorted as those of `covers`.
+ */
+export function coversChangedConditions(
+  actorRoles: readonly RoleDef[],
+  target: RoleDef,
+  changed: ChangedConditions,
+): DelegationResult {
+  const actors = uniqueById(actorRoles);
+  const paths = new Set<string>();
+  const affected = (rule: unknown): boolean =>
+    conditionNames(rule, changed.fields) || followsLink(rule, changed.links);
+  const rules: Record<string, unknown> = isObject(target.rules) ? target.rules : {};
+  for (const [typeId, raw] of Object.entries(rules)) {
+    if (!isObject(raw)) continue; // gives nothing (§2.2)
+    const rule = raw as TypeRule;
+    const mine = actorRulesFor(actors, typeId);
+    for (const action of RULE_ACTIONS) {
+      if (!affected(ownAction(rule, action))) continue;
+      if (!mine.some((r) => unconditional(ownAction(r, action)))) {
+        paths.add(`rules.${typeId}.${action}`);
+      }
+    }
+    const map = actionMap(rule);
+    if (map === null) continue; // a malformed map gives nothing
+    for (const key of new Set([EXPORT_ACTION, ...Object.keys(map ?? {})])) {
+      if (!affected(namedOf(rule, key))) continue;
+      if (!mine.some((r) => unconditional(namedOf(r, key)))) {
+        paths.add(`rules.${typeId}.actions.${key}`);
+      }
+    }
+  }
+  if (paths.size === 0) return { ok: true };
+  return { ok: false, reasons: [...paths].sort(byCode).map((path) => ({ path, code: EXCEEDS })) };
+}

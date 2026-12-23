@@ -1,26 +1,30 @@
 // `members`: the people of a workspace, their invitations and roles. Every procedure needs the
 // grant `manageMembers` (checked by the request path before a handler runs). Members and
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
-import { effectiveConfig } from '@erp/config';
-import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
-import { covers, grantsOf, rolesPerUserLimit } from '@erp/permissions';
+import { rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import {
+  cancelInvitation,
   clearLeftRoles,
   countSeats,
   findMember,
+  type InvitationRow,
   invitationsInLastDay,
   inviteMember,
   isMember,
   listInvitations,
   listMembers,
   MemberError,
+  moveInvitation,
   NoMember,
+  openInvitationsBy,
   removeMember,
   revokeInvitation,
   tenantMember,
+  writeInvitationCancelled,
 } from '../auth/index.ts';
+import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -83,93 +87,42 @@ function checkRoles(t: TenantContext, roleIds: readonly string[], errors: unknow
 
 const seatLimitOf = (t: TenantContext): number | null => t.limits.seats ?? null;
 
-/**
- * The delegation rule as the request path reads it (design part 12, 2.13): the live roles of the
- * tenant's **published** configuration (never a preview or a draft), expanded. The actor is the
- * member of the request (a support session is its member).
- */
-interface Delegation {
-  /** The published version the roles are of. */
-  version: number;
-  /** The live roles whose grants hold `manageMembers` (`customize` does not imply it). */
-  managers: string[];
-  /**
-   * One `exceeds_own_rights` issue (`roleIds.<id>`) per role added or removed that the holder of
-   * `actorRoleIds` does not cover, by path.
-   */
-  uncovered(
-    actorRoleIds: readonly string[],
-    change: { before: readonly string[]; after: readonly string[] },
-  ): ValidationIssue[];
-}
-
-async function delegationOf(t: TenantContext): Promise<Delegation> {
-  const loaded = await loadConfigInput(t.tenant.id);
-  const effective = effectiveConfig({ layers: loaded.layers, doc: loaded.doc });
-  let schema: ReturnType<typeof toSchemaView> | undefined;
-  const schemaOf = () => {
-    schema ??= toSchemaView(effective);
-    return schema;
-  };
-  const liveIds = effective.objects.filter((o) => o.kind === 'role').map((o) => o.id);
-  const roles = new Map(rolesOf(effective, liveIds, schemaOf).map((r) => [r.id, r]));
-  return {
-    version: loaded.version,
-    managers: [...roles.values()].filter((r) => grantsOf([r]).manageMembers).map((r) => r.id),
-    uncovered(actorRoleIds, { before, after }) {
-      const actorRoles = actorRoleIds.flatMap((id) => roles.get(id) ?? []);
-      const covered = (id: string, isGone: boolean): boolean => {
-        const role = roles.get(id);
-        // A role that is no longer live gives nothing: taking it away needs no rights; handing
-        // it out is refused (fail closed; the known-role check normally refused it already).
-        return role === undefined ? isGone : covers(actorRoles, role).ok;
-      };
-      const added = after.filter((id) => !before.includes(id) && !covered(id, false));
-      const removed = before.filter((id) => !after.includes(id) && !covered(id, true));
-      return [...new Set([...added, ...removed])]
-        .sort()
-        .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
-    },
-  };
-}
-
 /** The user ids of the tenant's current members, read just before a role write (`last_admin`). */
 async function memberIdsOf(t: TenantContext): Promise<string[]> {
   return (await listMembers(t.headers, t.tenant.id, t.auth)).map((m) => m.userId);
 }
 
-/** A publish came between the reads of a role write and its lock. */
-class ConfigMoved extends Error {}
-/** How often a role write starts again because of that before it gives up. */
-const PUBLISH_TRIES = 5;
-
 /**
  * Gives a member these roles as the member of the request, judged under the per-tenant lock of
  * role assignments (permissions.md §7.3), which a publish that takes `manageMembers` from a role
  * takes as well: the roles they hold, the roles the actor holds and the published version are read
- * there, so no assignment and no such publish falls between the judgment and the write. The
- * configuration itself is loaded before the lock (nothing waits for a second connection of the
- * tenant's database while it is held) and loaded anew when its version is no longer the published one. Refused: a role
+ * there, so no assignment and no such publish falls between the judgment and the write
+ * (`withDelegation`, ../delegation.ts). Refused: a role
  * added or removed that the actor does not cover, and `last_admin`. Whether they are a member is
  * looked at there too (`NoMember`, ../auth/left-roles.ts). Answers the roles replaced, the roles
  * held now and the membership (the library's member id) they were written for.
+ *
+ * With a role taken go the open invitations this member made whose roles they no longer cover, in
+ * the same transaction with an audit row each, unless `keepInvitations` (a removal, which may
+ * still be refused, cancels them once it is done).
  */
 async function assignRoles(
   t: TenantContext,
   userId: string,
   roleIds: readonly string[],
+  options: { keepInvitations?: boolean } = {},
 ): Promise<{ before: readonly string[]; after: string[]; memberId: string }> {
-  for (let attempt = 1; attempt <= PUBLISH_TRIES; attempt += 1) {
-    const delegation = await delegationOf(t);
+  return withDelegation(t.tenant.id, async (delegation, stillPublished) => {
     const memberIds = await memberIdsOf(t);
     let before: readonly string[] = [];
     let memberId = '';
+    const cancelled: string[] = [];
     try {
       const after = await setUserRoles(t.db, t.actor, userId, roleIds, {
         max: rolesPerUserLimit(t.limits),
         memberIds,
         decide: async (change) => {
-          if ((await publishedVersionIn(change.tx)) !== delegation.version) throw new ConfigMoved();
+          await stillPublished(change);
           const member = await tenantMember(t.tenant.id, userId, t.auth);
           if (!member) throw new NoMember();
           memberId = member.memberId;
@@ -180,13 +133,52 @@ async function assignRoles(
             issues: delegation.uncovered(actorRoleIds, { before, after: roleIds }),
           };
         },
+        alongside: async (tx, change) => {
+          if (options.keepInvitations || change.before.every((id) => change.after.includes(id))) {
+            return;
+          }
+          for (const open of await uncoveredInvitations(t, delegation, userId, change.after)) {
+            if (!(await moveInvitation(open.id, 'pending', 'canceled', t.auth))) continue;
+            cancelled.push(open.id);
+            await writeInvitationCancelled(tx, t.actor, open);
+          }
+        },
       });
       return { before, after, memberId };
     } catch (error) {
-      if (!(error instanceof ConfigMoved)) throw error;
+      // Nothing was written here, so the invitations cancelled in the sign-in store are open again.
+      for (const id of cancelled) await moveInvitation(id, 'canceled', 'pending', t.auth);
+      throw error;
     }
+  });
+}
+
+/** The open invitations `userId` made that name a role somebody holding `roleIds` does not cover. */
+async function uncoveredInvitations(
+  t: TenantContext,
+  delegation: Delegation,
+  userId: string,
+  roleIds: readonly string[],
+): Promise<InvitationRow[]> {
+  const open = await openInvitationsBy(t.tenant.id, userId, t.auth);
+  return open.filter((i) => delegation.uncovered(roleIds, { before: [], after: i.roleIds }).length);
+}
+
+/**
+ * Cancels the open invitations of someone who is no member (any more) that name a role: they cover
+ * none. Somebody who joined again meanwhile is judged by the roles they hold now. Each goes with
+ * its audit row (../auth/changes.ts); one that a failure here leaves open gives nothing either,
+ * because its acceptance asks again.
+ */
+async function clearInvitations(t: TenantContext, userId: string): Promise<void> {
+  const member = await isMember(t.tenant.id, userId, t.auth);
+  const roleIds = member ? await getUserRoleIds(t.db, userId) : [];
+  const delegation = await delegationOf(t.tenant.id);
+  for (const open of await uncoveredInvitations(t, delegation, userId, roleIds)) {
+    await cancelInvitation(t.tenant.id, t.actor, open, (from, to) =>
+      moveInvitation(open.id, from, to, t.auth),
+    );
   }
-  throw new Error('members: the configuration kept changing while roles were written');
 }
 
 /**
@@ -235,6 +227,7 @@ async function leftBehind(t: TenantContext, userId: string, errors: unknown): Pr
   };
   await clearRoles(t, userId).catch(refused);
   await clearOrg(t, userId).catch(refused);
+  await clearInvitations(t, userId).catch(refused);
   throw (errors as Raise).NOT_FOUND?.();
 }
 
@@ -274,11 +267,14 @@ export const members = {
     mapped(errors, async () => {
       const t = tenantContext(context);
       const roleIds = checkRoles(t, input.roleIds, errors);
-      // The acceptance (`afterAcceptInvitation`) assigns these roles as checked here.
-      const exceeds = (await delegationOf(t)).uncovered(await getUserRoleIds(t.db, t.user.id), {
-        before: [],
-        after: roleIds,
-      });
+      // The acceptance (`afterAcceptInvitation`) asks again whether the inviter covers them then.
+      const exceeds = (await delegationOf(t.tenant.id)).uncovered(
+        await getUserRoleIds(t.db, t.user.id),
+        {
+          before: [],
+          after: roleIds,
+        },
+      );
       if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
       const limit = seatLimitOf(t);
       if (limit !== null) {
@@ -326,7 +322,7 @@ export const members = {
       // roles goes the same way: only under the lock is it known that they hold none.
       let taken: Awaited<ReturnType<typeof assignRoles>>;
       try {
-        taken = await assignRoles(t, input.userId, []);
+        taken = await assignRoles(t, input.userId, [], { keepInvitations: true });
       } catch (error) {
         if (error instanceof NoMember) return leftBehind(t, input.userId, errors);
         // `last_admin` names the member being removed, the one input of `remove`.
@@ -361,6 +357,8 @@ export const members = {
       await clearRoles(t, input.userId);
       // So do their units and groups, whether or not the tenant has the feature `org.units`.
       await clearOrg(t, input.userId);
+      // And the invitations they made and can no longer stand behind.
+      await clearInvitations(t, input.userId);
       return { userId: input.userId };
     }),
   ),
