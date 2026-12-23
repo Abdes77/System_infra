@@ -1048,7 +1048,7 @@
      "timeout_s": 900
     },
     "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
-    "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TKNW2')\"",
+    "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TKNW2' ':!autobuild/specs/TAS9' ':!autobuild/specs/T09A')\"",
     "node -e 'const fs=require(\"node:fs\");const st=JSON.parse(fs.readFileSync(\"autobuild/state.json\",\"utf8\")).steps||{};const rep=fs.readFileSync(\"autobuild/reports/TWS5S15.md\",\"utf8\");const bad=[];for(let i=1;i<=14;i++){const id=\"TWS5S\"+String(i).padStart(2,\"0\");const f=\"autobuild/reports/\"+id+\".review.md\";if(fs.existsSync(f)&&fs.statSync(f).size>0)continue;if([\"blocked\",\"skipped\"].includes(st[id]?.status)&&rep.includes(id))continue;bad.push(id)}if(bad.length){console.error(\"no review: \"+bad.join(\", \"));process.exit(1)}'",
     "test -s autobuild/reports/TWS5-fable.review.md || grep -qF '| TWS5 | TWS5S14 (review) |' autobuild/FABLE_OWED.md || { echo 'neither the Fable review of the track nor its row in FABLE_OWED.md'; exit 1; }",
     "node tools/checks/findings.mjs --schema",

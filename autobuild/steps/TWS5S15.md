@@ -6,7 +6,7 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and its KPIs 
 file, and the speed. Run each long command once, in the background, one at a time, and wait. In this order, the cheap ones first:
 
 1. `git rev-parse --is-shallow-repository | grep -qx false || git fetch --unshallow origin`. Then: `git diff --stat origin/main...HEAD -- e2e` is empty; `node tools/checks/frozen.mjs --reviewed`, `node
-   tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0; no finding of the track open at high; `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TKNW2' ':!autobuild/specs/T21C' ':!autobuild/specs/TAS9' ':!autobuild/specs/T09A'` prints nothing;
+   tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0; no finding of the track open at high; `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TKNW2' ':!autobuild/specs/TAS9' ':!autobuild/specs/T09A'` prints nothing;
    a review report, not empty, for every step TWS5S01 to TWS5S14 (a step that `autobuild/state.json` has as `blocked` or
    `skipped` has none: name it and what is missing because of it in your report); `autobuild/reports/TWS5-fable.review.md`, or its row `| TWS5 | TWS5S14 (review) |` in `autobuild/FABLE_OWED.md` (neither: do not write the row, say it first in your report
    under `For the orchestrator:`).
