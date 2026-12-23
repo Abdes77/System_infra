@@ -1233,6 +1233,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/country-packs':
+        specifier: workspace:*
+        version: link:../country-packs
       '@erp/db':
         specifier: workspace:*
         version: link:../db
@@ -1266,6 +1269,9 @@ importers:
       '@erp/settings-registry':
         specifier: workspace:*
         version: link:../settings-registry
+      '@erp/tax':
+        specifier: workspace:*
+        version: link:../tax
       '@erp/workflow':
         specifier: workspace:*
         version: link:../workflow
