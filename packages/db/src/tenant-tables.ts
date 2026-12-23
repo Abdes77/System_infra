@@ -147,6 +147,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TAB1: a test with real visitors or cases and who saw which version are a record of what
+  // happened outside; rewound, a unit would be drawn anew and see another version.
+  experiments: { restore: 'keep' },
+  experiment_units: { restore: 'keep' },
+  experiment_events: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

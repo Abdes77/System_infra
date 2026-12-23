@@ -27,6 +27,9 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
 };
 
+/** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
+export const PLATFORM_TEST = newId();
+
 export const functions: PlatformInputs = {
   resolve_host: {
     args: [{ type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] }],
@@ -1200,4 +1203,50 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // Tests with real visitors (TAB1S04, migration 4303). The open tests are platform data, the same
+  // for every caller: no argument, so the no-argument case of isolation/platform-api.test.ts.
+  experiments_open: { args: [] },
+  // The world notes each tenant's owner as a unit of `PLATFORM_TEST` with version `a`. With B's
+  // owner as the unit the call answers the version, stage, share and time stored for that unit,
+  // no id and no tenant, and the drawn `b` replaces nothing; an id of B that names no unit gets a
+  // new row of its own. With B's owner as the user A's stored row is answered and stays A's.
+  experiment_unit_note: {
+    args: [
+      { type: 'uuid', value: () => PLATFORM_TEST },
+      {
+        type: 'text',
+        value: (t) => `user:${t.ownerId}`,
+        id: 'ownerId',
+        swap: ['ownerId', ...FOREIGN],
+      },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'b' },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 5000 },
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+    ],
+  },
+  // The world plants for each tenant the index row of a test with the id of its record, `rev` 1,
+  // and the call brings `rev` 2. B's tenant id with A's test, and A's with B's test, are
+  // TEST_TAKEN; an id of B that names no tenant is TENANT_NOT_FOUND, one that names no test is
+  // indexed as A's own.
+  experiment_index_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+      { type: 'text', value: () => 'isolation.kind' },
+      { type: 'text', value: () => 'ended' },
+      { type: 'text', value: () => 'stopped' },
+      { type: 'int', value: () => 2 },
+    ],
+  },
+  // One yes or no by the tenant id the server passes (tenancy.md §3); the switch the world plants
+  // for each tenant carries the sentinel in its reason, which the answer never holds.
+  experiment_off: {
+    args: [
+      { type: 'text', value: () => 'isolation.kind' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
 };

@@ -10,19 +10,24 @@
 // This file holds the frame and the parts `credits` (the daily call of `runMonthlyCredits`) and
 // `sweep` (the daily delete of `isolation_checks` rows older than 90 days). `health` lives in
 // `health.ts` (T11DS02), `rules` in `alert-rules.ts` and `isolation` in `isolation.ts` (T11DS03b),
+// `experiments` in `../experiments/tick.ts` (TAB1S08).
 // `revenue` (the daily reading from Stripe) in `../revenue/daily.ts` (TAB2S05d).
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
+import { experimentsPart } from '../experiments/tick.ts';
 import { revenuePart } from '../revenue/index.ts';
 import { rulesPart } from './alert-rules.ts';
+import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from './budget.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
 import { healthPart } from './health.ts';
 import { isolationPart } from './isolation.ts';
 
-export type FleetPartName = 'isolation' | 'rules' | 'credits' | 'revenue' | 'health' | 'sweep';
+export { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET };
+
+export type FleetPartName = 'isolation' | 'rules' | 'experiments' | 'credits' | 'revenue' | 'health' | 'sweep';
 
 export interface FleetContext {
   /** Every "is it due" decision uses this clock. */
@@ -71,7 +76,6 @@ export interface FleetTickSummary {
   errors: string[];
 }
 
-export const FLEET_STOP_MARGIN_MS = 2_000;
 /** The most the admin cron route gives the fleet tick. */
 export const FLEET_CRON_BUDGET_MS = 12_000;
 export const FLEET_WORKER_EVERY_MS = 30_000;
@@ -80,22 +84,6 @@ export const FLEET_WORKER_BUDGET_MS = 20_000;
 export const CREDITS_MIN_LEFT_MS = FLEET_STOP_MARGIN_MS + 1_000;
 /** `isolation_checks` rows older than this many days are deleted by the sweep. */
 export const ISOLATION_CHECKS_KEEP_DAYS = 90;
-/** The report of a part that left due work for want of time. */
-export const STOPPED_FOR_BUDGET = 'budget';
-
-const CODE = /^[A-Za-z][A-Za-z0-9_.-]{0,59}$/;
-
-/** A code for an error: its `code` or its `name` when they look like one, else `error`. */
-export function fleetErrorCode(error: unknown): string {
-  try {
-    const e = error as { code?: unknown; name?: unknown } | null | undefined;
-    if (typeof e?.code === 'string' && CODE.test(e.code)) return e.code;
-    if (typeof e?.name === 'string' && CODE.test(e.name)) return e.name;
-  } catch {
-    // An error whose fields throw gets the plain code.
-  }
-  return 'error';
-}
 
 /** The UTC day `YYYY-MM-DD` of `now`. */
 export const dayOf = (now: Date): string => now.toISOString().slice(0, 10);
@@ -234,7 +222,15 @@ export function sweepPart(deps: CursorDbOption = {}): FleetPart {
 
 /** The parts of a product tick, in their order. */
 export function defaultFleetParts(): FleetPart[] {
-  return [isolationPart(), rulesPart(), creditsPart(), revenuePart(), healthPart(), sweepPart()];
+  return [
+    isolationPart(),
+    rulesPart(),
+    experimentsPart(),
+    creditsPart(),
+    revenuePart(),
+    healthPart(),
+    sweepPart(),
+  ];
 }
 
 const reportFleetError = (error: unknown, info: { requestId: string }) =>
