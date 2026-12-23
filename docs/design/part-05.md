@@ -1,6 +1,6 @@
 # Design of part 5: every sign-in method (track T05, work group F11)
 
-The requirements are in `autobuild/specs/T05/SPEC.md` (Q5.1 to Q5.26). Steps are `T05S01` to
+The requirements are in `autobuild/archive/T05/SPEC.md` (Q5.1 to Q5.26). Steps are `T05S01` to
 `T05S19`. This design was written after `docs/design/part-01.md` and builds on what track T01A
 (part 1, sign-in and tenancy) leaves (section 10). Migration block: 0500 to 0599.
 

@@ -1,0 +1,16 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1810521739537409",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Ids are numbers in the sample and the table (the table says string for id)."
+  },
+  "bodyText": "{\"object\":1,\"entry\":[{\"id\":7300000000000000001,\"page_id\":7200000000000000001,\"page_name\":\"\",\"campaign_id\":7100000000000000001,\"campaign_name\":\"made-up campaign\",\"adgroup_id\":7100000000000000002,\"adgroup_name\":\"made-up ad group\",\"ad_id\":7100000000000000003,\"ad_name\":\"made-up ad\",\"create_time\":1614239152,\"changes\":[{\"field\":\"gender\",\"value\":\"Female\"},{\"field\":\"phone_number\",\"value\":\"15088888888\"},{\"field\":\"email\",\"value\":\"test_email_address@mail.com\"},{\"field\":\"address\",\"value\":\"123 Castro Ave. Mountain View, CA\"},{\"field\":\"name\",\"value\":\"Jane Doe\"},{\"field\":\"scheduled_time\",\"value\":\"Wednesday / 12:00 - 13:00\"}],\"advertiser_id\":7000000000000000001,\"advertiser_name\":\"made-up account\",\"library_id\":0,\"lead_source\":\"INSTANT_FORM\"}],\"time\":1614334356}",
+  "value": [
+    {
+      "routeKind": "account",
+      "routeId": "7000000000000000001",
+      "leadIds": ["7300000000000000001"]
+    }
+  ]
+}
