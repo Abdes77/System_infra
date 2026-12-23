@@ -12,7 +12,17 @@ import {
 } from '../../src';
 import { formBlock } from '../../src/blocks/form/definition.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
-import { formRuntime, formType, QTY, STATUS, TITLE, TYPE, wait } from './helpers.tsx';
+import {
+  formRuntime,
+  formType,
+  QTY,
+  row,
+  STATUS,
+  setValue,
+  TITLE,
+  TYPE,
+  wait,
+} from './helpers.tsx';
 
 const NOTE = 'Fields marked * are required.';
 const LONG = '0190a2c4-0000-7000-8000-0000000000e1';
@@ -56,8 +66,11 @@ afterEach(() => {
   view.unmount();
 });
 
-async function show(record: ResolvedRecordType, props: Record<string, unknown> = settings) {
-  const rt = formRuntime({ type: record });
+async function show(
+  record: ResolvedRecordType,
+  props: Record<string, unknown> = settings,
+  rt = formRuntime({ type: record }),
+) {
   const node = { id: '0190a2c4-0000-7000-8000-0000000000b2', type: 'form', v: 1, settings: props };
   await view.render(
     <BlockRuntimeContext.Provider value={rt.runtime}>
@@ -65,8 +78,10 @@ async function show(record: ResolvedRecordType, props: Record<string, unknown> =
     </BlockRuntimeContext.Provider>,
   );
   for (let i = 0; i < 100 && !q('[data-slot="form-footer"]'); i++) await wait(10);
+  // A block that never rendered its form would pass every "has no note".
+  expect(q('[data-slot="form-footer"]')).not.toBeNull();
 }
-const q = (sel: string) => view.host.querySelector(sel);
+const q = <E extends Element = Element>(sel: string) => view.host.querySelector<E>(sel);
 const text = () => view.host.textContent ?? '';
 
 describe('form block: look', () => {
@@ -113,5 +128,17 @@ describe('form block: look', () => {
       ['button', 'outline', 'default'],
       ['submit', 'default', 'default'],
     ]);
+  });
+
+  it('draws the reload button of a conflict as high as the other buttons', async () => {
+    const rt = formRuntime({ type: type() });
+    rt.conflict = { ...row(7), version: 5 };
+    await show(type(), { ...settings, mode: 'edit', recordId: { var: 'page.item' } }, rt);
+    await setValue(q(`[data-field="${TITLE}"] input`) as HTMLInputElement, 'Mine');
+    q('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    for (let i = 0; i < 100 && !q('[data-slot="form-conflict"]'); i++) await wait(10);
+    const reload = q<HTMLButtonElement>('[data-slot="form-conflict"] button');
+    expect(reload?.textContent).toBe('Reload');
+    expect(reload?.dataset.size).toBe('default');
   });
 });

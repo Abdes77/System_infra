@@ -208,7 +208,7 @@ function FormBody({
           className="border-destructive text-destructive flex items-center gap-3 rounded-md border p-3 text-sm"
         >
           <span>{t('form.conflict')}</span>
-          <Button type="button" variant="outline" size="sm" className="ms-auto" onClick={doReload}>
+          <Button type="button" variant="outline" className="ms-auto" onClick={doReload}>
             {t('form.reload')}
           </Button>
         </div>
