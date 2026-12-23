@@ -577,7 +577,7 @@ function opportunities(): ExportTable {
       [
         'ExpectedRevenue',
         null,
-        (i) => String(Math.round((sale(i).amount * probability(sale(i))) / 10_000)),
+        (i) => String(Math.round((Number(amountText(sale(i))) * probability(sale(i))) / 100)),
       ],
       ['FiscalYear', null, (i) => sale(i).close.slice(0, 4)],
       ['FiscalQuarter', null, (i) => String(Math.ceil(Number(sale(i).close.slice(5, 7)) / 3))],

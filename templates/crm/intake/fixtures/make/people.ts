@@ -441,8 +441,8 @@ export const PROSPECTS: Person[] = PERSON_NAMES.map(([first], i) => {
     title: nth(TITLES, i + 2),
     organisation: (i * 5 + 2) % ORGANISATIONS.length,
     email: `${ascii(first)}.${ascii(last)}@${ascii(employer.name)}-new.example`,
-    phone: swedish ? swedishOffice(i) : american(200 + i * 3),
-    mobile: swedish ? swedishMobile(46 + i) : american(200 + i * 3 + 1),
+    phone: swedish ? swedishOffice(i) : american(240 + i * 3),
+    mobile: swedish ? swedishMobile(46 + i) : american(241 + i * 3),
     lastTalk: `${dayAfter(220 + i * 4)}T10:40:00.000Z`,
   };
 });

@@ -30,7 +30,8 @@ import { assemble, type Changes, type ColumnSpec, type Part } from './salesforce
 
 const ZIP = 'Data_001.zip';
 
-const number19 = (kind: number, i: number) => `48768760000${kind}${String(100_000 + i * 7)}0`;
+/** 19 digits, as many as an id of 64 bits has. */
+const number19 = (kind: number, i: number) => `4876876000${kind}${String(100_000 + i * 7)}0`;
 // Accounts and contacts were exported with the prefix, the others without it.
 const accountId = (i: number) => `zcrm_${number19(10, i)}`;
 const contactId = (i: number) => `zcrm_${number19(20, i)}`;
@@ -510,7 +511,7 @@ function deals(): ExportTable {
       [
         'Expected Revenue',
         null,
-        (i) => String(Math.round((sale(i).amount * probability(sale(i))) / 10_000)),
+        (i) => String(Math.round((Number(amountText(sale(i))) * probability(sale(i))) / 100)),
       ],
       ['Lead Source', ['lead_source'], (i) => choice(nth(SOURCES, i + 1))],
       ['Campaign Source', ['campaign'], (i) => text(i % 4 === 1 ? 'Spring fair' : null)],
