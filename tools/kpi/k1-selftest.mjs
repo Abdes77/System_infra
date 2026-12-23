@@ -1,5 +1,5 @@
 // pnpm kpi:k1:selftest: proves the isolation suite goes red on a leak. It runs the suite once
-// without a fault (it must be green) and once per planted leak (each must be red):
+// without a fault (it must be green) and runs it again per planted leak (each must be red):
 //   policy      the policy of the record tables dropped and their row security off, in a scratch
 //               copy of the test database (K1_SCRATCH_DATABASE), which is removed afterwards: the
 //               table the suite's tenants use (`tenant.records_v2` in the split layout, the default
@@ -8,7 +8,9 @@
 //               case of the layout's table, so the planted leak is the one that matters now
 //   membership  the membership check skipped (module mock in packages/server/test/isolation/faults.ts)
 //   handoff     a hand-off redeemed on the wrong host (module mock in the same file)
-// A fourth proof runs nothing again: the reading of the green run, recomputed with one more
+//   workspace-host  a session of another host taken on the workspace's host (the same file)
+// The run without a fault and the one with `policy` are whole; each other leak runs the files of its
+// list (FAULT_CASES). A last proof runs nothing again: the reading of the green run, recomputed with one more
 // expected job that has no case, must fail (K1 requires a case `tenant job <name>:` per job).
 // Faults are planted only by this harness: it fails when a product file under apps/ or
 // packages/*/src names the variable that selects them.
@@ -57,6 +59,88 @@ export function policyFaultProblems(run, env = process.env) {
   if (run.failedTitles.some((t) => t.startsWith(`tenant table ${table}:`))) return [];
   return [`the policy fault was not caught on tenant.${table}, the table the suite's tenants use`];
 }
+
+/**
+ * The files each leak of the request path is caught in, and in each the cases that must go red. A
+ * run with such a leak runs these files only: in a whole run of the suite (23 December 2026, 2,915
+ * cases) they were every file that named the leak, and every case that did, but for the generated
+ * cases of the procedures (346 and 189), of which some stand for all. `faultCaseProblems` turns
+ * red when a file or a case of the list is gone or no longer names the leak, so the list cannot
+ * go stale unseen. `policy` has no list: nearly every file names it, and its run stays whole.
+ */
+export const FAULT_CASES = {
+  membership: {
+    'cross-cutting.test.ts': [
+      'signin: 12. an enrolment-only session: SIGNIN_REQUIRED on every tenant procedure; refused on /organization/accept-invitation',
+      "network: 1. A's list never blocks B, not even for a member of both from one address",
+      "network: 2. B's session on A's host from outside A's list: 401, not 403",
+      "network: 3. signin.networkSet on A leaves B's row and B's cached policy as they were",
+      "network: 4. a B session or a member of both cannot read or set A's list from B's host",
+      "network: 6. a portal user of A works from outside A's list",
+    ],
+    'limits.test.ts': [
+      'T06C attack 4: an importer removed during the import stops it (failed), no row after; a tenant in the stage restricted or shut gets no row from a running import',
+    ],
+    'procedures-2.test.ts': [
+      "tenant procedure records.get: A's member with B's recordId in place of A's recordId",
+      "tenant procedure records.get: A's member with B's typeId in place of A's sharedTypeId",
+      "tenant procedure records.get: A's session on B's host, with B's ids",
+      "tenant procedure records.get: a user signed in on B's host who is no member of B",
+    ],
+    'procedures.test.ts': [
+      "tenant procedure me.get: A's member, with no id to swap, makes the valid call (200) and gets nothing of B",
+      "tenant procedure me.get: A's session on B's host, with B's ids",
+      "tenant procedure me.get: a user signed in on B's host who is no member of B",
+    ],
+  },
+  handoff: {
+    'cross-cutting.test.ts': [
+      "cross-cutting: A's hand-off token on B's host is refused, sets no cookie and is spent",
+      "signin: 6. a hand-off whose carried methods or sign-in time A's policy refuses: 4xx, no cookie, no session, token spent",
+      'signin: 9. a next of //evil.example, https://evil.example, /\\evil.example or 600 characters redirects to /',
+      "network: 5. A's list does not change a sign-in or a hand-off redemption on B",
+    ],
+    'offline.test.ts': [
+      'T21B 4: enroll in a support session, in a preview, with offline use off, or with a role outside roleIds is FORBIDDEN with its reason and writes nothing; the same member enrols once eligible',
+      'T21B 8: the settings procedures without customize, and the settings writes in a support session, are FORBIDDEN and write nothing',
+    ],
+  },
+  'workspace-host': {
+    'workspace.test.ts': [
+      "part 19 case 11: a session issued on A's own host is refused with 401 on me.get and records.list",
+    ],
+  },
+};
+
+/** The paths of the files of a fault's list, or the whole suite for a fault without one. */
+export const faultPaths = (name) =>
+  FAULT_CASES[name]
+    ? Object.keys(FAULT_CASES[name]).map((file) => `${K1_SUITE}/${file}`)
+    : [K1_SUITE];
+
+/**
+ * What is wrong with the run of a fault that has a list: a file of the list that is gone or named
+ * nothing, a case of the list that did not fail. `[]` for a fault without a list.
+ */
+export function faultCaseProblems(name, run, root = repoRoot) {
+  const problems = [];
+  for (const [file, titles] of Object.entries(FAULT_CASES[name] ?? {})) {
+    const path = `${K1_SUITE}/${file}`;
+    if (!existsSync(join(root, path))) {
+      problems.push(`the fault "${name}" lists ${path}, which does not exist`);
+      continue;
+    }
+    if (!run.failures.some((f) => f.includes(`${path}: `))) {
+      problems.push(`no case of ${path} named the fault "${name}"`);
+    }
+    for (const title of titles) {
+      if (!run.failedTitles.includes(title)) {
+        problems.push(`the fault "${name}" was not named by "${title}" of ${path}`);
+      }
+    }
+  }
+  return problems;
+}
 /** The job the fourth proof adds to the expected ones: no case names it. */
 export const UNCOVERED_JOB = 'k1selftest.no-case';
 
@@ -87,13 +171,19 @@ export function productSwitches(root = repoRoot) {
   return hits.sort();
 }
 
-/** One run of the suite with the given environment: its summary and the titles that failed. */
-function runOnce(env) {
+/**
+ * One run of the suite, or of the files of `paths`, with the given environment: its summary and the
+ * titles that failed. Only a whole run must have K1's least number of cases; what a run of a list
+ * must hold, `faultCaseProblems` says case by case.
+ */
+function runOnce(env, paths = [K1_SUITE]) {
   const { run, seen } = isolationRun(env);
-  const summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
+  const whole = paths.length === 1 && paths[0] === K1_SUITE;
+  const summary = runSuite(paths, { minCases: whole ? K1_MIN_CASES : 1, run });
   const failedTitles = seen.cases.filter((c) => c.status === 'failed').map((c) => c.title);
   const red = summary.failed > 0 || seen.failedFiles.length > 0;
-  return { ...summary, summary, seen, failedFiles: seen.failedFiles, failedTitles, red };
+  const { failedFiles, failures } = seen;
+  return { ...summary, summary, seen, failedFiles, failures, failedTitles, red };
 }
 
 /**
@@ -115,13 +205,22 @@ export function uncoveredJobProof(run, expected) {
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
+/**
+ * The scratch copy starts without the records of earlier runs. With the leak every tenant sees them
+ * all: thousands of old meetings left no free slot for a new one, so the worlds failed and nine
+ * files skipped their cases instead of naming the leak. Every case makes the rows it looks for.
+ */
+const SCRATCH_ROWS_SQL = `truncate ${FAULT_TABLES.map((table) => `tenant.${table}`).join(', ')};`;
+
 /** Runs `fn` with a scratch copy of the test database whose record tables have no policy. */
 function withScratchCopy(fn) {
   psql(`drop database if exists ${SCRATCH_DATABASE} with (force)`);
   // The copy needs the test database without other connections: the run before has just ended.
   for (let attempt = 1; ; attempt += 1) {
     try {
-      psql(`create database ${SCRATCH_DATABASE} template erp_test`);
+      // The owner of erp_test owns the copy too: a file that needs to create in its database (the
+      // scratch queues of the jobs) did not run at all, and its cases named nothing.
+      psql(`create database ${SCRATCH_DATABASE} template erp_test owner erp_migrator`);
       break;
     } catch (error) {
       if (attempt >= 20) throw error;
@@ -129,6 +228,7 @@ function withScratchCopy(fn) {
     }
   }
   try {
+    psql(SCRATCH_ROWS_SQL, { db: SCRATCH_DATABASE });
     psql(policyFaultSql(), { db: SCRATCH_DATABASE });
     return fn();
   } finally {
@@ -157,15 +257,19 @@ export async function selftest() {
           runOnce({ [FAULT_VARIABLE]: 'policy', K1_SCRATCH_DATABASE: SCRATCH_DATABASE }),
         ),
     ],
-    ['membership', () => runOnce({ [FAULT_VARIABLE]: 'membership' })],
-    ['handoff', () => runOnce({ [FAULT_VARIABLE]: 'handoff' })],
-    ['workspace-host', () => runOnce({ [FAULT_VARIABLE]: 'workspace-host' })],
+    ['membership', () => runOnce({ [FAULT_VARIABLE]: 'membership' }, faultPaths('membership'))],
+    ['handoff', () => runOnce({ [FAULT_VARIABLE]: 'handoff' }, faultPaths('handoff'))],
+    [
+      'workspace-host',
+      () => runOnce({ [FAULT_VARIABLE]: 'workspace-host' }, faultPaths('workspace-host')),
+    ],
   ];
   for (const [name, plant] of faults) {
     const result = plant();
     results.push([name, result]);
     if (!result.red) problems.push(`the suite stayed green with the fault "${name}"`);
     if (name === 'policy') problems.push(...policyFaultProblems(result));
+    problems.push(...faultCaseProblems(name, result));
   }
 
   for (const [name, r] of results) {
