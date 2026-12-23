@@ -9,6 +9,7 @@ import {
   type ColumnProfile,
   detectColumns,
   loadDictionary,
+  type OpenItem,
   type PlanObject,
   type ProposeHints,
   planIssues,
@@ -264,10 +265,29 @@ const KINDS: ReadonlySet<string> = new Set(
   ).split(' '),
 );
 
-const isProfileOf = (table: SourceTable, profiles: readonly ColumnProfile[]) =>
+const isText = (x: unknown) => typeof x === 'string' && x !== '';
+const isTexts = (x: unknown) => Array.isArray(x) && x.length > 0 && x.every(isText);
+
+/** The members a format may have. */
+const FORMAT_OF: Record<string, (x: unknown) => boolean> = {
+  date: isText,
+  dateAlternatives: isTexts,
+  decimal: (x) => x === '.' || x === ',',
+  thousands: isText,
+  currency: isText,
+  separator: isText,
+  trueValues: isTexts,
+  falseValues: isTexts,
+};
+const isFormat = (format: object) =>
+  Object.entries(format).every(
+    ([key, value]) => Object.hasOwn(FORMAT_OF, key) && FORMAT_OF[key]?.(value),
+  );
+
+export const isProfileOf = (table: SourceTable, profiles: readonly ColumnProfile[]) =>
   profiles.length === table.columns.length &&
   profiles.every(
-    ({ index, name, filled, distinct, kind, confidence, examples }, at) =>
+    ({ index, name, filled, distinct, kind, confidence, format, examples }, at) =>
       index === at &&
       name === table.columns[at] &&
       filled >= 0 &&
@@ -277,9 +297,24 @@ const isProfileOf = (table: SourceTable, profiles: readonly ColumnProfile[]) =>
       KINDS.has(kind) &&
       confidence >= 0 &&
       confidence <= 1 &&
+      (format === undefined || isFormat(format)) &&
       examples.length <= 5 &&
       examples.every((example) => typeof example === 'string' && example.length <= 80),
   );
+
+const COLUMN_ITEMS: ReadonlySet<string> = new Set([
+  'column_unmatched',
+  'date_order',
+  'reference_unresolved',
+]);
+
+/** An open question names a table of the proposal and, unless its type is open, a column of it. */
+export const isOpenItemOf = (tables: readonly SourceTable[], item: OpenItem): boolean =>
+  tables.some(({ name, columns }) => {
+    if (name !== item.table) return false;
+    if (item.kind === 'type_unknown') return !('column' in item);
+    return COLUMN_ITEMS.has(item.kind) && columns.includes(item.column);
+  });
 
 // ---- the run
 
@@ -288,7 +323,10 @@ function propose(tables: readonly SourceTable[], hints: ProposeHints, run: Gener
   for (const { table, profiles } of profiled) {
     if (!isProfileOf(table, profiles)) run.badShapes.push('a profile of detectColumns');
   }
-  const { plan } = proposePlan({ tables: profiled, targets: TARGETS, dictionary, hints });
+  const { plan, open } = proposePlan({ tables: profiled, targets: TARGETS, dictionary, hints });
+  if (!open.every((item) => isOpenItemOf(tables, item))) {
+    run.badShapes.push(`open: ${JSON.stringify(open).slice(0, 300)}`);
+  }
   const parsed = planSchema.safeParse(plan);
   if (!parsed.success) run.badShapes.push(`planSchema: ${parsed.error.message.slice(0, 300)}`);
   const errors = planIssues(plan, { tables, targets: TARGETS }).filter((i) => i.level === 'error');
