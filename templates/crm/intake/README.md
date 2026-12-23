@@ -445,3 +445,540 @@ Limits:
 - split-parent: when people, organizations or deals come in several files, links to them are not made and stay open.
 - missing-required: a person known by one word (no last name), an organization without a name, a deal without a title or stage, an activity without a subject and a note without text are refused by the store.
 - currency: a deals file without `Deal - Currency` takes the currency of the workspace.
+
+## salesforce
+
+No real export file was available. The headers are the API names of the full backup (Data Export), the same in every language. The labels of a report export are no aliases: such a file has no ids and another form of dates, and the Swedish labels of the note (2.5) are guesses for reports.
+
+A table is known by `SystemModstamp` and columns of its own object, so a list of people from elsewhere is none of them.
+
+### accounts
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Id` | | `sourceId` | `salesforce.md` 2.4 |
+| `Name` | | `name` | `salesforce.md` 2.4 |
+| `Type` | | `company_type` | `salesforce.md` 2.4 |
+| `ParentId` | | `parent_company` | `salesforce.md` 2.4 |
+| `Industry` | | `industry` | `salesforce.md` 2.4 |
+| `Phone` | | `phone` | `salesforce.md` 2.4 |
+| `Fax` | | `fax` | `salesforce.md` 2.4 |
+| `Website` | | `website` | `salesforce.md` 2.4 |
+| `BillingStreet` | | `address` | `salesforce.md` 2.4 |
+| `BillingCity` | | `address` | `salesforce.md` 2.4 |
+| `BillingState` | | `address` | `salesforce.md` 2.4 |
+| `BillingPostalCode` | | `address` | `salesforce.md` 2.4 |
+| `BillingCountry` | | `address` | `salesforce.md` 2.4 |
+| `BillingStateCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `BillingCountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `ShippingStreet` | | `shipping_address` | `salesforce.md` 2.4 |
+| `ShippingCity` | | `shipping_address` | `salesforce.md` 2.4 |
+| `ShippingState` | | `shipping_address` | `salesforce.md` 2.4 |
+| `ShippingPostalCode` | | `shipping_address` | `salesforce.md` 2.4 |
+| `ShippingCountry` | | `shipping_address` | `salesforce.md` 2.4 |
+| `ShippingStateCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `ShippingCountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `AnnualRevenue` | | `annual_revenue` | `salesforce.md` 2.4 |
+| `CurrencyIsoCode` | `Currency`, `Currency code`, `Currency ISO code` | `currency` | `salesforce.md` 2.4; the other names memory |
+| `NumberOfEmployees` | | `employees` | `salesforce.md` 2.4 |
+| `Description` | | `description` | `salesforce.md` 2.4 |
+| `AccountSource` | | `lead_source` | `salesforce.md` 2.4 |
+| `SicDesc` | | `industry_detail` | `salesforce.md` 2.4 |
+| `OwnerId` | | `owner`, `ownerId` | `salesforce.md` 2.4 |
+| `CreatedDate` | | none: system | `salesforce.md` 2.4 |
+| `CreatedById` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedDate` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedById` | | none: system | `salesforce.md` 2.4 |
+| `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
+| `IsDeleted` | | none: system | `salesforce.md` 2.4 |
+| `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+| `MasterRecordId` | | none: system | `salesforce.md` 2.4 |
+| `Jigsaw` | | none: system | `salesforce.md` 2.4 |
+| `IsPersonAccount` | | `is_person` | `salesforce.md` 2.4 |
+| `PersonEmail` | | `email` | `salesforce.md` 2.4 |
+| `FirstName` | | none: duplicate | `salesforce.md` 2.4 |
+| `LastName` | | none: duplicate | `salesforce.md` 2.4 |
+
+### contacts
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Id` | | `sourceId` | `salesforce.md` 2.4 |
+| `AccountId` | | `company` | `salesforce.md` 2.4 |
+| `Salutation` | | `salutation` | `salesforce.md` 2.4 |
+| `FirstName` | | `first_name` | `salesforce.md` 2.4 |
+| `LastName` | | `last_name` | `salesforce.md` 2.4 |
+| `Name` | | none: duplicate | `salesforce.md` 2.4 |
+| `Email` | | `email` | `salesforce.md` 2.4 |
+| `Phone` | | `phone` | `salesforce.md` 2.4 |
+| `MobilePhone` | | `mobile_phone` | `salesforce.md` 2.4 |
+| `HomePhone` | | `home_phone` | `salesforce.md` 2.4 |
+| `OtherPhone` | | `other_phone` | `salesforce.md` 2.4 |
+| `Fax` | | `fax` | `salesforce.md` 2.4 |
+| `Title` | | `job_title` | `salesforce.md` 2.4 |
+| `Department` | | `department` | `salesforce.md` 2.4 |
+| `ReportsToId` | | `reports_to` | `salesforce.md` 2.4 |
+| `AssistantName` | | `assistant` | `salesforce.md` 2.4 |
+| `AssistantPhone` | | `assistant_phone` | `salesforce.md` 2.4 |
+| `Birthdate` | | none: private | `salesforce.md` 2.4 |
+| `LeadSource` | | `lead_source` | `salesforce.md` 2.4 |
+| `Description` | | `notes` | `salesforce.md` 2.4 |
+| `MailingStreet` | | `address` | `salesforce.md` 2.4 |
+| `MailingCity` | | `address` | `salesforce.md` 2.4 |
+| `MailingState` | | `address` | `salesforce.md` 2.4 |
+| `MailingPostalCode` | | `address` | `salesforce.md` 2.4 |
+| `MailingCountry` | | `address` | `salesforce.md` 2.4 |
+| `MailingStateCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `MailingCountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `OtherStreet` | | `other_address` | `salesforce.md` 2.4 |
+| `OtherCity` | | `other_address` | `salesforce.md` 2.4 |
+| `OtherState` | | `other_address` | `salesforce.md` 2.4 |
+| `OtherPostalCode` | | `other_address` | `salesforce.md` 2.4 |
+| `OtherCountry` | | `other_address` | `salesforce.md` 2.4 |
+| `OtherStateCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `OtherCountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `HasOptedOutOfEmail` | | `email_opt_out` | `salesforce.md` 2.4 |
+| `HasOptedOutOfFax` | | `fax_opt_out` | `salesforce.md` 2.4 |
+| `DoNotCall` | | `do_not_call` | `salesforce.md` 2.4 |
+| `IsEmailBounced` | | `email_bounced` | `salesforce.md` 2.4 |
+| `EmailBouncedReason` | | none: system | `salesforce.md` 2.4 |
+| `EmailBouncedDate` | | none: system | `salesforce.md` 2.4 |
+| `IndividualId` | | none: system | `salesforce.md` 2.4 |
+| `OwnerId` | | `owner`, `ownerId` | `salesforce.md` 2.4 |
+| `CreatedDate` | | none: system | `salesforce.md` 2.4 |
+| `CreatedById` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedDate` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedById` | | none: system | `salesforce.md` 2.4 |
+| `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
+| `IsDeleted` | | none: system | `salesforce.md` 2.4 |
+| `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+| `MasterRecordId` | | none: system | `salesforce.md` 2.4 |
+| `Jigsaw` | | none: system | `salesforce.md` 2.4 |
+| `CurrencyIsoCode` | | none: system | `salesforce.md` 2.4 |
+
+### leads
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Id` | | `sourceId` | `salesforce.md` 2.4 |
+| `Salutation` | | `salutation` | `salesforce.md` 2.4 |
+| `FirstName` | | `name` | `salesforce.md` 2.4 |
+| `LastName` | | `name` | `salesforce.md` 2.4 |
+| `Name` | | none: duplicate | `salesforce.md` 2.4 |
+| `Title` | | `job_title` | `salesforce.md` 2.4 |
+| `Company` | | `company_name` | `salesforce.md` 2.4 |
+| `Street` | | `address` | `salesforce.md` 2.4 |
+| `City` | | `address` | `salesforce.md` 2.4 |
+| `State` | | `address` | `salesforce.md` 2.4 |
+| `PostalCode` | | `address` | `salesforce.md` 2.4 |
+| `Country` | | `address` | `salesforce.md` 2.4 |
+| `StateCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `CountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `Phone` | | `phone` | `salesforce.md` 2.4 |
+| `MobilePhone` | | `mobile_phone` | `salesforce.md` 2.4, marked [M] |
+| `Fax` | | `fax` | `salesforce.md` 2.4, marked [M] |
+| `Email` | | `email` | `salesforce.md` 2.4 |
+| `Website` | | `website` | `salesforce.md` 2.4 |
+| `Description` | | `description` | `salesforce.md` 2.4 |
+| `LeadSource` | | `source` | `salesforce.md` 2.4 |
+| `Status` | | `status` | `salesforce.md` 2.4 |
+| `Industry` | | `industry` | `salesforce.md` 2.4 |
+| `Rating` | | `rating` | `salesforce.md` 2.4 |
+| `AnnualRevenue` | | `annual_revenue` | `salesforce.md` 2.4 |
+| `CurrencyIsoCode` | `Currency`, `Currency code`, `Currency ISO code` | `currency` | `salesforce.md` 2.4; the other names memory |
+| `NumberOfEmployees` | | `employees` | `salesforce.md` 2.4 |
+| `HasOptedOutOfEmail` | | `email_opt_out` | `salesforce.md` 2.4, marked [M] |
+| `DoNotCall` | | `do_not_call` | `salesforce.md` 2.4, marked [M] |
+| `IsConverted` | | `converted` | `salesforce.md` 2.4 |
+| `ConvertedDate` | | `converted_at` | `salesforce.md` 2.4 |
+| `ConvertedAccountId` | | `converted_company` | `salesforce.md` 2.4 |
+| `ConvertedContactId` | | `converted_contact` | `salesforce.md` 2.4 |
+| `ConvertedOpportunityId` | | `converted_deal` | `salesforce.md` 2.4 |
+| `IsUnreadByOwner` | | none: system | `salesforce.md` 2.4 |
+| `OwnerId` | | `assignee`, `ownerId` | `salesforce.md` 2.4 |
+| `CreatedDate` | | none: system | `salesforce.md` 2.4 |
+| `CreatedById` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedDate` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedById` | | none: system | `salesforce.md` 2.4 |
+| `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
+| `IsDeleted` | | none: system | `salesforce.md` 2.4 |
+| `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+| `MasterRecordId` | | none: system | `salesforce.md` 2.4 |
+| `Jigsaw` | | none: system | `salesforce.md` 2.4 |
+
+### opportunities
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Id` | | `sourceId` | `salesforce.md` 2.4 |
+| `AccountId` | | `company` | `salesforce.md` 2.4 |
+| `ContactId` | | `contact` | `salesforce.md` 2.4, marked [M] |
+| `Name` | | `name` | `salesforce.md` 2.4 |
+| `StageName` | | `stage` | `salesforce.md` 2.4 |
+| `IsWon` | | `stage` | `salesforce.md` 2.4 |
+| `IsClosed` | | `stage` | `salesforce.md` 2.4 |
+| `Amount` | | `amount` | `salesforce.md` 2.4 |
+| `CurrencyIsoCode` | `Currency`, `Currency code`, `Currency ISO code` | `currency` | `salesforce.md` 2.4, marked [M]; the other names memory |
+| `Probability` | | `probability` | `salesforce.md` 2.4 |
+| `CloseDate` | | `expected_close` | `salesforce.md` 2.4 |
+| `Type` | | `deal_type` | `salesforce.md` 2.4 |
+| `NextStep` | | `next_step` | `salesforce.md` 2.4 |
+| `LeadSource` | | `lead_source` | `salesforce.md` 2.4 |
+| `TotalOpportunityQuantity` | | `quantity` | `salesforce.md` 2.4, marked [M] |
+| `Description` | | `description` | `salesforce.md` 2.4 |
+| `OwnerId` | | `owner`, `ownerId` | `salesforce.md` 2.4 |
+| `ForecastCategory` | | none: duplicate | `salesforce.md` 2.4 |
+| `ForecastCategoryName` | | none: duplicate | `salesforce.md` 2.4 |
+| `ExpectedRevenue` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
+| `FiscalYear` | | none: duplicate | `salesforce.md` 2.4 |
+| `FiscalQuarter` | | none: duplicate | `salesforce.md` 2.4 |
+| `CampaignId` | | none: system | `salesforce.md` 2.4 |
+| `HasOpportunityLineItem` | | none: system | `salesforce.md` 2.4 |
+| `Pricebook2Id` | | none: system | `salesforce.md` 2.4 |
+| `CreatedDate` | | none: system | `salesforce.md` 2.4 |
+| `CreatedById` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedDate` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedById` | | none: system | `salesforce.md` 2.4 |
+| `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
+| `IsDeleted` | | none: system | `salesforce.md` 2.4 |
+| `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+
+### tasks
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Id` | | `sourceId` | `salesforce.md` 2.4 |
+| `WhoId` | | `contact` | `salesforce.md` 2.4 |
+| `WhatId` | | `deal`, `company` | `salesforce.md` 2.4 |
+| `AccountId` | | none: duplicate | `salesforce.md` 2.4 |
+| `Subject` | | `title` | `salesforce.md` 2.4 |
+| `ActivityDate` | | `due` | `salesforce.md` 2.4 |
+| `Status` | | `status`, `done` | `salesforce.md` 2.4 |
+| `IsClosed` | | `done` | `salesforce.md` 2.4 |
+| `Priority` | | `priority` | `salesforce.md` 2.4 |
+| `IsHighPriority` | | none: duplicate | `salesforce.md` 2.4 |
+| `Description` | | `description` | `salesforce.md` 2.4 |
+| `TaskSubtype` | | `activity_type` | `salesforce.md` 2.4 |
+| `CallType` | | `call_direction` | `salesforce.md` 2.4 |
+| `CallDurationInSeconds` | | `call_seconds` | `salesforce.md` 2.4 |
+| `CallDisposition` | | `call_result` | `salesforce.md` 2.4 |
+| `CallObject` | | none: system | `salesforce.md` 2.4 |
+| `ReminderDateTime` | | `reminder` | `salesforce.md` 2.4 |
+| `IsReminderSet` | | none: system | `salesforce.md` 2.4 |
+| `IsArchived` | | none: system | `salesforce.md` 2.4 |
+| `CompletedDateTime` | | `completed_at` | `salesforce.md` 2.4, marked [M] |
+| `IsRecurrence` | | none: system | memory |
+| `RecurrenceActivityId` | | none: system | memory |
+| `RecurrenceStartDateOnly` | | none: system | memory |
+| `RecurrenceEndDateOnly` | | none: system | memory |
+| `RecurrenceTimeZoneSidKey` | | none: system | memory |
+| `RecurrenceType` | | none: system | memory |
+| `RecurrenceInterval` | | none: system | memory |
+| `RecurrenceDayOfWeekMask` | | none: system | memory |
+| `RecurrenceDayOfMonth` | | none: system | memory |
+| `RecurrenceInstance` | | none: system | memory |
+| `RecurrenceMonthOfYear` | | none: system | memory |
+| `RecurrenceRegeneratedType` | | none: system | memory |
+| `OwnerId` | | `assignee`, `ownerId` | `salesforce.md` 2.4 |
+| `CreatedDate` | | none: system | `salesforce.md` 2.4 |
+| `CreatedById` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedDate` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedById` | | none: system | `salesforce.md` 2.4 |
+| `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
+| `IsDeleted` | | none: system | `salesforce.md` 2.4 |
+| `LastActivityDate` | | none: system | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+| `CurrencyIsoCode` | | none: system | `salesforce.md` 2.4 |
+
+### notes
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Id` | | `sourceId` | `salesforce.md` 2.4 |
+| `ParentId` | | `company`, `contact`, `deal` | `salesforce.md` 2.4 |
+| `Title` | | `body` | `salesforce.md` 2.4 |
+| `Body` | | `body` | `salesforce.md` 2.4 |
+| `IsPrivate` | | `private` | `salesforce.md` 2.4 |
+| `OwnerId` | | `author`, `ownerId` | `salesforce.md` 2.4 |
+| `CreatedDate` | | none: system | `salesforce.md` 2.4 |
+| `CreatedById` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedDate` | | none: system | `salesforce.md` 2.4 |
+| `LastModifiedById` | | none: system | `salesforce.md` 2.4 |
+| `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
+| `IsDeleted` | | none: system | `salesforce.md` 2.4 |
+| `LastActivityDate` | | none: system | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+
+| Left out | Reason |
+| --- | --- |
+| `users` | The users of the old system: they look like a list of people, and old staff must never become contacts. |
+| `cases` | Support cases: the CRM template has no record type for them. |
+| `events` | Calendar events: they are not taken over as records. |
+| `campaigns` | Marketing campaigns: the CRM template has no record type for them. |
+| `campaign-members` | Who was in which campaign: without campaigns it belongs to no record of the CRM template. |
+| `quotes` | Quotes: they are not taken over, and a quote of the CRM template numbers itself and is made of lines. |
+
+The headers that recognise the tables left out, and the reasons to leave them out, rest on memory of the API for campaigns, campaign members and quotes.
+
+- `IsWon` decides the stage of an opportunity first, then `IsClosed` (lost); else `StageName` does.
+- A task is done by `IsClosed`, without it by the word `Completed` in `Status`.
+- Times of day are UTC.
+
+Limits:
+
+- mixed-ids: `WhatId` of a task and `ParentId` of a note may name records of several types; each link is tried, and the notices of those that find nothing are false alarms.
+- split-parent: when a table that links point at comes in several files, those links are not made and stay open.
+- missing-required: a contact without a last name, a lead or account without a name, an opportunity without a name or stage, a task without a subject and a note without title and text are refused by the store.
+- row-filter: converted leads and private notes are not left out; the fields `converted` and `private` mark them.
+- currency: without `CurrencyIsoCode` an amount takes the currency of the workspace.
+
+## zoho-crm
+
+No real export file was available. The headers are the field labels in English; a customer who renamed a field, or whose account is in another language, exports other headers, and no label was translated.
+
+A table is known by `Record Id` and columns of its own module; accounts, contacts, leads and tasks by the id of their owner.
+
+### accounts
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record Id` | | `sourceId` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Owner.id` | | `owner`, `ownerId` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Owner` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Created By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Last Activity Time` | | `last_activity` | `zoho-crm.md` 2.4, marked [M] |
+| `Tag` | | `tags` | `zoho-crm.md` 2.4, marked [M] |
+| `Description` | | `description` | `zoho-crm.md` 2.4, marked [M] |
+| `Rating` | | `rating` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Name` | | `name` | `zoho-crm.md` 2.4, marked [M] |
+| `Phone` | | `phone` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Site` | | `site` | `zoho-crm.md` 2.4, marked [M] |
+| `Fax` | | `fax` | `zoho-crm.md` 2.4, marked [M] |
+| `Parent Account.id` | | `parent_company` | `zoho-crm.md` 2.4, marked [M] |
+| `Parent Account` | | `parent_company` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
+| `Website` | | `website` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Number` | | `account_number` | `zoho-crm.md` 2.4, marked [M] |
+| `Ticker Symbol` | | `ticker_symbol` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Type` | | `company_type` | `zoho-crm.md` 2.4, marked [M] |
+| `Ownership` | | `ownership` | `zoho-crm.md` 2.4, marked [M] |
+| `Industry` | | `industry` | `zoho-crm.md` 2.4, marked [M] |
+| `Employees` | | `employees` | `zoho-crm.md` 2.4, marked [M] |
+| `Annual Revenue` | | `annual_revenue` | `zoho-crm.md` 2.4, marked [M] |
+| `SIC Code` | | `industry_detail` | `zoho-crm.md` 2.4, marked [M] |
+| `Billing Street` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Billing City` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Billing State` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Billing Code` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Billing Country` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Shipping Street` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Shipping City` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Shipping State` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Shipping Code` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Shipping Country` | | `shipping_address` | `zoho-crm.md` 2.4, marked [M] |
+
+### contacts
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record Id` | | `sourceId` | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Owner.id` | | `owner`, `ownerId` | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Owner` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Created By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Last Activity Time` | | `last_activity` | `zoho-crm.md` 2.4, marked [M] |
+| `Tag` | | `tags` | `zoho-crm.md` 2.4, marked [M] |
+| `Description` | | `notes` | `zoho-crm.md` 2.4, marked [M] |
+| `Lead Source` | | `lead_source` | `zoho-crm.md` 2.4, marked [M] |
+| `First Name` | | `first_name` | `zoho-crm.md` 2.4, marked [M] |
+| `Last Name` | | `last_name` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Name.id` | | `company` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Name` | | `company` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
+| `Vendor Name` | | `vendor` | `zoho-crm.md` 2.4, marked [M] |
+| `Vendor Name.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Email` | | `email` | `zoho-crm.md` 2.4, marked [M] |
+| `Secondary Email` | | `email_2` | `zoho-crm.md` 2.4, marked [M] |
+| `Title` | | `job_title` | `zoho-crm.md` 2.4, marked [M] |
+| `Department` | | `department` | `zoho-crm.md` 2.4, marked [M] |
+| `Phone` | | `phone` | `zoho-crm.md` 2.4, marked [M] |
+| `Home Phone` | | `home_phone` | `zoho-crm.md` 2.4, marked [M] |
+| `Other Phone` | | `other_phone` | `zoho-crm.md` 2.4, marked [M] |
+| `Fax` | | `fax` | `zoho-crm.md` 2.4, marked [M] |
+| `Mobile` | | `mobile_phone` | `zoho-crm.md` 2.4, marked [M] |
+| `Date of Birth` | | none: private | `zoho-crm.md` 2.4, marked [M] |
+| `Assistant` | | `assistant` | `zoho-crm.md` 2.4, marked [M] |
+| `Asst Phone` | | `assistant_phone` | `zoho-crm.md` 2.4, marked [M] |
+| `Email Opt Out` | | `email_opt_out` | `zoho-crm.md` 2.4, marked [M] |
+| `Skype ID` | | `skype` | `zoho-crm.md` 2.4, marked [M] |
+| `Salutation` | | `salutation` | `zoho-crm.md` 2.4, marked [M] |
+| `Twitter` | | `twitter` | `zoho-crm.md` 2.4, marked [M] |
+| `Reporting To.id` | | `reports_to` | `zoho-crm.md` 2.4, marked [M] |
+| `Reporting To` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Mailing Street` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Mailing City` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Mailing State` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Mailing Zip` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Mailing Country` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Other Street` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Other City` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Other State` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Other Zip` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
+| `Other Country` | | `other_address` | `zoho-crm.md` 2.4, marked [M] |
+
+### leads
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record Id` | | `sourceId` | `zoho-crm.md` 2.4, marked [M] |
+| `Lead Owner.id` | | `assignee`, `ownerId` | `zoho-crm.md` 2.4, marked [M] |
+| `Lead Owner` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Created By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Last Activity Time` | | `last_activity` | `zoho-crm.md` 2.4, marked [M] |
+| `Tag` | | `tags` | `zoho-crm.md` 2.4, marked [M] |
+| `Description` | | `description` | `zoho-crm.md` 2.4, marked [M] |
+| `Company` | | `company_name` | `zoho-crm.md` 2.4, marked [M] |
+| `First Name` | | `name` | `zoho-crm.md` 2.4, marked [M] |
+| `Last Name` | | `name` | `zoho-crm.md` 2.4, marked [M] |
+| `Title` | | `job_title` | `zoho-crm.md` 2.4, marked [M] |
+| `Email` | | `email` | `zoho-crm.md` 2.4, marked [M] |
+| `Secondary Email` | | `email_2` | `zoho-crm.md` 2.4, marked [M] |
+| `Phone` | | `phone` | `zoho-crm.md` 2.4, marked [M] |
+| `Fax` | | `fax` | `zoho-crm.md` 2.4, marked [M] |
+| `Mobile` | | `mobile_phone` | `zoho-crm.md` 2.4, marked [M] |
+| `Website` | | `website` | `zoho-crm.md` 2.4, marked [M] |
+| `Lead Source` | | `source` | `zoho-crm.md` 2.4, marked [M] |
+| `Lead Status` | | `status` | `zoho-crm.md` 2.4, marked [M] |
+| `Industry` | | `industry` | `zoho-crm.md` 2.4, marked [M] |
+| `No. of Employees` | | `employees` | `zoho-crm.md` 2.4, marked [M] |
+| `Annual Revenue` | | `annual_revenue` | `zoho-crm.md` 2.4, marked [M] |
+| `Rating` | | `rating` | `zoho-crm.md` 2.4, marked [M] |
+| `Email Opt Out` | | `email_opt_out` | `zoho-crm.md` 2.4, marked [M] |
+| `Skype ID` | | `skype` | `zoho-crm.md` 2.4, marked [M] |
+| `Salutation` | | `salutation` | `zoho-crm.md` 2.4, marked [M] |
+| `Twitter` | | `twitter` | `zoho-crm.md` 2.4, marked [M] |
+| `Street` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `City` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `State` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Zip Code` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+| `Country` | | `address` | `zoho-crm.md` 2.4, marked [M] |
+
+### deals
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record Id` | | `sourceId` | `zoho-crm.md` 2.4, marked [M] |
+| `Deal Owner.id` | | `owner`, `ownerId` | `zoho-crm.md` 2.4, marked [M] |
+| `Deal Owner` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Created By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Last Activity Time` | | `last_activity` | `zoho-crm.md` 2.4, marked [M] |
+| `Tag` | | `tags` | `zoho-crm.md` 2.4, marked [M] |
+| `Description` | | `description` | `zoho-crm.md` 2.4, marked [M] |
+| `Amount` | | `amount` | `zoho-crm.md` 2.4, marked [M] |
+| `Currency` | `Currency code`, `Currency ISO code` | `currency` | memory; the other names memory |
+| `Deal Name` | `Potential Name` | `name` | `zoho-crm.md` 2.4, marked [M] |
+| `Closing Date` | | `expected_close` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Name.id` | | `company` | `zoho-crm.md` 2.4, marked [M] |
+| `Account Name` | | `company` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Name.id` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Name` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Stage` | | `stage` | `zoho-crm.md` 2.4, marked [M] |
+| `Type` | | `deal_type` | `zoho-crm.md` 2.4, marked [M] |
+| `Probability (%)` | | `probability` | `zoho-crm.md` 2.4, marked [M] |
+| `Next Step` | | `next_step` | `zoho-crm.md` 2.4, marked [M] |
+| `Expected Revenue` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Lead Source` | | `lead_source` | `zoho-crm.md` 2.4, marked [M] |
+| `Campaign Source` | | `campaign` | `zoho-crm.md` 2.4, marked [M] |
+| `Campaign Source.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Pipeline` | | `pipeline` | `zoho-crm.md` 2.4, marked [M] |
+| `Reason For Loss` | | `lost_reason` | `zoho-crm.md` 2.4, marked [M] |
+| `Overall Sales Duration` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Sales Cycle Duration` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+
+### tasks
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record Id` | | `sourceId` | `zoho-crm.md` 2.4, marked [M] |
+| `Task Owner.id` | | `assignee`, `ownerId` | `zoho-crm.md` 2.4, marked [M] |
+| `Task Owner` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Created By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Last Activity Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Tag` | | `tags` | `zoho-crm.md` 2.4, marked [M] |
+| `Description` | | `description` | `zoho-crm.md` 2.4, marked [M] |
+| `Subject` | | `title` | `zoho-crm.md` 2.4, marked [M] |
+| `Due Date` | | `due` | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Name.id` | | `contact` | `zoho-crm.md` 2.4, marked [M] |
+| `Contact Name` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Related To.id` | | `deal`, `company` | `zoho-crm.md` 2.4, marked [M] |
+| `Related To` | | `deal`, `company` (a duplicate, read only when the id column is missing) | `zoho-crm.md` 2.4, marked [M] |
+| `Status` | | `done`, `status` | `zoho-crm.md` 2.4, marked [M] |
+| `Priority` | | `priority` | `zoho-crm.md` 2.4, marked [M] |
+| `Closed Time` | | `completed_at` | `zoho-crm.md` 2.4, marked [M] |
+
+### notes
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record Id` | | `sourceId` | `zoho-crm.md` 2.4, marked [M] |
+| `Note Owner.id` | | `author`, `ownerId` | `zoho-crm.md` 2.4, marked [M] |
+| `Note Owner` | | none: duplicate | `zoho-crm.md` 2.4, marked [M] |
+| `Created By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By.id` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified By` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Created Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Modified Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Last Activity Time` | | none: system | `zoho-crm.md` 2.4, marked [M] |
+| `Tag` | | `tags` | `zoho-crm.md` 2.4, marked [M] |
+| `Note Title` | | `body` | `zoho-crm.md` 2.4, marked [M] |
+| `Note Content` | | `body` | `zoho-crm.md` 2.4, marked [M] |
+| `Description` | | `body` | `zoho-crm.md` 2.4, marked [M] |
+| `Parent ID` | | `company`, `contact`, `deal` | `zoho-crm.md` 2.4, marked [M] |
+
+| Left out | Reason |
+| --- | --- |
+| `calls` | Calls: they are not taken over as records. |
+| `meetings` | Meetings: they are not taken over as records. |
+| `quotes` | Quotes: they are not taken over, and a quote of the CRM template numbers itself and is made of lines. |
+| `products` | A price list: the CRM template has no record type for products. |
+| `vendors` | Suppliers: the CRM template has no record type for them. |
+| `campaigns` | Marketing campaigns: the CRM template has no record type for them. |
+
+The headers that recognise the tables left out come from the note (2.4) or, for the id of the owner of vendors and campaigns, from memory by the pattern of the others.
+
+- A link is made by the `.id` column; without it by the name, where the file of the other module has a column with that name. Contacts have no column with the whole name, so a `Contact Name` alone links nothing.
+- A list view or module export without the owner id of accounts, contacts, leads or tasks is not recognised and goes to the rules.
+
+Limits:
+
+- mixed-ids: `Related To.id` of a task and `Parent ID` of a note may name records of several modules; each link is tried, and the notices of those that find nothing are false alarms.
+- split-parent: when a module that links point at comes in several files, those links are not made and stay open.
+- missing-required: a contact without a last name, a lead or account without a name, a deal without a name or stage, a task without a subject and a note without title and content are refused by the store.
+- currency: an export without a `Currency` column takes the currency of the workspace.
