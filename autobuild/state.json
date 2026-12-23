@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-21T23:14:01Z",
   "runner": "016VpDmm4U6hRjtTpyW2tg3w",
   "lean": true,
@@ -146,10 +146,14 @@
       "review": "applied"
     },
     "T09AS15a": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "done_at": "2026-12-23T13:13:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
@@ -172,14 +176,5 @@
   ],
   "watchdog": "trig_01QXfXfsQHmpMKX8hE3hN6EK",
   "runner_started_at": "2026-12-21T23:14:04Z",
-  "last_failure": {
-    "id": "T09AS15a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"ids=$(node autobuild/steps/t09a-checks.mjs donors) && test -n \"$ids\" && pnpm accept:run --only \"$ids,api-keys:safety\" --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only S098:test-packages/blocks/test/print,api-keys:safety --strict\n\npass            2 s  S098:test-packages/blocks/test/print\nnot built       0 s  api-keys:safety\naccept: not passed: api-keys:safety\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/T09AS15a.build.1.log",
-    "at": "2026-12-23T11:47:40Z"
-  },
-  "taken_over_at": "2026-12-23T09:39:49Z",
-  "reason": "correcting the rescue child T09AS15a: step id of its two suites"
+  "taken_over_at": "2026-12-23T09:39:49Z"
 }

@@ -357,7 +357,7 @@
       "id": "S097:test:contract-packages/db/test/contract/client-role.test.ts",
       "command": "pnpm test:contract packages/db/test/contract/client-role.test.ts",
       "step": "S097",
-      "timeout": 120,
+      "timeout": 100,
       "extras": true
     },
     {
@@ -371,7 +371,7 @@
       "id": "S098:test-packages/blocks/test/print",
       "command": "pnpm test packages/blocks/test/print",
       "step": "S098",
-      "timeout": 120,
+      "timeout": 30,
       "extras": true
     },
     {
@@ -577,6 +577,18 @@
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
       "timeout": 120
+    },
+    {
+      "id": "api-keys:safety",
+      "command": "pnpm test packages/server/test/api-keys/attacks.test.ts packages/server/test/api-keys/leak.test.ts",
+      "step": "T09AS15a",
+      "timeout": 50
+    },
+    {
+      "id": "api-keys:latency",
+      "command": "ERP_KC9=1 pnpm test packages/server/test/api-keys/latency.test.ts",
+      "step": "T09AS15a",
+      "timeout": 60
     }
   ]
 }
