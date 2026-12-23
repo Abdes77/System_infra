@@ -478,7 +478,7 @@
     "names": {
       "en": "Body and paint shop",
       "sv": "Plåt- och lackverkstad",
-      "fi": "Kolari- ja maalaamokorjaamo",
+      "fi": "Kolarikorjaamo ja automaalaamo",
       "nb": "Skade- og lakkverksted",
       "fr": "Carrossier"
     }
@@ -491,7 +491,7 @@
       "sv": "Däckfirma",
       "fi": "Rengasliike",
       "nb": "Dekkverksted",
-      "fr": "Centre de pneus"
+      "fr": "Vente et montage de pneus"
     }
   },
   {
@@ -774,7 +774,7 @@
     "parent": "shops",
     "names": {
       "en": "Butcher",
-      "sv": "Slakteri och charkbutik",
+      "sv": "Köttbutik och charkuteri",
       "fi": "Lihakauppa",
       "nb": "Slakter",
       "fr": "Boucherie"
@@ -1392,7 +1392,7 @@
       "en": "Kebab shop",
       "sv": "Kebabställe",
       "fi": "Kebabravintola",
-      "nb": "Kebabsjappe",
+      "nb": "Kebabrestaurant",
       "fr": "Kebab"
     }
   },
@@ -2072,9 +2072,9 @@
     "parent": "animals",
     "names": {
       "en": "Animal breeder",
-      "sv": "Uppfödare",
-      "fi": "Kasvattaja",
-      "nb": "Oppdretter",
+      "sv": "Uppfödare av sällskapsdjur",
+      "fi": "Lemmikkieläinten kasvattaja",
+      "nb": "Oppdretter av kjæledyr",
       "fr": "Éleveur d'animaux de compagnie"
     }
   },
@@ -2413,9 +2413,9 @@
     "parent": "legal",
     "names": {
       "en": "Notary",
-      "sv": "Notarie",
+      "sv": "Notarius publicus",
       "fi": "Julkinen notaari",
-      "nb": "Notarius",
+      "nb": "Notarius publicus",
       "fr": "Notaire"
     }
   },
@@ -2472,17 +2472,6 @@
       "fi": "Asuintalot ja asunto-osakeyhtiöt",
       "nb": "Boliger og borettslag",
       "fr": "Résidences et copropriétés"
-    }
-  },
-  {
-    "key": "senior_living",
-    "parent": "property",
-    "names": {
-      "en": "Care home for older people",
-      "sv": "Äldreboende",
-      "fi": "Palvelutalo",
-      "nb": "Sykehjem og omsorgsbolig",
-      "fr": "Résidence pour personnes âgées"
     }
   },
   {
@@ -2985,7 +2974,7 @@
     "parent": null,
     "names": {
       "en": "Lodging",
-      "sv": "Boende för resande",
+      "sv": "Logi och övernattning",
       "fi": "Majoitus",
       "nb": "Overnatting",
       "fr": "Hébergement"
@@ -3044,6 +3033,17 @@
       "fi": "Hoiva ja sosiaalipalvelut",
       "nb": "Omsorg og sosiale tjenester",
       "fr": "Action sociale"
+    }
+  },
+  {
+    "key": "senior_living",
+    "parent": "care_social",
+    "names": {
+      "en": "Care home for older people",
+      "sv": "Äldreboende",
+      "fi": "Palvelutalo",
+      "nb": "Sykehjem og omsorgsbolig",
+      "fr": "Résidence pour personnes âgées"
     }
   },
   {
@@ -3448,7 +3448,7 @@
     "names": {
       "en": "Social club",
       "sv": "Sällskapsklubb",
-      "fi": "Seurakerho",
+      "fi": "Kerho ja klubi",
       "nb": "Selskapsklubb",
       "fr": "Cercle et club social"
     }

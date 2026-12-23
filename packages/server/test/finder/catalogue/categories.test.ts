@@ -83,6 +83,11 @@ describe('withChildren', () => {
     expect(found.has('hairdresser')).toBe(false);
   });
 
+  it('gives care homes with care, not with property', () => {
+    expect(withChildren(['care_social']).has('senior_living')).toBe(true);
+    expect(withChildren(['property']).has('senior_living')).toBe(false);
+  });
+
   it('leaves unknown keys out and takes each key once', () => {
     expect([...withChildren(['nothing_like_this'])]).toEqual([]);
     expect([...withChildren(['nothing_like_this', 'pizzeria', 'pizzeria'])]).toEqual(['pizzeria']);

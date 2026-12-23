@@ -37,6 +37,40 @@ describe('the mapping', () => {
     expect(unreached).toEqual(['other']);
     expect(targets.has('other')).toBe(false);
   });
+
+  const keyOfValue = (value: string) => {
+    const entry = taxonomy.values.find((v) => v.value === value);
+    return categoryOf({ primary: value, hierarchy: entry?.hierarchy }).key;
+  };
+
+  it('gives a value that has the name of a key that key', () => {
+    const named = taxonomy.values.map((v) => v.value).filter((value) => keys.has(value));
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((value) => keyOfValue(value) !== value)).toEqual([]);
+  });
+
+  // The hierarchy of the release puts these under a member with another category.
+  it.each([
+    ['home_service', 'home_services'],
+    ['structural_engineer', 'engineering'],
+    ['packing_service', 'mover'],
+    ['television_station', 'broadcaster'],
+    ['translating_and_interpreting_service', 'translator'],
+    ['logging_contractor', 'forestry'],
+    ['roadside_assistance', 'towing'],
+    ['jail_or_prison', 'public_sector'],
+    ['homeowner_association', 'housing_provider'],
+    ['fertility_clinic', 'womens_health'],
+    ['cancer_treatment_center', 'specialist_doctor'],
+    ['filipino_restaurant', 'asian_restaurant'],
+    ['thai_restaurant', 'thai_vietnamese_restaurant'],
+    ['custom_cakes_shop', 'bakery'],
+    ['airport_shuttle', 'taxi'],
+    ['nature_reserve', 'park_trail'],
+    ['lake', 'other'],
+  ])('gives %s the category %s', (value, key) => {
+    expect(keyOfValue(value)).toBe(key);
+  });
 });
 
 describe('categoryOf', () => {
