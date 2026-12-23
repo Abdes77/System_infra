@@ -1314,3 +1314,22 @@ From `docs/design/part-13.md`, section 8.
 
 - [ ] **Owner: decide which plans get `api.keys`** (the public API under `/api/v1` and the workspace's API keys). It starts off in every plan. Until then grant it per workspace: staff application, the tenant, Overrides, `api.keys` on. There are no screens for keys yet (`autobuild/UI_DEFERRED.md`); they are made with `apiKeys.create`.
   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`.
+## Parts 48 to 57: industry modules (the owner's plan of 23 December 2026)
+
+Each of these is built behind an adapter with a stand-in and stays off until its contract and key exist (`docs/plan/OWNER_PLAN_2026-12-23.md`, rule 5). None blocks the build; each design says which supplier it proposes per country and how to confirm the step.
+
+- Registers of units (ownership, technical data, risk and history data) and ownership reporting, per country.
+- Market price data and trade statistics.
+- Trade systems, and parts and technical data.
+- Marketplaces where listings are published.
+- Picture editing and photo suppliers.
+- E-signature and electronic identity; credit checks.
+- Lenders, insurers, guarantee suppliers and manufacturers.
+- Local payment and payout providers.
+- Accounting systems and bank statements, where a company keeps its books elsewhere.
+- Transport, and tracked phone numbers.
+
+## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
+
+Each platform must approve the owner's company's app for publishing posts and reading comments on behalf of its customers: Meta (Facebook Pages and Instagram), LinkedIn (company pages), Google (Business Profile), then TikTok, X and YouTube. Where advertising (part 41) already asks the same platform, the two requests are made together. Until an approval exists the channel is built against a stand-in and stays off; the design of part 58 lists the exact permissions to ask for.
+
