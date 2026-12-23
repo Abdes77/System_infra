@@ -108,7 +108,7 @@
     {
       "steps": [
         "T15KS05",
-        "T15KS03"
+        "T15KS03a"
       ],
       "also_beside": "T15KS04",
       "how": "T15KS05 is built in a second worktree with a PostgreSQL cluster of its own; autobuild/PLAN_REVIEW.md, \"T15KS05 beside T15KS03\"",
@@ -387,7 +387,7 @@
       }
     },
     {
-      "id": "T15KS03",
+      "id": "T15KS03a",
       "title": "Server core: codes from the pack, settings, the tax applier",
       "milestone": "M2",
       "kind": "build",
@@ -463,7 +463,33 @@
         "packages/db",
         "packages/api-contract",
         "packages/config",
-        "packages/permissions/test",
+        "packages/permissions/test/cover.test.ts",
+        "packages/permissions/test/grants.test.ts",
+        "packages/permissions/test/harden-scopes.test.ts",
+        "packages/permissions/test/intersect.test.ts",
+        "packages/permissions/test/matrix/part-03-oracle.ts",
+        "packages/permissions/test/matrix/part-03.test.ts",
+        "packages/permissions/test/matrix/part-06a.test.ts",
+        "packages/permissions/test/matrix/part-07c.test.ts",
+        "packages/permissions/test/matrix/part-07d.test.ts",
+        "packages/permissions/test/matrix/part-10a-oracle.ts",
+        "packages/permissions/test/matrix/part-10a.test.ts",
+        "packages/permissions/test/matrix/part-10b-oracle.ts",
+        "packages/permissions/test/matrix/part-10b.test.ts",
+        "packages/permissions/test/matrix/part-36-oracle.ts",
+        "packages/permissions/test/matrix/part-36.test.ts",
+        "packages/permissions/test/matrix/part-37-oracle.ts",
+        "packages/permissions/test/matrix/part-37.test.ts",
+        "packages/permissions/test/matrix/scopes-oracle.ts",
+        "packages/permissions/test/matrix/scopes.test.ts",
+        "packages/permissions/test/org",
+        "packages/permissions/test/policy-vars.test.ts",
+        "packages/permissions/test/policy-via.test.ts",
+        "packages/permissions/test/preview-matrix.test.ts",
+        "packages/permissions/test/read-only.test.ts",
+        "packages/permissions/test/service.test.ts",
+        "packages/permissions/test/vars.test.ts",
+        "packages/permissions/test/workflow-principal-matrix.test.ts",
         "docs/ARCHITECTURE.md",
         "packages/server/package.json",
         "packages/server/src/money",
@@ -492,7 +518,7 @@
       "effort": "high",
       "why": "A fully listed rule table in one module over the gate, locks and change that T15KS03 set up and tested, so sonnet at high; it decides what is taxed and is tenant data, so an independent review runs on opus at high.",
       "depends_on": [
-        "T15KS03"
+        "T15KS03a"
       ],
       "covers": [
         "Q15.32"
