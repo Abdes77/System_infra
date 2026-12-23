@@ -28,6 +28,7 @@ export const dbTargets = [
   'jobs',
   'feed',
   'multi',
+  'regions',
 ] as const;
 export type MigrateTarget = (typeof dbTargets)[number];
 
@@ -191,7 +192,8 @@ const localPasswords: Record<DbRole, string> = {
 
 /**
  * The variables of a local target: the roles and databases that `pnpm db:setup` creates (the
- * local passwords protect only a development machine). `split` and `multi` use three databases.
+ * local passwords protect only a development machine). `split` and `multi` use three databases;
+ * `regions` names two of its three (design part 31, 4.4).
  */
 export function localDbEnv(target: MigrateTarget): Env {
   const names: Record<MigrateTarget, { platform: string; main: string; b?: string }> = {
@@ -209,6 +211,9 @@ export function localDbEnv(target: MigrateTarget): Env {
     // Two tenant databases in plain `pnpm test` (design part 30, 2.8), apart from `test` and
     // `split`; the global setup migrates it once per run (packages/db/test/multi.ts).
     multi: { platform: 'erp_multi_platform', main: 'erp_multi_a', b: 'erp_multi_b' },
+    // `pnpm dev:stack --regions` (tools/db/regions-target.mjs). Its North American tenant database
+    // `na1` (`erp_reg_na`) is not named: as in production it is reached by its sealed credential.
+    regions: { platform: 'erp_reg_platform', main: 'erp_reg_eu' },
   };
   const db = names[target];
   const out: Env = {};
