@@ -516,14 +516,6 @@
    "at": "2026-12-22T21:33:05.981Z"
   },
   {
-   "pr": 123,
-   "what": "part 46, the assistant: design and specs (documents only); after 121",
-   "branch": "claude/final-build-part-46",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-22T21:41:25.756Z"
-  },
-  {
    "pr": 124,
    "track": "TADG",
    "branch": "claude/final-build-tadg",
@@ -532,28 +524,12 @@
    "at": "2026-12-22T21:45:17.855Z"
   },
   {
-   "pr": 125,
-   "what": "part 43, tests of everything: design and specs (documents only); after 121",
-   "branch": "claude/final-build-part-43",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-22T21:56:44.610Z"
-  },
-  {
    "pr": 127,
    "track": "TIMPD1",
    "branch": "claude/final-build-timpd1",
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-22T22:29:14.225Z"
-  },
-  {
-   "pr": 129,
-   "what": "part 45, websites and the shared knowledge base: design and specs (documents only); after 121",
-   "branch": "claude/part-45-design",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-22T22:49:01.586Z"
   },
   {
    "pr": 132,
@@ -570,14 +546,6 @@
    "chain": "a",
    "deploy": "nothing",
    "at": "2026-12-23T01:12:02.749Z"
-  },
-  {
-   "pr": 119,
-   "what": "documents: the owner's plan, designs 39 43 44 45 46, clean-up; tested green, waits for the owner's yes to merge",
-   "branch": "claude/repo-cleanup",
-   "chain": "owner",
-   "deploy": "nothing",
-   "at": "2026-12-23T01:33:43.666Z"
   }
  ],
  "laneHeadSince": "2026-12-23T01:33:41.417Z",
@@ -781,6 +749,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FINDING from chain E on order 24, for the coordinating conversation: the tracks of parts 39 and 44 cannot go on from the design branches as if 119 were in main, because the board refuses their claims (TLFK and TSI0 tried at 01:56 UTC: 'not in the catalog (autobuild/tracks.json on main)'), and a chain starts nothing it has not claimed (COORDINATION section 2). Chain E starts none of them until 119 is in main or an order says in words that TSI0, TLFK and TLFC start unclaimed from claude/design-part-44 and claude/final-build-tlfr. Pull requests 126, 128 and 130 have left the lane as order 24 asks; they stay inside 119. Chain E now pushes its records of tonight to claude/friendly-knuth-ssi1kl so that they survive its account's stop (87 % of the week): pull request 128 then holds those later commits and stays open when 119 lands."
+  },
+  {
+   "n": 26,
+   "at": "2026-12-23T02:04:09.345Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Merge 119 (said on 23 December 2026 in the owner's coordinating conversation; done at 02:04 UTC, main is dac7efae. 1. The owner's plan, its catalog and the designs of parts 39, 43, 44, 45 and 46 are in main: the new tracks can be claimed. Each home chain whose design is now in main lifts the hold of its part with --order 14 and fills its idle places. 2. 120 merges main again before it lands: CHAIN.md takes main's text of 120's side as chain A wrote, the other files keep both sides.)"
   }
  ],
  "parts": {

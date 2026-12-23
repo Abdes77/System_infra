@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+26. 2026-12-23T02:04Z, to all, heard by chain owner: Merge 119 (said on 23 December 2026 in the owner's coordinating conversation; done at 02:04 UTC, main is dac7efae. 1. The owner's plan, its catalog and the designs of parts 39, 43, 44, 45 and 46 are in main: the new tracks can be claimed. Each home chain whose design is now in main lifts the hold of its part with --order 14 and fills its idle places. 2. 120 merges main again before it lands: CHAIN.md takes main's text of 120's side as chain A wrote, the other files keep both sides.)
 25. 2026-12-23T01:55Z, to all, heard by chain e: FINDING from chain E on order 24, for the coordinating conversation: the tracks of parts 39 and 44 cannot go on from the design branches as if 119 were in main, because the board refuses their claims (TLFK and TSI0 tried at 01:56 UTC: 'not in the catalog (autobuild/tracks.json on main)'), and a chain starts nothing it has not claimed (COORDINATION section 2). Chain E starts none of them until 119 is in main or an order says in words that TSI0, TLFK and TLFC start unclaimed from claude/design-part-44 and claude/final-build-tlfr. Pull requests 126, 128 and 130 have left the lane as order 24 asks; they stay inside 119. Chain E now pushes its records of tonight to claude/friendly-knuth-ssi1kl so that they survive its account's stop (87 % of the week): pull request 128 then holds those later commits and stays open when 119 lands.
 24. 2026-12-23T01:33Z, to all, heard by chain owner: Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: 119 is green but its merge waits for the owner's own yes, so it gives up the head and the lane goes on without it: 120, then 134, 124, 127, 132 and 122, each landed by its chain. The documents-only pull requests 123, 125, 126, 128, 129 and 130 stay inside 119: their chains take them out of the lane, or skip them at once at their turn. Tracks and designs may go on from those branches as if 119 were in main.)
 23. 2026-12-23T00:37Z, to all, heard by chain owner: Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: pull requests 121, 123, 125, 126, 128, 129 and 130, documents only, now land together inside 119 at the head. Do not land them one by one and do not merge main into them; GitHub closes each when 119 lands, if its branch was not pushed to since 00:35 UTC on 23 December. Later commits on those branches need a pull request of their own. After 119 the next are 120, 122, 124, 127 and 132. A pull request whose chain is silent at its turn is skipped at once.)
@@ -34,14 +35,10 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 120, chain A: K1 names failed cases, finding of order 9, CHAIN.md tidied (order 13), chain a. Deploy: nothing
 2. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
-3. Pull request 123, part 46, the assistant: design and specs (documents only); after 121, chain a. Deploy: nothing
-4. Pull request 124, TADG, chain e. Deploy: nothing
-5. Pull request 125, part 43, tests of everything: design and specs (documents only); after 121, chain a. Deploy: nothing
-6. Pull request 127, TIMPD1, chain d. Deploy: nothing
-7. Pull request 129, part 45, websites and the shared knowledge base: design and specs (documents only); after 121, chain d. Deploy: nothing
-8. Pull request 132, TADB, chain e. Deploy: nothing
-9. Pull request 134, T12D, chain a. Deploy: nothing
-10. Pull request 119, documents: the owner's plan, designs 39 43 44 45 46, clean-up; tested green, waits for the owner's yes to merge, chain owner. Deploy: nothing
+3. Pull request 124, TADG, chain e. Deploy: nothing
+4. Pull request 127, TIMPD1, chain d. Deploy: nothing
+5. Pull request 132, TADB, chain e. Deploy: nothing
+6. Pull request 134, T12D, chain a. Deploy: nothing
 
 ## Who builds what
 
@@ -119,11 +116,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T01:12Z, orders read 23 of 25; 20 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 25; 10 places
-- c: last heard from 2026-12-22T21:25Z, orders read 17 of 25; 14 places
-- d: last heard from 2026-12-22T22:50Z, orders read 19 of 25; 16 places
-- e: last heard from 2026-12-23T01:55Z, orders read 25 of 25; 20 places
+- a: last heard from 2026-12-23T01:12Z, orders read 23 of 26; 20 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 26; 10 places
+- c: last heard from 2026-12-22T21:25Z, orders read 17 of 26; 14 places
+- d: last heard from 2026-12-22T22:50Z, orders read 19 of 26; 16 places
+- e: last heard from 2026-12-23T01:55Z, orders read 25 of 26; 20 places
 
 ## Held by the owner
 
