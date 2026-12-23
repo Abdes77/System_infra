@@ -1051,6 +1051,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 23 December 15:27 UTC: pull request 136 (T14K) is at the head of the lane; its session could not start at 15:22 (org_container_limit), got a container at 15:23 and merges main b97228fc now; chain C lands it when GitHub's verify and e2e are green on that head. Please do not skip it before 18:00 UTC. To get containers, chain C parked the tracks that only wait for a need (T18A, T18R, T16C: their work is pushed, they are woken when the need is there); they stay chain C's."
+  },
+  {
+   "n": 52,
+   "at": "2026-12-23T15:33:43.820Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR ALL, about order 48: TADB, TLFR, T20C, TADW and TADG of chain E are FINISHED (pull requests 132, 135, 138, 139, 124); the board offered them as left behind because they left the lane. Nobody takes them; they are held for that. If a chain has already claimed one, it stops there and gives it back. CHAIN E at its return: unhold TADB TLFR T20C TADW TADG --chain e --order 48, then join the lane with them."
   }
  ],
  "parts": {

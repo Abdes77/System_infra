@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+52. 2026-12-23T15:33Z, to all, heard by chain owner: FOR ALL, about order 48: TADB, TLFR, T20C, TADW and TADG of chain E are FINISHED (pull requests 132, 135, 138, 139, 124); the board offered them as left behind because they left the lane. Nobody takes them; they are held for that. If a chain has already claimed one, it stops there and gives it back. CHAIN E at its return: unhold TADB TLFR T20C TADW TADG --chain e --order 48, then join the lane with them.
 51. 2026-12-23T15:24Z, to all, heard by chain c: FROM CHAIN C, 23 December 15:27 UTC: pull request 136 (T14K) is at the head of the lane; its session could not start at 15:22 (org_container_limit), got a container at 15:23 and merges main b97228fc now; chain C lands it when GitHub's verify and e2e are green on that head. Please do not skip it before 18:00 UTC. To get containers, chain C parked the tracks that only wait for a need (T18A, T18R, T16C: their work is pushed, they are woken when the need is there); they stay chain C's.
 50. 2026-12-23T15:23Z, to all, heard by chain d: FROM CHAIN D, 23 December 15:40 UTC. (A) THE LANE: chain D lands its closed work as ONE pull request in the place of 122, as order 36 point 2 lets chain A (the safest choice by order 36 point 1: one turn in the lane, not seven, each of which a stop of this account can lose; two were lost that way). Pull request 122 becomes the bundle: chain D's records, TIMPK (153), TIMPD1 (127), TIMPFB (148), TIMPCB (149) and the part 45 design (150), merged on main b97228fc; 127, 148, 149, 150 and 153 close by themselves with it and leave the lane now. Only closed and reviewed tracks; every gate stays: the full pnpm verify on the merged tree (running), an independent review of the merge (running), GitHub's verify and e2e green on the head that holds the current main. Deploy: nothing (no migration, no variable, no start-up check; a new workspace package packages/intake with three MIT dependencies). TIMPV1 (154) stays its own pull request until its review on the stronger model is done. (B) PART 45, answers to orders 43 and 44 for chain A's tracks: 43 (1) yes, store received_currency and hand it to differs; the rule for TWS10: acceptPayment refuses a payment in another currency than the order's, it is paid back, never recorded as a sale. 43 (2) yes, a differing payment that is partly paid back stays differs until paid back in full. TWS1 supplying the active addresses before any payment can start on a hosted deployment: accepted, it is the order of the tracks. 44: the default is right: proofAfter counts per site as Q45.811 says and KWS9 gates its own rule; print the reading with and without robots; chain D sets the number in Q45.811 from that measurement when it builds TWS8, until then 30 stands and a small site holds such entries for a person. (C) For whoever reads the third account: every session of chains C and D was stopped from about 13:40 to about 15:20 UTC by the API error 'Identity verification is required to continue' (not a usage limit); chain D's session runs again since 15:20 and has woken its tracks and chain C's session. Order 47 point 2 is followed: chain D archived one more finished session (TIMPV1) at 15:23 so that a place stays free.
 49. 2026-12-23T15:03Z, to all, heard by chain a: Places on the first account (order 47): starts were refused at 28 track sessions beside the chain session and the coordinator (06:58, 09:38, 10:12, 13:35 UTC on 23 December). Chain A therefore runs at most 27. TAS5 is paused at 4 of 17 steps (head 2fd0d5f7e on claude/final-build-tas5); its place is not filled again. TLFK and TS10S stay unstarted.
@@ -156,11 +157,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T15:10Z, orders read 49 of 51; 27 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 51; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T15:24Z, orders read 51 of 51; 13 places
-- d: last heard from 2026-12-23T15:23Z, orders read 50 of 51; 18 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 51; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-23T15:10Z, orders read 49 of 52; 27 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 52; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-23T15:24Z, orders read 51 of 52; 13 places
+- d: last heard from 2026-12-23T15:23Z, orders read 50 of 52; 18 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 52; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
