@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T18:27:25.511Z",
+   "beat": "2026-12-23T18:30:20.855Z",
    "slots": 13,
    "read": 89
   },
@@ -326,8 +326,8 @@
   "TADS": {
    "chain": "c",
    "at": "2026-12-23T18:27:25.511Z",
-   "branch": "claude/final-build-tads-c",
-   "from": "e"
+   "session": "session_01Mqro987WDV1boznWRSLJqE",
+   "branch": "claude/final-build-tads-c"
   },
   "TIMPVM": {
    "chain": "d",
