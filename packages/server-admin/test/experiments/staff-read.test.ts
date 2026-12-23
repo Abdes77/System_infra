@@ -66,6 +66,18 @@ vi.mock('@erp/db', async (importOriginal) => {
   };
 });
 
+/** The administrators of the tenant for one case, instead of its real ones (more than `notify` takes). */
+const crowd = vi.hoisted(() => ({ userIds: null as string[] | null }));
+vi.mock('../../../server/src/tenant-admins.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../server/src/tenant-admins.ts')>();
+  return {
+    ...real,
+    tenantAdmins: async (...args: Parameters<typeof real.tenantAdmins>) =>
+      crowd.userIds?.map((userId) => ({ userId, email: `${userId}@example.test`, name: '' })) ??
+      real.tenantAdmins(...args),
+  };
+});
+
 const ACTION = 'experiments.staff_read';
 const KIND = 'staff.read_tests';
 const NOON = new Date('2026-12-23T12:00:00Z');
@@ -157,6 +169,7 @@ afterEach(() => {
   faults.tenant = false;
   faults.staffAudit = false;
   faults.slow = false;
+  crowd.userIds = null;
   useTestLogFlag(null);
 });
 afterAll(async () => {
@@ -351,6 +364,17 @@ describe('whose look it is', () => {
     const staff = newStaff();
     await note(tenantId, staff, NOON);
     expect(await left(tenantId, staff.staffId)).toEqual([1, 0, 1]);
+  });
+});
+
+describe('a tenant with more administrators than one notification may name', () => {
+  it('records the look and tells the first 200', async () => {
+    const staff = newStaff();
+    crowd.userIds = Array.from({ length: 201 }, () => newId());
+    await note(ws.tenantId, staff, NOON);
+    expect(await left(ws.tenantId, staff.staffId)).toEqual([1, 200, 1]);
+    const told = (await notifications(ws.tenantId, staff.staffId)).map((n) => n.user_id);
+    expect(told.sort()).toEqual(crowd.userIds.slice(0, 200).sort());
   });
 });
 
