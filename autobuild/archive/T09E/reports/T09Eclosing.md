@@ -1,8 +1,11 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-One item is not done: the acceptance suite `webhooks` is not registered (point 2b). There is no room for it
-within what the task allows. Everything else is done and passes. The independent review, the full
-`pnpm verify`, the full browser suite and the KPIs are still to run, by the session that started this one.
+Added by the track session after this report was written: the suite `webhooks` (3b) is registered with a limit of 120 s and passes in
+66.9 s. Its room and the measurements are in the line `T09E closing: the suite` of `docs/DECISIONS.md`. While looking for room,
+`kpi:k1:selftest` was run twice and stopped twice at its 300 s limit (last recorded reading: 53.9 s); its limit was not changed.
+Everything else below was done by the merge builder. The independent review, the full `pnpm verify`, the full browser suite and
+the KPIs follow it.
+
 
 Merge commit `107ae10dd` (main `7e4746361` into `cd46f2e70`); this report is in the commit "T09E: closing
 repairs" after it.
@@ -114,7 +117,7 @@ Not run, as told: the full `pnpm verify`, the full browser suite, the accessibil
 
 ## Still open
 
-1. The suite `webhooks` (3b).
+1. The suite `webhooks` (3b): closed afterwards, see the top.
 2. The independent review of this merge, then the full `pnpm verify`, the browser and accessibility suites and
    the KPIs. `kpi:k1` timed out at its 240 s limit on this branch before the merge (290 s without the limit).
 3. Live checks: `docs/HUMAN_TODO.md` 9.24 (a real receiver) and 11.T09E-1 (the reference package).

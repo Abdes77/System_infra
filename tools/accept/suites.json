@@ -161,7 +161,7 @@
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
-      "timeout": 130,
+      "timeout": 100,
       "kpi": "KF1"
     },
     {
@@ -217,7 +217,7 @@
       "id": "connectors:leak",
       "command": "pnpm test packages/server/test/connectors/leak.test.ts",
       "step": "T08AS16",
-      "timeout": 80
+      "timeout": 60
     },
     {
       "id": "findings:schema",
@@ -303,7 +303,7 @@
       "id": "S095:test-packages/server/test/csv",
       "command": "pnpm test packages/server/test/csv",
       "step": "S095",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -594,7 +594,7 @@
       "id": "kpi:ai",
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
-      "timeout": 120
+      "timeout": 60
     },
     {
       "id": "ai:conversations",
@@ -637,6 +637,12 @@
       "command": "pnpm rehearse:standby --gate",
       "step": "TS7AS10",
       "timeout": 130
+    },
+    {
+      "id": "webhooks",
+      "command": "pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts",
+      "step": "T09ES06",
+      "timeout": 120
     }
   ]
 }
