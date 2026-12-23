@@ -6003,6 +6003,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADHS16: the door does not ask whether a workspace is unpaid or closed. Q41.416 line 2 names the features only; design and TADS Q41.1143 want a pause to work at every billing stage, and a balance is moved back after a workspace has closed. What must not spend there is stopped by TADS (its watchdog, the refused closing) and by jobs that do not run for a closed tenant. For TADS: a billing policy with `readonly_features` takes keys away from a restricted tenant; `advertising.<platform>`, `advertising.managed`, `connectors.core` and `connectors.oauth` must be kept there, or `advertising.stop` cannot pause.
 - TADHS16: the spec's `isolation-inputs/advertising-tadh.ts` is not made: the track adds no tenant procedure, and the inputs of its database functions stand in `isolation-inputs/platform-api.ts`, as docs/HOWTO.md asks.
 - TADHS16: `leak.test.ts` counts the id of our app as a secret only where the request names it (`{{secret:clientId}}`): it stands in every sign-in address.
+- TADHS16 (review): `accountOf` and `owned` get copies of the request and of the ids, at the tenant's and at our manager's door, and the bytes of a body are copied with `new Uint8Array`: the copy the doors made was handed to `accountOf` itself, and `slice` of a `Buffer` shares its memory, so both could still change a checked request.
+- TADHS16 (review): at Meta the members of `tracking_specs` and `targeting` that list bare ids without saying so by name (`fb_pixel`, `custom_audiences`, `connections`, `page`, `post`, `leadgen` and the like) count as objects, so `objects` must hold them. No wire sends one today.
 
 ## Final build, track TADF
 

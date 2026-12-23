@@ -108,13 +108,14 @@ const within = (inner: string, outer: string): boolean =>
 
 /**
  * The request as it is now, apart from the caller's objects: what was checked is what is sent, also
- * when the caller's code changes its own object while a slot, a token or `owned` is waited for.
+ * when the caller's code changes its own object while a slot, a token or `owned` is waited for. A
+ * function of the caller (`accountOf`) gets a copy of its own. The `slice` of a `Buffer` is no copy.
  */
 export const copyOf = (request: WireRequest): WireRequest => ({
   ...request,
   headers: { ...request.headers },
   secrets: [...request.secrets],
-  ...(request.body instanceof Uint8Array ? { body: request.body.slice() } : {}),
+  ...(request.body instanceof Uint8Array ? { body: new Uint8Array(request.body) } : {}),
 });
 
 function refuse(text: string): never {

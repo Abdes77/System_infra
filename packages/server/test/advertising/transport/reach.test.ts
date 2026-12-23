@@ -195,6 +195,32 @@ describe('Meta', () => {
   });
 
   it.each([
+    ['tracking_specs', [{ 'action.type': ['offsite_conversion'], fb_pixel: ['4999999999999999'] }]],
+    ['tracking_specs', [{ 'action.type': ['leadgen'], leadgen: [4999999999999999], page: ['1'] }]],
+    ['targeting', { custom_audiences: ['4999999999999999'] }],
+    ['targeting', { excluded_custom_audiences: [4999999999999999] }],
+    ['targeting', { connections: ['4999999999999999'] }],
+  ])(
+    'an object under a member whose name does not say that it holds an id: %s %j',
+    (name, value) => {
+      const request = changed('meta', {
+        method: 'POST',
+        url: `https://graph.facebook.com/v27.0/${own}/adsets`,
+        headers: { ...READS.meta.request.headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ [name]: value }),
+      });
+      // Nobody vouched for it; and a caller that vouched for something else did not mean it.
+      expect(staysInAccount('meta', request, false)).toBe(false);
+      const row = { externalId: '2345678901', parentExternalId: null };
+      const objects = { ids: ['1'], owned: true };
+      expect(checkAccount({ platform: 'meta', request, row, accountOf: null, objects })).toEqual({
+        ok: false,
+        reason: 'other_object',
+      });
+    },
+  );
+
+  it.each([
     'search?type=user&q=Ann',
     'search?type=adaccount&q=shop',
     'search?type=adinterest&type=page&q=shop',

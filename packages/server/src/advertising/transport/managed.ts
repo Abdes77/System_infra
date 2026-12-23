@@ -181,7 +181,7 @@ async function isManagerCall(
 ): Promise<boolean> {
   const { request, target } = input;
   try {
-    const accountOf = input.accountOf(request);
+    const accountOf = input.accountOf(copyOf(request));
     if (accountOf !== null && typeof accountOf !== 'string') return false;
     const answer = checkAccount({ door: 'manager', platform, request, manager, accountOf });
     if (!answer.ok) return false;

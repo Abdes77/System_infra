@@ -73,8 +73,12 @@ const MEMBERS: Readonly<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>
     account: 'account_id ad_account_id source_account_id',
     manager: 'business business_id',
     identity: 'page_id instagram_user_id instagram_actor_id',
+    // From `fb_pixel` on: members of `tracking_specs` and `targeting` that list bare ids, although
+    // their names do not say so.
     object: `ids campaign_id adset_id adgroup_id ad_id creative_id lead_gen_form_id form_id video_id
-      image_hash lead_id pixel_id dataset_id object_id object_story_id custom_conversion_id`,
+      image_hash lead_id pixel_id dataset_id object_id object_story_id custom_conversion_id
+      fb_pixel dataset leadgen page post application offer connections excluded_connections
+      custom_audiences excluded_custom_audiences`,
   }),
   microsoft: members({
     account: 'accountid accountids customeraccountid',

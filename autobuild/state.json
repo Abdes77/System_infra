@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:16:41Z",
   "runner": "01LiNex3Woxi9Zt6PJfe3G2D",
   "lean": true,
-  "current": {
-    "id": "TADHS16",
-    "phase": "review",
-    "attempt": 1,
-    "base": "783d0a82939f25fe79208f7ca6ca47db8ccf9dcf",
-    "issued": false,
-    "issued_at": "2026-12-23T00:07:03Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADHS01": {
       "status": "done",
@@ -158,8 +149,12 @@
       "review": "applied"
     },
     "TADHS16": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:50:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADHS16b": {
       "status": "todo",
@@ -198,5 +193,6 @@
     "TADHS18"
   ],
   "watchdog": "trig_01GxyN9uefvmbx77wLVUo9mR",
-  "runner_started_at": "2026-12-22T00:16:44Z"
+  "runner_started_at": "2026-12-22T00:16:44Z",
+  "reason": "adding steps TADHS16c and TADHS16d"
 }

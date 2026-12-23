@@ -156,9 +156,9 @@ async function sendForRow(
 
 /**
  * Q41.417: the caller's `accountOf` and `owned`, each asked once, and then our own look at the
- * request. One that throws, or answers anything but what its type says, is a no; what it threw may
- * hold anything and is dropped. A Page whose token is wanted must be among the ids `owned` was asked
- * for.
+ * request. Both get copies: what they do to them changes neither what is checked nor what is sent.
+ * One that throws, or answers anything but what its type says, is a no; what it threw may hold
+ * anything and is dropped. A Page whose token is wanted must be among the ids `owned` was asked for.
  */
 async function isOwn(
   input: SendInput,
@@ -170,11 +170,11 @@ async function isOwn(
   let accountOf: string | null;
   let given: { ids: string[]; owned: boolean } | undefined;
   try {
-    accountOf = input.accountOf(request);
+    accountOf = input.accountOf(copyOf(request));
     if (accountOf !== null && typeof accountOf !== 'string') return false;
     if (objects !== undefined) {
       const ids = [...objects.ids];
-      given = { ids, owned: (await objects.owned(db, row.id, ids)) === true };
+      given = { ids, owned: (await objects.owned(db, row.id, [...ids])) === true };
     }
   } catch {
     return false;

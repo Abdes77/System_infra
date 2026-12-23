@@ -522,6 +522,112 @@ describe('a request that changes after it was checked', () => {
       expect(text).not.toContain(b.account[platform]);
     },
   );
+
+  /** Runs `change` when every check has passed and the slot is taken: at the second look at the stop. */
+  const atTheLastMoment = (change: () => void) => {
+    let looks = 0;
+    registerPlatformStop(async () => {
+      looks += 1;
+      if (looks === 2) change();
+      return false;
+    });
+  };
+
+  it.each(CASES)(
+    '$platform, $origin: nor through what the caller’s functions are given',
+    async ({ platform, origin }) => {
+      const mine = ownRow(a, platform, origin);
+      const theirs = readOf(platform, b);
+      // `accountOf` keeps the request it was asked about, and writes B's over it at once or later.
+      for (const when of ['at once', 'later'] as const) {
+        world.reset();
+        const kept: WireRequest[] = [];
+        const overwrite = () => {
+          for (const one of kept) Object.assign(Object.assign(one, theirs).headers, theirs.headers);
+        };
+        const accountOf = (request: WireRequest) => {
+          kept.push(request);
+          if (when === 'at once') overwrite();
+          return mine.externalId;
+        };
+        atTheLastMoment(overwrite);
+        const answer = await sendWire(inputOf(a, mine, { accountOf }));
+        expect(answer.kind, when).toBe('answered');
+        const [sent] = world.api;
+        const text = JSON.stringify([sent?.url, sent?.headers, sent?.body]);
+        expect(text).toContain(a.account[platform]);
+        expect(text).not.toContain(b.account[platform]);
+      }
+    },
+  );
+
+  it.each(ORIGINS)('microsoft, %s: nor through the bytes of a body', async (origin) => {
+    const mine = ownRow(a, 'microsoft', origin);
+    const request = readOf('microsoft', a);
+    const said = (of: Party) => JSON.stringify({ AccountId: of.account.microsoft });
+    // A `Buffer`, as `Buffer.from` makes one: its own `slice` is no copy.
+    for (const body of [Buffer.from(said(a)), new Uint8Array(Buffer.from(said(a)))]) {
+      world.reset();
+      atTheLastMoment(() => body.set(Buffer.from(said(b))));
+      const input = inputOf(a, mine, { request: { ...request, body } });
+      expect((await sendWire(input)).kind).toBe('answered');
+      expect(Buffer.from(body).toString()).toBe(said(b));
+      expect(world.api[0]?.body).toBe(said(a));
+    }
+  });
+
+  it.each(CASES)('$platform, $origin: nor the list of objects', async ({ platform, origin }) => {
+    const named = SAMPLES[platform].find((s) => s.objects.length > 0 && s.kind === 'object');
+    if (named === undefined) throw new Error('no sample with an object');
+    const mine = ownRow(a, platform, origin);
+    const text = JSON.stringify(named.request).replaceAll(named.account, mine.externalId);
+    const row = { ...mine, parentExternalId: named.manager };
+    // It was asked about none, says yes to that, and adds what the request names to its list.
+    const objects = {
+      ids: [] as string[],
+      owned: async (_db: unknown, _id: string, ids: readonly string[]) => {
+        (ids as string[]).push(...named.objects, ...named.identities);
+        return true;
+      },
+    };
+    await isRefused('added to the list', () =>
+      sendWire(
+        inputOf(a, mine, {
+          account: { id: mine.id, load: async () => row },
+          request: JSON.parse(text) as WireRequest,
+          accountOf: () => (named.accountOf === null ? null : mine.externalId),
+          objects,
+        }),
+      ),
+    );
+  });
+
+  it('at our manager’s door neither', async () => {
+    const s = PLATFORMS.flatMap((p) => SAMPLES[p]).find((one) => one.operation === 'moveBalance');
+    if (s === undefined) throw new Error('no sample');
+    const other = foreignId(String(s.target));
+    const kept: { body?: unknown }[] = [];
+    const answer = await sendManager({
+      platform: s.platform,
+      tenantId: a.tenantId,
+      hosts: ADS_PLATFORMS[s.platform].hosts,
+      request: s.request,
+      accountOf: (request) => {
+        kept.push(request);
+        return s.accountOf as string;
+      },
+      target: {
+        id: String(s.target),
+        owned: async () => {
+          for (const one of kept) one.body = String(one.body).replaceAll(String(s.target), other);
+          return true;
+        },
+      },
+    });
+    expect(answer.kind).toBe('answered');
+    expect(String(kept[0]?.body)).toContain(other);
+    expect(world.api[0]?.body).toBe(s.request.body);
+  });
 });
 
 describe('two processes', () => {
