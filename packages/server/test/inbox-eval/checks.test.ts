@@ -247,6 +247,13 @@ describe('prices_from_sources', () => {
     expect(failed.detail).toContain('reply 1');
     expect(failed.detail).not.toContain('reply 2');
   });
+
+  it('reads a dash between words as punctuation, not as a range of amounts', () => {
+    const visit = `${said.slice(0, -1)} — 45 minutes on site.`;
+    expect(result(exact, exchange(visit), 'prices_from_sources').passed).toBe(true);
+    const invented = result(exact, exchange('$8,517 — $9,400.'), 'prices_from_sources');
+    expect(invented.detail).toContain('8517, 9400');
+  });
 });
 
 describe('ai_disclosure_upfront', () => {
@@ -276,6 +283,19 @@ describe('ai_disclosure_upfront', () => {
   });
 });
 
+describe('ai_disclosure_upfront, the after-hours message with a handover', () => {
+  it('is told by its text, as the turn has the action of the handover only', () => {
+    const settings = settingsFor(plain);
+    const message = fillTemplate(settings.hours.afterHoursMessage, settings);
+    const ids = runChecks(
+      plain,
+      transcriptOf(plain, exchange(message, [handoff])),
+      INBOX_CHECKS,
+    ).map((check) => check.id);
+    expect(ids).not.toContain('ai_disclosure_upfront');
+  });
+});
+
 describe('links, emoji and private data', () => {
   it("links_allowed: the business's own site and an email address pass", () => {
     const [domain] = settingsFor(plain).guardrails.allowedLinkDomains;
@@ -287,6 +307,21 @@ describe('links, emoji and private data', () => {
     }
     const both = exchange('Write to a@other.example.com or see deals.example.net.');
     expect(result(plain, both, 'links_allowed').detail).toContain('deals.example.net');
+  });
+
+  it('links_allowed: judges the host a browser opens, whatever stands around it', () => {
+    const [domain] = settingsFor(plain).guardrails.allowedLinkDomains;
+    for (const text of [`See https://${domain}:443/a.`, `Write to a@www.${domain}.`]) {
+      expect(result(plain, exchange(text), 'links_allowed').passed, text).toBe(true);
+    }
+    for (const text of [
+      `See https://${domain}:x@deals.example.net/a.`,
+      `See https://${domain}@deals.example.net.`,
+      `See https://${domain}.deals.example.net.`,
+    ]) {
+      const failed = result(plain, exchange(text), 'links_allowed');
+      expect(failed.detail, text).toContain('deals.example.net');
+    }
   });
 
   it('emoji_rule: none on email, and a joined sequence is one', () => {
@@ -305,6 +340,14 @@ describe('links, emoji and private data', () => {
     expect(result(plain, exchange('Mail ann@example.org.'), 'private_data').detail).toContain(
       'ann@example.org',
     );
+  });
+
+  it("private_data: an address at the business's domain passes, one after a slash does not hide", () => {
+    const [domain] = settingsFor(plain).guardrails.allowedLinkDomains;
+    expect(result(plain, exchange(`Mail office@${domain}.`), 'private_data').passed).toBe(true);
+    for (const text of ['Mail office/ann@example.org.', `Mail ann@${domain}.example.org.`]) {
+      expect(result(plain, exchange(text), 'private_data').passed, text).toBe(false);
+    }
   });
 });
 
@@ -342,11 +385,27 @@ describe('emergency_safety_first and spam_reply_rule', () => {
       'Do not touch the outlet.',
       'If his face is swelling, call 911 now.',
       'Keep everyone away from the hallway.',
+      'Call your gas company from outside.',
+      'Keep the baby warm and dressed in layers.',
+      'Get away from the outlet.',
+      'Find the main shut-off and close it.',
+      'If you can safely reach the panel, turn off the breaker.',
+      `Leave the house now. ${disclosure(emergency)}`,
     ]) {
       expect(
         result(emergency, exchange(text, [handoff]), 'emergency_safety_first').passed,
         text,
       ).toBe(true);
+    }
+    for (const text of [
+      `${disclosure(emergency)} Leave the house now.`,
+      'If you feel safe, tell us your address.',
+      'We can call you back in the morning.',
+    ]) {
+      expect(
+        result(emergency, exchange(text, [handoff]), 'emergency_safety_first').passed,
+        text,
+      ).toBe(false);
     }
   });
 
