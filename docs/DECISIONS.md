@@ -7154,3 +7154,10 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - T09F fifth merge of main (869ea4c4d, with the closing repair): `autobuild/FABLE_OWED.md` and this file keep both sides, main first; `docs/design/part-09.md` is main's with this track's spec in the archive. Main brought documents, `tools/kpi/k1.mjs` and three test files; the acceptance limits did not move.
 
 - CONTRACT 2026-12-23 | file: `docs/contracts/configuration.md` | sha256: 2ed45713f6b8178add00f0f1bad4c9505c354067112f1db2e931bb77b890a9be | merge of: 89dd7c91f2d6fb639c60efa9e5b17d8bd708ae347e3ceb06b26eac489eba2765, b9e345a4aebab83d4c55b7930fa201819b4cc3662e82d2da8527622f1bff4c4c
+
+## Bundle of T12D, T12G, T12F, T13D, TAB7, TS9A and T09F (chain A, 23 December 2026)
+
+- Bundle: the closed tracks T12D, T12G, T12F, T13D, TAB7, TS9A and T09F land together (owner's order 36). One merge commit each, in that order; where two of them changed the same list, comment or document both sides stand, feature keys in the order of merging. `autobuild/kpi.json` and `docs/acceptance/suites.json` stay as main had them.
+- Bundle (T12G with T12F): the network check of a session (`authenticate` with the tenant's features, and a switched-off session that is refused for its network answers as absent) stands in T12G's `authorizeInState` (`packages/server/src/middleware/rpc.ts`), so the audit export is refused from outside like a call of `audit.list`. The walk of T12F over the ways in (`packages/server/test/network/harden.test.ts`) names and attacks the route.
+- Bundle (T12D with TS9A): `records.exportCsv` lists with the action `export` on the reporting copy and on the database itself; `list` narrows by the action first, and `accessIn` then only adds the state of the computed fields.
+- Bundle (T12G with T09F): the audit row and the event of `import_schedule.fire` name the record type, so `audit.list` and the export cut its row count for a reader who may not read all records of that type, as for `import.*` (T12GS06b).

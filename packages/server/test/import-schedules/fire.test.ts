@@ -40,6 +40,7 @@ import {
   rowsOf,
   type Scheduled,
   T0,
+  THING,
   tag,
 } from './fire-support.ts';
 
@@ -128,6 +129,7 @@ describe('a firing', () => {
         by: null,
         detail: {
           scheduleId: s.id,
+          typeId: THING,
           at: '2031-05-06T02:30:00.000Z',
           ownerUserId: x.anna.userId,
           connectionId: s.connectionId,

@@ -334,7 +334,7 @@ export async function fireImportSchedule(
     runtime: options.runtime ?? sharedRuntime,
     ms: (options.deadlineMs ?? FIRE_DEADLINE_MS) - (Date.now() - started),
   });
-  const ids = { scheduleId: row.id, at: firing.at.toISOString() };
+  const ids = { scheduleId: row.id, typeId: row.typeId, at: firing.at.toISOString() };
   try {
     await ctx.commit<Fired>({
       actor: ctx.actor,
@@ -343,7 +343,8 @@ export async function fireImportSchedule(
       authorize: async () => {},
       validate: async () => {},
       apply: (tx) => settle(tx, firing, row, outcome),
-      // Ids, a code and a count: never a cell, the input or the host.
+      // Ids, a code and a count: never a cell, the input or the host. With the type, so that
+      // `audit.list` cuts the count for a reader who may not read all its records.
       audit: (fired) => ({ ...ids, ...fired }),
       events: (fired) => [{ topic: 'import_schedule.fire', payload: { ...ids, ...fired } }],
     });
