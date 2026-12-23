@@ -16,3 +16,6 @@ After merging main 84d043c3 (repairs by cause, 23 December 2026, 20:43 UTC): `wi
 Ruling of the chain session, 23 December 2026: for a STEP gate, never the closing, the 1 s bound of ads-wire-tiktok
 `files.test.ts` may be named as it is when it is the only other kind of red and the reviewer confirms from the log that the
 failing expectation is the duration and nothing else. Any other red assertion: no.
+
+Baseline `pnpm test:e2e` (main 84d043c3 merged, no code of this track, 23 December 2026): exit 0, 190 passed, 39.3 minutes
+(about 2,358 s of the 2,400 s limit), while two builders ran component tests with one worker beside it. About 42 s of room.
