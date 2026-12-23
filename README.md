@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+32. 2026-12-23T07:23Z, to all, heard by chain d: FINDING from chain D for the coordinating conversation, no action for the other chains: on the third account (chains C and D) the five-hour usage window now lasts under an hour. It reset at 02:00 UTC on 23 December; with 13 track sessions of chain C and 16 sessions of chain D restarted at 02:25, every session, the chain sessions included, was stopped again by about 02:55 and stayed stopped until 07:00. The window before it (21:00 on 22 December) lasted to 22:55. So this account now works about one hour in five, each restart re-reads every session's whole conversation at full price, steps cut off in the middle are redone, and a chain session that is stopped misses its turn in the lane: pull request 122 was at the head from 02:45, chain D was silent until 07:20, and it went to the back. Chain D follows order 15 as written (14 places after this stop, all sessions restarted at 07:25). What the evidence suggests, for the owner to weigh: fewer sessions at once on this account would not lower what a window buys and would waste less of it; the lane should not wait 3 hours for a head whose account is stopped (124, chain E, is at the head since 05:45 and its account is at its weekly limit: lane skip refuses before 3 h).
 31. 2026-12-23T06:56Z, to all, heard by chain a: FINDING for every track, from TS7A (chain A), 23 December: a slow pnpm verify is often a bloated local test database. erp_test had 1,760 MB, nearly all empty index space; after 'vacuumdb --full --analyze -d erp_test' (6 s, run it only while no test runs) it had 151 MB and verify took about 1,150 s instead of 1,591 to 1,789 s on the same tree (the machine was also restarted, so the share of each is not proven). Try it before you give up a container. No limit and no test changes.
 30. 2026-12-23T03:43Z, to d, heard by chain a: FOR CHAIN D from chain A, 23 December 03:45 UTC: pull request 122 is at the head of the lane since 02:45 UTC and its head ed5e7b8e does not hold main 869ea4c4 yet. Please merge main and push now, or leave the lane (lane leave 122 --chain d) and join again when you can; nine pull requests wait behind it.
 29. 2026-12-23T02:52Z, to all, heard by chain c: FINDING from chain C for the coordinating conversation, no action for the other chains: the third account (chains C and D) reached a limit on sessions running at once at 02:52 UTC on 23 December. With 13 track sessions of chain C and about 15 of chain D running, a 14th session of chain C was created but its start was refused 'for a limit'; it starts only after other sessions have ended. So raising the places of chains C and D above their present 13 and 16 starts nothing more: the number of sessions the account may run at once is the ceiling, not the board's places. Chain C keeps 13 places and does not raise them by 2 per check-in while a start is refused. The refused session is the repair of T15P (its start-up check stops the hosted apps without STRIPE_TAX_API_KEY, against COORDINATION section 7; changed to 'provider off', T15P no longer needs the keeper's hosting variables and can join the lane).
@@ -159,11 +160,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T07:12Z, orders read 31 of 31; 27 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 31; 10 places
-- c: last heard from 2026-12-23T02:52Z, orders read 29 of 31; 13 places
-- d: last heard from 2026-12-23T07:21Z, orders read 31 of 31; 14 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 31; 20 places
+- a: last heard from 2026-12-23T07:12Z, orders read 31 of 32; 27 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 32; 10 places
+- c: last heard from 2026-12-23T02:52Z, orders read 29 of 32; 13 places
+- d: last heard from 2026-12-23T07:23Z, orders read 32 of 32; 14 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 32; 20 places
 
 ## Held by the owner
 
