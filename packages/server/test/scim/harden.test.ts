@@ -7,11 +7,17 @@
 // anything, as a tenant database that went away would.
 import { type Change, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setUserRoles } from '@erp/permissions/server';
+import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addOrganizationMember, findOrCreateUser, isMember } from '../../src/auth/index.ts';
+import {
+  addOrganizationMember,
+  findOrCreateUser,
+  invitedHere,
+  isMember,
+} from '../../src/auth/index.ts';
 import { createScimToken, revokeScimToken } from '../../src/scim/tokens.ts';
 import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.ts';
+import { crmWorkspace } from '../procedures/support.ts';
 import { APP_HOST, seedPlan, unique } from '../request-path/support.ts';
 import { rows, sql, userOf, verifyDomain } from '../sso/support.ts';
 
@@ -158,13 +164,13 @@ const rolesOf = (userId: string) =>
     'select role_id from tenant.user_roles where tenant_id = $1::uuid and user_id = $2::uuid',
     [userId],
   );
-async function invite(email: string): Promise<string> {
+async function invite(email: string, tenantId = a.tenantId): Promise<string> {
   const id = newId();
   await sql(
     `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
      select $1::uuid, m.organization_id, $3, 'member', 'pending', now() + interval '1 day', m.user_id
        from auth.member m where m.organization_id = $2::uuid order by m.created_at limit 1`,
-    [id, a.tenantId, email],
+    [id, tenantId, email],
   );
   return id;
 }
@@ -316,6 +322,21 @@ describe('a write that fails', () => {
     expect(await isMember(a.tenantId, gone.userId)).toBe(false);
     expect((await create(a, gone.userName)).id).toBe(gone.id);
     expect(await isMember(a.tenantId, gone.userId)).toBe(true);
+  });
+
+  it("T12E harden 15: an administrator's removal that stops halfway leaves no invitation to come back by", async () => {
+    const w = await crmWorkspace();
+    const { userId, email } = w.members.sales;
+    await invite(email, w.tenantId);
+    const admin = app.as(w.members.admin.session, w.host);
+    // The membership goes in the platform's database, then its audit row fails.
+    failing.action = 'member.remove';
+    expect((await admin.call('members.remove', { userId })).status).toBe(500);
+    expect(await isMember(w.tenantId, userId)).toBe(false);
+    expect(await invitedHere(w.tenantId, userId)).toBe(false);
+    // Asked again they are no member: that ends what is left, and there is no way in by then.
+    expect((await admin.call('members.remove', { userId })).status).toBe(404);
+    expect(await getUserRoleIds(w.db, userId)).toEqual([]);
   });
 
   it('T12E harden 7: a first create whose row is not written is a member without a role, until it is sent again', async () => {

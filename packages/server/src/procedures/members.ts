@@ -189,6 +189,15 @@ export const members = {
       if (input.userId === t.user.id) {
         throw errors.VALIDATION({ data: { issues: [{ path: 'userId', code: 'self' }] } });
       }
+      // An invitation they never used (they joined by single sign-on or through the directory) would
+      // let them back in, with the roles it names. It goes while they are still a member: when the
+      // removal stops halfway, asking again finds no member and would leave it open.
+      if (await findMember(t.headers, t.tenant.id, input.userId, t.auth)) {
+        const open = await invitationsOf(t.tenant.id, input.userId, t.auth);
+        for (const { id, email } of await cancelInvitations(open, t.auth)) {
+          await recordChange(t.tenant.id, t.actor, 'invitation.cancel', id, { email });
+        }
+      }
       // A user of another workspace is not one of this workspace's members: not found.
       if (!(await removeMember(t.headers, t.tenant.id, input.userId, t.auth))) {
         // Roles, units and groups in the name of someone who is no member are what a removal
@@ -203,12 +212,6 @@ export const members = {
           if (!(error instanceof ValidationError)) throw error;
         });
         throw errors.NOT_FOUND();
-      }
-      // An invitation they never used (they joined by single sign-on or through the directory) would
-      // let them back in, with the roles it names.
-      const open = await invitationsOf(t.tenant.id, input.userId, t.auth);
-      for (const { id, email } of await cancelInvitations(open, t.auth)) {
-        await recordChange(t.tenant.id, t.actor, 'invitation.cancel', id, { email });
       }
       // The roles go with the membership, so a person invited again starts with none.
       if ((await getUserRoleIds(t.db, input.userId)).length > 0) {

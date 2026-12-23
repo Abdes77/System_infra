@@ -719,6 +719,10 @@ Residual risks, admitted:
   them can sign in there as any of its people whose address is in the verified domains and who
   confirmed the link, and can remove every member, the only owner included. They reach no other
   workspace and no global account.
+- **A member an administrator removes by hand comes back at their next single sign-on** while the
+  connection has `jit` on and no directory token is active, with the connection's default roles only
+  (`packages/server/test/sso/harden.test.ts`, case 10): the company's identity provider says who works
+  there. To keep someone out, block them at the identity provider, or turn `jit` off.
 - **A first create whose row could not be written** leaves a member without a role whom no directory row
   names yet. The directory's next try completes it; if it never tries again, an administrator removes the
   person by hand (`packages/server/test/scim/harden.test.ts`, case 7).

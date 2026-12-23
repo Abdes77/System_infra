@@ -580,6 +580,14 @@ describe('who may come in, and who may open a way in', () => {
       [who.email],
     );
     expect(cancelled).toHaveLength(1);
+    // While the connection adds people itself, its identity provider still lets them in (the residual
+    // risk of docs/THREAT_MODEL.md); with that off they stay out.
+    signedIn(await signIn(oidc, who));
+    expect((await call('members.remove', { userId })).status).toBe(200);
+    const closed = await connect('oidc', { jit: false });
+    const link = await pending(await signIn(closed, who), who);
+    await refusedCode(link, 403, 'sso_not_member');
+    expect(await isMember(a.tenantId, userId)).toBe(false);
   });
 
   it('T12E harden 11: a support session saves no connection; what else it may do names the staff member', async () => {
