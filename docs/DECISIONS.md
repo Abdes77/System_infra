@@ -5959,3 +5959,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TWEMS03: a retried message keeps its id `local:<n>`, so the page can keep its element.
 - TWEMS03 (review): a send, or `setVisible(true)`, during a session check that then fails also moves the next check to 3 s after it, once: the call under way may have begun before the network was back, and the wait can be 300 s.
 - TWEMS03 (review): "the first list after a good check" is meant literally: a readable `401` after a list that merely failed leads to a new check, unless the session is a new one that has not worked yet; then it is `refused`.
+- TWEMS04: the script takes the in-memory storage also when `localStorage` is absent or null, not only when reading it throws; a script over KW2 is still written to `dist/` and the command then exits 1.
