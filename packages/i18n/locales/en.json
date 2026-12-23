@@ -2272,6 +2272,34 @@
       "feature": "Feature",
       "onPlan": "On the plan"
     },
+    "pageParts": {
+      "notAllowed": "Your role may not see this page.",
+      "meFailed": "Your permissions could not be loaded.",
+      "retry": "Try again",
+      "required": "Fields marked * are required.",
+      "closeForm": "Close the form",
+      "discardTitle": "Throw away what you typed?",
+      "discardText": "Your changes in this form are not saved.",
+      "discard": "Throw away",
+      "keepEditing": "Keep editing",
+      "reasonHelp": "1 to {{max}} characters.",
+      "newest": "Saved by someone else now: {{value}}.",
+      "newestHere": "The fields you did not touch now show the newest values. Save again to keep what you typed, or take the newest values.",
+      "takeNewest": "Take the newest values",
+      "nothing": "nothing",
+      "issue": {
+        "unknown": "The change was not saved. Try again.",
+        "check": "Nothing was saved. Look at the marked fields.",
+        "forbidden": "Nothing was saved: your role may not change this.",
+        "not_found": "Nothing was saved: this no longer exists.",
+        "stale": "Someone else changed this while you had it open, so nothing was saved. What you typed is still here.",
+        "required": "This is required.",
+        "too_long": "This text is too long.",
+        "invalid_key": "Begin with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
+        "out_of_range": "This number is outside its range.",
+        "not_whole": "Type a whole number."
+      }
+    },
     "design": "Design",
     "designPage": {
       "title": "Design",
