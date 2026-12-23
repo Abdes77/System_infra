@@ -23,6 +23,7 @@ Needs in the tree: track TAB1 (finished), merged at the head the chain session n
 - **`numeric`, not a float**: money in minor units adds up exactly. A `numeric` that is not finite (`NaN`, `Infinity`) is refused by a check.
 - The migrations name no table of 4300 or 4301 (they apply before or after them); the ids are the tests' ids.
 - Rights: `erp_client` nothing on the platform table; both app roles the four verbs on the tenant's, under `tenant_fn.protect`.
+  TAB1 lists the rights of every platform table named `experiment*` in `EXPERIMENT_TABLE_RIGHTS` (`packages/db/test/experiments-functions.test.ts`); a table without a line fails there. This step owns one added line in that map for its platform table: no rights.
 - `TENANT_TABLES`: `experiment_totals` is `keep`, with TAB1's reason (what happened outside is not rewound). `packages/db/test/tenant-tables.test.ts` counts the tables of each kind: raise the two numbers by one and name the table beside TAB1's.
 - `platform.experiment_totals` names no tenant (a `source` may be a tenant's id as text for the automations of part 44): no entry in `RESTORE_OUTSIDE`. Say in a comment why a deleted tenant's source row stays: it is a sum, and the test's figures must not change afterwards.
 
