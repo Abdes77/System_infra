@@ -15,6 +15,22 @@ fails (`ai-catalogue`). This is also needed after a change to a block's settings
 feature or slots, or to its `builder.pages.block.<type>` label: builder help tells the model and
 checks settings from that file.
 
+## Let a block be used in a screen
+
+A screen of the assistant holds only the blocks of `SCREEN_BLOCKS` (`docs/BLOCKS.md`, "What a screen may hold").
+
+1. The block only shows. It acts only through `useAction` or `emit`, which `AnswerScreen` makes do nothing, and reads only through the hooks that `readingRuntime` of `AnswerScreen.tsx` passes on. A write by any other way, or a hook it does not pass on, needs a change there first. It is a standard block (`packages/blocks/src/standard.ts`), not a staff block.
+2. Add its line to `SCREEN_BLOCKS` (`packages/api-contract/src/schemas/screen.ts`). Then add its sentence to `USE` in `packages/server/src/assistant/screen-tools.ts`, and raise the `.max(8)` of the input of `get_blocks` there.
+3. Classify every setting in `SCREEN_REFS` (`packages/server/src/assistant/screen-refs.ts`). A record type is `type` (every object that names a field, filter or record holds its own `typeId`). A field is `field` with its use: `sort`, `group`, `measure` and `place` take the whole block (in a calendar: the source) when hidden; only `column` goes alone, so use `column` only when the block still means the same without it. A field used to order, group or filter is never `column`. A filter is `filter`, a record id `record`. Any string or language map a person may write is `text`, so that `dropText` removes it; `plain` is only an enum, a switch or a whole number of at most 200. A page variable is `refused`; an id the server has to make is `made`.
+4. Run `pnpm ai:catalogue` and commit `packages/server/src/ai/block-catalogue.json`.
+5. A rule between settings that a JSON Schema cannot say goes into `checkScreen` (`judgeBlock` and `leavesOf` in `screens.ts`, as for a sum without a field or a field twice). Add a good and a bad case to `packages/server/test/assistant/fixtures/screens/settings-rules.json`, and the bad case to the list in the test `settings-rules.json: ...` of `screens.test.ts`.
+6. Add a screen for it to `packages/server/test/assistant/fixtures/screens/every-block.json` that sets every path a screen may set, and its type to the list in `packages/blocks/test/screen-settings.test.ts`.
+7. If it queries records, add its calls to `callsOf` (what `probeScreen` tries), in the order the block makes them.
+8. Teach the generator of the 5,000 screens (`packages/server/test/assistant/screens-gen.ts`) to make it (`UNIT_BLOCKS` and `unitSettings` for a block over one record type); each reference path of `SCREEN_REFS` has to be planted at least 20 times.
+9. Run `pnpm test packages/server/test/assistant packages/blocks/test/screen-settings.test.ts packages/runtime/test/render/answer-screen.test.tsx`, then `pnpm verify`. Tests that list the eight block types of a screen need the new one.
+
+A new setting of a block already listed needs its line in `SCREEN_REFS` (step 3), steps 4 to 6 and the generator. A stored screen's block is accepted only with the catalogue's current version of the block: when a block's version rises, its blocks in stored screens are cut until somebody writes their migration on the server.
+
 ## How to add a print block
 
 A print block has two halves.
