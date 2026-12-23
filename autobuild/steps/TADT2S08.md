@@ -38,9 +38,10 @@ name whether it raises, lowers, prepares or reads.
   `capAvailable` is not defined. `nextStep`, `checksBeforeStart`, `onError`, `namedAs`, `identityRefusal` come with 09, 10 and 12: until then they are
   left out, and no stand-in is written. It exports nothing that sends.
 - `platforms/index.ts` gets `{ binding, start: startTiktok }`. `start.ts`: `startTiktok(): void` calls `registerManagedExtras` with the wire's
-  `managedExtras` and does nothing else. **The second lock:** the constant `transfersPassed`, `false`. While it is false and the environment is not
-  local, `targetOf` is left out; TADM's door then refuses `moveBalance` and `closeAccount` with `not_available`, whatever staff set. A test refuses
-  `true` while `transfer_in` or `transfer_back` in `live.json` is not `confirmed`.
+  `managedExtras` and does nothing else until TADT2S11b, which adds one line for a need (contract 5.22). **The second lock:** the constant
+  `transfersPassed`, `false`. While it is false and the environment is not local, `targetOf` is left out; TADM's door then refuses `moveBalance` and
+  `closeAccount` with `not_available`, whatever staff set. A test refuses `true` while `transfer_in` or `transfer_back` in `live.json` is not
+  `confirmed`.
 - `live.json`: `apiVersion` `v1.3`, `checkedOn` null, `everPassed` false, every point `open`. `money`: `budget_known`, `budget_set`, `made_paused`,
   `end_day_kept`, `stop_kept`. Other points: `approval`, `button_portfolio`, `button_list`, `custom_identity`, `ad_echo`, `list_lag`, `repeat_id`,
   `video_name`, `figures_account`, `lead_hook`, `transfer_in`, `transfer_back`, `result_repeat`. The transfer points are not in `money`: connected
@@ -48,9 +49,12 @@ name whether it raises, lowers, prepares or reads.
 - `raising.ts`: a frozen record name → `{ kind: 'read' | 'setup' | 'lowers' | 'raises', why }`, names as contract 5.9. `raises`: `setStatus` active,
   `setBudget`, `setEndDay`, `manager.moveBalance`. `lowers`: `setStatus` paused and removed. `setup`: the three creates, **`createAd`** (no step may
   name it), `tiktokAds.createAdWithCallToAction`, `tiktokAds.createCallToAction`, `uploadImage`, `uploadVideo`, `setBid`, `createConversion`,
-  `sendResults`, `manager.createAccount`, `managedExtras.closeAccount`. All others `read`, `managedExtras.listLinkedIdentities` among them.
+  `sendResults`, `manager.createAccount`, `managedExtras.closeAccount`. All others `read`, `managedExtras.listLinkedIdentities` and
+  `tiktokAds.readFixedBudget` among them.
 - `bindingReadiness('tiktok')`: `manager` true when `managerOf('tiktok')` has an id; `hardLimit` when, besides, `transfersPassed` is true; `differs`
-  when a point says so.
+  when a point says so. **How TADR's function learns `transfersPassed`:** `start.ts` exports the constant, and our line in `platforms/index.ts` hands
+  it over in the member its entry type has for it (the report of TADT2S05 names it). When there is no such member: `STATUS: BLOCKED` with the need "an
+  optional `hardLimit?: () => boolean` in the entry of `platforms/index.ts`"; TADR's function gets no line about TikTok.
 
 ## Done when
 
@@ -60,13 +64,15 @@ name whether it raises, lowers, prepares or reads.
   point keeps it registered and raises nothing; no id, name or token in the file
 - `start.test.ts`: outside a local environment `targetOf` is not there and `moveBalance` and `closeAccount` are `not_available`; in a local one both
   work; `transfersPassed = true` with an open point is refused
+- readiness, in `binding.test.ts`: without a manager; with one and `transfersPassed` false (`hardLimit` false); with both; `liveCheck` `never`, then
+  `differs` by a planted file; no request is sent
 - `raising.test.ts`: every operation of the wire, `tiktokAds` and `managedExtras` is listed, and nothing else; a planted new operation fails
 - `pnpm check` passes as part of the three phases; `/api/health` and the start of both apps work without a new variable
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr`, `node autobuild/steps/tadt2-checks.mjs contract`, `node
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests
   packages/server/test/advertising/platforms/tiktok/binding.test.ts packages/server/test/advertising/platforms/tiktok/start.test.ts
   packages/server/test/advertising/platforms/tiktok/raising.test.ts packages/server/test/advertising/platforms/tiktok/live.test.ts
-  packages/server/test/advertising/platforms/shared`, `node autobuild/steps/tadt2-checks.mjs cases --step TADT2S08`
+  packages/server/test/advertising/platforms/shared`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadt2-checks.mjs scope TADT2S08` exit 0; last,
   **builder only**, `node autobuild/steps/tadt2-checks.mjs save TADT2S08` ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and
   the lines `Rule 14:`, `Provides:`

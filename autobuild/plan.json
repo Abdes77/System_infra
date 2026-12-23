@@ -250,8 +250,8 @@
    ]
   },
   {
-   "id": "TADT2S03",
-   "title": "[free] The speaker: accounts, objects, media, figures",
+   "id": "TADT2S03a",
+   "title": "[free] The speaker: frame, check, and what is read",
    "milestone": "M1",
    "kind": "build",
    "model": "sonnet",
@@ -280,15 +280,84 @@
      "timeout_s": 1800
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S03",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S03a",
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S03 'Rule 14:' 'Provides:' 'Unheard:' 'Not held:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S03a 'Rule 14:' 'Provides:' 'Unheard:' 'Not held:'",
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S03",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S03a",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADT2S03b",
+   "title": "[free] The speaker: creates, changes, media",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "A second part after the pattern of the first, judged by fixtures and by the real wire: sonnet at medium, reviewed by opus.",
+   "depends_on": [
+    "TADT2S03a"
+   ],
+   "covers": [
+    "Q41.1504",
+    "Q41.1577"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs free",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/speaker-change.test.ts packages/server/test/advertising/platforms/tiktok/speaker.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S03b",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S03b 'Rule 14:' 'Provides:' 'Unheard:' 'Not held:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S03b",
      "timeout_s": 180
     },
     {
@@ -320,12 +389,12 @@
    "id": "TADT2S04",
    "title": "[free] The speaker: leads, results",
    "milestone": "M1",
-   "kind": "build",
+   "kind": "integrate",
    "model": "sonnet",
    "effort": "medium",
-   "why": "The second speaker after the pattern of the first, with fixtures and the real wire to prove it: sonnet at medium, reviewed by opus, because a lead lost without an error is what it must be able to show.",
+   "why": "Kind integrate, so that the tool issues nothing after the last free step and main can be merged. A part after the pattern of the first, with fixtures and the real wire to prove it: sonnet at medium, reviewed by opus, because a lead lost without an error is what it must be able to show.",
    "depends_on": [
-    "TADT2S03"
+    "TADT2S03b"
    ],
    "covers": [
     "Q41.1504",
@@ -353,7 +422,7 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S04 'Rule 14:' 'Provides:' 'Not held:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S04 'Rule 14:' 'Provides:' 'Not held:' 'Plan changes needed:'",
      "timeout_s": 180
     },
     {
@@ -389,12 +458,12 @@
    "id": "TADT2S02",
    "title": "[after TADM] The button and the budget in the wire",
    "milestone": "M2",
-   "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "One package, shapes and formulas written out, fixtures first, and the old fixtures prove that nothing changed: sonnet at medium; opus reviews the bound of a budget, and Fable review 2 reads it again.",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "What it reads as a budget decides what every guard after it allows, and one word read too kindly spends money: opus on both sides, and Fable review 2 reads it again. Kind integrate, because the run may wait for TADR after it.",
    "depends_on": [
-    "TADT2S03"
+    "TADT2S03b"
    ],
    "covers": [
     "Q41.1572",
@@ -422,7 +491,7 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S02 'Rule 14:' 'Provides:' 'Not confirmed:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S02 'Rule 14:' 'Provides:' 'Not confirmed:' 'Plan changes needed:'",
      "timeout_s": 180
     },
     {
@@ -458,12 +527,13 @@
    "id": "TADT2S05",
    "title": "[after TADM, TADR] Check what was merged",
    "milestone": "M2",
-   "kind": "docs",
+   "kind": "integrate",
    "model": "opus",
    "effort": "high",
-   "why": "It compares promises of four tracks with the merged code; a behaviour called present that is not costs every later step: opus, and a review that looks things up again.",
+   "why": "Kind integrate, because its corrections of later briefs come before anything is issued. It compares promises of four tracks with the merged code; a behaviour called present that is not costs every later step: opus, and a review that looks things up again.",
    "depends_on": [
     "TADT2S01",
+    "TADT2S02",
     "TADT2S04"
    ],
    "covers": [
@@ -496,7 +566,7 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S05 'Rule 14:' 'Behaviours:' 'Plan changes needed:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S05 'Rule 14:' 'Behaviours:' 'For the chain session:' 'Plan changes needed:'",
      "timeout_s": 180
     },
     {
@@ -537,6 +607,7 @@
    "effort": "high",
    "why": "Tenant isolation in the only door out, shared by five platforms: opus, an independent opus review, then Fable review 1 on the same two files.",
    "depends_on": [
+    "TADT2S02",
     "TADT2S05"
    ],
    "covers": [
@@ -565,8 +636,8 @@
      "timeout_s": 180
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K1",
+     "timeout_s": 7200
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S06",
@@ -658,8 +729,8 @@
      "timeout_s": 1800
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K1",
+     "timeout_s": 7200
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S07",
@@ -703,9 +774,9 @@
    "title": "[after TADM, TADR] Registration, live.json, raising, readiness",
    "milestone": "M2",
    "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "Values, a list and a lock that the spec writes out, in one folder with its tests named: sonnet at medium; opus reviews the lock on transfers, and Fable review 2 reads it.",
+   "model": "opus",
+   "effort": "high",
+   "why": "The second lock on transfers and the list of what raises: a mistake here moves money or hides a raise, so opus on both sides, and Fable review 2 reads it.",
    "depends_on": [
     "TADT2S02",
     "TADT2S05"
@@ -735,10 +806,6 @@
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/binding.test.ts packages/server/test/advertising/platforms/tiktok/start.test.ts packages/server/test/advertising/platforms/tiktok/raising.test.ts packages/server/test/advertising/platforms/tiktok/live.test.ts packages/server/test/advertising/platforms/shared",
      "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S08",
-     "timeout_s": 180
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S08",
@@ -863,7 +930,7 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "An edit in the record of a change, in its transaction, and events in any order: opus on both sides, with KAD2 and KAD3.",
+   "why": "Events in any order between the journal, the tasks of TADM and a platform that says no; what is wrong here holds back a pause: opus on both sides.",
    "depends_on": [
     "TADT2S09"
    ],
@@ -871,8 +938,7 @@
     "Q41.1580",
     "Q41.1576",
     "Q41.1577",
-    "Q41.1574",
-    "Q41.1519"
+    "Q41.1574"
    ],
    "checks": [
     {
@@ -888,7 +954,7 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/approval.test.ts packages/server/test/advertising/platforms/tiktok/failed-check.test.ts packages/server/test/advertising/platforms/tiktok/made-different.test.ts packages/server/test/advertising/changes",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/approval.test.ts packages/server/test/advertising/platforms/tiktok/failed-check.test.ts packages/server/test/advertising/platforms/tiktok/made-different.test.ts",
      "timeout_s": 1800
     },
     {
@@ -896,19 +962,11 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2",
-     "timeout_s": 7200
-    },
-    {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD3",
-     "timeout_s": 7200
-    },
-    {
      "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S10",
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S10 'Rule 14:' 'Provides:' 'Failed check:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S10 'Rule 14:' 'Provides:'",
      "timeout_s": 180
     },
     {
@@ -941,21 +999,22 @@
    ]
   },
   {
-   "id": "TADT2S11",
-   "title": "[after TADM, TADR] Budgets and spending nobody can read",
+   "id": "TADT2S11a",
+   "title": "[after TADM, TADR] Budgets nobody can read",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Edits in the input of the guard, the claim and the watchdog of another track: opus on both sides, with KAD2 and KAD3.",
+   "why": "Edits in the input of the guard and the watchdog of another track, for all platforms: opus on both sides.",
    "depends_on": [
     "TADT2S02",
-    "TADT2S05"
+    "TADT2S05",
+    "TADT2S09",
+    "TADT2S10"
    ],
    "covers": [
     "Q41.1576",
-    "Q41.1581",
-    "Q41.1508"
+    "Q41.1581"
    ],
    "checks": [
     {
@@ -971,31 +1030,23 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/unseen.test.ts packages/server/test/advertising/platforms/tiktok/unknown-budget.test.ts packages/server/test/advertising/limits packages/server/test/advertising/sync",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/unknown-budget.test.ts packages/server/test/advertising/limits packages/server/test/advertising/outside.test.ts",
      "timeout_s": 1800
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S11",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S11a",
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2",
-     "timeout_s": 7200
-    },
-    {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD3",
-     "timeout_s": 7200
-    },
-    {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S11",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S11a",
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S11 'Rule 14:' 'Provides:' 'Built here:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S11a 'Rule 14:' 'Provides:'",
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S11",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S11a",
      "timeout_s": 180
     },
     {
@@ -1024,22 +1075,20 @@
    ]
   },
   {
-   "id": "TADT2S12",
-   "title": "[after TADM, TADR] Accounts and identities",
+   "id": "TADT2S11b",
+   "title": "[after TADM, TADR] Spending that TikTok lists nowhere",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Whose account and whose identity, through real procedures and tables: opus on both sides, then Fable review 1.",
+   "why": "An edit where figures are set to zero, and a stop that must neither fail nor come falsely: opus on both sides, with KAD2 and KAD3, which carry the edits of 11a too.",
    "depends_on": [
-    "TADT2S06",
-    "TADT2S10"
+    "TADT2S07",
+    "TADT2S08",
+    "TADT2S11a"
    ],
    "covers": [
-    "Q41.1505",
-    "Q41.1506",
-    "Q41.1578",
-    "Q41.1582"
+    "Q41.1581"
    ],
    "checks": [
     {
@@ -1055,27 +1104,31 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/accounts.test.ts packages/server/test/advertising/platforms/tiktok/identities.test.ts packages/server/test/advertising/platforms/tiktok/managed.test.ts",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/unseen.test.ts packages/server/test/advertising/platforms/tiktok/start.test.ts packages/server/test/advertising/limits packages/server/test/advertising/sync",
      "timeout_s": 1800
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S12",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S11b",
      "timeout_s": 180
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2",
+     "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S12",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD3",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S11b",
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S12 'Rule 14:' 'Provides:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S11b 'Rule 14:' 'Provides:'",
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S12",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S11b",
      "timeout_s": 180
     },
     {
@@ -1112,7 +1165,7 @@
    "effort": "high",
    "why": "Money that can be sent twice, through the jobs of another track: opus on both sides, with KAD22 and Fable review 2.",
    "depends_on": [
-    "TADT2S03",
+    "TADT2S03b",
     "TADT2S08",
     "TADT2S10"
    ],
@@ -1188,6 +1241,87 @@
    ]
   },
   {
+   "id": "TADT2S12",
+   "title": "[after TADM, TADR] Accounts and identities",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Whose account and whose identity, through real procedures and tables: opus on both sides, then Fable review 1.",
+   "depends_on": [
+    "TADT2S06",
+    "TADT2S10",
+    "TADT2S13"
+   ],
+   "covers": [
+    "Q41.1505",
+    "Q41.1506",
+    "Q41.1578",
+    "Q41.1582"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs types",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/accounts.test.ts packages/server/test/advertising/platforms/tiktok/identities.test.ts packages/server/test/advertising/platforms/tiktok/managed.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S12",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K1",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S12",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S12 'Rule 14:' 'Provides:'",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs verified TADT2S12",
+     "timeout_s": 180
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadt2-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/ads-wire-tiktok/src/wire.ts"
+   ]
+  },
+  {
    "id": "TADT2S14",
    "title": "[after TADM, TADR] Conformance run",
    "milestone": "M2",
@@ -1198,8 +1332,9 @@
    "depends_on": [
     "TADT2S09",
     "TADT2S10",
-    "TADT2S11",
-    "TADT2S12"
+    "TADT2S11b",
+    "TADT2S12",
+    "TADT2S13"
    ],
    "covers": [
     "Q41.1507",
@@ -1249,8 +1384,8 @@
      "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K1",
+     "timeout_s": 7200
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S14",
@@ -1344,10 +1479,6 @@
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD43",
      "timeout_s": 7200
-    },
-    {
-     "cmd": "pnpm kpi:k6 --gate",
-     "timeout_s": 2400
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S15",
@@ -1615,7 +1746,8 @@
    "why": "Finding what nobody thought of, by an agent that did not see the work; its repairs are read by another.",
    "depends_on": [
     "TADT2S10",
-    "TADT2S11",
+    "TADT2S11a",
+    "TADT2S11b",
     "TADT2S12",
     "TADT2S13",
     "TADT2S14",
@@ -1657,8 +1789,8 @@
      "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K1",
+     "timeout_s": 7200
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S19",
@@ -1701,10 +1833,10 @@
    "id": "TADT2S20",
    "title": "[after TADM, TADR] Fable review 1: isolation",
    "milestone": "M3",
-   "kind": "harden",
+   "kind": "integrate",
    "model": "opus",
    "effort": "high",
-   "why": "Required on Fable by section 13 of the coordination rules (tenant isolation); written as opus so that no retry starts Fable, and the orchestrator starts it on Fable at high while under 70 % of the week. It reports only; the repair has its own step and reviewer.",
+   "why": "Required on Fable by section 13 of the coordination rules (tenant isolation); written as opus so that no retry starts Fable, and the orchestrator starts it on Fable at high while under 70 % of the week. It reports only; the repair has its own step and reviewer. Kind integrate: when nothing is found, the repair step is taken out before it is issued.",
    "depends_on": [
     "TADT2S19"
    ],
@@ -1731,19 +1863,19 @@
      "timeout_s": 1800
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs fable TADT2S20",
-     "timeout_s": 180
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K1",
+     "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadt2-checks.mjs fable TADT2S20",
+     "timeout_s": 180
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S20",
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S20 'Ran on:' 'Findings:' 'Looked at:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S20 'Ran on:' 'Fable usage:' 'Findings:' 'Looked at:'",
      "timeout_s": 180
     },
     {
@@ -1813,8 +1945,8 @@
      "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K1",
+     "timeout_s": 7200
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S20r",
@@ -1858,10 +1990,10 @@
    "id": "TADT2S21",
    "title": "[after TADM, TADR] Fable review 2: money",
    "milestone": "M3",
-   "kind": "harden",
+   "kind": "integrate",
    "model": "opus",
    "effort": "high",
-   "why": "Required on Fable by section 13 of the coordination rules (advertising spending limits); written as opus so that no retry starts Fable, and the orchestrator starts it on Fable at high while under 70 % of the week. It reports only.",
+   "why": "Required on Fable by section 13 of the coordination rules (advertising spending limits); written as opus so that no retry starts Fable, and the orchestrator starts it on Fable at high while under 70 % of the week. It reports only. Kind integrate, as review 1.",
    "depends_on": [
     "TADT2S20r"
    ],
@@ -1898,7 +2030,7 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S21 'Ran on:' 'Findings:' 'Looked at:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S21 'Ran on:' 'Fable usage:' 'Findings:' 'Looked at:'",
      "timeout_s": 180
     },
     {
@@ -1941,7 +2073,8 @@
    "covers": [
     "Q41.1508",
     "Q41.1576",
-    "Q41.1581"
+    "Q41.1581",
+    "Q41.1514"
    ],
    "checks": [
     {
@@ -1957,12 +2090,16 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok packages/server/test/advertising/limits",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok packages/server/test/advertising/limits packages/server/test/advertising/capacity",
      "timeout_s": 1800
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs cases --step TADT2S21r",
      "timeout_s": 180
+    },
+    {
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD30",
+     "timeout_s": 7200
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2",
@@ -1985,7 +2122,7 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S21r 'Rule 14:' 'Mended:' 'For the chain session:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S21r 'Rule 14:' 'Mended:' 'Capacity:' 'For the chain session:'",
      "timeout_s": 180
     },
     {
@@ -2019,80 +2156,23 @@
    ]
   },
   {
-   "id": "TADT2S22",
-   "title": "[after TADM, TADR] Documents",
-   "milestone": "M3",
-   "kind": "docs",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "Text drawn from code and reports with a fixed list of places: sonnet at medium; opus follows the runbook as staff would.",
-   "depends_on": [
-    "TADT2S21r"
-   ],
-   "covers": [
-    "Q41.1518",
-    "Q41.1577",
-    "Q41.1580",
-    "Q41.1581",
-    "Q41.1584",
-    "Q41.1585"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr",
-     "timeout_s": 180
-    },
-    {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs contract",
-     "timeout_s": 180
-    },
-    {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs scope TADT2S22",
-     "timeout_s": 180
-    },
-    {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S22 'Places:'",
-     "timeout_s": 180
-    },
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadt2-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md",
-    "packages/ads-wire-tiktok/src/wire.ts"
-   ]
-  },
-  {
    "id": "TADT2S23",
-   "title": "[after TADM, TADR] Licences and acceptance",
+   "title": "[after TADM, TADR] Proofs, documents, acceptance",
    "milestone": "M3",
    "kind": "accept",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Commands with a pass or a fail and a report of their readings; nothing is decided here: sonnet at medium, and opus compares every number with its record.",
+   "why": "Commands with a pass or a fail, and text drawn from code and reports with a fixed list of places; nothing is decided here: sonnet at medium, and opus compares every number and follows the runbook. Documents and acceptance are one step, so that the last full run is of what is delivered.",
    "depends_on": [
-    "TADT2S22"
+    "TADT2S21r"
    ],
    "covers": [
     "Q41.1514",
-    "Q41.1518"
+    "Q41.1518",
+    "Q41.1580",
+    "Q41.1581",
+    "Q41.1584",
+    "Q41.1585"
    ],
    "checks": [
     {
@@ -2116,76 +2196,76 @@
      "timeout_s": 1800
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD22 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD22",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD22-planted TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD22-planted",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD26 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD26",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD26-planted TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD26-planted",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD27 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD27",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD28 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD28",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD28-planted TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD28-planted",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD29 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD29",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD30 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD30",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD31 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD31",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD43 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD43",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD2",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD3 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD3",
      "timeout_s": 7200
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD17 TADT2S23",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof KAD17",
      "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K1",
+     "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:k2 --gate",
-     "timeout_s": 900
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K2",
+     "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:k4 --gate",
-     "timeout_s": 2400
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K4",
+     "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:k6 --gate",
-     "timeout_s": 2400
+     "cmd": "node autobuild/steps/tadt2-checks.mjs proof K6",
+     "timeout_s": 7200
     },
     {
      "cmd": "node autobuild/steps/tadt2-checks.mjs cases --all",
@@ -2208,7 +2288,7 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S23 'Deploy:' 'Deleted files:' 'Leads and results:' 'Fable owed:' 'Not verified:' 'For the chain session:'",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs report TADT2S23 'Deploy:' 'Deleted files:' 'Places:' 'Leads and results:' 'Fable owed:' 'Not verified:' 'For the chain session:'",
      "timeout_s": 180
     },
     {

@@ -41,7 +41,7 @@ It is measured, not hoped, that the binding keeps TikTok's pace, survives being 
   runs.
 - KAD30: requests of one account in seven simulated days (three campaigns, nine ads, one change a day), connected and managed apart, with the number
   for lead forms apart. The estimate is 59 and 67 a day and about 3,370 tenants. **The measured number is reported as it is**: below 5,000 a line for
-  `docs/HUMAN_TODO.md` (TADT2-4, written in 22); below 1,000 the KPI fails: lower the requests (more rows a page, fewer levels a read), never the
+  `docs/HUMAN_TODO.md` (TADT2-4, written in 23); below 1,000 the KPI fails: lower the requests (more rows a page, fewer levels a read), never the
   measure.
 - KAD31: start of the server at most 50 ms more, memory at most 20 MB more; large tables of TikTok are read at first use.
 - KAD43: one tenant, all tenants, sealed (Q41.1517), 50 tenants: 0 raising requests after the stop's commit, every campaign of ours reads back paused,
@@ -52,20 +52,20 @@ It is measured, not hoped, that the binding keeps TikTok's pace, survives being 
 - `cases --step TADT2S15` passes: every case of `errors/classes.json`
 - `C proof KAD29`, `KAD30`, `KAD31`, `KAD43` pass; the readings with seeds in the report, KAD30 split by kind of request
 - the numbers of B4 that the measurement does not bear out are named one by one
-- no browser bundle holds a file of this track (`pnpm kpi:k6 --gate` is not worse)
+- no file of this track is imported by a browser package (a test reads the imports; K6 is measured in TADT2S23)
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr`, `node autobuild/steps/tadt2-checks.mjs contract`, `node
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests
   packages/server/test/advertising/platforms/tiktok/errors.test.ts packages/server/test/advertising/platforms/tiktok/pace.test.ts
   packages/server/test/advertising/platforms/tiktok/switch-off.test.ts`, `node autobuild/steps/tadt2-checks.mjs cases --step TADT2S15`, `node
   autobuild/steps/tadt2-checks.mjs proof KAD29`, `node autobuild/steps/tadt2-checks.mjs proof KAD30`, `node autobuild/steps/tadt2-checks.mjs proof
-  KAD31`, `node autobuild/steps/tadt2-checks.mjs proof KAD43`, `pnpm kpi:k6 --gate`
+  KAD31`, `node autobuild/steps/tadt2-checks.mjs proof KAD43`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadt2-checks.mjs scope TADT2S15` exit 0; last,
   **builder only**, `node autobuild/steps/tadt2-checks.mjs save TADT2S15` ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and
   the lines `Rule 14:`, `Readings:`, `Also changed:`
 
 ## Out of scope
 
-- Our row in `capacity/defaults.ts` (23); the documents (22).
+- Our row in `capacity/defaults.ts` (TADT2S21r); the documents (23).
 
 ## Review
 

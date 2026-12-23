@@ -16,7 +16,7 @@ Every finding of the isolation review is mended at its cause and kept from comin
 ## Owns
 
 - `packages/server/src/advertising/platforms/tiktok/`, `packages/server/test/advertising/platforms/tiktok/`
-- `packages/server/src/advertising/transport/{accounts,reach}.ts` (TikTok's lines), `packages/server/src/advertising/core/assets.ts`,
+- `packages/server/src/advertising/transport/{accounts,reach,index,discovery}.ts` (TikTok's lines), `packages/server/src/advertising/core/assets.ts`,
   `packages/server/src/advertising/leads/read.ts`, `packages/server/test/advertising/transport/`
 - `packages/ads-wire-tiktok/src/call-to-action.ts`, `packages/ads-wire-tiktok/test/`
 
@@ -39,7 +39,7 @@ Every finding of the isolation review is mended at its cause and kept from comin
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr`, `node autobuild/steps/tadt2-checks.mjs contract`, `node
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok
   packages/server/test/advertising/transport`, `node autobuild/steps/tadt2-checks.mjs cases --step TADT2S20r`, `node autobuild/steps/tadt2-checks.mjs
-  proof KAD27`, `pnpm kpi:k1 --gate`
+  proof KAD27`, `node autobuild/steps/tadt2-checks.mjs proof K1`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadt2-checks.mjs scope TADT2S20r` exit 0; last,
   **builder only**, `node autobuild/steps/tadt2-checks.mjs save TADT2S20r` ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and
   the lines `Rule 14:`, `Mended:`

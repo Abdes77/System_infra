@@ -41,13 +41,14 @@ tables say what TikTok says, to the last cent, and nobody reached anybody else's
   `checkAccount` and `staysInAccount` run, managed and connected, and `objectIds` equal the ids the speaker heard. The one exception is `listLeads`
   with `[]` (Q41.1579 point 4).
 - `plants.ts`, faults of the wire for KAD26 beside the shared ones: the plain button list in place of the id; an `error_list` read as success; the
-  missing strategy read as `UNSET`; one lead region left out. For KAD28 the shared ones: `raise_not_last`, `raise_in_create`,
-  `unknown_budget_as_zero`, `answer_of_another`. Each is a wrapped copy of an operation in the test, never an edit of the wire.
+  missing strategy read as `UNSET`; `readFixedBudget` that says an amount for a budget that raises itself. For KAD28 the shared ones:
+  `raise_not_last`, `raise_in_create`, `unknown_budget_as_zero`, `answer_of_another`. "One lead region left out" is planted in TADT2S16 (contract
+  5.21). Each is a wrapped copy of an operation in the test, never an edit of the wire.
 - KAD28 keeps histories with unknown money apart: no raise may leave there at all, and they do not count for its 80 %.
 - A difference that is found is mended at its cause: in our files here; in a file of TADS, TADH or TADM only with a case that shows it and the line
   `Also changed:`; more than ten lines there: `STATUS: BLOCKED`. A failing history is shrunk, kept in `histories/` and becomes a test.
-- You also review the combined diff of steps 06 to 12 for seams: names, doubled code, a rule stated in two places. `docs/ARCHITECTURE.md` is
-  TADT2S22's.
+- You also review the combined diff of steps 06 to 13 for seams: names, doubled code, a rule stated in two places. `docs/ARCHITECTURE.md` is
+  TADT2S23's.
 
 ## Done when
 
@@ -60,7 +61,7 @@ tables say what TikTok says, to the last cent, and nobody reached anybody else's
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok`, `node
   autobuild/steps/tadt2-checks.mjs cases --step TADT2S14`, `node autobuild/steps/tadt2-checks.mjs proof KAD26`, `node autobuild/steps/tadt2-checks.mjs
   proof KAD26-planted`, `node autobuild/steps/tadt2-checks.mjs proof KAD27`, `node autobuild/steps/tadt2-checks.mjs proof KAD28`, `node
-  autobuild/steps/tadt2-checks.mjs proof KAD28-planted`, `pnpm kpi:k1 --gate`
+  autobuild/steps/tadt2-checks.mjs proof KAD28-planted`, `node autobuild/steps/tadt2-checks.mjs proof K1`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadt2-checks.mjs scope TADT2S14` exit 0; last,
   **builder only**, `node autobuild/steps/tadt2-checks.mjs save TADT2S14` ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and
   the lines `Rule 14:`, `Readings:`, `Also changed:`, `Plan changes needed:`

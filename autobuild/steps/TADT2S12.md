@@ -13,8 +13,10 @@ and TADM proved. Nobody learns of another's.
 ## Read
 
 - `node autobuild/steps/tadt2-checks.mjs part 1 2 4 5.7 5.13 7` (the contract file: short names, gate, rules, what the plan settled)
-- `packages/server/src/advertising/accounts/{discover,connect,identity,disconnect}.ts`, `packages/server/src/advertising/managed/` (creating, the
-  Page, its proof, as merged); where the route `page` is claimed; `namedAs` and `identityRefusal` in `packages/server/src/advertising/binding.ts`
+- `packages/server/test/advertising/platforms/tiktok/speaker-manager.ts` (TADT2S13);
+  `packages/server/src/advertising/accounts/{discover,connect,identity,disconnect}.ts` (TADSS11c: `setIdentity`, and that an identity under our own
+  Business Center is neither listed nor taken), `packages/server/src/advertising/managed/` (creating, the Page, its proof, as merged); where the route
+  `page` is claimed; `namedAs` and `identityRefusal` in `packages/server/src/advertising/binding.ts`
 - `packages/server/test/advertising/platforms/tiktok/attacks/identities.json`; `packages/ads-wire-tiktok/src/identities.ts` (`readIdentity`: not
   exported by the package, so its form is written once more here); `packages/server/test/advertising/platforms/shared/cases/`
 
@@ -33,7 +35,7 @@ and TADM proved. Nobody learns of another's.
 ## Interfaces and what is settled
 
 - The text of an identity is `<type>:<id>` or `BC_AUTH_TT:<id>:<bc>`; anything else is refused. `namedAs(text)` gives `[<id>]`, the bare id.
-  `identityRefusal(…)` answers `identity_not_supported` or null, pure:
+  `identityRefusal` (asked by the core with origin, parent and our manager's id) answers `identity_not_supported` or null, pure:
   | Account | Allowed | Refused |
   | --- | --- | --- |
   | managed | `BC_AUTH_TT:<id>:<our BC>`, where our BC is the row's `parentExternalId` | everything else, `TT_USER` among it |
@@ -63,8 +65,8 @@ and TADM proved. Nobody learns of another's.
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr`, `node autobuild/steps/tadt2-checks.mjs contract`, `node
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests
   packages/server/test/advertising/platforms/tiktok/accounts.test.ts packages/server/test/advertising/platforms/tiktok/identities.test.ts
-  packages/server/test/advertising/platforms/tiktok/managed.test.ts`, `node autobuild/steps/tadt2-checks.mjs cases --step TADT2S12`, `pnpm kpi:k1
-  --gate`
+  packages/server/test/advertising/platforms/tiktok/managed.test.ts`, `node autobuild/steps/tadt2-checks.mjs cases --step TADT2S12`, `node
+  autobuild/steps/tadt2-checks.mjs proof K1`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadt2-checks.mjs scope TADT2S12` exit 0; last,
   **builder only**, `node autobuild/steps/tadt2-checks.mjs save TADT2S12` ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and
   the lines `Rule 14:`, `Provides:`

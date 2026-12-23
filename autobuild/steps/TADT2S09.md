@@ -17,7 +17,7 @@ campaign is paused, has its budget and its end.
   builds the input of an ad, `refuse`, `assertOrder`; `packages/server/src/advertising/platforms/tiktok/{index,raising}.ts`; `portfolioKey` (TADT2S07)
 - `packages/server/test/advertising/platforms/tiktok/order/*.json`, `packages/server/test/advertising/platforms/tiktok/errors/media.json`,
   `packages/server/test/advertising/platforms/tiktok/cases.ts`
-- `packages/ads-wire-tiktok/src/call-to-action.ts`, `packages/ads-wire-tiktok/src/media.ts`; the behaviours 2, 5 and 6 in the report of TADT2S05
+- `packages/ads-wire-tiktok/src/call-to-action.ts`, `packages/ads-wire-tiktok/src/media.ts`; the behaviours 2 and 3 in the report of TADT2S05
 
 ## Owns
 
@@ -45,16 +45,18 @@ campaign is paused, has its budget and its end.
   ten, then 120 s. From 2 hours on the step has no `waitWhen`. `expect` is `state === 'ready'` always. The video's row in `ads_assets` is written at
   `video_state`, with `platformId`, never at the upload.
 - `words`: `keep` holds at most 20 words with their ids, under 4 KiB; `portfolio` is built from `done`. Language: `facts.language`, else the first of
-  the campaign's languages, else `en`; two small letters. `ad`: `cost` 2, `after: 'marker'`, `name` and `raises: false` given for all three
-  `tiktokAds` operations. `objectIds` of `ad`: the ad group, each video, each cover, the form, the stored identity, the portfolio; the campaign is not
-  in the request and not in the list.
+  the campaign's languages, else `en`; two small letters. `ad`: `cost` 2, `after: 'marker'`; `name` is given for all four `tiktokAds` operations,
+  `raises: false` for the two that change. `objectIds` of `ad`: the ad group, each video, each cover, the form, the stored identity, the portfolio;
+  the campaign is not in the request and not in the list.
 - **`createAd` is named by no step.** A test reads every step of every generated state.
 - `checks.ts`: `checksBeforeStart`: `check_campaign`: `status` `paused`, `dailyMinor` not null and not above the mirror's (contract 5.3); then
   `check_ad_group:<our id>` for each ad group that is not removed: `endDay` not null and not later than the mirror's. A mirror value that is null
   fails. `getObject` that answers null fails.
-- `set_budget`: kind `campaign`, `confirm`, `readBack.expect`: exactly the amount asked (contract 5.4). `set_status` `paused` and `removed`: one step,
-  no read in front. `set_end_day`: every ad group that is **now** not removed, ours or added by a person, one request each, our id in the key.
-  `set_bid`: one request, the ad group with the lowest id.
+- `set_budget` (contract 5.4): first `check_budget`: `tiktokAds.readFixedBudget`, `after: 'repeat'`, `keep` the amount or null; null:
+  `refuse('budget_raises_itself')`, so nothing is sent, whether the guard called the change raising or lowering; else `budget`: kind `campaign`,
+  `confirm`, `readBack.expect`: exactly the amount asked. The core shows only this run's reads, so every run asks again. `set_status` `paused` and
+  `removed`: one step, no read in front. `set_end_day`: every ad group that is **now** not removed, ours or added by a person, one request each, our
+  id in the key. `set_bid`: one request, the ad group with the lowest id.
 - Four kinds TikTok cannot do: `refuse('not_supported')`, before any read.
 
 ## Done when
@@ -63,7 +65,8 @@ campaign is paused, has its budget and its end.
 - `steps.test.ts`: every action kind with 2,000 generated states of `done` (Q41.1508 point 2): a raising step is last, keys have the right form and
   are unique, `keep` stays under 4 KiB, `objectIds` equal the ids the speaker hears besides the account
 - `steps-ad.test.ts`: the whole of a create with two videos, stopped after each step and gone on with; 60 waits; the end of each wait
-- `starts.test.ts`: every way a check can fail, one by one; a stop has nothing in front of it
+- `starts.test.ts`: every way a check can fail, one by one; a budget that raises itself: 0 `setBudget` requests over 500 generated states with a
+  raising, a missing and an unknown strategy; a stop has nothing in front of it
 - `assertOrder` of the core accepts every sequence; the planted `createAd`, a raise in the middle and a step without `raises` are each found
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr`, `node autobuild/steps/tadt2-checks.mjs contract`, `node
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests

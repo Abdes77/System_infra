@@ -45,6 +45,9 @@ waits for.
 - Results: `crm:<id>` targets only, never `offline:`; without TikTok's lead id `skipped`, `no_id`; older than 27 days `too_old`; at most 650 and
   262,144 bytes; one bad event does not lose the others; 20001 leaves each in doubt; a lost one is sent again only within 40 hours; only hashes and
   click ids in what the speaker hears; a target of another tenant is refused.
+- **The planted fault "one lead region left out"** (contract 5.21): when `advertising/leads/` exists, a wrapped copy of `listLeads` that skips the
+  second region runs through TADI's reader, and `leads.test.ts` finds that leads are missing. Not there: it is named in the `waits for` line of the
+  report.
 
 ## Done when
 

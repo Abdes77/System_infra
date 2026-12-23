@@ -1,6 +1,6 @@
 // The plan's checks of track TADT2, after those of TADS and TADM. Run from the repository root by the step gates and by builders:
 //   node autobuild/steps/tadt2-checks.mjs <command> [arguments]
-// req <id>...           prints the paragraphs of these requirements from autobuild/SPEC.md (reading aid)
+// req <id>...           prints the paragraphs of these requirements from autobuild/SPEC.md, TADS:<id> from TADS's spec (reading aid)
 // part <n|5.n|6.n>...   prints parts of TADT2-contract.md (reading aid)
 // steps                 ids and titles of the steps, * where the gate runs `cases --step` (reading aid)
 // free                  our folder uses nothing another track brings, and nothing outside it but the wire (free steps only)
@@ -13,7 +13,7 @@
 // kinds                 the last list of kinds of tenant.ads_assets holds every kind of every migration
 // proof <name> [<step>] a long proof: a recorded run on exactly this code counts, with <step> only one made in that step
 // waits                 (step 16) leads and results: the tests ran, or the report has the line "waits for"
-// fable <step>          the review step ran on Fable (`Ran on: fable`) or autobuild/FABLE_OWED.md has its line
+// fable <step>          whole lines `Ran on: fable|opus` and `Fable usage: <n> %|unreadable`; under 70 % for Fable, else a line in autobuild/FABLE_OWED.md
 // report <step> <l>...  the step report has a line that starts with each given text and has an answer
 // save <step> [--report]  runs the full `pnpm verify` to its end and records it in autobuild/reports/<step>.verify.json; --report (the
 //                       orchestrator, contract sections 1 and 3) also writes the line `Verify:` into the finished report
@@ -102,16 +102,20 @@ const NEVER = [
   /^templates\//, /^packages\/records\//, /^tools\/checks\//, /^docs\/(design|plan)\//, /^docs\/(REQUIREMENTS|OPEN_QUESTIONS)\.md$/, /^\.claude\//,
   /^autobuild\//, /^packages\/db\/migrations\/(?!tenant\/4198_)/,
 ];
-const ONLY_ADDED = ['docs/DECISIONS.md', 'autobuild/FINDINGS.md'];
+/** FABLE_OWED.md: a line of the orchestrator for a review step. */
+const ONLY_ADDED = ['docs/DECISIONS.md', 'autobuild/FINDINGS.md', 'autobuild/FABLE_OWED.md'];
 
 const NEEDS = {
-  tads: [[`${ADS}/binding.ts`, 'registerAdsBinding'], [`${ADS}/core/steps.ts`, 'defaultStep'], [`${ADS}/changes/claim.ts`, '']],
+  tads: [[`${ADS}/binding.ts`, 'registerAdsBinding'], [`${ADS}/core/steps.ts`, 'defaultStep'], [`${ADS}/changes/claim.ts`, ''],
+    ...['waitWhen', 'readBack', 'onError', 'namedAs', 'identityRefusal', 'pauseAfterFailedCheck'].map((x) => [`${ADS}/binding.ts`, x]),
+    [`${ADS}/core/refuse.ts`, 'export function refuse'], [ADS, 'pauseCampaign'], [ADS, 'budgetNeeds']],
   tadh: [[`${ADS}/transport/accounts.ts`, 'MANAGER_CALLS'], [`${ADS}/transport/reach.ts`, 'staysInAccount']],
   tadk: [['packages/ads/src/guard.ts', 'unknown_budget']],
   tadm: [[`${ADS}/managed/extras.ts`, 'registerManagedExtras'], [`${WIRE}/src/transactions.ts`, 'managedExtras']],
   tadr: [[`${ADS}/platforms/index.ts`, 'startAdsBindings'], ['packages/server/test/advertising/platforms/shared/speaker-check.ts', ''], ['tools/kpi/ads-bindings.mjs', '--platform']],
   tadi: [[`${ADS}/leads/read.ts`, '']],
   tadc: [[`${ADS}/results`, null]],
+  // A folder as place: the text stands in one of its files.
 };
 const B = 'node tools/kpi/ads-bindings.mjs --platform tiktok --only';
 const PROOFS = {
@@ -119,18 +123,23 @@ const PROOFS = {
   KAD17: 'node tools/kpi/ads-managed.mjs --only KAD17 --gate',
   ...Object.fromEntries(['KAD22', 'KAD26', 'KAD27', 'KAD28', 'KAD29', 'KAD30', 'KAD31', 'KAD43'].map((k) => [k, `${B} ${k} --gate`])),
   ...Object.fromEntries(['KAD22', 'KAD26', 'KAD28'].map((k) => [`${k}-planted`, `${B} ${k} --plant all --gate`])),
+  ...Object.fromEntries(['k1', 'k2', 'k4', 'k6'].map((k) => [k.toUpperCase(), `pnpm kpi:${k} --gate`])),
 };
 /** Code without comments, so that a comment may name what the code may not use. */
 const bare = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+/** Steps that get cases only when somebody before them finds something. */
+const MAY_BE_EMPTY = ['TADT2S19', 'TADT2S20r', 'TADT2S21r'];
 const caseFiles = () => ['order', 'attacks', 'errors'].flatMap((d) => walk(`${TESTS}/${d}`)).filter((f) => f.endsWith('.json'));
 const checksOf = (s) => (s.checks ?? []).map((c) => c.cmd ?? c);
 
 const commands = {
   req(...ids) {
-    const text = read('autobuild/SPEC.md');
-    for (const id of ids) {
+    for (const name of ids) {
+      const [, track, id] = /^(?:([A-Z0-9]+):)?(Q[\d.]+)$/.exec(name) ?? [];
+      const file = track ? `autobuild/specs/${track}/SPEC.md` : 'autobuild/SPEC.md';
+      const text = read(file) || (track ? read(`autobuild/archive/${track}/SPEC.md`) : '');
       const at = text.indexOf(`**${id} `);
-      if (at < 0) { bad.push(`${id} is not in autobuild/SPEC.md`); continue; }
+      if (id === undefined || at < 0) { bad.push(`${name} is not in ${file}`); continue; }
       const rest = text.slice(at + 4);
       const end = rest.search(/\n\*\*Q41\.\d{4} |\n#{2,3} |\n<!-- shared:end/);
       console.log(`${text.slice(at, end < 0 ? undefined : at + 4 + end).trim()}\n`);
@@ -177,6 +186,12 @@ const commands = {
     for (const w of what) {
       if (!Object.hasOwn(NEEDS, w)) { bad.push(`needs: unknown "${w}"`); continue; }
       for (const [f, text] of NEEDS[w]) {
+        if (existsSync(f) ? statSync(f).isDirectory() : !/\.[a-z]+$/.test(f)) {
+          const found = (...where) => spawnSync('git', ['grep', '-qF', text ?? '', ...where, '--', f]).status === 0;
+          need(found('origin/main'), `${f}/ with ${text ?? 'a file'} is not in origin/main: ${w.toUpperCase()} is not merged, or it uses another name (TADT2S05)`);
+          need(found(), `${f}/ with ${text ?? 'a file'} is not in this checkout: merge origin/main first`);
+          continue;
+        }
         const there = spawnSync('git', ['show', `origin/main:${f}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
         need(there.status === 0 && (text === null || there.stdout.includes(text)), `${f}${text ? ` with ${text}` : ''} is not in origin/main: ${w.toUpperCase()} is not merged, or it uses another name (TADT2S05)`);
         need(existsSync(f) && (text === null || read(f).includes(text)), `${f} is not in this checkout: merge origin/main first`);
@@ -249,7 +264,8 @@ const commands = {
     need(all.length > 0, `${TESTS} holds no case`);
     const known = new Set(all.map((c) => c.id));
     const roots = [TESTS, 'packages/server/test/isolation', 'packages/server/test/advertising/transport', 'packages/db/test', 'tools/test', 'tools/kpi/ads-bindings'];
-    const text = roots.flatMap(walk).filter((f) => /\.(ts|mjs)$/.test(f)).map(read).join('\n');
+    // Not in comments, and not in the test of the reader itself, which asks for unknown ids.
+    const text = roots.flatMap(walk).filter((f) => /\.(ts|mjs)$/.test(f) && f !== `${TESTS}/cases.test.ts`).map((f) => bare(read(f))).join('\n');
     const run = new Set([...text.matchAll(/tiktokCase\(\s*'([^']+)'/g)].map((m) => m[1]));
     for (const id of run) need(known.has(id), `tiktokCase('${id}') names no case`);
     const steps = json('autobuild/plan.json')?.steps ?? [];
@@ -257,7 +273,7 @@ const commands = {
     let wanted = [];
     if (args[0] === '--complete') {
       need(known.size === all.length, 'an id stands twice');
-      for (const [d, n] of [['order', 34], ['attacks', 44], ['errors', 24]]) {
+      for (const [d, n] of [['order', 34], ['attacks', 44], ['errors', 48]]) {
         const has = all.filter((c) => c.file.startsWith(`${TESTS}/${d}/`)).length;
         need(has >= n, `${d}: ${has} cases, at least ${n} expected`);
       }
@@ -266,6 +282,7 @@ const commands = {
     else if (args[0] === '--step') {
       need(steps.some((x) => x.id === args[1]), `cases --step: "${args[1]}" is no step of the plan`);
       wanted = all.filter((c) => c.step === args[1]).map((c) => c.id);
+      need(wanted.length > 0 || MAY_BE_EMPTY.includes(args[1]), `no case names ${args[1]}: the check would prove nothing`);
     } else throw new Error('cases --complete | --step <id> | --all');
     for (const id of wanted) need(run.has(id), `case ${id} is run by no test`);
     console.log(`cases: ${all.length}, asked for ${wanted.length}, not yet run: ${[...known].filter((id) => !run.has(id)).join(' ') || 'none'}`);
@@ -318,10 +335,13 @@ const commands = {
   },
 
   fable(step) {
-    const ran = /^[\s>*_`-]*Ran on:[\s*_`]*(\w+)/m.exec(read(`autobuild/reports/${step}.md`))?.[1]?.toLowerCase();
-    need(ran !== undefined, `the report of ${step} lacks the line "Ran on: fable" or "Ran on: opus"`);
-    if (ran === 'fable') return;
-    need(lines(read('autobuild/FABLE_OWED.md')).some((l) => l.startsWith(`| TADT2 | ${step} |`)), `${step} ran on ${ran}: autobuild/FABLE_OWED.md needs a line "| TADT2 | ${step} | ..." (written by the orchestrator)`);
+    const said = read(`autobuild/reports/${step}.md`).split('\n');
+    const ran = said.map((l) => /^Ran on: (fable|opus)$/.exec(l)?.[1]).find(Boolean);
+    const usage = said.map((l) => /^Fable usage: (?:(\d{1,3}) %|(unreadable))$/.exec(l)).find(Boolean);
+    need(ran, `the report of ${step} lacks the whole line "Ran on: fable" or "Ran on: opus"`);
+    need(usage, `the report of ${step} lacks the whole line "Fable usage: <n> %" or "Fable usage: unreadable" (the orchestrator gives it in the prompt)`);
+    if (ran === 'fable') need(usage?.[1] !== undefined && Number(usage[1]) < 70, `${step} ran on Fable at ${usage?.[1] ?? 'unreadable'} %: only under 70 %`);
+    if (ran === 'opus') need(lines(read('autobuild/FABLE_OWED.md')).some((l) => l.startsWith(`| TADT2 | ${step} |`)), `${step} ran on opus: autobuild/FABLE_OWED.md needs a line "| TADT2 | ${step} | ..." (written by the orchestrator)`);
   },
 
   report(step, ...starts) {
@@ -404,4 +424,5 @@ if (bad.length) {
   console.error(`tadt2-checks ${name}: FAILED\n- ${bad.join('\n- ')}`);
   process.exit(1);
 }
-if (!['req', 'part', 'steps'].includes(name)) console.log(`tadt2-checks ${name}: ok`);
+// The log of `save` ends with its line `Verify: exit 0 …`: the orchestrator waits for that.
+if (!['req', 'part', 'steps', 'save'].includes(name)) console.log(`tadt2-checks ${name}: ok`);

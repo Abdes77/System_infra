@@ -22,8 +22,9 @@ between it and the simulated Business Center.
 ## Owns
 
 - `packages/server/test/advertising/platforms/tiktok/speaker-manager.ts`,
-  `packages/server/test/advertising/platforms/tiktok/{speaker-manager,transfers,portfolio-account}.test.ts`, added lines in
-  `packages/server/test/advertising/platforms/tiktok/{speaker.ts,unheard.json}`
+  `packages/server/test/advertising/platforms/tiktok/{speaker-manager,transfers,portfolio-account}.test.ts`, one line in
+  `packages/server/test/advertising/platforms/tiktok/speaker.ts` (`PARTS`), added lines in
+  `packages/server/test/advertising/platforms/tiktok/unheard.json`
 - `tools/kpi/ads-bindings/kad22.mjs`, `tools/kpi/ads-bindings/kad22-run.ts`
 
 ## Do not change
@@ -37,7 +38,7 @@ between it and the simulated Business Center.
 
 - `managerParts`: hears and says the wire's four manager operations (`manager.createAccount`, `.findAccounts`, `.readBalance`, `.moveBalance`) and
   TADM's five extras (`managedExtras.listTransfers`, `.transferRoom`, `.closeAccount`, `.listTrades`, `.listLinkedIdentities`). Twin: `findAccounts`
-  without a marker and `listAccounts` of a managed context. Same rules as TADT2S03: no code of the wire, types only, strict reading, the fixture
+  without a marker and `listAccounts` of a managed context. Same rules as TADT2S03a: no code of the wire, types only, strict reading, the fixture
   check.
 - It speaks both sides of a transfer: `/bc/transfer/` `RECHARGE` in, `REFUND` back; the entry in the list from the account's side and, as a trait, a
   second entry of the same transfer from the BC's side; tax taken from the balance; 40050 and 40202; `failed_infos` with code 0.

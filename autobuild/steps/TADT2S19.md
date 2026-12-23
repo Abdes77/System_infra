@@ -46,7 +46,8 @@ is mended.
 - the report lists `Broke:` (each with its cause, its repair and its test, or "none") and `Tried:`
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr`, `node autobuild/steps/tadt2-checks.mjs contract`, `node
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok`, `node
-  autobuild/steps/tadt2-checks.mjs cases --step TADT2S19`, `node autobuild/steps/tadt2-checks.mjs proof KAD27`, `pnpm kpi:k1 --gate`
+  autobuild/steps/tadt2-checks.mjs cases --step TADT2S19`, `node autobuild/steps/tadt2-checks.mjs proof KAD27`, `node autobuild/steps/tadt2-checks.mjs
+  proof K1`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadt2-checks.mjs scope TADT2S19` exit 0; last,
   **builder only**, `node autobuild/steps/tadt2-checks.mjs save TADT2S19` ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and
   the lines `Broke:`, `Tried:`, `Rule 14:`
