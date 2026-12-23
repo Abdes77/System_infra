@@ -153,6 +153,7 @@ function sendContext(
     attempt: opts.attempt ?? 1,
     lastAttempt: opts.lastAttempt ?? false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
     event: {

@@ -181,6 +181,7 @@ async function callHandler(name: string, outboxId: string): Promise<JobResult> {
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: ws.db,
     actor: { userId: null, staffId: null, requestId: 'job:schedules-test' },
     event: {

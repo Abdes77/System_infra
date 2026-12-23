@@ -46,6 +46,7 @@ import {
   jobByName,
   onEvent,
 } from '@erp/jobs';
+import { RecordTypeMovingError } from '@erp/records';
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
 import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
@@ -168,7 +169,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       }
     }
   } catch (error) {
-    await giveUp(ctx, records, claim);
+    await giveUp(ctx, records, claim, error);
     throw error;
   }
 
@@ -189,7 +190,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       return;
     }
     await undoQueued(ctx, conversationId, turnId);
-    await giveUp(ctx, records, claim);
+    await giveUp(ctx, records, claim, error);
     throw error;
   }
 }
@@ -200,15 +201,20 @@ async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
   return runtime !== null && runtime.status === 'active' ? runtime : null;
 }
 
-/** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */
+/**
+ * A failed run: the lease back, and on the last attempt the turn `failed` and handed over. A
+ * message whose record type is being moved (`RecordTypeMovingError`) is no failure on any
+ * attempt: only the lease goes back, and the runner runs the turn again without using one.
+ */
 async function giveUp(
   ctx: JobContext,
   records: InboxRecords | null,
   claim: ReplyClaim,
+  error: unknown,
 ): Promise<void> {
   try {
     await releaseLease(ctx, claim);
-    if (ctx.lastAttempt) {
+    if (ctx.lastAttempt && !(error instanceof RecordTypeMovingError)) {
       const notice = records ? await noticeOf(ctx, records, claim.conversationId) : null;
       await recordFailure(ctx, records, claim, notice);
     }

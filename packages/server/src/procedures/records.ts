@@ -12,7 +12,11 @@ import { tenantContext } from '../middleware/context.ts';
 import { convertedTotals } from '../money/convert-totals.ts';
 import { impl } from './base.ts';
 
-/** Runs a store call and raises the contract error for what the store refused. */
+/**
+ * Runs a store call and raises the contract error for what the store refused. A
+ * `RecordTypeMovingError` passes unchanged: the interceptor of the request path answers it for
+ * every procedure that writes records, whether or not it runs through here.
+ */
 export async function mapped<T>(
   errors: Record<string, unknown>,
   run: () => Promise<T>,

@@ -1,6 +1,7 @@
 // Error answers of the client API in the shape of the oRPC protocol, so a client decodes the ones
 // the middleware writes like the ones a handler raises.
 import { ERRORS, type ErrorCode } from '@erp/api-contract';
+import type { RecordTypeMovingError } from '@erp/records';
 import { ORPCError } from '@orpc/server';
 import type { Context } from 'hono';
 import type { AppEnv } from './context.ts';
@@ -40,19 +41,68 @@ export function tenantBusyError(retryAfterSeconds: number): ORPCError<'TENANT_BU
   });
 }
 
+/** The data of `503 RECORD_TYPE_MOVING`: the type and the wait, nothing else of the error. */
+const movingData = ({ typeId, retryAfterSeconds }: RecordTypeMovingError) => ({
+  typeId,
+  retryAfterSeconds,
+});
+
 /**
- * A handler's `TENANT_BUSY` answer gets `Retry-After` with its `retryAfterSeconds`, as the
- * refusal written by a stage (`tenantBusyResponse`) has. Only a 429 without the header is read (a
- * copy of its body).
+ * `503 RECORD_TYPE_MOVING` (docs/design/part-33.md, "Writes in the window"): the record type of
+ * the write is being moved; nothing was written. `Retry-After` repeats the wait of the body.
+ */
+export function recordTypeMovingResponse(
+  error: RecordTypeMovingError,
+  requestId?: string,
+): Response {
+  const response = errorResponse('RECORD_TYPE_MOVING', movingData(error), requestId);
+  response.headers.set('Retry-After', String(error.retryAfterSeconds));
+  return response;
+}
+
+/** The same refusal as an error of a procedure, for the oRPC handler to answer. */
+export function recordTypeMovingError(
+  error: RecordTypeMovingError,
+): ORPCError<'RECORD_TYPE_MOVING', unknown> {
+  const { status, message } = ERRORS.RECORD_TYPE_MOVING;
+  return new ORPCError('RECORD_TYPE_MOVING', {
+    defined: true,
+    status,
+    message,
+    data: movingData(error),
+  });
+}
+
+/**
+ * Whether an error thrown inside a procedure is one to report: anything that is not one of the
+ * contract's errors (the oRPC handler answers it as a 500), and a contract error of status 500
+ * or more. `NOT_FOUND`, `VALIDATION` and the like are answers, not failures; so is
+ * `RECORD_TYPE_MOVING`, the one answer from status 500 on that is excepted, by its code.
+ */
+export function reportable(error: unknown): boolean {
+  if (!(error instanceof ORPCError)) return true;
+  return error.status >= 500 && error.code !== 'RECORD_TYPE_MOVING';
+}
+
+/** The answers whose `retryAfterSeconds` is repeated in `Retry-After`, with their status. */
+const RETRY_AFTER_CODES: ReadonlyMap<unknown, number> = new Map(
+  (['TENANT_BUSY', 'RECORD_TYPE_MOVING'] as const).map((code) => [code, ERRORS[code].status]),
+);
+const RETRY_AFTER_STATUSES: ReadonlySet<number> = new Set(RETRY_AFTER_CODES.values());
+
+/**
+ * A handler's `TENANT_BUSY` or `RECORD_TYPE_MOVING` answer gets `Retry-After` with its
+ * `retryAfterSeconds`, as the refusal written by a stage (`tenantBusyResponse`) has. Only a 429
+ * or a 503 without the header is read (a copy of its body).
  */
 export async function retryAfterOfBusy(response: Response): Promise<void> {
-  if (response.status !== 429 || response.headers.has('Retry-After')) return;
+  if (!RETRY_AFTER_STATUSES.has(response.status) || response.headers.has('Retry-After')) return;
   const body = (await response
     .clone()
     .json()
     .catch(() => null)) as { json?: { code?: unknown; data?: { retryAfterSeconds?: unknown } } };
   const seconds = body?.json?.data?.retryAfterSeconds;
-  if (body?.json?.code === 'TENANT_BUSY' && typeof seconds === 'number') {
+  if (RETRY_AFTER_CODES.get(body?.json?.code) === response.status && typeof seconds === 'number') {
     response.headers.set('Retry-After', String(seconds));
   }
 }

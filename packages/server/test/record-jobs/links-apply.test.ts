@@ -139,6 +139,7 @@ describe('the handler of records.links.apply', () => {
       attempt: 1,
       lastAttempt: false,
       signal: over.signal ?? new AbortController().signal,
+      remainingMs: () => 20_000,
       db: d,
       actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
       event: { id: eventId, topic: 'record.deleted', payload, createdAt: new Date() },

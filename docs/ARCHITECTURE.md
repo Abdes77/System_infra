@@ -3750,12 +3750,16 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    It ends quietly (`skipped`) for a closed or gone tenant, for an outbox row that is missing,
    processed or already in `jobs_done` for this job; a job whose feature the tenant lacks is
    recorded done without running (staff jobs are not checked). The handler gets a
-   `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `db`, the system
+   `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `remainingMs()` (the
+   milliseconds until the runner cuts this run: 20 s at most, less in the minute route), `db`, the system
    `actor` with request id `job:<queue job id>`, `event` (none when scheduled),
    `idempotencyKey` (`<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`) and
    `commit(change)`: `commitChange` with the insert into `jobs_done` in the same transaction,
    so a database effect happens once. `RUN_LIMIT_MS` (20 seconds) aborts `signal`; a commit
-   after the limit rolls back. `@settle` calls `settleEvents` in its tenant.
+   after the limit rolls back. `@settle` calls `settleEvents` in its tenant. A run that throws
+   `TenantBusyError`, or an error with the code `RECORD_TYPE_MOVING` and a whole
+   `retryAfterSeconds` from 1 to 60 (`RecordTypeMovingError` of `@erp/records`: the record type of
+   its write is being moved), is queued again after those seconds and uses no attempt.
 5. **Done.** After the handler, `markEventDone` records the job in `tenant.jobs_done` and sets
    `outbox.processed_at` once every job subscribed to the topic is recorded. The runner then
    completes the queue job. It resolves to a `RunOutcome`: `done`, `skipped`, `again` or
@@ -7272,7 +7276,10 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   `globalThis` under a `Symbol.for` key. The job runner sets the cap from `tenant_runtime` (the
   plan's and override's limits, without a trial offer's), a refused run is queued again after
   `retryAfterSeconds` without using an attempt, and the `afterRun` hook writes
-  `over.db.concurrent` for jobs.
+  `over.db.concurrent` for jobs. `RecordTypeMovingError` of the record store takes the same way:
+  `503 RECORD_TYPE_MOVING` with `Retry-After: 5` from both APIs (the interceptors of
+  `middleware/rpc.ts` and `portal/rpc.ts`, `onError` of both apps), never reported, a later run in
+  a job. Code that catches what a record write throws hands it on.
 - **The front door** (T06CS11a, for KL1). `packages/server/src/limits/front-door.ts`, one per app,
   for `/api/rpc/*` of a tenant host: a cap on the tenant's requests in flight in the process, with no
   key of its own. The cap is the tenant's `db.concurrent`, except for a tenant pressing past it (a

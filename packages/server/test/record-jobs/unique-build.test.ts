@@ -155,6 +155,7 @@ describe('the handler of records.unique.build', () => {
       attempt: 1,
       lastAttempt: false,
       signal: over.signal ?? new AbortController().signal,
+      remainingMs: () => 20_000,
       db: d,
       actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
       event: { id: eventId, topic: `job.${UNIQUE_BUILD_JOB}`, payload, createdAt: new Date() },

@@ -76,6 +76,7 @@ function jobContext(
     attempt: 1,
     lastAttempt: opts.lastAttempt === true,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:crawl-test-${eventId}` },
     event: {

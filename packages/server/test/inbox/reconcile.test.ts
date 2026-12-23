@@ -43,6 +43,7 @@ function reconcileContext(t: InboxTenant): JobContext {
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${runId}` },
     idempotencyKey: `${INBOX_ROUTES_RECONCILE_JOB}:${t.tenantId}:${new Date().toISOString()}`,

@@ -23,6 +23,7 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'TENANT_BUSY',
   'QUOTA_EXCEEDED',
+  'RECORD_TYPE_MOVING',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -94,6 +95,14 @@ export const quotaExceededDataSchema = z.object({
   used: z.number(),
   limit: z.number(),
 });
+/**
+ * `RECORD_TYPE_MOVING`: a write of a record type that is being moved to its own table or back;
+ * nothing was written, and the same write may be sent again after the wait. Reads go on.
+ */
+export const recordTypeMovingDataSchema = z.object({
+  typeId: z.string(),
+  retryAfterSeconds: z.number(),
+});
 
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
@@ -117,6 +126,11 @@ export const ERRORS = {
   RATE_LIMITED: { status: 429, message: 'Too many requests', data: rateLimitedDataSchema },
   TENANT_BUSY: { status: 429, message: 'The workspace is busy', data: tenantBusyDataSchema },
   QUOTA_EXCEEDED: { status: 402, message: 'Quota used up', data: quotaExceededDataSchema },
+  RECORD_TYPE_MOVING: {
+    status: 503,
+    message: 'Saving is paused for a few seconds',
+    data: recordTypeMovingDataSchema,
+  },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -136,3 +150,4 @@ export type AiUnavailableData = z.infer<typeof aiUnavailableDataSchema>;
 export type RateLimitedData = z.infer<typeof rateLimitedDataSchema>;
 export type TenantBusyData = z.infer<typeof tenantBusyDataSchema>;
 export type QuotaExceededData = z.infer<typeof quotaExceededDataSchema>;
+export type RecordTypeMovingData = z.infer<typeof recordTypeMovingDataSchema>;

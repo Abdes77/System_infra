@@ -664,6 +664,24 @@ export class ReferencedError extends Error {
   }
 }
 
+/** How long a caller waits before it sends a write again that met a moving type, in seconds. */
+export const RECORD_TYPE_MOVING_RETRY_SECONDS = 5;
+
+/**
+ * A `create`, `update` or `remove` of a record type that is being moved to its own table or back
+ * (docs/design/part-33.md, "Writes in the window"): thrown before anything is written; reads go
+ * on, and so do writes of the tenant's other types. The caller sends the write again after
+ * `retryAfterSeconds`. The message names no type key, no label and no count.
+ */
+export class RecordTypeMovingError extends Error {
+  readonly code = 'RECORD_TYPE_MOVING';
+  readonly retryAfterSeconds: number = RECORD_TYPE_MOVING_RETRY_SECONDS;
+  constructor(readonly typeId: string) {
+    super('saving is paused while this record type is being moved');
+    this.name = 'RecordTypeMovingError';
+  }
+}
+
 /** Why the guard of §6.13 refused or stopped a query. */
 export type QueryLimitCode = 'FILTER_NOT_INDEXED' | 'FILTER_INDEX_FILLING' | 'QUERY_TOO_SLOW';
 export const QUERY_LIMIT_CODES = [

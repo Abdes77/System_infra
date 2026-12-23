@@ -858,6 +858,7 @@ describe('computed values sent, rules read as the system, the formula jobs, limi
         attempt: 1,
         lastAttempt: false,
         signal: new AbortController().signal,
+        remainingMs: () => 20_000,
         db: w.a.db,
         actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
         event: { id: eventId, topic, payload, createdAt: new Date() } as JobContext['event'],

@@ -13,6 +13,11 @@ export interface JobContext {
   attempt: number;
   lastAttempt: boolean;
   signal: AbortSignal;
+  /**
+   * The milliseconds until the runner cuts this run, never below 0. A run's limit differs: 20 s
+   * in the worker, what is left of the drain's budget in the minute route.
+   */
+  remainingMs(): number;
   /** `getTenantDb(tenantId)` in the worker's role. */
   db: TenantDb;
   /** The system actor; request id `job:<queue job id>`. */

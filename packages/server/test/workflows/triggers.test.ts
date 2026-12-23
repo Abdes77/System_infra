@@ -335,6 +335,7 @@ describe('record triggers', () => {
       attempt: 2,
       lastAttempt: false,
       signal: new AbortController().signal,
+      remainingMs: () => 20_000,
       db: on.db,
       actor: { userId: null, staffId: null, requestId: 'job:repeat' },
       event: {

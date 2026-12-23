@@ -9,6 +9,7 @@
 import { TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
+import { RecordTypeMovingError } from '@erp/records';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
 import {
@@ -31,7 +32,13 @@ import {
   settingsRefusalStage,
 } from './middleware/common.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
-import { errorResponse, fail, internalError, tenantBusyResponse } from './middleware/errors.ts';
+import {
+  errorResponse,
+  fail,
+  internalError,
+  recordTypeMovingResponse,
+  tenantBusyResponse,
+} from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
@@ -193,6 +200,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     if (error instanceof TenantBusyError) {
       return tenantBusyResponse(error.retryAfterSeconds, requestId);
     }
+    // A route outside `/api/rpc` wrote a record of a type that is being moved: the same.
+    if (error instanceof RecordTypeMovingError) return recordTypeMovingResponse(error, requestId);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return internalError(requestId);
   });

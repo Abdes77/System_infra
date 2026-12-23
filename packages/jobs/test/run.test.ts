@@ -531,6 +531,154 @@ describe('runJob', () => {
     expect(await queue.fetch('pdf')).toEqual([]);
   });
 
+  /** An error of the shape of `RecordTypeMovingError` (`@erp/records`, which jobs cannot import). */
+  const movingError = (retryAfterSeconds: unknown = 5, code: unknown = 'RECORD_TYPE_MOVING') =>
+    Object.assign(new Error('saving is paused'), { code, typeId: newId(), retryAfterSeconds });
+
+  /** The waiting continuations of `job` in `name`, with the time each may start. */
+  const waiting = (name: QueueName, job: string) =>
+    withConn('dispatch', 'tenant', (c) =>
+      c.query<{ data: QueueJobData; start_after: Date }>(
+        `select data, start_after from ${scratch.schema}.job
+          where name = $1 and data ->> 'job' = $2 and state = 'created'`,
+        [name, job],
+      ),
+    );
+
+  it('a job refused because its type is moving runs again and uses no attempt', async () => {
+    const reported = vi.fn();
+    configureJobs({ report: reported });
+    let moving = true;
+    const attempts: number[] = [];
+    const job = defineJob({
+      name: jobName(),
+      queue: 'automation',
+      feature: 'core',
+      async handler(ctx) {
+        attempts.push(ctx.attempt);
+        // From inside the run's own commit, as a write of the job would meet it.
+        await ctx.commit(
+          effect(ctx.actor, newId(), async () => {
+            if (moving) throw movingError();
+          }),
+        );
+      },
+    });
+    const ref = await eventFor(a, job.name);
+    let fetched = await sendAndFetch(dataOf(a, job.name, ref), 'automation');
+    // Refused on every run, more often than the queue has attempts (2 here), and also on a last
+    // attempt: each time one continuation 5 seconds later, never sooner.
+    for (let n = 0; n < 4; n++) {
+      const before = Date.now();
+      const run = { ...fetched, lastAttempt: n % 2 === 1 };
+      expect(await runJob(run, { queue, role: 'client' })).toBe('again');
+      expect((await jobRow(fetched.id))?.state).toBe('completed');
+      expect(await doneJobs(a, ref)).toEqual([]);
+      expect(await outboxRow(a, ref)).toEqual({ processed_at: null, attempts: 0 });
+      const next = await waiting('automation', job.name);
+      expect(next.map((r) => r.data)).toEqual([{ ...dataOf(a, job.name, ref), n: n + 1 }]);
+      const at = new Date(next[0]?.start_after as Date).getTime();
+      expect(at).toBeGreaterThanOrEqual(before + 5_000);
+      expect(at).toBeLessThanOrEqual(Date.now() + 5_000);
+      expect(await queue.fetch('automation')).toEqual([]);
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query(
+          `update ${scratch.schema}.job set start_after = now()
+            where name = 'automation' and data ->> 'job' = $1 and state = 'created'`,
+          [job.name],
+        ),
+      );
+      const [again] = await fetchWithin('automation');
+      expect(again?.attempt).toBe(1);
+      fetched = again as QueueJob;
+    }
+    expect(failedLines()).toEqual([]);
+    expect(reported).not.toHaveBeenCalled();
+    moving = false;
+    expect(await runJob(fetched, { queue, role: 'client' })).toBe('done');
+    expect(attempts).toEqual([1, 1, 1, 1, 1]);
+    expect(await doneJobs(a, ref)).toEqual([job.name]);
+  });
+
+  it('an error that only looks like it stays a failure', async () => {
+    let thrown: unknown;
+    const job = defineJob({
+      name: jobName(),
+      queue: 'automation',
+      feature: 'core',
+      async handler() {
+        throw thrown;
+      },
+    });
+    const looks: unknown[] = [
+      movingError(undefined, 'RECORD_TYPE_MOVED'),
+      ...[0, -5, 61, 2.5, Number.NaN, Number.POSITIVE_INFINITY, '5', null].map((s) =>
+        movingError(s),
+      ),
+      Object.assign(new Error('no wait'), { code: 'RECORD_TYPE_MOVING' }),
+      'RECORD_TYPE_MOVING',
+      null,
+    ];
+    for (const look of looks) {
+      thrown = look;
+      const fetched = await sendAndFetch(dataOf(a, job.name, null), 'automation');
+      const outcome = await runJob(fetched, { queue, role: 'client' });
+      expect(outcome, String((look as { retryAfterSeconds?: unknown })?.retryAfterSeconds)).toBe(
+        'failed',
+      );
+      // The retry (delay 0) is taken off the queue, so the next case fetches its own job.
+      const [retry] = await fetchWithin('automation');
+      expect(retry?.id).toBe(fetched.id);
+      await queue.complete('automation', fetched.id);
+    }
+    // The bounds themselves are waits.
+    for (const seconds of [1, 60]) {
+      thrown = movingError(seconds);
+      const fetched = await sendAndFetch(dataOf(b, job.name, null), 'automation');
+      expect(await runJob(fetched, { queue, role: 'client' })).toBe('again');
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query(`delete from ${scratch.schema}.job where data ->> 'job' = $1`, [job.name]),
+      );
+    }
+  }, 20_000);
+
+  it('a job knows how long it may still run', async () => {
+    const seen: number[] = [];
+    let after: (() => number) | undefined;
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        after = () => ctx.remainingMs();
+        seen.push(ctx.remainingMs());
+        await sleep(100);
+        seen.push(ctx.remainingMs());
+      },
+    });
+    // The worker gives no limit of its own: 20 seconds.
+    const worker = await sendAndFetch(dataOf(a, job.name, null));
+    expect(await runJob(worker, { queue, role: 'client' })).toBe('done');
+    // The minute route gives what is left of its budget.
+    const drain = await sendAndFetch(dataOf(a, job.name, null));
+    expect(await runJob(drain, { queue, role: 'client', timeLimitMs: 1_000 })).toBe('done');
+    const [w1, w2, d1, d2] = seen as [number, number, number, number];
+    expect(w1).toBeLessThanOrEqual(RUN_LIMIT_MS);
+    expect(w1).toBeGreaterThan(RUN_LIMIT_MS - 1_000);
+    expect(w1 - w2).toBeGreaterThanOrEqual(95);
+    expect(d1).toBeLessThanOrEqual(1_000);
+    expect(d1).toBeGreaterThan(500);
+    expect(d1 - d2).toBeGreaterThanOrEqual(95);
+
+    // Cut off: 0, and never below it afterwards.
+    const cut = await sendAndFetch(dataOf(a, job.name, null));
+    expect(await runJob(cut, { queue, role: 'client', timeLimitMs: 30 })).toBe('failed');
+    expect(after?.()).toBe(0);
+    await sleep(100);
+    expect(after?.()).toBe(0);
+    expect(seen.at(-1)).toBe(0);
+  });
+
   it('a handler that ignores its signal is cut at the limit, counted as timeout, and cannot commit afterwards', async () => {
     expect(RUN_LIMIT_MS).toBe(20_000);
     const marker = newId();

@@ -165,3 +165,13 @@ Chain A confirmed that the restore functions also let `erp_admin` write `tenant.
 
 - "the last step should be kind accept": the documents (S36) come last, because they quote the readings of the acceptance run (S35); S36 changes no code and its gate proves it.
 - "milestone M1 has 7 steps but no integrate step": the early steps meet each other and the merged code in S08, which runs their tests together; the stop before it is the hold above.
+
+## Notes for the correction round at the merge check
+
+- From the review of TS10BS01: `maxWaitMs` of `commitFenced` does not bound the prologue of an app role. A fenced
+  change of an app role that meets a long holder first waits for the shared lock, within its statement timeout or
+  deadline, and then ends with 57014 or `TransactionTimeoutError` instead of `FenceNotGrantedError`, or commits later than
+  `maxWaitMs`. The briefs of the copy, the window and the mover must handle this (6 s + 2 s fence in the 12 s route).
+- For `autobuild/FINDINGS.md` at closing (TS10B-F1): `packages/db/test/records-split-plan.test.ts`, "the catch-up copy looks up
+  its ids in both tables", failed once in a full `pnpm verify` (Bitmap Heap Scan instead of an index scan) and passed alone 3 of
+  3 times; cause not proven (`reports/TS10BS01.md`).

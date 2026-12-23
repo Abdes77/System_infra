@@ -18,9 +18,12 @@
 // transient: the job throws and is retried (5 attempts on `automation`), and on the last attempt
 // the step and the run fail with `retries_exhausted`, the error's code as the detail (never its
 // text, which may hold a record value). The last attempt gives the runner 15 seconds, so a step
-// that always runs too long still fails within the job's 20 (detail `timeout`).
+// that always runs too long still fails within the job's 20 (detail `timeout`). A write of a record
+// type that is being moved (`RecordTypeMovingError`) is no failure, on the last attempt neither: it
+// is thrown again, and the runner runs the job later without using an attempt.
 import { type Change, commitChange, type JsonObject, type TenantDb } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import { RecordTypeMovingError } from '@erp/records';
 import { stepTypes, type WorkflowBody } from '@erp/workflow';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import {
@@ -282,6 +285,9 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
     if (error instanceof RunFailure) {
       return fail(isRunErrorCode(error.code) ? error.code : 'step_unknown');
     }
+    // The record type of the step's write is being moved: no failure of the step on any attempt.
+    // The runner runs the job again and uses no attempt.
+    if (error instanceof RecordTypeMovingError) throw error;
     if (ctx.lastAttempt) return fail('retries_exhausted', detailOf(error));
     throw error;
   }

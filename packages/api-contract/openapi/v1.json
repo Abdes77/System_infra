@@ -713,6 +713,21 @@
         ],
         "type": "object"
       },
+      "RecordTypeMovingData": {
+        "properties": {
+          "retryAfterSeconds": {
+            "type": "number"
+          },
+          "typeId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "typeId",
+          "retryAfterSeconds"
+        ],
+        "type": "object"
+      },
       "RefreshRequiredData": {
         "properties": {
           "minBuild": {
@@ -1600,6 +1615,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "RECORD_TYPE_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RecordTypeMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Saving is paused for a few seconds",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -2344,6 +2387,34 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "RECORD_TYPE_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RecordTypeMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Saving is paused for a few seconds",
                           "type": "string"
                         },
                         "status": {
@@ -3108,6 +3179,34 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "RECORD_TYPE_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RecordTypeMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Saving is paused for a few seconds",
                           "type": "string"
                         },
                         "status": {
@@ -4052,6 +4151,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "RECORD_TYPE_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RecordTypeMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Saving is paused for a few seconds",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -4807,6 +4934,34 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "RECORD_TYPE_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RecordTypeMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Saving is paused for a few seconds",
                           "type": "string"
                         },
                         "status": {
@@ -5582,6 +5737,34 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "RECORD_TYPE_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RecordTypeMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Saving is paused for a few seconds",
                           "type": "string"
                         },
                         "status": {
@@ -6701,6 +6884,34 @@
                     {
                       "properties": {
                         "code": {
+                          "const": "RECORD_TYPE_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RecordTypeMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Saving is paused for a few seconds",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
                           "type": "string"
                         },
                         "data": {},
@@ -7496,6 +7707,34 @@
                         },
                         "message": {
                           "default": "The assistant is not available",
+                          "type": "string"
+                        },
+                        "status": {
+                          "const": 503
+                        }
+                      },
+                      "required": [
+                        "defined",
+                        "code",
+                        "status",
+                        "message",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "RECORD_TYPE_MOVING"
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/RecordTypeMovingData"
+                        },
+                        "defined": {
+                          "const": true
+                        },
+                        "message": {
+                          "default": "Saving is paused for a few seconds",
                           "type": "string"
                         },
                         "status": {

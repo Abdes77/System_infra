@@ -158,6 +158,7 @@ describe('the handler of records.number.fill', () => {
       attempt: 1,
       lastAttempt: false,
       signal: over.signal ?? new AbortController().signal,
+      remainingMs: () => 20_000,
       db: d,
       actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
       event: { id: eventId, topic: `job.${NUMBER_FILL_JOB}`, payload, createdAt: new Date() },

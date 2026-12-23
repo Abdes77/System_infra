@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10BS02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0aeca0bbd357c47dce6bfe12bc55b58aa565d38d",
+    "issued": false,
+    "issued_at": "2026-12-23T01:17:39Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -16,7 +25,7 @@
     },
     "TS10BS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS10BS03": {
       "status": "todo",
@@ -149,6 +158,10 @@
     "TS10BS35": {
       "status": "todo",
       "attempts": 0
+    },
+    "TS10BS36": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -190,6 +203,5 @@
     "TS10BS36"
   ],
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
-  "runner_started_at": "2026-12-23T00:09:32Z",
-  "reason": "plan change: the early step that closes the restore holes; files in the scratchpad folder plan3, then validate, replan, resume"
+  "runner_started_at": "2026-12-23T00:09:32Z"
 }

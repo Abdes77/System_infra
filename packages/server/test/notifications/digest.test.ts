@@ -82,6 +82,7 @@ function runContext(): JobContext {
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db,
     actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
     idempotencyKey: `${NOTIFICATIONS_DIGEST_JOB}:${t.tenantId}:test`,

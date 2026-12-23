@@ -131,6 +131,7 @@ function rerunContext(event: { id: string; payload: Json; created_at: Date }): J
     attempt: 2,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
     event: {

@@ -564,6 +564,7 @@ describe('tenantRestore through the staff API and the staff job', () => {
           attempt: 1,
           lastAttempt: true,
           signal: new AbortController().signal,
+          remainingMs: () => 20_000,
           db: getTenantDb(x.tenantId, 'admin'),
           actor: { userId: null, staffId: null, requestId: 'job:test' },
           event: {

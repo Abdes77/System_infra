@@ -9,10 +9,17 @@
 // cookie (tenancy §6.7).
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
 import { getTenantDb, TenantBusyError } from '@erp/db';
-import { implement, ORPCError, type Router } from '@orpc/server';
+import { RecordTypeMovingError } from '@erp/records';
+import { implement, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
-import { errorResponse, retryAfterOfBusy, tenantBusyError } from '../middleware/errors.ts';
+import {
+  errorResponse,
+  recordTypeMovingError,
+  reportable,
+  retryAfterOfBusy,
+  tenantBusyError,
+} from '../middleware/errors.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import { stageRefusal } from '../middleware/stage.ts';
@@ -47,10 +54,6 @@ export interface PortalRpcDeps {
   report?: ErrorReporter | undefined;
 }
 
-/** An error thrown inside a procedure that is a failure, not an answer (as `middleware/rpc.ts`). */
-const reportable = (error: unknown): boolean =>
-  !(error instanceof ORPCError) || error.status >= 500;
-
 export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv> {
   const handler = new RPCHandler(deps.router, {
     interceptors: [
@@ -59,9 +62,11 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
           return await options.next();
         } catch (thrown) {
           // A refusal of the database cap is the contract's `TENANT_BUSY` (429), never a 500 and
-          // never reported, as in the member API (`middleware/rpc.ts`).
-          const error =
-            thrown instanceof TenantBusyError ? tenantBusyError(thrown.retryAfterSeconds) : thrown;
+          // never reported, as in the member API (`middleware/rpc.ts`); so is a write of a
+          // record type that is being moved, `RECORD_TYPE_MOVING` (503).
+          let error = thrown;
+          if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
+          else if (thrown instanceof RecordTypeMovingError) error = recordTypeMovingError(thrown);
           const report = deps.report;
           if (report !== undefined && reportable(error)) {
             try {

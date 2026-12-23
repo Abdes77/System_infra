@@ -890,6 +890,7 @@ it('TOAU attack 10: connections.oauth.refresh of A changes nothing of B or C and
     attempt: 1,
     lastAttempt: true,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: getTenantDb(A.tenantId),
     actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
     idempotencyKey: `${CONNECTIONS_OAUTH_REFRESH_JOB}:${A.tenantId}:${Date.now()}`,

@@ -152,6 +152,7 @@ describe('the handler of records.fields.reconcile', () => {
       attempt: 1,
       lastAttempt: false,
       signal: new AbortController().signal,
+      remainingMs: () => 20_000,
       db,
       actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
       event: { id: eventId, topic: 'config.published', payload, createdAt: new Date() },

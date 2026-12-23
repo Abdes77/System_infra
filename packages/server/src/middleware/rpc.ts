@@ -14,11 +14,13 @@
 // tenant's cap on database work is set (design part 6, 2.9); a transaction refused by it
 // (`TenantBusyError`, in the access loading, a lazy `buildAccess` or a handler) answers
 // `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
-// request's usage as `over.db.concurrent`.
+// request's usage as `over.db.concurrent`. A handler's write of a record type that is being moved
+// (`RecordTypeMovingError`) answers `503 RECORD_TYPE_MOVING` with `Retry-After`, never reported.
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
-import { ORPCError, type Router } from '@orpc/server';
+import { RecordTypeMovingError } from '@erp/records';
+import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
 import { type AuthSession, type ClientAuth, signinSwitchedOff } from '../auth/index.ts';
@@ -29,7 +31,14 @@ import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '..
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
-import { fail, retryAfterOfBusy, tenantBusyError, tenantBusyResponse } from './errors.ts';
+import {
+  fail,
+  recordTypeMovingError,
+  reportable,
+  retryAfterOfBusy,
+  tenantBusyError,
+  tenantBusyResponse,
+} from './errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate, type SessionOutcome } from './session.ts';
 import { stageRefusal } from './stage.ts';
@@ -109,15 +118,6 @@ export interface RpcDeps {
   report?: ErrorReporter | undefined;
 }
 
-/**
- * Whether an error thrown inside a procedure is one to report: anything that is not one of the
- * contract's errors (the oRPC handler answers it as a 500), and a contract error of status 500
- * or more. `NOT_FOUND`, `VALIDATION` and the like are answers, not failures.
- */
-function reportable(error: unknown): boolean {
-  return !(error instanceof ORPCError) || error.status >= 500;
-}
-
 /** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */
 export function procedurePath(request: Request): string {
   const { pathname } = new URL(request.url);
@@ -154,7 +154,8 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   // The oRPC handler turns an error of a handler into its 500 answer itself, so the app's
   // `onError` never sees it: the interceptor hands it to the reporter first (never awaited, a
   // failing reporter changes no answer). A refusal of the database cap is turned into the
-  // contract's `TENANT_BUSY` before that, so it is answered as a 429 and not reported.
+  // contract's `TENANT_BUSY` before that, so it is answered as a 429 and not reported; a write
+  // of a moving record type into `RECORD_TYPE_MOVING`, whatever procedure made it.
   const handler = new RPCHandler(deps.router as Router<never, RequestContext>, {
     interceptors: [
       async (options) => {
@@ -163,6 +164,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
         } catch (thrown) {
           let error = thrown;
           if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
+          else if (thrown instanceof RecordTypeMovingError) error = recordTypeMovingError(thrown);
           const report = deps.report;
           if (report !== undefined && reportable(error)) {
             const { requestId } = options.context;

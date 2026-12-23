@@ -236,6 +236,7 @@ export function jobContext(t: InboxTenant, messageId: string): JobContext {
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
     event: {

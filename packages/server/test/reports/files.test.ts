@@ -48,6 +48,7 @@ function runContext(tenantId: string): JobContext {
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db,
     actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
     idempotencyKey: `${PRINT_OUTPUTS_CLEANUP_JOB}:${tenantId}:test`,

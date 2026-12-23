@@ -144,6 +144,7 @@ function context(t: InboxTenant, job: string, topic: string, payload: Json): Job
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
     event: { id: eventId, topic, payload, createdAt: new Date() },

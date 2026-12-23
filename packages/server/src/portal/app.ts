@@ -18,6 +18,7 @@
 // answers 404 on bootstrap and sign-in too, and a refused request records no usage.
 import { TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { RecordTypeMovingError } from '@erp/records';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
@@ -31,7 +32,12 @@ import {
   settingsRefusalStage,
 } from '../middleware/common.ts';
 import type { AppEnv } from '../middleware/context.ts';
-import { errorResponse, internalError, tenantBusyResponse } from '../middleware/errors.ts';
+import {
+  errorResponse,
+  internalError,
+  recordTypeMovingResponse,
+  tenantBusyResponse,
+} from '../middleware/errors.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
 import { usageStage } from '../middleware/usage.ts';
@@ -138,6 +144,8 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     if (error instanceof TenantBusyError) {
       return tenantBusyResponse(error.retryAfterSeconds, requestId);
     }
+    // A route outside `/api/rpc` wrote a record of a type that is being moved: the same.
+    if (error instanceof RecordTypeMovingError) return recordTypeMovingResponse(error, requestId);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return internalError(requestId);
   });

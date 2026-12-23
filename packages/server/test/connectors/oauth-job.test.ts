@@ -324,6 +324,7 @@ describe('which rows are refreshed', () => {
         attempt: 1,
         lastAttempt: false,
         signal: new AbortController().signal,
+        remainingMs: () => 20_000,
         db,
         actor: systemActor,
         idempotencyKey: `${CONNECTIONS_OAUTH_REFRESH_JOB}:${ws.tenantId}:core-off`,

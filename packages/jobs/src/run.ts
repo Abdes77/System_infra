@@ -15,6 +15,11 @@
 // limits; a run whose transaction found every place of its tenant taken for the whole wait
 // (`TenantBusyError`) is queued again after the wait the error names, like a continuation, and
 // uses no attempt. After every run the configured `afterRun` gets the tenant.
+//
+// A record type being moved (design part 33, "Writes in the window"): a run whose write the record
+// store refused with `RECORD_TYPE_MOVING` is queued again after the seconds the error names, the
+// same way, for as long as the type moves. This package imports `@erp/db` only, so it knows the
+// error of `@erp/records` by its shape (`movingSeconds`).
 import {
   type Change,
   commitChange,
@@ -184,6 +189,21 @@ function failureOf(error: unknown): { code: string; message: string } {
   return { code, message };
 }
 
+/** The longest wait a `RECORD_TYPE_MOVING` error may name, in seconds. */
+const MAX_MOVING_SECONDS = 60;
+
+/**
+ * The seconds after which a run refused because its record type is being moved runs again, or
+ * null for any other error: the code of `RecordTypeMovingError` and a whole `retryAfterSeconds`
+ * from 1 to 60. An error that only looks like it stays a failure.
+ */
+function movingSeconds(error: unknown): number | null {
+  if (typeof error !== 'object' || error === null) return null;
+  const { code, retryAfterSeconds: s } = error as { code?: unknown; retryAfterSeconds?: unknown };
+  if (code !== 'RECORD_TYPE_MOVING' || typeof s !== 'number' || !Number.isInteger(s)) return null;
+  return s >= 1 && s <= MAX_MOVING_SECONDS ? s : null;
+}
+
 function againSeconds(result: JobResult): number | null {
   if (typeof result !== 'object' || result === null || !('again' in result)) return null;
   const after = (result.again as { afterSeconds?: unknown } | null | undefined)?.afterSeconds;
@@ -216,12 +236,18 @@ async function runHandler(
   let recorded = false;
   let elsewhere = false;
   let whenUnsealed: (() => void) | undefined;
+  // Monotonic, as the timer below: a change of the clock moves neither.
+  const startedAt = performance.now();
   const ctx: JobContext = {
     job: def.name,
     tenantId: data.tenantId,
     attempt: fetched.attempt,
     lastAttempt: fetched.lastAttempt,
     signal: controller.signal,
+    remainingMs: () =>
+      controller.signal.aborted
+        ? 0
+        : Math.max(0, Math.floor(limitMs - (performance.now() - startedAt))),
     db,
     actor: { userId: null, staffId: null, requestId: `job:${fetched.id}` },
     ...(event ? { event } : {}),
@@ -389,11 +415,12 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
         if (error instanceof TenantNotFoundError || error instanceof DoneElsewhere) {
           return { kind: 'skipped' };
         }
-        // Every place of the tenant was taken: tried again after the wait, no attempt used.
-        const def = error instanceof TenantBusyError ? jobByName(data.job) : undefined;
-        if (def && error instanceof TenantBusyError) {
-          return { kind: 'again', afterSeconds: error.retryAfterSeconds, data, def };
-        }
+        // Every place of the tenant was taken, or the record type of a write is being moved:
+        // tried again after the wait, no attempt used.
+        const wait =
+          error instanceof TenantBusyError ? error.retryAfterSeconds : movingSeconds(error);
+        const def = wait === null ? undefined : jobByName(data.job);
+        if (def && wait !== null) return { kind: 'again', afterSeconds: wait, data, def };
         return { kind: 'failed', ...failureOf(error), error };
       })
     : {

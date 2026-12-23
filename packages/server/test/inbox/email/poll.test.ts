@@ -144,6 +144,7 @@ function pollContext(t: InboxTenant, signal = new AbortController().signal): Job
     attempt: 1,
     lastAttempt: false,
     signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${runId}` },
     idempotencyKey: `${INBOX_EMAIL_POLL_JOB}:${t.tenantId}:${new Date().toISOString()}`,

@@ -65,6 +65,7 @@ import {
   NotFoundError,
   type RecordRow,
   type RecordStore,
+  RecordTypeMovingError,
   type SchemaView,
   type ValuesPatch,
 } from '@erp/records';
@@ -731,7 +732,9 @@ async function storePart(
 /**
  * Step 7: the conversation's and the lead's latest message, through the inbox's system store. A
  * value only moves forward in time, so a repeat changes nothing; a record a member deleted is
- * left alone. On the last attempt an error here does not keep the message from counting as sent.
+ * left alone. On the last attempt an error here does not keep the message from counting as sent;
+ * a record type that is being moved is handed on, on any attempt: the job runs again without using
+ * one, sends no stored part twice and writes both records then.
  */
 async function touchRecords(
   ctx: JobContext,
@@ -764,7 +767,7 @@ async function touchRecords(
       });
     }
   } catch (error) {
-    if (!ctx.lastAttempt) throw error;
+    if (!ctx.lastAttempt || error instanceof RecordTypeMovingError) throw error;
   }
 }
 

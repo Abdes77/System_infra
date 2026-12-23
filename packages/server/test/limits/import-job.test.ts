@@ -223,6 +223,7 @@ function contextOf(
     attempt: 1,
     lastAttempt: false,
     signal,
+    remainingMs: () => 20_000,
     db,
     actor: { userId: null, staffId: null, requestId: `job:${id}` },
     event: { id, topic: RECORDS_IMPORT_TOPIC, payload, createdAt: new Date() },

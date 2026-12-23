@@ -161,7 +161,9 @@ class NoAnswer extends Error {
  * when the channel's `ai_mode` is not `off`, the catalog text by the `system` (never withheld) is
  * queued, with a turn row `opted_out` at `seq`, in one change that locks the thread and checks
  * that the identity's state is still the one answered and that no `opted_out` turn answered
- * `seq` before. So a repeated event, or a STOP followed at once by START, answers each once.
+ * `seq` before. So a repeated event, or a STOP followed at once by START, answers each once. A
+ * turn whose message has no row answered nothing (the store refused its record, as while the
+ * record type is being moved, and `queueOutbound` removed the row): the job's next run answers.
  */
 export async function answerOptOut(
   ctx: Pick<JobContext, 'db' | 'actor' | 'tenantId' | 'idempotencyKey'>,
@@ -202,9 +204,11 @@ export async function answerOptOut(
             );
             if (!row || row.opted_out !== (request.answer === 'confirmed')) throw new NoAnswer();
             const [earlier] = await tx.query(
-              `select 1 from tenant.inbox_ai_turns
-                where tenant_id = $1::uuid and conversation_id = $2::uuid and seq = $3
-                  and outcome = 'opted_out'
+              `select 1 from tenant.inbox_ai_turns a
+                where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid and a.seq = $3
+                  and a.outcome = 'opted_out'
+                  and exists (select 1 from tenant.inbox_messages m
+                               where m.tenant_id = a.tenant_id and m.message_id = a.message_id)
                 limit 1`,
               [tx.tenantId, conversationId, request.seq],
             );
