@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TSI0S07",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "0b70f2a6de5425c51a23591cbf03a51b2a3ca85b",
-    "issued": true,
-    "issued_at": "2026-12-23T15:54:24Z"
+    "issued": false,
+    "issued_at": "2026-12-23T15:54:24Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TSI0S01": {
