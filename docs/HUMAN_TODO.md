@@ -753,6 +753,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `invalid_grant`, not `invalid_client`. Skipped in the build because no app registration exists.
    - Confirm: the command passes. Then sign in once by hand with each (Google and Microsoft), and
      once with a passkey on a phone and on a laptop.
+9.T05-3 (from the review of pull request 169) **The time of the password-code answer, hosted.** Claude,
+   at go-live, once `password` is in `SIGNIN_METHODS`: against a cold instance of the client
+   project's function, ask `POST /api/auth/email-otp/request-password-reset` for a known and for an
+   unknown address, each followed at once by a second request, on fresh instances and at least 20
+   times each. Mind the limits (5 per client address in 10 minutes, 5 codes per address in an hour).
+   - Confirm: the times of the known and the unknown address overlap for the first and for the second
+     request; write the reading beside finding T05S14a F3 in `docs/THREAT_MODEL.md`.
 9.T15V-1 (from T15VS10, track T15V) **VIES live check.** Claude, at go-live, from the hosting region (VIES needs no account): run `pnpm test:live vies` (the test sets `VIES_SOURCE=vies` itself; `VIES_LIVE_REQUESTER=<own VAT number>` adds its third case). It already passed once in the build (T15VS06: the real service answered, IE6388047V valid and IE1234567X invalid; the requester case was skipped); the later runs of T15VS08a, T15VS09 and T15VS09a skipped it because the build host had no network to the Commission. The VIES request and answer fields were read from the Commission's OpenAPI document and a real answer (T15VS02), not written from memory.
    - Confirm: the command passes with the requester case run, not skipped.
 9.T15V-2 (from T15VS10, track T15V) **Storecove live check.** With the account (sandbox; without the key the test skips): `STORECOVE_API_KEY=<sandbox key> EINVOICE_LIVE_PARTICIPANT=<Peppol id> pnpm test:live einvoice`. Storecove's documentation and OpenAPI file answered a sign-in page and 401 in the build (T15VS04), so these were written from memory or from older files and the live check must confirm or correct them in `packages/server/src/adapters/einvoice.ts`: the status path `GET /document_submissions/{guid}/evidence/sending` and its answer fields (`status`, `actions[].transmission_result`, `transmission_datetime`); the `id` of the legal-entity answer; whether `rawDocumentData.parse: false` is accepted; and each scheme name (`0007` `SE:ORGNR`, `0088` `GLN`, `0192` `NO:ORG`, `0208` `BE:EN`, `9955` `SE:VAT`, the last marked removed in the Peppol list).
