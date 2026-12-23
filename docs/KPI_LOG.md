@@ -1732,3 +1732,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
 | 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPV1S09a | KIMP20 | 100 % (2,682 rows read, 0 missing, 0 repeated; 18 pages, 18 stops) | target met; `pnpm test packages/server/test/intake/sources`, the source `pipedrive` against the made-up vendor: Pipedrive was not called |
+| 2026-12-23 | TIMPV1S09a | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (885 requests; badRequests 0, badBuilds 0) | target met; the same run |
+| 2026-12-23 | TIMPV1S09a | KIMP22 | 0 planted secrets found (1 planted) | target met; the same run |
+| 2026-12-23 | TIMPV1S09a | K6 | navigation p95 74.7 ms; shell 319.77 kB gzip | target met; visited p95 74.7 ms, hovered p95 37.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 64 ms; shell 319.76 kB gzip | target met; visited p95 64 ms, hovered p95 34.6 ms; browser test e2e/perf/navigation.spec.ts |
