@@ -427,7 +427,7 @@ export interface SeedPortalUserInput {
   name?: string;
   /** The record the portal user stands for. */
   record?: { typeId: string; id: string };
-  /** Accepted and ignored until T20B (portal roles): nothing is written. */
+  /** The portal user's role ids; stored sorted, each once. Default none. */
   roleIds?: string[];
   /** Default 'invited'. */
   status?: 'invited' | 'active' | 'disabled';
@@ -472,8 +472,8 @@ export async function seedPortalUser(
       );
       await c.query(
         `insert into tenant.portal_users
-           (tenant_id, id, email, name, status, record_type_id, record_id, activated_at)
-         values ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7::uuid,
+           (tenant_id, id, email, name, status, record_type_id, record_id, role_ids, activated_at)
+         values ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7::uuid, $8::uuid[],
                  case when $5 = 'active' then now() end)`,
         [
           tenantId,
@@ -483,6 +483,7 @@ export async function seedPortalUser(
           input.status ?? 'invited',
           input.record?.typeId ?? null,
           input.record?.id ?? null,
+          [...new Set(input.roleIds ?? [])].sort(),
         ],
       );
       await c.query('commit');

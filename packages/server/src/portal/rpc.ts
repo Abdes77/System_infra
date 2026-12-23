@@ -17,6 +17,7 @@ import type { ErrorReporter } from '../middleware/report.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import { stageRefusal } from '../middleware/stage.ts';
 import { usageOf } from '../usage.ts';
+import { withPortalAccess } from './access.ts';
 import type { PortalContext, PortalEnv, PortalUserInfo } from './context.ts';
 import { portalCookieOf, readPortalSession, sessionHostOf } from './session.ts';
 
@@ -123,7 +124,8 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     };
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: PORTAL_RPC_PREFIX,
-      context,
+      // Every procedure whose `access` is not `none` has a portal user here, and so an access.
+      context: await withPortalAccess(context),
     });
     if (!matched) return errorResponse('NOT_FOUND', undefined, requestId);
     response.headers.set('x-request-id', requestId);

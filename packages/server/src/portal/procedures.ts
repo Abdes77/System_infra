@@ -3,6 +3,7 @@
 // `portal.profileSet` (the portal user's own name, one `commitChange`). They live here, not under
 // `packages/server/src/procedures/`, which the portal never loads (design 4.2).
 import { createHash } from 'node:crypto';
+import { portalFeaturesOf } from '@erp/config/server';
 import { commitChange } from '@erp/db';
 import { permissionsVersion } from '../context.ts';
 import type { PortalUserInfo } from './context.ts';
@@ -13,15 +14,14 @@ export const PORTAL_PROFILE_ACTION = 'portal.user.profile';
 /** The event of `portal.profileSet`; its payload is `{ portalUserId }` only (no address). */
 export const PORTAL_USER_UPDATED_EVENT = 'portal.user.updated';
 
-/** The tenant's feature keys a portal reads: `core` and every key starting with `portal`. */
-export function portalFeaturesOf(features: readonly string[]): string[] {
-  return features.filter((key) => key === 'core' || key.startsWith('portal'));
-}
+/** The tenant's feature keys a portal reads; the one rule is `@erp/config`'s. */
+export { portalFeaturesOf };
 
 /**
  * The permissions version of a portal user: `permissionsVersion` of their role ids, the
- * configuration version (0 until T20B) and the lower-case hex SHA-256 of `[recordId, version]`, so
- * it changes when the user's roles, linked record or row change. Design 2.13's hash comes with T20B.
+ * published configuration version their access was built from (0 for a tenant without one) and the
+ * lower-case hex SHA-256 of `[recordId, version]` (design 2.13), so it changes when the user's
+ * roles, linked record or row change and with every publish.
  */
 export function portalPermissionsVersion(user: PortalUserInfo, configVersion: number): number {
   const rowHash = createHash('sha256')

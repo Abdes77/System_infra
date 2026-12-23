@@ -19,3 +19,25 @@ export const isMemberRole = (role: { audience?: unknown }): boolean =>
 
 /** The features of the blocks a portal draws (design part 20, 2.15). */
 export const PORTAL_BLOCK_FEATURES: readonly FeatureKey[] = ['core'];
+
+/** The feature a view needs (configuration.md §5.11). */
+export const VIEWS_FEATURE = 'views.core';
+
+/**
+ * The tenant's feature keys a portal reads, in the given order: `core`, every key that starts with
+ * `portal` and the features of the blocks a portal draws.
+ */
+export function portalFeaturesOf(features: readonly string[]): string[] {
+  const ofBlocks = new Set<string>(PORTAL_BLOCK_FEATURES);
+  return features.filter((key) => key === 'core' || key.startsWith('portal') || ofBlocks.has(key));
+}
+
+/**
+ * The feature keys the configuration of a portal is resolved with (`loadPortalAccess`, and a preview
+ * as portal roles): `portalFeaturesOf` and `views.core`, each only when the tenant has it. So a page
+ * of any other feature is no page of the portal, and no other feature changes what a portal shows.
+ */
+export function portalConfigFeatures(features: readonly string[]): string[] {
+  const portal = portalFeaturesOf(features);
+  return features.includes(VIEWS_FEATURE) ? [...new Set([...portal, VIEWS_FEATURE])] : portal;
+}

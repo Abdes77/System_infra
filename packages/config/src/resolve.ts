@@ -47,7 +47,7 @@ import type {
 import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
-import { isPortalRole, type RoleAudience } from './portal.ts';
+import { isPortalRole, type RoleAudience, VIEWS_FEATURE } from './portal.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
 
@@ -314,9 +314,6 @@ const hasFormulas = (objects: readonly LiveObject[]): boolean =>
       : o.kind === 'record_type' && (o.body.rules?.length ?? 0) > 0,
   );
 
-/** The feature without which no view is given (§5.11, design part 9, 2.36). */
-const VIEWS_FEATURE = 'views.core';
-
 /**
  * §5.11 (design part 9, 2.36): the views a user is given, by key, then id. A live view is kept when
  * its `roles`, if any, name a held role, its `typeId` is a record type kept for the user (§5.8), and
@@ -495,14 +492,18 @@ export interface ResolvedPreview {
  * field or action the record store of the preview refuses for want of a published right, and a
  * view that names such a type or field is not given (§5.11). `drawn` has the fields only the
  * draft has as well, marked, for the browser to draw empty.
+ *
+ * `options.audience` `portal` is a preview as portal roles only (`roles` are theirs): it is drawn as
+ * the portal draws (§5.12), still within `live`, whose `held` are the member's own roles.
  */
 export function resolvePreview(
   input: ConfigInput,
   roles: readonly string[],
   user: PolicyUser,
   live: LiveSide,
+  options?: { audience?: RoleAudience },
 ): ResolvedPreview {
-  return resolve(input, roles, user, 'members', live);
+  return resolve(input, roles, user, options?.audience ?? 'members', live);
 }
 
 function resolve(

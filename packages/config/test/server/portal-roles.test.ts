@@ -127,15 +127,21 @@ describe('a member whose `user_roles` hold a portal role', () => {
     expect(beside.config).toEqual(plain.config);
   });
 
-  it('a preview of the draft, also as the portal role, gives and draws no more', async () => {
+  it('a preview of the draft gives and draws no more; as the portal role it draws its page only', async () => {
     const full: PreviewOptions = { stack: 'full', readOnly: false };
-    for (const preview of [full, { ...full, asRoles: [CUSTOMER] }]) {
-      const access = await accessOf(ONLY, preview);
+    const own = await accessOf(ONLY, full);
+    // §8.3: drawn as the portal draws the role, with nothing of it above the member's own rights.
+    const viewed = await accessOf(ONLY, { ...full, asRoles: [CUSTOMER] });
+    for (const access of [own, viewed]) {
       expect(access.policy.types).toEqual({});
-      expect(access.config.heldRoleIds).toEqual([]);
-      expect(access.config.pages).toEqual([]);
-      expect(access.drawn?.pages).toEqual([]);
+      expect(access.config.recordTypes).toEqual([]);
+      expect(Object.values(access.config.grants).some(Boolean)).toBe(false);
     }
+    expect(own.config.heldRoleIds).toEqual([]);
+    expect(own.config.pages).toEqual([]);
+    expect(own.drawn?.pages).toEqual([]);
+    expect(viewed.config.heldRoleIds).toEqual([CUSTOMER]);
+    expect(viewed.drawn?.pages.map((p) => p.id)).toEqual([PORTAL_PAGE]);
   });
 });
 

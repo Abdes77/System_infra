@@ -1,6 +1,8 @@
 // @erp/config/server: the tenant configuration store (docs/contracts/configuration.md §7).
 // Server only. The loader (S034) gives `loadAccess` to the request context. The eight store
 // functions come from the dispatcher (`store.ts`), which calls the store of the tenant's form.
+
+export { portalConfigFeatures, portalFeaturesOf } from '../portal.ts';
 export type {
   ApplyDraftOpsInput,
   CommitVersionInput,
@@ -36,6 +38,11 @@ export {
   roleVarsUsed,
   toSchemaView,
 } from './loader.ts';
+export {
+  type LoadPortalAccessInput,
+  loadPortalAccess,
+  type PortalAccess,
+} from './portal.ts';
 export {
   applyDraftOps,
   commitVersion,
