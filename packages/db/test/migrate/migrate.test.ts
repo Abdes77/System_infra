@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { MigrationChangedError, migrate, PoolerUrlError } from '../../src/migrate.ts';
-import { holdTableLock, scratch } from './support.ts';
+import { databaseName, MigrationChangedError, migrate, PoolerUrlError } from '../../src/migrate.ts';
+import { holdTableLock, scratch, url } from './support.ts';
 
 const quiet = () => {};
 let current: ReturnType<typeof scratch> | undefined;
@@ -79,6 +79,27 @@ describe('db:migrate', () => {
     expect(a.applied.length + b.applied.length).toBe(7);
     const rows = await s.sql.unsafe(`select n from ${s.schema}.log order by n`);
     expect(rows.map((r) => r.n)).toEqual(['2', '3', '4', '5', '6', 't']);
+  });
+
+  it('waits for the migration lock as long as another session holds it, and says so once', async () => {
+    const s = make();
+    s.write('platform', '0001_schema.sql', 'create schema $S;');
+    const lock = `hashtextextended('erp:migrate:${s.meta}', 0)`;
+    await s.sql.unsafe(`select pg_advisory_lock(${lock})`);
+    const lines: string[] = [];
+    let ended = false;
+    const run = migrate({ ...options(s), log: (line) => lines.push(line) }).finally(() => {
+      ended = true;
+    });
+    // Several tries of the runner.
+    await new Promise((r) => setTimeout(r, 700));
+    expect(ended).toBe(false);
+    expect(lines).toEqual([
+      `migrate: ${databaseName(url)}: another run holds the migration lock; waiting for it`,
+    ]);
+    await s.sql.unsafe(`select pg_advisory_unlock(${lock})`);
+    expect((await run).applied).toHaveLength(1);
+    expect(lines.filter((line) => line.includes('waiting'))).toHaveLength(1);
   });
 
   it('retries a file that hits the lock timeout', async () => {

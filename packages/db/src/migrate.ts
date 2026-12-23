@@ -139,18 +139,21 @@ export class LockLostError extends Error {
  * Holds a session advisory lock named `name` on `sql` while `fn` runs, taking it with
  * `pg_try_advisory_lock` in a short loop: a session waiting in a lock statement holds a snapshot,
  * which a `create index concurrently` of the lock's holder waits for (a deadlock). Without `wait`
- * it tries until it has the lock, with it it throws `wait.busy()` after `wait.ms`. `fn` gets the
- * backend that holds the lock: the driver opens a new connection without an error when one ends
- * between two statements, so work that needs the lock compares it (`assertLockHolder`).
+ * it tries until it has the lock, with it it throws `wait.busy()` after `wait.ms`. `onWait` is
+ * called once, when the first try found the lock taken. `fn` gets the backend that holds the lock:
+ * the driver opens a new connection without an error when one ends between two statements, so work
+ * that needs the lock compares it (`assertLockHolder`).
  */
 export async function withTryLock<T>(
   sql: postgres.Sql,
   name: string,
   fn: (backend: number) => Promise<T>,
   wait?: { ms: number; busy: () => Error },
+  onWait?: () => void,
 ): Promise<T> {
   const started = Date.now();
   let backend: number;
+  let waiting = false;
   for (;;) {
     const [row] = await sql.unsafe(
       'select pg_try_advisory_lock(hashtextextended($1, 0)) as ok, pg_backend_pid() as backend',
@@ -161,6 +164,8 @@ export async function withTryLock<T>(
       break;
     }
     if (wait && Date.now() - started >= wait.ms) throw wait.busy();
+    if (!waiting) onWait?.();
+    waiting = true;
     await sleep(100);
   }
   try {
@@ -352,8 +357,9 @@ async function migrateDatabase(
   const database = databaseName(url);
   const sql = connect(url);
   try {
-    // The lock comes first: a second runner waits here, then finds every file recorded.
-    await withAdvisoryLock(sql, `erp:migrate:${s.schema}`, async () => {
+    // The lock comes first: a second runner waits here, then finds every file recorded. It waits
+    // without a snapshot, as the generated phase that may hold the lock builds indexes concurrently.
+    const work = async (): Promise<void> => {
       await ensureMetaTables(sql, s.schema);
       const rows = await sql.unsafe(
         `select kind, name, checksum from ${quoteIdent(s.schema)}.schema_migrations`,
@@ -386,7 +392,10 @@ async function migrateDatabase(
       if (groups.some((g) => g.kind === 'tenant' && g.files.length > 0)) {
         await maintainParts(sql, database, s);
       }
-    });
+    };
+    await withTryLock(sql, `erp:migrate:${s.schema}`, work, undefined, () =>
+      s.log(`migrate: ${database}: another run holds the migration lock; waiting for it`),
+    );
   } finally {
     await sql.end({ timeout: 5 });
   }

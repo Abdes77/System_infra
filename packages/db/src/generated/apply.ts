@@ -24,7 +24,10 @@
 // One tenant never stops the phase for another: whatever goes wrong with a row (a lock its tenant
 // holds on either database, a plan that is refused) is that row's failure, and only a lost
 // connection, or something that is no tenant's, ends the run. A tenant whose item met a lock until
-// its tries were used up is left for the next run, so its locks cost the others one item's wait.
+// its tries were used up is left for the next run, so its locks cost the others one item's wait. An
+// index build that gave up is not counted so: it waits for every older snapshot of the database,
+// whoever holds it. The database's other index builds, of every tenant, are then left for the next
+// run, and its `create` and `columns` items, which wait for no snapshot, go on.
 //
 // Then, in every tenant database the run visits (all of them, or those of `tenantIds`), under the
 // same lock: system-column parity (2.5, last paragraph, TS10AS12). Each generated table of a
@@ -114,7 +117,11 @@ export interface LockedSession {
 }
 
 /** The settings of a tenant database's part of the run, under its lock. */
-type Locked = Settings & LockedSession;
+type Locked = Settings &
+  LockedSession & {
+    /** Set once an index build of this database gave up waiting: the others would wait as long. */
+    builds: { gaveUp: boolean };
+  };
 
 interface PendingRow {
   tenantId: string;
@@ -794,25 +801,37 @@ async function indexFailed(
 
 /**
  * Every `index` item of one placement, each built alone, then recorded with its state; `applied`
- * is called with the name of each ledger row once its transaction has committed.
+ * is called with the name of each ledger row once its transaction has committed, `fail` with
+ * whether the build itself failed. Nothing is built once a build of this database gave up waiting.
  */
 async function applyIndexes(
   sql: postgres.Sql,
   s: Locked,
   row: PendingRow,
   applied: (name: string) => void,
-  fail: (name: string, error: unknown) => void,
+  fail: (name: string, error: unknown, building: boolean) => void,
 ): Promise<void> {
   const work = await indexWork(sql, s, row);
   for (const item of work) {
+    if (s.builds.gaveUp) {
+      s.log(
+        `migrate: generated ${row.tenantId}/${row.typeId}: index builds left for the next run: ` +
+          'one of this database gave up waiting',
+      );
+      return;
+    }
     for (const [k, variant] of item.variants.entries()) {
       if (s.signal?.aborted) return;
       const last = k === item.variants.length - 1;
       let name = variant.name;
+      let building = false;
       try {
         name = `g_${variant.tableName}_index_${await nextN(sql, s, variant.tableName)}`;
         const done = await recorded(sql, s, row.tenantId, row.typeId, variant.sql);
-        if (!done && !(await buildIndex(sql, s, variant))) {
+        building = !done;
+        const valid = done || (await buildIndex(sql, s, variant));
+        building = false;
+        if (!valid) {
           const { attempts, failed } = await indexFailed(sql, s, row, item.fieldId);
           s.log(
             `migrate: generated ${name}: the build ended invalid ` +
@@ -859,9 +878,12 @@ async function applyIndexes(
         if (written) applied(written);
       } catch (e) {
         if (isConnectionError(e)) throw e;
-        fail(name, e);
-        // Its other indexes would wait for the same lock: they are left for the next run.
-        if (isLockTimeout(e)) return;
+        fail(name, e, building);
+        if (isLockTimeout(e)) {
+          // A lock of the tenant: its other indexes would wait for it too, and are left.
+          if (!building) return;
+          s.builds.gaveUp = true;
+        }
         break;
       }
     }
@@ -908,8 +930,8 @@ async function stillPending(sql: postgres.Sql, s: Locked, row: PendingRow) {
 
 /**
  * One platform row: its placement's DDL, its indexes, then the row itself. Whatever fails for this
- * tenant is in `failed`; only a lost connection is thrown. Answers whether the item met a lock
- * until its tries were used up.
+ * tenant is in `failed`; only a lost connection is thrown. Answers whether the item met a lock of
+ * its tenant until its tries were used up (a build that gave up waiting is not that).
  */
 async function applyOne(
   sql: postgres.Sql,
@@ -922,14 +944,14 @@ async function applyOne(
   const label = `${row.tenantId}/${row.typeId}`;
   let error: { code: string; fieldId?: string } | null = null;
   let metLock = false;
-  const fail = (name: string, e: unknown): void => {
+  const fail = (name: string, e: unknown, building = false): void => {
     const code = codeOf(e);
     result.failed.push({ name, error: code });
     error ??= {
       code,
       ...(e instanceof GeneratedApplyError && e.fieldId ? { fieldId: e.fieldId } : {}),
     };
-    metLock ||= isLockTimeout(e);
+    metLock ||= !building && isLockTimeout(e);
     s.log(`migrate: generated ${name} failed: ${explain(e)}`);
   };
   const applied = (name: string): void => {
@@ -1114,7 +1136,8 @@ async function parityOne(
  * create, columns and index work and under the same lock. A table no placement of a tenant of this
  * database claims is logged (nothing to derive its tenant from); a failed item, also the read of a
  * tenant's placements, is in `failed`, and after one that met a lock the tenant's other tables
- * wait for the next run.
+ * wait for the next run. A tenant of `metLock` (an item of it met its lock in this run) is not
+ * visited: parity would wait for the same lock again.
  */
 async function parityDatabase(
   sql: postgres.Sql,
@@ -1122,6 +1145,7 @@ async function parityDatabase(
   databaseIds: string[],
   base: BaseColumn[] | null,
   tenantIds: string[] | undefined,
+  metLock: ReadonlySet<string>,
   s: Locked,
   result: ApplyGeneratedResult,
 ): Promise<void> {
@@ -1135,6 +1159,10 @@ async function parityDatabase(
   };
   for (const tenantId of await parityTenants(platform, s, databaseIds, tenantIds)) {
     if (s.signal?.aborted) return;
+    if (metLock.has(tenantId)) {
+      s.log(`migrate: generated parity of ${tenantId} waits for the next run: it met a lock`);
+      continue;
+    }
     let types: string[] = [];
     try {
       types = await inTenant(sql, tenantId, s, async (tx) => {
@@ -1161,7 +1189,8 @@ async function parityDatabase(
       }
     }
   }
-  if (tenantIds) return;
+  // The tables of a tenant that was not visited are unknown here: none is called unclaimed then.
+  if (tenantIds || metLock.size > 0) return;
   for (const table of tables) {
     if (!claimed.has(table)) {
       s.log(`migrate: generated parity ${table}: no placement of this database claims it; skipped`);
@@ -1182,7 +1211,7 @@ async function applyDatabase(
   const sql = connect(url);
   try {
     await withTryLock(sql, `erp:migrate:${s.schema}`, async (lockHolder) => {
-      const locked: Locked = { ...s, lockHolder };
+      const locked: Locked = { ...s, lockHolder, builds: { gaveUp: false } };
       await ensureMetaTables(sql, s.schema);
       if (!(await tableExistsIn(sql, 'tenant', 'record_type_placements'))) {
         s.log(`migrate: generated: ${database} has no placements table; ${rows.length} skipped`);
@@ -1205,7 +1234,7 @@ async function applyDatabase(
         if (await applyOne(sql, platform, row, base, locked, result)) metLock.add(row.tenantId);
       }
       if (s.signal?.aborted) return;
-      await parityDatabase(sql, platform, databaseIds, base, tenantIds, locked, result);
+      await parityDatabase(sql, platform, databaseIds, base, tenantIds, metLock, locked, result);
     });
   } finally {
     await sql.end({ timeout: 5 });
