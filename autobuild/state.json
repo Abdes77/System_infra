@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
@@ -156,5 +156,6 @@
     "TWS11S11b"
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
-  "runner_started_at": "2026-12-23T16:59:53Z"
+  "runner_started_at": "2026-12-23T16:59:53Z",
+  "reason": "merging TWS5 and TWS18 before S05a"
 }
