@@ -9,6 +9,7 @@ import {
   type ClientAuth,
   deployedMethods,
   getSession,
+  handoffPolicyFor,
   policyOf,
   type SigninDeps,
   signinDeps,
@@ -26,7 +27,10 @@ const HOST_MAX_LENGTH = 253;
 export interface SigninOptions {
   /** What this page offers and accepts. */
   methods: string[];
-  /** With `workspace` on the platform address: what that workspace accepts; otherwise null. */
+  /**
+   * With `workspace` on the platform address: what that workspace accepts; otherwise null, as for
+   * a workspace of another region whose own policy only its own address can read.
+   */
   workspaceMethods: string[] | null;
   /** The host's own policy. */
   secondFactor: 'optional' | 'required';
@@ -41,13 +45,13 @@ export interface SigninOptions {
   session: 'none' | 'pending' | 'full';
 }
 
-/** The active workspace a `workspace` parameter names, or null. */
+/** The active workspace a `workspace` parameter names, with its tenant's region, or null. */
 async function namedWorkspace(value: string | undefined) {
   const host = normaliseHost(value ?? '');
   if (host === '' || host.length > HOST_MAX_LENGTH) return null;
   const ref = await resolveWorkspace(host);
   if (ref?.status !== 'active') return null;
-  return { tenantId: ref.tenantId, host, name: ref.name };
+  return { workspace: { tenantId: ref.tenantId, host, name: ref.name }, region: ref.region };
 }
 
 /** The session state of the request on its own host (a session of another host counts as none). */
@@ -75,8 +79,12 @@ export async function signinOptions(
   if (host.tenant) {
     workspace = { tenantId: host.tenant.id, host: host.hostname, name: host.tenant.name };
   } else {
-    workspace = await namedWorkspace(new URL(request.url).searchParams.get('workspace') ?? '');
-    if (workspace) workspaceMethods = (await policyOf(workspace.tenantId, deps)).policy.methods;
+    const named = await namedWorkspace(new URL(request.url).searchParams.get('workspace') ?? '');
+    if (named) {
+      workspace = named.workspace;
+      const accepted = await handoffPolicyFor(workspace.tenantId, named.region, auth);
+      workspaceMethods = accepted?.policy.methods ?? null;
+    }
   }
   return {
     methods: policy.methods,

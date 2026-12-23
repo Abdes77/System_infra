@@ -20,7 +20,7 @@ import {
   checkSignupCode,
   clientAddressHash,
   founderProof,
-  handoffPolicy,
+  handoffPolicyFor,
   isMember,
   noteTrialRefused,
   sendSignupCode,
@@ -28,9 +28,10 @@ import {
   trialWasRefused,
 } from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
-import { deployMode, tenantDomain } from '../domain.ts';
+import { deployMode, resolveWorkspace, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { provision, provisionDone, resumeProvision } from '../provision.ts';
+import { servedHere } from '../regions/guard.ts';
 import { impl } from './base.ts';
 
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -279,14 +280,26 @@ export const signup = {
     // policy accepts the emailed code only (`founderProof`), but only while the workspace keeps
     // the policy the signup gave it: once an admin stored a policy (version 1 or more), the
     // hand-off carries the founder's proof as it is, and that policy decides (T05S14a F2).
-    const { policy, version } = await handoffPolicy(found.tenantId, context.auth);
-    const verified = await addressVerified(user.id, context.auth);
-    const carried = founderProof(policy, proof, verified, version);
+    // A workspace another region serves decides itself: the proof goes as it is where its policy
+    // cannot be read here, and the URL names the signup, by which its redeem knows the founder
+    // (`founderAtRedeem`), also where a policy was computed from this deployment's own methods. A
+    // host that names no such workspace leads nowhere; its tenant's database is not opened either.
+    const ref = await resolveWorkspace(host);
+    const region = ref?.tenantId === found.tenantId ? ref.region : null;
+    const here = region !== null && servedHere(region);
+    const effective =
+      region === null ? null : await handoffPolicyFor(found.tenantId, region, context.auth);
+    let carried = proof;
+    if (effective) {
+      const verified = await addressVerified(user.id, context.auth);
+      carried = founderProof(effective.policy, proof, verified, effective.version);
+    }
     const ticket = await platform.signin_handoff_create(user.id, found.tenantId, carried);
+    const by = here ? '' : `&signup=${found.id}`;
     return {
       status: 'provisioned' as const,
       host,
-      handoffUrl: `${origin(context, host)}/api/handoff/redeem?token=${ticket.token}`,
+      handoffUrl: `${origin(context, host)}/api/handoff/redeem?token=${ticket.token}${by}`,
     };
   }),
 };

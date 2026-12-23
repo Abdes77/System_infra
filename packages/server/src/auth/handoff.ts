@@ -12,17 +12,21 @@
 // sign-in made when it was created), `handoffRefusal` is the acceptance rule both
 // `tenants.handoff` and the redeem route apply, and `invitedHere` says whether a person who is not
 // a member holds an open invitation to the tenant for their own verified address.
-import type { HandoffProof, SigninProof } from '@erp/db';
-import { platformApi } from '@erp/db';
+import { ID_PATTERN } from '@erp/config';
+import type { Handoff, HandoffProof, SigninProof } from '@erp/db';
+import { isRegionalDeployment, platformApi } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import { makeSignature } from 'better-auth/crypto';
+import { servedHere } from '../regions/guard.ts';
 import { createAuth } from './index.ts';
 import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
 import { hostOfMetadata } from './members.ts';
 import {
+  FEATURE_SIGNIN_POLICY,
   limitsFor,
   type PolicyOf,
   policyOf,
+  runtimeFeatures,
   type SigninPolicy,
   satisfies,
 } from './signin-policy.ts';
@@ -185,6 +189,26 @@ export function handoffPolicy(tenantId: string, auth?: ClientAuth): Promise<Poli
 }
 
 /**
+ * `handoffPolicy` for a place that may name a workspace of another region (the platform address;
+ * docs/design/part-31.md 2.18). `region` is the tenant's, as `resolveWorkspace` answered it. Of a
+ * tenant served elsewhere only the features are read, once and from the platform: without
+ * `signin.policy` they are all its policy needs; with it the policy lies in a database this
+ * deployment does not open, so the answer is null and the workspace's own side decides.
+ */
+export async function handoffPolicyFor(
+  tenantId: string,
+  region: string,
+  auth?: ClientAuth,
+): Promise<PolicyOf | null> {
+  if (servedHere(region)) return handoffPolicy(tenantId, auth);
+  const deps = depsOf(auth ?? createAuth());
+  const features = await (deps.tenantFeatures ?? runtimeFeatures)(tenantId);
+  if (features.includes(FEATURE_SIGNIN_POLICY)) return null;
+  // The features just read, not read again: `signin.policy` switched on meanwhile opens nothing.
+  return policyOf(tenantId, { ...deps, tenantFeatures: async () => features });
+}
+
+/**
  * True when the user is not asked for more than an invited person may do: their address is
  * verified and the tenant holds an open (pending, unexpired) invitation for exactly that address
  * (`signin_invitation_open`, case ignored). Reads the user row now, through the library.
@@ -250,6 +274,33 @@ export function founderProof(
   if (accepted || !verified || !proven) return proof;
   if (!policy.methods.includes('email-code')) return proof;
   return { ...proof, methods: ['email-code', ...proof.methods] };
+}
+
+/**
+ * The founder's rule at the redeem of a `self` hand-off (docs/contracts/tenancy.md §6.3), asked
+ * after `handoffRefusal` refused `carried`: the platform address could not read this workspace's
+ * policy, so what `signup.status` does for a founder in its own region (`founderProof`) is done
+ * here. Only in a regional deployment, and only when `signups` (the values of the URL's `signup`)
+ * is one id of a provisioned signup of this hand-off's tenant and user, no stored policy is in
+ * force (`version` 0) and the person's address is verified now. The sign-in to go on with, which
+ * `policy` accepts, or null: the refusal stands. `handoff` is one of the redeeming host's tenant.
+ */
+export async function founderAtRedeem(
+  signups: readonly string[],
+  handoff: Pick<Handoff, 'tenantId' | 'userId'>,
+  { policy, version }: PolicyOf,
+  carried: SigninProof,
+  auth?: ClientAuth,
+): Promise<SigninProof | null> {
+  if (!isRegionalDeployment() || version !== 0) return null;
+  const [signupId] = signups;
+  if (signups.length !== 1 || signupId === undefined || !ID_PATTERN.test(signupId)) return null;
+  const signup = await platformApi().signup_get(signupId);
+  if (signup?.status !== 'provisioned') return null;
+  if (signup.tenantId !== handoff.tenantId || signup.userId !== handoff.userId) return null;
+  if (!(await addressVerified(handoff.userId, auth))) return null;
+  const proof = founderProof(policy, carried, true, version);
+  return handoffRefusal(policy, proof) === null ? proof : null;
 }
 
 /** The end of a support session that starts now: one hour later. */
