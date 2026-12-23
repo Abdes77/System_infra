@@ -1,0 +1,55 @@
+// Reproduction of a defect in `totalsKey` (packages/records/src/store/totals.ts), found in the review of T18LS04b.
+//
+// What is wrong: the key of the totals memory holds `parts.key` (`groupBy`) but not `parts.key2` (`thenBy`). For a
+// `date` field the period of `thenBy` stands only in `key2.outer`, so two queries that differ only in that period
+// share one key, and the second gets the kept total of the first.
+//
+// To run: copy this file to packages/records/test/store/totals-key-repro.test.ts, then
+//   node autobuild/steps/t18l-checks.mjs alone pnpm test packages/records/test/store/totals-key-repro.test.ts
+//
+// Seen on 2026-12-23 with the scratch test (since removed), which wrote its three answers to a file:
+//   by month:       {"groups":[{"key":"a","key2":"2026-05-01","values":[1]}],"truncated":false}
+//   by year, kept:  {"groups":[{"key":"a","key2":"2026-05-01","values":[1]}],"truncated":false}   <- wrong
+//   by year, fresh: {"groups":[{"key":"a","key2":"2026-01-01","values":[1]}],"truncated":false}
+//
+// This written-down copy was NOT run again. It differs from the scratch test in one way: the answers are compared
+// with `expect` instead of written to a file. While the defect is there, the last `expect` should fail.
+import { getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { expect, it } from 'vitest';
+import { createRecordStore, createTotalsMemory } from '../../src/index.ts';
+import { systemPolicy } from '../../src/system.ts';
+import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
+
+it('a total by year is not answered with the kept total by month (thenBy)', async () => {
+  const t = await createTestTenant();
+  try {
+    const db = getTenantDb(t.tenantId);
+    const schema = sampleSchema();
+    const type = schema.types.find((x) => x.storage === 'json')!;
+    const f = (k: string) => type.fields.find((x) => x.type === k)!.id;
+    await insertRawRecord(db, type.id, { [f('text')]: 'a', [f('date')]: '2026-05-17' }, { schema });
+    const store = createRecordStore({
+      db,
+      schema,
+      policy: systemPolicy(),
+      actor: { userId: newId(), staffId: null, requestId: 'x' },
+      totals: { memory: createTotalsMemory(), head: () => 1n, version: 1 },
+    });
+    const q = (period: 'month' | 'year') => ({
+      typeId: type.id,
+      groupBy: { field: f('text') },
+      thenBy: { field: f('date'), period },
+      measures: [{ fn: 'count' as const }],
+    });
+    const month = await store.totals(q('month'));
+    const kept = await store.totals(q('year'));
+    const fresh = await store.totals(q('year'), { fresh: true });
+    expect(month.groups[0]?.key2).toBe('2026-05-01');
+    expect(fresh.groups[0]?.key2).toBe('2026-01-01');
+    expect(kept).toEqual(fresh);
+  } finally {
+    await purgeTenant(t.tenantId);
+  }
+});
