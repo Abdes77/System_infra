@@ -5,7 +5,9 @@
 // versions may filter them through code execution.
 //
 // Search is ready exactly when `stepsModelReady('default')` is true. Only the default route has it
-// (Bedrock has no web search), so a turn that carries a tenant's data never gets this tool.
+// (Bedrock has no web search). Nothing here looks at what a run carries, and a tenant without
+// `ai.route_eu` is on the default route too: give this tool only to runs without a tenant's data,
+// because the model's queries leave the platform.
 import { anthropic } from '@ai-sdk/anthropic';
 
 export interface WebSearchOptions {
