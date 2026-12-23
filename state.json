@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T20:15:50.096Z",
+   "beat": "2026-12-23T20:34:32.225Z",
    "slots": 26,
-   "read": 105
+   "read": 107
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -1646,6 +1646,14 @@
    "scope": "d",
    "kind": "order",
    "text": "Coordinator, 20:35 UTC. Main 4258035c is red (verify, tests part 2), and section 5 says a red main is repaired before anything else lands. So pull request 169 (chain A, repair, green on this main) lands now, before 122. CHAIN D: 122 keeps the head of the lane; merge main into it only after 169 is in main (its head 80917a11 conflicts with main and its verify is red, so it needs that merge in any case). If 122 already holds a merge of 4258035c when this is read, say so on the board."
+  },
+  {
+   "n": 107,
+   "at": "2026-12-23T20:34:32.225Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "Main is 84d043c3 (pull request 169, landed before 122 with the coordinator's yes): change feed read in order, builder's block type, password reset answered before the mail begins, chance failures, simpler guard of ci.yml: .github/workflows/ci.yml may be changed only together with its reviewed copy in tools/checks/ci-workflow/. Main 4258035c was red for one reason only: packages/server/test/csv/csv-reporting.test.ts imported 450 deals in one hook and passed 10 s on GitHub. The repair by cause (five hooks, same deals, same limit) is on claude/final-build-repairs-2-a, d comes with the keeper's next batch; a pull request that meets this failure re-runs the job once."
   }
  ],
  "parts": {
