@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-23T01:55:26.546Z",
+   "beat": "2026-12-23T01:55:29.174Z",
    "slots": 20,
    "read": 24
   },
@@ -554,14 +554,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-22T22:49:01.586Z"
-  },
-  {
-   "pr": 130,
-   "what": "part 39, lead finding with advertising: redesign and specs (documents only); after 121",
-   "branch": "claude/final-build-tlfr",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-22T23:26:30.300Z"
   },
   {
    "pr": 132,
